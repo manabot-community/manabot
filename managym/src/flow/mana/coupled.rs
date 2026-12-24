@@ -932,7 +932,7 @@ impl CoupledSearch<'_, '_> {
                 let Some(Obligation::Helped(helped)) = obligations.to_mut().first_mut() else {
                     return None;
                 };
-                game.tap_permanent(permanent, false);
+                game.tap_permanent(permanent, false, None);
                 helped.permissions = helped.permissions.after_tap(payment);
                 helped.pay_tap(payment);
             }

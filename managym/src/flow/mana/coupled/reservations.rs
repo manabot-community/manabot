@@ -280,7 +280,7 @@ fn upfront_reservations_follow_the_board_through_commit() {
 #[test]
 fn tapped_return_cannot_use_the_upfront_sacrifice() {
     let (mut game, source, creature) = board();
-    game.tap_permanent(creature, true);
+    game.tap_permanent(creature, true, None);
     let sacrifice = game.permanent_object(creature).unwrap();
     let mut activation = ManaUpfrontActivation::new(ManaCost::default(), &sacrificing_ability());
     activation
@@ -337,11 +337,11 @@ fn tapped_return_requires_the_full_count() {
     let second = game
         .scenario_force_battlefield(PLAYER, "Llanowar Elves", true)
         .unwrap();
-    game.tap_permanent(creature, true);
+    game.tap_permanent(creature, true, None);
     let mut payment = announced(&game, source, CostStage::ManaAbilities);
     payment.owed.push(tapped_return_cost(2, false));
     assert_tapped_return_availability(&mut game, &payment, false);
-    game.tap_permanent(second, true);
+    game.tap_permanent(second, true, None);
     assert_tapped_return_availability(&mut game, &payment, true);
 }
 
@@ -353,11 +353,11 @@ fn tapped_return_excludes_its_source_when_it_requires_another_creature() {
         .unwrap();
     let object = game.permanent_object(creature).unwrap();
     game.state[object].activated_abilities = vec![counter_ability()];
-    game.tap_permanent(creature, true);
+    game.tap_permanent(creature, true, None);
     let mut payment = announced(&game, creature, CostStage::ManaAbilities);
     payment.owed.push(tapped_return_cost(1, true));
     assert_tapped_return_availability(&mut game, &payment, false);
-    game.tap_permanent(second, true);
+    game.tap_permanent(second, true, None);
     assert_tapped_return_availability(&mut game, &payment, true);
 }
 
@@ -366,7 +366,7 @@ fn tapped_return_excludes_pending_payment_departures() {
     let (mut game, source, creature) = board();
     let object = game.permanent_object(creature).unwrap();
     game.state[object].activated_abilities = vec![counter_ability()];
-    game.tap_permanent(creature, true);
+    game.tap_permanent(creature, true, None);
 
     let mut payment = announced(&game, creature, CostStage::ManaAbilities);
     payment.owed.push(tapped_return_cost(1, false));
@@ -462,7 +462,7 @@ fn closed_announced_callers_prune_fixed_creature_taps_while_awaiting_a_tapped_re
         }
         for return_available in [false, true] {
             if return_available {
-                game.tap_permanent(return_candidate, true);
+                game.tap_permanent(return_candidate, true, None);
             }
             let root = model(&game, None);
             let has_fixed = |id| {

@@ -466,7 +466,7 @@ fn counted_sacrifices_keep_every_remaining_treasure_in_order() {
     for _ in 0..6 {
         let id = game.create_token("token.treasure", player).unwrap();
         if choices.len() < 5 {
-            assert!(game.tap_permanent(id, false));
+            assert!(game.tap_permanent(id, false, None));
         }
         choices.push(game.live_permanent(id).object);
     }
@@ -1194,7 +1194,7 @@ fn tapped_land_keeps_non_tap_mana_abilities() {
     let can_pay =
         |game: &Game, cost| game.can_pay_with_mana_abilities(player, &ManaCost::parse(cost), None);
     assert!(can_pay(&game, "G"));
-    assert!(game.tap_permanent(land, false));
+    assert!(game.tap_permanent(land, false, None));
     assert!(!can_pay(&game, "G"));
 
     let object = game.permanent_object(land).unwrap();
@@ -2661,7 +2661,7 @@ fn chosen_mana_sacrifice_rejects_reserved_and_stale_objects() {
             .unwrap()
     });
     let source_object = game.permanent_object(source).unwrap();
-    assert!(game.tap_permanent(tapped, false));
+    assert!(game.tap_permanent(tapped, false, None));
     let reserved = game.permanent_object(tapped).unwrap();
     let stale = game.permanent_object(leaving).unwrap();
     let exiled = game.move_object(stale, ZoneType::Exile);
@@ -3779,7 +3779,7 @@ fn rockets_bounds_nested_filters_and_replays_large_splits() {
                 .scenario_force_battlefield(player, "Pentad Prism", true)
                 .unwrap();
             game.state.change_counters(id, CounterKind::Charge, count);
-            assert!(game.tap_permanent(id, false));
+            assert!(game.tap_permanent(id, false, None));
             prisms.push(id);
             max_x += count as usize;
         }
@@ -3787,7 +3787,7 @@ fn rockets_bounds_nested_filters_and_replays_large_splits() {
             let tapped = game
                 .scenario_force_battlefield(player, "Mountain", true)
                 .unwrap();
-            assert!(game.tap_permanent(tapped, false));
+            assert!(game.tap_permanent(tapped, false, None));
             *game.state.mana_pool_mut(player) = Mana::parse("UU").into();
             max_x += 2;
         }

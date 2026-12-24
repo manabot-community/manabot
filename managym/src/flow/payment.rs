@@ -2139,7 +2139,7 @@ impl Game {
                 let Some(permanent) = self.state.permanent_of(object) else {
                     return false;
                 };
-                self.tap_permanent(permanent, false);
+                self.tap_permanent(permanent, false, Some(player));
                 receipt.contribute(object, How::Tapped, *toward);
                 cost.count -= 1;
                 cost.count == 0
@@ -3755,7 +3755,7 @@ impl Game {
                     .crew_candidates(player, &payment, power, selected, None)
                     .is_empty()
             {
-                self.finish_tap_power(&mut payment);
+                self.finish_tap_power(player, &mut payment);
             }
         }
         // Publish a snapshot for observations and replay. Payment decisions
@@ -4381,7 +4381,7 @@ impl Game {
                     return Err(AgentError("more power is owed".into()));
                 }
                 let mut payment = payment.clone();
-                self.finish_tap_power(&mut payment);
+                self.finish_tap_power(player, &mut payment);
                 self.advance_payment(player, payment)
             }
             component => {
@@ -4443,7 +4443,7 @@ impl Game {
         among.len() >= usize::from(min_types)
     }
 
-    fn finish_tap_power(&mut self, payment: &mut Payment) {
+    fn finish_tap_power(&mut self, player: PlayerId, payment: &mut Payment) {
         let CostComponent::TapPower {
             toward, selected, ..
         } = payment.owed.remove(0)
@@ -4457,10 +4457,15 @@ impl Game {
                 self.state.permanent_of(object).expect("selected creature")
             })
             .collect();
-        self.commit_cost_taps(tapped, Some(toward));
+        self.commit_cost_taps(tapped, Some(toward), player);
     }
 
-    pub(super) fn commit_cost_taps(&mut self, tapped: Vec<PermanentId>, toward: Option<Toward>) {
+    pub(super) fn commit_cost_taps(
+        &mut self,
+        tapped: Vec<PermanentId>,
+        toward: Option<Toward>,
+        by: PlayerId,
+    ) {
         let firsts: Vec<bool> = tapped
             .iter()
             .map(|&permanent| !self.state.tapped_this_turn(permanent))
@@ -4476,6 +4481,7 @@ impl Game {
                 for_mana: false,
                 toward,
                 first_this_turn,
+                by: Some(by),
             });
         }
     }
@@ -4523,7 +4529,7 @@ impl Game {
 
         let events = self.chosen_card_events(player, &payment)?;
         let counters = self.announced_counter_events(player, &payment)?;
-        self.commit_announced_taps(&payment)?;
+        self.commit_announced_taps(player, &payment)?;
         let batch = self.announced_cost_batch(&payment.receipt, counters, events);
         payment.stage = CostStage::ChosenCostsMade;
         self.run_payment_frame(EffectFrame {
@@ -4671,7 +4677,7 @@ impl Game {
 
     /// Counted taps commit with the chosen costs, including when Delve
     /// brings that step forward to use a card about to enter the graveyard.
-    fn commit_announced_taps(&mut self, payment: &Payment) -> Result<(), AgentError> {
+    fn commit_announced_taps(&mut self, player: PlayerId, payment: &Payment) -> Result<(), AgentError> {
         if payment.stage == CostStage::ChosenCostsMade {
             return Ok(());
         }
@@ -4689,7 +4695,7 @@ impl Game {
                     })
             })
             .collect::<Result<Vec<_>, _>>()?;
-        self.commit_cost_taps(taps, None);
+        self.commit_cost_taps(taps, None, player);
         Ok(())
     }
 
@@ -4747,7 +4753,7 @@ impl Game {
                 }
             }
         }
-        self.commit_announced_taps(&payment)?;
+        self.commit_announced_taps(player, &payment)?;
         for object in payment.receipt.paid_as(How::Unattached).collect::<Vec<_>>() {
             if let Some(id) = self.state.permanent_of(object) {
                 self.detach_permanent(id);
@@ -4838,7 +4844,7 @@ impl Game {
                                 .state
                                 .permanent_of(object)
                                 .ok_or_else(|| AgentError("the grantor has left".into()))?;
-                            if !self.tap_permanent(grantor, false) {
+                            if !self.tap_permanent(grantor, false, Some(player)) {
                                 return Err(AgentError("cannot tap the grantor".into()));
                             }
                             continue;
@@ -5354,7 +5360,7 @@ impl Game {
             .filter(|_| !options.is_empty())
             .ok_or_else(|| AgentError("permanent cannot help pay this cost".to_string()))?;
         self.pending_choice = None;
-        self.tap_permanent(tapped, false);
+        self.tap_permanent(tapped, false, Some(player));
         payment.begin_costs();
         match options[..] {
             [paid] => payment.help_tap_paid(object, paid),
@@ -5414,7 +5420,7 @@ impl Game {
                 "permanent cannot be tapped for waterbend".to_string(),
             ));
         };
-        self.tap_permanent(tapped, false);
+        self.tap_permanent(tapped, false, Some(player));
         *cost = paid.remaining(cost);
         receipt.contribute(object, How::Tapped, paid.toward);
         Ok(())

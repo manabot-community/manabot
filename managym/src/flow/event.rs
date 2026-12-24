@@ -252,6 +252,10 @@ pub enum GameEvent {
         /// It had not become tapped yet this turn.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         first_this_turn: bool,
+        /// The player who tapped it (CR 701.26a); `None` when no player did,
+        /// as in a regeneration replacement (CR 701.19a).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<PlayerId>,
     },
     /// A permanent transitioned from tapped to untapped.
     PermanentUntapped {

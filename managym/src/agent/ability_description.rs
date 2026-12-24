@@ -686,7 +686,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
         TriggerCondition::Prepared { condition } => {
             format!("{} (a prepared spell)", condition_description(condition, attached))
         }
-        TriggerCondition::BecomesTapped { subject, toward, per, first_this_turn } => {
+        TriggerCondition::BecomesTapped { subject, toward, per, first_this_turn, by } => {
             let paying = match toward {
                 None => String::new(),
                 Some(Toward::Teamwork) => " to pay a teamwork cost".into(),
@@ -696,6 +696,11 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 format!("{paying} for the first time each turn")
             } else {
                 paying
+            };
+            let paying = match by {
+                Actor::You => format!("{paying} by you"),
+                Actor::Opponent => format!("{paying} by an opponent"),
+                Actor::AnyPlayer => paying,
             };
             match per {
                 Per::Object => format!(
@@ -2263,6 +2268,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 SourceRelation::This => "that is this permanent",
                 SourceRelation::NamesakeOfLegendaryYouControl => {
                     "with the same name as a legendary permanent you control"
+                }
+                SourceRelation::NamesakeOfTokenYouControl => {
+                    "with the same name as a token you control"
                 }
             }
             .into(),
@@ -7182,6 +7190,7 @@ mod tests {
             toward: Some(Toward::Teamwork),
             per: managym_state::ability::Per::Object,
             first_this_turn: false,
+            by: Actor::AnyPlayer,
         };
         assert!(condition_description(&tapped, "it").ends_with("to pay a teamwork cost"));
     }

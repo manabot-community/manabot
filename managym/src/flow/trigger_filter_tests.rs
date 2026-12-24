@@ -127,6 +127,51 @@ fn ordinary_casts_check_for_crime_listeners_including_delayed_triggers() {
     assert!(game.state.delayed_triggers.is_empty());
 }
 
+/// CR 701.26a: "whenever you tap ..." reads who performed the tap; a
+/// regeneration tap (CR 701.19a) has no performer.
+#[test]
+fn becomes_tapped_reads_the_player_who_tapped() {
+    use crate::state::ability::Actor;
+
+    let (game, _, _, Target::Permanent(permanent), _) = target_authority_tests::fixture()
+    else {
+        unreachable!()
+    };
+    let object = game.permanent_object(permanent).unwrap();
+    let fires = |wanted: Actor, by: Option<PlayerId>| {
+        let mut game = game.fork_unobserved();
+        game.state[object].abilities = vec![Ability::Triggered {
+            condition: C::BecomesTapped {
+                subject: This,
+                toward: None,
+                per: Per::Object,
+                first_this_turn: false,
+                by: wanted,
+            },
+            intervening_if: None,
+            program: vec![].into(),
+        }];
+        let event = E::PermanentTapped {
+            permanent,
+            for_mana: false,
+            toward: None,
+            first_this_turn: true,
+            by,
+        };
+        let sources = game.trigger_ability_sources(&event);
+        !game
+            .firing_triggers(&event, &sources, |_| true, &mut None)
+            .is_empty()
+    };
+    let (you, them) = (PlayerId(0), PlayerId(1));
+    assert!(fires(Actor::You, Some(you)));
+    assert!(!fires(Actor::You, Some(them)));
+    assert!(!fires(Actor::You, None));
+    assert!(fires(Actor::Opponent, Some(them)));
+    assert!(!fires(Actor::Opponent, Some(you)));
+    assert!(fires(Actor::AnyPlayer, None));
+}
+
 #[test]
 fn coarse_filter_admits_trigger_occurrences() {
     let (mut game, bolt, spell, Target::Permanent(permanent), Target::Permanent(land)) =
@@ -674,6 +719,7 @@ fn coarse_filter_admits_trigger_occurrences() {
         for_mana: true,
         toward: None,
         first_this_turn: true,
+        by: None,
     };
     check(C::TappedForMana { subject: This }, tap.clone());
     check(
@@ -741,6 +787,7 @@ fn coarse_filter_admits_trigger_occurrences() {
                 per,
                 toward: None,
                 first_this_turn: false,
+                by: Actor::AnyPlayer,
             },
             event(tap.clone()),
         );

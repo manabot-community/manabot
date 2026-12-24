@@ -6179,7 +6179,7 @@ impl Game {
             if !self.permanent_can_pay_tap_cost(permanent_id) {
                 return Err(AgentError("source cannot pay tap cost".into()));
             }
-            self.tap_permanent(permanent_id, false);
+            self.tap_permanent(permanent_id, false, Some(player));
         }
         self.record_activation(permanent_id, &ability, &chosen_modes);
 

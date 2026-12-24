@@ -721,7 +721,8 @@ impl Game {
             effect::Modification,
         };
         self.break_simultaneous_batch();
-        self.tap_in_batch(enlisted, false);
+        let tapper = self.state.permanents[attacker].as_ref().map(|p| p.controller);
+        self.tap_in_batch(enlisted, false, tapper);
         self.emit(GameEvent::CreatureEnlisted { attacker, enlisted });
         let (Some(object), Some(controller)) = (
             self.permanent_object(attacker),
@@ -865,7 +866,10 @@ impl Game {
         if !has_vigilance {
             // CR 508.1f — Attackers without vigilance become tapped, which
             // fires "becomes tapped" triggers.
-            self.tap_in_batch(permanent_id, false);
+            let attacker = self.state.permanents[permanent_id]
+                .as_ref()
+                .map(|p| p.controller);
+            self.tap_in_batch(permanent_id, false, attacker);
         }
         if let Some(combat) = self.state.combat_mut() {
             combat.attack_targets.push((permanent_id, Some(target)));

@@ -5485,7 +5485,7 @@ impl Game {
                             *self.state.suspended_decision_mut() = Some(suspended);
                             return Err(AgentError("cannot tap the source".into()));
                         };
-                        self.tap_permanent(permanent, false);
+                        self.tap_permanent(permanent, false, Some(suspended.frame.controller));
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
@@ -8593,7 +8593,7 @@ mod payment_tests {
             }
 
             game.state.players[0].life = 1;
-            game.tap_permanent(island, false);
+            game.tap_permanent(island, false, None);
             game.tick().unwrap();
             assert_eq!(game.action_space().unwrap().actions, [decline.clone()]);
             let hash = game.state.deterministic_hash();

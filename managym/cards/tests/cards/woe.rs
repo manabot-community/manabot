@@ -4306,6 +4306,70 @@ mod sagas {
         assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
     }
 
+    /// CR 701.26a: the Sanctuary's own tap of an untapped opposing creature
+    /// triggers its second ability; tapping one that is already tapped does not.
+    #[test]
+    fn solitary_sanctuary_counts_the_taps_you_make() {
+        let mut s = start(&["Gray Ogre", "Runeclaw Bear"], "Solitary Sanctuary", "2W");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        cast(&mut s, "Solitary Sanctuary");
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(crate::support::inspect::tapped(&s, ogre));
+        assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 1);
+        assert_eq!(counters_of(&s, bear, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(pt(&s, bear), (3, 3));
+    }
+
+    #[test]
+    fn solitary_sanctuary_ignores_a_creature_that_was_already_tapped() {
+        let mut s = start(&["Gray Ogre", "Runeclaw Bear"], "Solitary Sanctuary", "2W");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+        cast(&mut s, "Solitary Sanctuary");
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 1);
+        assert_eq!(counters_of(&s, bear, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    /// Chapters I and II copy a nontoken creature as a hasty Reflection (II
+    /// cannot pick the one I copied: the token shares its name); III
+    /// sacrifices every Reflection you control.
+    #[test]
+    fn the_apprentices_folly_copies_each_name_once_then_sacrifices_reflections() {
+        let mut s = start(
+            &["Runeclaw Bear", "Hill Giant"],
+            "The Apprentice's Folly",
+            "2UR",
+        );
+        let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "The Apprentice's Folly");
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(bear)));
+        settle(&mut s);
+        let reflection = s.battlefield_permanents_named(0, "Runeclaw Bear");
+        assert_eq!(reflection.len(), 2);
+        let token = *reflection.iter().find(|&&p| p != bear).unwrap();
+        let view = s.game().characteristics(token);
+        assert!(view.subtypes.iter().any(|t| t == "Reflection"));
+        assert!(crate::support::inspect::keywords(&s, token).has(Keyword::Haste));
+        next_precombat_main_of(&mut s, 0);
+        // The Bear shares its name with a token you control and the token is
+        // no legal target, so the Giant is the only target and is chosen at once.
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 2);
+        next_precombat_main_of(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Runeclaw Bear").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    }
+
     /// Chapter I destroys a small opposing creature, II makes Food, III gives a Wicked Role.
     #[test]
     fn the_witchs_vanity_destroys_feeds_and_attaches_a_wicked_role() {
