@@ -683,24 +683,6 @@ impl CostBudget {
         }
     }
 
-    /// How many sequential payments of `unit` this budget can make: each needs
-    /// `unit` life to be offered, but is paid by exile while the library holds
-    /// `unit` cards, so exiled payments leave the life total intact.
-    pub(super) fn payments_of(self, unit: u32) -> u32 {
-        if !self.can_pay(unit) {
-            return 0;
-        }
-        self.most_payable() / unit + self.library_for_life.unwrap_or(0) / unit
-    }
-
-    /// Whether `total` can be paid as sequential `LifePayment::LIFE` payments.
-    fn can_pay_total(self, total: u32) -> bool {
-        match self.library_for_life {
-            None => self.can_pay(total),
-            Some(_) => total <= self.payments_of(LifePayment::LIFE) * LifePayment::LIFE,
-        }
-    }
-
     fn substitutions(
         self,
         cost: &ManaCost,
@@ -708,7 +690,7 @@ impl CostBudget {
         owed: u32,
     ) -> impl Iterator<Item = LifePayment> + '_ {
         let can_substitute = (cost.has_phyrexian() || colors != 0)
-            && self.can_pay_total(owed.saturating_add(LifePayment::LIFE));
+            && self.can_pay(owed.saturating_add(LifePayment::LIFE));
         can_substitute
             .then_some(cost)
             .into_iter()

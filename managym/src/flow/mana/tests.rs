@@ -3725,12 +3725,6 @@ fn library_for_life_budget_offers_by_life_and_spends_library() {
     assert!(budget.can_pay(3));
     let paid = budget.pay(3).unwrap();
     assert_eq!((paid.life, paid.library_for_life), (3, Some(7)));
-    assert_eq!(budget.payments_of(2), 1 + 5);
-    let short = super::CostBudget {
-        library_for_life: Some(10),
-        ..life_budget(1)
-    };
-    assert_eq!(short.payments_of(2), 0);
     let thin = super::CostBudget {
         library_for_life: Some(1),
         ..life_budget(3)

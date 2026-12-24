@@ -453,7 +453,7 @@ impl Game {
         };
         let Ok(taps) = position.automatic_taps(player, &cost) else {
             let life = position.offers_life_for_mana(player, &cost)
-                && position.life_budget(player).can_pay_total(
+                && position.life_budget(player).can_pay(
                     self.payment_life_owed(player)
                         .amount
                         .saturating_add(LifePayment::LIFE),

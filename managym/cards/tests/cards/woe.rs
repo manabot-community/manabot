@@ -5785,7 +5785,7 @@ fn life_payment_without_ashiok_still_costs_life() {
 #[test]
 fn ashiok_never_offers_a_life_payment_above_the_life_total() {
     use crate::support::game::{enter_battlefield, shorten_library};
-    for (life, offered) in [(1, false), (2, true)] {
+    for (life, offered) in [(1, false), (2, false), (3, false), (4, true)] {
         let mut s =
             five_color_unfunded_setup(&["Ashiok, Wicked Manipulator", "Dismember", "Gray Ogre"]);
         enter_battlefield(&mut s, "Ashiok, Wicked Manipulator");
@@ -6626,13 +6626,19 @@ fn ashiok_ultimate_ignores_exiled_cards_an_opponent_owns() {
     assert_eq!(s.zone_size(1, ZoneType::Library), opponent_library - 3);
 }
 
-/// Two 2-life Phyrexian payments under Ashiok: each spends library cards
-/// only while the library still holds that many, else life (CR 118.11, 119.4).
+/// Dismember's two {B/P} are one combined 4-life payment (CR 601.2h): Ashiok
+/// exiles four cards only when the library holds four, and the cast is never
+/// offered above the life total (CR 119.4), so it is never split into two
+/// 2-life payments.
 #[test]
-#[ignore = "ashiok-sequential-life: the payment path sums both {B/P} into one 4-life payment (decision.rs tail_life), so a 3-card library pays life and at 2 life the offered cast dead-ends in an empty PayOrNot"]
-fn ashiok_pays_sequential_life_costs_from_the_library_while_it_lasts() {
+fn ashiok_pays_dismembers_combined_life_from_the_library_only_when_it_holds_that_many() {
     use crate::support::game::{enter_battlefield, shorten_library};
-    for (library, life, exiled) in [(4, 20, 4), (3, 20, 2)] {
+    for (library, life, castable_now, exiled, life_after) in [
+        (4, 20, true, 4, 20),
+        (3, 20, true, 0, 16),
+        (5, 2, false, 0, 2),
+        (5, 4, true, 4, 4),
+    ] {
         let mut s =
             five_color_unfunded_setup(&["Ashiok, Wicked Manipulator", "Dismember", "Gray Ogre"]);
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
@@ -6644,13 +6650,25 @@ fn ashiok_pays_sequential_life_costs_from_the_library_while_it_lasts() {
         s.set_player_mana_pool(0, "1");
         s.game_mut().scenario_refresh_priority().unwrap();
         let before = s.zone_size(0, ZoneType::Exile);
-        assert!(castable(&mut s, card), "library {library}");
+        assert_eq!(
+            castable(&mut s, card),
+            castable_now,
+            "library {library} life {life}"
+        );
+        if !castable_now {
+            continue;
+        }
         cast_card(&mut s, card);
         settle(&mut s);
         assert_eq!(
             s.zone_size(0, ZoneType::Exile),
             before + exiled,
-            "library {library}"
+            "library {library} life {life}"
+        );
+        assert_eq!(
+            s.game().state.players[0].life,
+            life_after,
+            "library {library} life {life}"
         );
     }
 }
