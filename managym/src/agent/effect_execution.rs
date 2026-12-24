@@ -2790,10 +2790,13 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             remaining,
             last,
             assigned,
+            unblocked,
             ..
         } => {
             out.object(field::COMBAT_DAMAGE_SOURCE, *attacker);
-            out.object(field::TARGET, *blocker);
+            if !*unblocked {
+                out.object(field::TARGET, *blocker);
+            }
             out.field(
                 field::ANOTHER_DAMAGE_STEP,
                 &matches!(pass, crate::flow::game::CombatDamagePass::FirstStrike),

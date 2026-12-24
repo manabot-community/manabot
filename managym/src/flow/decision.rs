@@ -3871,6 +3871,7 @@ impl Game {
                 blocker,
                 minimum,
                 remaining,
+                unblocked,
                 ..
             } => ActionSpace {
                 player: Some(*player),
@@ -3881,10 +3882,15 @@ impl Game {
                         mode: amount as usize,
                     })
                     .collect(),
-                focus: vec![
-                    self.observed_object_id(*attacker),
-                    self.observed_object_id(*blocker),
-                ],
+                // CR 510.1c: the unblocked choice names no blocker.
+                focus: if *unblocked {
+                    vec![self.observed_object_id(*attacker)]
+                } else {
+                    vec![
+                        self.observed_object_id(*attacker),
+                        self.observed_object_id(*blocker),
+                    ]
+                },
             },
             Decision::OrderReplacement { player, candidates } => ActionSpace {
                 player: Some(*player),
