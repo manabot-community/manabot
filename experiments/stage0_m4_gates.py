@@ -380,7 +380,7 @@ def ensure_checkpoint(
     rel = uri.removeprefix(f"{R2_JOBS_ROOT}/")
     store = storage_from_uri(R2_JOBS_ROOT, region="auto")
     tmp = target.with_suffix(".tmp")
-    data = store.read(rel)
+    data = store.get(rel)
     tmp.write_bytes(data)
     digest = file_sha256(tmp)
     if digest != ref.artifact.sha256 or tmp.stat().st_size != ref.artifact.size_bytes:
