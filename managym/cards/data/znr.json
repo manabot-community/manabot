@@ -692,7 +692,7 @@
       "types": ["Land"],
       "mana_abilities": [{"mana": "{R}"}],
       "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 3}}}],
-      "text_box": "As Shatterskull, the Hammer Pass enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {R}."
+      "text_box": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {R}."
     }
   },
   {

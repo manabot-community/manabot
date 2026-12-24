@@ -3466,11 +3466,11 @@ fn kellan_the_fae_blooded_pumps_other_creatures_per_attachment_on_it() {
     use crate::support::game::five_color_setup;
     use managym::state::game_object::AttachmentTarget;
     let mut s = five_color_setup(&[
-        "Kellan, the Fae-Blooded // Birthright Boon",
+        "Kellan, the Fae-Blooded",
         "Conqueror's Flail",
         "Gray Ogre",
     ]);
-    let kellan = s.force_permanent_on_battlefield(0, "Kellan, the Fae-Blooded // Birthright Boon");
+    let kellan = s.force_permanent_on_battlefield(0, "Kellan, the Fae-Blooded");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let flail = s.force_permanent_on_battlefield(0, "Conqueror's Flail");
     let kellan_card = crate::support::inspect::card_of(&s, kellan);
@@ -3498,11 +3498,11 @@ fn birthright_boon_searches_then_kellan_casts_from_exile() {
     };
     use managym::state::card::SpellProfile;
     let mut s = five_color_setup(&[
-        "Kellan, the Fae-Blooded // Birthright Boon",
+        "Kellan, the Fae-Blooded",
         "Conqueror's Flail",
     ]);
     let flail = library_card(&s, 0, "Conqueror's Flail");
-    let kellan = move_to_hand(&mut s, "Kellan, the Fae-Blooded // Birthright Boon");
+    let kellan = move_to_hand(&mut s, "Kellan, the Fae-Blooded");
     cast_profile(&mut s, kellan, SpellProfile::Adventure);
     pay_rest(&mut s);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);

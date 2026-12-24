@@ -856,7 +856,7 @@
   {
     "key": "woe.kellan_the_fae_blooded",
     "scryfall_id": "ec5e2680-8b42-4571-ab45-4936aec51901",
-    "name": "Kellan, the Fae-Blooded // Birthright Boon",
+    "name": "Kellan, the Fae-Blooded",
     "mana_cost": "{2}{R}",
     "supertypes": ["Legendary"],
     "types": ["Creature"],
@@ -914,7 +914,7 @@
         "text_box": "Search your library for an Aura or Equipment card, reveal it, put it into your hand, then shuffle."
       }
     },
-    "text_box": "Double strike\nOther creatures you control get +1/+0 for each Aura and Equipment attached to Kellan, the Fae-Blooded."
+    "text_box": "Double strike\nOther creatures you control get +1/+0 for each Aura and Equipment attached to Kellan."
   },
   {
     "key": "woe.lord_skitter_sewer_king",
