@@ -2862,6 +2862,9 @@
           "damage": {
             "kind": "attribute"
           },
+          "damage_received_this_turn": {
+            "kind": "attribute"
+          },
           "damaged_permanents": {
             "kind": "attribute"
           },

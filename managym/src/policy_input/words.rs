@@ -141,6 +141,7 @@ input_words!(TextTerm {
     DealtCombatDamage => field("dealt_combat_damage"),
     DamageDealtThisTurn => field("damage_dealt_this_turn"),
     DealtDamageThisTurn => field("dealt_damage_this_turn"),
+    DamageReceivedThisTurn => field("damage_received_this_turn"),
     HasDealtDamage => field("has_dealt_damage"),
     DiscardedThisTurn => field("discarded_this_turn"),
     DrawnThisTurn => field("drawn_this_turn"),

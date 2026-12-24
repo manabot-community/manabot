@@ -486,6 +486,15 @@ pub(super) fn permanent_programs(
             }
         }
     }
+    if reads.reads(HistoryReads::DAMAGE_RECEIVED_AMOUNT) {
+        let received = turn.damage_received_by(permanent.object);
+        if received > 0 {
+            programs.push(fact(
+                TextTerm::DamageReceivedThisTurn,
+                number(i32::try_from(received).unwrap_or(i32::MAX)),
+            ));
+        }
+    }
     flag(
         programs,
         reads.reads(HistoryReads::ATTACKS) && turn.attack_count(permanent.object) > 0,

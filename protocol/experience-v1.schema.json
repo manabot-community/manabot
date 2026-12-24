@@ -1319,6 +1319,12 @@
           "type": "integer",
           "format": "int32"
         },
+        "damage_received_this_turn": {
+          "description": "Total damage dealt to it this turn (CR 120.3), when a card reads it.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "damaged_permanents": {
           "type": "array",
           "items": {

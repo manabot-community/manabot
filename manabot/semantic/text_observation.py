@@ -1761,6 +1761,8 @@ class _Renderer:
             parts.append(f"chose {self.name(chosen)}")
         if permanent.dealt_damage_this_turn:
             parts.append("dealt damage this turn")
+        if permanent.damage_received_this_turn:
+            parts.append(f"was dealt {permanent.damage_received_this_turn} damage this turn")
         if permanent.has_dealt_damage:
             parts.append("has dealt damage")
         if permanent.has_dealt_damage_this_turn:

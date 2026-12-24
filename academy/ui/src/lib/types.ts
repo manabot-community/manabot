@@ -283,6 +283,8 @@ export interface PermanentState {
   activation_resolutions?: [number, number][];
   /** It was dealt damage this turn. */
   dealt_damage_this_turn?: boolean;
+  /** Total damage dealt to it this turn, when a card reads it. */
+  damage_received_this_turn?: number;
   entered_this_turn?: boolean;
   /** Continuous effects on it, in timestamp order. */
   effects?: ContinuousEffect[];

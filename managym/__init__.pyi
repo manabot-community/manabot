@@ -1280,6 +1280,7 @@ class Permanent:
     attacked_this_turn: bool
     kicked: bool
     dealt_damage_this_turn: bool
+    damage_received_this_turn: int
     has_dealt_damage: bool
     has_dealt_damage_this_turn: bool
     tapped_this_turn: bool

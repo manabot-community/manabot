@@ -2477,6 +2477,14 @@ impl PyPermanent {
         self.data.entered_this_turn
     }
     #[getter]
+    fn damage_received_this_turn(&self) -> u32 {
+        self.data.damage_received_this_turn
+    }
+    #[setter]
+    fn set_damage_received_this_turn(&mut self, value: u32) {
+        self.data.damage_received_this_turn = value;
+    }
+    #[getter]
     fn dealt_damage_this_turn(&self) -> bool {
         self.data.dealt_damage_this_turn
     }

@@ -709,6 +709,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         targeted_this_turn: _,
         damage_pairs: _,
         damage_dealt_this_turn: _,
+        damage_received_this_turn: _,
         damage_controllers: _,
         combat_hit_sources: _,
         ability_resolutions_this_turn: _,
@@ -961,6 +962,9 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         (
             "damage_dealt_this_turn", Seen::Via("PlayerData.damage_dealt_this_turn"),
+        ),
+        (
+            "damage_received_this_turn", Seen::Via("PermanentData.damage_received_this_turn"),
         ),
         (
             "damage_controllers",

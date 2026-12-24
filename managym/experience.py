@@ -647,6 +647,9 @@ class LegacyPermanentView(ProtocolModel):
     dealt_damage_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    damage_received_this_turn: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
     has_dealt_damage: bool = Field(default=False, exclude_if=lambda value: not value)
     has_dealt_damage_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value

@@ -2480,6 +2480,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "chosen_permanents": "chose each named permanent",
         "used_abilities": "used-up abilities",
         "dealt_damage_this_turn": "dealt damage this turn",
+        "damage_received_this_turn": "was dealt N damage this turn",
         "has_dealt_damage": "has dealt damage",
         "has_dealt_damage_this_turn": "has dealt damage this turn",
         "tapped_this_turn": "tapped this turn",

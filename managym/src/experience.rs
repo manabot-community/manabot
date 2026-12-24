@@ -643,6 +643,9 @@ pub struct LegacyPermanentView {
     /// It was dealt damage this turn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dealt_damage_this_turn: bool,
+    /// Total damage dealt to it this turn (CR 120.3), when a card reads it.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub damage_received_this_turn: u32,
     /// It has dealt damage since entering, when tracked by the match.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_dealt_damage: bool,

@@ -3084,6 +3084,43 @@
     "text_box": "Syr Ginger has trample, hexproof, and haste as long as an opponent controls a planeswalker.\nWhenever another artifact you control is put into a graveyard from the battlefield, put a +1/+1 counter on Syr Ginger and scry 1.\n{2}, {T}, Sacrifice Syr Ginger: You gain life equal to its power."
   },
   {
+    "key": "woe.talion_the_kindly_lord",
+    "scryfall_id": "a019e34d-00c4-4687-9d41-fe550bf1dbdc",
+    "name": "Talion, the Kindly Lord",
+    "mana_cost": "{2}{U/B}{U/B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Noble"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "Opponent",
+            "predicate": {
+              "any_of": [
+                {"source_relation": "ManaValueEqualsChosenNumber"},
+                {"source_relation": "PowerEqualsChosenNumber"},
+                {"source_relation": "ToughnessEqualsChosenNumber"}
+              ]
+            }
+          },
+          "program": [
+            {"effect": "LoseLife", "player": "TriggeringPlayer", "amount": 2},
+            {"effect": "DrawCards", "count": 1}
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "AsEntersChoose", "kind": {"Number": {"min": 1, "max": 10}}}
+    ],
+    "text_box": "Flying\nAs Talion, the Kindly Lord enters, choose a number between 1 and 10.\nWhenever an opponent casts a spell with mana value, power, or toughness equal to the chosen number, that player loses 2 life and you draw a card."
+  },
+  {
     "key": "woe.talions_messenger",
     "scryfall_id": "35fb0640-5b04-4687-b863-46a8b8d36809",
     "name": "Talion's Messenger",
@@ -3143,6 +3180,32 @@
       }
     ],
     "text_box": "Flying\nWhenever you attack with one or more Faeries, draw a card, then discard a card. When you discard a card this way, put a +1/+1 counter on target Faerie you control."
+  },
+  {
+    "key": "woe.tangled_colony",
+    "scryfall_id": "77111ce8-6469-4bf7-882a-4ded1e5d7cad",
+    "name": "Tangled Colony",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Rat"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.rat",
+              "count": {"value": "Property", "of": "This", "property": "DamageDealtThisTurn"}
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
+    "text_box": "This creature can't block.\nWhen this creature dies, create X 1/1 black Rat creature tokens with \"This token can't block,\" where X is the amount of damage dealt to it this turn."
   },
   {
     "key": "woe.tanglespan_lookout",
@@ -4550,41 +4613,6 @@
     "text_box": "When this creature enters, draw a card."
   },
   {
-    "key": "woe.talion_the_kindly_lord",
-    "scryfall_id": "a019e34d-00c4-4687-9d41-fe550bf1dbdc",
-    "name": "Talion, the Kindly Lord",
-    "mana_cost": "{2}{U/B}{U/B}",
-    "supertypes": ["Legendary"],
-    "types": ["Creature"],
-    "subtypes": ["Faerie", "Noble"],
-    "power": 3,
-    "toughness": 4,
-    "keywords": ["flying"],
-    "abilities": [
-      {
-        "Triggered": {
-          "condition": {
-            "when": "Casts",
-            "who": "Opponent",
-            "predicate": {
-              "any_of": [
-                {"source_relation": "ManaValueEqualsChosenNumber"},
-                {"source_relation": "PowerEqualsChosenNumber"},
-                {"source_relation": "ToughnessEqualsChosenNumber"}
-              ]
-            }
-          },
-          "program": [
-            {"effect": "LoseLife", "player": "TriggeringPlayer", "amount": 2},
-            {"effect": "DrawCards", "count": 1}
-          ]
-        }
-      }
-    ],
-    "replacement_effects": [{"replace": "AsEntersChoose", "kind": {"Number": {"min": 1, "max": 10}}}],
-    "text_box": "Flying\nAs Talion, the Kindly Lord enters, choose a number between 1 and 10.\nWhenever an opponent casts a spell with mana value, power, or toughness equal to the chosen number, that player loses 2 life and you draw a card."
-  },
-  {
     "key": "woe.yenna_redtooth_regent",
     "scryfall_id": "e635d461-254a-434e-8e5d-dea61dd8ca4f",
     "name": "Yenna, Redtooth Regent",
@@ -4606,8 +4634,8 @@
               "spec": {
                 "zones": ["Battlefield"],
                 "whose": {"controlled_by": "You"},
-                "card_type": "Enchantment",
-                "none_of": [{"source_relation": "SharesNameWithAnotherPermanentYouControl"}]
+                "none_of": [{"source_relation": "SharesNameWithAnotherPermanentYouControl"}],
+                "card_type": "Enchantment"
               },
               "min": 1,
               "max": 1
@@ -4620,15 +4648,16 @@
                   "if": "Compare",
                   "left": {
                     "value": "Objects",
-                    "of": {"select": "Matching", "of": "CreatedThisWay", "predicate": {"subtype": "Aura"}}
+                    "of": {
+                      "select": "Matching",
+                      "of": "CreatedThisWay",
+                      "predicate": {"subtype": "Aura"}
+                    }
                   },
                   "op": "Ge",
                   "right": 1
                 },
-                "then": [
-                  {"effect": "Untap", "what": "This"},
-                  {"effect": "Scry", "count": 2}
-                ]
+                "then": [{"effect": "Untap", "what": "This"}, {"effect": "Scry", "count": 2}]
               }
             ]
           }
@@ -4636,31 +4665,5 @@
       }
     ],
     "text_box": "{2}, {T}: Choose target enchantment you control that doesn't have the same name as another permanent you control. Create a token that's a copy of it, except it isn't legendary. If the token is an Aura, untap Yenna, then scry 2. Activate only as a sorcery."
-  },
-  {
-    "key": "woe.tangled_colony",
-    "scryfall_id": "77111ce8-6469-4bf7-882a-4ded1e5d7cad",
-    "name": "Tangled Colony",
-    "mana_cost": "{1}{B}",
-    "types": ["Creature"],
-    "subtypes": ["Rat"],
-    "power": 3,
-    "toughness": 2,
-    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
-    "abilities": [
-      {
-        "Triggered": {
-          "condition": {"when": "Dies", "subject": "This"},
-          "program": [
-            {
-              "effect": "CreateToken",
-              "token": "token.rat",
-              "count": {"value": "Property", "of": "This", "property": "DamageDealtThisTurn"}
-            }
-          ]
-        }
-      }
-    ],
-    "text_box": "This creature can't block.\nWhen this creature dies, create X 1/1 black Rat creature tokens with \"This token can't block,\" where X is the amount of damage dealt to it this turn."
   }
 ]
