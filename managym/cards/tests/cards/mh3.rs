@@ -7007,6 +7007,19 @@ mod glaring_fleshraker {
         assert_eq!(s.life(1), 19);
     }
 
+    #[test]
+    fn a_colored_spell_makes_no_spawn() {
+        let mut s = five_color_setup(&["Glaring Fleshraker", "Llanowar Elves"]);
+        s.force_permanent_on_battlefield(0, "Glaring Fleshraker");
+        let elves = force_new_card_in_hand(&mut s, 0, "Llanowar Elves");
+        cast_card(&mut s, elves);
+        resolve_everything(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Eldrazi Spawn Token")
+            .is_empty());
+        assert_eq!(s.life(1), 20);
+    }
+
     /// Ruling 2024-06-07: the cast trigger resolves before the spell, even
     /// if the spell is countered.
     #[test]
