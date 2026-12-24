@@ -2995,6 +2995,7 @@ fn describe_selector(
                 }
                 Some(BoundController::ChosenPlayer) => " the chosen player controls",
                 Some(BoundController::TargetPlayer) => " target player controls",
+                Some(BoundController::AffectedPlayer) => " that player controls",
                 Some(BoundController::TriggeringPlayer) => " the triggering player controls",
             };
             let mut choices = Vec::new();
@@ -3476,6 +3477,18 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             turn,
             aggregate,
         } => turn_history_description(triggering, who, *count, *turn, *aggregate),
+        EffectValue::DamageDealtThisTurn { who, kind, color } => {
+            let kind = match kind {
+                DamageKind::Any => "",
+                DamageKind::Combat => "combat ",
+                DamageKind::Noncombat => "noncombat ",
+            };
+            format!(
+                "the {kind}damage dealt this turn by {} sources controlled by {}",
+                color_word(*color),
+                player_description(triggering, who)
+            )
+        }
         EffectValue::TargetDivision => "the divided amount".into(),
     }
 }
@@ -4516,6 +4529,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 _ => format!("{subject} connives {}", value_description(triggering, count)),
             }
         },
+        Explore { what } => format!("{} explores", selector_description(triggering, what)),
         ShareAbilities { among, keywords, protection, landwalk, duration } => {
             let mut shared = keywords.names().iter().map(|name| name.to_string()).collect::<Vec<_>>();
             if *protection {
@@ -4902,10 +4916,12 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             let limit = count.map_or_else(|| "any number of".into(), |n| format!("up to {n}"));
             format!("Exile {limit} cards named {name} from the graveyard, hand, and library of {}, then that player shuffles", player_description(triggering, player))
         }
-        SearchAndExileNamed { player, named } => format!(
-            "Search the graveyard, hand, and library of {} for cards with the same name as {}, exile them, then that player shuffles",
+        SearchAndExileNamed { player, named, any_number, draw_for_hand_exiled } => format!(
+            "Search the graveyard, hand, and library of {} for {} cards with the same name as {}, exile them, then that player shuffles{}",
             player_description(triggering, player),
+            if *any_number { "any number of" } else { "all" },
             selector_description(triggering, named),
+            if *draw_for_hand_exiled { " and draws a card for each card exiled from their hand this way" } else { "" },
         ),
         OptionalManaPaymentX { min, max: None, if_paid } if *min == 0 => format!("Choose X. You may pay {{X}}. If you do, {}", effects_description_in(triggering, if_paid)),
         OptionalManaPaymentX { min, max: Some(max), if_paid } if *min == 0 => format!("Choose X, at most {max}. You may pay {{X}}. If you do, {}", effects_description_in(triggering, if_paid)),
@@ -6295,6 +6311,14 @@ fn continuous_replacement_description(
         ),
         ReplacementEffect::ModifyDamage { transform: DamageTransform::Triple, .. } => format!(
             "Damage that would be dealt to {player} or a permanent {control} would be tripled{until}"
+        ),
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::AtLeast(floor), .. } => format!(
+            "Damage that would be dealt to {player} or a permanent {control} is dealt as at least {} instead{until}",
+            value_description(triggering, floor)
+        ),
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::Add(amount), .. } => format!(
+            "Damage that would be dealt to {player} or a permanent {control} is increased by {}{until}",
+            value_description(triggering, amount)
         ),
         ReplacementEffect::EntersWithCounters { kind, count, tapped_if, .. } => format!(
             "{subject} enters with additional {} counters: {}{}",
