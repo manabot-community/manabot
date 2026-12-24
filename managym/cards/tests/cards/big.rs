@@ -1298,3 +1298,47 @@ mod territory_forge {
         settle(s);
     }
 }
+
+/// Greed's Gambit: a big entry payoff, and a bigger bill when it leaves.
+mod greeds_gambit {
+    use crate::support::{game::five_color_setup, inspect::hand, play::enter_and_settle};
+
+    #[test]
+    fn entering_draws_gains_and_makes_three_bats() {
+        let mut s = five_color_setup(&["Greed's Gambit"]);
+        let before = hand(&s, 0).len();
+        let life = s.life(0);
+        enter_and_settle(&mut s, "Greed's Gambit");
+        assert_eq!(s.battlefield_permanents_named(0, "Bat Token").len(), 3);
+        assert_eq!(s.life(0), life + 6);
+        assert_eq!(hand(&s, 0).len(), before + 3);
+    }
+}
+
+/// Tarnation Vista: enters tapped with a chosen color.
+mod tarnation_vista {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::choose_mode,
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+
+    #[test]
+    fn enters_tapped_after_choosing_a_color() {
+        let mut s = five_color_setup(&["Tarnation Vista"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Tarnation Vista");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let i = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PlayLand { object, .. } if *object == card))
+            .unwrap();
+        s.step_action(i);
+        while s.action_space().kind == ActionSpaceKind::Modal {
+            choose_mode(&mut s, 0);
+        }
+        let vista = s.battlefield_permanents_named(0, "Tarnation Vista")[0];
+        assert!(s.game().state.permanents[vista].as_ref().unwrap().tapped);
+    }
+}

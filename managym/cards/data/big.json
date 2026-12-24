@@ -261,6 +261,74 @@
     "text_box": "Menace\nAt the beginning of your upkeep, you may create a Treasure token. When you do, target opponent creates a tapped Treasure token.\nWhenever this creature attacks, it deals damage to defending player equal to the number of artifacts they control."
   },
   {
+    "key": "big.greeds_gambit",
+    "scryfall_id": "5b60a1a6-b2ca-4dc2-a6d9-eff97092079a",
+    "name": "Greed's Gambit",
+    "mana_cost": "{3}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "DrawCards", "count": 3},
+            {"effect": "GainLife", "amount": 6},
+            {"effect": "CreateToken", "token": "token.bat_2_1_b_flying", "count": 3}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {"effect": "Discard"},
+            {"effect": "LoseLife", "player": "You", "amount": 2},
+            {
+              "effect": "Repeat",
+              "count": 1,
+              "then": {
+                "effect": "Sacrifice",
+                "what": {
+                  "select": "Chosen",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Discard", "count": 3},
+            {"effect": "LoseLife", "player": "You", "amount": 6},
+            {
+              "effect": "Repeat",
+              "count": 3,
+              "then": {
+                "effect": "Sacrifice",
+                "what": {
+                  "select": "Chosen",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, you draw three cards, gain 6 life, and create three 2/1 black Bat creature tokens with flying.\nAt the beginning of your end step, you discard a card, lose 2 life, and sacrifice a creature.\nWhen this enchantment leaves the battlefield, you discard three cards, lose 6 life, and sacrifice three creatures."
+  },
+  {
     "key": "big.harvester_of_misery",
     "scryfall_id": "a3012af9-621d-4fae-b00d-079a89ae35fe",
     "name": "Harvester of Misery",
@@ -802,6 +870,34 @@
       }
     ],
     "text_box": "Equipped creature gets +2/+2 and has protection from instants and from sorceries.\nWhenever equipped creature deals combat damage to a player, create a Treasure token. When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.\nEquip {2}"
+  },
+  {
+    "key": "big.tarnation_vista",
+    "scryfall_id": "962552a1-ec34-49e2-a23d-85dfb405d5e0",
+    "name": "Tarnation Vista",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddOneColorManaValue", "amount": 1, "chosen_color": true}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "AddManaPerColor",
+            "predicate": {"min_colors": 1, "none_of": [{"min_colors": 2}]}
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersTapped", "on": "This"},
+      {"replace": "AsEntersChoose", "kind": "Color"}
+    ],
+    "text_box": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.\n{1}, {T}: For each color among monocolored permanents you control, add one mana of that color."
   },
   {
     "key": "big.territory_forge",
