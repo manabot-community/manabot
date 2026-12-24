@@ -2043,3 +2043,20 @@ fn rona_herald_of_invasion_transforms_into_the_obliterator() {
     assert_eq!(s.game().characteristics(permanent).pt(), (5, 5));
     assert!(keywords(&s, permanent).has(Keyword::Trample));
 }
+
+/// Invasion of Amonkhet: each player mills three, then each opponent discards
+/// a card and you draw a card.
+#[test]
+fn invasion_of_amonkhet_mills_both_players_then_discards_and_draws() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Invasion of Amonkhet", "Gray Ogre"]);
+    s.force_card_in_hand(1, "Gray Ogre");
+    let library = s.zone_size(1, ZoneType::Library);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    enter_and_settle(&mut s, "Invasion of Amonkhet");
+    assert_eq!(s.zone_size(1, ZoneType::Library), library - 3);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 3 + 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
