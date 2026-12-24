@@ -4256,6 +4256,19 @@ mod virtues {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     }
 
+    /// CR 603.2d: Virtue of Knowledge doubles another permanent's "whenever a
+    /// creature enters" trigger, not only the entering permanent's own.
+    #[test]
+    fn virtue_of_knowledge_repeats_another_permanents_enters_trigger() {
+        let mut s = five_color_setup(&["Virtue of Knowledge", "Impact Tremors", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Virtue of Knowledge");
+        s.force_permanent_on_battlefield(0, "Impact Tremors");
+        let life = s.life(1);
+        cast_main(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert_eq!(s.life(1), life - 2);
+    }
+
     /// CR 603.2d: an enters trigger fires twice with one Virtue of Knowledge.
     #[test]
     fn virtue_of_knowledge_repeats_an_enters_trigger() {
