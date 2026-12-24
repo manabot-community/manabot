@@ -5215,8 +5215,9 @@ Token creation replacements finish before the allocator assigns the token's
 viewer id, owner and kind. Draconic Visitor can replace a token's copiable
 characteristics while Doubling Season can replace the count. The affected
 player chooses the order and every resulting token keeps the entry
-instructions. Spell copies use `Object::spell_copy`. The zone
-allocator supplies each copy's `ObjectId`.
+instructions. Allocation then enforces the
+[token creation limit](#token-creation-limit). Spell copies use
+`Object::spell_copy`. The zone allocator supplies each copy's `ObjectId`.
 
 A Clone is still a card. An entry copy changes its copiable form, and a
 duration-limited copy such as Hall of Echoes stores the copied values in a
@@ -5820,6 +5821,27 @@ exist once resolution finishes.
   conspiracy as a card type and CR 201.4 allows naming any Oracle card, CR 315.3
   keeps Conspiracies out of every zone those choices match against, and omitting
   them preserves existing choice and vocabulary indices.
+
+#### Token creation limit
+
+The Comprehensive Rules place no limit on token creation. The engine stops
+creating tokens for a player at 250 battlefield tokens (`TOKEN_CREATION_LIMIT`)
+to bound memory use when an ability repeatedly doubles a token population.
+
+For example, The Unbeatable Squirrel Girl counts herself and 245 Squirrel
+tokens. Her `{1}{G}{G}{G}` ability would create 246 tokens but creates only
+five. At 250 it still resolves, allocating no objects and triggering no
+enters-the-battlefield abilities.
+
+After replacements, the engine counts the entry controller's battlefield
+tokens (including phased-out tokens) and tokens already queued to enter under
+that player's control in the same batch. Primary tokens take the remaining
+slots first, followed by added tokens. Follow-up effects and triggers count
+only tokens actually created.
+
+Control changes and resolving copies of permanent spells (CR 608.3f) can
+take a player past 250. Creation resumes below 250. Replays do not store
+the limit, so changing it can affect games where it cut a creation short.
 
 ## Policy graph
 

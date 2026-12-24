@@ -481,10 +481,10 @@ impl Game {
     pub(crate) fn untap_all_permanents(&mut self, player: PlayerId) {
         let untapping: Vec<PermanentId> = self
             .iter_battlefield_permanents(player)
-            .filter(|&id| !self.doesnt_untap(id))
+            .filter(|&id| self.can_untap(id) && !self.doesnt_untap(id))
             .collect();
         for permanent_id in untapping {
-            self.untap_permanent(permanent_id);
+            self.untap_permitted_permanent(permanent_id);
         }
     }
 
@@ -918,18 +918,25 @@ impl Game {
         true
     }
 
-    /// Untap a permanent, emitting `PermanentUntapped` on the tapped-to-
-    /// untapped transition ("becomes untapped"); a stun counter removed
-    /// instead (CR 122.1d) or an untapped permanent emits nothing. Every
-    /// untap, the untap step's included, comes through here. Returns whether
-    /// the permanent transitioned.
-    pub(crate) fn untap_permanent(&mut self, permanent_id: PermanentId) -> bool {
-        // CR 101.2: a permanent that can't become untapped never "would
-        // become untapped", so a stun counter on it stays (CR 122.1d). The
-        // untap step and "untap during each other untap step" both land here.
-        if self.cant_become_untapped(permanent_id) {
-            return false;
-        }
+    // CR 101.2: a permanent that can't untap never spends a stun counter.
+    fn can_untap(&self, id: PermanentId) -> bool {
+        self.state
+            .permanents
+            .get(id.0)
+            .and_then(Option::as_ref)
+            .is_some_and(|p| p.tapped)
+            && !self.cant_become_untapped(id)
+    }
+
+    /// Return whether this permanent untapped. The untap step checks all
+    /// restrictions first, then calls `untap_permitted_permanent` directly.
+    pub(crate) fn untap_permanent(&mut self, id: PermanentId) -> bool {
+        self.can_untap(id) && self.untap_permitted_permanent(id)
+    }
+
+    /// Emit only on a tapped-to-untapped transition. Removing a stun counter
+    /// instead (CR 122.1d) leaves the permanent tapped and its effects live.
+    fn untap_permitted_permanent(&mut self, permanent_id: PermanentId) -> bool {
         let untapped = self.state.untap(permanent_id);
         if untapped {
             if let Some(object) = self.permanent_object(permanent_id) {

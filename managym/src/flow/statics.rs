@@ -4441,6 +4441,41 @@ mod cache_tests {
     }
 
     #[test]
+    fn untap_checks_restrictions_before_their_source_untaps() {
+        let mut game = opening_game();
+        let player = game.active_player();
+        let [before, holder, after, stunned] = [(); 4].map(|_| {
+            let id = game.create_token("token.squirrel_1_1_g", player).unwrap();
+            game.state.tap(id);
+            id
+        });
+        let source = game.permanent_object(holder).unwrap();
+        game.record_continuous(
+            Some(source),
+            Some(source),
+            player,
+            [before, after].map(|id| game.affected_permanent(id).unwrap()),
+            Modification::Restriction(Restriction::CantBecomeUntapped),
+            EffectDuration::WhileSourceTapped,
+        );
+        for id in [after, stunned] {
+            game.state.permanents[id]
+                .as_mut()
+                .unwrap()
+                .change_counters(CounterKind::Stun, 1);
+        }
+
+        game.untap_all_permanents(player);
+
+        for id in [before, holder, after, stunned] {
+            let p = game.live_permanent(id);
+            assert_eq!(p.tapped, id != holder);
+            assert_eq!(p.counter_count(CounterKind::Stun), i32::from(id == after));
+        }
+        assert!(!game.cant_become_untapped(after));
+    }
+
+    #[test]
     fn may_not_untap_resumes_without_repeating_the_start_of_untap() {
         let mut game = opening_game();
         let player = game.active_player();
