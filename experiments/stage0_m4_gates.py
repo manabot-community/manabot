@@ -2646,12 +2646,10 @@ def run_anchors(
 
 def summarize_gate1(source: str | Path) -> dict[str, Any]:
     """Aggregate Gate 1 Etude tournament results with paired whole-deal 95% CIs."""
-    store = (
-        storage_from_uri(source, region="auto")
-        if str(source).startswith("r2://")
-        else None
-    )
-    del store  # `assemble` reads `source` directly via Etude's URI loader.
+    import duckdb
+
+    base = Path(str(source).removeprefix("file://")) / "stage0_m4_gates"
+    con = duckdb.connect()
     rows_out: dict[str, Any] = {}
     tournaments = [
         *(
@@ -2665,23 +2663,49 @@ def summarize_gate1(source: str | Path) -> dict[str, Any]:
         ),
     ]
     for name in tournaments:
-        try:
-            run = assemble(source, "stage0_m4_gates", name)
-        except Exception:
+        run_dirs = sorted(
+            d for d in base.iterdir() if d.is_dir() and d.name.startswith(f"{name}-")
+        )
+        if not run_dirs:
             continue
+        plays_files = [
+            str(pf) for rd in run_dirs for pf in sorted(rd.glob("blocks/*/plays.parquet"))
+        ]
+        failed_matches = 0
+        errors: Counter[str] = Counter()
+        for rd in run_dirs:
+            for bf in sorted(rd.glob("blocks/*/block.json")):
+                blk = json.loads(bf.read_text())
+                for m in blk.get("matches", ()):
+                    err = m.get("error")
+                    if err:
+                        failed_matches += 1
+                        errors[str(err).splitlines()[0]] += 1
         by_match: dict[str, list[float]] = defaultdict(list)
-        for play in run.tables.get("plays", ()):
-            if int(play["seat"]) == 0 and play.get("valid", True):
-                by_match[str(play["match"])].append(float(play["score"]))
+        invalid_games = 0
+        if plays_files:
+            for match_id, score, valid in con.execute(
+                "SELECT match, score, valid FROM read_parquet(?) WHERE seat = 0",
+                [plays_files],
+            ).fetchall():
+                if valid:
+                    by_match[str(match_id)].append(float(score))
+                else:
+                    invalid_games += 1
         complete = [
             float(np.mean(scores)) for scores in by_match.values() if len(scores) == 4
         ]
         arr = np.asarray(complete, dtype=np.float64)
         rows_out[name] = {
+            "run_ids": [rd.name for rd in run_dirs],
+            "scheduled_deals": 32,
             "complete_deals": len(complete),
+            "failed_matches": failed_matches,
+            "invalid_games": invalid_games,
             "games": len(complete) * 4,
             "win_rate": float(arr.mean()) if len(arr) else None,
             "ci95": _paired_ci(arr, seed=303) if len(arr) else None,
+            "errors": dict(errors),
         }
     return rows_out
 
