@@ -3548,6 +3548,60 @@ fn wicked_role_drains_when_replaced() {
     s.assert_life(1, 19);
 }
 
+/// Wicked Role triggers on the Aura reaching a graveyard from the battlefield
+/// (CR 704.5m), so a host that dies or is exiled drains once, while a host that
+/// stays does not.
+#[test]
+fn wicked_role_drains_when_its_host_leaves() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        play::{bolt, cast_profile, flicker_permanent, pay_rest, settle},
+    };
+    use managym::state::card::SpellProfile;
+    for exile in [false, true] {
+        let mut s =
+            five_color_setup(&["Conceited Witch", "Gray Ogre", "Lightning Bolt", "Unsummon"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let hand = move_to_hand(&mut s, "Conceited Witch");
+        cast_profile(&mut s, hand, SpellProfile::Adventure);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(roles_on(&s, 0, ogre), ["Wicked"]);
+        s.assert_life(1, 20);
+        if exile {
+            flicker_permanent(&mut s, ogre);
+        } else {
+            bolt(&mut s, ogre);
+        }
+        settle(&mut s);
+        assert!(roles_on(&s, 0, ogre).is_empty());
+        s.assert_life(1, 19);
+    }
+}
+
+/// Cursed Role sets base power and toughness (CR 613.4b); counters and pump
+/// apply on top (CR 613.4c).
+#[test]
+fn cursed_role_base_is_overlaid_by_counters_and_pump() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, set_counters},
+        play::{cast_profile, pay_rest, settle},
+    };
+    use managym::state::{card::SpellProfile, permanent::CounterKind};
+    let mut s = five_color_setup(&["Vantress Transmuter", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 2);
+    assert_eq!(s.game().characteristics(giant).pt(), (5, 5));
+    let hand = move_to_hand(&mut s, "Vantress Transmuter");
+    cast_profile(&mut s, hand, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(roles_on(&s, 0, giant), ["Cursed"]);
+    assert_eq!(s.game().characteristics(giant).pt(), (3, 3));
+}
+
 /// Croaking Curse taps its target, and Cursed Role makes it 1/1 even when the
 /// target was already tapped.
 #[test]
