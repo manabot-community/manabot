@@ -2395,3 +2395,218 @@ fn confounding_riddle_counters_a_spell_unless_four_is_paid() {
         }
     }
 }
+
+/// Greedy Freebooter's death trigger scries 1 (keep or bottom) and makes one
+/// untapped Treasure.
+#[test]
+fn greedy_freebooter_scries_one_and_makes_a_treasure_when_it_dies() {
+    use crate::support::{
+        game::pin_top,
+        inspect::library_top,
+        play::{bolt, choose},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+
+    for bottom in [false, true] {
+        let mut s = five_color_setup(&[
+            "Greedy Freebooter",
+            "Lightning Bolt",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        let freebooter = s.force_permanent_on_battlefield(0, "Greedy Freebooter");
+        let cards = pin_top(&mut s, &["Gray Ogre", "Hill Giant"]);
+        bolt(&mut s, freebooter);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::Scry);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ScryCard { to_bottom, .. } if *to_bottom == bottom),
+        );
+        assert_ne!(s.action_space().kind, ActionSpaceKind::Scry);
+        settle(&mut s);
+        assert_eq!(library_top(&s, 0), cards[usize::from(bottom)]);
+        let treasures = s.battlefield_permanents_named(0, "Treasure Token");
+        assert_eq!(treasures.len(), 1);
+        assert!(!tapped(&s, treasures[0]));
+        assert!(s
+            .battlefield_permanents_named(0, "Greedy Freebooter")
+            .is_empty());
+    }
+}
+
+/// Restless Reef enters tapped and animates into a blue and black 4/4 Shark
+/// with deathtouch that is still a land; attacking mills the target player.
+#[test]
+fn restless_reef_animates_into_a_deathtouch_shark_and_mills_four() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::library,
+        play::{animate_land, attack_with},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Restless Reef"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Reef");
+    clear_summoning_sickness(&mut s, land);
+    animate_land(&mut s, land, 0, "2UB");
+    let view = s.game().characteristics(land);
+    assert!(view.is_creature() && view.is_land());
+    assert!(view.has_subtype("Shark"));
+    assert_eq!(view.pt(), (4, 4));
+    assert!(view.keywords.has(Keyword::Deathtouch));
+    assert_eq!(
+        view.colors,
+        [Color::Blue, Color::Black].into_iter().collect()
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let before = library(&s, 1).len();
+    attack_with(&mut s, land);
+    crate::support::play::target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(library(&s, 1).len(), before - 4);
+}
+
+/// Pit of Offerings enters tapped and exiles up to three target cards from
+/// any graveyards (never a fourth); `{T}` then adds one color of the cards
+/// it exiled (CR 607.2a), and nothing for colorless cards.
+#[test]
+fn pit_of_offerings_exiles_up_to_three_and_adds_their_colors() {
+    use crate::support::{
+        game::{clear_hand, enters_battlefield_with_triggers, five_color_unfunded_setup},
+        inspect::zone_of,
+        play::{activate, choose_mode, offers_ability},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s =
+        five_color_unfunded_setup(&["Pit of Offerings", "Gray Ogre", "Serra Angel", "Plains"]);
+    s.allow_priority_floats();
+    clear_hand(&mut s, 0);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let angel = plant_in_graveyard(&mut s, 1, "Serra Angel");
+    let plains = plant_in_graveyard(&mut s, 0, "Plains");
+    let spare = plant_in_graveyard(&mut s, 1, "Plains");
+    let pit = enters_battlefield_with_triggers(&mut s, 0, "Pit of Offerings");
+    assert!(tapped(&s, pit));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    for card in [ogre, angel, plains] {
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+    }
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::ChooseTarget,
+        "a fourth target is never offered"
+    );
+    settle(&mut s);
+    for card in [ogre, angel, plains] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    assert_eq!(zone_of(&s, spare), Some(ZoneType::Graveyard));
+    s.game_mut().state.permanents[pit].as_mut().unwrap().tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(offers_ability(&mut s, pit, 0));
+    activate(&mut s, pit, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().actions.len(), 2, "exactly red and white");
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    let pool = s.game().state.players[0].mana_pool.mana().clone();
+    assert!(
+        pool == managym::state::mana::Mana::parse("R")
+            || pool == managym::state::mana::Mana::parse("W"),
+        "one mana of an exiled card's color, got {pool:?}"
+    );
+}
+
+/// Exiling only a colorless card leaves the color ability with nothing to
+/// add: it never adds `{C}`.
+#[test]
+fn pit_of_offerings_with_only_colorless_exiled_adds_no_colored_mana() {
+    use crate::support::{
+        game::{clear_hand, enters_battlefield_with_triggers, five_color_unfunded_setup},
+        inspect::zone_of,
+        play::{activate, offers_ability},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Pit of Offerings", "Plains"]);
+    s.allow_priority_floats();
+    clear_hand(&mut s, 0);
+    let plains = plant_in_graveyard(&mut s, 0, "Plains");
+    let pit = enters_battlefield_with_triggers(&mut s, 0, "Pit of Offerings");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(plains)));
+    settle(&mut s);
+    s.game_mut().state.permanents[pit].as_mut().unwrap().tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(zone_of(&s, plains), Some(ZoneType::Exile));
+    if offers_ability(&mut s, pit, 0) {
+        activate(&mut s, pit, 0);
+        settle(&mut s);
+    }
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        0,
+        "a colorless exiled card adds no mana, not even {{C}}"
+    );
+}
+
+/// Restless Anchorage animates into a white and blue 2/3 flying Bird that is
+/// still a land, and attacking creates a Map token.
+#[test]
+fn restless_anchorage_animates_into_a_flying_bird_and_makes_a_map() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{animate_land, attack_with},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Restless Anchorage"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Anchorage");
+    clear_summoning_sickness(&mut s, land);
+    animate_land(&mut s, land, 0, "1WU");
+    let view = s.game().characteristics(land);
+    assert!(view.is_creature() && view.is_land());
+    assert!(view.has_subtype("Bird"));
+    assert_eq!(view.pt(), (2, 3));
+    assert!(view.keywords.has(Keyword::Flying));
+    assert_eq!(
+        view.colors,
+        [Color::White, Color::Blue].into_iter().collect()
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, land);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
+}
+
+/// With nothing exiled, Pit of Offerings' color ability has nothing to add
+/// and, per its rulings, never adds {C}.
+#[test]
+fn pit_of_offerings_with_nothing_exiled_adds_no_mana() {
+    use crate::support::{
+        game::{clear_hand, enters_battlefield_with_triggers, five_color_unfunded_setup},
+        play::{activate, offers_ability},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Pit of Offerings"]);
+    s.allow_priority_floats();
+    clear_hand(&mut s, 0);
+    let pit = enters_battlefield_with_triggers(&mut s, 0, "Pit of Offerings");
+    settle(&mut s);
+    s.game_mut().state.permanents[pit].as_mut().unwrap().tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if offers_ability(&mut s, pit, 0) {
+        activate(&mut s, pit, 0);
+        settle(&mut s);
+    }
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
+/// CR 302.6: Reef and Anchorage animated on the turn they arrive can neither
+/// attack nor tap for mana; once controlled since turn start they can.
+#[test]
+fn restless_reef_and_anchorage_obey_summoning_sickness_when_animated() {
+    crate::support::play::manland_summoning_sickness("Restless Reef", 0, "2UB");
+    crate::support::play::manland_summoning_sickness("Restless Anchorage", 0, "1WU");
+}

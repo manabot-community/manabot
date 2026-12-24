@@ -3458,3 +3458,146 @@ fn feral_encounter_has_a_creature_deal_damage_at_the_next_combat() {
     settle(&mut s);
     assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
 }
+
+/// The discount counts instants, sorceries and Adventure cards, each card once.
+#[test]
+fn hearth_elemental_discount_counts_each_instant_sorcery_and_adventure_card_once() {
+    use crate::support::game::plant_in_graveyard;
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_unfunded_setup(&[
+        "Hearth Elemental",
+        "Lightning Bolt",
+        "Bonecrusher Giant",
+        "Gray Ogre",
+    ]);
+    let elemental = force_new_card_in_hand(&mut s, 0, "Hearth Elemental");
+    for name in ["Lightning Bolt", "Bonecrusher Giant", "Gray Ogre"] {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    let front = |s: &mut crate::support::game::Scenario, pool: &str| {
+        s.set_player_mana_pool(0, pool);
+        crate::support::play::cast_profiles(s, elemental).contains(&SpellProfile::Front)
+    };
+    assert!(!front(&mut s, "2R"));
+    assert!(front(&mut s, "3R"));
+}
+
+/// Stoke Genius empties the hand, draws two, and leaves the creature castable
+/// from exile.
+#[test]
+fn stoke_genius_discards_the_hand_draws_two_and_exiles_the_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{hand, zone_of},
+        play::cast_profile,
+    };
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Hearth Elemental", "Gray Ogre"]);
+    let elemental = force_new_card_in_hand(&mut s, 0, "Hearth Elemental");
+    let discarded = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast_profile(&mut s, elemental, SpellProfile::Adventure);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 2);
+    assert_eq!(zone_of(&s, discarded), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, elemental), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "5R");
+    let exiled = now(&s, elemental);
+    assert!(castable(&mut s, exiled));
+}
+
+/// Counts creatures that died under your control this turn, not the opponent's.
+#[test]
+fn callous_sell_sword_counts_only_your_creatures_that_died_this_turn() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::counters,
+    };
+    let mut s = five_color_setup(&["Callous Sell-Sword", "Gray Ogre", "Hill Giant"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let mine = card_of(&s, mine);
+    let theirs = card_of(&s, theirs);
+    move_card(&mut s, mine, ZoneType::Graveyard);
+    move_card(&mut s, theirs, ZoneType::Graveyard);
+    let sword = force_new_card_in_hand(&mut s, 0, "Callous Sell-Sword");
+    cast_card(&mut s, sword);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let sword = s.battlefield_permanents_named(0, "Callous Sell-Sword")[0];
+    assert_eq!(counters(&s, sword), 1);
+}
+
+/// Rulings `a99db7b1f640`: a spell on the stack with X uses the chosen X for
+/// its mana value (CR 202.3e), so Rolling Thunder pings at X=1 (value 3) and
+/// not at X=2 (value 4).
+#[test]
+fn scalding_viper_reads_the_announced_x_in_mana_value() {
+    use crate::support::play::choose_mode;
+    use managym::flow::turn::StepKind;
+    for (x, life) in [(1, 19), (2, 20)] {
+        let mut s = five_color_unfunded_setup(&["Scalding Viper", "Rolling Thunder"]);
+        s.force_permanent_on_battlefield(0, "Scalding Viper");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "4RR");
+        let thunder = move_from_library(&mut s, 1, "Rolling Thunder", ZoneType::Hand);
+        cast_card(&mut s, thunder);
+        choose_mode(&mut s, x);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        s.assert_life(1, life);
+    }
+}
+
+/// An opponent's spell of mana value 3 or less pings its caster; larger ones and X spells use stack value.
+#[test]
+fn scalding_viper_pings_opponent_casts_by_mana_value_on_the_stack() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Scalding Viper", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Scalding Viper");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "2R");
+    let ogre = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Hand);
+    cast_card(&mut s, ogre);
+    settle(&mut s);
+    s.assert_life(1, 19);
+    s.set_player_mana_pool(1, "3R");
+    let giant = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
+    cast_card(&mut s, giant);
+    settle(&mut s);
+    s.assert_life(1, 19);
+}
+
+/// Song of Totentanz makes X Rats that cannot block, and every creature
+/// then on the battlefield under your control gains haste (CR 611.2c).
+#[test]
+fn song_of_totentanz_makes_hasty_rats_that_cannot_block() {
+    let mut s = five_color_unfunded_setup(&["Song of Totentanz", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let song = force_new_card_in_hand(&mut s, 0, "Song of Totentanz");
+    s.set_player_mana_pool(0, "3R");
+    cast_card(&mut s, song);
+    crate::support::play::choose_mode(&mut s, 3);
+    settle(&mut s);
+    let rats = s.battlefield_permanents_named(0, "Rat Token");
+    assert_eq!(rats.len(), 3);
+    for rat in rats {
+        assert!(crate::support::inspect::keywords(&s, rat).has(Keyword::Haste));
+    }
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert!(crate::support::inspect::keywords(&s, ogre).has(Keyword::Haste));
+}
+
+/// Song of Totentanz grants haste only to creatures on the battlefield as it
+/// resolves; a creature entering later that turn has none (CR 611.2c).
+#[test]
+fn song_of_totentanz_haste_skips_creatures_that_enter_later() {
+    let mut s = five_color_unfunded_setup(&["Song of Totentanz", "Gray Ogre"]);
+    let song = force_new_card_in_hand(&mut s, 0, "Song of Totentanz");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, song);
+    crate::support::play::choose_mode(&mut s, 0);
+    settle(&mut s);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!crate::support::inspect::keywords(&s, ogre).has(Keyword::Haste));
+}

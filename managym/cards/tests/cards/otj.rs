@@ -4,8 +4,8 @@ use crate::support::{
     game::{five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, Scenario},
     inspect::{counters, now, offered_targets, top_spell, zone_of},
     play::{
-        activate, cast, cast_card, cast_profile, cast_profiles, castable, choose, settle,
-        spend_colorless,
+        activate, cast, cast_card, cast_profile, cast_profiles, castable, choose, resolve_top,
+        select_card, settle, spend_colorless,
     },
 };
 use managym::{
@@ -29,6 +29,14 @@ fn offered_modes(s: &Scenario) -> Vec<usize> {
 }
 
 /// Choose `modes` in printed order, then decline any further one.
+fn cast_lively_dirge(s: &mut Scenario, mana: &str, modes: &[usize]) {
+    s.set_player_mana_pool(0, mana);
+    cast(s, "Lively Dirge");
+    choose_modes(s, modes);
+    spend_colorless(s);
+    resolve_top(s);
+}
+
 fn choose_modes(s: &mut Scenario, modes: &[usize]) {
     for &wanted in modes {
         assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
@@ -2516,4 +2524,73 @@ fn scorching_shot_deals_five_to_a_creature_only() {
     assert!(s.choose_target(Target::Permanent(wurm)));
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Lively Dirge, first mode only: search for any card, put it into the
+/// graveyard (not the hand), then shuffle.
+#[test]
+fn lively_dirge_search_mode_puts_the_card_into_the_graveyard() {
+    use crate::support::inspect::library_card;
+    let mut s = five_color_unfunded_setup(&["Lively Dirge", "Gray Ogre"]);
+    cast_lively_dirge(&mut s, "B2", &[0]);
+    let ogre = library_card(&s, 0, "Gray Ogre");
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+/// The second mode can return a three-drop with a one-drop, but not two three-drops.
+#[test]
+fn lively_dirge_return_mode_respects_the_total_mana_value_budget() {
+    use crate::support::{game::plant_in_graveyard, inspect::offered_cards_with_aliases};
+    let mut s = five_color_unfunded_setup(&[
+        "Lively Dirge",
+        "Gray Ogre",
+        "Savannah Lions",
+        "Llanowar Elves",
+    ]);
+    let first = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let second = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    cast_lively_dirge(&mut s, "B3", &[1]);
+    select_card(&mut s, first);
+    let offered = offered_cards_with_aliases(&s);
+    assert!(!offered.contains(&now(&s, second)), "3 + 3 exceeds 4");
+    assert!(offered.contains(&now(&s, lions)), "3 + 1 fits");
+    select_card(&mut s, lions);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, elves), Some(ZoneType::Graveyard));
+}
+
+/// Both modes resolve in printed order, so the creature the search put into
+/// the graveyard can be returned by the same spell.
+#[test]
+fn lively_dirge_both_modes_tutor_then_reanimate_in_one_resolution() {
+    use crate::support::inspect::library_card;
+    let mut s = five_color_unfunded_setup(&["Lively Dirge", "Gray Ogre"]);
+    cast_lively_dirge(&mut s, "B4", &[0, 1]);
+    let ogre = library_card(&s, 0, "Gray Ogre");
+    select_card(&mut s, ogre);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+/// A card with {X} in its mana cost has X = 0 in the graveyard: Mockingbird
+/// (mana value 1) and a mana value 3 creature fit Lively Dirge's total of 4.
+#[test]
+fn lively_dirge_counts_x_as_zero_for_cards_in_the_graveyard() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_unfunded_setup(&["Lively Dirge", "Mockingbird", "Gray Ogre"]);
+    let mockingbird = plant_in_graveyard(&mut s, 0, "Mockingbird");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    cast_lively_dirge(&mut s, "B3", &[1]);
+    select_card(&mut s, mockingbird);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, mockingbird), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
 }

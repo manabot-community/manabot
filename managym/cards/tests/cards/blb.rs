@@ -4947,3 +4947,180 @@ fn cache_grab_makes_food_when_a_squirrel_is_controlled_even_if_declined() {
         );
     }
 }
+
+/// Rockface Village's restricted {R} pays for creature spells only; it can
+/// pay neither a noncreature spell nor an activation (including its own).
+#[test]
+fn rockface_village_red_mana_is_creature_spells_only() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::castable,
+    };
+    let mut s = five_color_unfunded_setup(&[CLAW, "Lightning Bolt", "Rockface Village"]);
+    s.force_permanent_on_battlefield(0, "Rockface Village");
+    let claw = force_new_card_in_hand(&mut s, 0, CLAW);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(castable(&mut s, claw), "restricted R casts a creature");
+    assert!(!castable(&mut s, bolt), "but not an instant");
+}
+
+/// The restricted {R} cannot pay an activated ability's {R}: a second
+/// Village's pump is not offered on Villages alone, but is with a Mountain.
+#[test]
+fn rockface_village_red_mana_cannot_pay_an_activation() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        play::offers_ability,
+    };
+    for mountain in [false, true] {
+        let mut s = five_color_unfunded_setup(&[CLAW, "Rockface Village", "Mountain"]);
+        let village = s.force_permanent_on_battlefield(0, "Rockface Village");
+        s.force_permanent_on_battlefield(0, "Rockface Village");
+        let claw = s.force_permanent_on_battlefield(0, CLAW);
+        clear_summoning_sickness(&mut s, claw);
+        if mountain {
+            s.force_permanent_on_battlefield(0, "Mountain");
+        }
+        assert_eq!(
+            offers_ability(&mut s, village, 1),
+            mountain,
+            "mountain: {mountain}"
+        );
+    }
+}
+
+/// The sorcery-speed ability pumps only the four named creature types.
+#[test]
+fn rockface_village_pumps_lizards_mice_otters_and_raccoons_at_sorcery_speed() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::offered_targets,
+        play::{activate, spend_colorless},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&[CLAW, "Gray Ogre", "Rockface Village", "Mountain"]);
+    let village = s.force_permanent_on_battlefield(0, "Rockface Village");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    let claw = s.force_permanent_on_battlefield(0, CLAW);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, claw);
+    activate(&mut s, village, 1);
+    spend_colorless(&mut s);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(claw)));
+    assert!(!offered.contains(&Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(claw)));
+    settle(&mut s);
+    let c = s.game().characteristics(claw);
+    assert_eq!((c.power, c.toughness), (2, 2));
+    assert!(c.keywords.has(Keyword::Haste));
+}
+
+/// Eddymurk Crab costs {1} less per instant or sorcery in your graveyard, enters
+/// tapped off your turn, and taps up to two creatures.
+#[test]
+fn eddymurk_crab_discounts_enters_tapped_off_turn_and_taps_creatures() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::tapped,
+        play::{castable_with_pool, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Eddymurk Crab", "Lightning Bolt", "Gray Ogre"]);
+    let crab = force_new_card_in_hand(&mut s, 0, "Eddymurk Crab");
+    assert!(!castable_with_pool(&mut s, "4UU", crab));
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    assert!(castable_with_pool(&mut s, "4UU", crab));
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "4UU");
+    cast_card(&mut s, crab);
+    crate::support::play::pay_rest(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    let crab = s.battlefield_permanents_named(0, "Eddymurk Crab")[0];
+    assert!(tapped(&s, crab), "enters tapped on the opponent's turn");
+    assert!(tapped(&s, theirs));
+}
+
+/// Long River's Pull: the gift draws the opponent a card before the counter;
+/// a noncreature spell can be countered only by promising it (CR 702.174m).
+#[test]
+fn long_rivers_pull_counters_a_noncreature_spell_only_with_the_gift() {
+    use crate::support::inspect::{hand, top_spell, zone_of};
+    let mut s = five_color_setup(&["Long River's Pull", "Lightning Bolt"]);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    let bolt = top_spell(&s).object;
+    let drawn = hand(&s, 1).len();
+    cast(&mut s, "Long River's Pull");
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 1).len(), drawn + 1, "the forced gift draws first");
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 20);
+}
+
+/// Without the gift, Long River's Pull counters creature spells and draws
+/// nobody a card.
+#[test]
+fn long_rivers_pull_without_the_gift_counters_a_creature_spell() {
+    use crate::support::inspect::{hand, top_spell, zone_of};
+    let mut s = five_color_setup(&["Long River's Pull", "Gray Ogre"]);
+    let ogre = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).object, crate::support::inspect::now(&s, ogre));
+    let drawn = hand(&s, 1).len();
+    cast(&mut s, "Long River's Pull");
+    pay_or_decline(&mut s, false);
+    assert!(s.choose_target(Target::StackSpell(crate::support::inspect::now(&s, ogre))));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 1).len(), drawn, "no gift, no card");
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+/// Starscape Cleric: offspring makes a 1/1 token copy; each life gain drains
+/// each opponent for 1; it cannot block.
+#[test]
+fn starscape_cleric_offspring_copy_drains_per_life_gain_and_cannot_block() {
+    use crate::support::{
+        cards::{blocks_against, lifelink_combat},
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::choose,
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Starscape Cleric"]);
+    let cleric = force_new_card_in_hand(&mut s, 0, "Starscape Cleric");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3BB");
+    cast_card(&mut s, cleric);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let mut sizes: Vec<_> = s
+        .battlefield_permanents_named(0, "Starscape Cleric")
+        .iter()
+        .map(|&id| {
+            let c = s.game().characteristics(id);
+            (c.power, c.toughness)
+        })
+        .collect();
+    sizes.sort();
+    assert_eq!(sizes, vec![(1, 1), (2, 1)]);
+
+    let s = lifelink_combat(&["Starscape Cleric"], false);
+    s.assert_life(1, 16); // two Hawk hits, two drains
+    let s = lifelink_combat(&["Starscape Cleric"], true);
+    s.assert_life(1, 18); // one trample point, plus one drain for the Soldier's single gain
+
+    let mut s = five_color_setup(&["Starscape Cleric", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Starscape Cleric");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(blocks_against(&mut s, ogre).is_empty());
+}
