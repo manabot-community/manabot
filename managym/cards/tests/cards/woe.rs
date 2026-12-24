@@ -6062,9 +6062,8 @@ mod ingenious_prodigy_upkeep {
 mod ruling_witnesses {
     use super::*;
     use crate::support::{
-        game::{plant_in_graveyard, set_counters, until_end_of_turn},
-        inspect::{counters, keywords, offered_targets, permanent_named},
-        play::choose_mode,
+        game::{set_counters, until_end_of_turn},
+        inspect::{counters, keywords, permanent_named},
     };
     use managym::state::{effect::Modification, permanent::CounterKind};
 
