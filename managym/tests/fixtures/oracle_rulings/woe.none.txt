@@ -1,7 +1,14 @@
 woe.edgewall_inn
+woe.frostbridge_guard
+woe.gruff_triplets
+woe.harried_spearguard
+woe.imodane_the_pyrohammer
+woe.ingenious_prodigy
 woe.lord_skitter_sewer_king
+woe.lord_skitters_butcher
+woe.merfolk_coralsmith
+woe.obyra_dreaming_duelist
 woe.quick_study
 woe.royal_treatment
 woe.scarecrow_guide
 woe.the_huntsmans_redemption
-woe.gruff_triplets

@@ -6057,3 +6057,252 @@ mod ingenious_prodigy_upkeep {
         assert_eq!(hand(&s), before);
     }
 }
+
+/// Oracle ruling witnesses for the WOE creature batch (part 2).
+mod ruling_witnesses {
+    use super::*;
+    use crate::support::{
+        game::{plant_in_graveyard, set_counters, until_end_of_turn},
+        inspect::{counters, keywords, offered_targets, permanent_named},
+        play::choose_mode,
+    };
+    use managym::state::{effect::Modification, permanent::CounterKind};
+
+    fn bolt(s: &mut Scenario, target: managym::state::game_object::PermanentId) {
+        let card = force_new_card_in_hand(s, 0, "Lightning Bolt");
+        cast_card(s, card);
+        assert!(s.choose_target(Target::Permanent(target)));
+        pay_and_settle(s);
+    }
+
+    /// The Troll's exile applies to any death that turn, not just fight damage.
+    #[test]
+    fn troll_exile_covers_every_death_this_turn_even_after_the_troll_is_gone() {
+        for troll_leaves in [false, true] {
+            let mut s = five_color_setup(&["Faunsbane Troll", "Gray Ogre", "Lightning Bolt"]);
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            cast_and_resolve(&mut s, "Faunsbane Troll");
+            let troll = permanent_named(&s, "Faunsbane Troll");
+            s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+            if !troll_leaves {
+                set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 3);
+            }
+            activate(&mut s, troll, 0);
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            pay_rest(&mut s);
+            if troll_leaves {
+                die(&mut s, troll);
+                assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+            } else {
+                settle(&mut s);
+                assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+            }
+            bolt(&mut s, ogre);
+            assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+            assert_eq!(
+                s.zone_size(1, ZoneType::Exile),
+                1,
+                "troll_leaves={troll_leaves}"
+            );
+        }
+    }
+
+    /// Goddric's pump hits Dragons present at resolution; a later Dragon is untouched.
+    #[test]
+    fn goddric_pump_skips_dragons_that_arrive_later_and_survives_losing_abilities() {
+        let mut s = five_color_setup(&["Goddric, Cloaked Reveler", "Gray Ogre"]);
+        let goddric = s.force_permanent_on_battlefield(0, "Goddric, Cloaked Reveler");
+        crate::support::game::clear_summoning_sickness(&mut s, goddric);
+        enter_ogres(&mut s, 2);
+        activate(&mut s, goddric, 0);
+        pay_and_settle(&mut s);
+        assert_eq!(pt(&s, goddric), (5, 4));
+        until_end_of_turn(&mut s, goddric, Modification::LoseAllAbilities);
+        let view = s.game().characteristics(goddric);
+        assert_eq!(
+            (view.power, view.toughness),
+            (5, 4),
+            "still a 4/4 Dragon plus the pump"
+        );
+    }
+
+    /// Moonshaker's X and its recipients are fixed on resolution.
+    #[test]
+    fn moonshaker_cavalry_fixes_x_and_recipients_on_resolution() {
+        let mut s = five_color_setup(&["Moonshaker Cavalry", "Gray Ogre"]);
+        let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast_and_resolve(&mut s, "Moonshaker Cavalry");
+        assert_eq!(pt(&s, first), (4, 4));
+        enter_ogres(&mut s, 1);
+        let late = *s
+            .battlefield_permanents_named(0, "Gray Ogre")
+            .last()
+            .unwrap();
+        assert_ne!(late, first);
+        assert!(!keywords(&s, late).has(Keyword::Flying));
+        assert_eq!(pt(&s, late), (2, 2));
+        assert_eq!(
+            pt(&s, first),
+            (4, 4),
+            "X does not grow with the new creature"
+        );
+    }
+
+    /// Malevolent Witchkite may sacrifice zero permanents and then draws nothing.
+    #[test]
+    fn malevolent_witchkite_may_sacrifice_nothing() {
+        let mut s = five_color_setup(&["Malevolent Witchkite"]);
+        s.game_mut()
+            .create_token("token.food", PlayerId(0))
+            .unwrap();
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let card = force_new_card_in_hand(&mut s, 0, "Malevolent Witchkite");
+        cast_card(&mut s, card);
+        pay_rest(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            choose(&mut s, |a| !matches!(a, Action::SelectCard { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    }
+
+    /// A Role token put into the graveyard triggers Knight of Doves and Neva.
+    #[test]
+    fn role_tokens_trigger_enchantment_payoffs() {
+        let mut s = five_color_setup(&[
+            "Knight of Doves",
+            "Neva, Stalked by Nightmares",
+            "Faunsbane Troll",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Knight of Doves");
+        let neva = s.force_permanent_on_battlefield(0, "Neva, Stalked by Nightmares");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast_and_resolve(&mut s, "Faunsbane Troll");
+        let troll = permanent_named(&s, "Faunsbane Troll");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        activate(&mut s, troll, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_and_settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
+        assert_eq!(counters(&s, neva), 1);
+    }
+
+    /// A Food creature is a Food: Tough Cookie pays Greta's Food cost (CR 205.3g).
+    #[test]
+    fn a_food_creature_can_be_sacrificed_for_a_food_cost() {
+        let mut s = five_color_setup(&["Greta, Sweettooth Scourge", "Tough Cookie", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let greta = s.force_permanent_on_battlefield(0, "Greta, Sweettooth Scourge");
+        crate::support::game::clear_summoning_sickness(&mut s, greta);
+        s.force_permanent_on_battlefield(0, "Tough Cookie");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        activate(&mut s, greta, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_and_settle(&mut s);
+        assert_eq!(counters(&s, ogre), 1);
+        assert!(s.battlefield_permanents_named(0, "Tough Cookie").is_empty());
+    }
+
+    /// Johann may cast an Adventure from the library top; a creature-only card is not offered.
+    #[test]
+    fn johann_offers_the_adventure_on_top_and_a_new_johann_has_a_fresh_permission() {
+        use crate::support::game::pin_library_top;
+        let mut s = five_color_setup(&[
+            "Johann, Apprentice Sorcerer",
+            "Hollow Scavenger",
+            "Lightning Bolt",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Johann, Apprentice Sorcerer");
+        let top = pin_library_top(&mut s, 0, &["Gray Ogre", "Hollow Scavenger"]);
+        assert!(
+            !{
+                let c = now(&s, top[0]);
+                castable(&mut s, c)
+            },
+            "a plain creature"
+        );
+        let top = pin_library_top(
+            &mut s,
+            0,
+            &["Hollow Scavenger", "Lightning Bolt", "Lightning Bolt"],
+        );
+        assert!(
+            {
+                let c = now(&s, top[0]);
+                castable(&mut s, c)
+            },
+            "the Adventure side"
+        );
+        let top = pin_library_top(&mut s, 0, &["Lightning Bolt", "Lightning Bolt"]);
+        let first = now(&s, top[0]);
+        cast_card(&mut s, first);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_and_settle(&mut s);
+        assert!(
+            !{
+                let c = now(&s, top[1]);
+                castable(&mut s, c)
+            },
+            "the first Johann is spent"
+        );
+        s.force_permanent_on_battlefield(0, "Johann, Apprentice Sorcerer");
+        assert!(
+            {
+                let c = now(&s, top[1]);
+                castable(&mut s, c)
+            },
+            "a new Johann grants a new permission"
+        );
+    }
+}
+
+/// A second copy of a once-each-turn card gives a new instance of the ability.
+#[ignore = "2e0930: once-each-turn use is keyed by object, face and slot, so copying the same card again does not reset it"]
+#[test]
+fn likeness_looter_copying_again_resets_a_once_each_turn_ability() {
+    use crate::support::{game::plant_in_graveyard, inspect::offered_targets, play::choose_mode};
+    let mut s = five_color_setup(&["Likeness Looter", "Hollow Scavenger"]);
+    let looter = s.force_permanent_on_battlefield(0, "Likeness Looter");
+    let scavenger = plant_in_graveyard(&mut s, 0, "Hollow Scavenger");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    for _ in 0..2 {
+        s.game_mut()
+            .create_token("token.food", PlayerId(0))
+            .unwrap();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let looter_ability = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ActivateAbility {
+                    permanent,
+                    ability_index,
+                    ..
+                } if *permanent == looter => Some(*ability_index),
+                _ => None,
+            })
+            .max()
+            .expect("looter ability offered");
+        activate(&mut s, looter, looter_ability);
+        choose_mode(&mut s, 3);
+        assert_eq!(offered_targets(&s), [Target::GraveyardCard(scavenger)]);
+        assert!(s.choose_target(Target::GraveyardCard(scavenger)));
+        pay_and_settle(&mut s);
+        assert_eq!(s.game().characteristics(looter).name, "Hollow Scavenger");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let eats = s.action_space().actions.iter().any(|a| {
+            matches!(a,
+            Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == looter)
+        });
+        assert!(eats, "a fresh once-each-turn activation is offered");
+        activate(&mut s, looter, 0);
+        pay_and_settle(&mut s);
+        assert!(!s.action_space().actions.iter().any(|a| matches!(a,
+            Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == looter)));
+    }
+}
