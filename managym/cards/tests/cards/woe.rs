@@ -3645,3 +3645,334 @@ fn devouring_sugarmaw_makes_tokens_and_taps_with_nothing_to_sacrifice() {
     settle(&mut s);
     assert!(s.game().state.permanents[maw].as_ref().unwrap().tapped);
 }
+
+// --- Adventure creatures: slice 2 ---
+
+mod adventures {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_setup, force_new_card_in_hand, move_from_library,
+            move_to_hand, Scenario,
+        },
+        inspect::{counters_of, has_action, offered_targets, zone_of},
+        play::{attack_with, bolt, cast_card, cast_profile, pass_until, pay_rest, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            card::SpellProfile,
+            game_object::{ObjectId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    /// Cast the Adventure half of `name` at `target`, paying with the pool.
+    fn adventure_at(s: &mut Scenario, name: &str, target: Option<Target>) {
+        let card = move_to_hand(s, name);
+        cast_profile(s, card, SpellProfile::Adventure);
+        if let Some(target) = target {
+            assert!(s.choose_target(target));
+        }
+        pay_rest(s);
+        settle(s);
+    }
+
+    fn cast_main(s: &mut Scenario, name: &str) {
+        let card = move_to_hand(s, name);
+        cast_card(s, card);
+        pay_rest(s);
+    }
+
+    fn to_graveyard(s: &mut Scenario, player: usize, name: &str) -> ObjectId {
+        move_from_library(s, player, name, ZoneType::Graveyard)
+    }
+
+    /// CR 604.3: the creature cards in every graveyard set its size, counting
+    /// both players' cards.
+    #[test]
+    fn cruel_somnophage_counts_creature_cards_in_all_graveyards() {
+        let mut s = five_color_setup(&["Cruel Somnophage", "Gray Ogre", "Lightning Bolt"]);
+        let phage = s.force_permanent_on_battlefield(0, "Cruel Somnophage");
+        assert_eq!(s.game().characteristics(phage).pt(), (0, 0));
+        to_graveyard(&mut s, 0, "Gray Ogre");
+        to_graveyard(&mut s, 0, "Lightning Bolt");
+        assert_eq!(s.game().characteristics(phage).pt(), (1, 1));
+        to_graveyard(&mut s, 1, "Gray Ogre");
+        assert_eq!(s.game().characteristics(phage).pt(), (2, 2));
+    }
+
+    #[test]
+    fn cant_wake_up_mills_four_from_the_target_player() {
+        let mut s = five_color_setup(&["Cruel Somnophage"]);
+        let before = s.zone_size(1, ZoneType::Library);
+        let card = move_to_hand(&mut s, "Cruel Somnophage");
+        cast_profile(&mut s, card, SpellProfile::Adventure);
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Library), before - 4);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 4);
+    }
+
+    /// The trigger counts only earlier instants and sorceries this turn, so a
+    /// creature spell before it is ignored and the second instant is not first.
+    #[test]
+    fn aquatic_alchemist_pumps_on_the_first_instant_or_sorcery_only() {
+        let mut s = five_color_setup(&["Aquatic Alchemist", "Gray Ogre", "Lightning Bolt"]);
+        let alchemist = s.force_permanent_on_battlefield(0, "Aquatic Alchemist");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast_main(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(alchemist).pt(), (1, 3));
+        bolt(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(alchemist).pt(), (3, 3));
+        let other = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        bolt(&mut s, other);
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(alchemist).pt(), (3, 3));
+    }
+
+    /// Bubble Up offers instants and sorceries in your graveyard, not creatures
+    /// and not an Adventure creature card (CR 716.4).
+    #[test]
+    fn bubble_up_puts_an_instant_on_top_and_skips_creatures() {
+        let mut s = five_color_setup(&["Aquatic Alchemist", "Lightning Bolt", "Gray Ogre"]);
+        let bolt_card = to_graveyard(&mut s, 0, "Lightning Bolt");
+        let ogre = to_graveyard(&mut s, 0, "Gray Ogre");
+        let alchemist = move_to_hand(&mut s, "Aquatic Alchemist");
+        cast_profile(&mut s, alchemist, SpellProfile::Adventure);
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::GraveyardCard(bolt_card)));
+        assert!(!offered.contains(&Target::GraveyardCard(ogre)));
+        assert!(s.choose_target(Target::GraveyardCard(bolt_card)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, bolt_card), Some(ZoneType::Library));
+        assert_eq!(
+            crate::support::inspect::library_top(&s, 0),
+            crate::support::inspect::now(&s, bolt_card)
+        );
+        assert!(s.zone_size(0, ZoneType::Exile) == 1);
+    }
+
+    /// CR 601.2c: "up to two" may take one target; both lose the ability to block.
+    #[test]
+    fn beat_a_path_keeps_its_targets_from_blocking() {
+        for cast in [false, true] {
+            let mut s = five_color_setup(&["Bellowing Bruiser", "Gray Ogre"]);
+            let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            clear_summoning_sickness(&mut s, attacker);
+            let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            if cast {
+                adventure_at(
+                    &mut s,
+                    "Bellowing Bruiser",
+                    Some(Target::Permanent(blocker)),
+                );
+            }
+            s.advance_to_step(StepKind::DeclareAttackers);
+            attack_with(&mut s, attacker);
+            let may_block = |s: &Scenario| {
+                has_action(s, |a| {
+                    matches!(
+                        a,
+                        Action::DeclareBlocker {
+                            attacker: Some(_),
+                            ..
+                        }
+                    )
+                })
+            };
+            if cast {
+                for _ in 0..30 {
+                    assert!(!may_block(&s), "a Beat a Path target may not block");
+                    if s.life(1) < 20 {
+                        break;
+                    }
+                    s.pass_priority();
+                }
+            } else {
+                pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+                assert!(may_block(&s));
+            }
+        }
+    }
+
+    #[test]
+    fn entry_denied_returns_only_an_opponents_creature_of_mana_value_three_or_less() {
+        let mut s = five_color_setup(&["Beluna's Gatekeeper", "Gray Ogre", "Hill Giant"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let cheap = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let dear = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let card = move_to_hand(&mut s, "Beluna's Gatekeeper");
+        cast_profile(&mut s, card, SpellProfile::Adventure);
+        let offered = offered_targets(&s);
+        assert_eq!(offered, [Target::Permanent(cheap)]);
+        assert!(!offered.contains(&Target::Permanent(mine)));
+        assert!(!offered.contains(&Target::Permanent(dear)));
+        assert!(s.choose_target(Target::Permanent(cheap)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 1);
+    }
+
+    #[test]
+    fn fell_horseman_goes_to_the_library_bottom_when_it_dies() {
+        let mut s = five_color_setup(&["Fell Horseman", "Lightning Bolt"]);
+        let horseman = s.force_permanent_on_battlefield(0, "Fell Horseman");
+        let card = crate::support::inspect::card_of(&s, horseman);
+        bolt(&mut s, horseman);
+        settle(&mut s);
+        let object = crate::support::inspect::now(&s, card);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Library));
+        let library = crate::support::inspect::library(&s, 0);
+        assert_eq!(library[0], object);
+    }
+
+    #[test]
+    fn deathly_ride_returns_a_creature_card_from_your_graveyard() {
+        let mut s = five_color_setup(&["Fell Horseman", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = to_graveyard(&mut s, 0, "Gray Ogre");
+        let bolt_card = to_graveyard(&mut s, 0, "Lightning Bolt");
+        let card = move_to_hand(&mut s, "Fell Horseman");
+        cast_profile(&mut s, card, SpellProfile::Adventure);
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::GraveyardCard(ogre)));
+        assert!(!offered.contains(&Target::GraveyardCard(bolt_card)));
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    }
+
+    /// Spells of mana value 5 or more trigger both creatures; four does not.
+    #[test]
+    fn galvanic_giant_and_tempest_hart_trigger_only_on_mana_value_five_or_more() {
+        let mut s = five_color_setup(&[
+            "Galvanic Giant",
+            "Tempest Hart",
+            "Beanstalk Wurm",
+            "Hill Giant",
+        ]);
+        let giant = s.force_permanent_on_battlefield(0, "Galvanic Giant");
+        let hart = s.force_permanent_on_battlefield(0, "Tempest Hart");
+        let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+        cast_main(&mut s, "Hill Giant");
+        settle(&mut s);
+        assert_eq!(counters_of(&s, hart, CounterKind::PlusOnePlusOne), 0);
+        assert_eq!(counters_of(&s, victim, CounterKind::Stun), 0);
+        cast_main(&mut s, "Beanstalk Wurm");
+        settle(&mut s);
+        assert_eq!(counters_of(&s, hart, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters_of(&s, victim, CounterKind::Stun), 1);
+        assert!(s.game().state.permanents[victim].as_ref().unwrap().tapped);
+        let _ = giant;
+    }
+
+    #[test]
+    fn combat_tricks_pump_shrink_and_grant_double_strike() {
+        let mut s = five_color_setup(&[
+            "Minecart Daredevil",
+            "Obyra's Attendants",
+            "Two-Headed Hunter",
+            "Gray Ogre",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        adventure_at(&mut s, "Minecart Daredevil", Some(Target::Permanent(ogre)));
+        assert_eq!(s.game().characteristics(ogre).pt(), (4, 3));
+        adventure_at(&mut s, "Obyra's Attendants", Some(Target::Permanent(ogre)));
+        assert_eq!(s.game().characteristics(ogre).pt(), (0, 3));
+        adventure_at(&mut s, "Two-Headed Hunter", Some(Target::Permanent(ogre)));
+        assert!(s
+            .game()
+            .characteristics(ogre)
+            .keywords
+            .has(managym::state::card::Keyword::DoubleStrike));
+    }
+
+    #[test]
+    fn rip_the_seams_destroys_only_a_tapped_creature() {
+        let mut s = five_color_setup(&["Threadbind Clique", "Gray Ogre"]);
+        let tapped = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let untapped = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().state.permanents[tapped]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        let card = move_to_hand(&mut s, "Threadbind Clique");
+        cast_profile(&mut s, card, SpellProfile::Adventure);
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(tapped)));
+        assert!(!offered.contains(&Target::Permanent(untapped)));
+        assert!(s.choose_target(Target::Permanent(tapped)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    }
+
+    #[test]
+    fn spellscorn_coven_makes_each_opponent_discard_on_entering() {
+        let mut s = five_color_setup(&["Spellscorn Coven", "Gray Ogre"]);
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let before = s.zone_size(1, ZoneType::Hand);
+        cast_main(&mut s, "Spellscorn Coven");
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), before - 1);
+    }
+
+    /// CR 716.3d: a countered or returned Adventure spell goes to hand without
+    /// the exile-and-cast permission.
+    #[test]
+    fn take_it_back_returns_a_spell_to_hand_and_an_adventure_spell_is_not_exiled() {
+        for adventure in [false, true] {
+            let mut s = five_color_setup(&["Spellscorn Coven", "Beanstalk Wurm", "Gray Ogre"]);
+            let spell = if adventure {
+                let card = move_to_hand(&mut s, "Beanstalk Wurm");
+                cast_profile(&mut s, card, SpellProfile::Adventure);
+                pay_rest(&mut s);
+                card
+            } else {
+                let card = move_to_hand(&mut s, "Gray Ogre");
+                cast_card(&mut s, card);
+                pay_rest(&mut s);
+                card
+            };
+            let rescuer = move_to_hand(&mut s, "Spellscorn Coven");
+            cast_profile(&mut s, rescuer, SpellProfile::Adventure);
+            let offered = offered_targets(&s);
+            assert_eq!(offered.len(), 1);
+            assert!(s.choose_target(offered[0]));
+            pay_rest(&mut s);
+            settle(&mut s);
+            let spell = crate::support::inspect::now(&s, spell);
+            assert_eq!(zone_of(&s, spell), Some(ZoneType::Hand));
+        }
+    }
+
+    #[test]
+    fn plant_beans_allows_a_second_land_drop() {
+        let mut s = five_color_setup(&["Beanstalk Wurm", "Forest"]);
+        adventure_at(&mut s, "Beanstalk Wurm", None);
+        move_to_hand(&mut s, "Forest");
+        crate::support::play::play_land(&mut s, "Forest");
+        let second = move_to_hand(&mut s, "Forest");
+        assert!(crate::support::inspect::can_play_land(&s, second));
+    }
+
+    #[test]
+    fn free_the_fae_takes_an_instant_sorcery_or_faerie_from_the_milled_cards() {
+        use crate::support::game::pin_top;
+        let mut s = five_color_setup(&["Picklock Prankster", "Lightning Bolt", "Gray Ogre"]);
+        let milled = pin_top(
+            &mut s,
+            &["Gray Ogre", "Gray Ogre", "Lightning Bolt", "Gray Ogre"],
+        );
+        adventure_at(&mut s, "Picklock Prankster", None);
+        assert_eq!(zone_of(&s, milled[2]), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, milled[0]), Some(ZoneType::Graveyard));
+    }
+}
