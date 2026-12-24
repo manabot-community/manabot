@@ -381,6 +381,37 @@ fn ozolith_adds_one_to_each_counter_placement_on_your_artifacts_and_creatures_on
     assert_eq!(counters(&s, ozolith), 0, "does not count itself");
 }
 
+/// Ruling 2023-04-14 (8fe46ca0caa1): an Ozolith that enters with +1/+1
+/// counters does not add its own bonus to them.
+#[test]
+fn ozolith_entering_with_counters_does_not_add_to_itself() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{counters, permanent_named},
+        play::{cast_card, pay_rest, settle},
+    };
+    use managym::state::{
+        card::{EntryScope, ReplacementEffect},
+        permanent::CounterKind,
+    };
+    let mut s = five_color_setup(&["Ozolith, the Shattered Spire"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Ozolith, the Shattered Spire");
+    s.game_mut().state[card]
+        .replacement_effects
+        .push(ReplacementEffect::EntersWithCounters {
+            tapped_if: None,
+            on: EntryScope::This,
+            count: 1.into(),
+            condition: None,
+            kind: CounterKind::PlusOnePlusOne,
+        });
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let ozolith = permanent_named(&s, "Ozolith, the Shattered Spire");
+    assert_eq!(counters(&s, ozolith), 1, "its own bonus is not added");
+}
+
 #[test]
 fn an_opponents_ozolith_does_not_add_to_your_counter_placements() {
     use crate::support::{
