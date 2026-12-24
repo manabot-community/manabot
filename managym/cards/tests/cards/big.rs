@@ -1599,6 +1599,55 @@ mod greeds_gambit {
         settle(&mut s);
         assert_eq!(s.life(0), life - 2);
     }
+
+    /// Discarding a same-named card from hand still leaves the battlefield
+    /// copy as the one sacrificed.
+    #[test]
+    fn discarding_a_same_named_hand_card_still_sacrifices_the_permanent() {
+        use crate::support::play::settle;
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Greed's Gambit", "Gray Ogre", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Greed's Gambit");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let life = s.life(0);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.life(0), life - 2);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
+
+    /// Text: when it leaves, discard three, lose 6 and sacrifice three
+    /// creatures; with fewer than three creatures, all of them are sacrificed.
+    #[test]
+    fn leaving_discards_three_loses_six_and_sacrifices_up_to_three_creatures() {
+        use crate::support::{
+            game::force_new_card_in_hand,
+            play::{move_and_settle, settle},
+        };
+        use managym::state::zone::ZoneType;
+        let mut s = five_color_setup(&[
+            "Greed's Gambit",
+            "Gray Ogre",
+            "Gray Ogre",
+            "Gray Ogre",
+            "Gray Ogre",
+        ]);
+        let gambit = s.force_permanent_on_battlefield(0, "Greed's Gambit");
+        let object = s.game().state.permanents[gambit].as_ref().unwrap().object;
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        for _ in 0..2 {
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        let hand_before = hand(&s, 0).len();
+        let life = s.life(0);
+        move_and_settle(&mut s, object, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(s.life(0), life - 6);
+        assert_eq!(hand(&s, 0).len(), hand_before.saturating_sub(3));
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
 }
 
 /// Tarnation Vista: enters tapped with a chosen color.
