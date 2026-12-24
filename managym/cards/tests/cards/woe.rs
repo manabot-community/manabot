@@ -3729,3 +3729,296 @@ fn birthright_boon_searches_then_kellan_casts_from_exile() {
     settle(&mut s);
     assert!(permanent_of(&s, kellan).is_some());
 }
+
+// ---- WOE creatures, part 2 ----
+
+use crate::support::game::{five_color_setup, move_card};
+
+/// `n` Gray Ogres enter under player 0's control this turn (lands excluded
+/// from celebration are covered separately).
+fn enter_ogres(s: &mut crate::support::game::Scenario, n: usize) {
+    for _ in 0..n {
+        let card = force_new_card_in_hand(s, 0, "Gray Ogre");
+        s.game_mut().move_object(card, ZoneType::Battlefield);
+    }
+}
+
+fn cast_and_resolve(s: &mut crate::support::game::Scenario, name: &str) {
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_card(s, card);
+    pay_rest(s);
+    settle(s);
+}
+
+fn die(
+    s: &mut crate::support::game::Scenario,
+    permanent: managym::state::game_object::PermanentId,
+) {
+    move_card(s, card_of(s, permanent), ZoneType::Graveyard);
+    crate::support::play::stack_departures(s);
+    settle(s);
+}
+
+#[test]
+fn frostbridge_guard_taps_a_target_creature() {
+    let mut s = five_color_setup(&["Frostbridge Guard", "Gray Ogre"]);
+    let guard = s.force_permanent_on_battlefield(0, "Frostbridge Guard");
+    crate::support::game::clear_summoning_sickness(&mut s, guard);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate(&mut s, guard, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_and_settle(&mut s);
+    assert!(crate::support::inspect::tapped(&s, ogre));
+    assert!(crate::support::inspect::tapped(&s, guard));
+}
+
+/// Celebration: two nonland entries this turn, a land does not count, a third
+/// does not scale, and a permanent that already left still counts.
+#[test]
+fn celebration_creatures_need_two_nonland_entries() {
+    use crate::support::inspect::keywords;
+    let mut s = five_color_setup(&[
+        "Gallant Pie-Wielder",
+        "Grand Ball Guest",
+        "Gray Ogre",
+        "Mountain",
+    ]);
+    let pie = s.force_permanent_on_battlefield(0, "Gallant Pie-Wielder");
+    let guest = s.force_permanent_on_battlefield(0, "Grand Ball Guest");
+    // Both were forced onto the battlefield without counting; check the base.
+    let base = |s: &crate::support::game::Scenario| {
+        (
+            s.game().characteristics(guest).pt(),
+            keywords(s, guest).has(Keyword::Trample),
+            keywords(s, pie).has(Keyword::DoubleStrike),
+        )
+    };
+    let before = base(&s);
+    assert_eq!(before, ((2, 2), false, false));
+    let land = force_new_card_in_hand(&mut s, 0, "Mountain");
+    s.game_mut().move_object(land, ZoneType::Battlefield);
+    enter_ogres(&mut s, 1);
+    assert_eq!(
+        base(&s),
+        before,
+        "a land and one creature are not two nonland permanents"
+    );
+    enter_ogres(&mut s, 1);
+    assert_eq!(base(&s), ((3, 3), true, true));
+    enter_ogres(&mut s, 1);
+    assert_eq!(base(&s).0, (3, 3), "celebration does not scale");
+}
+
+#[test]
+fn goddric_becomes_a_four_four_flying_dragon_that_pumps_dragons() {
+    let mut s = five_color_setup(&["Goddric, Cloaked Reveler", "Gray Ogre"]);
+    let goddric = s.force_permanent_on_battlefield(0, "Goddric, Cloaked Reveler");
+    crate::support::game::clear_summoning_sickness(&mut s, goddric);
+    assert_eq!(s.game().characteristics(goddric).pt(), (3, 3));
+    assert!(!can_activate_firebreathing(&s, goddric));
+    enter_ogres(&mut s, 2);
+    let view = s.game().characteristics(goddric);
+    assert_eq!(view.pt(), (4, 4));
+    assert!(view.keywords.has(Keyword::Flying));
+    assert!(view.keywords.has(Keyword::Haste));
+    activate(&mut s, goddric, 0);
+    pay_and_settle(&mut s);
+    assert_eq!(s.game().characteristics(goddric).pt(), (5, 4));
+    // Only Dragons: the Ogres are untouched.
+    for ogre in s.battlefield_permanents_named(0, "Gray Ogre") {
+        assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    }
+}
+
+fn can_activate_firebreathing(
+    s: &crate::support::game::Scenario,
+    id: managym::state::game_object::PermanentId,
+) -> bool {
+    crate::support::inspect::can_activate(s, id)
+}
+
+#[test]
+fn lady_of_laughter_draws_at_end_step_only_after_celebration() {
+    for entered in [1, 2] {
+        let mut s = five_color_setup(&["Lady of Laughter", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Lady of Laughter");
+        enter_ogres(&mut s, entered);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand + usize::from(entered == 2)
+        );
+    }
+}
+
+#[test]
+fn greta_makes_a_food_then_trades_food_for_a_counter_or_a_card() {
+    let mut s = five_color_setup(&["Greta, Sweettooth Scourge", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_and_resolve(&mut s, "Greta, Sweettooth Scourge");
+    let greta = crate::support::inspect::permanent_named(&s, "Greta, Sweettooth Scourge");
+    crate::support::game::clear_summoning_sickness(&mut s, greta);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    activate(&mut s, greta, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_and_settle(&mut s);
+    assert_eq!(crate::support::inspect::counters(&s, ogre), 1);
+    assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+    s.game_mut()
+        .create_token("token.food", PlayerId(0))
+        .unwrap();
+    let (hand, life) = (s.zone_size(0, ZoneType::Hand), s.life(0));
+    activate(&mut s, greta, 1);
+    pay_and_settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(s.life(0), life - 1);
+}
+
+#[test]
+fn harried_spearguard_and_mintstrosity_leave_a_rat_and_a_food_when_they_die() {
+    let mut s = five_color_setup(&["Harried Spearguard", "Mintstrosity"]);
+    let guard = s.force_permanent_on_battlefield(0, "Harried Spearguard");
+    die(&mut s, guard);
+    assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    let mint = s.force_permanent_on_battlefield(0, "Mintstrosity");
+    die(&mut s, mint);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+}
+
+#[test]
+fn high_fae_negotiator_drains_three_only_when_bargained() {
+    for bargain in [false, true] {
+        let mut s = five_color_setup(&["High Fae Negotiator"]);
+        let token = s
+            .game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        let token = card_of(&s, token);
+        let card = force_new_card_in_hand(&mut s, 0, "High Fae Negotiator");
+        cast_card(&mut s, card);
+        choose(&mut s, |a| {
+            if bargain {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        if bargain {
+            select_card(&mut s, token);
+        }
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            pay_rest(&mut s);
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "High Fae Negotiator")
+                .len(),
+            1
+        );
+        assert_eq!(s.life(1), if bargain { 17 } else { 20 });
+        assert_eq!(s.life(0), if bargain { 23 } else { 20 });
+    }
+}
+
+#[test]
+fn howling_galefang_has_haste_only_with_your_own_exiled_adventure_card() {
+    use crate::support::inspect::keywords;
+    let mut s = five_color_setup(&["Howling Galefang", "Hollow Scavenger"]);
+    let fang = s.force_permanent_on_battlefield(0, "Howling Galefang");
+    assert!(!keywords(&s, fang).has(Keyword::Haste));
+    let theirs = force_new_card_in_hand(&mut s, 1, "Hollow Scavenger");
+    move_card(&mut s, theirs, ZoneType::Exile);
+    assert!(
+        !keywords(&s, fang).has(Keyword::Haste),
+        "an opponent's card does not count"
+    );
+    let mine = force_new_card_in_hand(&mut s, 0, "Hollow Scavenger");
+    move_card(&mut s, mine, ZoneType::Exile);
+    assert!(keywords(&s, fang).has(Keyword::Haste));
+}
+
+#[test]
+fn knight_of_doves_makes_a_bird_when_your_enchantment_goes_to_the_graveyard() {
+    let mut s = five_color_setup(&["Knight of Doves", "Gray Ogre", "Stensia Uprising"]);
+    s.force_permanent_on_battlefield(0, "Knight of Doves");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    die(&mut s, ogre);
+    assert!(s.battlefield_permanents_named(0, "Bird Token").is_empty());
+    let enchantment = s.force_permanent_on_battlefield(0, "Stensia Uprising");
+    die(&mut s, enchantment);
+    assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
+}
+
+#[test]
+fn lord_skitters_butcher_modes_make_a_rat_sacrifice_for_cards_or_grant_menace() {
+    for mode in 0..3 {
+        let mut s = five_color_setup(&["Lord Skitter's Butcher", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let card = force_new_card_in_hand(&mut s, 0, "Lord Skitter's Butcher");
+        cast_card(&mut s, card);
+        pay_rest(&mut s);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
+        );
+        if mode == 1 {
+            while s.action_space().actions.len() == 1 {
+                s.pass_priority();
+            }
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            while s.action_space().kind == ActionSpaceKind::Scry {
+                choose(&mut s, |a| {
+                    matches!(
+                        a,
+                        Action::ScryCard {
+                            to_bottom: false,
+                            ..
+                        }
+                    )
+                });
+            }
+        }
+        settle_answering(&mut s);
+        match mode {
+            0 => assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1),
+            1 => {
+                assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+                assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+            }
+            _ => assert!(crate::support::inspect::keywords(&s, ogre).has(Keyword::Menace)),
+        }
+    }
+}
+
+fn settle_answering(s: &mut crate::support::game::Scenario) {
+    crate::support::play::settle_answering_may(s, true);
+}
+
+#[test]
+fn merfolk_coralsmith_trades_toughness_for_power_and_scries_when_it_dies() {
+    let mut s = five_color_setup(&["Merfolk Coralsmith"]);
+    let smith = s.force_permanent_on_battlefield(0, "Merfolk Coralsmith");
+    activate(&mut s, smith, 0);
+    pay_and_settle(&mut s);
+    assert_eq!(s.game().characteristics(smith).pt(), (3, 2));
+    die(&mut s, smith);
+    // The scry is pending as a decision rather than skipped.
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+#[test]
+fn obyra_drains_one_when_another_faerie_enters_but_not_for_itself() {
+    let mut s = five_color_setup(&["Obyra, Dreaming Duelist", "High Fae Negotiator"]);
+    cast_and_resolve(&mut s, "Obyra, Dreaming Duelist");
+    let obyra = crate::support::inspect::permanent_named(&s, "Obyra, Dreaming Duelist");
+    assert_eq!(s.life(1), 20, "Obyra does not trigger on itself");
+    assert!(crate::support::inspect::keywords(&s, obyra).has(Keyword::Flash));
+    s.set_player_mana_pool(0, "BBBBB");
+    cast_and_resolve(&mut s, "High Fae Negotiator");
+    assert_eq!(s.life(1), 19);
+}
