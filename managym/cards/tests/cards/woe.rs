@@ -4201,6 +4201,7 @@ mod virtues {
             card::SpellProfile,
             game_object::{PlayerId, Target},
             player::ManaPayment,
+            stack_object::StackObject,
             zone::ZoneType,
         },
     };
@@ -4415,6 +4416,58 @@ mod virtues {
         pay_rest(&mut s);
         settle(&mut s);
         assert_eq!(s.zone_size(1, ZoneType::Hand), before - 2);
+    }
+
+    /// CR 707.10, 707.10c: a copy of an activated ability keeps its source and
+    /// may choose new targets; the copy is not paid for again.
+    #[test]
+    fn vantress_visions_copies_an_activated_ability_and_may_retarget() {
+        use crate::support::play::activate;
+        let mut s = five_color_setup(&["Virtue of Knowledge", "Goblin Bombardment", "Gray Ogre"]);
+        let bombardment = s.force_permanent_on_battlefield(0, "Goblin Bombardment");
+        let ogres = [
+            s.force_permanent_on_battlefield(0, "Gray Ogre"),
+            s.force_permanent_on_battlefield(0, "Gray Ogre"),
+        ];
+        assert_ne!(ogres[0], ogres[1]);
+        activate(&mut s, bombardment, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        s.step_action(0);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        let card = move_to_hand(&mut s, "Virtue of Knowledge");
+        cast_profile(&mut s, card, SpellProfile::Adventure);
+        let abilities = crate::support::inspect::offered_targets(&s);
+        assert_eq!(
+            abilities.len(),
+            1,
+            "only the one activated ability is targetable"
+        );
+        assert!(s.choose_target(abilities[0].clone()));
+        pay_rest(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        // The copy asks for a new target.
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        let sources: Vec<_> = s
+            .game()
+            .state
+            .stack_objects
+            .iter()
+            .filter_map(|o| match o {
+                StackObject::ActivatedAbility(a) => Some(a.source_object),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sources.len(), 2, "original plus copy");
+        assert_eq!(sources[0], sources[1], "the copy has the original's source");
+        settle(&mut s);
+        assert_eq!(s.life(0), 19);
+        assert_eq!(s.life(1), 19);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len(),
+            1,
+            "no second sacrifice"
+        );
     }
 
     /// CR 120.2, 608.2h: noncombat damage to an opponent exiles that many cards
