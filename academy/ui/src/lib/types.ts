@@ -522,6 +522,8 @@ export interface StackEntryView {
   gift_recipient?: SubjectRef;
   buyback?: boolean;
   evidence_collected?: boolean;
+  /** CR 601.2i: the "as you cast this spell" condition held. */
+  cast_condition_met?: boolean;
   /** A prepare spell, including copies of a prepare spell. */
   from_prepared?: boolean;
   flash_cleanup_sacrifice?: boolean;

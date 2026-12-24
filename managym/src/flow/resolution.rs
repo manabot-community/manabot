@@ -1028,9 +1028,9 @@ impl ValueEnv for GameValueEnv<'_> {
             })
     }
 
-    fn attacked_creatures(&self, predicate: &CardPredicate) -> usize {
+    fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize {
         let turn = &self.game.state.turn;
-        if turn.active_player != self.controller {
+        if !who.includes(self.controller, turn.active_player) {
             return 0;
         }
         // The default predicate counts every declared attacker, including one
@@ -2166,6 +2166,7 @@ impl Game {
         let mut frame = EffectFrame {
             source_identity: source,
             announced_costs: spell.announced_costs.for_copy(),
+            cast_condition_met: spell.cast_condition_met,
             x: i32::from(spell.x),
             chosen_value: spell
                 .spent
@@ -2197,6 +2198,7 @@ impl Game {
             let next = EffectFrame {
                 source_identity: source,
                 announced_costs: frame.announced_costs.clone(),
+                cast_condition_met: frame.cast_condition_met,
                 x: frame.x,
                 spent: frame.spent.clone(),
                 chosen_value: frame.chosen_value.clone(),
@@ -4258,7 +4260,7 @@ impl Game {
                 // nothing to attach to once that target is no longer legal.
                 let attached_to = match attach_to {
                     None => None,
-                    Some(host) => Some(self.attach_host(host, frame)?),
+                    Some(host) => Some(self.attach_hosts(host, frame).into_iter().next()?),
                 };
                 let mut counters = Counters::default();
                 for entry in with_counters {
@@ -6695,14 +6697,17 @@ impl Game {
                 let count = self.effect_value(count, frame).max(0);
                 // Nothing to attach to once the named object or player is
                 // gone, so the token isn't created (CR 303.4g).
-                let attached_to = match attach_to {
-                    None => None,
+                // One token per host: a melded permanent returns as two
+                // cards, each getting its own Role (CR 713.6, 303.4f).
+                let hosts: smallvec::SmallVec<[Option<AttachmentTarget>; 2]> = match attach_to {
+                    None => smallvec::smallvec![None],
                     Some(host) => {
-                        let Some(host) = self.attach_host(host, frame) else {
+                        let hosts = self.attach_hosts(host, frame);
+                        if hosts.is_empty() {
                             frame.created.clear();
                             return None;
-                        };
-                        Some(host)
+                        }
+                        hosts.into_iter().map(Some).collect()
                     }
                 };
                 let base_pt = base_pt.as_deref().map(|(power, toughness)| {
@@ -6720,27 +6725,31 @@ impl Game {
                         self.lookup_current_permanent(attacker)
                             .is_ok_and(|id| self.live_permanent(id).attacking)
                     });
-                frame.batch = Some(self.event_batch(
-                    EventBinding::Created {
-                        attacking: *tapped_and_attacking || *attacking,
-                    },
-                    [ProposedEvent::CreateTokens {
-                        definition: Box::new(TokenSource::Registered {
-                            key: token.clone(),
-                            base_pt,
-                        }),
-                        controller: frame.controller,
-                        count,
-                        added: None,
-                        entry: ZoneEntry {
-                            tapped: *tapped || *tapped_and_attacking,
-                            enters_attacking: *attacking,
-                            blocked_attacker,
-                            attached_to,
-                            ..Default::default()
+                frame.batch = Some(
+                    self.event_batch(
+                        EventBinding::Created {
+                            attacking: *tapped_and_attacking || *attacking,
                         },
-                    }],
-                ));
+                        hosts
+                            .into_iter()
+                            .map(|attached_to| ProposedEvent::CreateTokens {
+                                definition: Box::new(TokenSource::Registered {
+                                    key: token.clone(),
+                                    base_pt,
+                                }),
+                                controller: frame.controller,
+                                count,
+                                added: None,
+                                entry: ZoneEntry {
+                                    tapped: *tapped || *tapped_and_attacking,
+                                    enters_attacking: *attacking,
+                                    blocked_attacker,
+                                    attached_to,
+                                    ..Default::default()
+                                },
+                            }),
+                    ),
+                );
                 None
             }
             Effect::Endure { what, count, token } => {
@@ -8738,15 +8747,22 @@ impl Game {
     }
 
     /// What an "attached to" instruction names, while it is still there.
-    fn attach_host(&self, host: &AttachHost, frame: &EffectFrame) -> Option<AttachmentTarget> {
+    fn attach_hosts(
+        &self,
+        host: &AttachHost,
+        frame: &EffectFrame,
+    ) -> smallvec::SmallVec<[AttachmentTarget; 2]> {
         match host {
-            AttachHost::Player(selector) => Some(AttachmentTarget::of_player(
-                self.selected_player(selector, frame)?,
-            )),
-            AttachHost::Permanent(selector) => {
-                let host = *self.selected_permanents(selector, frame).first()?;
-                Some(AttachmentTarget::Permanent(self.permanent_object(host)?))
-            }
+            AttachHost::Player(selector) => self
+                .selected_player(selector, frame)
+                .map(AttachmentTarget::of_player)
+                .into_iter()
+                .collect(),
+            AttachHost::Permanent(selector) => self
+                .selected_permanents(selector, frame)
+                .into_iter()
+                .filter_map(|host| self.permanent_object(host).map(AttachmentTarget::Permanent))
+                .collect(),
         }
     }
 

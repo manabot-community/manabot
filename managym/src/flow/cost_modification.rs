@@ -163,12 +163,15 @@ impl Game {
         modifier: &CostModification,
         controller: PlayerId,
         source: Option<ObjectId>,
+        announced: Option<&crate::state::stack_object::AnnouncedCosts>,
     ) -> bool {
         modifier
             .condition
             .as_ref()
             .is_none_or(|condition| match source {
-                Some(object) => self.check_source_condition(condition, controller, object),
+                Some(object) => {
+                    self.check_source_condition_announced(condition, controller, object, announced)
+                }
                 None => {
                     condition.needs().fits(Default::default())
                         && self.check_static_condition(condition, controller)
@@ -252,12 +255,12 @@ impl Game {
             })
     }
 
-    fn own_spell_modifiers(
-        &self,
+    fn own_spell_modifiers<'a>(
+        &'a self,
         player: PlayerId,
         object: ObjectId,
-        cast: &CastChoices,
-    ) -> impl Iterator<Item = &CostModification> {
+        cast: &'a CastChoices,
+    ) -> impl Iterator<Item = &'a CostModification> {
         cast.spell(&self.state[object])
             .statics
             .iter()
@@ -265,7 +268,12 @@ impl Game {
                 let modifier = cost_modification(ability)?;
                 (matches!(modifier.subject, CostSubject::This)
                     && self.static_ability_functions(object, ability)
-                    && self.modifier_condition(modifier, player, Some(object)))
+                    && self.modifier_condition(
+                        modifier,
+                        player,
+                        Some(object),
+                        Some(&cast.announced_costs),
+                    ))
                 .then_some(modifier)
             })
     }
@@ -282,7 +290,14 @@ impl Game {
             return false;
         };
         self.spell_subject_matches(object, cast, predicate, *origin, Asker::if_present(source))
-            && self.modifier_condition(modifier, controller, source)
+            && self.modifier_condition(
+                modifier,
+                controller,
+                source,
+                source
+                    .filter(|&s| s == object)
+                    .map(|_| &cast.announced_costs),
+            )
     }
 
     /// Whether casting `object` with `cast` matches a spell subject's
@@ -672,7 +687,7 @@ impl Game {
             .iter()
             .filter_map(move |modifier| {
                 if modifier.target.is_some()
-                    || !self.modifier_condition(modifier, player, Some(object))
+                    || !self.modifier_condition(modifier, player, Some(object), None)
                 {
                     return None;
                 }
@@ -700,7 +715,12 @@ impl Game {
             .plot_cost_modifiers
             .iter()
             .filter(|source| {
-                self.modifier_condition(&source.modifier, source.controller, Some(source.object))
+                self.modifier_condition(
+                    &source.modifier,
+                    source.controller,
+                    Some(source.object),
+                    None,
+                )
             })
             .filter_map(|source| {
                 activation_price(&source.modifier.change, |value| {
@@ -790,7 +810,12 @@ impl Game {
                     CostSubject::This | CostSubject::Spells { .. } | CostSubject::Plot => false,
                 };
                 if !subject
-                    || !self.modifier_condition(modifier, source.controller, Some(source.object))
+                    || !self.modifier_condition(
+                        modifier,
+                        source.controller,
+                        Some(source.object),
+                        None,
+                    )
                 {
                     return None;
                 }
@@ -880,7 +905,12 @@ impl Game {
                 .modifier
                 .activation_zone
                 .is_none_or(|zone| zone == ability.zone.zone())
-            && self.modifier_condition(&source.modifier, source.controller, Some(source.object))
+            && self.modifier_condition(
+                &source.modifier,
+                source.controller,
+                Some(source.object),
+                None,
+            )
     }
 
     /// The printed and battlefield prices are already fixed. Target choices
@@ -899,7 +929,7 @@ impl Game {
         };
         let own = ability.cost_modifications.iter().filter_map(|modifier| {
             let test = modifier.target.as_ref()?;
-            if !self.modifier_condition(modifier, player, Some(object)) {
+            if !self.modifier_condition(modifier, player, Some(object), None) {
                 return None;
             }
             let multiplier = self.target_multiplier(test, player, object, targets.clone());
@@ -955,7 +985,8 @@ impl Game {
         };
         let mut hosts = Vec::new();
         for modifier in &ability.cost_modifications {
-            if modifier.target.is_none() || !self.modifier_condition(modifier, player, Some(object))
+            if modifier.target.is_none()
+                || !self.modifier_condition(modifier, player, Some(object), None)
             {
                 continue;
             }

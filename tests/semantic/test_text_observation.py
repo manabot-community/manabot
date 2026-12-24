@@ -2579,6 +2579,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "gift_recipient": "gift promised to",
         "buyback": "buyback paid",
         "evidence_collected": "evidence collected",
+        "cast_condition_met": "cast condition held",
         "from_prepared": "prepare spell",
         "flash_cleanup_sacrifice": "sacrifice at the beginning of the next cleanup step",
         "flashback": "cast with flashback",

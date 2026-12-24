@@ -50,7 +50,8 @@ fn assert_witness(value: &EffectValue, token: &str, text: &str) {
     assert_eq!(describe_value(value), text, "{value:?}");
 }
 
-pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 34] {
+pub(crate) fn effect_value_witnesses(
+) -> impl IntoIterator<Item = (EffectValue, &'static str, &'static str)> {
     use EffectValue::*;
     use ObjectSelector::{Moved, This};
 
@@ -65,6 +66,10 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
             "the number of lands that entered the battlefield under your control this turn";
         AttackedThisTurn(..) => AttackedThisTurn(Box::new(CardPredicate::creature())),
             "the number of creatures you attacked with this turn";
+        AttackedThisTurnBy { .. } => AttackedThisTurnBy {
+            predicate: Box::new(CardPredicate::creature()),
+            who: Actor::AnyPlayer,
+        }, "the number of creatures that attacked this turn";
         SharedCardTypesWithExiledWithSource => SharedCardTypesWithExiledWithSource,
             "the number of card types it shares with cards exiled with this";
         DamageDealtThisTurn { .. } => DamageDealtThisTurn {
