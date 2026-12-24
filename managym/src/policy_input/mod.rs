@@ -1117,7 +1117,7 @@ impl Projection<'_> {
                 if s.cast_condition_met {
                     self.nodes[node]
                         .programs
-                        .push(fact(TextTerm::CastWith, program(&"CastCondition")?));
+                        .push(vec![TextTerm::CastConditionMet.word()]);
                 }
                 if s.flash_cleanup_sacrifice {
                     self.nodes[node].programs.push(fact(

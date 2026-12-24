@@ -506,8 +506,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &StaticAbility::Toxic(1));
     register_rules(out, &StaticAbility::Enlist);
     register_rules(out, &StaticAbility::FlashWithCleanupSacrifice);
-    // CR 601.2i: the as-cast fact projected by `PolicyInput` on a cast spell.
-    register_rules(out, &"CastCondition");
     register_rules(out, &StaticAbility::GraveyardCardsHaveScavenge);
     register_rules(
         out,

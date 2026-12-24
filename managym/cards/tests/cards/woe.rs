@@ -4014,11 +4014,17 @@ fn ice_out_bargain_skips_permanents_that_cant_be_sacrificed() {
         card::{Restriction, StaticAbility, StaticScope},
         effect::Modification,
     };
+    // Bargain fodder is an artifact, enchantment, or token (CR 702.166a).
     let (mut s, ice) = ice_out_setup("UU", &[]);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let food = s
+        .game_mut()
+        .create_token("token.food", PlayerId(0))
+        .unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(castable(&mut s, ice));
     crate::support::game::until_end_of_turn(
         &mut s,
-        ogre,
+        food,
         Modification::GrantStatic(Box::new(StaticAbility::restriction(
             StaticScope::This,
             Restriction::CantBeSacrificed,
@@ -5017,7 +5023,11 @@ mod ruling_witnesses {
         inspect::{card_of, counters_of, tapped},
         play::{cast, settle, spend_colorless, stack_departures},
     };
-    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        permanent::CounterKind,
+        zone::ZoneType,
+    };
 
     /// Cast `card` at `target`, remove the target before resolution, then resolve.
     fn cast_then_lose_the_target(card: &str, victim: &str) -> crate::support::game::Scenario {
@@ -5056,6 +5066,74 @@ mod ruling_witnesses {
     fn rat_out_with_an_illegal_target_makes_no_rat() {
         let s = cast_then_lose_the_target("Rat Out", "Gray Ogre");
         assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 0);
+    }
+
+    /// CR 608.2b: Plunge into Winter's only target is gone, so it fizzles: no scry, no draw.
+    #[test]
+    fn plunge_into_winter_with_an_illegal_target_does_nothing() {
+        let mut s = five_color_setup(&["Plunge into Winter", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast(&mut s, "Plunge into Winter");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        move_card(&mut s, ogre_card, ZoneType::Graveyard);
+        stack_departures(&mut s);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    }
+
+    /// CR 111.1, 303.4: a token Aura is a permanent card-less enchantment; Break the
+    /// Spell destroys it but a token is not a card, so the opponent's token draws nothing.
+    #[test]
+    fn break_the_spell_destroys_an_opponents_token_enchantment_and_draws() {
+        use crate::support::play::cast;
+        let mut s = five_color_setup(&["Break the Spell", "Gray Ogre"]);
+        let host = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let role = s
+            .game_mut()
+            .create_token_attached("token.wicked_role", PlayerId(1), host)
+            .expect("role token");
+        let before = s.zone_size(0, ZoneType::Hand);
+        cast(&mut s, "Break the Spell");
+        assert!(s.choose_target(Target::Permanent(role)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.game().state.permanents[role].is_none());
+        // `cast` put the spell card in hand first; destroying a token draws.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    }
+
+    /// Eerie Interference prevents damage dealt by creatures, not by spells:
+    /// Fanatical Firebrand's ping is prevented, Lightning Bolt's is not.
+    #[test]
+    fn eerie_interference_prevents_a_creature_ability_but_not_a_bolt() {
+        use crate::support::{
+            game::clear_summoning_sickness,
+            play::{activate, cast_owned},
+        };
+        let mut s = five_color_setup(&[
+            "Eerie Interference",
+            "Fanatical Firebrand",
+            "Lightning Bolt",
+        ]);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        let firebrand = s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
+        clear_summoning_sickness(&mut s, firebrand);
+        s.set_player_mana_pool(0, "2W");
+        cast_owned(&mut s, "Eerie Interference");
+        settle(&mut s);
+        activate(&mut s, firebrand, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        s.assert_life(0, 20);
+        s.set_player_mana_pool(0, "R");
+        cast_owned(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        s.assert_life(0, 17);
     }
 
     /// A target that is already tapped is still legal: Plunge into Winter scries and draws.

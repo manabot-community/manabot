@@ -6368,7 +6368,7 @@ fn collected_evidence_is_public_in_both_layouts_only_when_paid() {
 #[test]
 fn faerie_fencing_cast_condition_is_public_in_both_layouts_only_when_it_held() {
     let player = PlayerId(0);
-    let condition = fact(TextTerm::CastWith, program(&"CastCondition").unwrap());
+    let condition = vec![TextTerm::CastConditionMet.word()];
     for faerie in [false, true] {
         let mut game =
             priority_fixture(&["Faerie Fencing", "Spellstutter Sprite", "Shivan Dragon"]);
