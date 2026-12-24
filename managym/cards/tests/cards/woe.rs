@@ -6915,3 +6915,46 @@ fn ward_two_on_archive_dragon_is_not_reduced_by_agatha_or_the_tortoise() {
         settle(&mut s);
     }
 }
+
+/// Blossoming Tortoise returns a land its own mill put in the graveyard: the
+/// mill resolves first, so the land it just milled is a legal return.
+#[test]
+fn blossoming_tortoise_returns_a_land_its_own_mill_just_milled() {
+    use crate::support::{
+        game::{clear_summoning_sickness, pin_library_top},
+        play::attack_with,
+    };
+    let mut s = five_color_unfunded_setup(&["Blossoming Tortoise", "Gray Ogre", "Forest"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.allow_priority_floats();
+    pin_library_top(&mut s, 0, &["Gray Ogre", "Forest", "Gray Ogre"]);
+    let tortoise = s.force_permanent_on_battlefield(0, "Blossoming Tortoise");
+    clear_summoning_sickness(&mut s, tortoise);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, tortoise);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
+}
+
+/// Under Ashiok, a shockland's 2 life is replaced by exiling two cards from
+/// the library (CR 118.11), and the land still enters untapped.
+#[test]
+fn blood_crypt_enters_untapped_when_ashiok_exiles_the_life_payment() {
+    use crate::support::{
+        game::enter_battlefield,
+        inspect::tapped,
+        play::{choose, pay_or_decline},
+    };
+    let mut s = five_color_unfunded_setup(&["Ashiok, Wicked Manipulator", "Blood Crypt"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    enter_battlefield(&mut s, "Ashiok, Wicked Manipulator");
+    let exile = s.zone_size(0, ZoneType::Exile);
+    force_new_card_in_hand(&mut s, 0, "Blood Crypt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(&mut s, |a| matches!(a, Action::PlayLand { .. }));
+    pay_or_decline(&mut s, true);
+    let land = crate::support::inspect::permanent_named(&s, "Blood Crypt");
+    assert!(!tapped(&s, land));
+    assert_eq!(s.game().state.players[0].life, 20);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), exile + 2);
+}
