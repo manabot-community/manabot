@@ -4677,7 +4677,11 @@ impl Game {
 
     /// Counted taps commit with the chosen costs, including when Delve
     /// brings that step forward to use a card about to enter the graveyard.
-    fn commit_announced_taps(&mut self, player: PlayerId, payment: &Payment) -> Result<(), AgentError> {
+    fn commit_announced_taps(
+        &mut self,
+        player: PlayerId,
+        payment: &Payment,
+    ) -> Result<(), AgentError> {
         if payment.stage == CostStage::ChosenCostsMade {
             return Ok(());
         }

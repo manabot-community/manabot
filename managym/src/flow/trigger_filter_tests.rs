@@ -133,8 +133,7 @@ fn ordinary_casts_check_for_crime_listeners_including_delayed_triggers() {
 fn becomes_tapped_reads_the_player_who_tapped() {
     use crate::state::ability::Actor;
 
-    let (game, _, _, Target::Permanent(permanent), _) = target_authority_tests::fixture()
-    else {
+    let (game, _, _, Target::Permanent(permanent), _) = target_authority_tests::fixture() else {
         unreachable!()
     };
     let object = game.permanent_object(permanent).unwrap();

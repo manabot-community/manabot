@@ -2269,7 +2269,9 @@ impl Game {
                 .as_ref()
                 .and_then(|source| source.controller)
                 .is_some_and(|controller| {
-                    self.with_layer_board(|board| self.controls_token_named(board, controller, name))
+                    self.with_layer_board(|board| {
+                        self.controls_token_named(board, controller, name)
+                    })
                 })
         };
         let source = source.map(|source| PredicateSource {

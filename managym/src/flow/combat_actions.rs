@@ -721,7 +721,9 @@ impl Game {
             effect::Modification,
         };
         self.break_simultaneous_batch();
-        let tapper = self.state.permanents[attacker].as_ref().map(|p| p.controller);
+        let tapper = self.state.permanents[attacker]
+            .as_ref()
+            .map(|p| p.controller);
         self.tap_in_batch(enlisted, false, tapper);
         self.emit(GameEvent::CreatureEnlisted { attacker, enlisted });
         let (Some(object), Some(controller)) = (
