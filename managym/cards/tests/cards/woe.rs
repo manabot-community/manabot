@@ -3975,6 +3975,102 @@ mod adventures {
         assert_eq!(zone_of(&s, milled[2]), Some(ZoneType::Hand));
         assert_eq!(zone_of(&s, milled[0]), Some(ZoneType::Graveyard));
     }
+
+    /// CR 608.2b, 715.4: Beat a Path with one illegal target still resolves
+    /// and is exiled on its adventure; with both illegal it is countered and
+    /// goes to the graveyard.
+    #[test]
+    fn beat_a_path_is_exiled_unless_both_targets_become_illegal() {
+        for kill in [1usize, 2] {
+            let mut s = five_color_setup(&["Bellowing Bruiser", "Gray Ogre", "Lightning Bolt"]);
+            let first = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let card = move_to_hand(&mut s, "Bellowing Bruiser");
+            cast_profile(&mut s, card, SpellProfile::Adventure);
+            assert!(s.choose_target(Target::Permanent(first)));
+            assert!(s.choose_target(Target::Permanent(second)));
+            pay_rest(&mut s);
+            for victim in [first, second].into_iter().take(kill) {
+                bolt(&mut s, victim);
+            }
+            settle(&mut s);
+            let zone = zone_of(&s, crate::support::inspect::now(&s, card));
+            let expected = if kill == 1 {
+                ZoneType::Exile
+            } else {
+                ZoneType::Graveyard
+            };
+            assert_eq!(zone, Some(expected), "{kill} targets illegal");
+        }
+    }
+
+    /// CR 400.7, 603.6: Fell Horseman's library-bottom ability does nothing if
+    /// its card has left the graveyard before the trigger resolves.
+    #[test]
+    fn fell_horseman_stays_put_when_it_left_the_graveyard_first() {
+        let mut s = five_color_setup(&["Fell Horseman", "Lightning Bolt"]);
+        let horseman = s.force_permanent_on_battlefield(0, "Fell Horseman");
+        let card = crate::support::inspect::card_of(&s, horseman);
+        s.set_player_mana_pool(0, "R");
+        let spell = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(horseman)));
+        s.pass_priority();
+        s.pass_priority();
+        let object = crate::support::inspect::now(&s, card);
+        assert_eq!(
+            zone_of(&s, object),
+            Some(ZoneType::Graveyard),
+            "{:?}",
+            s.action_space()
+        );
+        let exiled = crate::support::game::move_card(&mut s, object, ZoneType::Exile);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    }
+
+    /// Croaking Curse and Galvanic Giant may target an already tapped creature
+    /// and still apply their effect.
+    #[test]
+    fn croaking_curse_and_galvanic_giant_work_on_an_already_tapped_creature() {
+        let mut s = five_color_setup(&["Vantress Transmuter", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+        adventure_at(&mut s, "Vantress Transmuter", Some(Target::Permanent(ogre)));
+        assert_eq!(s.game().characteristics(ogre).pt(), (1, 1));
+
+        let mut s = five_color_setup(&["Galvanic Giant", "Beanstalk Wurm", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Galvanic Giant");
+        let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.game_mut().state.permanents[victim]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        cast_main(&mut s, "Beanstalk Wurm");
+        settle(&mut s);
+        assert_eq!(counters_of(&s, victim, CounterKind::Stun), 1);
+    }
+
+    /// CR 715.4: an Adventurer creature card in a graveyard is neither an
+    /// instant nor a sorcery card, so Bubble Up and Free the Fae skip it.
+    #[test]
+    fn adventure_creature_cards_in_the_graveyard_are_not_instants_or_sorceries() {
+        use crate::support::game::pin_top;
+        let mut s = five_color_setup(&["Aquatic Alchemist", "Bellowing Bruiser", "Lightning Bolt"]);
+        to_graveyard(&mut s, 0, "Lightning Bolt");
+        let bruiser = to_graveyard(&mut s, 0, "Bellowing Bruiser");
+        let alchemist = move_to_hand(&mut s, "Aquatic Alchemist");
+        cast_profile(&mut s, alchemist, SpellProfile::Adventure);
+        assert!(!offered_targets(&s).contains(&Target::GraveyardCard(bruiser)));
+
+        let mut s = five_color_setup(&["Picklock Prankster", "Bellowing Bruiser", "Gray Ogre"]);
+        let milled = pin_top(
+            &mut s,
+            &["Gray Ogre", "Bellowing Bruiser", "Gray Ogre", "Gray Ogre"],
+        );
+        adventure_at(&mut s, "Picklock Prankster", None);
+        assert_eq!(zone_of(&s, milled[1]), Some(ZoneType::Graveyard));
+    }
 }
 
 mod virtues {
@@ -4154,6 +4250,43 @@ mod virtues {
         pay_rest(&mut s);
         settle_answering_may(&mut s, false);
         assert_eq!(s.zone_size(0, ZoneType::Library), library);
+    }
+
+    /// CR 614.1c, 614.12: Virtue of Knowledge adds triggers only; Metallic
+    /// Mimic's as-enters type choice is made once and the replacement counter
+    /// is not doubled.
+    #[test]
+    fn virtue_of_knowledge_does_not_double_replacements_or_as_enters_choices() {
+        use crate::support::{
+            inspect::counters,
+            play::{choose_entry_value, enter_and_settle, resolve_top, spend_colorless},
+        };
+        let mut s = five_color_setup(&["Virtue of Knowledge", "Metallic Mimic", "Llanowar Elves"]);
+        s.force_permanent_on_battlefield(0, "Virtue of Knowledge");
+        crate::support::play::cast(&mut s, "Metallic Mimic");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose_entry_value(&mut s, "Elf");
+        settle(&mut s);
+        enter_and_settle(&mut s, "Llanowar Elves");
+        let elves = crate::support::inspect::permanent_named(&s, "Llanowar Elves");
+        assert_eq!(counters(&s, elves), 1);
+    }
+
+    /// CR 605.1b, 106.12a: Heartbeat of Spring's triggered mana is not "tapping
+    /// a basic land for mana", so one Forest yields GGG (tripled) plus a single G.
+    #[test]
+    fn virtue_of_strength_does_not_triple_a_triggered_mana_bonus() {
+        use managym::state::mana::Mana;
+        let mut s =
+            five_color_unfunded_setup(&["Virtue of Strength", "Heartbeat of Spring", "Forest"]);
+        for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+            permanent.tapped = true;
+        }
+        s.force_permanent_on_battlefield(0, "Virtue of Strength");
+        s.force_permanent_on_battlefield(0, "Heartbeat of Spring");
+        s.force_permanent_on_battlefield(0, "Forest");
+        assert_eq!(s.game().producible_mana(PlayerId(0)), Mana::parse("GGGG"));
     }
 
     #[allow(dead_code)]
