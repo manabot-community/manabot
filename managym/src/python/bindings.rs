@@ -3005,6 +3005,11 @@ impl PyStackObject {
         self.data.evidence_collected
     }
 
+    #[getter]
+    fn cast_condition_met(&self) -> bool {
+        self.data.cast_condition_met
+    }
+
     #[getter(from_prepared)]
     fn prepared_origin(&self) -> bool {
         self.data.from_prepared
