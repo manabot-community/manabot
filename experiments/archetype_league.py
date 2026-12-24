@@ -1405,12 +1405,14 @@ def report() -> Report:
         update={
             "title": title,
             "summary": (
-                "Exploratory two-stage study branched from warm 9-set W384L12_P6 "
-                "(jace-geometric-fast@40902 u2500 EMA): Stage 1 tests macro-archetype "
-                "specialist headroom and forgetting (Aggro, Midrange, Control-Spells); "
-                "Stage 2 tests 1-seat PFSP generalist training against the specialist pool "
-                "(with a no-specialist lagged self-play ablation) and symmetric 1-seat-per-learner "
-                "specialist co-evolution."
+                "Exploratory Colab L4 study branched from warm 9-set W384L12_P6 "
+                "(jace-geometric-fast@40902 u2500-ema, ~$22.50 of $25 cap, 560 sealed 8-set MLX eval runs): "
+                "Stage 1A macro specialists (aggro/midrange/control) beat Stage 1B guild specialists (RW/BU/BG) "
+                "on deck-strength-deconfounded diagonal consistency (3/3 vs 2/3 CRN, 3/3 vs 1/3 H2H) and combat "
+                "differentiation, though all 1-seat specialists trailed 2-seat s1-generalist-control (78.52% vs v4) "
+                "by 1.2-2.6pp overall. Stage 1R full LR/tau reset (1e-4, tau_scale=0.1) regressed -5.25+/-3.87pp "
+                "on aggro vs conservative 5e-5/parent_tau. Stage 2A s2-generalist-control@u1200 reached 51.61% vs u0; "
+                "s2-generalist-league resume after the 3d9b8c8c9b VRAM offload fix awaits upload clearance ($2.50 remaining)."
             ),
             "tier": "experiment",
             "verdict": "inconclusive",
@@ -1425,8 +1427,9 @@ def report() -> Report:
                 "multi-set",
             ),
             "revisit": (
-                "Multi-seed confirmation if Stage 2 generalist beats matched homogeneous continuation on paired 9-set H2H",
-                "Closed-loop co-evolution feeding live specialist checkpoints into the generalist pool",
+                "Resume s2-generalist-league@40902 (u16->u600, revision 3d9b8c8c9b) within remaining $2.50 cap once upload clears",
+                "Test symmetric 1-seat-per-learner specialist co-evolution (s2-specialist-coev) to eliminate 1-seat frozen-anchor drag",
+                "Re-enable MSH in 9-set automated sweeps after defect Task 4aa838 is fixed",
             ),
             "baseline": "s1-generalist-control",
             "clock": "updates",
