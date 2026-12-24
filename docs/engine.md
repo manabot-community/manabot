@@ -5215,8 +5215,9 @@ Token creation replacements finish before the allocator assigns the token's
 viewer id, owner and kind. Draconic Visitor can replace a token's copiable
 characteristics while Doubling Season can replace the count. The affected
 player chooses the order and every resulting token keeps the entry
-instructions. Spell copies use `Object::spell_copy`. The zone
-allocator supplies each copy's `ObjectId`.
+instructions. Allocation then enforces the
+[token creation limit](#token-creation-limit). Spell copies use
+`Object::spell_copy`. The zone allocator supplies each copy's `ObjectId`.
 
 A Clone is still a card. An entry copy changes its copiable form, and a
 duration-limited copy such as Hall of Echoes stores the copied values in a
@@ -5820,6 +5821,42 @@ exist once resolution finishes.
   conspiracy as a card type and CR 201.4 allows naming any Oracle card, CR 315.3
   keeps Conspiracies out of every zone those choices match against, and omitting
   them preserves existing choice and vocabulary indices.
+
+#### Token creation limit
+
+With The Unbeatable Squirrel Girl and 245 Squirrel tokens on your battlefield,
+activating its `{1}{G}{G}{G}` ability (which instructs you to create 246
+Squirrel tokens) creates only 5 Squirrel tokens, bringing your battlefield
+token count to 250. Activating the ability again at 250 resolves normally,
+creates 0 tokens, triggers no enters-the-battlefield abilities, and allocates
+no new objects.
+
+The Comprehensive Rules place no limit on token creation. Alongside the
+10,000-resolution mandatory-loop draw (CR 104.4b), the engine caps token
+creation at 250 tokens per player (`TOKEN_CREATION_LIMIT`) so repeated doublers
+cannot grow physical token objects exponentially:
+
+- **What counts.** Before allocating tokens from a creation event, the engine
+  counts battlefield objects of kind `ObjectKind::Token` controlled by the
+  token's entry controller (including phased-out tokens), plus any tokens
+  already queued to enter the battlefield under that player's control earlier
+  in the same simultaneous event batch. Nontoken permanents do not count, and
+  each seat has an independent limit of 250.
+- **Replacements and follow-up effects.** Token-creation replacement effects
+  (`MultiplyTokens`, `AddTokens`, `ReplaceTokenCreation`) still apply before
+  the limit is checked, preserving replacement-choice order. When a creation
+  exceeds the remaining budget, primary tokens are allocated up to the limit
+  and added tokens take any remaining slots. Follow-up selectors and triggers
+  (`ObjectSelector::CreatedThisWay`, `WhenYouDo.per_created_token`) see only
+  the tokens actually created.
+- **Creation limit, not a control invariant.** Control changes and copies of
+  permanent spells resolving into tokens (CR 608.3f) do not pass through token
+  creation and can carry a player past 250 battlefield tokens. While a player
+  controls 250 or more tokens, subsequent token creation for that controller
+  creates zero tokens until their count drops below 250.
+- **Replays.** Games that never reach 250 tokens for a player are unaffected;
+  a replay recorded from a game that reached the limit reproduces only under
+  the same limit.
 
 ## Policy graph
 
