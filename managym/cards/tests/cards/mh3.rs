@@ -7277,3 +7277,148 @@ fn flare_of_denial_counters_for_mana_or_by_sacrificing_a_nontoken_blue_creature(
     assert_eq!(zone_of(&s, drake), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
 }
+
+/// Fell the Profane destroys a creature; its Fell Mire back face offers the
+/// pay-3-life shock choice and taps for {B}.
+#[test]
+fn fell_the_profane_destroys_a_creature_and_fell_mire_is_a_shock_land() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{permanent_of, tapped},
+    };
+    let mut s = five_color_setup(&["Fell the Profane", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Fell the Profane");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+
+    for paid in [false, true] {
+        let mut s = five_color_setup(&["Fell the Profane"]);
+        let card = move_to_hand(&mut s, "Fell the Profane");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, profile: SpellProfile::BackFace, .. } if *object == card),
+        );
+        choose(&mut s, |a| {
+            if paid {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        let mire = permanent_of(&s, card).unwrap();
+        assert_eq!(s.game().characteristics(mire).name, "Fell Mire");
+        assert_eq!(tapped(&s, mire), !paid);
+        s.assert_life(0, if paid { 17 } else { 20 });
+    }
+}
+
+/// Sundering Eruption destroys the land; its controller then may search for a
+/// basic land that enters tapped (ruling: this happens even if the land is
+/// indestructible and survives).
+#[test]
+fn sundering_eruption_destroys_a_land_and_its_controller_may_search() {
+    for accept in [false, true] {
+        let mut s = five_color_setup(&["Sundering Eruption", "Forest"]);
+        let forest = s.force_permanent_on_battlefield(1, "Forest");
+        let card = card_of(&s, forest);
+        cast(&mut s, "Sundering Eruption");
+        assert!(s.choose_target(Target::Permanent(forest)));
+        spend_colorless(&mut s);
+        while s.action_space().kind != ActionSpaceKind::Modal {
+            s.pass_priority();
+        }
+        choose_mode(&mut s, usize::from(!accept));
+        if accept {
+            let pick = crate::support::inspect::library_card(&s, 1, "Forest");
+            crate::support::play::select_card(&mut s, pick);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        let found = s.battlefield_permanents_named(1, "Forest");
+        assert_eq!(found.len(), usize::from(accept));
+        if accept {
+            assert!(tapped(&s, found[0]));
+        }
+    }
+}
+
+/// Ruling 2024-06-07: a land that survives (indestructible) still lets its
+/// controller search, and the can't-block effect still applies.
+#[test]
+fn sundering_eruption_indestructible_land_survives_but_still_searches_and_stops_blocks() {
+    use crate::support::cards::blocks_against;
+    let mut s = five_color_setup(&["Sundering Eruption", "Cascading Cataracts", "Gray Ogre"]);
+    let land = s.force_permanent_on_battlefield(1, "Cascading Cataracts");
+    let card = card_of(&s, land);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Sundering Eruption");
+    assert!(s.choose_target(Target::Permanent(land)));
+    spend_colorless(&mut s);
+    while s.action_space().kind != ActionSpaceKind::Modal {
+        s.pass_priority();
+    }
+    choose_mode(&mut s, 0);
+    let pick = crate::support::inspect::library_card(&s, 1, "Forest");
+    crate::support::play::select_card(&mut s, pick);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    assert_eq!(s.battlefield_permanents_named(1, "Forest").len(), 1);
+    let asked = blocks_against(&mut s, attacker);
+    assert_eq!(
+        asked,
+        [(ogre, vec![])],
+        "the Ogre is offered no attacker to block"
+    );
+}
+
+/// Ruling 2024-06-07: creatures without flying that enter later in the turn
+/// can't block either, while a flier still can.
+#[test]
+fn sundering_eruption_stops_nonfliers_that_enter_later_but_not_fliers() {
+    use crate::support::cards::blocks_against;
+    let mut s = five_color_setup(&["Sundering Eruption", "Forest", "Gray Ogre", "Wind Drake"]);
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Sundering Eruption");
+    assert!(s.choose_target(Target::Permanent(forest)));
+    spend_colorless(&mut s);
+    while s.action_space().kind != ActionSpaceKind::Modal {
+        s.pass_priority();
+    }
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    let late_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+    let asked = blocks_against(&mut s, attacker);
+    assert!(
+        asked.contains(&(late_ogre, vec![])),
+        "later nonflier is offered no attacker"
+    );
+    assert!(asked.contains(&(drake, vec![attacker])), "flier still can");
+}
+
+/// Ruling 2024-06-07: with its target illegal on resolution the spell does
+/// not resolve: no search, and blockers are unrestricted.
+#[test]
+fn sundering_eruption_with_an_illegal_target_does_nothing() {
+    use crate::support::cards::blocks_against;
+    let mut s = five_color_setup(&["Sundering Eruption", "Forest", "Gray Ogre"]);
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, forest);
+    cast(&mut s, "Sundering Eruption");
+    assert!(s.choose_target(Target::Permanent(forest)));
+    spend_colorless(&mut s);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
+    assert_eq!(blocks_against(&mut s, attacker), [(ogre, vec![attacker])]);
+}

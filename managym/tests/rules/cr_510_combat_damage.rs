@@ -162,8 +162,10 @@ fn cr_510_1c_elvish_regrower_damage_split() {
         s.declare_block();
 
         s.advance_to_step(StepKind::CombatDamage);
-        let Decision::AssignCombatDamage { blocker, .. } =
-            &s.game().state.suspended_decision.as_ref().unwrap().decision
+        let Decision::AssignCombatDamage {
+            blocker: Some(blocker),
+            ..
+        } = &s.game().state.suspended_decision.as_ref().unwrap().decision
         else {
             panic!("expected combat damage choice");
         };
@@ -269,7 +271,11 @@ fn trample_requires_lethal_for_every_blocker_before_damage_reaches_the_defender(
         );
 
         let mut chosen = 0;
-        while let Some(Decision::AssignCombatDamage { blocker, last, .. }) = s
+        while let Some(Decision::AssignCombatDamage {
+            blocker: Some(blocker),
+            last,
+            ..
+        }) = s
             .game()
             .state
             .suspended_decision
@@ -592,4 +598,97 @@ fn herald_can_be_flashed_in_after_blockers_but_not_after_lethal_damage() {
     s.advance_to_step(StepKind::CombatDamage);
     s.assert_life(1, 0);
     assert!(!s.game().is_game_over());
+}
+
+#[test]
+fn zilortha_resumes_at_the_declining_attacker_before_splitting_damage() {
+    use crate::support::play::{attack_with_group, choose, choose_mode, command};
+    use managym::{agent::action::Action, search_state::witness, state::game_object::PlayerId};
+
+    let mut s = combat_priority_setup(&[
+        "Zilortha, Apex of Ikoria",
+        "Eager Trufflesnout",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Zilortha, Apex of Ikoria");
+    let boars = [(); 2].map(|_| {
+        let id = s.force_permanent_on_battlefield(0, "Eager Trufflesnout");
+        clear_summoning_sickness(&mut s, id);
+        id
+    });
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+    }
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &boars);
+    s.advance_to_step(StepKind::DeclareBlockers);
+    let attackers: Vec<_> = s
+        .game()
+        .state
+        .combat
+        .as_ref()
+        .unwrap()
+        .attackers()
+        .collect();
+    for target in [attackers[0], attackers[1], attackers[1]] {
+        choose(
+            &mut s,
+            |a| matches!(a, Action::DeclareBlocker { attacker: Some(id), .. } if *id == target),
+        );
+    }
+    s.advance_to_step(StepKind::CombatDamage);
+    let life = s.life(1);
+    choose_mode(&mut s, 1);
+    assert!(s
+        .game()
+        .decision_context(PlayerId(0))
+        .unwrap()
+        .instruction
+        .contains("as though"));
+    assert!(s
+        .game()
+        .decision_context(PlayerId(1))
+        .unwrap()
+        .instruction
+        .starts_with("Waiting"));
+    let snapshot = s.snapshot();
+    let (expected, decline) = command(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    s.restore(&snapshot);
+    s.game_mut().execute_semantic_command(&decline).unwrap();
+    assert_eq!(witness(s.game()), witness(expected.game()));
+    assert_eq!(s.life(1), life);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 3);
+    choose_mode(&mut s, 2);
+    assert_eq!(s.life(1), life - 4);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+#[test]
+fn zilortha_asks_again_after_first_strike_kills_the_only_blocker() {
+    use crate::support::play::{attack_with, choose_mode};
+    use managym::{agent::action::ActionSpaceKind, state::card::Keyword};
+
+    let mut s = combat_priority_setup(&["Zilortha, Apex of Ikoria", "Gray Ogre", "Llanowar Elves"]);
+    s.force_permanent_on_battlefield(0, "Zilortha, Apex of Ikoria");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let object = s.game().permanent_object(ogre).unwrap();
+    s.game_mut().state[object]
+        .keywords
+        .insert(Keyword::DoubleStrike);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_step(StepKind::DeclareBlockers);
+    s.declare_block();
+    s.advance_to_step(StepKind::CombatDamage);
+    choose_mode(&mut s, 0);
+    assert!(s.game().state.permanents[elves].is_none());
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::Modal,
+        "second damage choice".into(),
+    );
+    s.assert_life(1, 20);
+    choose_mode(&mut s, 1);
+    s.assert_life(1, 18);
 }
