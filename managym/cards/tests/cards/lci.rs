@@ -3033,3 +3033,14 @@ fn ojer_axonil_floor_orders_against_torbran() {
     lives.sort();
     assert_eq!(lives, vec![14, 15], "3 -> 4 -> 6 or 3 -> 5");
 }
+
+/// Ruling `b3eed5a82cc8` (CR 119.9): each lifelink creature's combat damage
+/// is its own life-gaining event, so Amalia explores once per creature.
+#[test]
+fn amalia_explores_once_per_lifelink_creature_dealing_combat_damage() {
+    let mut s = crate::support::cards::lifelink_combat(&["Amalia Benavides Aguirre"], false);
+    settle(&mut s);
+    // Two Healer's Hawks gained life separately; the library is basic lands,
+    // so each explore puts one land into the emptied hand.
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), 2);
+}

@@ -3601,3 +3601,44 @@ fn song_of_totentanz_haste_skips_creatures_that_enter_later() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     assert!(!crate::support::inspect::keywords(&s, ogre).has(Keyword::Haste));
 }
+
+/// Rulings `bbbe51dd3391` and `cbb7abac16f6` (CR 608.2b): Burn Together still
+/// resolves when only one of its targets is illegal; the legal target is
+/// still affected and the illegal one is skipped.
+mod burn_together {
+    use super::*;
+    use crate::support::game::{five_color_setup, move_card, Scenario};
+
+    /// Casts Burn Together (the Adventure half) on `mine` and `other`.
+    fn cast_burn_together(s: &mut Scenario, mine: Target, other: Target) {
+        let sword = crate::support::game::move_to_hand(s, "Callous Sell-Sword");
+        crate::support::play::cast_profile(s, sword, managym::state::card::SpellProfile::Adventure);
+        assert!(s.choose_target(mine));
+        assert!(s.choose_target(other));
+        pay_rest(s);
+    }
+
+    #[test]
+    fn first_target_illegal_deals_no_damage_and_sacrifices_nothing() {
+        let mut s = five_color_setup(&["Callous Sell-Sword", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        cast_burn_together(&mut s, Target::Permanent(ogre), Target::Player(PlayerId(1)));
+        move_card(&mut s, ogre_card, ZoneType::Hand);
+        settle(&mut s);
+        s.assert_life(1, 20);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
+    }
+
+    #[test]
+    fn last_target_illegal_still_sacrifices_the_first_target() {
+        let mut s = five_color_setup(&["Callous Sell-Sword", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let (ogre_card, giant_card) = (card_of(&s, ogre), card_of(&s, giant));
+        cast_burn_together(&mut s, Target::Permanent(ogre), Target::Permanent(giant));
+        move_card(&mut s, giant_card, ZoneType::Hand);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    }
+}

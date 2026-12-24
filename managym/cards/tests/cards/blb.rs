@@ -5191,6 +5191,33 @@ fn ral_gains_loyalty_for_noncreature_spells_only() {
     );
 }
 
+/// Ruling `61ebb0bdc74a`: Ral's trigger resolves even when the spell that
+/// caused it is countered.
+#[test]
+fn ral_loyalty_trigger_resolves_when_its_spell_is_countered() {
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Ral, Crackling Wit", "Opt", "Counterspell"]);
+    let ral = s.force_permanent_on_battlefield(0, "Ral, Crackling Wit");
+    crate::support::game::set_counters(&mut s, ral, CounterKind::Loyalty, 4);
+    let start = crate::support::inspect::counters_of(&s, ral, CounterKind::Loyalty);
+    let opt = cast(&mut s, "Opt");
+    spend_colorless(&mut s);
+    cast(&mut s, "Counterspell");
+    let opt_now = crate::support::inspect::now(&s, opt);
+    assert!(s.choose_target(Target::StackSpell(opt_now)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, opt),
+        Some(managym::state::zone::ZoneType::Graveyard)
+    );
+    // One trigger for Opt and one for Counterspell, both resolved.
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, ral, CounterKind::Loyalty),
+        start + 2
+    );
+}
+
 mod sunspine_lynx {
     use crate::support::{
         game::{five_color_setup, protection, until_end_of_turn},

@@ -5038,6 +5038,25 @@ mod standard_staples {
         assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
     }
 
+    /// Ruling `02d968c68667`: the creature mode reaches creatures you own
+    /// that another player controls.
+    #[test]
+    fn get_out_returns_an_owned_creature_an_opponent_controls() {
+        let mut s = five_color_setup(&["Get Out", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().state.permanents[ogre]
+            .as_mut()
+            .unwrap()
+            .controller = PlayerId(1);
+        let ogre_card = card_of(&s, ogre);
+        cast(&mut s, "Get Out");
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
+    }
+
     /// Mode 1 counters a creature spell.
     #[test]
     fn get_out_counters_a_creature_spell() {
