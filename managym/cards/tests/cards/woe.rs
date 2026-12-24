@@ -4873,6 +4873,31 @@ fn graceful_takedown_skips_illegal_targets() {
     }
 }
 
+/// Graceful Takedown: the Role removed in response leaves the creature no
+/// longer enchanted, so it is an illegal target and deals no damage.
+#[test]
+fn graceful_takedown_enchanted_target_loses_its_aura_in_response() {
+    let mut s = crate::support::game::five_color_setup(&[
+        "Graceful Takedown",
+        "Monstrous Rage",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let enchanted = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast_at(&mut s, 0, "Monstrous Rage", enchanted);
+    settle(&mut s);
+    cast_and_hold(
+        &mut s,
+        "Graceful Takedown",
+        &[Target::Permanent(enchanted), Target::Permanent(giant)],
+    );
+    let role = s.battlefield_permanents_named(0, "Monster Role Token")[0];
+    remove_from_battlefield(&mut s, role);
+    settle(&mut s);
+    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 0);
+}
+
 /// Ruling 2a1ba7768126: a bargained Back for Seconds may still return every
 /// card to hand by declining the battlefield pick.
 #[test]
