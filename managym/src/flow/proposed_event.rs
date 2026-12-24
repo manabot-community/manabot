@@ -1215,6 +1215,7 @@ impl ReplacementCandidate {
                 DamageTransform::Prevent(amount) => format!("Prevent {amount} damage"),
                 DamageTransform::Double => "Double the damage".into(),
                 DamageTransform::Triple => "Triple the damage".into(),
+                DamageTransform::AtLeast(_) => "Raise the damage to the minimum".into(),
                 DamageTransform::RedirectToSource => "Redirect the damage to this".into(),
                 DamageTransform::RedirectToAttached => {
                     "Redirect the damage to the enchanted creature".into()
@@ -2106,6 +2107,7 @@ fn duplicate_fold_key(
                 RedirectNext { .. }
                 | RedirectToSource
                 | RedirectToAttached
+                | AtLeast(_)
                 | HealPriorDamage
                 | ReplaceWithCounters(_)
                 | PreventAndAddCounters { .. }
@@ -2192,7 +2194,7 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<Replace
         ProposedEvent::Damage { .. } => candidates.iter().all(|candidate| {
             use DamageTransform::*;
             match candidate.damage_transform() {
-                Some(RedirectToSource | RedirectToAttached) | None => false,
+                Some(RedirectToSource | RedirectToAttached | AtLeast(_)) | None => false,
                 Some(
                     Double
                     | Triple
@@ -5187,7 +5189,14 @@ impl Game {
                 combat,
                 amount,
                 cant_be_prevented,
-            } if *amount > 0 => self.damage_replacements(*source, *target, *combat, *cant_be_prevented, applied),
+            } if *amount > 0 => self.damage_replacements(
+                *source,
+                *target,
+                *combat,
+                *cant_be_prevented,
+                *amount,
+                applied,
+            ),
             ProposedEvent::CounterChange {
                 target,
                 kind,
@@ -5381,10 +5390,11 @@ impl Game {
         target: ProposedDamageTarget,
         combat: bool,
         cant_be_prevented: bool,
+        amount: i32,
         applied: Option<&[ReplacementId]>,
     ) -> Vec<ReplacementCandidate> {
         let mut candidates =
-            self.damage_replacement_candidates(damage_source, target, combat, applied);
+            self.damage_replacement_candidates(damage_source, target, combat, amount, applied);
         if candidates.iter().any(|candidate| {
             candidate
                 .effect
@@ -5411,6 +5421,7 @@ impl Game {
         damage_source: Option<ObjectId>,
         target: ProposedDamageTarget,
         combat: bool,
+        amount: i32,
         applied: Option<&[ReplacementId]>,
     ) -> Vec<ReplacementCandidate> {
         let Some(affected_controller) = self.damage_target_controller(target) else {
@@ -5429,7 +5440,7 @@ impl Game {
                 return false;
             };
             kind.includes(combat)
-                && self.damage_transform_applies(transform, source, target)
+                && self.damage_transform_applies(transform, source, target, amount)
                 && self.damage_source_matches(dealer, controller, source, damage_source)
                 && (self.damage_recipient_matches(
                     recipient,
@@ -5705,8 +5716,17 @@ impl Game {
         transform: &DamageTransform,
         replacement_source: ObjectId,
         target: ProposedDamageTarget,
+        amount: i32,
     ) -> bool {
         let kind = match transform {
+            DamageTransform::AtLeast(floor) => {
+                let controller = self
+                    .source_controller(replacement_source)
+                    .unwrap_or(PlayerId(0));
+                return amount > 0
+                    && amount
+                        < self.bound_value(floor, controller, Some(replacement_source), None);
+            }
             DamageTransform::PreventAndRemoveCounters { kind, .. } => kind,
             DamageTransform::RedirectToSource => {
                 return self.state.permanent_of(replacement_source).is_some();
@@ -6481,6 +6501,17 @@ impl Game {
                 }
                 DamageTransform::Double => *amount = amount.saturating_mul(2),
                 DamageTransform::Triple => *amount = amount.saturating_mul(3),
+                DamageTransform::AtLeast(floor) => {
+                    let source = candidate.identity.source;
+                    let controller = candidate
+                        .effect_controller
+                        .or_else(|| self.source_controller(source))
+                        .unwrap_or(PlayerId(0));
+                    let floor = self.bound_value(floor, controller, Some(source), None);
+                    if *amount > 0 && *amount < floor {
+                        *amount = floor;
+                    }
+                }
                 // Damage reduced to zero is no longer dealt (release notes).
                 DamageTransform::Add(additional) if *amount > 0 => {
                     let source = candidate.identity.source;

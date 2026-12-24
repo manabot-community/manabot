@@ -5178,11 +5178,17 @@ fn ral_gains_loyalty_for_noncreature_spells_only() {
     cast(&mut s, "Gray Ogre");
     spend_colorless(&mut s);
     settle(&mut s);
-    assert_eq!(crate::support::inspect::counters_of(&s, ral, CounterKind::Loyalty), start);
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, ral, CounterKind::Loyalty),
+        start
+    );
     cast(&mut s, "Opt");
     spend_colorless(&mut s);
     settle(&mut s);
-    assert_eq!(crate::support::inspect::counters_of(&s, ral, CounterKind::Loyalty), start + 1);
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, ral, CounterKind::Loyalty),
+        start + 1
+    );
 }
 
 mod sunspine_lynx {

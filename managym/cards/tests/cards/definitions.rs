@@ -332,9 +332,8 @@ fn walk_values(
                     }
                     "amount" | "count" | "power" | "toughness" | "generic" | "division"
                     | "look" | "min" | "max" | "max_mana_value" | "exact_mana_value" | "x"
-                    | "up_to" | "LifeValue" | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => {
-                        (value_needs(field), "")
-                    }
+                    | "up_to" | "LifeValue" | "LibraryTop" | "Below" | "TotalAtMost" | "Add"
+                    | "AtLeast" => (value_needs(field), ""),
                     // Announcement binds the controller and X, never the source
                     // (`can_add_clause_target`); `max_value` also reads a
                     // trigger's "that much".

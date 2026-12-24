@@ -18,7 +18,7 @@ use managym::state::{
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     state::{
-        game_object::{ObjectId, PermanentId},
+        game_object::{ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
     },
 };
@@ -2738,4 +2738,298 @@ fn amalia_does_not_wipe_above_twenty_power() {
     let (s, amalia, ogre) = amalia_explores_nonland(18);
     assert_eq!(counters_of(&s, amalia, CounterKind::PlusOnePlusOne), 19);
     assert!(s.game().state.permanents[ogre].is_some());
+}
+
+const OJER: &str = "Ojer Axonil, Deepest Might";
+
+fn temple_can_transform(s: &mut Scenario, temple: PermanentId) -> bool {
+    s.set_player_mana_pool(0, "2R");
+    crate::support::play::offers_ability(s, temple, 1)
+}
+
+/// Ojer Axonil raises red noncombat damage to an opponent below its power
+/// (CR 614.1a); its transformed Temple of Power counts the damage actually
+/// dealt (CR 120.2) and only offers its transform from 4 noncombat damage.
+#[test]
+fn ojer_axonil_floors_red_damage_and_temple_of_power_counts_it() {
+    let mut s = five_color_setup(&[OJER, "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
+    ojer_strike(&mut s, "Lightning Bolt", Target::Player(PlayerId(1)));
+    assert_eq!(s.life(1), 16, "3 damage is raised to Ojer's power 4");
+    flip_to_temple(&mut s, ojer);
+    assert!(temple_can_transform(&mut s, ojer));
+}
+
+/// Cast `spell` from player 0's library at `target` and let it resolve.
+fn ojer_strike(s: &mut Scenario, spell: &str, target: Target) {
+    use crate::support::play::resolve_top;
+    s.set_player_mana_pool(0, "2R");
+    cast(s, spell);
+    assert!(s.choose_target(target));
+    resolve_top(s);
+}
+
+fn flip_to_temple(s: &mut Scenario, ojer: PermanentId) {
+    use managym::flow::zones::TransformCause;
+    s.game_mut()
+        .transform_permanent(ojer, TransformCause::Instruction);
+}
+
+/// "A red source you control ... to an opponent": the controller's own face,
+/// a source the opponent controls and a creature keep the damage dealt.
+#[test]
+fn ojer_axonil_floor_spares_own_face_foreign_sources_and_creatures() {
+    use crate::support::inspect::permanent;
+    let mut s = five_color_setup(&[OJER, "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, OJER);
+    let rival = s.force_permanent_on_battlefield(1, OJER);
+    ojer_strike(&mut s, "Lightning Bolt", Target::Player(PlayerId(0)));
+    assert_eq!(s.life(0), 17, "the controller's own face keeps 3");
+    ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(rival));
+    assert_eq!(permanent(&s, rival).damage, 3, "a creature keeps 3");
+
+    let mut t = five_color_setup(&[OJER, "Lightning Bolt"]);
+    t.force_permanent_on_battlefield(1, OJER);
+    ojer_strike(&mut t, "Lightning Bolt", Target::Player(PlayerId(1)));
+    assert_eq!(
+        t.life(1),
+        17,
+        "the opponent's Ojer does not raise our source"
+    );
+}
+
+/// "A red source": black noncombat damage is neither raised to Ojer's power
+/// nor counted by the Temple, and the count (as projected to the viewer)
+/// clears at the turn rollover (CR 120.2, CR 614.1a).
+#[test]
+fn ojer_axonil_ignores_black_damage_and_the_count_clears_each_turn() {
+    use crate::support::play::resolve_top;
+    use managym::agent::observation::Observation;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&[OJER, "Ozai's Cruelty", "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
+    s.set_player_mana_pool(0, "2B");
+    cast(&mut s, "Ozai's Cruelty");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_top(&mut s);
+    assert_eq!(s.life(1), 18, "black damage is not raised to 4");
+    flip_to_temple(&mut s, ojer);
+    let seen = Observation::for_player(s.game(), PlayerId(0)).agent;
+    assert_eq!(
+        seen.damage_dealt_this_turn,
+        [(false, Color::Black.bit(), 2)]
+    );
+
+    ojer_strike(&mut s, "Lightning Bolt", Target::Player(PlayerId(1)));
+    let seen = Observation::for_player(s.game(), PlayerId(0)).agent;
+    assert_eq!(
+        seen.damage_dealt_this_turn,
+        [(false, Color::Black.bit(), 2), (false, Color::Red.bit(), 3)]
+    );
+    assert!(
+        !temple_can_transform(&mut s, ojer),
+        "only 3 of 5 damage was red"
+    );
+    let theirs = Observation::for_player(s.game(), PlayerId(1)).agent;
+    assert!(theirs.damage_dealt_this_turn.is_empty());
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let seen = Observation::for_player(s.game(), PlayerId(0)).agent;
+    assert!(
+        seen.damage_dealt_this_turn.is_empty(),
+        "new turn, empty log"
+    );
+}
+
+/// Temple of Power counts noncombat damage only (CR 120.2): a 5-power
+/// attacker connecting does not offer the transform.
+#[test]
+fn temple_of_power_ignores_combat_damage() {
+    use crate::support::game::clear_summoning_sickness;
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&[OJER, "Fire Elemental"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
+    flip_to_temple(&mut s, ojer);
+    let attacker = s.force_permanent_on_battlefield(0, "Fire Elemental");
+    clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.life(1), 15, "combat damage is not floored or reduced");
+    let view = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(
+        view.agent.damage_dealt_this_turn,
+        [(true, Color::Red.bit(), 5)]
+    );
+    assert!(!temple_can_transform(&mut s, ojer), "5 combat damage dealt");
+}
+
+/// Damage prevented to 0 was not dealt, so it never reaches the Temple's count.
+#[test]
+fn temple_of_power_ignores_prevented_damage() {
+    use crate::support::game::{protection, until_end_of_turn};
+    use crate::support::play::resolve_top;
+    use managym::state::card::SourceQuality;
+    let mut s = five_color_setup(&[OJER, "Pyroclasm", "Gray Ogre"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
+    flip_to_temple(&mut s, ojer);
+    let ward = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    until_end_of_turn(&mut s, ward, protection(SourceQuality::Color(Color::Red)));
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Pyroclasm");
+        resolve_top(&mut s);
+    }
+    assert_eq!(crate::support::inspect::permanent(&s, ward).damage, 0);
+    assert!(!temple_can_transform(&mut s, ojer), "4 damage prevented");
+}
+
+/// The damage counts after its source died (ruling `ea89c3004017`), and
+/// 2 damage raised to 4 counts as 4.
+#[test]
+fn temple_of_power_counts_damage_from_a_source_that_died() {
+    use crate::support::inspect::permanent_named;
+    use crate::support::play::enter_until_target;
+    let mut s = five_color_setup(&[OJER, "Viashino Pyromancer", "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
+    enter_until_target(&mut s, "Viashino Pyromancer");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), 16, "2 damage raised to 4");
+    let pyromancer = permanent_named(&s, "Viashino Pyromancer");
+    ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(pyromancer));
+    assert!(s
+        .battlefield_permanents_named(0, "Viashino Pyromancer")
+        .is_empty());
+    flip_to_temple(&mut s, ojer);
+    assert!(
+        temple_can_transform(&mut s, ojer),
+        "source gone, damage counts"
+    );
+}
+
+/// Several sources add up (ruling `d5e0be0d498a`): two Shocks dealing 2 to
+/// creatures offer the transform, one does not.
+#[test]
+fn temple_of_power_sums_damage_across_sources() {
+    let mut s = five_color_setup(&[OJER, "Shock", "Fire Elemental"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
+    flip_to_temple(&mut s, ojer);
+    let victim = s.force_permanent_on_battlefield(1, "Fire Elemental");
+    ojer_strike(&mut s, "Shock", Target::Permanent(victim));
+    assert!(!temple_can_transform(&mut s, ojer), "2 damage dealt");
+    ojer_strike(&mut s, "Shock", Target::Permanent(victim));
+    assert!(temple_can_transform(&mut s, ojer), "2 + 2 damage dealt");
+    let view = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(
+        view.agent.damage_dealt_this_turn,
+        [(false, Color::Red.bit(), 4)]
+    );
+}
+
+/// "When Ojer Axonil dies, return it ... tapped and transformed".
+#[test]
+fn ojer_axonil_returns_tapped_and_transformed_when_it_dies() {
+    use crate::support::inspect::permanent_named;
+    let mut s = five_color_setup(&[OJER, "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
+    ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(ojer));
+    ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(ojer));
+    settle(&mut s);
+    let temple = permanent_named(&s, "Temple of Power");
+    assert!(tapped(&s, temple), "returns tapped");
+}
+
+/// A copy that is not a transforming double-faced card stays dead (ruling
+/// `2b3f5f290cd4`).
+#[test]
+fn ojer_axonil_copy_stays_in_the_graveyard() {
+    use crate::support::play::cast_clone_as;
+    let mut s = five_color_setup(&[OJER, "Clone", "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(1, OJER);
+    cast_clone_as(&mut s, ojer);
+    let copy = s.battlefield_permanents_named(0, OJER)[0];
+    ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(copy));
+    ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(copy));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, OJER).is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Temple of Power")
+        .is_empty());
+}
+
+/// Rulings `1acc2e0abe23`: damage divided among targets is divided first
+/// (CR 601.2d), then the floor raises the opponent's 1 to Ojer's power 4
+/// while the creature keeps its 1.
+#[test]
+fn ojer_axonil_floors_each_divided_portion_after_the_division() {
+    use crate::support::play::{spend_colorless, target_opponent};
+    let mut s = five_color_setup(&[OJER, "Twin Bolt", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, OJER);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Twin Bolt");
+    target_opponent(&mut s);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 16, "1 damage is raised to power 4");
+    assert_eq!(
+        crate::support::inspect::permanent(&s, giant).damage,
+        1,
+        "a creature keeps 1"
+    );
+}
+
+/// Rulings `5279a0bb6340`: the comparison is made once as the damage would
+/// be dealt; Moment of Craving's -2/-2 first leaves power 2, below Bolt's 3.
+#[test]
+fn ojer_axonil_shrunk_before_the_damage_no_longer_floors_it() {
+    use crate::support::play::resolve_top;
+    let mut s = five_color_setup(&[OJER, "Moment of Craving", "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
+    s.set_player_mana_pool(0, "1B");
+    cast(&mut s, "Moment of Craving");
+    assert!(s.choose_target(Target::Permanent(ojer)));
+    resolve_top(&mut s);
+    ojer_strike(&mut s, "Lightning Bolt", Target::Player(PlayerId(1)));
+    assert_eq!(s.life(1), 17, "power 2 is below 3: no replacement");
+}
+
+/// Giant Growth lifts Ojer's power to 7 before the damage, so the floor
+/// follows the current power, not the printed 4.
+#[test]
+fn ojer_axonil_floor_follows_its_current_power() {
+    use crate::support::play::resolve_top;
+    let mut s = five_color_setup(&[OJER, "Giant Growth", "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
+    s.set_player_mana_pool(0, "G");
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(ojer)));
+    resolve_top(&mut s);
+    ojer_strike(&mut s, "Lightning Bolt", Target::Player(PlayerId(1)));
+    assert_eq!(s.life(1), 13, "3 damage is raised to 7");
+}
+
+/// CR 616.1: the affected player orders Ojer's floor against Torbran's +2;
+/// raising first yields 4 + 2, adding first leaves 5, which the floor skips.
+#[test]
+fn ojer_axonil_floor_orders_against_torbran() {
+    use crate::support::play::choose_replacement;
+    let mut lives = Vec::new();
+    for pick in 0..2 {
+        let mut s = five_color_setup(&[OJER, "Torbran, Thane of Red Fell", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, OJER);
+        s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        choose_replacement(&mut s, pick);
+        settle(&mut s);
+        lives.push(s.life(1));
+    }
+    lives.sort();
+    assert_eq!(lives, vec![14, 15], "3 -> 4 -> 6 or 3 -> 5");
 }

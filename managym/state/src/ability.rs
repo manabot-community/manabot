@@ -2401,6 +2401,7 @@ pub enum GreatestProperty {
     PartialEq,
     Eq,
     serde::Serialize,
+    serde::Deserialize,
     crate::walk::Walk,
     Default,
 )]
@@ -3466,6 +3467,13 @@ pub enum EffectValue {
         of: Box<ObjectSelector>,
         property: ObjectProperty,
         aggregate: Aggregate,
+    },
+    /// Damage dealt this turn by sources of `color` that `who` controlled
+    /// when they dealt it (CR 120.2, 608.2h).
+    DamageDealtThisTurn {
+        who: PlayerSelector,
+        kind: DamageKind,
+        color: Color,
     },
     #[author(integer)]
     Fixed(i32),
@@ -10155,6 +10163,7 @@ impl EffectValue {
             }
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }
+            | Self::DamageDealtThisTurn { who, .. }
             | Self::Devotion { who, .. } => who.reads(read),
             Self::Arithmetic { left, right, .. } => left.reads(read) || right.reads(read),
             Self::Objects { of, .. } => of.reads(read),
@@ -10195,6 +10204,7 @@ impl EffectValue {
             Self::Arithmetic { left, right, .. } => left.needs().union(right.needs()),
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }
+            | Self::DamageDealtThisTurn { who, .. }
             | Self::Devotion { who, .. } => who.needs(),
             Self::Property { of, .. } | Self::Objects { of, .. } => of.needs(),
             Self::SpellsCastBeforeTriggering { spells, .. } => Needs::FRAME
