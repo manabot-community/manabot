@@ -455,6 +455,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
                 multiplier: 1,
                 additional: 1,
                 who: Actor::AnyPlayer,
+                divisor: 1,
                 players: false,
             }),
         ),

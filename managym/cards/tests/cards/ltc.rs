@@ -356,3 +356,51 @@ fn aragorn_king_of_gondor_with_a_vanished_target_leaves_blocking_open() {
     settle(&mut s);
     assert_eq!(walk_block_declaration(&mut s).len(), 1);
 }
+
+mod eomer_king_of_rohan {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, now, permanent_of},
+        play::{choose, enter_until_target, settle, target_opponent},
+    };
+    use managym::{
+        agent::action::Action,
+        state::game_object::{PlayerId, Target},
+    };
+
+    #[test]
+    fn enters_with_a_counter_per_other_human_makes_a_monarch_and_hits_for_its_power() {
+        let mut s = five_color_setup(&["Éomer, King of Rohan", "Renegade Rallier", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Renegade Rallier");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let eomer = enter_until_target(&mut s, "Éomer, King of Rohan");
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::ChooseTarget {
+                    target: Target::Player(PlayerId(0)),
+                    ..
+                }
+            )
+        });
+        target_opponent(&mut s);
+        settle(&mut s);
+        let eomer = permanent_of(&s, now(&s, eomer)).expect("Éomer on the battlefield");
+        assert_eq!(counters(&s, eomer), 1);
+        assert_eq!(s.game().state.monarch, Some(PlayerId(0)));
+        assert_eq!(s.life(1), 17);
+    }
+
+    #[test]
+    fn alone_it_enters_without_counters() {
+        let mut s = five_color_setup(&["Éomer, King of Rohan"]);
+        let eomer = enter_until_target(&mut s, "Éomer, King of Rohan");
+        target_opponent(&mut s);
+        target_opponent(&mut s);
+        settle(&mut s);
+        let eomer = permanent_of(&s, now(&s, eomer)).expect("Éomer on the battlefield");
+        assert_eq!(counters(&s, eomer), 0);
+        assert_eq!(s.game().state.monarch, Some(PlayerId(1)));
+        assert_eq!(s.life(1), 18);
+    }
+}
