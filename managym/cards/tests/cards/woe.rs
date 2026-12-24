@@ -5524,3 +5524,55 @@ fn talions_messenger_loots_then_counters_a_faerie_only_after_a_discard() {
     );
     assert_eq!(counters(&s, messenger), 1);
 }
+
+/// Cast Twisted Sewer-Witch and let its enters trigger resolve.
+fn cast_sewer_witch(s: &mut Scenario) {
+    let card = force_new_card_in_hand(s, 0, "Twisted Sewer-Witch");
+    cast_card(s, card);
+    crate::support::play::spend_colorless(s);
+    settle(s);
+}
+
+#[test]
+fn twisted_sewer_witch_gives_every_rat_you_control_a_wicked_role() {
+    let mut s = crate::support::game::five_color_setup(&["Twisted Sewer-Witch", "Burglar Rat"]);
+    let ratter = s.force_permanent_on_battlefield(0, "Burglar Rat");
+    cast_sewer_witch(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Wicked").len(), 2);
+    assert_eq!(roles_on(&s, 0, ratter), ["Wicked"]);
+    let token = s.battlefield_permanents_named(0, "Rat Token")[0];
+    assert_eq!(roles_on(&s, 0, token), ["Wicked"]);
+}
+
+#[test]
+fn twisted_sewer_witch_skips_a_rat_protected_from_enchantments() {
+    use managym::state::card::{CardType, SourceQuality, StaticAbility};
+    use managym::state::effect::Modification;
+
+    let mut s = crate::support::game::five_color_setup(&["Twisted Sewer-Witch", "Burglar Rat"]);
+    let ratter = s.force_permanent_on_battlefield(0, "Burglar Rat");
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        ratter,
+        Modification::GrantStatic(Box::new(StaticAbility::Protection(
+            SourceQuality::CardType(CardType::Enchantment),
+        ))),
+    );
+    cast_sewer_witch(&mut s);
+    assert!(roles_on(&s, 0, ratter).is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Wicked").len(), 1);
+}
+
+#[test]
+fn twisted_sewer_witch_doubled_by_a_token_doubler_leaves_one_role_per_rat() {
+    let mut s = crate::support::game::five_color_setup(&["Twisted Sewer-Witch", "Doubling Season"]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    cast_sewer_witch(&mut s);
+    // Two Rats from the doubler; each ends with exactly one Wicked Role.
+    let rats = s.battlefield_permanents_named(0, "Rat Token");
+    assert_eq!(rats.len(), 2);
+    for rat in rats {
+        assert_eq!(roles_on(&s, 0, rat), ["Wicked"]);
+    }
+}

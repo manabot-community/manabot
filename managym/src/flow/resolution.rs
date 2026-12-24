@@ -4258,7 +4258,7 @@ impl Game {
                 // nothing to attach to once that target is no longer legal.
                 let attached_to = match attach_to {
                     None => None,
-                    Some(host) => Some(self.attach_host(host, frame)?),
+                    Some(host) => Some(*self.attach_hosts(host, frame).first()?),
                 };
                 let mut counters = Counters::default();
                 for entry in with_counters {
@@ -6695,14 +6695,18 @@ impl Game {
                 let count = self.effect_value(count, frame).max(0);
                 // Nothing to attach to once the named object or player is
                 // gone, so the token isn't created (CR 303.4g).
-                let attached_to = match attach_to {
-                    None => None,
+                // "For each Rat you control, create a Wicked Role attached to
+                // that Rat": one token batch member per host, so a token
+                // doubler tie-orders them together (CR 616.1).
+                let hosts = match attach_to {
+                    None => vec![None],
                     Some(host) => {
-                        let Some(host) = self.attach_host(host, frame) else {
+                        let hosts = self.attach_hosts(host, frame);
+                        if hosts.is_empty() {
                             frame.created.clear();
                             return None;
-                        };
-                        Some(host)
+                        }
+                        hosts.into_iter().map(Some).collect()
                     }
                 };
                 let base_pt = base_pt.as_deref().map(|(power, toughness)| {
@@ -6724,7 +6728,7 @@ impl Game {
                     EventBinding::Created {
                         attacking: *tapped_and_attacking || *attacking,
                     },
-                    [ProposedEvent::CreateTokens {
+                    hosts.into_iter().map(|attached_to| ProposedEvent::CreateTokens {
                         definition: Box::new(TokenSource::Registered {
                             key: token.clone(),
                             base_pt,
@@ -6739,7 +6743,7 @@ impl Game {
                             attached_to,
                             ..Default::default()
                         },
-                    }],
+                    }),
                 ));
                 None
             }
@@ -8737,16 +8741,21 @@ impl Game {
             .and_then(|source| self.lookup_current_permanent(source).ok())
     }
 
-    /// What an "attached to" instruction names, while it is still there.
-    fn attach_host(&self, host: &AttachHost, frame: &EffectFrame) -> Option<AttachmentTarget> {
+    /// What an "attached to" instruction names, while it is still there: one
+    /// host per selected permanent, or the one selected player.
+    fn attach_hosts(&self, host: &AttachHost, frame: &EffectFrame) -> Vec<AttachmentTarget> {
         match host {
-            AttachHost::Player(selector) => Some(AttachmentTarget::of_player(
-                self.selected_player(selector, frame)?,
-            )),
-            AttachHost::Permanent(selector) => {
-                let host = *self.selected_permanents(selector, frame).first()?;
-                Some(AttachmentTarget::Permanent(self.permanent_object(host)?))
-            }
+            AttachHost::Player(selector) => self
+                .selected_player(selector, frame)
+                .map(AttachmentTarget::of_player)
+                .into_iter()
+                .collect(),
+            AttachHost::Permanent(selector) => self
+                .selected_permanents(selector, frame)
+                .into_iter()
+                .filter_map(|host| self.permanent_object(host))
+                .map(AttachmentTarget::Permanent)
+                .collect(),
         }
     }
 
