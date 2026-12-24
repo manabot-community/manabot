@@ -4441,6 +4441,44 @@ mod cache_tests {
     }
 
     #[test]
+    fn swarm_untaps_simultaneously_even_when_a_source_releases_its_neighbors() {
+        let mut game = opening_game();
+        let player = game.active_player();
+        let swarm: Vec<_> = (0..250)
+            .map(|_| {
+                let id = game.create_token("token.squirrel_1_1_g", player).unwrap();
+                game.state.tap(id);
+                id
+            })
+            .collect();
+        let [before, holder, after, stunned] = [swarm[0], swarm[1], swarm[2], swarm[3]];
+        let source = game.permanent_object(holder).unwrap();
+        game.record_continuous(
+            Some(source),
+            Some(source),
+            player,
+            [before, after].map(|id| game.affected_permanent(id).unwrap()),
+            Modification::Restriction(Restriction::CantBecomeUntapped),
+            EffectDuration::WhileSourceTapped,
+        );
+        for id in [after, stunned] {
+            game.state.permanents[id]
+                .as_mut()
+                .unwrap()
+                .change_counters(CounterKind::Stun, 1);
+        }
+
+        game.untap_all_permanents(player);
+
+        for id in swarm {
+            let p = game.live_permanent(id);
+            assert_eq!(p.tapped, [before, after, stunned].contains(&id));
+            assert_eq!(p.counter_count(CounterKind::Stun), i32::from(id == after));
+        }
+        assert!(!game.cant_become_untapped(after));
+    }
+
+    #[test]
     fn may_not_untap_resumes_without_repeating_the_start_of_untap() {
         let mut game = opening_game();
         let player = game.active_player();
