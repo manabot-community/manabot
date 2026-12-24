@@ -620,7 +620,7 @@ fn roles_on(
     seat: usize,
     host: managym::state::game_object::PermanentId,
 ) -> Vec<String> {
-    let mut names: Vec<_> = ["Monster", "Royal"]
+    let mut names: Vec<_> = ["Monster", "Royal", "Sorcerer", "Young Hero"]
         .into_iter()
         .flat_map(|name| {
             s.battlefield_permanents_named(seat, name)
@@ -4021,4 +4021,151 @@ fn obyra_drains_one_when_another_faerie_enters_but_not_for_itself() {
     s.set_player_mana_pool(0, "BBBBB");
     cast_and_resolve(&mut s, "High Fae Negotiator");
     assert_eq!(s.life(1), 19);
+}
+
+fn pt(
+    s: &crate::support::game::Scenario,
+    permanent: managym::state::game_object::PermanentId,
+) -> (i32, i32) {
+    let c = s.game().characteristics(permanent);
+    (c.power, c.toughness)
+}
+
+/// Cast `name`, then answer its enters trigger's target prompt with `target`.
+fn cast_and_target(s: &mut crate::support::game::Scenario, name: &str, target: Target) {
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_card(s, card);
+    pay_rest(s);
+    for _ in 0..8 {
+        if s.choose_target(target) {
+            break;
+        }
+        s.pass_priority();
+    }
+    settle(s);
+}
+
+#[test]
+fn faunsbane_troll_makes_a_monster_role_and_fights_by_sacrificing_it() {
+    let mut s = five_color_setup(&["Faunsbane Troll", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast_and_resolve(&mut s, "Faunsbane Troll");
+    let troll = crate::support::inspect::permanent_named(&s, "Faunsbane Troll");
+    assert_eq!(roles_on(&s, 0, troll), ["Monster"]);
+    assert_eq!(pt(&s, troll), (5, 5));
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    activate(&mut s, troll, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_and_settle(&mut s);
+    assert!(roles_on(&s, 0, troll).is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(s.zone_size(1, ZoneType::Exile), 1, "exiled, not dead");
+    assert_eq!(pt(&s, troll), (4, 4));
+}
+
+#[test]
+fn living_lectern_draws_and_gives_another_creature_a_sorcerer_role() {
+    let mut s = five_color_setup(&["Living Lectern", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let lectern = s.force_permanent_on_battlefield(0, "Living Lectern");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, lectern, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_and_settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(roles_on(&s, 0, ogre), ["Sorcerer"]);
+    assert_eq!(pt(&s, ogre), (3, 3));
+    assert!(s
+        .battlefield_permanents_named(0, "Living Lectern")
+        .is_empty());
+}
+
+#[test]
+fn merry_bards_pays_one_for_a_young_hero_role_on_a_target_creature() {
+    let mut s = five_color_setup(&["Merry Bards", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Merry Bards");
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    for _ in 0..8 {
+        if s.choose_target(Target::Permanent(ogre)) {
+            break;
+        }
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            pay_rest(&mut s);
+        } else {
+            s.pass_priority();
+        }
+    }
+    settle(&mut s);
+    assert_eq!(roles_on(&s, 0, ogre), ["Young Hero"]);
+}
+
+#[test]
+fn moonshaker_cavalry_gives_your_creatures_flying_and_plus_x() {
+    let mut s = five_color_setup(&["Moonshaker Cavalry", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_and_resolve(&mut s, "Moonshaker Cavalry");
+    assert!(crate::support::inspect::keywords(&s, ogre).has(Keyword::Flying));
+    assert_eq!(pt(&s, ogre), (4, 4), "X is 2: the Ogre and the Cavalry");
+}
+
+#[test]
+fn neva_returns_a_card_and_grows_when_your_enchantment_goes_to_the_graveyard() {
+    let mut s = five_color_setup(&[
+        "Neva, Stalked by Nightmares",
+        "Gray Ogre",
+        "Stensia Uprising",
+    ]);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    move_card(&mut s, ogre, ZoneType::Graveyard);
+    let in_graveyard = now(&s, ogre);
+    cast_and_target(
+        &mut s,
+        "Neva, Stalked by Nightmares",
+        Target::GraveyardCard(in_graveyard),
+    );
+    let neva = crate::support::inspect::permanent_named(&s, "Neva, Stalked by Nightmares");
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Hand));
+    let enchantment = s.force_permanent_on_battlefield(0, "Stensia Uprising");
+    die(&mut s, enchantment);
+    assert_eq!(crate::support::inspect::counters(&s, neva), 1);
+}
+
+#[test]
+fn johann_casts_one_instant_or_sorcery_from_the_library_top_each_turn() {
+    use crate::support::game::pin_library_top;
+    let mut s = five_color_setup(&["Johann, Apprentice Sorcerer", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Johann, Apprentice Sorcerer");
+    let top = pin_library_top(&mut s, 0, &["Lightning Bolt", "Lightning Bolt"]);
+    let first = now(&s, top[0]);
+    assert!(castable(&mut s, first));
+    cast_card(&mut s, first);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pay_and_settle(&mut s);
+    assert_eq!(s.life(1), 17);
+    let second = now(&s, top[1]);
+    assert!(!castable(&mut s, second), "once each turn");
+}
+
+#[test]
+fn malevolent_witchkite_sacrifices_tokens_and_draws_that_many() {
+    let mut s = five_color_setup(&["Malevolent Witchkite"]);
+    s.game_mut()
+        .create_token("token.food", PlayerId(0))
+        .unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let card = force_new_card_in_hand(&mut s, 0, "Malevolent Witchkite");
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        choose(&mut s, |a| !matches!(a, Action::SelectCard { .. }));
+    }
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }

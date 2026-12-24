@@ -27,6 +27,7 @@
   "token.reliquary_dragon": "Reliquary Dragon",
   "token.royal_role": "Royal",
   "token.scion_of_the_deep": "Scion of the Deep",
+  "token.sorcerer_role": "Sorcerer",
   "token.stone_boulder": "Stone Boulder",
   "token.sturdy_shield": "Sturdy Shield",
   "token.tarmogoyf": "Tarmogoyf",
@@ -35,6 +36,7 @@
   "token.the_void": "The Void",
   "token.virtuous_role": "Virtuous",
   "token.voja_friend_to_elves": "Voja, Friend to Elves",
+  "token.young_hero_role": "Young Hero",
   "token.zabu": "Zabu",
   "token.zeppelin": "Zeppelin"
 }

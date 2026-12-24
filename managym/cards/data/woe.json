@@ -491,6 +491,70 @@
     "text_box": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nCreatures with power less than this creature's power can't block it."
   },
   {
+    "key": "woe.faunsbane_troll",
+    "scryfall_id": "2d8bd585-c5ea-46f8-8e11-f33c067f2f8e",
+    "name": "Faunsbane Troll",
+    "mana_cost": "{2}{B}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Troll"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.monster_role",
+              "count": 1,
+              "attach_to": {"Permanent": "This"}
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Sacrifice", "predicate": {"subtype": "Aura"}, "attached_to_source": true}
+        ],
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": {"ClauseTarget": 0},
+                "modification": {
+                  "Replacement": {
+                    "replace": "GraveyardInstead",
+                    "what": "ThisPermanent",
+                    "to": "Exile"
+                  }
+                },
+                "duration": "EndOfTurn"
+              },
+              {"effect": "Fight", "first": "This", "second": {"ClauseTarget": 0}}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, create a Monster Role token attached to it. (Enchanted creature gets +1/+1 and has trample.)\n{1}, Sacrifice an Aura attached to this creature: This creature fights target creature you don't control. If that creature would die this turn, exile it instead. Activate only as a sorcery."
+  },
+  {
     "key": "woe.feral_encounter",
     "scryfall_id": "de21251f-40bf-4f7e-9e85-9033207a788f",
     "name": "Feral Encounter",
@@ -1258,6 +1322,28 @@
     "text_box": "When this creature enters, creatures you control get +1/+0 and gain haste until end of turn."
   },
   {
+    "key": "woe.johann_apprentice_sorcerer",
+    "scryfall_id": "b88a762d-19ed-451d-a3a9-b3e7eea40f67",
+    "name": "Johann, Apprentice Sorcerer",
+    "mana_cost": "{2}{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard", "Sorcerer"],
+    "power": 2,
+    "toughness": 5,
+    "statics": [
+      "LookAtLibraryTop",
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "LibraryTop", "owner": "You"},
+        "who": "You",
+        "limit": "OnceEachTurn",
+        "terms": {"predicate": {"card_types_any": ["Instant", "Sorcery"]}}
+      }
+    ],
+    "text_box": "You may look at the top card of your library any time.\nOnce each turn, you may cast an instant or sorcery spell from the top of your library. (You still pay its costs. Timing rules still apply.)"
+  },
+  {
     "key": "woe.kellan_the_fae_blooded",
     "scryfall_id": "ec5e2680-8b42-4571-ab45-4936aec51901",
     "name": "Kellan, the Fae-Blooded",
@@ -1376,6 +1462,47 @@
     ]
   },
   {
+    "key": "woe.living_lectern",
+    "scryfall_id": "169afcaf-7ebf-4590-9e51-2a1a5eb3ac76",
+    "name": "Living Lectern",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 0,
+    "toughness": 4,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "source_relation": "Other",
+                "card_type": "Creature"
+              },
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "CreateToken",
+                "token": "token.sorcerer_role",
+                "count": 1,
+                "attach_to": {"Permanent": {"ClauseTarget": 0}}
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}, Sacrifice this creature: Draw a card. Create a Sorcerer Role token attached to up to one other target creature you control. Activate only as a sorcery. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1 and has \"Whenever this creature attacks, scry 1.\")"
+  },
+  {
     "key": "woe.lord_skitter_sewer_king",
     "scryfall_id": "729877be-4894-4ef5-9e60-de8a8fb2bdc0",
     "name": "Lord Skitter, Sewer King",
@@ -1473,6 +1600,64 @@
     ]
   },
   {
+    "key": "woe.malevolent_witchkite",
+    "scryfall_id": "d6cb3c6d-560d-40ca-b5c0-27322863cead",
+    "name": "Malevolent Witchkite",
+    "mana_cost": "{4}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon", "Warlock"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "any_of": [
+                    {"card_type": "Artifact"},
+                    {"card_type": "Enchantment"},
+                    {"token": true}
+                  ]
+                }
+              },
+              "max": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "any_of": [
+                      {"card_type": "Artifact"},
+                      {"card_type": "Enchantment"},
+                      {"token": true}
+                    ]
+                  }
+                }
+              },
+              "effects": [
+                {"effect": "Sacrifice", "what": "Selected"},
+                {
+                  "effect": "DrawCards",
+                  "count": {"value": "Objects", "of": "Moved", "in_zone": "Graveyard"}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, sacrifice any number of artifacts, enchantments, and/or tokens, then draw that many cards."
+  },
+  {
     "key": "woe.merfolk_coralsmith",
     "scryfall_id": "a7f6a79c-aa2f-47d2-a929-1606a61f9341",
     "name": "Merfolk Coralsmith",
@@ -1502,6 +1687,57 @@
         ]
       }
     ]
+  },
+  {
+    "key": "woe.merry_bards",
+    "scryfall_id": "b0058b9b-e919-45eb-9da0-690f62aa252e",
+    "name": "Merry Bards",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Bard"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{1}"},
+              "if_paid": [
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {
+                        "spec": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "card_type": "Creature"
+                        },
+                        "min": 1,
+                        "max": 1
+                      },
+                      "effects": [
+                        {
+                          "effect": "CreateToken",
+                          "token": "token.young_hero_role",
+                          "count": 1,
+                          "attach_to": {"Permanent": {"ClauseTarget": 0}}
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may pay {1}. When you do, create a Young Hero Role token attached to target creature you control. (If you control another Role on it, put that one into the graveyard. Enchanted creature has \"Whenever this creature attacks, if its toughness is 3 or less, put a +1/+1 counter on it.\")"
   },
   {
     "key": "woe.mintstrosity",
@@ -1575,6 +1811,78 @@
     "text_box": "Target creature gets +2/+0 until end of turn. Create a Monster Role token attached to it. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1 and has trample.)"
   },
   {
+    "key": "woe.moonshaker_cavalry",
+    "scryfall_id": "092c48bd-b648-4c9e-aa99-cac3c407911d",
+    "name": "Moonshaker Cavalry",
+    "mana_cost": "{5}{W}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Spirit", "Knight"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["flying"]},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {
+                "ModifyPt": {
+                  "power": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      }
+                    }
+                  },
+                  "toughness": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      }
+                    }
+                  }
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, creatures you control gain flying and get +X/+X until end of turn, where X is the number of creatures you control."
+  },
+  {
     "key": "woe.mosswood_dreadknight",
     "scryfall_id": "9869ac70-5907-45fa-952c-31aef70c5066",
     "name": "Mosswood Dreadknight",
@@ -1618,6 +1926,59 @@
       }
     },
     "text_box": "Trample\nWhen this creature dies, you may cast it from your graveyard as an Adventure until the end of your next turn."
+  },
+  {
+    "key": "woe.neva_stalked_by_nightmares",
+    "scryfall_id": "e6f925ab-ade7-4da8-a791-185e098d18f2",
+    "name": "Neva, Stalked by Nightmares",
+    "mana_cost": "{2}{W}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Noble"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": ["Creature", "Enchantment"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "LeavesTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Enchantment"}
+              }
+            },
+            "to": "Graveyard"
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+            {"effect": "Scry", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace\nWhen Neva enters, return target creature or enchantment card from your graveyard to your hand.\nWhenever an enchantment you control is put into a graveyard from the battlefield, put a +1/+1 counter on Neva, then scry 1."
   },
   {
     "key": "woe.obyra_dreaming_duelist",
