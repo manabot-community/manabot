@@ -518,6 +518,7 @@ impl Game {
                 // exit replacement (CR 702.34a) or spell-bound entry counters.
                 spell.cast_from = None;
                 spell.announced_costs = spell.announced_costs.for_copy();
+                spell.cast_condition_met = false;
                 spell.spent = spell.spent.without_mana();
                 spell
                     .spent

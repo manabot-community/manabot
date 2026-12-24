@@ -133,6 +133,7 @@ input_words!(TextTerm {
     AttackedThisTurn => field("attacked_this_turn"),
     CastFrom => field("cast_from"),
     CastWith => field("cast_with"),
+    CastConditionMet => field("cast_condition_met"),
     ChosenMode => field("chosen_mode"),
     ClassLevel => field("class_level"),
     CombatDamageSource => field("combat_damage_source"),

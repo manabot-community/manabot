@@ -5078,6 +5078,17 @@ impl Game {
         let paid = u32::from(receipt.total());
         let targets = spell.answers.chosen.clone();
         spell.spent = receipt;
+        // CR 601.2i: judged now, after costs were paid, and kept (CR 608.2h).
+        let card = &self.state[object];
+        let face = cast.spell(card);
+        if !face.spell_effects.is_empty() {
+            if let Some(condition) =
+                crate::cards::content_pack::as_cast_condition(card.definition_id, face)
+            {
+                let held = self.condition_holds(&condition, player, None, Some(object), None);
+                self.announced_spell_mut(object)?.cast_condition_met = held;
+            }
+        }
         let history = self.state.record_players(
             player,
             &[
