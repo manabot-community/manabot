@@ -1155,11 +1155,13 @@ pub(super) struct WirePermanentData {
     pub class_level: u8,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub chosen_modes: Vec<usize>,
+    /// "Triggers only once" abilities of this object already put on the
+    /// stack (CR 603.2h).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub once_triggers_used: i32,
     /// "Once each turn" abilities this object has used this turn: activated
     /// abilities, once-each-turn triggers that fired and "do this only once
     /// each turn" options taken.
-    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
-    pub once_triggers_used: i32,
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub once_each_turn_used: i32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
