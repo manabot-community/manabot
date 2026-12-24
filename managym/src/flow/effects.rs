@@ -464,6 +464,9 @@ impl Game {
         board.player_modifications[player.0]
             .iter()
             .any(|rule| matches!(rule.modification, Modification::CantActivate(_)))
+            || self
+                .player_effects(player)
+                .any(|effect| matches!(effect.modification, Modification::CantActivate(_)))
     }
 
     /// Whether such a static bars `player` from activating `permanent_id`'s
@@ -486,6 +489,17 @@ impl Game {
                             board,
                         )
                 }
+                _ => false,
+            })
+            || self.player_effects(player).any(|effect| match &effect.modification {
+                Modification::CantActivate(permanents) => self.permanent_matches_predicate_on_board(
+                    permanent_id,
+                    permanents,
+                    effect
+                        .source_object
+                        .map_or(super::statics::Asker::Rules, super::statics::Asker::Source),
+                    board,
+                ),
                 _ => false,
             })
     }
