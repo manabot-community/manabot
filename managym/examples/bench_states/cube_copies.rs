@@ -6,6 +6,7 @@ use managym::state::{mana::Mana, player::ManaPayment};
 
 pub(super) const STATES: &[State] = &[
     State::new("kiki-conscripts", "Kiki-Jiki copies Zealous Conscripts N times, untapping itself each time, then sacrifices the copies at end step"),
+    State::new("balloon-conscripts", "The Jolly Balloon Man copies the latest Zealous Conscripts N times before end-step sacrifices"),
     State::new("kitsa-retarget", "Kitsa copies Pyrokinesis divided between two targets among N distinct Ogres (N >= 2)"),
     State::new("batroc-targets", "Batroc kicked N times chooses among 2N distinct Ogres"),
 ];
@@ -14,8 +15,15 @@ pub(super) fn seats(name: &str, n: usize, [a, b]: &mut [Seat; 2]) {
     b.add("Mountain", 1);
     b.hand.push("Lightning Bolt".into());
     match name {
-        "kiki-conscripts" => {
-            a.add("Kiki-Jiki, Mirror Breaker", 1);
+        "kiki-conscripts" | "balloon-conscripts" => {
+            a.add(
+                if name == "kiki-conscripts" {
+                    "Kiki-Jiki, Mirror Breaker"
+                } else {
+                    "The Jolly Balloon Man"
+                },
+                1,
+            );
             a.add("Zealous Conscripts", 1);
         }
         "kitsa-retarget" => {
@@ -35,6 +43,12 @@ pub(super) fn prepare(r: &Recipe, env: &mut Env) {
     let g = env.fixture_game_mut();
     g.mana_payment = [ManaPayment::Auto; 2];
     let mana = match r.state.as_str() {
+        "balloon-conscripts" => {
+            g.state.players[0]
+                .mana_pool
+                .add(&Mana::parse(&r.size.to_string()), None);
+            return;
+        }
         "kiki-conscripts" => return,
         "kitsa-retarget" => "6RR".into(),
         "batroc-targets" => format!("{}R", 1 + 2 * r.size),
@@ -50,7 +64,7 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
     let mut rows = vec![("priority".into(), root.fork().unwrap())];
     let mut e = root.fork().unwrap();
     match r.state.as_str() {
-        "kiki-conscripts" => {
+        "kiki-conscripts" | "balloon-conscripts" => {
             let mut ids = e
                 .fixture_game_mut()
                 .state
@@ -61,8 +75,8 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
                     p.as_ref()
                         .map(|_| managym::state::game_object::PermanentId(i))
                 });
-            let kiki = ids.next().unwrap();
-            let conscripts = ids.next().unwrap();
+            let copier = ids.next().unwrap();
+            let mut conscripts = ids.next().unwrap();
             for i in 0..r.size {
                 e = follow(&e, &[("activate", 0)]);
                 if e.action_space_kind() == Some(Kind::ChooseTarget) {
@@ -78,9 +92,13 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
                 e = advance_to(e, Kind::ChooseTarget);
                 choose(
                     &mut e,
-                    |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == kiki),
+                    |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == copier),
                 );
                 e = settle(e);
+                if r.state == "balloon-conscripts" {
+                    let last = e.fixture_game_mut().state.permanents.len() - 1;
+                    conscripts = managym::state::game_object::PermanentId(last);
+                }
             }
             let placement = until(e, "postcombat main", |env| {
                 let g = env.fixture_game_mut();
