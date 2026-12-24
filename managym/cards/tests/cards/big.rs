@@ -1400,7 +1400,7 @@ mod omenpath_journey {
         inspect::library_card,
         play::{pass_until, select_card, settle},
     };
-    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind, state::zone::ZoneType};
 
     #[test]
     fn exiles_distinct_lands_on_entering() {
@@ -1422,5 +1422,31 @@ mod omenpath_journey {
         settle(&mut s);
         let exiled = s.zone_size(0, ZoneType::Exile);
         assert!((1..=5).contains(&exiled));
+    }
+
+    #[test]
+    fn end_step_puts_one_exiled_land_onto_battlefield_tapped() {
+        let mut s = five_color_setup(&["Omenpath Journey"]);
+        let id = library_card(&s, 0, "Omenpath Journey");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let land = s
+            .action_space()
+            .actions
+            .iter()
+            .find_map(|a| match a {
+                managym::agent::action::Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .unwrap();
+        select_card(&mut s, land);
+        settle(&mut s);
+        let exiled = s.zone_size(0, ZoneType::Exile);
+        let battlefield = s.zone_size(0, ZoneType::Battlefield);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), exiled - 1);
+        assert_eq!(s.zone_size(0, ZoneType::Battlefield), battlefield + 1);
     }
 }
