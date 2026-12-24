@@ -2021,7 +2021,9 @@ impl<'a> ReferenceCensus<'a> {
                 assigned: _,
             } => {
                 self.mark_object(*attacker);
-                self.mark_object(*blocker);
+                if let Some(blocker) = blocker {
+                    self.mark_object(*blocker);
+                }
             }
             Decision::OrderReplacement {
                 player: _,
@@ -3522,6 +3524,11 @@ impl Game {
         }
         let turn = &self.state.turn;
         let own = left_view.source_history_reads;
+        // A permanent whose own abilities read which source paid for a spell
+        // is a distinct mana producer from its twin.
+        if own.reads(HistoryReads::MANA_SOURCES) {
+            return false;
+        }
         if (own.reads(HistoryReads::ENTRY)
             && left.entered_this_turn(turn.turn_number)
                 != right.entered_this_turn(turn.turn_number))

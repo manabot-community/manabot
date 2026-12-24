@@ -402,6 +402,72 @@
     "text_box": "Trample\nWhenever you attack, choose one —\n• Create a tapped and attacking X/X green Dinosaur creature token with trample, where X is the greatest power among other attacking creatures.\n• Create X 1/1 white Vampire creature tokens with lifelink, where X is the number of other attacking creatures."
   },
   {
+    "key": "mom.heliod_the_radiant_dawn",
+    "scryfall_id": "a7113c93-6c6d-410f-aeec-abc5ee121cdf",
+    "name": "Heliod, the Radiant Dawn",
+    "mana_cost": "{2}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["God"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "none_of": [{"subtype": "God"}],
+                  "card_type": "Enchantment"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}{U/P}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [{"effect": "Transform", "what": "This"}]
+      }
+    ],
+    "text_box": "When Heliod enters, return target enchantment card that isn't a God from your graveyard to your hand.\n{3}{U/P}: Transform Heliod. Activate only as a sorcery. ({U/P} can be paid with either {U} or 2 life.)",
+    "back_face": {
+      "name": "Heliod, the Warped Eclipse",
+      "color_override": ["White", "Blue"],
+      "supertypes": ["Legendary"],
+      "types": ["Creature", "Enchantment"],
+      "subtypes": ["Phyrexian", "God"],
+      "power": 4,
+      "toughness": 6,
+      "statics": [
+        {"static": "CastSpellsAsThoughFlash"},
+        {
+          "static": "CostModification",
+          "subject": {"subject": "Spells", "origin": "Any"},
+          "change": {
+            "Reduce": {
+              "amount": {
+                "Generic": {"value": "TurnHistory", "who": "EachOpponent", "count": "CardsDrawn"}
+              }
+            }
+          }
+        }
+      ],
+      "text_box": "You may cast spells as though they had flash.\nSpells you cast cost {1} less to cast for each card your opponents have drawn this turn."
+    }
+  },
+  {
     "key": "mom.hoarding_broodlord",
     "scryfall_id": "386ce3c9-869d-461c-a3de-c8add3786f73",
     "name": "Hoarding Broodlord",
@@ -441,6 +507,48 @@
     ],
     "statics": [{"static": "SpellsHaveAssist", "origin": "Exile", "assist": "Convoke"}],
     "text_box": "Convoke\nFlying\nWhen this creature enters, search your library for a card, exile it face down, then shuffle. For as long as that card remains exiled, you may play it.\nSpells you cast from exile have convoke."
+  },
+  {
+    "key": "mom.invasion_of_amonkhet",
+    "scryfall_id": "981f091a-17f8-412e-9752-69070ebed4ea",
+    "name": "Invasion of Amonkhet",
+    "mana_cost": "{1}{U}{B}",
+    "types": ["Battle"],
+    "subtypes": ["Siege"],
+    "defense": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "MillCards", "player": "EachPlayer", "count": 3},
+            {"effect": "ForPlayer", "player": "EachOpponent", "effects": [{"effect": "Discard"}]},
+            {"effect": "DrawCards", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "(As a Siege enters, choose an opponent to protect it. You and others can attack it. When it's defeated, exile it, then cast it transformed.)\nWhen this Siege enters, each player mills three cards, then each opponent discards a card and you draw a card. (To mill three cards, a player puts the top three cards of their library into their graveyard.)",
+    "back_face": {
+      "name": "Lazotep Convert",
+      "color_override": ["Blue", "Black"],
+      "types": ["Creature"],
+      "subtypes": ["Zombie"],
+      "power": 4,
+      "toughness": 4,
+      "replacement_effects": [
+        {
+          "replace": "EntersAsCopy",
+          "on": {"This": {"zones": ["Graveyard"], "card_type": "Creature"}},
+          "exceptions": [
+            {"SetBasePt": {"power": 4, "toughness": 4}},
+            {"AddColors": ["Black"]},
+            {"AddSubtypes": ["Zombie"]}
+          ]
+        }
+      ],
+      "text_box": "You may have this creature enter as a copy of any creature card in a graveyard, except it's a 4/4 black Zombie in addition to its other colors and types."
+    }
   },
   {
     "key": "mom.invasion_of_gobakhan",
@@ -534,6 +642,87 @@
         }
       ],
       "text_box": "At the beginning of your end step, put a +1/+1 counter on each creature that attacked this turn.\nSacrifice this enchantment: Creatures you control gain hexproof and indestructible until end of turn."
+    }
+  },
+  {
+    "key": "mom.invasion_of_ikoria",
+    "scryfall_id": "5d59c8f2-f6af-40a6-8dfe-8cc45bf231ce",
+    "name": "Invasion of Ikoria",
+    "mana_cost": "{X}{G}{G}",
+    "types": ["Battle"],
+    "subtypes": ["Siege"],
+    "defense": 6,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Graveyard"},
+                    "predicate": {"none_of": [{"subtype": "Human"}], "card_type": "Creature"},
+                    "max_mana_value": "X",
+                    "max": 1,
+                    "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+                  }
+                ],
+                [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Library"},
+                    "predicate": {"none_of": [{"subtype": "Human"}], "card_type": "Creature"},
+                    "max_mana_value": "X",
+                    "max": 1,
+                    "effects": [
+                      {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                      "ShuffleLibrary"
+                    ],
+                    "if_declined": [
+                      "ShuffleLibrary",
+                      {
+                        "effect": "SelectCards",
+                        "from": {"Zone": "Graveyard"},
+                        "predicate": {"none_of": [{"subtype": "Human"}], "card_type": "Creature"},
+                        "max_mana_value": "X",
+                        "max": 1,
+                        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+                      }
+                    ]
+                  }
+                ]
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As a Siege enters, choose an opponent to protect it. You and others can attack it. When it's defeated, exile it, then cast it transformed.)\nWhen this Siege enters, search your library and/or graveyard for a non-Human creature card with mana value X or less and put it onto the battlefield. If you search your library this way, shuffle.",
+    "back_face": {
+      "name": "Zilortha, Apex of Ikoria",
+      "color_override": ["Green"],
+      "supertypes": ["Legendary"],
+      "types": ["Creature"],
+      "subtypes": ["Dinosaur"],
+      "power": 8,
+      "toughness": 8,
+      "keywords": ["reach"],
+      "statics": [
+        {
+          "static": "CreatureRule",
+          "scope": {
+            "Matching": {
+              "whose": {"controlled_by": "You"},
+              "predicate": {"none_of": [{"subtype": "Human"}], "card_type": "Creature"}
+            }
+          },
+          "rule": "AssignDamageAsUnblocked"
+        }
+      ],
+      "text_box": "Reach\nFor each non-Human creature you control, you may have that creature assign its combat damage as though it weren't blocked."
     }
   },
   {
@@ -655,6 +844,86 @@
     "text_box": "Trample, haste\n{2}{R}: This creature gets +2/+0 until end of turn.\nWhenever this creature deals combat damage to an opponent, it deals that much damage to target planeswalker that player controls or battle that player protects."
   },
   {
+    "key": "mom.rona_herald_of_invasion",
+    "scryfall_id": "f487b582-e73f-4325-939f-95fc5a9aba49",
+    "name": "Rona, Herald of Invasion",
+    "mana_cost": "{1}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 1,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"supertype": "Legendary"}},
+          "program": [{"effect": "Untap", "what": "This"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
+      },
+      {
+        "mana_cost": "{5}{B/P}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [{"effect": "Transform", "what": "This"}]
+      }
+    ],
+    "text_box": "Whenever you cast a legendary spell, untap Rona.\n{T}: Draw a card, then discard a card.\n{5}{B/P}: Transform Rona. Activate only as a sorcery. ({B/P} can be paid with either {B} or 2 life.)",
+    "back_face": {
+      "name": "Rona, Tolarian Obliterator",
+      "color_override": ["Blue", "Black"],
+      "supertypes": ["Legendary"],
+      "types": ["Creature"],
+      "subtypes": ["Phyrexian", "Wizard"],
+      "power": 5,
+      "toughness": 5,
+      "keywords": ["trample"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {"when": "DealsDamage", "source": {"Matching": {}}, "to": "This"},
+            "program": [
+              {
+                "effect": "SelectCards",
+                "from": {"select": "ZoneOf", "player": "TriggeringController", "zone": "Hand"},
+                "min": 1,
+                "max": 1,
+                "random": true,
+                "effects": [
+                  {"effect": "Reveal", "what": "Selected"},
+                  {"effect": "Move", "what": "Selected", "to": "Exile"},
+                  {
+                    "effect": "If",
+                    "condition": {"if": "CardsThisWayMatch", "card_type": "Land"},
+                    "then": [
+                      {
+                        "effect": "May",
+                        "effects": [{"effect": "Move", "what": "Moved", "to": "Battlefield"}]
+                      }
+                    ],
+                    "otherwise": [
+                      {
+                        "effect": "MayCast",
+                        "from": {"Objects": "Moved"},
+                        "cost": "WithoutPayingManaCost"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "text_box": "Trample\nWhenever a source deals damage to Rona, that source's controller exiles a card from their hand at random. If it's a land card, you may put it onto the battlefield under your control. Otherwise, you may cast it without paying its mana cost."
+    }
+  },
+  {
     "key": "mom.sunfall",
     "scryfall_id": "32e29c7d-ed4b-4eff-b3c2-d99e5b63ef8d",
     "name": "Sunfall",
@@ -766,6 +1035,149 @@
       }
     ],
     "text_box": "Backup 2 (When this creature enters, put two +1/+1 counters on target creature. If that's another creature, it gains the following ability until end of turn.)\n{1}, Sacrifice this creature: It deals damage equal to its power to any target."
+  },
+  {
+    "key": "mom.vorinclex",
+    "scryfall_id": "2903fa0d-a586-4886-981d-7b9b34aed83b",
+    "name": "Vorinclex",
+    "mana_cost": "{3}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Praetor"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["reach", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"subtype": "Forest"},
+              "max": 2,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{6}{G}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "Move", "what": "This", "to": "Exile"},
+          {
+            "effect": "Move",
+            "what": "Moved",
+            "to": "Battlefield",
+            "transformed": true,
+            "under": "Owner"
+          }
+        ]
+      }
+    ],
+    "text_box": "Reach, trample\nWhen Vorinclex enters, search your library for up to two Forest cards, reveal them, put them into your hand, then shuffle.\n{6}{G}{G}: Exile Vorinclex, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.",
+    "back_face": {
+      "name": "The Grand Evolution",
+      "color_override": ["Green"],
+      "types": ["Enchantment"],
+      "subtypes": ["Saga"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {"when": "Chapter", "chapter": 1},
+            "program": [
+              {"effect": "MillCards", "count": 10},
+              {
+                "effect": "SelectCards",
+                "from": "CardsThisWay",
+                "predicate": {"card_type": "Creature"},
+                "max": 2,
+                "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+              }
+            ]
+          }
+        },
+        {
+          "Triggered": {
+            "condition": {"when": "Chapter", "chapter": 2},
+            "program": [
+              {
+                "effect": "TargetClause",
+                "requirement": {
+                  "spec": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  },
+                  "min": 1,
+                  "max": 7,
+                  "division": 7
+                },
+                "effects": [
+                  {
+                    "effect": "PutCounters",
+                    "on": "Targets",
+                    "kind": "plus_one_plus_one",
+                    "amount": "TargetDivision"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "Triggered": {
+            "condition": {"when": "Chapter", "chapter": 3},
+            "program": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                },
+                "modification": {
+                  "GrantActivated": {
+                    "mana_cost": "{1}",
+                    "effects": [
+                      {
+                        "effect": "TargetClause",
+                        "requirement": {
+                          "spec": {
+                            "zones": ["Battlefield"],
+                            "whose": {"controlled_by": "Opponent"},
+                            "card_type": "Creature"
+                          },
+                          "min": 1,
+                          "max": 1
+                        },
+                        "effects": [{"effect": "Fight", "first": "This", "second": "Target"}]
+                      }
+                    ]
+                  }
+                },
+                "duration": "EndOfTurn"
+              },
+              {"effect": "Move", "what": "This", "to": "Exile"},
+              {"effect": "Move", "what": "Moved", "to": "Battlefield", "under": "Owner"}
+            ]
+          }
+        }
+      ],
+      "text_box": "(As this Saga enters and after your draw step, add a lore counter.)\nI — Mill ten cards. Put up to two creature cards from among the milled cards onto the battlefield.\nII — Distribute seven +1/+1 counters among any number of target creatures you control.\nIII — Until end of turn, creatures you control gain \"{1}: This creature fights target creature you don't control.\" Exile this Saga, then return it to the battlefield (front face up)."
+    }
   },
   {
     "key": "mom.wary_thespian",

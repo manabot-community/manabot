@@ -1173,6 +1173,14 @@ impl Game {
                 last,
                 ..
             }) => {
+                let Some(blocker) = blocker else {
+                    let name = self.observed_object_name(*attacker);
+                    return Some(if mode == 0 {
+                        format!("{name} assigns combat damage among its blockers")
+                    } else {
+                        format!("{name} assigns combat damage as though it weren't blocked")
+                    });
+                };
                 let rest = remaining - mode as i32;
                 let recipient = if *last {
                     let id = self.state.permanent_of(*attacker)?;
