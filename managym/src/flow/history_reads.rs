@@ -250,6 +250,7 @@ object_history_bits! {
     TARGETED_THIS_TURN = 18,
     GRAVEYARD_ORDER = 19,
     DAMAGE_CONTROLLERS = 20,
+    DAMAGE_DEALT_LOG = 21,
 }
 
 impl HistoryReads {
@@ -577,6 +578,7 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
                 EffectValue::PermanentsEnteredThisTurn { .. } => HistoryReads::ENTERED_PERMANENTS,
                 EffectValue::TurnHistory { count, turn, .. } => Player::count_reads(*count, *turn),
                 EffectValue::AttackedThisTurn(_) => HistoryReads::ATTACKS,
+                EffectValue::DamageDealtThisTurn { .. } => HistoryReads::DAMAGE_DEALT_LOG,
                 _ => return,
             }
         } else if let Some(condition) = node.downcast_ref::<Condition>() {

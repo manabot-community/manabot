@@ -83,4 +83,5 @@ cohorts! {
     cube_enlist => "cube_enlist.rs",
     cube_legendary_effects => "cube_legendary_effects.rs",
     cube_alternate_faces => "cube_alternate_faces.rs",
+    standard_staples => "standard_staples.rs",
 }

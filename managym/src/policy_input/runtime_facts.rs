@@ -15,7 +15,7 @@ use crate::{
     },
     state::{
         ability::{
-            AbilitySet, AbilitySlot, Aggregate, ContextRead, EffectValue, HistoryTurn,
+            AbilitySet, AbilitySlot, Aggregate, ContextRead, DamageKind, EffectValue, HistoryTurn,
             ObjectProperty, ObjectSelector, TurnCount,
         },
         card::{CardDefId, CardType},
@@ -199,6 +199,23 @@ pub(super) fn player_programs(
             hits.insert(text);
         }
         programs.extend(hits);
+    }
+    if reads.reads(HistoryReads::DAMAGE_DEALT_LOG) {
+        for (combat, colors, amount) in turn.damage_totals(seat) {
+            let colors: crate::state::mana::Colors = crate::state::mana::Color::COLORS
+                .iter()
+                .copied()
+                .filter(|color| colors & color.bit() != 0)
+                .collect();
+            let kind = if combat {
+                DamageKind::Combat
+            } else {
+                DamageKind::Noncombat
+            };
+            let mut text = fact(TextTerm::DamageDealtThisTurn, number(amount as i32));
+            text.extend(program(&(kind, &colors))?);
+            programs.push(text);
+        }
     }
     if turn.extra_turns_begun[seat.0] > 0 {
         programs.push(fact(

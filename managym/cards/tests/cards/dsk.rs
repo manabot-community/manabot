@@ -5587,6 +5587,182 @@ fn betrayers_bargain_exiles_a_survivor_that_dies_later_this_turn() {
     assert_eq!(zone_of(&s, target), Some(ZoneType::Exile));
 }
 
+mod standard_staples {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, observed, zone_of},
+        play::{cast, choose_mode, pay_rest, resolve_everything, settle},
+    };
+    use managym::{
+        agent::observation::Observation,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    /// Mode 2 returns two creatures you own to hand.
+    #[test]
+    fn get_out_returns_up_to_two_owned_creatures() {
+        let mut s = five_color_setup(&["Get Out", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "Get Out");
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    }
+
+    /// Ruling `02d968c68667`: the creature mode reaches creatures you own
+    /// that another player controls.
+    #[test]
+    fn get_out_returns_an_owned_creature_an_opponent_controls() {
+        let mut s = five_color_setup(&["Get Out", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().state.permanents[ogre]
+            .as_mut()
+            .unwrap()
+            .controller = PlayerId(1);
+        let ogre_card = card_of(&s, ogre);
+        cast(&mut s, "Get Out");
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
+    }
+
+    /// Mode 1 counters a creature spell.
+    #[test]
+    fn get_out_counters_a_creature_spell() {
+        let mut s = five_color_setup(&["Get Out", "Gray Ogre"]);
+        let ogre = cast(&mut s, "Gray Ogre");
+        pay_rest(&mut s);
+        cast(&mut s, "Get Out");
+        choose_mode(&mut s, 0);
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    }
+
+    /// Turn Inside Out pumps +3/+0 and manifests dread when the creature dies this turn.
+    #[test]
+    fn turn_inside_out_manifests_dread_when_the_creature_dies() {
+        let mut s = five_color_setup(&["Turn Inside Out", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Turn Inside Out");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        let power = observed(&s, ogre).characteristics.power;
+        assert_eq!(power, 5);
+        let object = card_of(&s, ogre);
+        move_card(&mut s, object, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        let view = Observation::for_player(s.game(), PlayerId(1));
+        assert_eq!(view.opponent_permanents.len(), 1);
+        assert!(view.opponent_permanents[0].face_down);
+    }
+
+    /// The original triggers prowess once. The copy is never cast.
+    #[test]
+    fn leyline_of_resonance_copies_only_single_creature_spells_you_control() {
+        for (controller, power) in [(0, 8), (1, 5)] {
+            let mut s = five_color_setup(&[
+                "Leyline of Resonance",
+                "Turn Inside Out",
+                "Gray Ogre",
+                "Emberheart Challenger",
+            ]);
+            s.force_permanent_on_battlefield(0, "Leyline of Resonance");
+            let challenger = s.force_permanent_on_battlefield(0, "Emberheart Challenger");
+            let ogre = s.force_permanent_on_battlefield(controller, "Gray Ogre");
+            cast(&mut s, "Turn Inside Out");
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            pay_rest(&mut s);
+            settle(&mut s);
+            assert_eq!(observed(&s, ogre).power, power);
+            assert_eq!(observed(&s, challenger).power, 3);
+        }
+    }
+
+    /// Rulings `5a00b6d74647`: the copy may keep the original target or take a
+    /// new legal one (CR 707.10c); here each choice leaves a different power.
+    #[test]
+    fn leyline_of_resonance_copy_keeps_or_changes_its_target() {
+        use crate::support::play::choose;
+        use managym::agent::action::Action;
+        for retarget in [false, true] {
+            let mut s = five_color_setup(&[
+                "Leyline of Resonance",
+                "Giant Growth",
+                "Gray Ogre",
+                "Hill Giant",
+            ]);
+            s.force_permanent_on_battlefield(0, "Leyline of Resonance");
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+            cast(&mut s, "Giant Growth");
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            crate::support::play::resolve_top(&mut s);
+            if retarget {
+                assert!(s.choose_target(Target::Permanent(giant)));
+            } else {
+                choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            }
+            resolve_everything(&mut s);
+            let (ogre_power, giant_power) = (
+                observed(&s, ogre).characteristics.power,
+                observed(&s, giant).characteristics.power,
+            );
+            if retarget {
+                assert_eq!((ogre_power, giant_power), (5, 6), "one pump each");
+            } else {
+                assert_eq!((ogre_power, giant_power), (8, 3), "both pumps on the ogre");
+            }
+        }
+    }
+
+    /// CR 707.10: Leyline copies only a spell whose every target is one creature
+    /// you control. Two distinct creatures or a player target never copy.
+    #[test]
+    fn leyline_of_resonance_ignores_two_creature_and_player_targets() {
+        let mut s = five_color_setup(&[
+            "Leyline of Resonance",
+            "Fancy Footwork",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        s.force_permanent_on_battlefield(0, "Leyline of Resonance");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "Fancy Footwork");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            observed(&s, ogre).characteristics.power,
+            4,
+            "one pump, no copy"
+        );
+        assert_eq!(observed(&s, giant).characteristics.power, 5);
+
+        let mut s = five_color_setup(&["Leyline of Resonance", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Leyline of Resonance");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[1].life, 17, "one Bolt, no copy");
+    }
+}
+
 mod cube_rooms {
     use super::*;
     use crate::support::play::cast_profile;

@@ -4,6 +4,20 @@ use crate::game::Scenario;
 use managym::state::game_object::{ObjectId, PermanentId};
 use managym_engine as managym;
 
+/// Answer an explored nonland card's "put it into your graveyard" choice
+/// (CR 701.44a): take it when `bin`, decline to leave it on top.
+pub fn answer_explore(s: &mut Scenario, bin: bool) {
+    use crate::play::{choose, pass_until};
+    use managym::agent::action::{Action, ActionSpaceKind};
+
+    pass_until(s, ActionSpaceKind::LookAndSelect);
+    choose(s, |action| match action {
+        Action::SelectCard { .. } => bin,
+        Action::Decline { .. } => !bin,
+        _ => false,
+    });
+}
+
 /// A slow land checks only lands already on the battlefield, even when
 /// Genesis Wave puts several slow lands onto the battlefield together.
 pub fn slow_lands_ignore_simultaneous_entrants(lands: [&str; 2]) {
