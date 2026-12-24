@@ -4659,3 +4659,162 @@ fn birthright_boon_searches_then_kellan_casts_from_exile() {
     settle(&mut s);
     assert!(permanent_of(&s, kellan).is_some());
 }
+
+/// Cast `name`, choose `targets` in clause order and pay, leaving the spell on
+/// the stack so a test can remove a target before it resolves.
+fn cast_and_hold(s: &mut crate::support::game::Scenario, name: &str, targets: &[Target]) {
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_card(s, card);
+    for target in targets {
+        while !s.choose_target(*target) {
+            choose(s, |a| matches!(a, Action::Decline { .. }));
+        }
+    }
+    crate::support::play::spend_colorless(s);
+}
+
+fn remove_from_battlefield(
+    s: &mut crate::support::game::Scenario,
+    id: managym::state::game_object::PermanentId,
+) {
+    let card = card_of(s, id);
+    crate::support::game::move_card(s, card, ZoneType::Graveyard);
+}
+
+/// CR 608.2b: a spell whose only target became illegal does not resolve, so
+/// nothing else it would do (draw, discard, Food, scry) happens.
+#[test]
+fn woe_spells_with_every_target_illegal_do_nothing() {
+    // Johann's Stopgap: no draw.
+    let mut s = crate::support::game::five_color_setup(&["Johann's Stopgap", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast_and_hold(&mut s, "Johann's Stopgap", &[Target::Permanent(ogre)]);
+    remove_from_battlefield(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+
+    // Spider Food: no Food token.
+    let mut s = crate::support::game::five_color_setup(&["Spider Food", "Wind Drake"]);
+    let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+    cast_and_hold(&mut s, "Spider Food", &[Target::Permanent(drake)]);
+    remove_from_battlefield(&mut s, drake);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+
+    // Witch's Mark: no discard, no draw, no Role.
+    let mut s = crate::support::game::five_color_setup(&["Witch's Mark", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast_and_hold(&mut s, "Witch's Mark", &[Target::Permanent(ogre)]);
+    remove_from_battlefield(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 1);
+
+    // Freeze in Place: no scry decision is offered.
+    let mut s = crate::support::game::five_color_setup(&["Freeze in Place", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast_and_hold(&mut s, "Freeze in Place", &[Target::Permanent(ogre)]);
+    remove_from_battlefield(&mut s, ogre);
+    settle(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+}
+
+/// A bargained Brave the Wilds whose land target is gone does not resolve:
+/// no search and no shuffle (CR 608.2b).
+#[test]
+fn brave_the_wilds_bargained_with_its_land_gone_does_not_search() {
+    let mut s = five_color_unfunded_setup(&["Brave the Wilds", "Forest"]);
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let token = s
+        .game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "G");
+    let spell = force_new_card_in_hand(&mut s, 0, "Brave the Wilds");
+    cast_card(&mut s, spell);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(forest)));
+    let fodder = card_of(&s, token);
+    select_card(&mut s, fodder);
+    remove_from_battlefield(&mut s, forest);
+    settle(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+}
+
+/// Shatter the Oath and Twisted Fealty: with the second target gone the
+/// first clause still resolves but the Wicked Role is not created.
+#[test]
+fn second_target_gone_skips_the_wicked_role_but_not_the_spell() {
+    let mut s =
+        crate::support::game::five_color_setup(&["Shatter the Oath", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast_and_hold(
+        &mut s,
+        "Shatter the Oath",
+        &[Target::Permanent(giant), Target::Permanent(ogre)],
+    );
+    remove_from_battlefield(&mut s, ogre);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Wicked").is_empty());
+
+    let mut s =
+        crate::support::game::five_color_setup(&["Twisted Fealty", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast_and_hold(
+        &mut s,
+        "Twisted Fealty",
+        &[Target::Permanent(giant), Target::Permanent(ogre)],
+    );
+    remove_from_battlefield(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Wicked").is_empty());
+}
+
+/// Graceful Takedown: an illegal creature you control is skipped; with the
+/// opposing creature gone, no damage is dealt.
+#[test]
+fn graceful_takedown_skips_illegal_targets() {
+    for remove_opponent in [false, true] {
+        let mut s = crate::support::game::five_color_setup(&[
+            "Graceful Takedown",
+            "Monstrous Rage",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        cast_at(&mut s, 0, "Monstrous Rage", first);
+        settle(&mut s);
+        cast_and_hold(
+            &mut s,
+            "Graceful Takedown",
+            &[
+                Target::Permanent(first),
+                Target::Permanent(second),
+                Target::Permanent(giant),
+            ],
+        );
+        if remove_opponent {
+            remove_from_battlefield(&mut s, giant);
+        } else {
+            remove_from_battlefield(&mut s, first);
+        }
+        settle(&mut s);
+        if remove_opponent {
+            for ogre in [first, second] {
+                assert_eq!(s.game().state.permanents[ogre].as_ref().unwrap().damage, 0);
+            }
+        } else {
+            assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
+        }
+    }
+}
