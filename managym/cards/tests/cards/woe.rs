@@ -5757,3 +5757,29 @@ fn yenna_redtooth_regent_aura_copy_attaches_untaps_yenna_and_scries() {
     assert!(!crate::support::inspect::tapped(&s, yenna), "Aura copy untaps Yenna");
     assert_eq!(s.zone_size(0, ZoneType::Library), before, "scry keeps the library size");
 }
+
+#[test]
+fn tangled_colony_leaves_a_rat_for_each_damage_dealt_to_it() {
+    use crate::support::game::five_color_setup;
+
+    let mut s = five_color_setup(&["Tangled Colony", "Lightning Bolt"]);
+    let colony = s.force_permanent_on_battlefield(0, "Tangled Colony");
+    crate::support::play::cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(colony)));
+    pay_and_settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Tangled Colony").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 3);
+}
+
+#[test]
+fn tangled_colony_without_damage_leaves_no_rats() {
+    use crate::support::game::five_color_setup;
+
+    let mut s = five_color_setup(&["Tangled Colony", "Go for the Throat"]);
+    let colony = s.force_permanent_on_battlefield(0, "Tangled Colony");
+    crate::support::play::cast(&mut s, "Go for the Throat");
+    assert!(s.choose_target(Target::Permanent(colony)));
+    pay_and_settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Tangled Colony").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Rat Token").is_empty());
+}

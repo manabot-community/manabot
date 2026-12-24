@@ -7,7 +7,7 @@ use crate::{
     flow::{statics::Characteristics, turn::TurnState},
     state::{
         ability::{
-            Actor, AttackSize, Condition, EffectValue, HistoryTurn, KeywordAction,
+            Actor, AttackSize, Condition, EffectValue, HistoryTurn, KeywordAction, ObjectProperty,
             TriggerCondition, TurnCount, TurnOccurrence,
         },
         card::{CardDefId, Keyword},
@@ -251,6 +251,7 @@ object_history_bits! {
     GRAVEYARD_ORDER = 19,
     DAMAGE_CONTROLLERS = 20,
     DAMAGE_DEALT_LOG = 21,
+    DAMAGE_RECEIVED_AMOUNT = 22,
 }
 
 impl HistoryReads {
@@ -587,6 +588,10 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
                 EffectValue::TurnHistory { count, turn, .. } => Player::count_reads(*count, *turn),
                 EffectValue::AttackedThisTurn(_) => HistoryReads::ATTACKS,
                 EffectValue::DamageDealtThisTurn { .. } => HistoryReads::DAMAGE_DEALT_LOG,
+                EffectValue::Property {
+                    property: ObjectProperty::DamageDealtThisTurn,
+                    ..
+                } => HistoryReads::DAMAGE_RECEIVED_AMOUNT,
                 _ => return,
             }
         } else if let Some(condition) = node.downcast_ref::<Condition>() {

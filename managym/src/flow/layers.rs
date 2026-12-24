@@ -1244,6 +1244,10 @@ impl ReadSet {
             | ObjectProperty::AnnouncedX
             | ObjectProperty::ManaSymbols(_)
             | ObjectProperty::ColorsSpent => 0,
+            ObjectProperty::DamageDealtThisTurn => {
+                self.state.history.include(HistoryReads::DAMAGE_RECEIVED_AMOUNT);
+                0
+            }
         };
         self.state.counters |= matches!(
             property,

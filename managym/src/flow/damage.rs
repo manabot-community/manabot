@@ -305,6 +305,12 @@ impl Game {
                     source_has_deathtouch,
                 ));
                 let event_target = self.object_event_ref(object_ref);
+                if self
+                    .pool_history_reads
+                    .reads(HistoryReads::DAMAGE_RECEIVED_AMOUNT)
+                {
+                    self.state.record_damage_received(object_ref, amount as u32);
+                }
                 if let Some(source) = source {
                     self.state.damage_history_mut().record(source, object_ref);
                     if self

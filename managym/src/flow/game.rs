@@ -2706,6 +2706,12 @@ impl TrackedState {
         self.state.turn.push_damage_dealt(damage);
     }
 
+    pub(crate) fn record_damage_received(&mut self, object: ObjectId, amount: u32) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::object(HistoryReads::DAMAGE_RECEIVED_AMOUNT));
+        self.state.turn.add_damage_received(object, amount);
+    }
+
     pub(crate) fn mark_damage(&mut self, permanent_id: PermanentId, amount: i32, deathtouch: bool) {
         self.note_sba_write(|_| false);
         if let Some(permanent) = self.permanent_untracked(permanent_id) {

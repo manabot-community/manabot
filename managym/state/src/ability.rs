@@ -3062,6 +3062,10 @@ pub enum ObjectProperty {
     ManaSymbols(Color),
     /// The spell’s current chosen X, or its last value on the stack (CR 608.2h).
     AnnouncedX,
+    /// Total damage dealt to it this turn, however it was dealt: marked,
+    /// as -1/-1 counters, or to a noncreature permanent. Regeneration does
+    /// not erase it (CR 120.3, 701.19a).
+    DamageDealtThisTurn,
 }
 
 #[derive(

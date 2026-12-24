@@ -749,6 +749,12 @@ pub struct TurnState {
     /// within `TrackedState`'s inline footprint ceiling.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub damage_dealt_this_turn: Option<Arc<Vec<RecordedDamageDealt>>>,
+    /// Total damage each object received this turn (CR 120.3), keyed by exact
+    /// appearance and sorted. Written only for matches whose cards read it
+    /// (`HistoryReads::DAMAGE_RECEIVED_AMOUNT`); unlike marked damage it
+    /// survives regeneration and departure.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub damage_received_this_turn: Option<Arc<Vec<(ObjectId, u32)>>>,
     /// Sorted by exact battlefield appearance, incremented only at declaration commit.
     #[serde(
         skip_serializing_if = "EcoVec::is_empty",
@@ -1127,6 +1133,7 @@ impl TurnState {
             damage_controllers: None,
             combat_hit_sources: EcoVec::new(),
             damage_dealt_this_turn: None,
+            damage_received_this_turn: None,
             history: Default::default(),
             graveyard_arrivals: EcoVec::new(),
             drawn_this_turn: EcoVec::new(),
@@ -1228,6 +1235,30 @@ impl TurnState {
         self.damage_dealt_this_turn
             .as_deref()
             .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn damage_received_this_turn(&self) -> &[(ObjectId, u32)] {
+        self.damage_received_this_turn
+            .as_deref()
+            .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn damage_received_by(&self, object: ObjectId) -> u32 {
+        self.damage_received_this_turn
+            .as_deref()
+            .and_then(|rows| rows.iter().find(|(id, _)| *id == object))
+            .map_or(0, |(_, amount)| *amount)
+    }
+
+    pub(crate) fn add_damage_received(&mut self, object: ObjectId, amount: u32) {
+        let rows = Arc::make_mut(
+            self.damage_received_this_turn
+                .get_or_insert_with(|| Arc::new(Vec::new())),
+        );
+        match rows.iter_mut().find(|(id, _)| *id == object) {
+            Some((_, total)) => *total += amount,
+            None => rows.push((object, amount)),
+        }
     }
 
     pub(crate) fn push_damage_dealt(&mut self, damage: RecordedDamageDealt) {
@@ -1503,6 +1534,7 @@ impl TurnState {
         self.damage_controllers = None;
         self.combat_hit_sources.clear();
         self.damage_dealt_this_turn = None;
+        self.damage_received_this_turn = None;
         self.attacks_this_turn.clear();
         self.crewed_this_turn.clear();
         self.counters_put_this_turn.clear();

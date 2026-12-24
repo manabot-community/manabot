@@ -827,7 +827,7 @@ impl ValueEnv for GameValueEnv<'_> {
                 self.for_each_moved(of, |object, lki| {
                     let value = lki.map_or_else(
                         || property_of(object),
-                        |lki| Some(Game::departed_property(lki, property)),
+                        |lki| Some(game.departed_property(lki, property)),
                     );
                     if let Some(value) = value {
                         add(value);
@@ -1520,7 +1520,7 @@ impl Game {
             .map(|id| self.permanent_property(id, property, || self.layer_view(id)))
             .or_else(|| {
                 self.object_lki(object)
-                    .map(|lki| Self::departed_property(lki, property))
+                    .map(|lki| self.departed_property(lki, property))
             })
     }
 
@@ -1531,7 +1531,7 @@ impl Game {
             Target::Permanent(id) => self.with_permanent_or_lki(
                 id,
                 |_| self.permanent_property(id, property, || self.layer_view(id)),
-                |lki| Self::departed_property(lki, property),
+                |lki| self.departed_property(lki, property),
             ),
             Target::StackSpell(object) => {
                 let spell = self.spell_info(object)?;
@@ -1588,6 +1588,12 @@ impl Game {
             ObjectProperty::Power => PropertyValue::Number(view().power),
             ObjectProperty::Toughness => PropertyValue::Number(view().toughness),
             ObjectProperty::ManaValue => PropertyValue::Number(self.permanent_mana_value(id)),
+            ObjectProperty::DamageDealtThisTurn => PropertyValue::Number(
+                self.state
+                    .permanents[id]
+                    .as_ref()
+                    .map_or(0, |p| self.state.turn.damage_received_by(p.object)) as i32,
+            ),
             ObjectProperty::AnnouncedX => PropertyValue::Number(0),
             // CR 601.2h: the mana spent to cast it stays with the permanent
             // its spell became; a permanent put onto the battlefield spent none.
@@ -1646,8 +1652,11 @@ impl Game {
             .map_or(0, |cost| cost.symbols_of(&BTreeSet::from([color])) as i32)
     }
 
-    fn departed_property(lki: &PermanentLki, property: ObjectProperty) -> PropertyValue {
+    fn departed_property(&self, lki: &PermanentLki, property: ObjectProperty) -> PropertyValue {
         match property {
+            ObjectProperty::DamageDealtThisTurn => PropertyValue::Number(
+                self.state.turn.damage_received_by(lki.object) as i32,
+            ),
             ObjectProperty::Power => PropertyValue::Number(lki.power),
             ObjectProperty::Toughness => PropertyValue::Number(lki.toughness),
             ObjectProperty::ManaValue => {
@@ -1770,7 +1779,9 @@ impl Game {
             }
             ObjectProperty::Power => PropertyValue::Number(pt().0),
             ObjectProperty::Toughness => PropertyValue::Number(pt().1),
-            ObjectProperty::Counters(_) | ObjectProperty::TotalCounters => PropertyValue::Number(0),
+            ObjectProperty::Counters(_)
+            | ObjectProperty::TotalCounters
+            | ObjectProperty::DamageDealtThisTurn => PropertyValue::Number(0),
             ObjectProperty::CounterKinds => PropertyValue::counter_kinds(&Default::default()),
         }
     }

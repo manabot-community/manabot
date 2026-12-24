@@ -118,6 +118,11 @@ struct CanonicalTurn<'a> {
         skip_serializing_if = "<[_]>::is_empty",
         serialize_with = "crate::state::game_object::exact"
     )]
+    damage_received_this_turn: &'a [(ObjectId, u32)],
+    #[serde(
+        skip_serializing_if = "<[_]>::is_empty",
+        serialize_with = "crate::state::game_object::exact"
+    )]
     attacks_this_turn: &'a [(ObjectId, u32)],
     #[serde(
         skip_serializing_if = "<[_]>::is_empty",
@@ -221,6 +226,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             damage_pairs: &turn.damage_pairs,
             combat_hit_sources: &turn.combat_hit_sources,
             damage_dealt_this_turn: turn.damage_dealt_this_turn(),
+            damage_received_this_turn: turn.damage_received_this_turn(),
             attacks_this_turn: &turn.attacks_this_turn,
             crewed_this_turn: &turn.crewed_this_turn,
             counters_put_this_turn: &turn.counters_put_this_turn,

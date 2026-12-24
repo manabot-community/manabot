@@ -3318,6 +3318,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ObjectProperty::Toughness => "toughness".into(),
                 ObjectProperty::ManaValue => "mana value".into(),
                 ObjectProperty::AnnouncedX => "announced X".into(),
+                ObjectProperty::DamageDealtThisTurn => "damage dealt to it this turn".into(),
                 ObjectProperty::ManaSpent => "mana spent to cast".into(),
                 ObjectProperty::ColorsSpent => "colors of mana spent to cast".into(),
                 ObjectProperty::ManaSymbols(color) => {
@@ -5514,6 +5515,7 @@ fn target_unit_description(property: ObjectProperty) -> String {
             format!("{} mana symbol in the mana cost of", color_word(color))
         }
         ObjectProperty::AnnouncedX => "point of X announced for".into(),
+        ObjectProperty::DamageDealtThisTurn => "point of damage dealt this turn to".into(),
     }
 }
 

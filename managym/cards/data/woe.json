@@ -4636,5 +4636,31 @@
       }
     ],
     "text_box": "{2}, {T}: Choose target enchantment you control that doesn't have the same name as another permanent you control. Create a token that's a copy of it, except it isn't legendary. If the token is an Aura, untap Yenna, then scry 2. Activate only as a sorcery."
+  },
+  {
+    "key": "woe.tangled_colony",
+    "scryfall_id": "77111ce8-6469-4bf7-882a-4ded1e5d7cad",
+    "name": "Tangled Colony",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Rat"],
+    "power": 3,
+    "toughness": 2,
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.rat",
+              "count": {"value": "Property", "of": "This", "property": "DamageDealtThisTurn"}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "This creature can't block.\nWhen this creature dies, create X 1/1 black Rat creature tokens with \"This token can't block,\" where X is the amount of damage dealt to it this turn."
   }
 ]
