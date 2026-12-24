@@ -1,0 +1,15 @@
+at: a4c2e216db313e370c4b6299c60860aab4bd80c5
+first:
+  - path: docs/engine.md
+    why: Documents the token creation limit as an Oracle departure
+  - path: managym/src/flow/proposed_event.rs
+    why: TOKEN_CREATION_LIMIT enforced at CreateTokens
+  - path: managym/src/flow/zones.rs
+    why: Linear untap_all_permanents
+  - path: managym/src/flow/mana.rs
+    why: Teamwork tap retention made linear
+  - path: managym/cards/tests/cards/msh.rs
+    why: Squirrel Girl regression test
+hide:
+  - path: managym/examples/bench_states/msh.rs
+    why: Benchmark fixtures only
