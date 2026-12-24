@@ -1993,7 +1993,7 @@ impl Game {
             if !self.state[object].copiable_face().is_room_card() {
                 continue;
             }
-            for door in [RoomDoor::Left, RoomDoor::Right] {
+            for door in RoomDoor::ALL {
                 if self
                     .locked_door_cost(object, door)
                     .is_some_and(|cost| self.can_pay_mana_cost(player, cost))

@@ -13031,26 +13031,9 @@ fn room_door_choice_projects_room_and_doors_without_cost() {
         8,
     );
     take_offer(&mut env, |a| matches!(a, Action::CastSpell { .. }));
-    for _ in 0..64 {
-        let actions = &env.game.as_ref().unwrap().action_space().unwrap().actions;
-        if actions
-            .iter()
-            .any(|a| matches!(a, Action::UnlockDoor { .. }))
-        {
-            break;
-        }
-        let slot = actions
-            .iter()
-            .position(|a| matches!(a, Action::ChooseMode { .. }))
-            .or_else(|| {
-                actions
-                    .iter()
-                    .position(|a| matches!(a, Action::SelectCard { .. }))
-            })
-            .or_else(|| actions.iter().position(pass_priority))
-            .unwrap_or_else(|| panic!("{actions:?}"));
-        env.step(slot as i64).unwrap();
-    }
+    take_offer(&mut env, |a| matches!(a, Action::ChooseMode { .. }));
+    take_offer(&mut env, |a| matches!(a, Action::SelectCard { .. }));
+    pass_until_offer(&mut env, |a| matches!(a, Action::UnlockDoor { .. }));
     let game = env.game.as_ref().unwrap();
     assert!(matches!(
         game.state.suspended_decision.as_ref().map(|s| &s.decision),

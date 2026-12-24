@@ -4503,28 +4503,19 @@ impl Game {
                 let rooms = self.selected_permanents(what, frame);
                 for &id in &rooms {
                     let permanent = self.live_permanent(id);
-                    let locked: Vec<RoomDoor> = [RoomDoor::Left, RoomDoor::Right]
+                    let mut locked = RoomDoor::ALL
                         .into_iter()
-                        .filter(|d| !permanent.has_designation(d.designation()))
-                        .collect();
-                    match locked[..] {
-                        [] => {}
-                        [one] => {
-                            self.unlock_door(id, one);
-                        }
-                        // CR 709.5e: the controller picks among two locked
-                        // doors; a lone selected Room asks.
-                        [left, right] if rooms.len() == 1 => {
-                            let object = permanent.object;
-                            return Some(Decision::ChooseRoomDoor {
-                                player: frame.controller,
-                                doors: vec![(object, left), (object, right)],
-                            });
-                        }
-                        [left, ..] => {
-                            self.unlock_door(id, left);
-                        }
+                        .filter(|d| !permanent.has_designation(d.designation()));
+                    let Some(door) = locked.next() else {
+                        continue;
+                    };
+                    if rooms.len() == 1 && locked.next().is_some() {
+                        return Some(Decision::ChooseRoomDoor {
+                            player: frame.controller,
+                            room: permanent.object,
+                        });
                     }
+                    self.unlock_door(id, door);
                 }
                 None
             }

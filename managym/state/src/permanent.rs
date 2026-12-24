@@ -770,6 +770,8 @@ pub enum RoomDoor {
 }
 
 impl RoomDoor {
+    pub const ALL: [Self; 2] = [Self::Left, Self::Right];
+
     /// CR 709.5: the designation recording this door as unlocked.
     pub fn designation(self) -> Designation {
         match self {
@@ -1237,12 +1239,6 @@ impl Permanent {
         self.ability_history
             .as_ref()
             .map_or(&[], |h| &h.spent_triggers)
-    }
-
-    pub fn has_spent_trigger(&self, identity: (AbilitySet, AbilitySlot)) -> bool {
-        self.ability_history
-            .as_ref()
-            .is_some_and(|h| h.spent_triggers.contains(&identity))
     }
 
     /// Record that a "triggers only once" ability went on the stack (CR 603.2h).

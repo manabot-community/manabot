@@ -1834,8 +1834,9 @@ impl Game {
                 };
                 // CR 603.2d: coverage is shared, but each occurrence has its own cause.
                 let mut counts = None;
+                let single_trigger = once || limit == Some(1);
                 let mut trigger_count = |member: &TriggerMember| {
-                    if limit == Some(1) || once {
+                    if single_trigger {
                         return 1;
                     }
                     let counts =
@@ -1855,7 +1856,7 @@ impl Game {
                     owner,
                     training_attackers,
                     &mut |leaf, member, cause| {
-                        if !accepts(leaf) || (limit == Some(1) || once) && emitted {
+                        if !accepts(leaf) || single_trigger && emitted {
                             return;
                         }
                         if let GameEvent::PermanentTargeted {
@@ -1941,7 +1942,7 @@ impl Game {
         self.lookup_current_permanent(source)
             .ok()
             .and_then(|id| self.state.permanents[id].as_ref())
-            .is_some_and(|permanent| permanent.has_spent_trigger((key.set, key.slot)))
+            .is_some_and(|permanent| permanent.spent_triggers().contains(&(key.set, key.slot)))
     }
 
     fn trigger_follows_departure(

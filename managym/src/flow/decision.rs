@@ -49,7 +49,7 @@ use crate::{
         knowledge::LibraryKnowledge,
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
-        permanent::{CounterKind, SpellEntry, ValueChoice},
+        permanent::{CounterKind, RoomDoor, SpellEntry, ValueChoice},
         permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms},
         predicate::CardPredicate,
         zone::ZoneType,
@@ -176,7 +176,7 @@ pub enum FrameCompletion {
     UnlockDoor {
         #[serde(serialize_with = "crate::state::game_object::exact")]
         object: ObjectId,
-        door: crate::state::permanent::RoomDoor,
+        door: RoomDoor,
     },
     /// A turn action or rule batch returns to the existing tick/priority state.
     Continue,
@@ -1886,11 +1886,11 @@ pub enum Decision {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rest: Option<(PlayerId, Vec<ObjectId>)>,
     },
-    /// CR 709.5e. The controller of a Room with both doors locked picks which
-    /// one an unlock instruction opens; each entry is a Room and a locked door.
+    /// CR 709.5e. Both doors of this Room are locked.
     ChooseRoomDoor {
         player: PlayerId,
-        doors: Vec<(ObjectId, crate::state::permanent::RoomDoor)>,
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        room: ObjectId,
     },
 }
 
@@ -4568,24 +4568,18 @@ impl Game {
                     .collect(),
                 focus: source_focus(),
             },
-            Decision::ChooseRoomDoor { player, doors } => ActionSpace {
+            Decision::ChooseRoomDoor { player, room } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
-                actions: doors
-                    .iter()
-                    .map(|&(object, door)| Action::UnlockDoor {
+                actions: RoomDoor::ALL
+                    .into_iter()
+                    .map(|door| Action::UnlockDoor {
                         player: *player,
-                        object,
+                        object: *room,
                         door,
                     })
                     .collect(),
-                focus: self.object_focus(
-                    &doors
-                        .iter()
-                        .map(|&(object, _)| object)
-                        .take(1)
-                        .collect::<Vec<_>>(),
-                ),
+                focus: self.object_focus(&[*room]),
             },
             Decision::LegendRule { player, groups, .. } => ActionSpace {
                 player: Some(*player),
@@ -6398,20 +6392,16 @@ impl Game {
                 self.run_frame(suspended.frame);
                 Ok(())
             }
-            (Decision::ChooseRoomDoor { doors, .. }, Action::UnlockDoor { object, door, .. }) => {
-                if !doors.contains(&(*object, *door)) {
+            (Decision::ChooseRoomDoor { room, .. }, Action::UnlockDoor { object, door, .. }) => {
+                if room != object {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("that door is not an offered locked door".into()));
                 }
-                match self.state.permanent_of(*object) {
-                    Some(id) => {
-                        self.unlock_door(id, *door);
-                    }
-                    None => {
-                        *self.state.suspended_decision_mut() = Some(suspended);
-                        return Err(AgentError("that Room left the battlefield".into()));
-                    }
-                }
+                let Some(id) = self.state.permanent_of(*room) else {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Err(AgentError("that Room left the battlefield".into()));
+                };
+                self.unlock_door(id, *door);
                 self.run_frame(suspended.frame);
                 Ok(())
             }

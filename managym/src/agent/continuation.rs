@@ -1665,7 +1665,7 @@ mod tests {
             },
             Decision::ChooseRoomDoor {
                 player,
-                doors: vec![],
+                room: game.state.zones.latest().next().unwrap(),
             },
             Decision::OrderSpellCopies {
                 player,

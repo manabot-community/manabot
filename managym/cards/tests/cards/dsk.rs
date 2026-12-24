@@ -4439,7 +4439,7 @@ mod ghostly_dancers {
 
     #[test]
     fn two_locked_doors_of_an_uncast_room_offer_the_controller_either() {
-        for (mode, expect_right) in [(0, false), (1, true)] {
+        for chosen in RoomDoor::ALL {
             let mut s = five_color_setup(&DECK);
             let card = move_to_hand(&mut s, ANNEX);
             s.game_mut().move_object(card, ZoneType::Battlefield);
@@ -4453,31 +4453,18 @@ mod ghostly_dancers {
             // The branch, the Room, then the door within it.
             choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
             choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
-            let observation = Observation::for_player(s.game(), PlayerId(0));
-            let offers = &observation.action_space.actions;
-            assert_eq!(offers.len(), 2, "both locked doors are offered");
-            let names: Vec<_> = offers.iter().map(|o| o.description.as_deref()).collect();
-            assert_eq!(
-                names,
-                [Some("Unlock Unholy Annex"), Some("Unlock Ritual Chamber")]
+            choose(
+                &mut s,
+                |a| matches!(a, Action::UnlockDoor { door, .. } if *door == chosen),
             );
-            let room_id = offers[0].focus[0];
-            assert!(observation.agent_permanents.iter().any(|p| p.id == room_id));
-            assert!(offers.iter().all(|o| o.focus == [room_id]));
-            choose(&mut s, |a| {
-                matches!(a, Action::UnlockDoor { door, .. }
-                    if (*door == RoomDoor::Right) == (mode == 1))
-            });
             settle(&mut s);
             let permanent = s.game().state.permanents[room].as_ref().unwrap();
-            assert_eq!(
-                permanent.has_designation(RoomDoor::Right.designation()),
-                expect_right
-            );
-            assert_eq!(
-                permanent.has_designation(RoomDoor::Left.designation()),
-                !expect_right
-            );
+            for door in RoomDoor::ALL {
+                assert_eq!(
+                    permanent.has_designation(door.designation()),
+                    door == chosen
+                );
+            }
         }
     }
 
@@ -4490,12 +4477,11 @@ mod ghostly_dancers {
         let before = hand(&s);
         enter_and_settle(&mut s, "Phyrexian Arena");
         assert_eq!(hand(&s), before + 1);
-        let room = half_unlocked_room(&mut s);
+        half_unlocked_room(&mut s);
         let after_cast = hand(&s);
         choose(&mut s, |a| matches!(a, Action::UnlockDoor { .. }));
         pay_rest(&mut s);
         settle(&mut s);
-        let _ = room;
         assert_eq!(hand(&s), after_cast + 1, "fully unlocking draws");
     }
 }

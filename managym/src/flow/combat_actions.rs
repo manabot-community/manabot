@@ -641,14 +641,14 @@ impl Game {
             let Some(combat) = self.state.combat.as_ref() else {
                 return false;
             };
-            let declared: Vec<_> = combat.attack_targets[combat.already_attacking..]
-                .iter()
-                .map(|&(id, _)| id)
-                .collect();
-            let Some(attacker) = declared.into_iter().find(|&id| {
-                let asked = combat.enlist_asked.iter().filter(|&&a| a == id).count();
-                self.enlist_instances(id) > asked
-            }) else {
+            let Some(attacker) = combat
+                .attackers()
+                .skip(combat.already_attacking)
+                .find(|&id| {
+                    let asked = combat.enlist_asked.iter().filter(|&&a| a == id).count();
+                    self.enlist_instances(id) > asked
+                })
+            else {
                 return false;
             };
             if let Some(combat) = self.state.combat.as_mut() {
