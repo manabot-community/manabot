@@ -1156,6 +1156,42 @@ mod lost_jitte {
         assert!(!tapped(&s, forest));
         assert_eq!(counters_of(&s, jitte, CounterKind::Charge), 0);
     }
+
+    /// Ruling 2024-04-12: targeting an already-declared blocker with the
+    /// "can't block" mode does not remove it from combat, so the attacker
+    /// stays blocked and trades with it instead of hitting the player.
+    #[test]
+    fn lost_jitte_cant_block_mode_leaves_a_declared_blocker_blocking() {
+        use crate::support::play::{choose, pass_until};
+        use managym::agent::action::{Action, ActionSpaceKind};
+        let (mut s, jitte, ogre) = equipped_setup();
+        let attacker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, attacker);
+        set_counters(&mut s, jitte, CounterKind::Charge, 1);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut s, attacker);
+        s.advance_to_active_step(1, StepKind::DeclareBlockers);
+        choose(&mut s, |a| {
+            matches!(a, Action::DeclareBlocker { blocker, attacker: Some(t), .. }
+                if *blocker == ogre && *t == attacker)
+        });
+        pass_until(&mut s, ActionSpaceKind::Priority);
+        if !s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == jitte))
+        {
+            s.pass_priority();
+        }
+        activate(&mut s, jitte, 0);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        s.advance_to_active_step(1, StepKind::EndOfCombat);
+        s.assert_life(0, 20);
+        assert!(s.game().state.permanents[attacker].is_none());
+    }
 }
 
 /// Lotus Ring: the equipped creature gets +3/+3 and vigilance, and may tap
