@@ -2180,12 +2180,19 @@ mod guardian_of_new_benalia {
         }
         s.advance_to_step(StepKind::DeclareAttackers);
         attack_with(&mut s, guardian);
-        let offered = enlist_offers(&s)
+        let offers = enlist_offers(&s);
+        let offered = offers
             .iter()
             .filter(|a| matches!(a, Action::SelectCard { .. }))
             .count();
         assert_eq!(offered, 1, "only the Ogre may enlist");
-        let _ = (ogre, elves);
+        let pick = offers
+            .iter()
+            .position(|a| matches!(a, Action::SelectCard { .. }))
+            .unwrap();
+        s.step_action(pick);
+        assert!(tapped(&s, ogre), "the offered helper is Gray Ogre");
+        assert!(!tapped(&s, elves), "Llanowar Elves keeps the tax payable");
     }
 
     /// CR 107.1b + CR 702.154a: an enlisted creature with negative power adds
