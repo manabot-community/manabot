@@ -1682,3 +1682,31 @@ mod eldritch_evolution_mana_value {
         assert!(!names.iter().any(|n| n == "Craw Wurm"), "{names:?}");
     }
 }
+
+/// XMage `SpellQuellerTest`, Forge `spell_queller.txt`: the Queller exiles a
+/// spell with mana value 4 or less on entering; when it leaves, the exiled
+/// card's owner (not the Queller's controller) may cast it for free.
+#[test]
+fn spell_queller_exiles_a_spell_and_returns_it_castable_when_it_leaves() {
+    use crate::support::play::{bolt, resolve_top};
+
+    let mut s = five_color_setup(&["Divination", "Spell Queller", "Lightning Bolt"]);
+    let divination = cast(&mut s, "Divination");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    let queller = force_new_card_in_hand(&mut s, 1, "Spell Queller");
+    cast_card(&mut s, queller);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    resolve_top(&mut s);
+    let exiled = now(&s, divination);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    let queller = s.battlefield_permanents_named(1, "Spell Queller")[0];
+    bolt(&mut s, queller);
+    resolve_top(&mut s);
+    // Player 0 owns the exiled card and is offered the free cast.
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    assert_eq!(zone_of(&s, now(&s, divination)), Some(ZoneType::Stack));
+}

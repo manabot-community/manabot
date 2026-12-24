@@ -3342,3 +3342,23 @@ fn white_black_and_black_green_talismans_ping_only_for_colored_mana() {
     talisman_pings_only_for_colored_mana("Talisman of Hierarchy", ["W", "B"]);
     talisman_pings_only_for_colored_mana("Talisman of Resilience", ["B", "G"]);
 }
+
+/// Soulherder: a creature exiled from the battlefield grows it, and its
+/// end-step flicker (which exiles) therefore triggers itself.
+#[test]
+fn soulherder_flickers_another_creature_at_end_step_and_counts_the_exile() {
+    let mut s = five_color_setup(&["Soulherder", "Gray Ogre"]);
+    let herder = s.force_permanent_on_battlefield(0, "Soulherder");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = crate::support::inspect::card_of(&s, ogre);
+    s.advance_to_step(StepKind::End);
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    crate::support::play::resolve_top(&mut s);
+    choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::counters(&s, herder), 1);
+    assert_eq!(
+        zone_of(&s, now(&s, card)),
+        Some(managym::state::zone::ZoneType::Battlefield)
+    );
+}
