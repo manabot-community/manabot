@@ -767,3 +767,134 @@ fn nicol_bolas_the_ravager_faces_keep_their_own_characteristics_and_the_front_ma
             .collect()
     );
 }
+
+/// CR 712.8a: a double-faced card that leaves the battlefield after it
+/// transformed is its front face again in the graveyard.
+#[test]
+fn nicol_bolas_the_ravager_is_only_its_front_face_off_the_battlefield() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, permanent_named, zone_of},
+        play::{enter_and_settle, settle},
+    };
+    use managym::state::{mana::Color, zone::ZoneType};
+    let mut s = five_color_setup(&["Nicol Bolas, the Ravager"]);
+    enter_and_settle(&mut s, "Nicol Bolas, the Ravager");
+    let permanent = permanent_named(&s, "Nicol Bolas, the Ravager");
+    s.game_mut()
+        .transform_permanent(permanent, managym::flow::zones::TransformCause::Instruction);
+    let object = card_of(&s, permanent);
+    let object = move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state[object].name, "Nicol Bolas, the Ravager");
+    assert_eq!(
+        s.game().state[object].colors(),
+        [Color::Blue, Color::Black, Color::Red].into_iter().collect()
+    );
+}
+
+/// The exile-and-return ability, activated for real, returns a planeswalker
+/// that can use a loyalty ability the turn it enters (CR 606.3); if Bolas is
+/// gone before it resolves, the card stays where it went (CR 400.7).
+#[test]
+fn nicol_bolas_the_ravager_activation_returns_a_planeswalker_ready_to_activate() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{hand, permanent_named},
+        play::{activate, enter_and_settle, resolve_everything, settle},
+    };
+    use managym::state::card::CardType;
+    let mut s = five_color_setup(&["Nicol Bolas, the Ravager"]);
+    enter_and_settle(&mut s, "Nicol Bolas, the Ravager");
+    let creature = permanent_named(&s, "Nicol Bolas, the Ravager");
+    activate(&mut s, creature, 0);
+    resolve_everything(&mut s);
+    let walker = permanent_named(&s, "Nicol Bolas, the Arisen");
+    assert!(s
+        .game()
+        .characteristics(walker)
+        .types
+        .types
+        .contains(&CardType::Planeswalker));
+    let before = hand(&s, 0).len();
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2, "+2 the turn it entered");
+}
+
+#[test]
+fn nicol_bolas_the_ravager_leaving_in_response_stays_where_it_went() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, permanent_named, zone_of},
+        play::{activate, enter_and_settle, resolve_everything},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Nicol Bolas, the Ravager"]);
+    enter_and_settle(&mut s, "Nicol Bolas, the Ravager");
+    let creature = permanent_named(&s, "Nicol Bolas, the Ravager");
+    let object = card_of(&s, creature);
+    activate(&mut s, creature, 0);
+    let object = move_card(&mut s, object, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+    assert!(s
+        .battlefield_permanents_named(0, "Nicol Bolas, the Arisen")
+        .is_empty());
+}
+
+/// A non-double-faced copy that exiles itself with Bolas's ability has no
+/// back face to return transformed, so it only exiles (CR 712.18).
+#[test]
+fn nicol_bolas_the_ravager_copy_only_exiles() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, permanent_named, permanent_of, zone_of},
+        play::{
+            activate, cast, enter_and_settle, resolve_everything, resolve_top, select_card,
+            spend_colorless,
+        },
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Nicol Bolas, the Ravager", "Clone"]);
+    enter_and_settle(&mut s, "Nicol Bolas, the Ravager");
+    let bolas = permanent_named(&s, "Nicol Bolas, the Ravager");
+    let clone = cast(&mut s, "Clone");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(bolas)));
+    // CR 704.5j: keep the copy, so it is the one that activates.
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::LegendRule
+    );
+    select_card(&mut s, clone);
+    crate::support::play::settle(&mut s);
+    let copy = permanent_of(&s, clone).expect("Clone entered");
+    let object = card_of(&s, copy);
+    activate(&mut s, copy, 0);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+    assert!(permanent_of(&s, object).is_none());
+}
+
+/// A transform instruction on the battlefield creature leaves a planeswalker
+/// with no loyalty counters, which is put into the graveyard (CR 306.5b, 704.5i).
+#[test]
+fn nicol_bolas_the_ravager_transformed_in_place_has_no_loyalty_and_dies() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, permanent_named, zone_of},
+        play::enter_and_settle,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Nicol Bolas, the Ravager"]);
+    enter_and_settle(&mut s, "Nicol Bolas, the Ravager");
+    let permanent = permanent_named(&s, "Nicol Bolas, the Ravager");
+    let object = card_of(&s, permanent);
+    s.game_mut()
+        .transform_permanent(permanent, managym::flow::zones::TransformCause::Instruction);
+    s.advance_to_step(managym::flow::turn::StepKind::DeclareAttackers);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+}
