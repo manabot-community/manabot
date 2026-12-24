@@ -6846,3 +6846,34 @@ fn ashiok_pays_confluence_and_dismember_life_as_separate_payments() {
     assert_eq!(s.zone_size(0, ZoneType::Exile), before + 3);
     assert_eq!(s.game().state.players[0].life, 3);
 }
+
+/// Blossoming Tortoise's trigger also fires on attack, and with no land in the
+/// graveyard (the mill finds none) nothing returns.
+#[test]
+fn blossoming_tortoise_attack_trigger_returns_a_land_or_nothing() {
+    use crate::support::{
+        game::{clear_summoning_sickness, pin_library_top, plant_in_graveyard},
+        play::attack_with,
+    };
+    for has_land in [true, false] {
+        let mut s = five_color_unfunded_setup(&["Blossoming Tortoise", "Gray Ogre", "Forest"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.allow_priority_floats();
+        let forest = has_land.then(|| plant_in_graveyard(&mut s, 0, "Forest"));
+        pin_library_top(&mut s, 0, &["Gray Ogre", "Gray Ogre", "Gray Ogre"]);
+        let tortoise = s.force_permanent_on_battlefield(0, "Blossoming Tortoise");
+        clear_summoning_sickness(&mut s, tortoise);
+        let library = s.zone_size(0, ZoneType::Library);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, tortoise);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 3, "{has_land}");
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Forest").len(),
+            usize::from(has_land)
+        );
+        if let Some(forest) = forest {
+            assert_eq!(zone_of(&s, forest), Some(ZoneType::Battlefield));
+        }
+    }
+}
