@@ -867,6 +867,11 @@ pub enum TriggerCondition {
         /// of the turn (entering tapped is no tap).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         first_this_turn: bool,
+        /// Who tapped it (CR 701.21a): "whenever you tap an untapped creature
+        /// an opponent controls".
+        #[author(default = Actor::AnyPlayer)]
+        #[serde(default, skip_serializing_if = "Actor::is_any")]
+        by: Actor,
     },
     /// "Whenever [subject] becomes untapped": a tapped permanent untaps,
     /// in its untap step or otherwise; a stun counter removed instead

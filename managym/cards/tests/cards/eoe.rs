@@ -3074,6 +3074,7 @@ fn station_payment_preserves_a_pilots_granted_trigger_for_another_creature() {
                 toward: None,
                 per: Per::Object,
                 first_this_turn: false,
+                by: Actor::AnyPlayer,
             },
             intervening_if: None,
             program: vec![Effect::gain_life(1)].into(),

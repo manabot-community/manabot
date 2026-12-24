@@ -4219,3 +4219,131 @@ fn hamlet_glutton_costs_two_less_when_bargained() {
         );
     }
 }
+
+/// Cast Rapier Wit (tap target creature) at `target`, answering any
+/// "you may pay {1}" with `pay` and choosing `mode` for a reflexive modal.
+fn rapier_wit_and_answer(
+    s: &mut crate::support::game::Scenario,
+    target: Target,
+    pay: bool,
+    mode: usize,
+) {
+    use crate::support::play::choose_mode;
+    let card = force_new_card_in_hand(s, 0, "Rapier Wit");
+    cast_card(s, card);
+    assert!(s.choose_target(target));
+    pay_rest(s);
+    for _ in 0..16 {
+        match s.action_space().kind {
+            ActionSpaceKind::PayOrNot => {
+                if pay {
+                    choose(s, |a| matches!(a, Action::PayCost { .. }));
+                    pay_rest(s);
+                } else {
+                    choose(s, |a| !matches!(a, Action::PayCost { .. }));
+                }
+            }
+            ActionSpaceKind::Modal => choose_mode(s, mode),
+            _ => {
+                if !s.choose_target(target) {
+                    s.pass_priority();
+                }
+            }
+        }
+        if s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty()
+        {
+            break;
+        }
+    }
+    settle(s);
+}
+
+mod hylda_of_the_icy_crown {
+    use super::*;
+    use crate::support::{game::five_color_setup, inspect::counters};
+
+    #[test]
+    fn paying_one_after_you_tap_an_opposing_creature_puts_a_counter_on_each_of_your_creatures() {
+        let mut s = five_color_setup(&["Hylda of the Icy Crown", "Gray Ogre", "Rapier Wit"]);
+        let hylda = s.force_permanent_on_battlefield(0, "Hylda of the Icy Crown");
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        rapier_wit_and_answer(&mut s, Target::Permanent(theirs), true, 1);
+        assert!(crate::support::inspect::tapped(&s, theirs));
+        assert_eq!(counters(&s, hylda), 1);
+        assert_eq!(counters(&s, mine), 1);
+        assert_eq!(counters(&s, theirs), 0);
+    }
+
+    #[test]
+    fn declining_the_payment_gives_no_reflexive_trigger() {
+        let mut s = five_color_setup(&["Hylda of the Icy Crown", "Gray Ogre", "Rapier Wit"]);
+        let hylda = s.force_permanent_on_battlefield(0, "Hylda of the Icy Crown");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        rapier_wit_and_answer(&mut s, Target::Permanent(theirs), false, 1);
+        assert!(crate::support::inspect::tapped(&s, theirs));
+        assert_eq!(counters(&s, hylda), 0);
+    }
+
+    #[test]
+    fn tapping_your_own_or_an_already_tapped_creature_does_not_trigger() {
+        let mut s = five_color_setup(&["Hylda of the Icy Crown", "Gray Ogre", "Rapier Wit"]);
+        let hylda = s.force_permanent_on_battlefield(0, "Hylda of the Icy Crown");
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        rapier_wit_and_answer(&mut s, Target::Permanent(mine), true, 1);
+        assert_eq!(counters(&s, hylda), 0, "your own creature");
+        rapier_wit_and_answer(&mut s, Target::Permanent(theirs), false, 1);
+        s.set_player_mana_pool(0, "WWWWW");
+        rapier_wit_and_answer(&mut s, Target::Permanent(theirs), true, 1);
+        assert_eq!(counters(&s, hylda), 0, "already tapped");
+    }
+}
+
+mod icewrought_sentry {
+    use super::*;
+    use crate::support::{game::five_color_setup, play::attack_with};
+
+    #[test]
+    fn attacking_and_paying_taps_an_opposing_creature_and_pumps_itself() {
+        let mut s = five_color_setup(&["Icewrought Sentry", "Gray Ogre"]);
+        let sentry = s.force_permanent_on_battlefield(0, "Icewrought Sentry");
+        crate::support::game::clear_summoning_sickness(&mut s, sentry);
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        s.set_player_mana_pool(0, "UUU");
+        attack_with(&mut s, sentry);
+        for _ in 0..12 {
+            match s.action_space().kind {
+                ActionSpaceKind::PayOrNot => {
+                    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+                    pay_rest(&mut s);
+                }
+                _ => {
+                    if !s.choose_target(Target::Permanent(theirs)) {
+                        s.pass_priority();
+                    }
+                }
+            }
+        }
+        settle(&mut s);
+        assert!(crate::support::inspect::tapped(&s, theirs));
+        assert_eq!(
+            pt(&s, sentry),
+            (4, 4),
+            "+2/+1 from tapping an opposing creature"
+        );
+    }
+
+    #[test]
+    fn attacking_alone_does_not_pump() {
+        let mut s = five_color_setup(&["Icewrought Sentry"]);
+        let sentry = s.force_permanent_on_battlefield(0, "Icewrought Sentry");
+        crate::support::game::clear_summoning_sickness(&mut s, sentry);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, sentry);
+        settle(&mut s);
+        assert_eq!(pt(&s, sentry), (2, 3));
+    }
+}

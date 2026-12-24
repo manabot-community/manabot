@@ -674,6 +674,7 @@ fn coarse_filter_admits_trigger_occurrences() {
         for_mana: true,
         toward: None,
         first_this_turn: true,
+        by: Some(player),
     };
     check(C::TappedForMana { subject: This }, tap.clone());
     check(
@@ -741,6 +742,7 @@ fn coarse_filter_admits_trigger_occurrences() {
                 per,
                 toward: None,
                 first_this_turn: false,
+                by: Actor::AnyPlayer,
             },
             event(tap.clone()),
         );

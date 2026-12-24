@@ -1030,6 +1030,35 @@
     "text_box": "Lifelink\nWhen this creature enters, up to one target creature gets -X/-X until end of turn, where X is the amount of life you gained this turn."
   },
   {
+    "key": "woe.hamlet_glutton",
+    "scryfall_id": "a4ec5544-c138-44bb-a807-5798313c9a50",
+    "name": "Hamlet Glutton",
+    "mana_cost": "{5}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Giant"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["trample"],
+    "additional_costs": ["Bargain"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 3}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {"AdditionalCostPaid": "Bargain"},
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nThis spell costs {2} less to cast if it's bargained.\nTrample\nWhen this creature enters, you gain 3 life."
+  },
+  {
     "key": "woe.harried_spearguard",
     "scryfall_id": "1db79785-4f55-445f-93f2-14c6e4606fc5",
     "name": "Harried Spearguard",
@@ -1047,35 +1076,6 @@
         }
       }
     ]
-  },
-  {
-    "key": "woe.hamlet_glutton",
-    "scryfall_id": "a4ec5544-c138-44bb-a807-5798313c9a50",
-    "name": "Hamlet Glutton",
-    "mana_cost": "{5}{G}{G}",
-    "types": ["Creature"],
-    "subtypes": ["Giant"],
-    "power": 6,
-    "toughness": 6,
-    "keywords": ["trample"],
-    "additional_costs": ["Bargain"],
-    "statics": [
-      {
-        "static": "CostModification",
-        "subject": "This",
-        "condition": {"AdditionalCostPaid": "Bargain"},
-        "change": {"Reduce": {"amount": {"Generic": 2}}}
-      }
-    ],
-    "abilities": [
-      {
-        "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [{"effect": "GainLife", "amount": 3}]
-        }
-      }
-    ],
-    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nThis spell costs {2} less to cast if it's bargained.\nTrample\nWhen this creature enters, you gain 3 life."
   },
   {
     "key": "woe.heartflame_duelist",
@@ -1293,6 +1293,135 @@
     ]
   },
   {
+    "key": "woe.hylda_of_the_icy_crown",
+    "scryfall_id": "18f5f043-0b59-40ba-bdab-1706adf44075",
+    "name": "Hylda of the Icy Crown",
+    "mana_cost": "{2}{W}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warlock"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "BecomesTapped",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "Opponent"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "by": "You"
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{1}"},
+              "if_paid": [
+                {
+                  "effect": "WhenYouDo",
+                  "program": {
+                    "Modes": {
+                      "modes": [
+                        [{"effect": "CreateToken", "token": "token.elemental_4_4_wu", "count": 1}],
+                        [
+                          {
+                            "effect": "PutCounters",
+                            "on": {
+                              "select": "Each",
+                              "clause": {
+                                "zones": ["Battlefield"],
+                                "whose": {"controlled_by": "You"},
+                                "card_type": "Creature"
+                              }
+                            },
+                            "kind": "plus_one_plus_one",
+                            "amount": 1
+                          }
+                        ],
+                        [{"effect": "Scry", "count": 2}, {"effect": "DrawCards", "count": 1}]
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you tap an untapped creature an opponent controls, you may pay {1}. When you do, choose one —\n• Create a 4/4 white and blue Elemental creature token.\n• Put a +1/+1 counter on each creature you control.\n• Scry 2, then draw a card."
+  },
+  {
+    "key": "woe.icewrought_sentry",
+    "scryfall_id": "859419d3-cd15-4362-98b3-a7ff98e29692",
+    "name": "Icewrought Sentry",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Soldier"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{1}{U}"},
+              "if_paid": [
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {
+                        "spec": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "Opponent"},
+                          "card_type": "Creature"
+                        },
+                        "min": 1,
+                        "max": 1
+                      },
+                      "effects": [{"effect": "Tap", "what": "Target"}]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "BecomesTapped",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "Opponent"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "by": "You"
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 2, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Vigilance\nWhenever this creature attacks, you may pay {1}{U}. When you do, tap target creature an opponent controls.\nWhenever you tap an untapped creature an opponent controls, this creature gets +2/+1 until end of turn."
+  },
+  {
     "key": "woe.imodanes_recruiter",
     "scryfall_id": "4dbaa855-3f8e-42e6-8ec8-5ffbc5c8acf0",
     "name": "Imodane's Recruiter",
@@ -1366,7 +1495,11 @@
           "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
           "intervening_if": {
             "if": "Compare",
-            "left": {"value": "Property", "of": "This", "property": {"Counters": "plus_one_plus_one"}},
+            "left": {
+              "value": "Property",
+              "of": "This",
+              "property": {"Counters": "plus_one_plus_one"}
+            },
             "op": "Ge",
             "right": 1
           },
@@ -1374,7 +1507,12 @@
             {
               "effect": "May",
               "effects": [
-                {"effect": "RemoveCounters", "from": "This", "count": 1, "chosen": "plus_one_plus_one"},
+                {
+                  "effect": "RemoveCounters",
+                  "from": "This",
+                  "count": 1,
+                  "chosen": "plus_one_plus_one"
+                },
                 {"effect": "DrawCards", "count": 1}
               ]
             }

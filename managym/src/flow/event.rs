@@ -252,6 +252,11 @@ pub enum GameEvent {
         /// It had not become tapped yet this turn.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         first_this_turn: bool,
+        /// The player who tapped it (CR 701.21a): the controller for costs,
+        /// attacks, and mana; the instructed player when an effect has a
+        /// player tap their own permanent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<PlayerId>,
     },
     /// A permanent transitioned from tapped to untapped.
     PermanentUntapped {

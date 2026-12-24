@@ -686,7 +686,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
         TriggerCondition::Prepared { condition } => {
             format!("{} (a prepared spell)", condition_description(condition, attached))
         }
-        TriggerCondition::BecomesTapped { subject, toward, per, first_this_turn } => {
+        TriggerCondition::BecomesTapped { subject, toward, per, first_this_turn, by } => {
             let paying = match toward {
                 None => String::new(),
                 Some(Toward::Teamwork) => " to pay a teamwork cost".into(),
@@ -698,6 +698,10 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 paying
             };
             match per {
+                Per::Object if by.is_you() => format!(
+                    "When you tap {}{paying}",
+                    subject_description(subject, attached)
+                ),
                 Per::Object => format!(
                     "When {} becomes tapped{paying}",
                     subject_description(subject, attached)
@@ -7182,8 +7186,17 @@ mod tests {
             toward: Some(Toward::Teamwork),
             per: managym_state::ability::Per::Object,
             first_this_turn: false,
+            by: managym_state::ability::Actor::AnyPlayer,
         };
         assert!(condition_description(&tapped, "it").ends_with("to pay a teamwork cost"));
+        let by_you = TriggerCondition::BecomesTapped {
+            subject: TriggerSubject::This,
+            toward: None,
+            per: managym_state::ability::Per::Object,
+            first_this_turn: false,
+            by: managym_state::ability::Actor::You,
+        };
+        assert!(condition_description(&by_you, "it").starts_with("When you tap "));
     }
 
     #[test]

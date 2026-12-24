@@ -4476,6 +4476,7 @@ impl Game {
                 for_mana: false,
                 toward,
                 first_this_turn,
+                by: self.controller_taps(permanent),
             });
         }
     }
