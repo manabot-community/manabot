@@ -872,6 +872,7 @@ def collect_sealed_heuristic_transitions(
     cast_type = int(ActionEnum.PRIORITY_CAST_SPELL)
     land_type = int(ActionEnum.PRIORITY_PLAY_LAND)
 
+    skipped_games = 0
     for s_idx, set_code in enumerate(sets):
         for g in range(games_per_set):
             game_seed = seed + s_idx * 100_000 + g * 2
@@ -883,59 +884,70 @@ def collect_sealed_heuristic_transitions(
                 tuple[int, int, int, int, np.ndarray, np.ndarray, np.ndarray, np.ndarray]
             ] = []
 
-            for _ in range(max_steps_per_game):
-                if env.is_game_over():
-                    break
-                viewer = env.current_agent_index()
-                if viewer is None:
-                    break
-                # Flush any pending transitions whose resolution/turn boundary arrived.
-                turn_now = int(obs.turn.turn_number)
-                stack_empty = len(obs.stack_objects) == 0
-                if pending and stack_empty:
-                    still_pending = []
-                    for item in pending:
-                        p_viewer, p_turn, p_card, p_kind, d0, f0, v0, s0 = item
-                        if turn_now > p_turn or (p_viewer == viewer and stack_empty):
-                            post_obs = env.observation_for_player(p_viewer)
-                            d1, f1, v1, s1 = _snapshot_board_state(post_obs)
-                            pre_defs_l.append(d0)
-                            pre_feats_l.append(f0)
-                            pre_valid_l.append(v0)
-                            pre_scalars_l.append(s0)
-                            played_l.append(p_card)
-                            kind_l.append(p_kind)
-                            post_defs_l.append(d1)
-                            post_feats_l.append(f1)
-                            post_valid_l.append(v1)
-                            post_scalars_l.append(s1)
-                        else:
-                            still_pending.append(item)
-                    pending = still_pending
+            try:
+                for _ in range(max_steps_per_game):
+                    if env.is_game_over():
+                        break
+                    viewer = env.current_agent_index()
+                    if viewer is None:
+                        break
+                    # Flush any pending transitions whose resolution/turn boundary arrived.
+                    turn_now = int(obs.turn.turn_number)
+                    stack_empty = len(obs.stack_objects) == 0
+                    if pending and stack_empty:
+                        still_pending = []
+                        for item in pending:
+                            p_viewer, p_turn, p_card, p_kind, d0, f0, v0, s0 = item
+                            if turn_now > p_turn or (p_viewer == viewer and stack_empty):
+                                post_obs = env.observation_for_player(p_viewer)
+                                d1, f1, v1, s1 = _snapshot_board_state(post_obs)
+                                pre_defs_l.append(d0)
+                                pre_feats_l.append(f0)
+                                pre_valid_l.append(v0)
+                                pre_scalars_l.append(s0)
+                                played_l.append(p_card)
+                                kind_l.append(p_kind)
+                                post_defs_l.append(d1)
+                                post_feats_l.append(f1)
+                                post_valid_l.append(v1)
+                                post_scalars_l.append(s1)
+                            else:
+                                still_pending.append(item)
+                        pending = still_pending
 
-                act_idx = heuristic.act(env, obs)
-                act = obs.action_space.actions[act_idx]
-                act_type = int(act.action_type)
-                if act_type in (cast_type, land_type) and act.focus:
-                    card_by_id = {c.id: int(c.registry_key) for c in obs.agent_cards}
-                    card_def = card_by_id.get(int(act.focus[0]), -1)
-                    if card_def >= 0:
-                        d0, f0, v0, s0 = _snapshot_board_state(obs)
-                        pending.append(
-                            (
-                                int(viewer),
-                                turn_now,
-                                card_def,
-                                1 if act_type == cast_type else 0,
-                                d0,
-                                f0,
-                                v0,
-                                s0,
+                    act_idx = heuristic.act(env, obs)
+                    act = obs.action_space.actions[act_idx]
+                    act_type = int(act.action_type)
+                    if act_type in (cast_type, land_type) and act.focus:
+                        card_by_id = {c.id: int(c.registry_key) for c in obs.agent_cards}
+                        card_def = card_by_id.get(int(act.focus[0]), -1)
+                        if card_def >= 0:
+                            d0, f0, v0, s0 = _snapshot_board_state(obs)
+                            pending.append(
+                                (
+                                    int(viewer),
+                                    turn_now,
+                                    card_def,
+                                    1 if act_type == cast_type else 0,
+                                    d0,
+                                    f0,
+                                    v0,
+                                    s0,
+                                )
                             )
-                        )
-                obs, _, term, trunc, _ = env.step(act_idx)
-                if term or trunc:
-                    break
+                    obs, _, term, trunc, _ = env.step(act_idx)
+                    if term or trunc:
+                        break
+            except Exception as exc:
+                skipped_games += 1
+                if skipped_games <= 10:
+                    print(
+                        f"[dynamics-collector] skipped {set_code} game_seed={game_seed}: "
+                        f"{type(exc).__name__}: {exc}",
+                        flush=True,
+                    )
+                pending.clear()
+                continue
 
             # Flush remaining transitions at terminal state.
             for p_viewer, _, p_card, p_kind, d0, f0, v0, s0 in pending:
@@ -951,6 +963,12 @@ def collect_sealed_heuristic_transitions(
                 post_feats_l.append(f1)
                 post_valid_l.append(v1)
                 post_scalars_l.append(s1)
+    if skipped_games:
+        print(
+            f"[dynamics-collector] skipped {skipped_games} errored sealed game(s) out of "
+            f"{len(sets) * games_per_set}",
+            flush=True,
+        )
 
     if not played_l:
         return BoardTransitionStore(
