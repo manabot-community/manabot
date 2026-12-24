@@ -3488,7 +3488,7 @@ fn feral_encounter_has_a_creature_deal_damage_at_the_next_combat() {
     cast_card(&mut s, exiled);
     settle(&mut s);
     let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
-    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
     assert!(s.choose_target(Target::Permanent(ogre)));
     assert!(s.choose_target(Target::Permanent(giant)));
     settle(&mut s);
@@ -5446,8 +5446,9 @@ fn wildwood_mentor_grows_on_tokens_and_pumps_another_attacker() {
 }
 
 #[test]
-#[ignore = "woe.territorial_witchstalker: the beginning-of-combat grant of AttacksDespiteDefender is on the permanent but the declare-attackers offer omits it; a grant applied before combat is offered (see .lf/scratch/plan.md)"]
+#[test]
 fn territorial_witchstalker_attacks_only_beside_a_power_four_creature() {
+    use crate::support::cards::walk_attack_declaration;
     use crate::support::game::clear_summoning_sickness;
 
     for big in [false, true] {
@@ -5472,11 +5473,9 @@ fn territorial_witchstalker_attacks_only_beside_a_power_four_creature() {
             s.game().characteristics(stalker).pt(),
             if big { (3, 3) } else { (2, 3) }
         );
+        let asked = walk_attack_declaration(&mut s, &[]);
         assert_eq!(
-            has_action(
-                &s,
-                |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == stalker)
-            ),
+            asked.iter().any(|(permanent, _)| *permanent == stalker),
             big
         );
     }
