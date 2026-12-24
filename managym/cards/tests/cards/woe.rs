@@ -5716,6 +5716,34 @@ mod hylda_of_the_icy_crown {
     }
 }
 
+mod tangle_wire_ruling {
+    use super::*;
+    use crate::support::{
+        inspect::{counters, tapped},
+        play::{enter_and_settle, resolve_top},
+    };
+    use managym::flow::turn::StepKind;
+
+    /// Hylda's 2023-09-01 ruling: a creature an opponent taps because your
+    /// Tangle Wire told them to is tapped by that opponent, not by you
+    /// (CR 701.21a), so Hylda does not trigger.
+    #[test]
+    fn opponent_tapping_their_own_creatures_for_your_tangle_wire_does_not_trigger_hylda() {
+        let mut s = five_color_setup(&["Tangle Wire", "Hylda of the Icy Crown", "Gray Ogre"]);
+        let hylda = s.force_permanent_on_battlefield(0, "Hylda of the Icy Crown");
+        enter_and_settle(&mut s, "Tangle Wire");
+        let ogres: Vec<_> = (0..4)
+            .map(|_| s.force_permanent_on_battlefield(1, "Gray Ogre"))
+            .collect();
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert!(ogres.iter().all(|&o| tapped(&s, o)));
+        assert_eq!(counters(&s, hylda), 0);
+        assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    }
+}
+
 mod icewrought_sentry {
     use super::*;
     use crate::support::{game::five_color_setup, play::attack_with};
