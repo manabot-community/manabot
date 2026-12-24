@@ -6314,12 +6314,13 @@ fn damage_dealt_log_invalidates_the_layer_board() {
         EffectDuration::EndOfTurn,
     );
     assert_eq!(game.characteristics(ogre).pt(), (2, 2));
-    game.state.record_damage_dealt_log(crate::flow::turn::RecordedDamageDealt {
-        controller: player,
-        combat: false,
-        amount: 3,
-        colors: Color::Red.bit(),
-    });
+    game.state
+        .record_damage_dealt_log(crate::flow::turn::RecordedDamageDealt {
+            controller: player,
+            combat: false,
+            amount: 3,
+            colors: Color::Red.bit(),
+        });
     assert_eq!(game.characteristics(ogre).pt(), (5, 2));
 }
 

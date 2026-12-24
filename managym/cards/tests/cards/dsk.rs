@@ -5564,7 +5564,12 @@ mod standard_staples {
     /// you control. Two distinct creatures or a player target never copy.
     #[test]
     fn leyline_of_resonance_ignores_two_creature_and_player_targets() {
-        let mut s = five_color_setup(&["Leyline of Resonance", "Fancy Footwork", "Gray Ogre", "Hill Giant"]);
+        let mut s = five_color_setup(&[
+            "Leyline of Resonance",
+            "Fancy Footwork",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
         s.force_permanent_on_battlefield(0, "Leyline of Resonance");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
@@ -5573,7 +5578,11 @@ mod standard_staples {
         assert!(s.choose_target(Target::Permanent(giant)));
         pay_rest(&mut s);
         settle(&mut s);
-        assert_eq!(observed(&s, ogre).characteristics.power, 4, "one pump, no copy");
+        assert_eq!(
+            observed(&s, ogre).characteristics.power,
+            4,
+            "one pump, no copy"
+        );
         assert_eq!(observed(&s, giant).characteristics.power, 5);
 
         let mut s = five_color_setup(&["Leyline of Resonance", "Lightning Bolt"]);
