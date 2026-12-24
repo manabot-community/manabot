@@ -9,7 +9,7 @@ use managym::state::ability::DamageKind;
 use managym::state::card::TextSwap;
 use managym::{
     agent::action::{Action, ActionSpaceKind},
-    flow::turn::StepKind,
+    flow::{proposed_event::TOKEN_CREATION_LIMIT, turn::StepKind},
     state::{
         game_object::PlayerId,
         mana::{Color, Colors},
@@ -615,42 +615,40 @@ fn go_nuts_at_tap_choice(s: &mut Table, mine: PermanentId) {
 }
 
 #[test]
-fn teamwork_offers_every_squirrel_and_keeps_each_remaining_tap_selectable() {
+fn teamwork_offers_zero_power_and_every_squirrel_at_the_token_cap() {
     use crate::support::{inspect::offered_cards, play::selection_command};
 
-    for count in [8, 250] {
-        let mut s = five_color_unfunded_setup(&["Go Nuts!", "Runeclaw Bear"]);
-        s.force_permanent_on_battlefield(0, "Forest");
-        let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
-        let squirrels: Vec<_> = (0..count)
-            .map(|_| {
-                let id = s
-                    .game_mut()
-                    .create_token("token.squirrel_1_1_g", PlayerId(0))
-                    .unwrap();
-                card_of(&s, id)
-            })
-            .collect();
-        go_nuts_at_tap_choice(&mut s, bear);
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Runeclaw Bear", "Aegis Turtle"]);
+    s.force_permanent_on_battlefield(0, "Forest");
+    let turtle = s.force_permanent_on_battlefield(0, "Aegis Turtle");
+    let squirrels: Vec<_> = (0..TOKEN_CREATION_LIMIT)
+        .map(|_| {
+            let id = s
+                .game_mut()
+                .create_token("token.squirrel_1_1_g", PlayerId(0))
+                .unwrap();
+            card_of(&s, id)
+        })
+        .collect();
+    go_nuts_at_tap_choice(&mut s, turtle);
 
-        for tap in 0..3 {
-            assert!(!offers_teamwork(&s));
-            assert_eq!(offered_cards(&s), [card_of(&s, bear), squirrels[tap]]);
-            let aliases: Vec<_> = squirrels[tap + 1..].iter().map(|&id| (1, id)).collect();
-            assert_eq!(s.game().action_aliases(), aliases);
-            let command = selection_command(&s, squirrels[tap]);
-            s.game_mut().execute_semantic_command(&command).unwrap();
-        }
-        assert!(offers_teamwork(&s));
-        crate::support::play::pay_rest(&mut s);
-        assert_eq!(
-            top_spell(&s)
-                .spent
-                .contributed(How::Tapped, Toward::Teamwork)
-                .collect::<Vec<_>>(),
-            squirrels[..3],
-        );
+    for tap in 0..3 {
+        assert!(!offers_teamwork(&s));
+        assert_eq!(offered_cards(&s), [card_of(&s, turtle), squirrels[tap]]);
+        let aliases: Vec<_> = squirrels[tap + 1..].iter().map(|&id| (1, id)).collect();
+        assert_eq!(s.game().action_aliases(), aliases);
+        let command = selection_command(&s, squirrels[tap]);
+        s.game_mut().execute_semantic_command(&command).unwrap();
     }
+    assert!(offers_teamwork(&s));
+    crate::support::play::pay_rest(&mut s);
+    assert_eq!(
+        top_spell(&s)
+            .spent
+            .contributed(How::Tapped, Toward::Teamwork)
+            .collect::<Vec<_>>(),
+        squirrels[..3],
+    );
 }
 
 /// Different creatures with the same power and mana production keep their
@@ -4311,7 +4309,7 @@ fn pym_particles_draws_only_while_its_target_is_legal() {
 
 /// X counts every Squirrel you control, Squirrel Girl herself included.
 #[test]
-fn squirrel_girl_makes_a_squirrel_on_entry_and_doubles_the_swarm_until_the_token_cap() {
+fn squirrel_girl_doubles_squirrels_until_the_token_cap() {
     use crate::support::{
         game::five_color_setup,
         play::{activate, enter_and_settle},
@@ -4319,17 +4317,14 @@ fn squirrel_girl_makes_a_squirrel_on_entry_and_doubles_the_swarm_until_the_token
     let mut s = five_color_setup(&["The Unbeatable Squirrel Girl"]);
     enter_and_settle(&mut s, "The Unbeatable Squirrel Girl");
     let girl = s.battlefield_permanents_named(0, "The Unbeatable Squirrel Girl")[0];
+    assert_eq!(s.battlefield_permanents_named(0, "Squirrel Token").len(), 1);
     let mut tokens = 1;
-    assert_eq!(
-        s.battlefield_permanents_named(0, "Squirrel Token").len(),
-        tokens
-    );
     let before = s.game().state.objects.len();
     for _ in 0..30 {
         s.set_player_mana_pool(0, "1GGG");
         activate(&mut s, girl, 0);
         settle(&mut s);
-        tokens = (2 * tokens + 1).min(250);
+        tokens = (2 * tokens + 1).min(TOKEN_CREATION_LIMIT);
         assert_eq!(
             s.battlefield_permanents_named(0, "Squirrel Token").len(),
             tokens

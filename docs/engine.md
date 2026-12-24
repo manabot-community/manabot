@@ -5824,39 +5824,24 @@ exist once resolution finishes.
 
 #### Token creation limit
 
-With The Unbeatable Squirrel Girl and 245 Squirrel tokens on your battlefield,
-activating its `{1}{G}{G}{G}` ability (which instructs you to create 246
-Squirrel tokens) creates only 5 Squirrel tokens, bringing your battlefield
-token count to 250. Activating the ability again at 250 resolves normally,
-creates 0 tokens, triggers no enters-the-battlefield abilities, and allocates
-no new objects.
+The Comprehensive Rules place no limit on token creation. The engine stops
+creating tokens for a player at 250 battlefield tokens (`TOKEN_CREATION_LIMIT`)
+to bound memory use when an ability repeatedly doubles a token population.
 
-The Comprehensive Rules place no limit on token creation. Alongside the
-10,000-resolution mandatory-loop draw (CR 104.4b), the engine caps token
-creation at 250 tokens per player (`TOKEN_CREATION_LIMIT`) so repeated doublers
-cannot grow physical token objects exponentially:
+For example, The Unbeatable Squirrel Girl counts herself and 245 Squirrel
+tokens. Her `{1}{G}{G}{G}` ability would create 246 tokens but creates only
+five. At 250 it still resolves, allocating no objects and triggering no
+enters-the-battlefield abilities.
 
-- **What counts.** Before allocating tokens from a creation event, the engine
-  counts battlefield objects of kind `ObjectKind::Token` controlled by the
-  token's entry controller (including phased-out tokens), plus any tokens
-  already queued to enter the battlefield under that player's control earlier
-  in the same simultaneous event batch. Nontoken permanents do not count, and
-  each seat has an independent limit of 250.
-- **Replacements and follow-up effects.** Token-creation replacement effects
-  (`MultiplyTokens`, `AddTokens`, `ReplaceTokenCreation`) still apply before
-  the limit is checked, preserving replacement-choice order. When a creation
-  exceeds the remaining budget, primary tokens are allocated up to the limit
-  and added tokens take any remaining slots. Follow-up selectors and triggers
-  (`ObjectSelector::CreatedThisWay`, `WhenYouDo.per_created_token`) see only
-  the tokens actually created.
-- **Creation limit, not a control invariant.** Control changes and copies of
-  permanent spells resolving into tokens (CR 608.3f) do not pass through token
-  creation and can carry a player past 250 battlefield tokens. While a player
-  controls 250 or more tokens, subsequent token creation for that controller
-  creates zero tokens until their count drops below 250.
-- **Replays.** Games that never reach 250 tokens for a player are unaffected;
-  a replay recorded from a game that reached the limit reproduces only under
-  the same limit.
+After replacements, the engine counts the entry controller's battlefield
+tokens (including phased-out tokens) and tokens already queued to enter under
+that player's control in the same batch. Primary tokens take the remaining
+slots first, followed by added tokens. Follow-up effects and triggers count
+only tokens actually created.
+
+Control changes and resolving copies of permanent spells (CR 608.3f) can
+take a player past 250. Creation resumes below 250. Replays do not store
+the limit, so changing it can affect games where it cut a creation short.
 
 ## Policy graph
 

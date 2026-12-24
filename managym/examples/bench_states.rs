@@ -18,7 +18,7 @@ use managym::{
     },
     allocator, benchmark_layers, benchmark_payments,
     cards::content_pack::default_content_pack,
-    flow::{event::GameEvent, turn::StepKind},
+    flow::{event::GameEvent, proposed_event::TOKEN_CREATION_LIMIT, turn::StepKind},
     state::{
         game_object::{AttachmentTarget, PlayerId, Target},
         permanent::CounterKind,
@@ -3798,11 +3798,12 @@ fn main() {
                 i += 1;
                 let value = args.get(i).expect("option requires comma-separated values");
                 if option == "--sizes" {
-                    let given: Vec<usize> = value
-                        .split(',')
-                        .map(|s| s.parse().expect("positive size"))
-                        .collect();
-                    sizes = Some(given);
+                    sizes = Some(
+                        value
+                            .split(',')
+                            .map(|s| s.parse().expect("positive size"))
+                            .collect(),
+                    );
                 } else {
                     layers = value.split(',').map(str::to_string).collect();
                     assert!(
@@ -3829,8 +3830,12 @@ fn main() {
         if !names.is_empty() && !names.iter().any(|n| n == name) {
             continue;
         }
+        let max = if name == "token-swarm" {
+            TOKEN_CREATION_LIMIT
+        } else {
+            64
+        };
         for &size in sizes.as_deref().unwrap_or_else(|| default_sizes(name)) {
-            let max = if name == "token-swarm" { 250 } else { 64 };
             assert!((1..=max).contains(&size), "{name} sizes must be 1..{max}");
             let recipe = recipe(name, size);
             let root = build(&recipe);

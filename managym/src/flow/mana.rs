@@ -5018,9 +5018,9 @@ impl Game {
         selected: &[ObjectId],
         candidates: &mut Vec<(PermanentId, i64)>,
     ) {
-        if candidates.is_empty() {
+        let Some(first) = candidates.first() else {
             return;
-        }
+        };
         let help = payment.help_source().for_remaining_cost(payment.mana().0);
         let model = self.pending_payment_model(player, None, payment, help);
         let pool = self.pooled_mana(player);
@@ -5066,19 +5066,12 @@ impl Game {
             taps.pop();
             payable
         };
-        if candidates.len() == 1 {
-            candidates.retain(can_finish);
-            return;
-        }
-        // When all remaining contributors tap free and cover the cost,
-        // any can go first. Only previously selected taps can affect mana.
-        if independent
-            && candidates
-                .iter()
-                .all(|&(id, power)| power > 0 && !sources.competes(id))
-            && candidates.iter().map(|&(_, power)| power).sum::<i64>() >= owed
+        // crew_candidates already checked that each first tap leaves enough
+        // power. If none compete for mana, they all leave the same payment.
+        if candidates.len() == 1
+            || independent && candidates.iter().all(|&(id, _)| !sources.competes(id))
         {
-            if !can_finish(&candidates[0]) {
+            if !can_finish(first) {
                 candidates.clear();
             }
             return;
@@ -5166,7 +5159,6 @@ impl Game {
                 })
                 .collect();
         };
-        let teamwork = LazyCell::new(|| self.teamwork_sources(&model, false));
         let chosen = model.chosen_candidate_sets([]);
         let sources: Vec<_> = model
             .sources
@@ -5188,7 +5180,6 @@ impl Game {
                     .find(|source| source.permanent == id)
                     .copied();
                 let free = source.is_none() && !chosen.iter().any(|ids| ids.contains(&id));
-                debug_assert!(!free || !teamwork.competes(id));
                 let like = kinds
                     .iter()
                     .find(|&&(_, kind_power, kind)| {

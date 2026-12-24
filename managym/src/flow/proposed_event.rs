@@ -9088,23 +9088,27 @@ mod tests {
         assert_eq!(found, BTreeSet::from([0]));
     }
 
+    fn soldiers(count: i32, controller: Option<PlayerId>) -> ProposedEvent {
+        ProposedEvent::CreateTokens {
+            definition: Box::new(super::TokenSource::Registered {
+                key: "token.soldier".into(),
+                base_pt: None,
+            }),
+            controller: PlayerId(0),
+            count,
+            added: None,
+            entry: ZoneEntry {
+                controller,
+                ..Default::default()
+            },
+        }
+    }
+
     fn token_fixture(effects: Vec<ReplacementEffect>) -> (Game, EventBatch) {
         let (mut game, ogre) = game_with_ogre();
         let object = game.permanent_object(ogre).unwrap();
         game.state[object].replacement_effects = effects;
-        let batch = game.event_batch(
-            EventBinding::None,
-            [ProposedEvent::CreateTokens {
-                definition: Box::new(super::TokenSource::Registered {
-                    key: "token.soldier".into(),
-                    base_pt: None,
-                }),
-                controller: PlayerId(0),
-                count: 1,
-                added: None,
-                entry: ZoneEntry::default(),
-            }],
-        );
+        let batch = game.event_batch(EventBinding::None, [soldiers(1, None)]);
         (game, batch)
     }
 
@@ -9168,25 +9172,12 @@ mod tests {
         let opponent = PlayerId(1);
         let phased = game.create_token("token.soldier", opponent).unwrap();
         game.phase_out([phased]);
-        let create = |controller, count| ProposedEvent::CreateTokens {
-            definition: Box::new(super::TokenSource::Registered {
-                key: "token.soldier".into(),
-                base_pt: None,
-            }),
-            controller: owner,
-            count,
-            added: None,
-            entry: ZoneEntry {
-                controller,
-                ..Default::default()
-            },
-        };
         let batch = game.event_batch(
             EventBinding::None,
             [
-                create(Some(opponent), 245),
-                create(Some(opponent), 20),
-                create(None, 250),
+                soldiers(245, Some(opponent)),
+                soldiers(20, Some(opponent)),
+                soldiers(250, None),
             ],
         );
         let before = game.state.objects.len();

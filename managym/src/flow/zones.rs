@@ -928,8 +928,10 @@ impl Game {
             && !self.cant_become_untapped(id)
     }
 
-    pub(crate) fn untap_permanent(&mut self, permanent_id: PermanentId) -> bool {
-        self.can_untap(permanent_id) && self.untap_permitted_permanent(permanent_id)
+    /// Return whether this permanent untapped. The untap step checks all
+    /// restrictions first, then calls `untap_permitted_permanent` directly.
+    pub(crate) fn untap_permanent(&mut self, id: PermanentId) -> bool {
+        self.can_untap(id) && self.untap_permitted_permanent(id)
     }
 
     /// Emit only on a tapped-to-untapped transition. Removing a stun counter

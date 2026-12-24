@@ -1,7 +1,8 @@
 //! Marvel Super Heroes payment, activation, layers, entry and combat decisions.
 use super::{
     actions, advance_to, before_resolution, combat, follow, hob, settle, Action, ActionSpaceKind,
-    AttachmentTarget, CounterKind, Env, PlayerId, Recipe, Seat, State,
+    AttachmentTarget, CounterKind, Env, PlayerId, Recipe, Seat, State, Target,
+    TOKEN_CREATION_LIMIT,
 };
 use managym::{
     flow::{decision::Decision, zones::TransformCause},
@@ -43,7 +44,7 @@ pub(super) const STATES: &[State] = &[
     State::sized(
         "token-swarm",
         "The Unbeatable Squirrel Girl and Go Nuts! with N Squirrels per side. Choose teamwork taps, decline attacks and blocks, then untap a swarm",
-        &[64, 250],
+        &[64, TOKEN_CREATION_LIMIT],
     ),
 ];
 
@@ -57,9 +58,6 @@ pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
             seat.cycle(&["token.squirrel_1_1_g"], size);
             opponent.cycle(&["token.squirrel_1_1_g"], size);
             opponent.add("Runeclaw Bear", 1);
-            // Hold priority on the last pass before untap.
-            opponent.add("Mountain", 1);
-            opponent.hand.push("Shock".into());
         }
         "teamwork-elves" => {
             seat.hand.extend([HEROES.into(), "Go Nuts!".into()]);
@@ -207,6 +205,22 @@ pub(super) fn choose(env: &mut Env, predicate: impl Fn(&Action) -> bool) {
     env.step(index as i64).unwrap();
 }
 
+fn cast_with_teamwork(env: &mut Env, name: &str) {
+    let state = &env.fixture_game_mut().state;
+    let spell = state
+        .zones
+        .zone_objects(super::ZoneType::Hand, PlayerId(0))
+        .iter()
+        .copied()
+        .find(|&id| state[id].name == name)
+        .unwrap();
+    choose(
+        env,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
+    );
+    choose(env, |a| matches!(a, Action::PayCost { .. }));
+}
+
 pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     let mut points = vec![("priority".into(), root.fork().unwrap())];
     let mut env = root.fork().unwrap();
@@ -214,14 +228,12 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
         "token-swarm" => {
             let girl = permanent(&mut env, GIRL);
             let bear = permanent(&mut env, "Runeclaw Bear");
-            choose(&mut env, |a| matches!(a, Action::CastSpell { .. }));
-            choose(&mut env, |a| matches!(a, Action::PayCost { .. }));
+            cast_with_teamwork(&mut env, "Go Nuts!");
             for id in [girl, girl, bear] {
-                choose(&mut env, |a| {
-                    matches!(a, Action::ChooseTarget {
-                    target: super::Target::Permanent(p), ..
-                } if *p == id)
-                });
+                choose(
+                    &mut env,
+                    |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == id),
+                );
             }
             assert!(actions(&mut env)
                 .iter()
@@ -258,20 +270,7 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             points.push(("before-untap".into(), end));
         }
         "teamwork-elves" | "heroes-entry" | "heroes-entry-observers" => {
-            let game = env.fixture_game_mut();
-            let spell = game
-                .state
-                .zones
-                .zone_objects(super::ZoneType::Hand, PlayerId(0))
-                .iter()
-                .copied()
-                .find(|&id| game.state[id].name == HEROES)
-                .unwrap();
-            choose(
-                &mut env,
-                |a| matches!(a, Action::CastSpell {object,..} if *object == spell),
-            );
-            choose(&mut env, |a| matches!(a, Action::PayCost { .. }));
+            cast_with_teamwork(&mut env, HEROES);
             if recipe.state == "teamwork-elves" {
                 points.push(("teamwork-taps".into(), env.fork().unwrap()));
                 for name in ["Runeclaw Bear", "Llanowar Elves", "Runeclaw Bear"] {
