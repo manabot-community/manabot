@@ -1,0 +1,17 @@
+at: a7cae3c69702e4de25b136fede9367275f3049a8
+first:
+  - path: experiments/reports/archetype_league.md
+    why: findings and limits
+  - path: experiments/archetype_league.py
+    why: experiment definition
+  - path: manabot/training/loops/league.py
+    why: multi-policy league loop
+  - path: manabot/training/archetype_cells.py
+    why: archetype cell definitions
+  - path: managym/src/
+    why: vector env engine support
+  - path: tests/
+    why: coverage
+hide:
+  - path: experiments/ledger.tsv
+    why: ledger rows
