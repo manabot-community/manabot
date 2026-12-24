@@ -1203,3 +1203,20 @@ fn varolz_scavenge_printed_alone_requires_a_legal_target_through_resolution() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
     assert_eq!(counters(&s, bogle), 0);
 }
+
+#[test]
+fn voice_of_resurgence_leaves_a_token_sized_by_your_creatures_when_it_dies() {
+    use crate::support::play::{cast, settle};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Voice of Resurgence", "Gray Ogre", "Lightning Bolt"]);
+    let voice = s.force_permanent_on_battlefield(0, "Voice of Resurgence");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(voice)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Voice of Resurgence").len(), 0);
+    let token = s.battlefield_permanents_named(0, "Elemental Token")[0];
+    let stats = s.game().characteristics(token);
+    assert_eq!((stats.power, stats.toughness), (2, 2), "Ogre plus the token itself");
+}

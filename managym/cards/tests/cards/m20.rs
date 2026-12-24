@@ -2537,3 +2537,44 @@ fn mystic_forge_keeps_timing_costs_and_land_plays_from_the_top() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert_eq!(cast_profiles(&mut s, haruspex), [SpellProfile::FaceDown]);
 }
+
+fn hydra_enters(x: usize, mode: usize) -> crate::support::game::Scenario {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, choose_mode},
+    };
+    let mut s = five_color_unfunded_setup(&["Voracious Hydra", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Voracious Hydra");
+    s.set_player_mana_pool(0, &format!("{}GG", x));
+    cast_card(&mut s, card);
+    choose_mode(&mut s, x);
+    crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+    choose_mode(&mut s, mode);
+    s
+}
+
+#[test]
+fn voracious_hydra_doubles_its_counters() {
+    use crate::support::inspect::{counters_of, permanent_named};
+    use managym::state::permanent::CounterKind;
+
+    let mut s = hydra_enters(2, 0);
+    crate::support::play::settle(&mut s);
+    let hydra = permanent_named(&s, "Voracious Hydra");
+    assert_eq!(counters_of(&s, hydra, CounterKind::PlusOnePlusOne), 4);
+}
+
+#[test]
+fn voracious_hydra_fights_a_creature_you_dont_control() {
+    use crate::support::inspect::{counters_of, permanent_named};
+    use managym::state::{game_object::Target, permanent::CounterKind};
+
+    let mut s = hydra_enters(3, 1);
+    let ogre = s.battlefield_permanents_named(1, "Gray Ogre")[0];
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
+    let hydra = permanent_named(&s, "Voracious Hydra");
+    assert_eq!(counters_of(&s, hydra, CounterKind::PlusOnePlusOne), 3);
+}

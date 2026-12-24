@@ -1135,5 +1135,60 @@
       }
     ],
     "text_box": "Draw a card if an opponent has cast a blue or black spell this turn. Spells you control can't be countered this turn. You and permanents you control gain hexproof from blue and from black until end of turn. (You and they can't be the targets of blue or black spells or abilities your opponents control.)"
+  },
+  {
+    "key": "m20.voracious_hydra",
+    "scryfall_id": "74bbe44f-864a-446c-bfc9-5f5188e663b8",
+    "name": "Voracious Hydra",
+    "mana_cost": "{X}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Hydra"],
+    "power": 0,
+    "toughness": 1,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "PutCounters",
+                    "on": "This",
+                    "kind": "plus_one_plus_one",
+                    "amount": {
+                      "value": "Property",
+                      "of": "This",
+                      "property": {"Counters": "plus_one_plus_one"}
+                    }
+                  }
+                ],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "Opponent"},
+                        "card_type": "Creature"
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [{"effect": "Fight", "first": "This", "second": "Target"}]
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
+    ],
+    "text_box": "Trample\nThis creature enters with X +1/+1 counters on it.\nWhen this creature enters, choose one —\n• Double the number of +1/+1 counters on this creature.\n• This creature fights target creature you don't control."
   }
 ]

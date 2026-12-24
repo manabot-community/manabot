@@ -132,5 +132,31 @@
     ],
     "statics": ["GraveyardCardsHaveScavenge"],
     "text_box": "Each creature card in your graveyard has scavenge. The scavenge cost is equal to its mana cost. (Exile a creature card from your graveyard and pay its mana cost: Put a number of +1/+1 counters equal to that card's power on target creature. Scavenge only as a sorcery.)\nSacrifice another creature: Regenerate Varolz."
+  },
+  {
+    "key": "dgm.voice_of_resurgence",
+    "scryfall_id": "07246783-d475-4f61-99ac-e2b574072349",
+    "name": "Voice of Resurgence",
+    "mana_cost": "{W}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "Opponent"},
+          "intervening_if": "YourTurn",
+          "program": [{"effect": "CreateToken", "token": "token.elemental_star_gw", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.elemental_star_gw", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever an opponent casts a spell during your turn and when this creature dies, create a green and white Elemental creature token with \"This token's power and toughness are each equal to the number of creatures you control.\""
   }
 ]
