@@ -57,9 +57,12 @@ impl Projection<'_> {
         self.ask_term = Some(AskTerm::CombatDamage);
         let holder = self.card(split.attacker)?;
         self.ask_on(holder);
-        if split.unblocked {
-            // CR 510.1c: 0 assigns among the blockers, 1 sends it all to
-            // the defender as though unblocked.
+        self.remaining = Some(split.remaining);
+        if let Some(blocker) = split.blocker {
+            let target = self.card(blocker)?;
+            self.context.push((answer(AnswerLabel::Target), target));
+        }
+        if split.blocker.is_none() || split.last {
             let defender = game
                 .state
                 .permanent_of(split.attacker)
@@ -68,43 +71,22 @@ impl Projection<'_> {
             if let Some(defender) = defender {
                 let target = self.target(defender);
                 self.context.push((answer(AnswerLabel::Defender), target));
+            } else if split.last {
+                return Err(PolicyInputError::projection(
+                    "missing combat damage defender",
+                ));
             }
-            self.remaining = Some(split.remaining);
-            return self.offers(actions, |_, action| {
-                let Action::ChooseMode { mode, .. } = action else {
-                    return Err(unsupported(action));
-                };
-                Ok((
-                    if *mode == 0 {
-                        vec![TextTerm::Decline.word()]
-                    } else {
-                        number(split.remaining)
-                    },
-                    None,
-                ))
-            });
-        }
-        let blocker = self.card(split.blocker)?;
-        self.remaining = Some(split.remaining);
-        self.context.push((answer(AnswerLabel::Target), blocker));
-        if split.last {
-            // A discretionary split at the last blocker can only send the
-            // balance to the trampler's actual defender.
-            let defender = game
-                .state
-                .permanent_of(split.attacker)
-                .and_then(|id| game.state.combat.as_ref()?.defender(id))
-                .and_then(|defender| game.attack_target_subject(defender))
-                .ok_or_else(|| PolicyInputError::projection("missing combat damage defender"))?;
-            let target = self.target(defender);
-            self.context.push((answer(AnswerLabel::Defender), target));
         }
         self.offers(actions, |_, action| {
             let Action::ChooseMode { mode, .. } = action else {
                 return Err(unsupported(action));
             };
-            let amount = *mode as i32;
-            Ok((number(amount), None))
+            let words = match (split.blocker, *mode) {
+                (Some(_), amount) => number(amount as i32),
+                (None, 0) => vec![TextTerm::Decline.word()],
+                (None, _) => number(split.remaining),
+            };
+            Ok((words, None))
         })
     }
 }

@@ -1236,7 +1236,7 @@ impl Game {
                     "Choose the relative order of the two cards leaving the battlefield.",
                 ),
                 Decision::AssignCombatDamage {
-                    unblocked: true, ..
+                    blocker: None, ..
                 } => (
                     "assign_combat_damage",
                     "Choose whether the attacker assigns all its combat damage to the defender as though it weren't blocked, or among its blockers.",

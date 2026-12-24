@@ -3754,20 +3754,11 @@ impl Observation {
                     (
                         Action::ChooseMode { .. },
                         Some(Decision::AssignCombatDamage {
-                            attacker,
-                            blocker,
-                            unblocked,
-                            ..
+                            attacker, blocker, ..
                         }),
                     ) => {
-                        let objects: &[&_] = if *unblocked {
-                            &[attacker]
-                        } else {
-                            &[attacker, blocker]
-                        };
-                        return objects
-                            .iter()
-                            .copied()
+                        return std::iter::once(attacker)
+                            .chain(blocker)
                             .filter_map(|object| game.state.permanent_of(*object))
                             .filter_map(|permanent| game.state.permanents[permanent].as_ref())
                             .map(|permanent| permanent.id)

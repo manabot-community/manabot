@@ -1497,11 +1497,10 @@ mod tests {
             Decision::AssignCombatDamage {
                 player,
                 attacker: game.state.object_of(game.state.players[0].deck[0]),
-                blocker: game.state.object_of(game.state.players[1].deck[0]),
+                blocker: Some(game.state.object_of(game.state.players[1].deck[0])),
                 minimum: 2,
                 remaining: 5,
                 last: true,
-                unblocked: false,
                 pass: crate::flow::game::CombatDamagePass::Normal,
                 assigned: Vec::new(),
             },

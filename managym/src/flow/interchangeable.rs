@@ -2015,12 +2015,13 @@ impl<'a> ReferenceCensus<'a> {
                 minimum: _,
                 remaining: _,
                 last: _,
-                unblocked: _,
                 pass: _,
                 assigned: _,
             } => {
                 self.mark_object(*attacker);
-                self.mark_object(*blocker);
+                if let Some(blocker) = blocker {
+                    self.mark_object(*blocker);
+                }
             }
             Decision::OrderReplacement {
                 player: _,

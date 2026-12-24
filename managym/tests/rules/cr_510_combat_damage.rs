@@ -162,8 +162,10 @@ fn cr_510_1c_elvish_regrower_damage_split() {
         s.declare_block();
 
         s.advance_to_step(StepKind::CombatDamage);
-        let Decision::AssignCombatDamage { blocker, .. } =
-            &s.game().state.suspended_decision.as_ref().unwrap().decision
+        let Decision::AssignCombatDamage {
+            blocker: Some(blocker),
+            ..
+        } = &s.game().state.suspended_decision.as_ref().unwrap().decision
         else {
             panic!("expected combat damage choice");
         };
@@ -269,7 +271,11 @@ fn trample_requires_lethal_for_every_blocker_before_damage_reaches_the_defender(
         );
 
         let mut chosen = 0;
-        while let Some(Decision::AssignCombatDamage { blocker, last, .. }) = s
+        while let Some(Decision::AssignCombatDamage {
+            blocker: Some(blocker),
+            last,
+            ..
+        }) = s
             .game()
             .state
             .suspended_decision

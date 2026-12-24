@@ -2790,11 +2790,10 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             remaining,
             last,
             assigned,
-            unblocked,
             ..
         } => {
             out.object(field::COMBAT_DAMAGE_SOURCE, *attacker);
-            if !*unblocked {
+            if let Some(blocker) = blocker {
                 out.object(field::TARGET, *blocker);
             }
             out.field(
@@ -2808,7 +2807,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                     }
                 }
             }
-            if !*unblocked {
+            if blocker.is_some() {
                 out.field(field::MINIMUM_ASSIGNMENT, minimum);
                 out.field(field::LAST_BLOCKER, last);
             }

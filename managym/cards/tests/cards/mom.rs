@@ -106,7 +106,7 @@ fn cleanse(
 ) {
     use crate::support::{
         game::force_new_card_in_hand,
-        play::{cast_card, pay_rest, resolve_top},
+        play::{cast_card, resolve_top},
     };
     use managym::state::game_object::Target;
     let spell = force_new_card_in_hand(s, 0, "Temporal Cleansing");
@@ -128,7 +128,7 @@ fn temporal_cleansing_puts_the_permanent_second_from_the_top_or_on_the_bottom() 
     use crate::support::{
         game::five_color_unfunded_setup,
         inspect::{card_of, library, library_top, now, offered_targets},
-        play::{cast_card, choose_mode, pay_rest},
+        play::{cast_card, choose_mode},
     };
     use managym::{
         agent::action::ActionSpaceKind,
@@ -1059,7 +1059,7 @@ fn chrome_host_seedshark_uses_the_chosen_x_for_the_spells_mana_value() {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand},
         inspect::counters_of,
-        play::{cast_card, choose_mode, pay_rest, settle, spend_colorless},
+        play::{cast_card, choose_mode, settle, spend_colorless},
     };
     use managym::state::permanent::CounterKind;
 
@@ -1084,7 +1084,7 @@ fn chrome_host_seedshark_ignores_creature_spells_and_counts_one_counter() {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand},
         inspect::counters_of,
-        play::{cast_card, pay_rest, settle, spend_colorless},
+        play::{cast_card, settle, spend_colorless},
     };
     use managym::state::permanent::CounterKind;
 
@@ -1277,7 +1277,7 @@ mod invasion_of_gobakhan {
         use crate::support::{
             game::{five_color_setup, force_new_card_in_hand},
             inspect::zone_of,
-            play::{cast_card, pay_rest, spend_colorless},
+            play::{cast_card, spend_colorless},
         };
         use managym::state::{game_object::Target, zone::ZoneType};
         let mut s = five_color_setup(&[SIEGE, "Gray Ogre", "Mirrorform"]);
@@ -1304,7 +1304,7 @@ mod invasion_of_gobakhan {
         use crate::support::{
             game::{five_color_setup, force_new_card_in_hand},
             inspect::{permanent_of, zone_of},
-            play::{cast_card, pay_rest, resolve_top, spend_colorless},
+            play::{cast_card, resolve_top, spend_colorless},
         };
         use managym::state::{game_object::Target, zone::ZoneType};
         let mut s = five_color_setup(&[SIEGE, "Clever Impersonator", "Serra Angel"]);
@@ -1336,7 +1336,7 @@ mod invasion_of_gobakhan {
     fn a_transforming_siege_copy_is_attackable_and_cast_transformed_when_defeated() {
         use crate::support::{
             game::{five_color_setup, force_new_card_in_hand, set_counters},
-            play::{cast_card, pay_rest, resolve_everything, spend_colorless},
+            play::{cast_card, resolve_everything, spend_colorless},
         };
         use managym::state::game_object::Target;
         let mut s = five_color_setup(&[SIEGE, "Outland Liberator", "Mirrorform", "Serra Angel"]);
@@ -1872,7 +1872,7 @@ fn chandra_hopes_beacon_plus_one_permits_casting_only_one_exiled_card() {
 fn chandra_hopes_beacon_copies_only_the_first_instant_or_sorcery_each_turn() {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand},
-        play::{cast_card, pay_rest, settle},
+        play::{cast_card, settle},
     };
     use managym::state::game_object::{PlayerId, Target};
 
@@ -2235,10 +2235,7 @@ mod zilortha_unblocked_damage {
                 .suspended_decision
                 .as_ref()
                 .map(|d| &d.decision),
-            Some(Decision::AssignCombatDamage {
-                unblocked: true,
-                ..
-            })
+            Some(Decision::AssignCombatDamage { blocker: None, .. })
         )
     }
 
@@ -2303,7 +2300,7 @@ mod zilortha_unblocked_damage {
         assert_eq!(modes, vec![0, 1], "never one offer per point of damage");
         let Some(Decision::AssignCombatDamage {
             remaining,
-            unblocked,
+            blocker: None,
             ..
         }) = s
             .game()
@@ -2314,7 +2311,6 @@ mod zilortha_unblocked_damage {
         else {
             panic!("expected the unblocked choice");
         };
-        assert!(*unblocked);
         assert_eq!(*remaining, 2, "Gray Ogre's real damage");
         let context = s.game().decision_context(PlayerId(0)).unwrap();
         assert_eq!(context.stage, "assign_combat_damage");
@@ -2330,10 +2326,7 @@ mod zilortha_unblocked_damage {
         assert_eq!(s.life(1), life - 2);
         assert!(matches!(
             fork.state.suspended_decision.as_ref().map(|d| &d.decision),
-            Some(Decision::AssignCombatDamage {
-                unblocked: true,
-                ..
-            })
+            Some(Decision::AssignCombatDamage { blocker: None, .. })
         ));
         assert_eq!(fork.state.players[1].life, life);
     }
@@ -2351,7 +2344,7 @@ mod zilortha_unblocked_damage {
 fn invasion_of_ikoria_searches_for_a_non_human_creature_with_mana_value_x_or_less() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand},
-        play::{cast_card, choose, choose_mode, pay_rest, resolve_top, settle},
+        play::{cast_card, choose, choose_mode, resolve_top, settle},
     };
     use managym::agent::action::{Action, ActionSpaceKind};
     let run = |x: usize, creature: &str| {
@@ -2502,7 +2495,7 @@ fn heliod_the_warped_eclipse_grants_flash_only_to_spells() {
 fn heliod_the_warped_eclipse_reduces_a_flashback_cost() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand},
-        play::{cast_card, castable_with_pool, pay_rest, settle},
+        play::{cast_card, castable_with_pool, settle},
     };
     use managym::state::game_object::PlayerId;
     let mut s = five_color_unfunded_setup(&["Heliod, the Radiant Dawn", "Faithless Looting"]);
@@ -2530,7 +2523,7 @@ fn heliod_the_warped_eclipse_reduces_a_flashback_cost() {
 fn heliod_the_warped_eclipse_reduces_the_total_cost_after_x_is_chosen() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand},
-        play::{cast_card, choose_mode, pay_rest, settle},
+        play::{cast_card, choose_mode, settle},
     };
     use managym::state::game_object::PlayerId;
     let mut s = five_color_unfunded_setup(&["Heliod, the Radiant Dawn", "Mind Twist"]);

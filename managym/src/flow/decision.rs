@@ -1544,13 +1544,11 @@ pub enum Decision {
     AssignCombatDamage {
         player: PlayerId,
         attacker: ObjectId,
-        blocker: ObjectId,
+        /// None asks whether to assign all damage as though unblocked (CR 510.1c).
+        blocker: Option<ObjectId>,
         minimum: i32,
         remaining: i32,
         last: bool,
-        /// CR 510.1c: the choice is whether to assign as though unblocked.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        unblocked: bool,
         pass: crate::flow::game::CombatDamagePass,
         assigned: Vec<i32>,
     },
@@ -3906,14 +3904,13 @@ impl Game {
                 blocker,
                 minimum,
                 remaining,
-                unblocked,
                 ..
             } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
                 // CR 510.1c: the unblocked choice is 0 (among blockers) or 1
                 // (as though unblocked); `remaining` is the damage at stake.
-                actions: (if *unblocked {
+                actions: (if blocker.is_none() {
                     0..=1
                 } else {
                     *minimum..=*remaining
@@ -3923,15 +3920,10 @@ impl Game {
                     mode: amount as usize,
                 })
                 .collect(),
-                // CR 510.1c: the unblocked choice names no blocker.
-                focus: if *unblocked {
-                    vec![self.observed_object_id(*attacker)]
-                } else {
-                    vec![
-                        self.observed_object_id(*attacker),
-                        self.observed_object_id(*blocker),
-                    ]
-                },
+                focus: std::iter::once(attacker)
+                    .chain(blocker)
+                    .map(|id| self.observed_object_id(*id))
+                    .collect(),
             },
             Decision::OrderReplacement { player, candidates } => ActionSpace {
                 player: Some(*player),

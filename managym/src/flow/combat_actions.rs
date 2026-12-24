@@ -24,17 +24,13 @@ use crate::{
 /// The declarations checked on a fork, in the order they must be made.
 pub(super) type AttackCompletion = std::collections::VecDeque<(PermanentId, Option<AttackTarget>)>;
 
-/// The next blocker whose share of the attacker’s damage is still a choice.
+/// The next combat damage choice, before or during assignment to blockers.
 pub(crate) struct CombatDamageSplit {
     pub attacker: ObjectId,
-    pub blocker: ObjectId,
+    pub blocker: Option<ObjectId>,
     pub minimum: i32,
     pub remaining: i32,
     pub last: bool,
-    /// Whether the pending choice is CR 510.1c's "as though it weren't
-    /// blocked" (0 = assign among the blockers, 1 = all to the defender);
-    /// `blocker` then repeats the attacker.
-    pub unblocked: bool,
 }
 
 /// What one creature may answer in the sequential attack declaration.
@@ -1083,7 +1079,6 @@ impl Game {
                         minimum: split.minimum,
                         remaining: split.remaining,
                         last: split.last,
-                        unblocked: split.unblocked,
                         pass,
                         assigned,
                     },
@@ -1219,11 +1214,10 @@ impl Game {
                 let Some(answer) = choices.next() else {
                     return Some(CombatDamageSplit {
                         attacker: attacker_ref,
-                        blocker: attacker_ref,
+                        blocker: None,
                         minimum: 0,
                         remaining: attacker_damage,
                         last: false,
-                        unblocked: true,
                     });
                 };
                 if answer == 1 {
@@ -1268,11 +1262,10 @@ impl Game {
                 } else {
                     return Some(CombatDamageSplit {
                         attacker: attacker_ref,
-                        blocker: blocker.object,
+                        blocker: Some(blocker.object),
                         minimum,
                         remaining: remaining_damage,
                         last,
-                        unblocked: false,
                     });
                 };
                 can_trample &= assigned >= lethal;
