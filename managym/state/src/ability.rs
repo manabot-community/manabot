@@ -2408,6 +2408,7 @@ pub enum GreatestProperty {
     PartialEq,
     Eq,
     serde::Serialize,
+    serde::Deserialize,
     crate::walk::Walk,
     Default,
 )]
@@ -3484,6 +3485,13 @@ pub enum EffectValue {
         property: ObjectProperty,
         aggregate: Aggregate,
     },
+    /// Damage dealt this turn by sources of `color` that `who` controlled
+    /// when they dealt it (CR 120.2, 608.2h).
+    DamageDealtThisTurn {
+        who: PlayerSelector,
+        kind: DamageKind,
+        color: Color,
+    },
     #[author(integer)]
     Fixed(i32),
     /// The resolving spell's announced X (CR 107.3).
@@ -4466,6 +4474,10 @@ pub enum BoundController {
     DamagedBySourceInCombat,
     /// The event-fixed player of the trigger.
     TriggeringPlayer,
+    /// The recipient player of the instruction's current per-recipient
+    /// evaluation (CR 608.2c): "each player ... equal to the number of
+    /// nonbasic lands that player controls".
+    AffectedPlayer,
 }
 
 /// What a `Chosen` or `Each` selector leaves out.
@@ -5649,6 +5661,16 @@ pub enum Effect {
     SearchAndExileNamed {
         player: PlayerSelector,
         named: ObjectSelector,
+        /// "Any number of cards with that name" (CR 701.23b): the searcher
+        /// may stop at any time rather than exiling every match.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        any_number: bool,
+        /// After the shuffle, the searched player draws a card for each card
+        /// exiled from their hand this way (Deadly Cover-Up).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        draw_for_hand_exiled: bool,
     },
     /// Choose X and optionally pay that much generic mana during resolution.
     /// The paid branch reads X from the frame; `WhenYouDo` retains it.
@@ -5971,6 +5993,15 @@ pub enum Effect {
         #[author(default = EffectValue::Fixed(1))]
         #[serde(skip_serializing_if = "is_fixed_one")]
         count: EffectValue,
+    },
+    /// The selected permanent explores (CR 701.44a): its controller reveals
+    /// the top card of their library, puts it into their hand if it is a land
+    /// card, and otherwise puts a +1/+1 counter on the permanent and may put
+    /// the card into their graveyard. An empty library still earns the
+    /// counter (CR 701.44b); a permanent that has left the battlefield gets
+    /// none (CR 701.44c).
+    Explore {
+        what: ObjectSelector,
     },
     /// The selected players lose `amount` life (not damage, CR 119.3).
     LoseLife {
@@ -7500,6 +7531,7 @@ impl ObjectSelector {
             } => {
                 let binding = match controller {
                     None | Some(BoundController::ChosenPlayer) => Needs::default(),
+                    Some(BoundController::AffectedPlayer) => Needs::AFFECTED,
                     Some(BoundController::TargetPlayer) => Needs::FRAME,
                     Some(BoundController::TriggeringPlayer) => {
                         Needs::FRAME.union(Needs::TRIGGERING)
@@ -7626,7 +7658,7 @@ impl BoundController {
             Self::ChosenPlayer | Self::DamagedBySourceInCombat => {
                 read == ContextRead::SourceRecordedState
             }
-            Self::TargetPlayer => false,
+            Self::TargetPlayer | Self::AffectedPlayer => false,
             Self::TriggeringPlayer => read == ContextRead::TriggeringEventValue,
         }
     }
@@ -8109,6 +8141,7 @@ impl Effect {
             | Self::Counter { .. }
             | Self::DrawCards { .. }
             | Self::Connive { .. }
+            | Self::Explore { .. }
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
             | Self::RingTemptsYou
@@ -8314,6 +8347,7 @@ impl Effect {
             | Self::RepeatWhile { .. }
             | Self::Counter { .. }
             | Self::RingTemptsYou
+            | Self::Explore { .. }
             | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::Attach { .. }
@@ -8509,6 +8543,7 @@ impl Effect {
             | Self::Counter { .. }
             | Self::DrawCards { .. }
             | Self::Connive { .. }
+            | Self::Explore { .. }
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
             | Self::RingTemptsYou
@@ -8602,6 +8637,7 @@ impl Effect {
                 spell: selector, ..
             }
             | Effect::Connive { what: selector, .. }
+            | Effect::Explore { what: selector }
             | Effect::Endure { what: selector, .. }
             | Effect::CreateTokenCopy { of: selector, .. }
             | Effect::OpponentChoosesRevealed { from: selector, .. }
@@ -8895,6 +8931,7 @@ impl Effect {
             | Self::Counter { .. }
             | Self::Connive { .. }
             | Self::RingTemptsYou
+            | Self::Explore { .. }
             | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
@@ -9096,6 +9133,7 @@ impl Effect {
             Self::MillCards { .. }
             | Self::DrawCards { .. }
             | Self::Connive { .. }
+            | Self::Explore { .. }
             | Self::Learn
             | Self::ManifestDread
             | Self::Cloak
@@ -10161,6 +10199,7 @@ impl EffectValue {
             }
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }
+            | Self::DamageDealtThisTurn { who, .. }
             | Self::Devotion { who, .. } => who.reads(read),
             Self::Arithmetic { left, right, .. } => left.reads(read) || right.reads(read),
             Self::Objects { of, .. } => of.reads(read),
@@ -10201,6 +10240,7 @@ impl EffectValue {
             Self::Arithmetic { left, right, .. } => left.needs().union(right.needs()),
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }
+            | Self::DamageDealtThisTurn { who, .. }
             | Self::Devotion { who, .. } => who.needs(),
             Self::Property { of, .. } | Self::Objects { of, .. } => of.needs(),
             Self::SpellsCastBeforeTriggering { spells, .. } => Needs::FRAME

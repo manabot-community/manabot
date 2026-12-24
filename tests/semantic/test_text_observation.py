@@ -2668,6 +2668,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "pooled_mana_sources": "Floating mana from",
         "spent_graveyard_types": "graveyard play this turn",
         "combat_damage_sources": "Dealt combat damage this turn by",
+        "damage_dealt_this_turn": "Sources dealt",
         "hand_only_until": "Can cast spells only from hand",
         "venture_marker": "Venture marker is in",
         "completed_dungeons": "Has completed",
@@ -2987,6 +2988,19 @@ def test_turn_and_lifetime_history_reaches_text() -> None:
         "scried; surveilled; searched their library; took 3 noncombat damage; "
         "took 2 combat damage." in decision.text
     )
+
+
+def test_damage_dealt_this_turn_reaches_text() -> None:
+    env = priority_root((), ("Gray Ogre",))
+    payload = json.loads(capture_text_decision(env).capture_json)
+    agent = payload["observation"]["viewer_state"]["agent"]
+    assert "damage_dealt_this_turn" not in agent
+    assert "Sources dealt" not in render_decision(_redigest(payload)).text
+
+    agent["damage_dealt_this_turn"] = [[False, 0b01000, 4], [True, 0, 2]]
+    text = render_decision(_redigest(payload)).text
+    assert "Sources dealt 4 noncombat damage this turn (red then)." in text
+    assert "Sources dealt 2 combat damage this turn (colorless then)." in text
 
 
 def test_pooled_mana_text_puts_amounts_before_optional_qualifiers() -> None:
