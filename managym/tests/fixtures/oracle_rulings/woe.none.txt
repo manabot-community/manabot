@@ -5,3 +5,11 @@ woe.royal_treatment
 woe.scarecrow_guide
 woe.the_huntsmans_redemption
 woe.gruff_triplets
+woe.tangled_colony
+woe.tanglespan_lookout
+woe.tattered_ratter
+woe.territorial_witchstalker
+woe.toadstool_admirer
+woe.unassuming_sage
+woe.voracious_vermin
+woe.wildwood_mentor
