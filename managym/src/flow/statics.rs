@@ -857,18 +857,13 @@ impl LayerBoard {
         asker: Asker<'a>,
     ) -> impl Iterator<Item = (PermanentId, &'a Characteristics)> + 'a {
         let source = game.object_predicate_source(asker, predicate, |id| Some(self.view(id)));
-        let controller = source.as_ref().and_then(|source| source.controller);
-        let token_name = move |name: &str| {
-            controller.is_some_and(|controller| game.controls_token_named(self, controller, name))
-        };
+        let on_board = move |f: &dyn Fn(&LayerBoard) -> bool| f(self);
         game.iter_battlefield_permanents(player)
             .filter_map(|id| self.get(id).map(|view| (id, view)))
             .filter(move |&(id, view)| {
-                let source = source.map(|source| PredicateSource {
-                    token_name_you_control: Some(&token_name),
-                    ..source
-                });
-                matches_view(game, id, predicate, view, source)
+                game.with_namesakes(&on_board, source, |source| {
+                    matches_view(game, id, predicate, view, source)
+                })
             })
     }
 
@@ -2247,39 +2242,11 @@ impl Game {
         let source = self.object_predicate_source(asker, predicate, |id| {
             Some(view.insert(self.layer_view(id)))
         });
-        let legendary_name = |name: &str| {
-            let Some(id) = asker
-                .object()
-                .and_then(|object| self.state.permanent_of(object))
-            else {
-                return false;
-            };
-            let controller = self.live_permanent(id).controller;
-            self.with_layer_board(|board| {
-                self.iter_battlefield_permanents(controller).any(|id| {
-                    let view = board.view(id);
-                    view.is_legendary && view.name == name
-                })
-            })
-        };
-        // The asker's own controller, so a recheck after the source left (CR
-        // 608.2b) still knows who "you" is.
-        let token_name = |name: &str| {
-            source
-                .as_ref()
-                .and_then(|source| source.controller)
-                .is_some_and(|controller| {
-                    self.with_layer_board(|board| {
-                        self.controls_token_named(board, controller, name)
-                    })
-                })
-        };
-        let source = source.map(|source| PredicateSource {
-            legendary_name_you_control: Some(&legendary_name),
-            token_name_you_control: Some(&token_name),
-            ..source
-        });
-        self.with_linked_predicate_source(asker, source, matches)
+        self.with_namesakes(
+            |f| self.with_layer_board(f),
+            source,
+            |source| self.with_linked_predicate_source(asker, source, matches),
+        )
     }
 
     fn with_linked_predicate_source(
@@ -3956,6 +3923,44 @@ impl Game {
         })
     }
 
+    /// Whether `controller` controls a legendary permanent named `name` on
+    /// `board` (CR 201.2, 205.4d), by the name its layers give it now.
+    pub(super) fn controls_legendary_named(
+        &self,
+        board: &LayerBoard,
+        controller: PlayerId,
+        name: &str,
+    ) -> bool {
+        self.iter_battlefield_permanents(controller).any(|id| {
+            let view = board.view(id);
+            view.is_legendary && view.name == name
+        })
+    }
+
+    /// Wire both namesake lookups to the asking source's controller, so a
+    /// recheck after the source left (CR 608.2b) still knows who "you" is.
+    /// `on_board` hands each lookup a layer board.
+    pub(super) fn with_namesakes<R>(
+        &self,
+        on_board: impl Fn(&dyn Fn(&LayerBoard) -> bool) -> bool,
+        source: Option<PredicateSource<'_>>,
+        use_source: impl FnOnce(Option<PredicateSource<'_>>) -> R,
+    ) -> R {
+        let controller = source.as_ref().and_then(|source| source.controller);
+        let token_name = |name: &str| {
+            controller.is_some_and(|c| on_board(&|board| self.controls_token_named(board, c, name)))
+        };
+        let legendary_name = |name: &str| {
+            controller
+                .is_some_and(|c| on_board(&|board| self.controls_legendary_named(board, c, name)))
+        };
+        use_source(source.map(|source| PredicateSource {
+            token_name_you_control: Some(&token_name),
+            legendary_name_you_control: Some(&legendary_name),
+            ..source
+        }))
+    }
+
     pub(super) fn permanent_matches_predicate_on_board(
         &self,
         id: PermanentId,
@@ -3966,19 +3971,15 @@ impl Game {
         // A battlefield candidate reads the asking ability's linked exiles
         // too (a played land "shares a card type with the exiled card").
         let source = self.object_predicate_source(asker, predicate, |id| Some(board.view(id)));
-        let token_name = |name: &str| {
-            source
-                .as_ref()
-                .and_then(|source| source.controller)
-                .is_some_and(|controller| self.controls_token_named(board, controller, name))
-        };
-        let source = source.map(|source| PredicateSource {
-            token_name_you_control: Some(&token_name),
-            ..source
-        });
-        self.with_linked_predicate_source(asker, source, |source| {
-            matches_view(self, id, predicate, board.view(id), source)
-        })
+        self.with_namesakes(
+            |f| f(board),
+            source,
+            |source| {
+                self.with_linked_predicate_source(asker, source, |source| {
+                    matches_view(self, id, predicate, board.view(id), source)
+                })
+            },
+        )
     }
 
     /// Whether an ability's "tap [its grantor]" cost can be paid: the

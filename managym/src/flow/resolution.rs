@@ -4575,7 +4575,13 @@ impl Game {
             Effect::Tap { what } => {
                 self.break_simultaneous_batch();
                 for id in self.selected_permanents(what, frame) {
-                    self.tap_in_batch(id, false, Some(frame.controller));
+                    let by = match (frame.selected_by_each, *what == ObjectSelector::Selected) {
+                        (true, true) => self.state.permanents[id]
+                            .as_ref()
+                            .map_or(frame.controller, |permanent| permanent.controller),
+                        _ => frame.controller,
+                    };
+                    self.tap_in_batch(id, false, Some(by));
                 }
                 None
             }

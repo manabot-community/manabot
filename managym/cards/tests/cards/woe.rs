@@ -4255,7 +4255,7 @@ mod sagas {
     #[test]
     fn gadwicks_first_duel_ignores_a_mana_value_four_spell() {
         let mut s = start(
-            &["Rolling Thunder", "Lightning Bolt"],
+            &["Fiery Confluence", "Lightning Bolt"],
             "Gadwick's First Duel",
             "1U",
         );
@@ -4267,16 +4267,29 @@ mod sagas {
         settle(&mut s);
         next_precombat_main_of(&mut s, 0);
         settle(&mut s);
-        force_new_card_in_hand(&mut s, 0, "Rolling Thunder");
+        force_new_card_in_hand(&mut s, 0, "Fiery Confluence");
         s.set_player_mana_pool(0, "2RR");
-        cast(&mut s, "Rolling Thunder");
-        crate::support::play::choose_mode(&mut s, 1);
-        assert!(s.choose_target(Target::Player(PlayerId(1))));
-        settle(&mut s);
-        assert!(
-            s.game().state.stack_objects.len() <= 1,
+        cast(&mut s, "Fiery Confluence");
+        for _ in 0..3 {
+            crate::support::play::choose_mode(&mut s, 1);
+        }
+        assert!(s.game().state.pending_triggers.is_empty());
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            1,
             "mana value 4 is not copied"
         );
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert!(s.game().state.stack_objects.is_empty());
+        // The unused chapter III still copies the next cheap spell.
+        force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        resolve_top(&mut s);
+        assert!(s.take_action_by_type(managym::agent::action::ActionType::DeclineChoice));
+        assert_eq!(s.game().state.stack_objects.len(), 2, "spell and its copy");
     }
 
     /// Chapters I and II make Treasure; III exiles three of the opponent's cards to play this turn.
@@ -4552,6 +4565,10 @@ mod sagas {
             select_card(&mut s, object);
         }
         assert!(crate::support::inspect::tapped(&s, theirs));
+        settle(&mut s);
+        assert!(s.game().state.pending_triggers.is_empty());
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
         assert_eq!(counters_of(&s, bear, CounterKind::PlusOnePlusOne), 0);
     }
 

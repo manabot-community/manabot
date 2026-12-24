@@ -4577,11 +4577,7 @@ fn glass_casket_exiles_small_creatures_until_it_leaves() {
 /// target is not exiled.
 #[test]
 fn glass_casket_exiles_nothing_when_it_leaves_before_its_trigger_resolves() {
-    use crate::support::{
-        inspect::card_of,
-        game::move_card,
-        play::spend_colorless,
-    };
+    use crate::support::{game::move_card, inspect::card_of, play::spend_colorless};
     let mut s = five_color_setup(&["Glass Casket", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     cast(&mut s, "Glass Casket");
@@ -4594,4 +4590,3 @@ fn glass_casket_exiles_nothing_when_it_leaves_before_its_trigger_resolves() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
-

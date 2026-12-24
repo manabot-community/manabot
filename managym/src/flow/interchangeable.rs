@@ -1641,6 +1641,7 @@ impl<'a> ReferenceCensus<'a> {
             departed_pt,
             selected_revealed: _,
             selected_library_top: _,
+            selected_by_each: _,
             heads: _,
             die_result: _,
             counters_put: _,
