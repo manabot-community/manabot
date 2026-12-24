@@ -2987,6 +2987,42 @@ fn temple_of_power_sums_damage_across_sources() {
     );
 }
 
+/// Ojer's floor and two Twinflame Tyrants are three competing replacements
+/// of one damage event; the damaged player orders them (CR 616.1). Each
+/// ordering applies the floor and both doublings once, so the opponent ends
+/// at 4 life when the floor comes first (3 -> 4 -> 8 -> 16) and at 8 when a
+/// doubling precedes it (3 -> 6 -> 12 with the floor a no-op).
+#[test]
+fn ojer_axonil_floor_folds_with_two_twinflame_tyrants_in_every_order() {
+    use crate::support::play::{choose_mode, pass_until};
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&[OJER, "Twinflame Tyrant", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, OJER);
+    s.force_permanent_on_battlefield(0, "Twinflame Tyrant");
+    s.force_permanent_on_battlefield(0, "Twinflame Tyrant");
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+
+    let mut outcomes = std::collections::BTreeSet::new();
+    let mut frontier = vec![s];
+    while let Some(mut branch) = frontier.pop() {
+        if branch.action_space().kind != ActionSpaceKind::Modal {
+            settle(&mut branch);
+            outcomes.insert(branch.life(1));
+            continue;
+        }
+        for mode in 0..crate::support::inspect::mode_labels(&branch).len() {
+            let mut next = branch.clone();
+            choose_mode(&mut next, mode);
+            frontier.push(next);
+        }
+    }
+    assert_eq!(outcomes, [4, 8].into_iter().collect());
+}
+
 /// "When Ojer Axonil dies, return it ... tapped and transformed".
 #[test]
 fn ojer_axonil_returns_tapped_and_transformed_when_it_dies() {
