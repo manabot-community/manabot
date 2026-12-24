@@ -91,6 +91,32 @@
     "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nTarget creature gets +2/+2 until end of turn. If this spell was bargained, that creature also gains flying and lifelink until end of turn."
   },
   {
+    "key": "woe.asinine_antics",
+    "scryfall_id": "50b96a97-0d7d-4e05-9e2f-0b99a039b655",
+    "name": "Asinine Antics",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"FlashSurcharge": {"Mana": "{2}"}}],
+    "spell_effects": [
+      {
+        "effect": "CreateToken",
+        "token": "token.cursed_role",
+        "count": 1,
+        "attach_to": {
+          "Permanent": {
+            "select": "Each",
+            "clause": {
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "Opponent"},
+              "card_type": "Creature"
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "You may cast this spell as though it had flash if you pay {2} more to cast it.\nFor each creature your opponents control, create a Cursed Role token attached to that creature. (If you control another Role on it, put that one into the graveyard. Enchanted creature is 1/1.)"
+  },
+  {
     "key": "woe.back_for_seconds",
     "scryfall_id": "660845b5-96fa-4484-822b-aa0508801306",
     "name": "Back for Seconds",
@@ -130,6 +156,36 @@
       }
     ],
     "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nReturn up to two target creature cards from your graveyard to your hand. If this spell was bargained, you may put one of those cards with mana value 4 or less onto the battlefield instead of putting it into your hand."
+  },
+  {
+    "key": "woe.become_brutes",
+    "scryfall_id": "a154dadc-be5b-4ad6-9946-bdc54c251bff",
+    "name": "Become Brutes",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 2
+        }
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"ClauseTarget": 0},
+        "modification": {"AddKeywords": ["haste"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "CreateToken",
+        "token": "token.monster_role",
+        "count": 1,
+        "attach_to": {"Permanent": {"ClauseTarget": 0}}
+      }
+    ],
+    "text_box": "One or two target creatures each gain haste until end of turn. For each of those creatures, create a Monster Role token attached to it. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1 and has trample.)"
   },
   {
     "key": "woe.beluna_grandsquall",

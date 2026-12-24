@@ -620,7 +620,7 @@ fn roles_on(
     seat: usize,
     host: managym::state::game_object::PermanentId,
 ) -> Vec<String> {
-    let mut names: Vec<_> = ["Monster", "Royal", "Wicked", "Young Hero"]
+    let mut names: Vec<_> = ["Cursed", "Monster", "Royal", "Wicked", "Young Hero"]
         .into_iter()
         .flat_map(|name| {
             s.battlefield_permanents_named(seat, name)
@@ -4351,4 +4351,73 @@ mod burn_together {
         settle(&mut s);
         assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
     }
+}
+
+/// Asinine Antics: one Cursed Role per creature the opponents control, made
+/// together; your own creatures are untouched and no targets are chosen.
+#[test]
+fn asinine_antics_makes_a_cursed_role_on_each_opponent_creature() {
+    let mut s =
+        crate::support::game::five_color_setup(&["Asinine Antics", "Hill Giant", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let other = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast_and_settle(&mut s, "Asinine Antics");
+    assert_eq!(roles_on(&s, 0, giant), ["Cursed"]);
+    assert_eq!(roles_on(&s, 0, other), ["Cursed"]);
+    assert!(roles_on(&s, 0, mine).is_empty());
+    assert_eq!(s.game().characteristics(giant).pt(), (1, 1));
+    assert_eq!(s.game().characteristics(other).pt(), (1, 1));
+    assert_eq!(s.game().characteristics(mine).pt(), (2, 2));
+}
+
+#[test]
+fn asinine_antics_with_no_opposing_creature_makes_nothing() {
+    let mut s = crate::support::game::five_color_setup(&["Asinine Antics", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_and_settle(&mut s, "Asinine Antics");
+    assert!(roles_on(&s, 0, mine).is_empty());
+    assert!(s.battlefield_permanents_named(0, "Cursed").is_empty());
+}
+
+/// Become Brutes: both chosen creatures gain haste and each gets its own
+/// Monster Role; a single target works too.
+#[test]
+fn become_brutes_gives_haste_and_a_monster_role_to_each_target() {
+    let mut s =
+        crate::support::game::five_color_setup(&["Become Brutes", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast_clauses(
+        &mut s,
+        "Become Brutes",
+        &[
+            Some(Target::Permanent(ogre)),
+            Some(Target::Permanent(giant)),
+        ],
+    );
+    for host in [ogre, giant] {
+        assert!(s.game().characteristics(host).keywords.has(Keyword::Haste));
+        assert!(s
+            .game()
+            .characteristics(host)
+            .keywords
+            .has(Keyword::Trample));
+    }
+    assert_eq!(roles_on(&s, 0, ogre), ["Monster"]);
+    assert_eq!(roles_on(&s, 0, giant), ["Monster"]);
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+}
+
+#[test]
+fn become_brutes_with_one_target_makes_one_role() {
+    let mut s = crate::support::game::five_color_setup(&["Become Brutes", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_clauses(
+        &mut s,
+        "Become Brutes",
+        &[Some(Target::Permanent(ogre)), None],
+    );
+    assert_eq!(roles_on(&s, 0, ogre), ["Monster"]);
+    assert_eq!(s.battlefield_permanents_named(0, "Monster").len(), 1);
 }
