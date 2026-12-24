@@ -2448,6 +2448,19 @@ fn thousand_moons_smithy_gnome_counts_and_barracks_triggers_only_on_its_own_mana
     );
 }
 
+/// CDA `*/*` (CR 604.3, 613.4a): the Gnome Soldier counts itself and tracks the
+/// artifacts and creatures you control as they enter (ruling 2023-11-10).
+#[test]
+fn gnome_soldier_token_size_tracks_artifacts_and_creatures_you_control() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Thousand Moons Smithy", "Savannah Lions"]);
+    enter_and_settle(&mut s, "Thousand Moons Smithy");
+    let gnome = s.battlefield_permanents_named(0, "Gnome Soldier Token")[0];
+    assert_eq!(s.game().characteristics(gnome).pt(), (2, 2));
+    s.force_permanent_on_battlefield(0, "Savannah Lions");
+    assert_eq!(s.game().characteristics(gnome).pt(), (3, 3));
+}
+
 /// CR 601.2h: spending Barracks' own mana on an artifact or creature spell makes a
 /// Gnome Soldier. Auto-payment currently taps a Plains and never offers Barracks
 /// as the producer, so the trigger is unreachable (plan.md M2).
