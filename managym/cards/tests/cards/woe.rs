@@ -4169,3 +4169,53 @@ fn malevolent_witchkite_sacrifices_tokens_and_draws_that_many() {
     assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
+
+/// Skulk (CR 702.118b): a creature with greater power can't block it, equal
+/// or lesser power can.
+#[test]
+fn ingenious_prodigy_skulk_is_blocked_only_by_power_at_most_its_own() {
+    use crate::support::{cards::blocks_against, game::set_counters};
+    use managym::state::permanent::CounterKind;
+    for counters in [0, 2] {
+        let mut s = five_color_setup(&["Ingenious Prodigy", "Gray Ogre"]);
+        let prodigy = s.force_permanent_on_battlefield(0, "Ingenious Prodigy");
+        set_counters(&mut s, prodigy, CounterKind::PlusOnePlusOne, counters);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let twin = s.force_permanent_on_battlefield(1, "Ingenious Prodigy");
+        let asked = blocks_against(&mut s, prodigy);
+        let offered = |who| {
+            asked
+                .iter()
+                .find(|(blocker, _)| *blocker == who)
+                .is_some_and(|(_, attackers)| attackers.contains(&prodigy))
+        };
+        // Gray Ogre has power 2; the 0/1 twin has power 0.
+        assert_eq!(offered(ogre), counters >= 2, "ogre vs {counters} counters");
+        assert!(offered(twin));
+    }
+}
+
+/// Hamlet Glutton costs {2} less only when bargained, so five mana casts it
+/// only with a Food to sacrifice, and seven mana offers both prices.
+#[test]
+fn hamlet_glutton_costs_two_less_when_bargained() {
+    for (mana, food, castable_expected) in [
+        ("CCCGG", false, false),
+        ("CCCGG", true, true),
+        ("CCCCCGG", false, true),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Hamlet Glutton"]);
+        s.set_player_mana_pool(0, mana);
+        if food {
+            s.game_mut()
+                .create_token("token.food", PlayerId(0))
+                .unwrap();
+        }
+        let glutton = force_new_card_in_hand(&mut s, 0, "Hamlet Glutton");
+        assert_eq!(
+            castable(&mut s, glutton),
+            castable_expected,
+            "{mana} {food}"
+        );
+    }
+}

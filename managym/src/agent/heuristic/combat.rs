@@ -121,6 +121,8 @@ impl<'a> Fighter<'a> {
                 || self.body.keywords.has(Keyword::Reach))
             // CR 702.28b: shadow creatures block and are blocked only by shadow.
             && attacker.body.keywords.has(Keyword::Shadow) == self.body.keywords.has(Keyword::Shadow)
+            // CR 702.118b: skulk isn't blocked by greater power.
+            && (!attacker.body.keywords.has(Keyword::Skulk) || self.power <= attacker.power)
             // CR 702.36b: fear is blocked only by artifact and/or black creatures.
             && (!attacker.body.keywords.has(Keyword::Fear)
                 || self.body.card_types.is_artifact

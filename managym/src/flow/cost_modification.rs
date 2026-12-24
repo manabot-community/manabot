@@ -249,12 +249,38 @@ impl Game {
             })
     }
 
-    fn own_spell_modifiers(
+    /// A spell's own cost change is priced before it is on the stack, so
+    /// announced optional costs (CR 601.2b, Bargain CR 702.166a) come from
+    /// `cast` rather than the stack object.
+    fn own_modifier_condition(
         &self,
+        modifier: &CostModification,
         player: PlayerId,
         object: ObjectId,
         cast: &CastChoices,
-    ) -> impl Iterator<Item = &CostModification> {
+    ) -> bool {
+        use crate::state::{ability::Condition, stack_object::AdditionalCostKind};
+        match modifier.condition.as_ref() {
+            Some(Condition::AdditionalCostPaid(kind)) => cast.announced_costs.paid_count(*kind) > 0,
+            Some(Condition::GiftPromised) => {
+                cast.announced_costs.paid_count(AdditionalCostKind::Gift) > 0
+            }
+            Some(Condition::OffspringPaid) => {
+                cast.announced_costs
+                    .paid_count(AdditionalCostKind::Offspring)
+                    > 0
+            }
+            Some(Condition::Kicked) => cast.announced_costs.has_optional_additional_cost(),
+            _ => self.modifier_condition(modifier, player, Some(object)),
+        }
+    }
+
+    fn own_spell_modifiers<'a>(
+        &'a self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: &'a CastChoices,
+    ) -> impl Iterator<Item = &'a CostModification> {
         cast.spell(&self.state[object])
             .statics
             .iter()
@@ -262,7 +288,7 @@ impl Game {
                 let modifier = cost_modification(ability)?;
                 (matches!(modifier.subject, CostSubject::This)
                     && self.static_ability_functions(object, ability)
-                    && self.modifier_condition(modifier, player, Some(object)))
+                    && self.own_modifier_condition(modifier, player, object, cast))
                 .then_some(modifier)
             })
     }

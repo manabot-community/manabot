@@ -1049,6 +1049,35 @@
     ]
   },
   {
+    "key": "woe.hamlet_glutton",
+    "scryfall_id": "a4ec5544-c138-44bb-a807-5798313c9a50",
+    "name": "Hamlet Glutton",
+    "mana_cost": "{5}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Giant"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["trample"],
+    "additional_costs": ["Bargain"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {"AdditionalCostPaid": "Bargain"},
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 3}]
+        }
+      }
+    ],
+    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nThis spell costs {2} less to cast if it's bargained.\nTrample\nWhen this creature enters, you gain 3 life."
+  },
+  {
     "key": "woe.heartflame_duelist",
     "scryfall_id": "811b283f-22f3-47b1-a802-11dc8c25d0ee",
     "name": "Heartflame Duelist",
@@ -1320,6 +1349,43 @@
       }
     },
     "text_box": "When this creature enters, creatures you control get +1/+0 and gain haste until end of turn."
+  },
+  {
+    "key": "woe.ingenious_prodigy",
+    "scryfall_id": "cf224968-b676-40dd-83c1-a9ee2ceba574",
+    "name": "Ingenious Prodigy",
+    "mana_cost": "{X}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 0,
+    "toughness": 1,
+    "keywords": ["skulk"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "Property", "of": "This", "property": {"Counters": "plus_one_plus_one"}},
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "RemoveCounters", "from": "This", "count": 1, "chosen": "plus_one_plus_one"},
+                {"effect": "DrawCards", "count": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
+    ],
+    "text_box": "Skulk (This creature can't be blocked by creatures with greater power.)\nThis creature enters with X +1/+1 counters on it.\nAt the beginning of your upkeep, if this creature has one or more +1/+1 counters on it, you may remove a +1/+1 counter from it. If you do, draw a card."
   },
   {
     "key": "woe.johann_apprentice_sorcerer",

@@ -604,6 +604,8 @@ macro_rules! for_each_keyword {
             /// CR 702.150a — Enters with two fewer loyalty counters for each
             /// Phyrexian mana symbol of its cost paid with life.
             Compleated => compleated,
+            /// CR 702.118a — Can't be blocked by creatures with greater power.
+            Skulk => skulk,
         }
     };
 }
