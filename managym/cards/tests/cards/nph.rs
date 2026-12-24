@@ -1156,3 +1156,31 @@ fn torpor_orb_leaves_as_enters_choices_alone() {
         hand - 1
     );
 }
+
+/// Ruling 2024-04-12 (CR 603.6a): Torpor Orb entering simultaneously with a
+/// creature, via Show and Tell, already stops that creature's enters trigger.
+#[test]
+fn torpor_orb_suppresses_a_creature_entering_with_it_simultaneously() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, resolve_top, select_card, settle, spend_colorless};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[
+        "Show and Tell",
+        "Torpor Orb",
+        "Ravenous Chupacabra",
+        "Gray Ogre",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let orb = force_new_card_in_hand(&mut s, 0, "Torpor Orb");
+    let chupacabra = force_new_card_in_hand(&mut s, 1, "Ravenous Chupacabra");
+    cast(&mut s, "Show and Tell");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, orb);
+    select_card(&mut s, chupacabra);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, orb), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, chupacabra), Some(ZoneType::Battlefield));
+    assert!(s.game().state.permanents[ogre].is_some());
+}
