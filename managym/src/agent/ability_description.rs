@@ -6099,6 +6099,10 @@ fn modification_sentence(
             "{subject} can't cast {}{until}",
             predicate_description(spells, "spells")
         ),
+        Modification::CantActivate(permanents) => format!(
+            "{subject} can't activate abilities of {}{until}",
+            predicate_description(permanents, "permanents")
+        ),
         Modification::Hexproof => {
             format!("{subject} {has} hexproof{until}")
         }

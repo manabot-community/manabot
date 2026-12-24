@@ -5340,7 +5340,9 @@ impl Game {
             .mana_multipliers
             .then(|| self.tap_multipliers(player, &board).collect::<Vec<_>>());
         let kind = crate::state::card::Restriction::CantActivateAbilities;
-        let restricted = self.state.effects.has_restriction(kind) || board.has_restriction(kind);
+        let barred = self.has_activation_bars(&board, player);
+        let restricted =
+            self.state.effects.has_restriction(kind) || board.has_restriction(kind) || barred;
         let locked =
             self.activation_lock(player, Some(&board)) == super::effects::ActivationLock::All;
         let mut reads = if locked
@@ -5376,7 +5378,9 @@ impl Game {
                 // Intrinsic mana still requires a tap after activation taxes.
                 || (raw.activated_abilities.is_empty()
                     && (source.tapped || raw.mana_abilities.is_empty()))
-                || (restricted && self.activations_prohibited_on(&board, permanent))
+                || (restricted
+                    && (self.activations_prohibited_on(&board, permanent)
+                        || (barred && self.activation_barred_for(&board, player, permanent))))
             {
                 sources.push(mana_source);
                 continue;
@@ -7186,6 +7190,11 @@ impl Game {
     ) -> Result<(), AgentError> {
         if self.activations_prohibited(permanent)
             || self.activation_lock(player, None) == super::effects::ActivationLock::All
+            || {
+                let board = self.layer_board();
+                self.has_activation_bars(&board, player)
+                    && self.activation_barred_for(&board, player, permanent)
+            }
         {
             return Err(AgentError("illegal mana activation".into()));
         }
@@ -10033,6 +10042,8 @@ impl Game {
             };
             if self.source_activation_lock_on(&board, permanent.object)
                 != super::effects::ActivationLock::None
+                || (self.has_activation_bars(&board, player)
+                    && self.activation_barred_for(&board, player, source.permanent))
             {
                 continue;
             }
@@ -10346,6 +10357,8 @@ impl Game {
             };
             if !self.permanent_can_pay_tap_cost(permanent_id)
                 || self.activations_prohibited_on(&board, permanent_id)
+                || (self.has_activation_bars(&board, player)
+                    && self.activation_barred_for(&board, player, permanent_id))
             {
                 continue;
             }

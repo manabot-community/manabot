@@ -2077,7 +2077,10 @@ impl Game {
                 continue;
             }
             let lock = lock.max(self.source_activation_lock_on(board, permanent.object));
-            if lock == ActivationLock::All {
+            if lock == ActivationLock::All
+                || (self.has_activation_bars(board, player)
+                    && self.activation_barred_for(board, player, permanent_id))
+            {
                 continue;
             }
             let view = self.finalized_view(board, permanent.controller, permanent_id, raw);

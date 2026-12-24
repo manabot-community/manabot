@@ -1003,9 +1003,16 @@ impl Game {
         ability: &ActivatedAbilityDefinition,
     ) -> bool {
         let board = self.layer_board();
-        self.priority_activation_lock(player, Some(&board))
-            .max(self.source_activation_lock_on(&board, object))
-            .prohibits(ability)
+        let barred = self.has_activation_bars(&board, player)
+            && self
+                .state
+                .permanent_of(object)
+                .is_some_and(|id| self.activation_barred_for(&board, player, id));
+        barred
+            || self
+                .priority_activation_lock(player, Some(&board))
+                .max(self.source_activation_lock_on(&board, object))
+                .prohibits(ability)
     }
 
     pub(super) fn split_second_on_stack(&self) -> bool {

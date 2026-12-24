@@ -325,6 +325,10 @@ pub enum Modification<N = i32> {
     /// The affected player can't cast spells or activate abilities, mana
     /// abilities included (CR 101.2, 602.5, 605.3a).
     CantCastOrActivate,
+    /// The affected player can't activate abilities, mana abilities included
+    /// (CR 605.3a), of the battlefield permanents the predicate matches.
+    /// Cards in other zones are untouched (CR 109.2).
+    CantActivate(Box<crate::predicate::CardPredicate>),
     /// The affected player plays with their hand revealed (CR 402.3).
     HandRevealed,
     /// The affected player can't lose the game and their opponents can't win it.
@@ -469,6 +473,7 @@ impl<N> Modification<N> {
             | Self::LifeTotalCantChange
             | Self::CantActivatePowerUp
             | Self::CantCast(_)
+            | Self::CantActivate(_)
             | Self::CantCastMoreThan { .. }
             | Self::Hexproof
             | Self::Control
@@ -588,6 +593,7 @@ impl<N> Modification<N> {
             | Self::CastOnlyAsSorcery
             | Self::CantCastOrActivateNonmana
             | Self::CantCastOrActivate
+            | Self::CantActivate(_)
             | Self::HandRevealed
             | Self::FirstCoinFlipWins
             | Self::ReuseExhaustOnceEachTurn
@@ -732,6 +738,7 @@ impl<N> Modification<N> {
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
             Self::CantActivatePowerUp => Modification::CantActivatePowerUp,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),
+            Self::CantActivate(permanents) => Modification::CantActivate(permanents.clone()),
             Self::CantCastMoreThan { spells, each_turn } => Modification::CantCastMoreThan {
                 spells: spells.clone(),
                 each_turn: *each_turn,

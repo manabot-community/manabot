@@ -949,6 +949,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         SetEnchant(Box::new(crate::state::effect::EnchantCreature::Selected(ObjectSelector::Moved))),
         LoyaltyAtInstantSpeed(predicate()),
         CantCast(predicate()),
+        CantActivate(predicate()),
         CantDrawMoreThan(1),
         ExtraLoyaltyActivations(2),
         AttackTax(ManaCost::parse("{2}")),

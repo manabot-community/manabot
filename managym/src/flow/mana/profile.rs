@@ -448,6 +448,7 @@ impl BoardArithmeticProfile {
             | CreatureRule(_)
             | BlockRestriction(_)
             | CantCast(_)
+            | CantActivate(_)
             | CantCastMoreThan { .. }
             | CastOnlyFromHand
             | CastOnlyAsSorcery
