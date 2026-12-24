@@ -4947,3 +4947,43 @@ fn cache_grab_makes_food_when_a_squirrel_is_controlled_even_if_declined() {
         );
     }
 }
+
+fn shoreline_looter_hit(graveyard_cards: usize) -> (Scenario, usize, usize) {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::library,
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Shoreline Looter", "Gray Ogre"]);
+    let looter = s.force_permanent_on_battlefield(0, "Shoreline Looter");
+    crate::support::game::clear_summoning_sickness(&mut s, looter);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for card in library(&s, 0).into_iter().take(graveyard_cards) {
+        move_card(&mut s, card, ZoneType::Graveyard);
+    }
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, looter);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.life(1), 19, "unblockable: the Ogre cannot stop it");
+    let hand_after = s.zone_size(0, ZoneType::Hand);
+    let graveyard_after = s.zone_size(0, ZoneType::Graveyard);
+    (s, hand_after - hand, graveyard_after - graveyard)
+}
+
+#[test]
+fn shoreline_looter_loots_below_threshold() {
+    let (_s, hand_gain, graveyard_gain) = shoreline_looter_hit(0);
+    assert_eq!((hand_gain, graveyard_gain), (0, 1));
+}
+
+#[test]
+fn shoreline_looter_draws_without_discarding_at_threshold() {
+    let (_s, hand_gain, graveyard_gain) = shoreline_looter_hit(7);
+    assert_eq!((hand_gain, graveyard_gain), (1, 0));
+}

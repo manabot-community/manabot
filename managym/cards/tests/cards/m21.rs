@@ -1393,3 +1393,21 @@ fn conclave_mentor_adds_a_counter_to_itself_after_entry() {
     settle(&mut s);
     assert_eq!(counters(&s, mentor), 2);
 }
+
+#[test]
+fn selfless_savior_gives_another_creature_indestructible() {
+    use crate::support::inspect::{can_activate, keywords};
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Selfless Savior", "Gray Ogre"]);
+    let savior = s.force_permanent_on_battlefield(0, "Selfless Savior");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, savior), "no other creature to target");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let savior_card = card_of(&s, savior);
+    activate(&mut s, savior, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, savior_card), Some(ZoneType::Graveyard));
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+}

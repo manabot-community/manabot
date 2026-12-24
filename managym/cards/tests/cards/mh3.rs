@@ -7212,3 +7212,33 @@ fn flare_of_denial_counters_for_mana_or_by_sacrificing_a_nontoken_blue_creature(
     assert_eq!(zone_of(&s, drake), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
 }
+
+#[test]
+fn skittering_precursor_is_colorless_and_makes_spawn_for_nontoken_sacrifices_only() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, permanent_named},
+        play::{cast, resolve_everything, select_card, spend_colorless},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Skittering Precursor", "Fling", "Gray Ogre"]);
+    let precursor = s.force_permanent_on_battlefield(0, "Skittering Precursor");
+    assert!(s.game().characteristics(precursor).colors.is_empty());
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let fodder = card_of(&s, ogre);
+    cast(&mut s, "Fling");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    select_card(&mut s, fodder);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Eldrazi Spawn Token").len(), 1);
+
+    let spawn = card_of(&s, permanent_named(&s, "Eldrazi Spawn Token"));
+    cast(&mut s, "Fling");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    select_card(&mut s, spawn);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Eldrazi Spawn Token").is_empty());
+}

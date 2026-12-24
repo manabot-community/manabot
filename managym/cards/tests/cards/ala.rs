@@ -598,3 +598,24 @@ fn cruel_ultimatum_draws_the_game_when_both_players_would_lose() {
     ));
     assert_eq!(s.game().winner_index(), None);
 }
+
+/// Wild Nacatl checks the Mountain and Plains subtypes, so a dual land with
+/// both (Sacred Foundry) grants both bonuses, and an opponent's land does not.
+#[test]
+fn wild_nacatl_checks_land_subtypes_on_dual_land() {
+    use crate::support::game::five_color_unfunded_setup;
+
+    let mut s = five_color_unfunded_setup(&["Wild Nacatl", "Mountain", "Plains", "Sacred Foundry"]);
+    let cat = s.force_permanent_on_battlefield(0, "Wild Nacatl");
+    s.force_permanent_on_battlefield(1, "Mountain");
+    assert_eq!(s.game().characteristics(cat).pt(), (1, 1));
+    s.force_permanent_on_battlefield(0, "Mountain");
+    assert_eq!(s.game().characteristics(cat).pt(), (2, 2));
+    s.force_permanent_on_battlefield(0, "Plains");
+    assert_eq!(s.game().characteristics(cat).pt(), (3, 3));
+
+    let mut s = five_color_unfunded_setup(&["Wild Nacatl", "Sacred Foundry"]);
+    let cat = s.force_permanent_on_battlefield(0, "Wild Nacatl");
+    s.force_permanent_on_battlefield(0, "Sacred Foundry");
+    assert_eq!(s.game().characteristics(cat).pt(), (3, 3));
+}

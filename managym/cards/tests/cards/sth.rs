@@ -1214,3 +1214,14 @@ mod tortured_existence {
         assert!(offers_ability(&mut s, te, 0));
     }
 }
+
+#[test]
+fn wall_of_blossoms_draws_on_entering_and_cannot_attack() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Wall of Blossoms"]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let wall = enter_and_settle(&mut s, "Wall of Blossoms");
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    let wall = crate::support::inspect::permanent_of(&s, wall).unwrap();
+    assert!(s.game().characteristics(wall).keywords.has(Keyword::Defender));
+}

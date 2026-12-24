@@ -1914,3 +1914,27 @@ fn akroan_war_forces_an_attack_then_kills_the_attacker_and_returns_the_stolen_cr
     assert_eq!(zone_of(&s, war), Some(ZoneType::Graveyard));
     assert_eq!(permanent(&s, ogre).controller, PlayerId(1));
 }
+
+#[test]
+fn setessan_champion_triggers_on_enchantments_only() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{cast, resolve_everything, spend_colorless},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Setessan Champion", "Honor of the Pure", "Sol Ring"]);
+    let champion = s.force_permanent_on_battlefield(0, "Setessan Champion");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Sol Ring");
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, champion, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    cast(&mut s, "Honor of the Pure");
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, champion, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}

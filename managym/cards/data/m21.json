@@ -495,6 +495,46 @@
     "text_box": "This spell costs {3} less to cast if you've gained 3 or more life this turn.\nReturn up to two target creature cards from your graveyard to your hand."
   },
   {
+    "key": "m21.selfless_savior",
+    "scryfall_id": "6911759c-7177-402c-a95a-f9f46efaf521",
+    "name": "Selfless Savior",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Dog"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "source_relation": "Other",
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddKeywords": ["indestructible"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Sacrifice this creature: Another target creature you control gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)"
+  },
+  {
     "key": "m21.shipwreck_dowser",
     "scryfall_id": "59d38ef7-5017-4ea3-b97f-a8fe12d03e98",
     "name": "Shipwreck Dowser",

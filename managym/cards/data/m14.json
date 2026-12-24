@@ -211,5 +211,28 @@
     ],
     "statics": ["CantBeCountered"],
     "text_box": "This spell can't be countered.\nThe next creature spell you cast this turn can be cast as though it had flash. That spell can't be countered. That creature enters with an additional +1/+1 counter on it."
+  },
+  {
+    "key": "m14.young_pyromancer",
+    "scryfall_id": "e349c204-3a93-4bf7-b79a-5f5f261ea2d3",
+    "name": "Young Pyromancer",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Shaman"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+          },
+          "program": [{"effect": "CreateToken", "token": "token.elemental_1_1_r", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast an instant or sorcery spell, create a 1/1 red Elemental creature token."
   }
 ]

@@ -2138,3 +2138,25 @@ fn dark_petition_adds_bbb_only_with_two_instants_or_sorceries_in_the_graveyard()
         );
     }
 }
+
+#[test]
+fn whirler_rogue_makes_thopters_that_tap_for_unblockability_while_summoning_sick() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{permanent_of, tapped},
+        play::{activate, enter_and_settle, select_cost_cards, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Whirler Rogue", "Gray Ogre"]);
+    let rogue = enter_and_settle(&mut s, "Whirler Rogue");
+    let rogue = permanent_of(&s, rogue).unwrap();
+    let thopters = s.battlefield_permanents_named(0, "Thopter Token");
+    assert_eq!(thopters.len(), 2);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, rogue, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    select_cost_cards(&mut s);
+    settle(&mut s);
+    assert!(thopters.iter().all(|t| tapped(&s, *t)));
+}

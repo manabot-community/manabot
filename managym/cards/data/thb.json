@@ -479,6 +479,36 @@
     "text_box": "Trample\nIf you tap a permanent for mana, it produces three times as much of that mana instead."
   },
   {
+    "key": "thb.setessan_champion",
+    "scryfall_id": "f8ce9858-747e-441c-95a8-6af44aa2098d",
+    "name": "Setessan Champion",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior"],
+    "power": 1,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Enchantment"}
+              }
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+            {"effect": "DrawCards", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Constellation — Whenever an enchantment you control enters, put a +1/+1 counter on this creature and draw a card."
+  },
+  {
     "key": "thb.shadowspear",
     "scryfall_id": "939c6e19-4b27-4023-bb9c-ae440f91e21c",
     "name": "Shadowspear",

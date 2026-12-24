@@ -2046,6 +2046,49 @@
     "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, when it enters, they draw a card.)\nReach\nWhen this creature enters, if the gift was promised, destroy target artifact or enchantment an opponent controls."
   },
   {
+    "key": "blb.shoreline_looter",
+    "scryfall_id": "d5bf8cf0-419a-4dc9-9342-aad55c1af05a",
+    "name": "Shoreline Looter",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Rat", "Rogue"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsDamage",
+            "kind": "Combat",
+            "source": "This",
+            "to": {"Player": "AnyPlayer"}
+          },
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+                  }
+                },
+                "op": "Ge",
+                "right": 7
+              },
+              "otherwise": [{"effect": "Discard"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBeBlocked"}],
+    "text_box": "This creature can't be blocked.\nThreshold — Whenever this creature deals combat damage to a player, draw a card. Then discard a card unless there are seven or more cards in your graveyard."
+  },
+  {
     "key": "blb.stargaze",
     "scryfall_id": "777fc599-8de7-44d2-8fdd-9bddf5948a0c",
     "name": "Stargaze",

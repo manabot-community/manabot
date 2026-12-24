@@ -1297,3 +1297,29 @@ fn autumns_veil_protects_a_later_creature_from_counterspell_but_not_mana_tithe()
         assert_eq!(zone_of(&s, response), Some(ZoneType::Graveyard));
     }
 }
+
+#[test]
+fn sun_titan_returns_a_cheap_permanent_card_and_skips_spells_and_big_cards() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::library_card,
+        play::{enter_until_target, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Sun Titan", "Gray Ogre", "Serra Angel", "Lightning Bolt"]);
+    let ogre = library_card(&s, 0, "Gray Ogre");
+    let angel = library_card(&s, 0, "Serra Angel");
+    let bolt = library_card(&s, 0, "Lightning Bolt");
+    let land = library_card(&s, 0, "Mountain");
+    let [ogre, angel, bolt, land] =
+        [ogre, angel, bolt, land].map(|card| move_card(&mut s, card, ZoneType::Graveyard));
+    enter_until_target(&mut s, "Sun Titan");
+    let offered = crate::support::inspect::offered_targets(&s);
+    let card = Target::GraveyardCard;
+    assert!(offered.contains(&card(ogre)) && offered.contains(&card(land)));
+    assert!(!offered.contains(&card(angel)) && !offered.contains(&card(bolt)));
+    assert!(s.choose_target(card(land)));
+    settle(&mut s);
+    assert!(crate::support::inspect::permanent_of(&s, land).is_some());
+}

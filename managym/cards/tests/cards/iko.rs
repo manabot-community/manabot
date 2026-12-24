@@ -3000,3 +3000,25 @@ fn kogla_the_titan_ape_attack_destroys_and_bounce_grants_indestructible() {
     assert_eq!(zone_of(&s, human_card), Some(ZoneType::Hand));
     assert!(keywords(&s, kogla).has(Keyword::Indestructible));
 }
+
+#[test]
+fn sprite_dragon_grows_for_noncreature_spells_only() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{cast, resolve_everything, spend_colorless},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Sprite Dragon", "Sol Ring", "Gray Ogre"]);
+    let dragon = s.force_permanent_on_battlefield(0, "Sprite Dragon");
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, dragon, CounterKind::PlusOnePlusOne), 0);
+    cast(&mut s, "Sol Ring");
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, dragon, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.game().characteristics(dragon).pt(), (2, 2));
+}
