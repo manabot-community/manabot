@@ -6109,6 +6109,41 @@ fn eriette_bars_a_juggernaut_that_must_attack() {
     assert!(attack_offers(&s, juggernaut).iter().all(Option::is_none));
 }
 
+/// Eriette bars attacks on her controller and their planeswalkers only
+/// (CR 506.3); a Battle her controller protects stays attackable.
+#[test]
+fn eriette_leaves_a_battle_attackable() {
+    use crate::support::game::clear_summoning_sickness;
+    use managym::state::game_object::{AttachmentTarget, AttackTarget};
+    let mut s = five_color_unfunded_setup(&[
+        "Eriette of the Charmed Apple",
+        "Gray Ogre",
+        "Rancor",
+        "Invasion of Gobakhan",
+    ]);
+    s.force_permanent_on_battlefield(0, "Eriette of the Charmed Apple");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let rancor = s.force_permanent_on_battlefield(0, "Rancor");
+    let siege = s.force_permanent_on_battlefield(1, "Invasion of Gobakhan");
+    let siege_object = crate::support::inspect::card_of(&s, siege);
+    crate::support::game::set_counters(
+        &mut s,
+        siege,
+        managym::state::permanent::CounterKind::Defense,
+        3,
+    );
+    let card = crate::support::inspect::card_of(&s, ogre);
+    s.game_mut().state.permanents[rancor]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(card));
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::DeclareAttackers);
+    let offers = attack_offers(&s, ogre);
+    assert!(!offers.contains(&Some(AttackTarget::Player(PlayerId(0)))));
+    assert!(offers.contains(&Some(AttackTarget::Permanent(siege_object))));
+}
+
 /// Confiscate takes an Aura's control at layer 2 (CR 613.1b): an opponent's
 /// Rancor on your creature does not count for Archon until you steal it.
 #[test]
