@@ -182,6 +182,7 @@ All 21 cards authored in `woe.json` with passing `woe::` tests in `managym/cards
 ---
 
 ### `slice-5` — `SourceRelation::SharesNameWithAnotherPermanentYouControl` + **Yenna, Redtooth Regent**
+**DONE** (4 `woe::yenna` tests pass; closure is `PredicateSource::other_permanent_named(controller, candidate, name)`, wired in `with_predicate_source` + `permanent_matches_predicate_on_board`; mana cost canonical `{2}{W}{G}`; deferred to slice-6: resolution recheck CR 608.2b, no-host Aura (CR 303.4g), copy-of-copy/X=0 witnesses, observability+catalog tests.)
 
 - **Card (1):** `0adede77-5181-4190-8066-4797cefe0189` — **Yenna, Redtooth Regent** (`woe.yenna_redtooth_regent`)
 - **Engine & catalog edits:**
