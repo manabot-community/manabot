@@ -4527,6 +4527,11 @@ fn not_dead_after_all_does_nothing_when_the_creature_is_exiled() {
 }
 
 fn rowdy_research_after_attacks(attackers: usize) -> (bool, bool) {
+    rowdy_research_after_combat(attackers, 0, 0)
+}
+
+/// `dead` of the attackers die and `joined` tokens enter attacking (CR 508.4) before the second main phase.
+fn rowdy_research_after_combat(attackers: usize, dead: usize, joined: usize) -> (bool, bool) {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_unfunded_setup},
         inspect::can_cast,
@@ -4545,6 +4550,19 @@ fn rowdy_research_after_attacks(attackers: usize) -> (bool, bool) {
     for _ in 0..attackers {
         s.declare_attack();
     }
+    for &cub in cubs.iter().take(dead) {
+        let card = crate::support::inspect::card_of(&s, cub);
+        crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+    }
+    for _ in 0..joined {
+        s.game_mut()
+            .create_token_attacking(
+                "token.soldier",
+                PlayerId(0),
+                managym::flow::combat::AttackTarget::Player(PlayerId(1)),
+            )
+            .unwrap();
+    }
     s.advance_to_step(StepKind::PostcombatMain);
     s.set_player_mana_pool(0, "3U");
     s.set_player_mana_pool(1, "3U");
@@ -4562,6 +4580,15 @@ fn rowdy_research_counts_creatures_any_player_attacked_with() {
     // Two attackers leave {4}{U}, which {3}{U} can't pay.
     assert_eq!(rowdy_research_after_attacks(2), (false, false));
     assert_eq!(rowdy_research_after_attacks(0), (false, false));
+}
+
+/// A creature that attacked and then died still counts; one that entered
+/// attacking (CR 508.4) never attacked, so it does not.
+#[test]
+fn rowdy_research_counts_dead_attackers_but_not_creatures_put_onto_the_battlefield_attacking() {
+    assert_eq!(rowdy_research_after_combat(3, 3, 0), (true, true));
+    assert_eq!(rowdy_research_after_combat(2, 0, 1), (false, false));
+    assert_eq!(rowdy_research_after_combat(2, 1, 1), (false, false));
 }
 
 /// Cast Faerie Fencing at a Shivan Dragon with X mana chosen, leaving it on the stack.
