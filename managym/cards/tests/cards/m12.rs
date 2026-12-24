@@ -1303,6 +1303,23 @@ mod grand_abolisher {
         assert!(!can_activate_card(&s, cycler(&s)));
     }
 
+    /// CR 113.6: a static ability of a permanent works only on the
+    /// battlefield, so Grand Abolisher in hand or library bars nothing.
+    #[test]
+    fn grand_abolisher_in_hand_or_library_bars_nothing() {
+        for in_hand in [false, true] {
+            let mut s =
+                five_color_unfunded_setup(&["Grand Abolisher", "Sol Ring", "Fuel the Flames"]);
+            if in_hand {
+                s.force_card_in_hand(0, "Grand Abolisher");
+            }
+            s.force_permanent_on_battlefield(1, "Sol Ring");
+            s.force_card_in_hand(1, "Fuel the Flames");
+            opponent_has_priority(&mut s);
+            assert!(can_activate_card(&s, cycler(&s)), "in_hand={in_hand}");
+        }
+    }
+
     #[test]
     fn the_restriction_ends_on_the_opponents_own_turn() {
         let mut s = setup(&["Sol Ring"]);
