@@ -2649,13 +2649,14 @@
         "affected": {"Players": "EachPlayer"},
         "modification": {
           "GrantStatic": {
-            "static": "Restriction",
-            "scope": {
-              "Matching": {
-                "predicate": {"none_of": [{"keyword": "flying"}], "card_type": "Creature"}
-              }
-            },
-            "kind": "CantBlock"
+            "BlockRestriction": {
+              "scope": {
+                "Matching": {
+                  "predicate": {"none_of": [{"keyword": "flying"}], "card_type": "Creature"}
+                }
+              },
+              "restriction": {"CantBlock": {"card_type": "Creature"}}
+            }
           }
         },
         "duration": "EndOfTurn"

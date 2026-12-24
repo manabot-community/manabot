@@ -1337,7 +1337,8 @@
     "key": "lci.thousand_moons_smithy",
     "scryfall_id": "4a6bec46-1acd-4726-b8d9-3045ac6a2ea2",
     "name": "Thousand Moons Smithy",
-    "mana_cost": "{3}{W}{W}",
+    "mana_cost": "{2}{W}{W}",
+    "supertypes": ["Legendary"],
     "types": ["Artifact"],
     "abilities": [
       {
@@ -1370,10 +1371,11 @@
         }
       }
     ],
-    "text_box": "When Thousand Moons Smithy enters, create a white Gnome Soldier artifact creature token with \"This creature's power and toughness are each equal to the number of artifacts and/or creatures you control.\"\nAt the beginning of your first main phase, you may tap five untapped artifacts and/or creatures you control. If you do, transform Thousand Moons Smithy.",
+    "text_box": "When Thousand Moons Smithy enters, create a white Gnome Soldier artifact creature token with \"This token's power and toughness are each equal to the number of artifacts and/or creatures you control.\"\nAt the beginning of your first main phase, you may tap five untapped artifacts and/or creatures you control. If you do, transform Thousand Moons Smithy.",
     "back_face": {
       "name": "Barracks of the Thousand",
-      "types": ["Land"],
+      "supertypes": ["Legendary"],
+      "types": ["Artifact", "Land"],
       "abilities": [
         {
           "Triggered": {
@@ -1393,14 +1395,8 @@
           }
         }
       ],
-      "activated_abilities": [
-        {
-          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
-          "mana_cost": "{0}",
-          "effects": [{"effect": "AddMana", "mana": "{W}"}]
-        }
-      ],
-      "text_box": "{T}: Add {W}.\nWhenever you cast an artifact or creature spell using mana from Barracks of the Thousand, create a white Gnome Soldier artifact creature token with \"This creature's power and toughness are each equal to the number of artifacts and/or creatures you control.\""
+      "mana_abilities": [{"mana": "{W}"}],
+      "text_box": "{T}: Add {W}.\nWhenever you cast an artifact or creature spell using mana produced by Barracks of the Thousand, create a white Gnome Soldier artifact creature token with \"This token's power and toughness are each equal to the number of artifacts and/or creatures you control.\""
     }
   },
   {
