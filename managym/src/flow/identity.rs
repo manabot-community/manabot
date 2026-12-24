@@ -150,6 +150,29 @@ impl Game {
         DepartedObject(object)
     }
 
+    /// CR 509.1g, 506.4: whether `source` blocked the attacking `attacker` this
+    /// combat. Permanent ids are never reused, so a departed blocker is still
+    /// recorded under its last known permanent (CR 608.2h).
+    pub fn blocked_by_source(&self, source: ObjectId, attacker: ObjectId) -> bool {
+        let Some(combat) = self.state.combat.as_ref() else {
+            return false;
+        };
+        let Some(attacker) = self.state.permanent_of(attacker) else {
+            return false;
+        };
+        let Some(blocker) = self
+            .state
+            .permanent_of(source)
+            .or_else(|| self.object_lki(source).map(|lki| lki.permanent))
+        else {
+            return false;
+        };
+        combat
+            .attacker_to_blockers
+            .get(&attacker)
+            .is_some_and(|blockers| blockers.contains(&blocker))
+    }
+
     /// The object a live battlefield permanent is.
     pub fn permanent_object(&self, permanent_id: PermanentId) -> Option<ObjectId> {
         let object = self.state.permanents.get(permanent_id.0)?.as_ref()?.object;
@@ -741,5 +764,11 @@ mod tests {
         assert!(game
             .move_appearance(stale_after_renewal, ZoneType::Hand)
             .is_none());
+    }
+}
+
+impl crate::state::predicate::CombatRelations for Game {
+    fn blocked_by(&self, blocker: ObjectId, attacker: ObjectId) -> bool {
+        self.blocked_by_source(blocker, attacker)
     }
 }

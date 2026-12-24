@@ -265,7 +265,10 @@ fn unruly_krasis_adapts_only_without_counters() {
         activate(&mut s, krasis, 0);
         spend_colorless(&mut s);
         settle(&mut s);
-        assert_eq!(counters_of(&s, krasis, CounterKind::PlusOnePlusOne), expected);
+        assert_eq!(
+            counters_of(&s, krasis, CounterKind::PlusOnePlusOne),
+            expected
+        );
     }
     crate::support::game::set_counters(&mut s, krasis, CounterKind::PlusOnePlusOne, 0);
     s.set_player_mana_pool(0, "3GU");

@@ -1412,7 +1412,10 @@ fn selfless_savior_gives_another_creature_indestructible() {
     assert!(keywords(&s, ogre).has(Keyword::Indestructible));
 }
 
-fn terror_bolt_setup(terror_owner: usize, life: i32) -> (crate::support::game::Scenario, PermanentId) {
+fn terror_bolt_setup(
+    terror_owner: usize,
+    life: i32,
+) -> (crate::support::game::Scenario, PermanentId) {
     let mut s = five_color_setup(&["Terror of the Peaks", "Lightning Bolt"]);
     let terror = s.force_permanent_on_battlefield(terror_owner, "Terror of the Peaks");
     s.game_mut().scenario_set_life(PlayerId(0), life);

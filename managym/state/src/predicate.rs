@@ -181,6 +181,18 @@ pub enum SourceRelation {
     /// shares a color with the spell", Dream Halls). Colorless objects share
     /// none. Read from `PredicateSource::colors`.
     SharesColorWithSource,
+    /// An attacking creature the asking source blocked this combat (CR 509.1g,
+    /// 506.4; Tinder Wall's "creature blocked by this creature"). A source that
+    /// left the battlefield still answers from its last known combat
+    /// membership (CR 608.2h).
+    BlockedBySource,
+}
+
+/// Combat facts a predicate reads about its asking source.
+pub trait CombatRelations {
+    /// CR 509.1g: whether `blocker` blocked the attacking `attacker` this
+    /// combat, including a blocker that has since left the battlefield.
+    fn blocked_by(&self, blocker: ObjectId, attacker: ObjectId) -> bool;
 }
 
 #[derive(Clone, Copy)]
@@ -194,6 +206,8 @@ pub struct PredicateSource<'a> {
     /// Whether the asking source's controller controls a legendary
     /// permanent with the given name, as its characteristics are now.
     pub legendary_name_you_control: Option<&'a dyn Fn(&str) -> bool>,
+    /// Combat membership reader for `SourceRelation::BlockedBySource`.
+    pub combat: Option<&'a dyn CombatRelations>,
     /// The asking source's current power, when it is on the battlefield.
     pub power: Option<i32>,
     /// The asking source's controller ("you"), when it has one.
@@ -223,6 +237,11 @@ impl SourceRelation {
         match self {
             Self::Other => source.object.is_none_or(|own| candidate != Some(own)),
             Self::This => candidate.is_some() && candidate == source.object,
+            Self::BlockedBySource => {
+                source.object.zip(candidate).zip(source.combat).is_some_and(
+                    |((blocker, attacker), combat)| combat.blocked_by(blocker, attacker),
+                )
+            }
             Self::Namesake => !name.is_empty() && name == source.name,
             Self::ChosenColor => {
                 matches!(source.chosen, Some(ValueChoice::Color(c)) if has_color(*c))
@@ -1190,6 +1209,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            combat: None,
             power: None,
             controller: None,
             object: None,
@@ -1350,6 +1370,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            combat: None,
             power: None,
             controller: None,
             object: None,
@@ -1481,6 +1502,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            combat: None,
             power: None,
             controller: None,
             object: None,
@@ -1503,6 +1525,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            combat: None,
             power: None,
             controller: None,
             object: Some(source_id),
@@ -1553,6 +1576,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            combat: None,
             power: None,
             controller: None,
             object: None,

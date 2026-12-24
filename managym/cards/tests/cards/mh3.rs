@@ -7232,7 +7232,11 @@ fn skittering_precursor_is_colorless_and_makes_spawn_for_nontoken_sacrifices_onl
     select_card(&mut s, fodder);
     spend_colorless(&mut s);
     resolve_everything(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Eldrazi Spawn Token").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Eldrazi Spawn Token")
+            .len(),
+        1
+    );
 
     let spawn = card_of(&s, permanent_named(&s, "Eldrazi Spawn Token"));
     cast(&mut s, "Fling");
@@ -7240,5 +7244,7 @@ fn skittering_precursor_is_colorless_and_makes_spawn_for_nontoken_sacrifices_onl
     select_card(&mut s, spawn);
     spend_colorless(&mut s);
     resolve_everything(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Eldrazi Spawn Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Eldrazi Spawn Token")
+        .is_empty());
 }

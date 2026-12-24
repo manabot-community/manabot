@@ -1215,8 +1215,16 @@ fn voice_of_resurgence_leaves_a_token_sized_by_your_creatures_when_it_dies() {
     cast(&mut s, "Lightning Bolt");
     assert!(s.choose_target(Target::Permanent(voice)));
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Voice of Resurgence").len(), 0);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Voice of Resurgence")
+            .len(),
+        0
+    );
     let token = s.battlefield_permanents_named(0, "Elemental Token")[0];
     let stats = s.game().characteristics(token);
-    assert_eq!((stats.power, stats.toughness), (2, 2), "Ogre plus the token itself");
+    assert_eq!(
+        (stats.power, stats.toughness),
+        (2, 2),
+        "Ogre plus the token itself"
+    );
 }

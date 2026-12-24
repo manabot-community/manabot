@@ -2121,6 +2121,7 @@ impl Game {
                 exiled_name: None,
                 exiled_card_types: None,
                 legendary_name_you_control: None,
+                combat: Some(self),
                 power: None,
                 controller: None,
                 object: None,
@@ -2161,6 +2162,7 @@ impl Game {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            combat: Some(self),
             power: matches!(
                 predicate.source_relation,
                 Some(

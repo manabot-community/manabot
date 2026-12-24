@@ -4990,7 +4990,13 @@ fn shoreline_looter_draws_without_discarding_at_threshold() {
 
 const WARLEADER: &str = "Warren Warleader";
 
-fn warleader_attack(extra: &str) -> (Scenario, managym::state::game_object::PermanentId, managym::state::game_object::PermanentId) {
+fn warleader_attack(
+    extra: &str,
+) -> (
+    Scenario,
+    managym::state::game_object::PermanentId,
+    managym::state::game_object::PermanentId,
+) {
     use crate::support::{
         game::{clear_summoning_sickness, combat_priority_setup},
         play::attack_with_group,
@@ -5010,7 +5016,10 @@ fn warleader_attack(extra: &str) -> (Scenario, managym::state::game_object::Perm
 /// not itself raising an attack trigger (CR 508.4).
 #[test]
 fn warren_warleader_attack_mode_creates_a_tapped_and_attacking_rabbit() {
-    use crate::support::{inspect::tapped, play::{choose_mode, pass_until, settle}};
+    use crate::support::{
+        inspect::tapped,
+        play::{choose_mode, pass_until, settle},
+    };
     use managym::agent::action::ActionSpaceKind;
     let (mut s, leader, _) = warleader_attack("Gray Ogre");
     pass_until(&mut s, ActionSpaceKind::Modal);

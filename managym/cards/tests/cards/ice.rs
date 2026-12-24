@@ -1120,3 +1120,62 @@ fn jeweled_amulet_keeps_its_noted_type_across_cold_restore_and_fork() {
         ManaTypeSet::of(Color::Blue)
     );
 }
+
+/// Player 1 attacks with a Gray Ogre; player 0's Tinder Wall blocks it when
+/// `block`. Returns the scenario at player 0's declare-blockers priority.
+fn tinder_wall_combat(block: bool) -> (Scenario, PermanentId, PermanentId) {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::play::attack_with;
+    let mut s = five_color_setup(&["Tinder Wall", "Gray Ogre"]);
+    s.game_mut().skip_trivial = true;
+    s.allow_priority_floats();
+    let wall = s.force_permanent_on_battlefield(0, "Tinder Wall");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::DeclareBlockers);
+    if block {
+        s.declare_block();
+    } else {
+        s.decline_block();
+    }
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    if s.action_space().player != Some(managym::state::game_object::PlayerId(0)) {
+        s.pass_priority();
+    }
+    s.set_player_mana_pool(0, "RR");
+    (s, wall, ogre)
+}
+
+/// Tinder Wall's "Sacrifice: It deals 2 damage to target creature blocked by
+/// Tinder Wall" still resolves after the Wall is sacrificed as a cost; the
+/// damage uses the Wall as its last-known source (CR 608.2h).
+#[test]
+fn tinder_wall_damages_the_attacker_it_blocked_after_being_sacrificed() {
+    let (mut s, wall, _) = tinder_wall_combat(true);
+    assert!(offers_ability(&mut s, wall, 1));
+    activate(&mut s, wall, 1);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Tinder Wall").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+/// A Tinder Wall that is not blocking has no legal target for the damage
+/// ability (CR 602.2b), though its mana ability stays usable.
+#[test]
+fn tinder_wall_cannot_damage_an_attacker_it_did_not_block() {
+    let (mut s, wall, _) = tinder_wall_combat(false);
+    assert!(!offers_ability(&mut s, wall, 1));
+    assert!(offers_ability(&mut s, wall, 0));
+}
+
+/// Outside combat there is nothing the Wall blocked.
+#[test]
+fn tinder_wall_damage_needs_a_blocked_creature() {
+    use crate::support::game::five_color_setup;
+    let mut s = five_color_setup(&["Tinder Wall", "Gray Ogre"]);
+    let wall = s.force_permanent_on_battlefield(0, "Tinder Wall");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert!(!offers_ability(&mut s, wall, 1));
+}

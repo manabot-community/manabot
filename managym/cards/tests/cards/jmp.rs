@@ -101,7 +101,10 @@ fn two_bruvacs_quadruple_opponent_mill() {
 
 fn witch_end_step(
     gain_life: bool,
-) -> (crate::support::game::Scenario, managym::state::game_object::ObjectId) {
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::ObjectId,
+) {
     use crate::support::{
         game::{five_color_setup, move_card},
         inspect::{library_card, permanent_named},

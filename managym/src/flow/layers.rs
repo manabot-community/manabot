@@ -957,7 +957,9 @@ impl ReadSet {
                 | SourceRelation::PowerAtMostSource,
             ) => POWER,
             Some(SourceRelation::NamesakeOfLegendaryYouControl) => NAME | SUPERTYPES,
-            Some(SourceRelation::Other | SourceRelation::This) => 0,
+            Some(
+                SourceRelation::Other | SourceRelation::This | SourceRelation::BlockedBySource,
+            ) => 0,
         };
         if p.named.is_some() {
             fields |= NAME;
@@ -4420,6 +4422,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 exiled_name: None,
                 exiled_card_types: None,
                 legendary_name_you_control: None,
+                combat: Some(self.input.game()),
                 power: None,
                 controller: Some(self.controller(id)),
                 object: source.map(|source| source.object),

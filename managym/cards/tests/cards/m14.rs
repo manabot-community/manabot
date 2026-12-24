@@ -511,9 +511,14 @@ fn young_pyromancer_makes_an_elemental_for_instants_and_sorceries_only() {
     cast(&mut s, "Gray Ogre");
     spend_colorless(&mut s);
     resolve_everything(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Elemental Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Elemental Token")
+        .is_empty());
     cast(&mut s, "Lightning Bolt");
     target_opponent(&mut s);
     resolve_everything(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Elemental Token").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Elemental Token").len(),
+        1
+    );
 }

@@ -2253,6 +2253,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 }
                 SourceRelation::Other => "other than this permanent",
                 SourceRelation::This => "that is this permanent",
+                SourceRelation::BlockedBySource => "blocked by this creature",
                 SourceRelation::NamesakeOfLegendaryYouControl => {
                     "with the same name as a legendary permanent you control"
                 }

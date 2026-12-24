@@ -1,5 +1,7 @@
 //! Planar Chaos card behavior.
-use crate::support::game::{five_color_setup, force_new_card_in_hand, set_counters, until_end_of_turn, Scenario};
+use crate::support::game::{
+    five_color_setup, force_new_card_in_hand, set_counters, until_end_of_turn, Scenario,
+};
 use crate::support::inspect::{card_of, zone_of};
 use crate::support::play::{activate_card, cast, settle};
 use managym::state::{
@@ -528,10 +530,8 @@ fn simian_spirit_guide_exiles_from_hand_for_red_without_the_stack() {
 /// it, with no land on the battlefield (CR 605.3b).
 #[test]
 fn simian_spirit_guide_mana_pays_for_a_spell_without_lands() {
-    let mut s = crate::support::game::five_color_unfunded_setup(&[
-        "Simian Spirit Guide",
-        "Lightning Bolt",
-    ]);
+    let mut s =
+        crate::support::game::five_color_unfunded_setup(&["Simian Spirit Guide", "Lightning Bolt"]);
     let guide = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
     activate_card(&mut s, guide, 0);
     cast(&mut s, "Lightning Bolt");
