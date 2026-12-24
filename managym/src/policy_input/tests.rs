@@ -5691,6 +5691,68 @@ fn input_folds_permanent_history_when_the_roster_cannot_read_it() {
     }
 }
 
+/// CR 120.2: the damage log reaches the model only when a card in the game
+/// reads it (Ojer Axonil's Temple of Power), under both frame layouts, summed
+/// per (seat, combat, colors) on each seat's node, and a search fork keeps it.
+#[test]
+fn input_projects_damage_dealt_this_turn_when_the_roster_reads_it() {
+    use crate::flow::turn::RecordedDamageDealt;
+    use crate::state::mana::Color;
+    let player = PlayerId(0);
+    let facts = |game: &Game, card_frames: bool| -> Vec<Vec<(u16, i32)>> {
+        let input = admitted_input(game, card_frames);
+        let mut found: Vec<_> = input
+            .nodes
+            .iter()
+            .flat_map(|node| node.programs.iter())
+            .filter(|program| program.first() == Some(&TextTerm::DamageDealtThisTurn.word()))
+            .cloned()
+            .collect();
+        found.sort();
+        found
+    };
+    for (roster_card, reads) in [("Island", false), ("Ojer Axonil, Deepest Might", true)] {
+        let mut game = priority_fixture_with_decklists(&[roster_card], DecklistMode::Open);
+        for (combat, amount, colors) in [
+            (false, 3, Color::Red.bit()),
+            (false, 1, Color::Red.bit()),
+            (true, 2, 0),
+        ] {
+            game.state.record_damage_dealt_log(RecordedDamageDealt {
+                controller: player,
+                combat,
+                amount,
+                colors,
+            });
+        }
+        game.state.record_damage_dealt_log(RecordedDamageDealt {
+            controller: PlayerId(1),
+            combat: false,
+            amount: 9,
+            colors: Color::Black.bit(),
+        });
+        game.scenario_refresh_priority().unwrap();
+        let fork = game.fork_unobserved();
+        for card_frames in [false, true] {
+            let seen = facts(&game, card_frames);
+            assert_eq!(
+                seen.len(),
+                if reads { 3 } else { 0 },
+                "{roster_card} frames={card_frames} {seen:?}"
+            );
+            assert_eq!(seen, facts(&fork, card_frames), "fork keeps the log");
+            if reads {
+                let amounts: Vec<_> = seen.iter().map(|p| p[1].1).collect();
+                assert_eq!(amounts, [2, 4, 9], "per seat, red noncombat 3+1 summed");
+            }
+        }
+        assert_eq!(
+            fork.state.turn.damage_dealt_this_turn,
+            game.state.turn.damage_dealt_this_turn
+        );
+    }
+}
+
 #[test]
 fn input_folds_graveyard_history_when_the_roster_cannot_read_it() {
     use TextTerm::{DiscardedThisTurn, FromBattlefieldThisTurn, PutIntoGraveyardThisTurn};
