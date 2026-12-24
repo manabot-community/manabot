@@ -5152,6 +5152,25 @@ fn ral_emblem_grants_storm_and_stacks_with_printed_storm() {
     assert_eq!(top_spell(&s).storm, 2, "printed storm plus the emblem's");
 }
 
+/// CR 702.40b: each emblem is its own source of storm, so two emblems give
+/// an instant two instances.
+#[test]
+fn two_ral_emblems_grant_two_storm_instances() {
+    use crate::support::{inspect::top_spell, play::activate};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Ral, Crackling Wit", "Lightning Bolt", "Gray Ogre"]);
+    for _ in 0..2 {
+        let ral = s.force_permanent_on_battlefield(0, "Ral, Crackling Wit");
+        crate::support::game::set_counters(&mut s, ral, CounterKind::Loyalty, 10);
+        activate(&mut s, ral, 2);
+        settle(&mut s);
+    }
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).storm, 2, "one instance per emblem");
+}
+
 /// The emblem reaches instants and sorceries only, never creature spells.
 #[test]
 fn ral_emblem_grants_no_storm_to_a_creature_spell() {
