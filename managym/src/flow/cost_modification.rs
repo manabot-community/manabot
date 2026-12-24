@@ -291,7 +291,9 @@ impl Game {
                 modifier,
                 controller,
                 source,
-                source.filter(|&s| s == object).map(|_| &cast.announced_costs),
+                source
+                    .filter(|&s| s == object)
+                    .map(|_| &cast.announced_costs),
             )
     }
 
@@ -710,7 +712,12 @@ impl Game {
             .plot_cost_modifiers
             .iter()
             .filter(|source| {
-                self.modifier_condition(&source.modifier, source.controller, Some(source.object), None)
+                self.modifier_condition(
+                    &source.modifier,
+                    source.controller,
+                    Some(source.object),
+                    None,
+                )
             })
             .filter_map(|source| {
                 activation_price(&source.modifier.change, |value| {
@@ -800,7 +807,12 @@ impl Game {
                     CostSubject::This | CostSubject::Spells { .. } | CostSubject::Plot => false,
                 };
                 if !subject
-                    || !self.modifier_condition(modifier, source.controller, Some(source.object), None)
+                    || !self.modifier_condition(
+                        modifier,
+                        source.controller,
+                        Some(source.object),
+                        None,
+                    )
                 {
                     return None;
                 }
@@ -890,7 +902,12 @@ impl Game {
                 .modifier
                 .activation_zone
                 .is_none_or(|zone| zone == ability.zone.zone())
-            && self.modifier_condition(&source.modifier, source.controller, Some(source.object), None)
+            && self.modifier_condition(
+                &source.modifier,
+                source.controller,
+                Some(source.object),
+                None,
+            )
     }
 
     /// The printed and battlefield prices are already fixed. Target choices
@@ -965,7 +982,8 @@ impl Game {
         };
         let mut hosts = Vec::new();
         for modifier in &ability.cost_modifications {
-            if modifier.target.is_none() || !self.modifier_condition(modifier, player, Some(object), None)
+            if modifier.target.is_none()
+                || !self.modifier_condition(modifier, player, Some(object), None)
             {
                 continue;
             }

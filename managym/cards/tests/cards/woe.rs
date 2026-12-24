@@ -1,7 +1,7 @@
 //! Wilds of Eldraine card tests.
 use crate::support::{
     game::{five_color_unfunded_setup, force_new_card_in_hand, move_from_library},
-    inspect::{card_of, has_action, now, offered_cards, top_spell, zone_of},
+    inspect::{card_of, hand, has_action, library, now, offered_cards, top_spell, zone_of},
     play::{
         activate, cast_card, castable, choose, command, fork_selecting, pass_until, pay_rest,
         select_card, settle,
@@ -3502,10 +3502,7 @@ mod instants_part_one {
         play::{cast, choose_mode, settle, spend_colorless},
     };
     use managym::state::{
-        card::Keyword,
-        permanent::CounterKind,
-        game_object::Target,
-        zone::ZoneType,
+        card::Keyword, game_object::Target, permanent::CounterKind, zone::ZoneType,
     };
 
     #[test]
@@ -3586,7 +3583,10 @@ mod instants_part_one {
         assert!(s.choose_target(Target::Permanent(ogre)));
         spend_colorless(&mut s);
         settle(&mut s);
-        assert_eq!(zone_of(&s, crate::support::inspect::now(&s, card)), Some(ZoneType::Exile));
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Exile)
+        );
     }
 
     #[test]
@@ -3641,7 +3641,11 @@ mod instants_part_one {
         assert!(keywords(&untap, giant).has(Keyword::Indestructible));
     }
 
-    fn cast_on_permanent(s: &mut crate::support::game::Scenario, card: &str, target: managym::state::game_object::PermanentId) {
+    fn cast_on_permanent(
+        s: &mut crate::support::game::Scenario,
+        card: &str,
+        target: managym::state::game_object::PermanentId,
+    ) {
         cast(s, card);
         assert!(s.choose_target(Target::Permanent(target)));
         spend_colorless(s);
@@ -3658,7 +3662,11 @@ mod instants_part_one {
             cast_on_permanent(&mut s, "Break the Spell", aura);
             assert!(s.game().state.permanents[aura].is_none());
             // `cast` adds the card to hand first.
-            assert_eq!(s.zone_size(0, ZoneType::Hand), before + draws, "seat {seat}");
+            assert_eq!(
+                s.zone_size(0, ZoneType::Hand),
+                before + draws,
+                "seat {seat}"
+            );
         }
     }
 
@@ -3670,20 +3678,32 @@ mod instants_part_one {
         let card = crate::support::inspect::card_of(&s, aura);
         let before = s.zone_size(0, ZoneType::Hand);
         cast_on_permanent(&mut s, "Break the Spell", aura);
-        assert_eq!(zone_of(&s, crate::support::inspect::now(&s, card)), Some(ZoneType::Exile));
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Exile)
+        );
         assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
     }
 
     #[test]
     fn eerie_interference_prevents_creature_damage_to_you_but_not_spell_damage() {
-        use managym::{agent::action::{Action, ActionSpaceKind}, flow::turn::StepKind};
-        use crate::support::{game::clear_summoning_sickness, play::{cast_owned, choose}};
+        use crate::support::{
+            game::clear_summoning_sickness,
+            play::{cast_owned, choose},
+        };
+        use managym::{
+            agent::action::{Action, ActionSpaceKind},
+            flow::turn::StepKind,
+        };
         let mut s = five_color_setup(&["Eerie Interference", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
         clear_summoning_sickness(&mut s, ogre);
         s.advance_to_active_step(1, StepKind::DeclareAttackers);
         while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
-            choose(&mut s, |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == ogre));
+            choose(
+                &mut s,
+                |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == ogre),
+            );
         }
         s.pass_priority();
         s.set_player_mana_pool(0, "2W");
@@ -3699,7 +3719,12 @@ mod instants_part_one {
         // Craw Wurm has toughness 4, so 3 damage is survivable and 4 is not.
         for (adventure_card, wurm_survives) in [(false, true), (true, false)] {
             let mut s = five_color_setup(&[
-                "Frantic Firebolt", "Craw Wurm", "Lightning Bolt", "Divination", "Gray Ogre", "Beluna Grandsquall",
+                "Frantic Firebolt",
+                "Craw Wurm",
+                "Lightning Bolt",
+                "Divination",
+                "Gray Ogre",
+                "Beluna Grandsquall",
             ]);
             let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
             plant_in_graveyard(&mut s, 0, "Lightning Bolt");
@@ -3745,7 +3770,10 @@ mod instants_part_one {
 
     #[test]
     fn misleading_motes_lets_the_owner_choose_top_or_bottom() {
-        use crate::support::{inspect::{library, library_top}, play::pass_until};
+        use crate::support::{
+            inspect::{library, library_top},
+            play::pass_until,
+        };
         use managym::agent::action::ActionSpaceKind;
         use managym::state::game_object::PlayerId;
         let mut s = five_color_setup(&["Misleading Motes", "Gray Ogre"]);
@@ -3758,14 +3786,28 @@ mod instants_part_one {
         assert_eq!(s.action_space().player, Some(PlayerId(1)));
         let mut fork = s.clone();
         choose_mode(&mut fork, 0);
-        assert_eq!(library_top(&fork, 1), crate::support::inspect::now(&fork, card));
+        assert_eq!(
+            library_top(&fork, 1),
+            crate::support::inspect::now(&fork, card)
+        );
         choose_mode(&mut s, 1);
         assert_eq!(library(&s, 1)[0], crate::support::inspect::now(&s, card));
     }
 
-    fn stutter_against_ogre(faeries: usize, spare: &str) -> (crate::support::game::Scenario, managym::state::game_object::ObjectId) {
-        use crate::support::{game::{five_color_unfunded_setup, move_to_hand}, inspect::stack_spell_card, play::cast_card};
-        let mut s = five_color_unfunded_setup(&["Spell Stutter", "Gray Ogre", "Spellstutter Sprite"]);
+    fn stutter_against_ogre(
+        faeries: usize,
+        spare: &str,
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::ObjectId,
+    ) {
+        use crate::support::{
+            game::{five_color_unfunded_setup, move_to_hand},
+            inspect::stack_spell_card,
+            play::cast_card,
+        };
+        let mut s =
+            five_color_unfunded_setup(&["Spell Stutter", "Gray Ogre", "Spellstutter Sprite"]);
         for _ in 0..faeries {
             s.force_permanent_on_battlefield(0, "Spellstutter Sprite");
         }
@@ -3811,7 +3853,13 @@ mod instants_part_one {
 
 /// Player 0 casts a Gray Ogre and holds priority, so Ice Out has a spell to
 /// counter; the pool is then reset to exactly `pool` (CR 601.2f pricing).
-fn ice_out_setup(pool: &str, fodder: &[&str]) -> (crate::support::game::Scenario, managym::state::game_object::ObjectId) {
+fn ice_out_setup(
+    pool: &str,
+    fodder: &[&str],
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::ObjectId,
+) {
     let mut s = five_color_unfunded_setup(&["Ice Out", "Gray Ogre", "Elemental Bond"]);
     s.set_player_mana_pool(0, "RRR");
     let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
@@ -3871,4 +3919,180 @@ fn ice_out_bargained_for_two_mana_keeps_mana_value_three() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 0);
     assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 0);
+}
+
+/// Cast a Bargain instant: announce `x` when asked, answer the bargain offer,
+/// aim it at `target`, sacrifice the offered permanent, and pay.
+fn cast_bargain_spell(
+    s: &mut crate::support::game::Scenario,
+    card: ObjectId,
+    x: Option<usize>,
+    bargain: bool,
+    target: Option<Target>,
+) {
+    cast_card(s, card);
+    if let Some(x) = x {
+        choose(
+            s,
+            |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == x),
+        );
+    }
+    if has_action(s, |a| matches!(a, Action::Decline { .. })) {
+        choose(s, |a| {
+            if bargain {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+    }
+    if let Some(target) = target {
+        pass_until(s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(target));
+    }
+    if bargain {
+        let sacrifice = offered_cards(s)[0];
+        select_card(s, sacrifice);
+    }
+    settle_payment(s);
+    settle(s);
+}
+
+/// -3/-3 unbargained, -5/-5 bargained.
+#[test]
+fn candy_grapple_shrinks_by_five_only_when_bargained() {
+    for bargain in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Candy Grapple", "Shivan Dragon"]);
+        let target = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+        s.game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        let grapple = force_new_card_in_hand(&mut s, 0, "Candy Grapple");
+        s.set_player_mana_pool(0, "1B");
+        cast_bargain_spell(
+            &mut s,
+            grapple,
+            None,
+            bargain,
+            Some(Target::Permanent(target)),
+        );
+        // 5/5: -3/-3 leaves a 2/2; -5/-5 kills it.
+        if bargain {
+            assert!(s.game().state.permanents[target].is_none());
+        } else {
+            let view = s.game().characteristics(target);
+            assert_eq!((view.power, view.toughness), (2, 2));
+        }
+    }
+}
+
+/// 3 damage unbargained (a 4-toughness creature survives); destroy bargained.
+#[test]
+fn kellans_lightblades_destroys_a_bargained_attacker_that_damage_would_not() {
+    for bargain in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Kellan's Lightblades", "Shivan Dragon"]);
+        let target = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+        s.game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        let blades = force_new_card_in_hand(&mut s, 0, "Kellan's Lightblades");
+        s.set_player_mana_pool(0, "1W");
+        // Not attacking or blocking: not a legal target.
+        assert!(!castable(&mut s, blades));
+        s.game_mut().state.permanents[target]
+            .as_mut()
+            .unwrap()
+            .attacking = true;
+        cast_bargain_spell(
+            &mut s,
+            blades,
+            None,
+            bargain,
+            Some(Target::Permanent(target)),
+        );
+        assert_eq!(s.game().state.permanents[target].is_none(), bargain);
+    }
+}
+
+/// X damage unbargained, twice X bargained, including X = 0.
+#[test]
+fn stonesplitter_bolt_deals_twice_x_when_bargained() {
+    for (bargain, x, damage) in [(false, 2, 2), (true, 2, 4), (true, 0, 0), (false, 0, 0)] {
+        let mut s = five_color_unfunded_setup(&["Stonesplitter Bolt", "Shivan Dragon"]);
+        let target = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+        s.game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        let bolt = force_new_card_in_hand(&mut s, 0, "Stonesplitter Bolt");
+        s.set_player_mana_pool(0, "RRR");
+        cast_bargain_spell(
+            &mut s,
+            bolt,
+            Some(x),
+            bargain,
+            Some(Target::Permanent(target)),
+        );
+        assert_eq!(
+            s.game().state.permanents[target].as_ref().unwrap().damage,
+            damage,
+            "bargain {bargain} X {x}"
+        );
+    }
+}
+
+/// Two cards from the top four, or the top eight when bargained; the rest go
+/// to the bottom of the library.
+#[test]
+fn farsight_ritual_takes_two_cards_whether_or_not_bargained() {
+    for bargain in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Farsight Ritual"]);
+        s.game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        let ritual = force_new_card_in_hand(&mut s, 0, "Farsight Ritual");
+        s.set_player_mana_pool(0, "2UU");
+        let library_before = library(&s, 0).len();
+        cast_bargain_spell(&mut s, ritual, None, bargain, None);
+        let window = if bargain { 8 } else { 4 };
+        let mut offered = 0;
+        while s.action_space().kind != ActionSpaceKind::Priority && offered < window {
+            let card = offered_cards(&s)[0];
+            select_card(&mut s, card);
+            offered += 1;
+        }
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 2, "bargain {bargain}");
+        assert_eq!(library(&s, 0).len(), library_before - 2);
+    }
+}
+
+/// Unbargained: draw two, lose 2. Bargained: first bin the top four, then draw.
+#[test]
+fn rowans_grim_search_looks_before_drawing_only_when_bargained() {
+    let mut s = five_color_unfunded_setup(&["Rowan's Grim Search"]);
+    let ritual = force_new_card_in_hand(&mut s, 0, "Rowan's Grim Search");
+    s.set_player_mana_pool(0, "2B");
+    cast_bargain_spell(&mut s, ritual, None, false, None);
+    assert_eq!(hand(&s, 0).len(), 2);
+    assert_eq!(s.life(0), 18);
+
+    let mut s = five_color_unfunded_setup(&["Rowan's Grim Search"]);
+    s.game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    let search = force_new_card_in_hand(&mut s, 0, "Rowan's Grim Search");
+    s.set_player_mana_pool(0, "2B");
+    cast_bargain_spell(&mut s, search, None, true, None);
+    settle(&mut s);
+    assert_eq!(s.life(0), 18);
+    assert_eq!(hand(&s, 0).len(), 2);
+    // Four cards were looked at; at most two returned to the top (and were
+    // drawn), so at least the spell and two others are in the graveyard.
+    let graveyard = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PlayerId(0))
+        .len();
+    assert!(graveyard >= 3, "graveyard {graveyard}");
 }

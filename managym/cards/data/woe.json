@@ -2212,7 +2212,8 @@
             "effects": [
               {"effect": "Move", "library_end": "Top", "what": "Selected", "to": "Library"},
               {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
-            ]
+            ],
+            "if_declined": [{"effect": "Move", "what": "Unselected", "to": "Graveyard"}]
           }
         ]
       },
