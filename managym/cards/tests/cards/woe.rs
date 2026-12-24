@@ -4284,6 +4284,29 @@ mod virtues {
         assert_eq!(s.zone_size(1, ZoneType::Hand), before - 3);
     }
 
+    /// CR 603.2d, 603.3d: each extra instance of an enters trigger chooses its own
+    /// target, so one Flametongue Kavu under Virtue of Knowledge kills two creatures.
+    #[test]
+    fn virtue_of_knowledge_instances_choose_distinct_targets() {
+        use crate::support::play::enter_until_target;
+        let mut s = five_color_setup(&["Virtue of Knowledge", "Flametongue Kavu", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Virtue of Knowledge");
+        let giants = [
+            s.force_permanent_on_battlefield(1, "Hill Giant"),
+            s.force_permanent_on_battlefield(1, "Hill Giant"),
+        ];
+        assert_ne!(giants[0], giants[1]);
+        enter_until_target(&mut s, "Flametongue Kavu");
+        assert!(s.choose_target(Target::Permanent(giants[0])));
+        assert!(s.choose_target(Target::Permanent(giants[1])));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Flametongue Kavu").len(),
+            1
+        );
+    }
+
     /// Vantress Visions copies a triggered ability you control (CR 707.10).
     #[test]
     fn vantress_visions_copies_your_triggered_ability() {
