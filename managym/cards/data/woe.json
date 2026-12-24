@@ -699,18 +699,10 @@
                 "clause": {
                   "zones": ["Battlefield"],
                   "whose": {"controlled_by": "You"},
-                  "any_clause_of": [
-                    {
-                      "zones": ["Battlefield"],
-                      "whose": {"controlled_by": "You"},
-                      "card_type": "Artifact"
-                    },
-                    {
-                      "zones": ["Battlefield"],
-                      "whose": {"controlled_by": "You"},
-                      "card_type": "Enchantment"
-                    },
-                    {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "token": true}
+                  "any_of": [
+                    {"card_type": "Artifact"},
+                    {"card_type": "Enchantment"},
+                    {"token": true}
                   ]
                 }
               },

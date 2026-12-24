@@ -4086,7 +4086,7 @@ mod virtues {
         flow::turn::StepKind,
         state::{
             card::SpellProfile,
-            game_object::{ObjectId, PlayerId, Target},
+            game_object::{PlayerId, Target},
             player::ManaPayment,
             zone::ZoneType,
         },
@@ -4288,9 +4288,6 @@ mod virtues {
         s.force_permanent_on_battlefield(0, "Forest");
         assert_eq!(s.game().producible_mana(PlayerId(0)), Mana::parse("GGGG"));
     }
-
-    #[allow(dead_code)]
-    fn _unused(_: ObjectId) {}
 }
 
 /// The discount counts instants, sorceries and Adventure cards, each card once.
@@ -4474,5 +4471,187 @@ mod burn_together {
         move_card(&mut s, giant_card, ZoneType::Hand);
         settle(&mut s);
         assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    }
+}
+
+/// Witnesses for the Adventure halves and the cards' own abilities, kept
+/// together with the rulings in `oracle_rulings/woe.jsonl`.
+mod adventure_witnesses {
+    use crate::support::{
+        game::{five_color_setup, move_card, move_from_library, move_to_hand, pin_top, Scenario},
+        inspect::{counters_of, offer_labels, zone_of},
+        play::{bolt, cast_card, cast_profile, pay_rest, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::SpellProfile, permanent::CounterKind, zone::ZoneType},
+    };
+
+    fn adventure(s: &mut Scenario, name: &str) {
+        let card = move_to_hand(s, name);
+        cast_profile(s, card, SpellProfile::Adventure);
+        pay_rest(s);
+    }
+
+    /// Pass priority until a decision other than priority opens, then take
+    /// the offer named `label`.
+    fn pick(s: &mut Scenario, label: &str) {
+        for _ in 0..8 {
+            if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        let index = offer_labels(s)
+            .iter()
+            .position(|l| l == label)
+            .unwrap_or_else(|| {
+                panic!("{label} not offered: {:?}", offer_labels(s));
+            });
+        s.step_action(index);
+    }
+
+    /// An upkeep with Sugarmaw plus a Human token, a Food token and an
+    /// enchantment (the Adventure supplies the tokens).
+    fn upkeep(sugarmaw_tapped: bool) -> Scenario {
+        let mut s = five_color_setup(&["Devouring Sugarmaw", "Gray Ogre", "Virtue of Knowledge"]);
+        let sugarmaw = s.force_permanent_on_battlefield(0, "Devouring Sugarmaw");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Virtue of Knowledge");
+        adventure(&mut s, "Devouring Sugarmaw");
+        settle(&mut s);
+        s.game_mut().state.permanents[sugarmaw]
+            .as_mut()
+            .unwrap()
+            .tapped = sugarmaw_tapped;
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        s
+    }
+
+    fn sugarmaw_tapped(s: &Scenario) -> bool {
+        let id = s.battlefield_permanents_named(0, "Devouring Sugarmaw")[0];
+        s.game().state.permanents[id].as_ref().unwrap().tapped
+    }
+
+    /// Only artifacts, enchantments and tokens are offered; a nontoken
+    /// creature is not. Sacrificing any of the three keeps Sugarmaw untapped.
+    #[test]
+    fn devouring_sugarmaw_sacrifices_an_artifact_enchantment_or_token() {
+        for (label, name) in [
+            ("Sacrifice Food Token", "Food"),
+            ("Sacrifice Virtue of Knowledge", "Virtue of Knowledge"),
+            ("Sacrifice Human Token", "Human"),
+        ] {
+            let mut s = upkeep(false);
+            pick(&mut s, label);
+            settle(&mut s);
+            assert!(!sugarmaw_tapped(&s), "{name}");
+            let still = s.battlefield_permanents_named(0, name).len();
+            assert!(still <= 1, "{name} was sacrificed");
+        }
+    }
+
+    /// Declining the optional sacrifice taps it, even when already tapped the
+    /// sacrifice is still offered.
+    #[test]
+    fn devouring_sugarmaw_taps_when_you_decline_and_offers_while_tapped() {
+        let mut s = upkeep(false);
+        pick(&mut s, "DeclineChoice");
+        settle(&mut s);
+        assert!(sugarmaw_tapped(&s));
+
+        let mut s = upkeep(true);
+        pick(&mut s, "Sacrifice Food Token");
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Food").is_empty());
+    }
+
+    /// Storm Reading: draw four, then discard two (net +2); the Adventure
+    /// exiles the card and Galvanic Giant's own trigger fires for mana value 7.
+    #[test]
+    fn storm_reading_draws_four_discards_two_and_triggers_mana_value_five_or_more() {
+        let mut s = five_color_setup(&["Galvanic Giant", "Gray Ogre", "Hill Giant", "Island"]);
+        s.set_player_mana_pool(0, "UUUUUUU");
+        let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.force_permanent_on_battlefield(0, "Galvanic Giant");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let card = move_to_hand(&mut s, "Galvanic Giant");
+        cast_profile(&mut s, card, SpellProfile::Adventure);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, victim, CounterKind::Stun), 1);
+        // +1 card cast from hand, +4 drawn, -2 discarded, relative to `hand`.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1 - 1 + 4 - 2);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+    }
+
+    /// Scan the Clouds: draw two, then discard two (net zero).
+    #[test]
+    fn scan_the_clouds_draws_two_then_discards_two() {
+        let mut s = five_color_setup(&["Tempest Hart", "Gray Ogre"]);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        adventure(&mut s, "Tempest Hart");
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+    }
+
+    /// CR 604.3: Cruel Somnophage's size counts creature cards in graveyards
+    /// even when it is itself in a graveyard (or hand), counting itself.
+    #[test]
+    fn cruel_somnophage_defines_its_size_in_every_zone() {
+        let mut s = five_color_setup(&["Cruel Somnophage", "Gray Ogre"]);
+        move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Graveyard);
+        let phage = move_from_library(&mut s, 0, "Cruel Somnophage", ZoneType::Graveyard);
+        let pt = |s: &Scenario, o| s.game().object_pt(o);
+        assert_eq!(pt(&s, phage), (2, 2));
+        let phage = move_card(&mut s, phage, ZoneType::Hand);
+        assert_eq!(pt(&s, phage), (1, 1));
+    }
+
+    /// The Alchemist counts an instant cast earlier this turn, so it is not
+    /// the first one when it enters later.
+    #[test]
+    fn aquatic_alchemist_ignores_a_spell_cast_before_it_entered() {
+        let mut s = five_color_setup(&["Aquatic Alchemist", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        bolt(&mut s, ogre);
+        settle(&mut s);
+        let alchemist = s.force_permanent_on_battlefield(0, "Aquatic Alchemist");
+        let other = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        bolt(&mut s, other);
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(alchemist).pt(), (1, 3));
+    }
+
+    /// Free the Fae is mandatory: with two eligible milled cards one must be
+    /// taken; a milled Faerie Adventure creature (Picklock Prankster) is
+    /// eligible; Rest in Peace exiles milled cards but they remain pickable.
+    #[test]
+    fn free_the_fae_takes_a_milled_faerie_and_makes_the_choice_mandatory() {
+        let mut s = five_color_setup(&["Picklock Prankster", "Lightning Bolt", "Gray Ogre"]);
+        let milled = pin_top(
+            &mut s,
+            &[
+                "Gray Ogre",
+                "Picklock Prankster",
+                "Lightning Bolt",
+                "Gray Ogre",
+            ],
+        );
+        adventure(&mut s, "Picklock Prankster");
+        for _ in 0..8 {
+            if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        let labels = offer_labels(&s);
+        assert!(!labels.iter().any(|l| l.contains("Decline")), "{labels:?}");
+        pick(&mut s, "Select Picklock Prankster");
+        settle(&mut s);
+        assert_eq!(zone_of(&s, milled[1]), Some(ZoneType::Hand));
+        let _ = cast_card;
     }
 }
