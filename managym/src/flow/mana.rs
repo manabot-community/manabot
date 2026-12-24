@@ -10548,6 +10548,14 @@ pub(super) fn scale_mana_choices(choices: &mut [Mana], factor: u8) {
 }
 
 fn deduplicate_mana(outputs: &mut Vec<Mana>) {
+    // Keep ordinary color choices allocation-free. Wide splits need constant-time
+    // lookup, but the first payment witness still depends on vector order.
+    if outputs.len() > 16 {
+        let mut seen = FastHashSet::with_capacity_and_hasher(outputs.len(), Default::default());
+        outputs.retain(|output| seen.insert(output.clone()));
+        return;
+    }
+
     let mut index = 0;
     while index < outputs.len() {
         if outputs[..index].contains(&outputs[index]) {
