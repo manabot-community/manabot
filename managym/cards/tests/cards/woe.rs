@@ -6058,12 +6058,13 @@ mod ingenious_prodigy_upkeep {
     }
 }
 
-/// Oracle ruling witnesses for the WOE creature batch (part 2).
+/// Oracle ruling witnesses for Wilds of Eldraine.
 mod ruling_witnesses {
     use super::*;
     use crate::support::{
         game::{set_counters, until_end_of_turn},
-        inspect::{counters, keywords, permanent_named},
+        inspect::{counters, counters_of, keywords, permanent_named, tapped},
+        play::{cast, spend_colorless, stack_departures},
     };
     use managym::state::{effect::Modification, permanent::CounterKind};
 
@@ -6256,6 +6257,144 @@ mod ruling_witnesses {
             },
             "a new Johann grants a new permission"
         );
+    }
+
+    /// CR 608.2b. Remove the sole target before resolution.
+    fn cast_then_lose_the_target(card: &str) -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&[card, "Gray Ogre"]);
+        let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let target_card = card_of(&s, target);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast(&mut s, card);
+        assert!(s.choose_target(Target::Permanent(target)));
+        spend_colorless(&mut s);
+        move_card(&mut s, target_card, ZoneType::Graveyard);
+        stack_departures(&mut s);
+        settle(&mut s);
+        // cast adds the spell to hand first, so an unchanged hand means no draw.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        s
+    }
+
+    #[test]
+    fn flick_a_coin_with_an_illegal_target_does_nothing() {
+        let s = cast_then_lose_the_target("Flick a Coin");
+        assert!(s
+            .battlefield_permanents_named(0, "Treasure Token")
+            .is_empty());
+    }
+
+    #[test]
+    fn rat_out_with_an_illegal_target_makes_no_rat() {
+        let s = cast_then_lose_the_target("Rat Out");
+        assert!(s.battlefield_permanents_named(0, "Rat Token").is_empty());
+    }
+
+    #[test]
+    fn plunge_into_winter_with_an_illegal_target_does_nothing() {
+        cast_then_lose_the_target("Plunge into Winter");
+    }
+
+    #[test]
+    fn break_the_spell_destroys_an_opponents_token_enchantment_and_draws() {
+        let mut s = five_color_setup(&["Break the Spell", "Gray Ogre"]);
+        let host = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let role = s
+            .game_mut()
+            .create_token_attached("token.wicked_role", PlayerId(1), host)
+            .expect("role token");
+        let before = s.zone_size(0, ZoneType::Hand);
+        cast(&mut s, "Break the Spell");
+        assert!(s.choose_target(Target::Permanent(role)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.game().state.permanents[role].is_none());
+        // `cast` put the spell card in hand first; destroying a token draws.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    }
+
+    /// Eerie Interference prevents damage dealt by creatures, not by spells:
+    /// Fanatical Firebrand's ping is prevented, Lightning Bolt's is not.
+    #[test]
+    fn eerie_interference_prevents_a_creature_ability_but_not_a_bolt() {
+        use crate::support::{
+            game::clear_summoning_sickness,
+            play::{activate, cast_owned},
+        };
+        let mut s = five_color_setup(&[
+            "Eerie Interference",
+            "Fanatical Firebrand",
+            "Lightning Bolt",
+        ]);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        let firebrand = s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
+        clear_summoning_sickness(&mut s, firebrand);
+        s.set_player_mana_pool(0, "2W");
+        cast_owned(&mut s, "Eerie Interference");
+        settle(&mut s);
+        activate(&mut s, firebrand, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        s.assert_life(0, 20);
+        s.set_player_mana_pool(0, "R");
+        cast_owned(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        s.assert_life(0, 17);
+    }
+
+    /// A target that is already tapped is still legal: Plunge into Winter scries and draws.
+    #[test]
+    fn plunge_into_winter_on_a_tapped_creature_still_draws() {
+        let mut s = five_color_setup(&["Plunge into Winter", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast(&mut s, "Plunge into Winter");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(tapped(&s, ogre));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    /// An already-tapped target is legal and still gets its stun counter.
+    #[test]
+    fn succumb_to_the_cold_stuns_an_already_tapped_creature() {
+        let mut s = five_color_setup(&["Succumb to the Cold", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+        cast(&mut s, "Succumb to the Cold");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 1);
+    }
+
+    /// Only creatures you controlled on resolution get +2/+0, but the delayed
+    /// trigger covers nontoken creatures that enter later this turn.
+    #[test]
+    fn gnawing_crescendo_covers_later_entrants_without_pumping_them() {
+        let mut s = five_color_setup(&["Gnawing Crescendo", "Gray Ogre", "Lightning Bolt"]);
+        cast(&mut s, "Gnawing Crescendo");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        assert_eq!(crate::support::inspect::pt_modifications(&s, late), (0, 0));
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(late)));
+        settle(&mut s);
+        assert!(s.game().state.permanents[late].is_none());
+        assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    }
+
+    /// Food is an artifact type, never a creature type.
+    #[test]
+    fn food_is_not_a_creature_type() {
+        assert!(!managym::state::subtype::is_creature_type("Food"));
+        assert!(managym::state::subtype::is_creature_type("Rat"));
     }
 }
 
@@ -7566,157 +7705,5 @@ mod the_end {
                 "life {life}, pool {pool}"
             );
         }
-    }
-}
-
-/// Witnesses for WotC rulings on the instants and sorceries of this set.
-mod ruling_witnesses {
-    use crate::support::{
-        game::{five_color_setup, move_card},
-        inspect::{card_of, counters_of, tapped},
-        play::{cast, settle, spend_colorless, stack_departures},
-    };
-    use managym::state::{
-        game_object::{PlayerId, Target},
-        permanent::CounterKind,
-        zone::ZoneType,
-    };
-
-    /// CR 608.2b. Remove the sole target before resolution.
-    fn cast_then_lose_the_target(card: &str) -> crate::support::game::Scenario {
-        let mut s = five_color_setup(&[card, "Gray Ogre"]);
-        let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let target_card = card_of(&s, target);
-        let hand = s.zone_size(0, ZoneType::Hand);
-        cast(&mut s, card);
-        assert!(s.choose_target(Target::Permanent(target)));
-        spend_colorless(&mut s);
-        move_card(&mut s, target_card, ZoneType::Graveyard);
-        stack_departures(&mut s);
-        settle(&mut s);
-        // cast adds the spell to hand first, so an unchanged hand means no draw.
-        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
-        s
-    }
-
-    #[test]
-    fn flick_a_coin_with_an_illegal_target_does_nothing() {
-        let s = cast_then_lose_the_target("Flick a Coin");
-        assert!(s
-            .battlefield_permanents_named(0, "Treasure Token")
-            .is_empty());
-    }
-
-    #[test]
-    fn rat_out_with_an_illegal_target_makes_no_rat() {
-        let s = cast_then_lose_the_target("Rat Out");
-        assert!(s.battlefield_permanents_named(0, "Rat Token").is_empty());
-    }
-
-    #[test]
-    fn plunge_into_winter_with_an_illegal_target_does_nothing() {
-        cast_then_lose_the_target("Plunge into Winter");
-    }
-
-    #[test]
-    fn break_the_spell_destroys_an_opponents_token_enchantment_and_draws() {
-        let mut s = five_color_setup(&["Break the Spell", "Gray Ogre"]);
-        let host = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let role = s
-            .game_mut()
-            .create_token_attached("token.wicked_role", PlayerId(1), host)
-            .expect("role token");
-        let before = s.zone_size(0, ZoneType::Hand);
-        cast(&mut s, "Break the Spell");
-        assert!(s.choose_target(Target::Permanent(role)));
-        spend_colorless(&mut s);
-        settle(&mut s);
-        assert!(s.game().state.permanents[role].is_none());
-        // `cast` put the spell card in hand first; destroying a token draws.
-        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
-    }
-
-    /// Eerie Interference prevents damage dealt by creatures, not by spells:
-    /// Fanatical Firebrand's ping is prevented, Lightning Bolt's is not.
-    #[test]
-    fn eerie_interference_prevents_a_creature_ability_but_not_a_bolt() {
-        use crate::support::{
-            game::clear_summoning_sickness,
-            play::{activate, cast_owned},
-        };
-        let mut s = five_color_setup(&[
-            "Eerie Interference",
-            "Fanatical Firebrand",
-            "Lightning Bolt",
-        ]);
-        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
-        let firebrand = s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
-        clear_summoning_sickness(&mut s, firebrand);
-        s.set_player_mana_pool(0, "2W");
-        cast_owned(&mut s, "Eerie Interference");
-        settle(&mut s);
-        activate(&mut s, firebrand, 0);
-        assert!(s.choose_target(Target::Player(PlayerId(0))));
-        settle(&mut s);
-        s.assert_life(0, 20);
-        s.set_player_mana_pool(0, "R");
-        cast_owned(&mut s, "Lightning Bolt");
-        assert!(s.choose_target(Target::Player(PlayerId(0))));
-        spend_colorless(&mut s);
-        settle(&mut s);
-        s.assert_life(0, 17);
-    }
-
-    /// A target that is already tapped is still legal: Plunge into Winter scries and draws.
-    #[test]
-    fn plunge_into_winter_on_a_tapped_creature_still_draws() {
-        let mut s = five_color_setup(&["Plunge into Winter", "Gray Ogre"]);
-        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
-        let hand = s.zone_size(0, ZoneType::Hand);
-        cast(&mut s, "Plunge into Winter");
-        assert!(s.choose_target(Target::Permanent(ogre)));
-        spend_colorless(&mut s);
-        settle(&mut s);
-        assert!(tapped(&s, ogre));
-        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
-    }
-
-    /// An already-tapped target is legal and still gets its stun counter.
-    #[test]
-    fn succumb_to_the_cold_stuns_an_already_tapped_creature() {
-        let mut s = five_color_setup(&["Succumb to the Cold", "Gray Ogre"]);
-        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
-        cast(&mut s, "Succumb to the Cold");
-        assert!(s.choose_target(Target::Permanent(ogre)));
-        spend_colorless(&mut s);
-        settle(&mut s);
-        assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 1);
-    }
-
-    /// Only creatures you controlled on resolution get +2/+0, but the delayed
-    /// trigger covers nontoken creatures that enter later this turn.
-    #[test]
-    fn gnawing_crescendo_covers_later_entrants_without_pumping_them() {
-        let mut s = five_color_setup(&["Gnawing Crescendo", "Gray Ogre", "Lightning Bolt"]);
-        cast(&mut s, "Gnawing Crescendo");
-        spend_colorless(&mut s);
-        settle(&mut s);
-        let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        assert_eq!(crate::support::inspect::pt_modifications(&s, late), (0, 0));
-        s.set_player_mana_pool(0, "R");
-        cast(&mut s, "Lightning Bolt");
-        assert!(s.choose_target(Target::Permanent(late)));
-        settle(&mut s);
-        assert!(s.game().state.permanents[late].is_none());
-        assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
-    }
-
-    /// Food is an artifact type, never a creature type.
-    #[test]
-    fn food_is_not_a_creature_type() {
-        assert!(!managym::state::subtype::is_creature_type("Food"));
-        assert!(managym::state::subtype::is_creature_type("Rat"));
     }
 }
