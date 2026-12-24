@@ -6309,6 +6309,7 @@ impl Game {
                         );
                     } else {
                         self.supersede_copy_effects(object);
+                        self.state.clear_printed_ability_uses(object);
                         self.state[object].become_copy_of_values(values, faces, &exceptions);
                         self.state[object].link_retained_activation(retained_link);
                     }

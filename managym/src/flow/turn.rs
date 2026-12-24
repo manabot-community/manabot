@@ -461,6 +461,24 @@ impl TurnAbilityCounts {
         }
     }
 
+    /// Forgets the uses of `source`'s printed abilities (CR 707.2, 607.1: a
+    /// new copiable value is a new instance of each printed ability).
+    pub fn clear_printed(&mut self, source: ObjectId) {
+        if self.0.iter().any(|(k, _)| {
+            k.source == source && matches!(k.set, crate::state::ability::AbilitySet::Printed(_))
+        }) {
+            self.0 = self
+                .0
+                .iter()
+                .filter(|(k, _)| {
+                    !(k.source == source
+                        && matches!(k.set, crate::state::ability::AbilitySet::Printed(_)))
+                })
+                .cloned()
+                .collect();
+        }
+    }
+
     /// Sets `key`'s count outright.
     pub fn insert(&mut self, key: AbilityKey, count: u32) {
         match self.0.binary_search_by(|(k, _)| k.cmp(&key)) {

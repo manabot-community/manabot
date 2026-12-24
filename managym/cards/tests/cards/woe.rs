@@ -6399,7 +6399,6 @@ mod ruling_witnesses {
 }
 
 /// A second copy of a once-each-turn card gives a new instance of the ability.
-#[ignore = "2e0930: once-each-turn use is keyed by object, face and slot, so copying the same card again does not reset it"]
 #[test]
 fn likeness_looter_copying_again_resets_a_once_each_turn_ability() {
     use crate::support::{game::plant_in_graveyard, inspect::offered_targets, play::choose_mode};

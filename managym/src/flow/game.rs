@@ -2536,6 +2536,13 @@ impl TrackedState {
         self.state.turn.ability_uses_this_turn.increment(key);
     }
 
+    /// CR 707.2: a permanent that becomes a copy has new printed abilities,
+    /// so their once-each-turn uses start over.
+    pub(crate) fn clear_printed_ability_uses(&mut self, source: ObjectId) {
+        self.note_turn_or_stack_write();
+        self.turn.ability_uses_this_turn.clear_printed(source);
+    }
+
     /// Count a resolution of `key` this turn and return the new total.
     pub(crate) fn record_ability_resolution(
         &mut self,
