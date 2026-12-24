@@ -4044,6 +4044,39 @@ fn blossoming_tortoise_discounts_land_abilities_and_pumps_land_creatures() {
     assert_eq!(s.game().characteristics(vinestalk).power, 6);
 }
 
+/// With Agatha also in play, a not-yet-animated land gets only the Tortoise's
+/// {1} discount (Agatha reduces creatures' abilities), in either entry order.
+/// The animated-land stacking case stays open.
+#[test]
+fn agatha_does_not_add_to_the_tortoise_discount_on_a_noncreature_land() {
+    use crate::support::play::offers_ability;
+    for tortoise_first in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Agatha of the Vile Cauldron",
+            "Blossoming Tortoise",
+            "Restless Vinestalk",
+        ]);
+        let vinestalk = s.force_permanent_on_battlefield(0, "Restless Vinestalk");
+        let order = if tortoise_first {
+            ["Blossoming Tortoise", "Agatha of the Vile Cauldron"]
+        } else {
+            ["Agatha of the Vile Cauldron", "Blossoming Tortoise"]
+        };
+        for name in order {
+            s.force_permanent_on_battlefield(0, name);
+        }
+        s.set_player_mana_pool(0, "GUU");
+        let index = (0..4).find(|&i| offers_ability(&mut s, vinestalk, i));
+        assert!(index.is_some(), "land discount applies: {tortoise_first}");
+        s.set_player_mana_pool(0, "GU");
+        assert_eq!(
+            (0..4).find(|&i| offers_ability(&mut s, vinestalk, i)),
+            None,
+            "Agatha adds nothing to a noncreature land: {tortoise_first}"
+        );
+    }
+}
+
 /// Boundary Lands Ranger loots only while you control a creature with power
 /// four or greater.
 #[test]
