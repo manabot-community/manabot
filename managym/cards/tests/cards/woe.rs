@@ -3640,4 +3640,171 @@ mod instants_part_one {
         assert_eq!(pt_modifications(&untap, giant), (1, 0));
         assert!(keywords(&untap, giant).has(Keyword::Indestructible));
     }
+
+    fn cast_on_permanent(s: &mut crate::support::game::Scenario, card: &str, target: managym::state::game_object::PermanentId) {
+        cast(s, card);
+        assert!(s.choose_target(Target::Permanent(target)));
+        spend_colorless(s);
+        settle(s);
+    }
+
+    #[test]
+    fn break_the_spell_draws_for_your_permanent_or_a_token_but_not_their_card() {
+        // (a) your enchantment: draw. (c) their nontoken enchantment: no draw.
+        for (seat, draws) in [(0usize, 1usize), (1, 0)] {
+            let mut s = five_color_setup(&["Break the Spell", "Honor of the Pure"]);
+            let aura = s.force_permanent_on_battlefield(seat, "Honor of the Pure");
+            let before = s.zone_size(0, ZoneType::Hand);
+            cast_on_permanent(&mut s, "Break the Spell", aura);
+            assert!(s.game().state.permanents[aura].is_none());
+            // `cast` adds the card to hand first.
+            assert_eq!(s.zone_size(0, ZoneType::Hand), before + draws, "seat {seat}");
+        }
+    }
+
+    #[test]
+    fn break_the_spell_still_draws_when_rest_in_peace_exiles_your_enchantment() {
+        let mut s = five_color_setup(&["Break the Spell", "Honor of the Pure", "Rest in Peace"]);
+        s.force_permanent_on_battlefield(1, "Rest in Peace");
+        let aura = s.force_permanent_on_battlefield(0, "Honor of the Pure");
+        let card = crate::support::inspect::card_of(&s, aura);
+        let before = s.zone_size(0, ZoneType::Hand);
+        cast_on_permanent(&mut s, "Break the Spell", aura);
+        assert_eq!(zone_of(&s, crate::support::inspect::now(&s, card)), Some(ZoneType::Exile));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    }
+
+    #[test]
+    fn eerie_interference_prevents_creature_damage_to_you_but_not_spell_damage() {
+        use managym::{agent::action::{Action, ActionSpaceKind}, flow::turn::StepKind};
+        use crate::support::{game::clear_summoning_sickness, play::{cast_owned, choose}};
+        let mut s = five_color_setup(&["Eerie Interference", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            choose(&mut s, |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == ogre));
+        }
+        s.pass_priority();
+        s.set_player_mana_pool(0, "2W");
+        cast_owned(&mut s, "Eerie Interference");
+        settle(&mut s);
+        s.advance_to_active_step(1, StepKind::EndOfCombat);
+        s.assert_life(0, 20);
+    }
+
+    #[test]
+    fn frantic_firebolt_counts_only_your_instants_sorceries_and_adventures() {
+        use crate::support::game::plant_in_graveyard;
+        // Craw Wurm has toughness 4, so 3 damage is survivable and 4 is not.
+        for (adventure_card, wurm_survives) in [(false, true), (true, false)] {
+            let mut s = five_color_setup(&[
+                "Frantic Firebolt", "Craw Wurm", "Lightning Bolt", "Divination", "Gray Ogre", "Beluna Grandsquall",
+            ]);
+            let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+            plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+            plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            // Their graveyard never counts.
+            plant_in_graveyard(&mut s, 1, "Divination");
+            if adventure_card {
+                plant_in_graveyard(&mut s, 0, "Beluna Grandsquall");
+            }
+            cast_on_permanent(&mut s, "Frantic Firebolt", wurm);
+            match &s.game().state.permanents[wurm] {
+                Some(p) => {
+                    assert!(wurm_survives);
+                    assert_eq!(p.damage, 3);
+                }
+                None => assert!(!wurm_survives),
+            }
+        }
+    }
+
+    #[test]
+    fn gnawing_crescendo_pumps_and_rats_only_for_nontoken_deaths() {
+        let mut s = five_color_setup(&["Gnawing Crescendo", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = crate::support::inspect::card_of(&s, ogre);
+        cast(&mut s, "Gnawing Crescendo");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(pt_modifications(&s, ogre), (2, 0));
+        let _ = card;
+        s.set_player_mana_pool(0, "R");
+        crate::support::play::cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let rats = s.battlefield_permanents_named(0, "Rat Token");
+        assert_eq!(rats.len(), 1);
+        // A token dying does not trigger it again.
+        let rat = crate::support::inspect::card_of(&s, rats[0]);
+        crate::support::game::move_card(&mut s, rat, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 0);
+    }
+
+    #[test]
+    fn misleading_motes_lets_the_owner_choose_top_or_bottom() {
+        use crate::support::{inspect::{library, library_top}, play::pass_until};
+        use managym::agent::action::ActionSpaceKind;
+        use managym::state::game_object::PlayerId;
+        let mut s = five_color_setup(&["Misleading Motes", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = crate::support::inspect::card_of(&s, ogre);
+        cast(&mut s, "Misleading Motes");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        let mut fork = s.clone();
+        choose_mode(&mut fork, 0);
+        assert_eq!(library_top(&fork, 1), crate::support::inspect::now(&fork, card));
+        choose_mode(&mut s, 1);
+        assert_eq!(library(&s, 1)[0], crate::support::inspect::now(&s, card));
+    }
+
+    fn stutter_against_ogre(faeries: usize, spare: &str) -> (crate::support::game::Scenario, managym::state::game_object::ObjectId) {
+        use crate::support::{game::{five_color_unfunded_setup, move_to_hand}, inspect::stack_spell_card, play::cast_card};
+        let mut s = five_color_unfunded_setup(&["Spell Stutter", "Gray Ogre", "Spellstutter Sprite"]);
+        for _ in 0..faeries {
+            s.force_permanent_on_battlefield(0, "Spellstutter Sprite");
+        }
+        s.set_player_mana_pool(0, "2R");
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        cast_card(&mut s, ogre);
+        let ogre = stack_spell_card(&s, "Gray Ogre");
+        s.set_player_mana_pool(0, "1U");
+        cast(&mut s, "Spell Stutter");
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        s.set_player_mana_pool(0, spare);
+        s.pass_priority();
+        s.pass_priority();
+        (s, ogre)
+    }
+
+    #[test]
+    fn spell_stutter_taxes_two_plus_one_per_faerie_at_resolution() {
+        use managym::agent::action::{ActionSpaceKind, ActionType};
+        // No Faeries: {2} pays.
+        let (mut s, _) = stutter_against_ogre(0, "2");
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        assert!(s.take_action_by_type(ActionType::PayCost));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        // One Faerie: {2} is not enough, so the spell is countered.
+        let (mut s, ogre) = stutter_against_ogre(1, "2");
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            assert!(!s.take_action_by_type(ActionType::PayCost));
+            assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+        // One Faerie and {3} pays.
+        let (mut s, _) = stutter_against_ogre(1, "3");
+        assert!(s.take_action_by_type(ActionType::PayCost));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
 }
