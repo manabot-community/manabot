@@ -62,6 +62,27 @@
     "text_box": "You may spend mana as though it were mana of any color to activate abilities of creatures you control.\nCreatures you control with +1/+1 counters on them have all activated abilities of all creature cards exiled with Agatha's Soul Cauldron.\n{T}: Exile target card from a graveyard. When a creature card is exiled this way, put a +1/+1 counter on target creature you control."
   },
   {
+    "key": "woe.archive_dragon",
+    "scryfall_id": "2979104f-7570-487c-8024-131d7ee3ab91",
+    "name": "Archive Dragon",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon", "Wizard"],
+    "power": 4,
+    "toughness": 6,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Scry", "count": 2}]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "text_box": "Flying\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nWhen this creature enters, scry 2."
+  },
+  {
     "key": "woe.archons_glory",
     "scryfall_id": "e71768e7-4ef7-4fb2-838b-eb3a7f662d38",
     "name": "Archon's Glory",
@@ -89,6 +110,187 @@
       }
     ],
     "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nTarget creature gets +2/+2 until end of turn. If this spell was bargained, that creature also gains flying and lifelink until end of turn."
+  },
+  {
+    "key": "woe.armory_mice",
+    "scryfall_id": "4b041949-6fb6-40a6-9329-f209be537219",
+    "name": "Armory Mice",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Mouse"],
+    "power": 3,
+    "toughness": 1,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "PermanentsEnteredThisTurn",
+            "predicate": {"none_of": [{"card_type": "Land"}]}
+          },
+          "op": "Ge",
+          "right": 2
+        },
+        "modifications": [{"ModifyPt": {"power": 0, "toughness": 2}}]
+      }
+    ],
+    "text_box": "Celebration — This creature gets +0/+2 as long as two or more nonland permanents entered the battlefield under your control this turn."
+  },
+  {
+    "key": "woe.ash_party_crasher",
+    "scryfall_id": "d51e6610-25b6-4d8e-92d7-c50a2ff844ff",
+    "name": "Ash, Party Crasher",
+    "mana_cost": "{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Peasant"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "PermanentsEnteredThisTurn",
+              "predicate": {"none_of": [{"card_type": "Land"}]}
+            },
+            "op": "Ge",
+            "right": 2
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nCelebration — Whenever Ash attacks, if two or more nonland permanents entered the battlefield under your control this turn, put a +1/+1 counter on Ash."
+  },
+  {
+    "key": "woe.ashioks_reaper",
+    "scryfall_id": "83957fe0-6500-420c-9b7a-2448a1c1d3b3",
+    "name": "Ashiok's Reaper",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Nightmare"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Enchantment"}
+              }
+            }
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever an enchantment you control is put into a graveyard from the battlefield, draw a card."
+  },
+  {
+    "key": "woe.barrow_naughty",
+    "scryfall_id": "67da5ad8-4de2-4bd4-8b95-f2657e1fdee5",
+    "name": "Barrow Naughty",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtype": "Faerie"
+              },
+              "except": "This"
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "modifications": [{"AddKeywords": ["lifelink"]}]
+      }
+    ],
+    "text_box": "Flying\nThis creature has lifelink as long as you control another Faerie.\n{2}{B}: This creature gets +1/+0 until end of turn."
+  },
+  {
+    "key": "woe.belligerent_of_the_ball",
+    "scryfall_id": "6658398a-46a5-4f41-9b1b-4a47f2822cf8",
+    "name": "Belligerent of the Ball",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Ogre", "Warrior"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "PermanentsEnteredThisTurn",
+              "predicate": {"none_of": [{"card_type": "Land"}]}
+            },
+            "op": "Ge",
+            "right": 2
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Target",
+              "modification": {"AddKeywords": ["menace"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Celebration — At the beginning of combat on your turn, if two or more nonland permanents entered the battlefield under your control this turn, target creature you control gets +1/+0 and gains menace until end of turn. (It can't be blocked except by two or more creatures.)"
   },
   {
     "key": "woe.beluna_grandsquall",
@@ -288,6 +490,70 @@
     "text_box": "This creature enters with a +1/+1 counter on it for each creature that died under your control this turn."
   },
   {
+    "key": "woe.charging_hooligan",
+    "scryfall_id": "fddc6f47-202d-4764-abc1-ee453a8917c2",
+    "name": "Charging Hooligan",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Peasant"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {
+                "ModifyPt": {
+                  "power": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "attacking": true,
+                        "card_type": "Creature"
+                      }
+                    }
+                  },
+                  "toughness": 0
+                }
+              },
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "attacking": true, "subtype": "Rat"}
+                  }
+                },
+                "op": "Ge",
+                "right": 1
+              },
+              "then": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"AddKeywords": ["trample"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature attacks, it gets +1/+0 until end of turn for each attacking creature. If a Rat is attacking, this creature gains trample until end of turn."
+  },
+  {
     "key": "woe.cheeky_house_mouse",
     "scryfall_id": "1f3013bf-9647-4bdb-a638-d299ae00f88e",
     "name": "Cheeky House-Mouse",
@@ -391,6 +657,50 @@
     "text_box": "Flying, trample\nWhenever this creature attacks, create a Treasure token."
   },
   {
+    "key": "woe.dream_spoilers",
+    "scryfall_id": "4efd1963-fe71-42c1-8ad7-53fd80145ca6",
+    "name": "Dream Spoilers",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Warlock"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {"Not": "YourTurn"},
+            "condition": {"when": "Casts", "who": "You"}
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": -1, "toughness": -1}},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever you cast a spell during an opponent's turn, up to one target creature an opponent controls gets -1/-1 until end of turn."
+  },
+  {
     "key": "woe.edgewall_inn",
     "scryfall_id": "ec435e54-628a-43bd-8804-cbc37e375bce",
     "name": "Edgewall Inn",
@@ -425,6 +735,26 @@
       {"replace": "AsEntersChoose", "kind": "Color"}
     ],
     "text_box": "This land enters tapped.\nAs this land enters, choose a color.\n{T}: Add one mana of the chosen color.\n{3}, {T}, Sacrifice this land: Return target card that has an Adventure from your graveyard to your hand."
+  },
+  {
+    "key": "woe.edgewall_pack",
+    "scryfall_id": "acda9d02-00fc-49e2-a9f3-176e9c0a8c5f",
+    "name": "Edgewall Pack",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dog"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.rat", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, create a 1/1 black Rat creature token with \"This token can't block.\""
   },
   {
     "key": "woe.elusive_otter",
@@ -489,6 +819,37 @@
       }
     },
     "text_box": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nCreatures with power less than this creature's power can't block it."
+  },
+  {
+    "key": "woe.faerie_dreamthief",
+    "scryfall_id": "57ca2ec5-442d-4909-be28-93c50fbc5f7a",
+    "name": "Faerie Dreamthief",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Warlock"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Surveil", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{2}{B}",
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {"effect": "LoseLife", "player": "You", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{2}{B}, Exile this card from your graveyard: You draw a card and you lose 1 life."
   },
   {
     "key": "woe.feral_encounter",

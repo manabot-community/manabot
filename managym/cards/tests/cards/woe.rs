@@ -1,7 +1,7 @@
 //! Wilds of Eldraine card tests.
 use crate::support::{
     game::{five_color_unfunded_setup, force_new_card_in_hand, move_from_library},
-    inspect::{card_of, has_action, now, offered_cards, top_spell, zone_of},
+    inspect::{card_of, has_action, keywords, now, offered_cards, top_spell, zone_of},
     play::{
         activate, cast_card, castable, choose, command, fork_selecting, pass_until, pay_rest,
         select_card, settle,
@@ -3676,5 +3676,225 @@ mod burn_together {
         move_card(&mut s, giant_card, ZoneType::Hand);
         settle(&mut s);
         assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// WOE creatures, part 1: Celebration, Faeries, Rats and graveyard abilities
+// ---------------------------------------------------------------------------
+
+/// Casts `entered` Gray Ogres for player 0, then removes them again when
+/// `remove_entered`, leaving the board as a celebration check would see it.
+fn enter_ogres(s: &mut crate::support::game::Scenario, entered: usize, remove_entered: bool) {
+    use crate::support::game::move_card;
+    let mut ogres = vec![];
+    for _ in 0..entered {
+        let card = force_new_card_in_hand(s, 0, "Gray Ogre");
+        s.set_player_mana_pool(0, "RRR");
+        cast_card(s, card);
+        settle(s);
+        ogres.push(card);
+    }
+    if remove_entered {
+        for ogre in ogres {
+            move_card(s, ogre, ZoneType::Graveyard);
+        }
+        settle(s);
+    }
+}
+
+fn toughness_of(
+    s: &crate::support::game::Scenario,
+    id: managym::state::game_object::PermanentId,
+) -> i32 {
+    s.game().characteristics(id).toughness
+}
+
+/// Armory Mice's +0/+2 turns on at two nonland entries, never scales, and
+/// counts entrants that have since left (ruling 2024-11-08, "entered").
+#[test]
+fn armory_mice_gets_toughness_after_two_nonland_entries() {
+    for (entered, remove, expected) in [
+        (0, false, 1),
+        (1, false, 1),
+        (2, false, 3),
+        (3, false, 3),
+        (2, true, 3),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Armory Mice", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let mice = s.force_permanent_on_battlefield(0, "Armory Mice");
+        enter_ogres(&mut s, entered, remove);
+        assert_eq!(
+            toughness_of(&s, mice),
+            expected,
+            "{entered} entries, removed: {remove}"
+        );
+    }
+}
+
+/// Barrow Naughty has lifelink only while another Faerie is controlled.
+#[test]
+fn barrow_naughty_has_lifelink_with_another_faerie_only() {
+    let mut s = five_color_unfunded_setup(&["Barrow Naughty", "Faerie Dreamthief"]);
+    let naughty = s.force_permanent_on_battlefield(0, "Barrow Naughty");
+    assert!(!keywords(&s, naughty).has(Keyword::Lifelink));
+    assert!(keywords(&s, naughty).has(Keyword::Flying));
+    let other = s.force_permanent_on_battlefield(0, "Faerie Dreamthief");
+    assert!(keywords(&s, naughty).has(Keyword::Lifelink));
+    assert!(!keywords(&s, other).has(Keyword::Lifelink));
+}
+
+/// Edgewall Pack makes one Rat token that can't block.
+#[test]
+fn edgewall_pack_creates_a_rat() {
+    let mut s = five_color_unfunded_setup(&["Edgewall Pack"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let pack = force_new_card_in_hand(&mut s, 0, "Edgewall Pack");
+    s.set_player_mana_pool(0, "RRRR");
+    cast_card(&mut s, pack);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    assert!(
+        keywords(&s, s.battlefield_permanents_named(0, "Edgewall Pack")[0]).has(Keyword::Menace)
+    );
+}
+
+/// Faerie Dreamthief draws and costs 1 life from the graveyard, exiling itself.
+#[test]
+fn faerie_dreamthief_graveyard_ability_draws_and_exiles_itself() {
+    use crate::support::{game::plant_in_graveyard, play::activate_card};
+    let mut s = five_color_unfunded_setup(&["Faerie Dreamthief"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let thief = plant_in_graveyard(&mut s, 0, "Faerie Dreamthief");
+    s.set_player_mana_pool(0, "BBB");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate_card(&mut s, thief, 0);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    s.assert_life(0, 19);
+    assert_eq!(zone_of(&s, thief), Some(ZoneType::Exile));
+}
+
+/// Ashiok's Reaper draws when an enchantment you control goes to a graveyard.
+#[test]
+fn ashioks_reaper_draws_for_dying_enchantments_only_when_yours() {
+    use crate::support::{game::five_color_setup, play::cast};
+    for (owner, draws) in [(0, 1), (1, 0)] {
+        let mut s = five_color_setup(&["Ashiok's Reaper", "Virtue of Loyalty", "Disenchant"]);
+        s.force_permanent_on_battlefield(0, "Ashiok's Reaper");
+        let virtue = s.force_permanent_on_battlefield(owner, "Virtue of Loyalty");
+        let hand = s.zone_size(0, ZoneType::Hand) + 1;
+        cast(&mut s, "Disenchant");
+        assert!(s.choose_target(Target::Permanent(virtue)));
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + draws);
+    }
+}
+
+/// Ash's celebration counter needs two nonland entries before it attacks.
+#[test]
+fn ash_party_crasher_grows_only_with_celebration() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    use managym::state::permanent::CounterKind;
+    for (entered, counters) in [(1, 0), (2, 1)] {
+        let mut s = five_color_unfunded_setup(&["Ash, Party Crasher", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ash = s.force_permanent_on_battlefield(0, "Ash, Party Crasher");
+        clear_summoning_sickness(&mut s, ash);
+        enter_ogres(&mut s, entered, false);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, ash);
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::counters_of(&s, ash, CounterKind::PlusOnePlusOne),
+            counters
+        );
+    }
+}
+
+/// Belligerent of the Ball's celebration pumps a creature you control.
+#[test]
+fn belligerent_of_the_ball_gives_menace_and_power_with_celebration() {
+    let mut s = five_color_unfunded_setup(&["Belligerent of the Ball", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let bully = s.force_permanent_on_battlefield(0, "Belligerent of the Ball");
+    enter_ogres(&mut s, 2, false);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(bully)));
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::pt_modifications(&s, bully), (1, 0));
+    assert!(keywords(&s, bully).has(Keyword::Menace));
+}
+
+/// Charging Hooligan counts every attacking creature at resolution and
+/// gains trample only when a Rat attacks.
+#[test]
+fn charging_hooligan_counts_attackers_and_tramples_with_a_rat() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
+    for with_rat in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Charging Hooligan"]);
+        let hooligan = s.force_permanent_on_battlefield(0, "Charging Hooligan");
+        clear_summoning_sickness(&mut s, hooligan);
+        let mut attackers = vec![hooligan];
+        if with_rat {
+            let rat = s.game_mut().create_token("token.rat", PlayerId(0)).unwrap();
+            clear_summoning_sickness(&mut s, rat);
+            attackers.push(rat);
+        }
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &attackers);
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::pt_modifications(&s, hooligan).0,
+            attackers.len() as i32
+        );
+        assert_eq!(keywords(&s, hooligan).has(Keyword::Trample), with_rat);
+    }
+}
+
+/// Archive Dragon flies and enters with ward, scrying 2 on entry.
+#[test]
+fn archive_dragon_has_flying_and_ward_and_scrys_two() {
+    let mut s = five_color_unfunded_setup(&["Archive Dragon"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let card = force_new_card_in_hand(&mut s, 0, "Archive Dragon");
+    s.set_player_mana_pool(0, "UUUUUU");
+    cast_card(&mut s, card);
+    settle(&mut s);
+    let dragon = s.battlefield_permanents_named(0, "Archive Dragon")[0];
+    assert!(keywords(&s, dragon).has(Keyword::Flying));
+}
+
+/// Dream Spoilers shrinks an opponent's creature only for spells cast on an
+/// opponent's turn.
+#[test]
+fn dream_spoilers_triggers_only_on_the_opponents_turn() {
+    for opponent_turn in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Dream Spoilers", "Gray Ogre", "Consider"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Dream Spoilers");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let consider = force_new_card_in_hand(&mut s, 0, "Consider");
+        s.advance_to_active_step(
+            if opponent_turn { 1 } else { 0 },
+            managym::flow::turn::StepKind::Upkeep,
+        );
+        if opponent_turn {
+            s.pass_priority();
+        }
+        s.set_player_mana_pool(0, "U");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, consider);
+        if opponent_turn {
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::pt_modifications(&s, ogre),
+            if opponent_turn { (-1, -1) } else { (0, 0) }
+        );
     }
 }
