@@ -5270,13 +5270,7 @@
       {
         "static": "CostModification",
         "subject": "This",
-        "change": {
-          "Reduce": {
-            "amount": {
-              "Generic": {"value": "AttackedThisTurnBy", "card_type": "Creature"}
-            }
-          }
-        }
+        "change": {"Reduce": {"amount": {"Generic": {"value": "AttackedThisTurnBy"}}}}
       }
     ],
     "text_box": "This spell costs {1} less to cast for each creature that attacked this turn.\nWitchstalker Frenzy deals 5 damage to target creature."
