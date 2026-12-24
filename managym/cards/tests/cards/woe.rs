@@ -1,8 +1,8 @@
 //! Wilds of Eldraine card tests.
 use crate::support::{
     game::{
-        five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, move_from_library,
-        Scenario,
+        five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, move_card,
+        move_from_library, Scenario,
     },
     inspect::{card_of, has_action, now, offered_cards, top_spell, zone_of},
     play::{
@@ -5148,8 +5148,6 @@ fn birthright_boon_searches_then_kellan_casts_from_exile() {
 }
 
 // ---- WOE creatures, part 2 ----
-
-use crate::support::game::{five_color_setup, move_card};
 
 /// `n` Gray Ogres enter under player 0's control this turn (lands excluded
 /// from celebration are covered separately).
