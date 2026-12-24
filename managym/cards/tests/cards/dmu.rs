@@ -2068,3 +2068,81 @@ fn elas_il_kor_triggers_for_each_creature_entering_or_dying_at_the_same_time() {
     s.assert_life(1, 18);
     s.assert_life(0, 22);
 }
+
+mod zur_eternal_schemer {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, settle},
+    };
+    use managym::state::{card::Keyword, target::Target};
+
+    /// Zur animates a non-Aura enchantment with base P/T equal to its mana
+    /// value, and only enchantment creatures gain the three keywords.
+    #[test]
+    fn animates_an_enchantment_that_then_gains_zurs_keywords() {
+        let mut s =
+            five_color_setup(&["Zur, Eternal Schemer", "Kumano Faces Kakkazan", "Gray Ogre"]);
+        let zur = s.force_permanent_on_battlefield(0, "Zur, Eternal Schemer");
+        clear_summoning_sickness(&mut s, zur);
+        let saga = s.force_permanent_on_battlefield(0, "Kumano Faces Kakkazan");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        assert!(!s
+            .game()
+            .characteristics(saga)
+            .keywords
+            .has(Keyword::Lifelink));
+        assert!(!s
+            .game()
+            .characteristics(ogre)
+            .keywords
+            .has(Keyword::Lifelink));
+        s.set_player_mana_pool(0, "1W");
+        activate(&mut s, zur, 0);
+        assert!(s.choose_target(Target::Permanent(saga)));
+        settle(&mut s);
+        let c = s.game().characteristics(saga);
+        assert!(c.types.is_creature());
+        assert_eq!((c.power, c.toughness), (1, 1));
+        for k in [Keyword::Deathtouch, Keyword::Lifelink, Keyword::Hexproof] {
+            assert!(c.keywords.has(k));
+        }
+        assert!(!s
+            .game()
+            .characteristics(ogre)
+            .keywords
+            .has(Keyword::Hexproof));
+    }
+
+    /// An {X} in a battlefield permanent's mana cost is zero, so Zur makes
+    /// The Meathook Massacre a 2/2 (ruling 2022-09-09).
+    #[test]
+    fn an_x_in_the_animated_enchantments_cost_counts_as_zero() {
+        let mut s = five_color_setup(&["Zur, Eternal Schemer", "The Meathook Massacre"]);
+        let zur = s.force_permanent_on_battlefield(0, "Zur, Eternal Schemer");
+        clear_summoning_sickness(&mut s, zur);
+        let massacre = s.force_permanent_on_battlefield(0, "The Meathook Massacre");
+        s.set_player_mana_pool(0, "1W");
+        activate(&mut s, zur, 0);
+        assert!(s.choose_target(Target::Permanent(massacre)));
+        settle(&mut s);
+        let c = s.game().characteristics(massacre);
+        assert!(c.types.is_creature());
+        assert_eq!((c.power, c.toughness), (2, 2));
+    }
+
+    /// The animation has no duration: it outlasts the turn (ruling 2022-09-09).
+    #[test]
+    fn the_animation_lasts_past_end_of_turn() {
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Zur, Eternal Schemer", "Kumano Faces Kakkazan"]);
+        let zur = s.force_permanent_on_battlefield(0, "Zur, Eternal Schemer");
+        clear_summoning_sickness(&mut s, zur);
+        let saga = s.force_permanent_on_battlefield(0, "Kumano Faces Kakkazan");
+        s.set_player_mana_pool(0, "1W");
+        activate(&mut s, zur, 0);
+        assert!(s.choose_target(Target::Permanent(saga)));
+        settle(&mut s);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(s.game().characteristics(saga).types.is_creature());
+    }
+}

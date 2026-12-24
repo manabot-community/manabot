@@ -3558,6 +3558,100 @@ fn modal_activation_discount_applies_to_the_required_pair() {
     );
 }
 
+#[test]
+fn automatic_mana_choice_matches_first_shortest_payment() {
+    use crate::flow::decision::PendingManaBonus;
+    use crate::state::card::TriggeredManaOutput;
+
+    let player = PlayerId(0);
+    for (cost, suffix, bonus, expected_mode, expected_len) in [
+        (None, false, false, 0, 0),
+        (Some("{U}{U}"), false, false, 1, 1),
+        (Some("{U}{U}{U}"), false, false, 1, 2),
+        (Some("{U}{U}"), true, false, 1, 1),
+        (Some("{U}{U}"), false, true, 0, 2),
+    ] {
+        let mut env = Env::new(351, false, false);
+        env.reset(vec![
+            PlayerConfig::new("payer", [("Island".into(), 40)].into()),
+            PlayerConfig::new("opponent", [("Forest".into(), 40)].into()),
+        ])
+        .unwrap();
+        let game = env.fixture_game_mut();
+        game.keep_opening_hands();
+        game.mana_payment[0] = ManaPayment::Manual;
+        let land = game
+            .scenario_force_battlefield(player, "Island", true)
+            .unwrap();
+        game.scenario_force_battlefield(player, "Island", true)
+            .unwrap();
+        let source = game.state.permanents[land].as_ref().unwrap().object;
+        let choices = ["URR", "UUR", "UUG"].map(Mana::parse).to_vec();
+        let production = if bonus {
+            ManaProduction::Bonus {
+                source,
+                tapped: source,
+                produced: Mana::parse("UR"),
+                pending: vec![PendingManaBonus {
+                    source,
+                    output: TriggeredManaOutput::Fixed(Mana::parse("U")),
+                    printed_index: None,
+                }],
+            }
+        } else {
+            ManaProduction::Output {
+                source: Some(source),
+                tapped: None,
+                then: if suffix {
+                    vec![Effect::gain_life(1)]
+                } else {
+                    vec![]
+                },
+            }
+        };
+        let owed = vec![cost.map_or(CostComponent::Life(1), |s| {
+            CostComponent::mana(ManaCost::parse(s))
+        })];
+        let mut payment = PaymentProgress::new(player, owed, vec![], vec![]);
+        payment.committed = true;
+        game.suspend_rule_decision(Decision::ManaChoice {
+            player,
+            choices: choices.clone(),
+            production,
+            resume: Some(Box::new(Decision::Payment(payment))),
+        });
+        game.tick().unwrap();
+        game.mana_payment[0] = ManaPayment::Auto;
+        let space = game.action_space().unwrap();
+        assert_eq!(space.actions.len(), 3);
+        let model = game.payment_model(player, None);
+        let (mode, len) = (0..choices.len())
+            .map(|mode| {
+                let path = game
+                    .mana_choice_plan(player, &model, &choices, mode)
+                    .unwrap();
+                (mode, path.len())
+            })
+            .min_by_key(|&(_, len)| len)
+            .unwrap();
+        assert_eq!((mode, len), (expected_mode, expected_len));
+        let actual = game.automatic_payment_action(space).unwrap().unwrap();
+        let expected = Action::ChooseMode { player, mode };
+        assert_eq!(actual, expected);
+        let mut reference = env.fork().unwrap();
+        step_action(reference.fixture_game_mut(), expected).unwrap();
+        step_action(env.fixture_game_mut(), actual).unwrap();
+        assert_eq!(
+            env.fixture_game_mut().pooled_mana(player),
+            reference.fixture_game_mut().pooled_mana(player)
+        );
+        assert_eq!(
+            env.state_digest().unwrap(),
+            reference.state_digest().unwrap()
+        );
+    }
+}
+
 fn replay(env: &mut Env, action: Action) {
     use crate::decision::Command;
     let slot = action_index(env.fixture_game_mut(), action);

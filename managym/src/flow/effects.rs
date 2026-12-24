@@ -531,6 +531,7 @@ impl Game {
                 what: GraveyardMover::This | GraveyardMover::ThisPermanent,
                 to: ReplacementZone::Exile,
                 counter: None,
+                linked: false,
             }))
     }
 
