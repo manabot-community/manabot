@@ -2173,6 +2173,53 @@
     ]
   },
   {
+    "key": "woe.likeness_looter",
+    "scryfall_id": "2371ee15-117f-48f2-a469-40e89e035fdf",
+    "name": "Likeness Looter",
+    "mana_cost": "{U}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Shapeshifter"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
+      },
+      {
+        "mana_cost": "{X}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1,
+              "exact_mana_value": "X"
+            },
+            "effects": [
+              {
+                "effect": "BecomeCopy",
+                "what": "This",
+                "of": "Target",
+                "exceptions": [{"AddKeywords": ["flying"]}],
+                "retain_ability": true
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\n{T}: Draw a card, then discard a card.\n{X}: This creature becomes a copy of target creature card in your graveyard with mana value X, except it has flying and this ability. Activate only as a sorcery."
+  },
+  {
     "key": "woe.living_lectern",
     "scryfall_id": "169afcaf-7ebf-4590-9e51-2a1a5eb3ac76",
     "name": "Living Lectern",

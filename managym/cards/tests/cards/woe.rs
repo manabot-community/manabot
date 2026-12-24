@@ -5762,3 +5762,75 @@ mod icewrought_sentry {
         assert_eq!(pt(&s, sentry), (2, 3));
     }
 }
+
+/// Likeness Looter's `{X}` copies only a creature card whose mana value is
+/// exactly X (the X of a card in the graveyard is 0), keeps its
+/// counters, adds flying, keeps the ability, and makes no enters trigger or
+/// enters-with-counters happen (CR 707.2, 107.3m, 614.1c).
+#[test]
+fn likeness_looter_copies_a_graveyard_creature_card_with_mana_value_x() {
+    use crate::support::{
+        game::{plant_in_graveyard, set_counters},
+        inspect::{offered_targets, permanent_named},
+        play::choose_mode,
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[
+        "Likeness Looter",
+        "Greta, Sweettooth Scourge",
+        "The Goose Mother",
+    ]);
+    let looter = s.force_permanent_on_battlefield(0, "Likeness Looter");
+    let greta = plant_in_graveyard(&mut s, 0, "Greta, Sweettooth Scourge");
+    let goose = plant_in_graveyard(&mut s, 0, "The Goose Mother");
+    set_counters(&mut s, looter, CounterKind::PlusOnePlusOne, 1);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    let index = |s: &mut Scenario| {
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ActivateAbility {
+                    permanent,
+                    ability_index,
+                    ..
+                } if *permanent == looter => Some(*ability_index),
+                _ => None,
+            })
+            .max()
+            .expect("an ability is offered")
+    };
+    let i = index(&mut s);
+    activate(&mut s, looter, i);
+    choose_mode(&mut s, 3);
+    assert_eq!(offered_targets(&s), [Target::GraveyardCard(greta)]);
+    assert!(s.choose_target(Target::GraveyardCard(greta)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    let view = s.game().characteristics(looter);
+    assert_eq!(view.name, "Greta, Sweettooth Scourge");
+    assert!(view.keywords.has(Keyword::Flying));
+    assert_eq!(
+        (view.power, view.toughness),
+        (4, 4),
+        "the +1/+1 counter stays"
+    );
+    assert!(
+        s.battlefield_permanents_named(0, "Food").is_empty(),
+        "copying is not entering: no enters trigger"
+    );
+    assert_eq!(zone_of(&s, greta), Some(ZoneType::Graveyard));
+
+    // The Goose Mother's `{X}{U}{G}` has mana value 2 in the graveyard (X is 0); the copy keeps the
+    // activated ability, so it can change again, and enters with no counters.
+    let i = index(&mut s);
+    activate(&mut s, looter, i);
+    choose_mode(&mut s, 2);
+    assert_eq!(offered_targets(&s), [Target::GraveyardCard(goose)]);
+    assert!(s.choose_target(Target::GraveyardCard(goose)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(looter).name, "The Goose Mother");
+    assert_eq!(permanent_named(&s, "The Goose Mother"), looter);
+    assert_eq!(crate::support::inspect::counters(&s, looter), 1);
+}
