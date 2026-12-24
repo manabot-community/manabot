@@ -1192,7 +1192,7 @@ impl ReadSet {
                 self.state.history.include(HistoryReads::ENTERED_PERMANENTS);
                 self.predicate(predicate);
             }
-            EffectValue::AttackedThisTurn(predicate) => {
+            EffectValue::AttackedThisTurn { predicate, .. } => {
                 self.state.history.include(HistoryReads::ATTACKS);
                 self.predicate(predicate);
             }
@@ -3526,9 +3526,9 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
         history + usize::from(arriving)
     }
 
-    fn attacked_creatures(&self, predicate: &CardPredicate) -> usize {
+    fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize {
         let turn = &self.eval.input.game().state.turn;
-        if turn.active_player != self.controller {
+        if !who.includes(self.controller, turn.active_player) {
             return 0;
         }
         // Every declared attacker counts, with no source or history read.

@@ -1560,6 +1560,48 @@
     "text_box": "Trample\nWhen this creature dies, you may cast it from your graveyard as an Adventure until the end of your next turn."
   },
   {
+    "key": "woe.not_dead_after_all",
+    "scryfall_id": "d01a2b68-efe6-4027-846d-db7b19d9eef6",
+    "name": "Not Dead After All",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        },
+        "modification": {
+          "GrantTriggered": {
+            "Triggered": {
+              "condition": {"when": "Dies", "subject": "This"},
+              "program": [
+                {
+                  "effect": "Move",
+                  "what": "This",
+                  "to": "Battlefield",
+                  "tapped": true,
+                  "under": "Owner"
+                },
+                {
+                  "effect": "CreateToken",
+                  "token": "token.wicked_role",
+                  "count": 1,
+                  "attach_to": {"Permanent": "Moved"}
+                }
+              ]
+            }
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Until end of turn, target creature you control gains \"When this creature dies, return it to the battlefield tapped under its owner's control, then create a Wicked Role token attached to it.\" (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1. When this Aura is put into a graveyard from the battlefield, each opponent loses 1 life.)"
+  },
+  {
     "key": "woe.picnic_ruiner",
     "scryfall_id": "66485c3e-3b21-4db4-ac12-af04e35b49b1",
     "name": "Picnic Ruiner",
@@ -2336,6 +2378,24 @@
       {"effect": "LoseLife", "player": "You", "amount": 2}
     ],
     "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nIf this spell was bargained, look at the top four cards of your library, then put up to two of them back on top of your library in any order and the rest into your graveyard.\nYou draw two cards and you lose 2 life."
+  },
+  {
+    "key": "woe.rowdy_research",
+    "scryfall_id": "89b7e901-5ba4-4374-9eeb-96354279a123",
+    "name": "Rowdy Research",
+    "mana_cost": "{6}{U}",
+    "types": ["Instant"],
+    "spell_effects": [{"effect": "DrawCards", "count": 3}],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {"amount": {"Generic": {"value": "AttackedThisTurn", "who": "AnyPlayer"}}}
+        }
+      }
+    ],
+    "text_box": "This spell costs {1} less to cast for each creature that attacked this turn.\nDraw three cards."
   },
   {
     "key": "woe.royal_treatment",

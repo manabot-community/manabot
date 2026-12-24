@@ -1911,7 +1911,13 @@ impl Condition {
     }
 
     pub fn attacked_with_this_turn(predicate: CardPredicate) -> Self {
-        Self::at_least(EffectValue::AttackedThisTurn(Box::new(predicate)), 1)
+        Self::at_least(
+            EffectValue::AttackedThisTurn {
+                predicate: Box::new(predicate),
+                who: Actor::You,
+            },
+            1,
+        )
     }
 
     pub fn permanent_entered_this_turn(predicate: CardPredicate) -> Self {
@@ -1936,7 +1942,7 @@ impl Condition {
     }
 
     pub fn is_default_attacked_this_turn(&self) -> bool {
-        matches!(self.at_least_one_value(), Some(EffectValue::AttackedThisTurn(p)) if p.is_default())
+        matches!(self.at_least_one_value(), Some(EffectValue::AttackedThisTurn { predicate: p, who: Actor::You }) if p.is_default())
     }
 
     pub fn is_land_entered_this_turn(&self) -> bool {
@@ -2241,6 +2247,10 @@ pub enum Actor {
 }
 
 impl Actor {
+    pub fn you() -> Self {
+        Self::You
+    }
+
     pub fn is_you(&self) -> bool {
         *self == Self::You
     }
@@ -3590,8 +3600,15 @@ pub enum EffectValue {
     /// Matching creatures you declared as attackers this turn (CR 508.1a),
     /// counting each object once and reading ones that left as they last
     /// existed. A creature put onto the battlefield attacking never attacked
-    /// (CR 508.4).
-    AttackedThisTurn(Box<CardPredicate>),
+    /// (CR 508.4). `who` is whose declared attackers count: the active
+    /// player must be that actor relative to the ability's controller.
+    AttackedThisTurn {
+        #[author(flatten)]
+        predicate: Box<CardPredicate>,
+        #[author(default = Actor::You)]
+        #[serde(default = "Actor::you", skip_serializing_if = "Actor::is_you")]
+        who: Actor,
+    },
     /// Number of kicker costs paid for the spell (CR 702.33d, 702.33e).
     TimesKicked,
     /// How many times the resolving `OptionalPayment { repeat }` was paid
@@ -10218,7 +10235,7 @@ impl EffectValue {
             | Self::DistinctPermanentNames(_)
             | Self::MostPermanentsSharingName(_)
             | Self::PermanentsEnteredThisTurn { .. }
-            | Self::AttackedThisTurn(_) => false,
+            | Self::AttackedThisTurn { .. } => false,
         }
     }
 
@@ -10228,7 +10245,7 @@ impl EffectValue {
             Self::Fixed(_) | Self::GraveyardsAtLeast { .. } => Needs::default(),
             Self::DistinctPermanentNames(predicate)
             | Self::MostPermanentsSharingName(predicate)
-            | Self::AttackedThisTurn(predicate) => Needs::predicate(predicate),
+            | Self::AttackedThisTurn { predicate, .. } => Needs::predicate(predicate),
             Self::PermanentsEnteredThisTurn { predicate, another } => {
                 let needs = Needs::predicate(predicate);
                 if *another {

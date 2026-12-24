@@ -4280,3 +4280,120 @@ mod burn_together {
         assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
     }
 }
+
+fn wicked_roles(s: &crate::support::game::Scenario, seat: usize) -> usize {
+    s.battlefield_permanents_named(seat, "Wicked").len()
+}
+
+/// Not Dead After All returns the creature tapped and gives it a Wicked Role;
+/// when the Role later goes to the graveyard each opponent loses 1 life.
+#[test]
+fn not_dead_after_all_returns_the_creature_with_a_wicked_role() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, permanent_of, tapped},
+        play::{cast, stack_departures},
+    };
+    let mut s = five_color_setup(&["Not Dead After All", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Not Dead After All");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    stack_departures(&mut s);
+    settle(&mut s);
+    let returned = permanent_of(&s, card).unwrap();
+    assert!(tapped(&s, returned));
+    assert_eq!(wicked_roles(&s, 0), 1);
+    let now = s.game().characteristics(returned);
+    assert_eq!((now.power, now.toughness), (3, 3));
+    let life = s.life(1);
+    // The Role leaves with the creature (it dies to a Bolt).
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(returned)));
+    settle(&mut s);
+    assert_eq!(wicked_roles(&s, 0), 0);
+    assert_eq!(s.life(1), life - 1);
+    assert!(permanent_of(&s, card).is_none());
+}
+
+/// CR 303.4g: the Role is created attached rather than targeted, so a
+/// hexproof creature still gets it.
+#[test]
+fn not_dead_after_all_role_ignores_hexproof() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::card_of,
+        play::{cast, stack_departures},
+    };
+    let mut s = five_color_setup(&["Not Dead After All", "Slippery Bogle"]);
+    let bogle = s.force_permanent_on_battlefield(0, "Slippery Bogle");
+    let card = card_of(&s, bogle);
+    cast(&mut s, "Not Dead After All");
+    assert!(s.choose_target(Target::Permanent(bogle)));
+    settle(&mut s);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    stack_departures(&mut s);
+    settle(&mut s);
+    assert_eq!(wicked_roles(&s, 0), 1);
+}
+
+/// A creature exiled instead of dying never fires the granted trigger.
+#[test]
+fn not_dead_after_all_does_nothing_when_the_creature_is_exiled() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::card_of,
+        play::{cast, stack_departures},
+    };
+    let mut s = five_color_setup(&["Not Dead After All", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Not Dead After All");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    move_card(&mut s, card, ZoneType::Exile);
+    stack_departures(&mut s);
+    settle(&mut s);
+    // Exiled, not dying: no trigger, no Role.
+    assert_eq!(wicked_roles(&s, 0), 0);
+}
+
+fn rowdy_research_after_attacks(attackers: usize) -> (bool, bool) {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::can_cast,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Rowdy Research", "Bear Cub"]);
+    let cubs: Vec<_> = (0..attackers)
+        .map(|_| s.force_permanent_on_battlefield(0, "Bear Cub"))
+        .collect();
+    for &cub in &cubs {
+        clear_summoning_sickness(&mut s, cub);
+    }
+    let mine = force_new_card_in_hand(&mut s, 0, "Rowdy Research");
+    let theirs = force_new_card_in_hand(&mut s, 1, "Rowdy Research");
+    s.advance_to_step(StepKind::DeclareAttackers);
+    for _ in 0..attackers {
+        s.declare_attack();
+    }
+    s.advance_to_step(StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "3U");
+    s.set_player_mana_pool(1, "3U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let first = can_cast(&s, mine);
+    s.pass_priority();
+    (first, can_cast(&s, theirs))
+}
+
+/// "Each creature that attacked this turn" counts every player's attackers.
+#[test]
+fn rowdy_research_counts_creatures_any_player_attacked_with() {
+    // {6}{U} minus three attackers is {3}{U}: affordable for either player.
+    assert_eq!(rowdy_research_after_attacks(3), (true, true));
+    // Two attackers leave {4}{U}, which {3}{U} can't pay.
+    assert_eq!(rowdy_research_after_attacks(2), (false, false));
+    assert_eq!(rowdy_research_after_attacks(0), (false, false));
+}
