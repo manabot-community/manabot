@@ -423,6 +423,8 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::CantLoseAndOpponentsCantWin),
         (true, Modification::DamageLifeFloor),
         (true, Modification::CantActivatePowerUp),
+        (true, Modification::CantActivate(Box::default())),
+        (true, Modification::CantPlayFromHand),
         (true, Modification::CantCast(Box::default())),
         (
             true,

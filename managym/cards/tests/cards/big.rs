@@ -1671,11 +1671,7 @@ mod loot_the_key_to_everything {
     /// is not playable in the upkeep but is playable in the main phase.
     #[test]
     fn exiled_land_is_playable_only_in_a_main_phase() {
-        use crate::support::{
-            game::pin_library_top,
-            inspect::can_play_land,
-            play::resolve_top,
-        };
+        use crate::support::{game::pin_library_top, inspect::can_play_land, play::resolve_top};
         let mut s = five_color_setup(&["Loot, the Key to Everything", "Sol Ring"]);
         s.force_permanent_on_battlefield(0, "Loot, the Key to Everything");
         s.force_permanent_on_battlefield(0, "Sol Ring");
