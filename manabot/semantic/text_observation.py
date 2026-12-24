@@ -748,6 +748,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "ProtectionFromOpponents": "protection from opponents",
         "DoubleDamageReceived": "damage it would be dealt is doubled",
         "CantAttackYou": "can't attack the effect's controller",
+        "CantAttackYouOrPlaneswalkers": "can't attack the effect's controller or planeswalkers they control",
         "CantBlockYourCreatures": (
             "can't block creatures the effect's controller controls"
         ),
