@@ -1631,7 +1631,7 @@ mod greeds_gambit {
             "Gray Ogre",
             "Gray Ogre",
             "Gray Ogre",
-            "Gray Ogre",
+            "Lightning Bolt",
         ]);
         let gambit = s.force_permanent_on_battlefield(0, "Greed's Gambit");
         let object = s.game().state.permanents[gambit].as_ref().unwrap().object;
@@ -1640,6 +1640,7 @@ mod greeds_gambit {
         for _ in 0..2 {
             force_new_card_in_hand(&mut s, 0, "Gray Ogre");
         }
+        s.force_card_in_hand(0, "Lightning Bolt");
         let hand_before = hand(&s, 0).len();
         let life = s.life(0);
         move_and_settle(&mut s, object, ZoneType::Graveyard);
