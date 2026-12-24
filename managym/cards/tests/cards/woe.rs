@@ -3498,9 +3498,10 @@ fn feral_encounter_has_a_creature_deal_damage_at_the_next_combat() {
 mod instants_part_one {
     use crate::support::{
         game::five_color_setup,
-        inspect::{counters_of, keywords, pt_modifications, tapped, zone_of},
-        play::{cast, choose_mode, settle, spend_colorless},
+        inspect::{counters_of, has_action, keywords, pt_modifications, tapped, zone_of},
+        play::{cast, choose_mode, pass_until, settle, spend_colorless},
     };
+    use managym::agent::action::{Action, ActionSpaceKind};
     use managym::state::{
         card::Keyword, game_object::Target, permanent::CounterKind, zone::ZoneType,
     };
@@ -3730,6 +3731,92 @@ mod instants_part_one {
         settle(&mut s);
         s.advance_to_active_step(1, StepKind::EndOfCombat);
         s.assert_life(0, 20);
+    }
+
+    #[test]
+    fn eerie_interference_also_protects_your_creatures_from_creature_damage() {
+        use crate::support::{
+            game::clear_summoning_sickness,
+            play::{cast_owned, choose},
+        };
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Eerie Interference", "Gray Ogre"]);
+        let attacker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let blocker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        assert_ne!(attacker, blocker);
+        clear_summoning_sickness(&mut s, attacker);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == attacker),
+            );
+        }
+        s.pass_priority();
+        s.set_player_mana_pool(0, "2W");
+        cast_owned(&mut s, "Eerie Interference");
+        settle(&mut s);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            s.declare_block();
+        }
+        s.advance_to_active_step(1, StepKind::EndOfCombat);
+        // Each 2/2 deals 2 to the other; the prevention only covers seat 0's creature.
+        assert!(s.game().state.permanents[blocker].is_some());
+        assert!(s.game().state.permanents[attacker].is_none());
+    }
+
+    #[test]
+    fn feed_the_cauldron_makes_no_food_on_their_turn_and_rejects_big_targets() {
+        use crate::support::play::cast_owned;
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Feed the Cauldron", "Gray Ogre", "Craw Wurm"]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.pass_priority();
+        s.set_player_mana_pool(0, "2B");
+        cast_owned(&mut s, "Feed the Cauldron");
+        let offered = crate::support::inspect::offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(ogre)));
+        assert!(!offered.contains(&Target::Permanent(wurm)));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 0);
+    }
+
+    #[test]
+    fn taken_by_nightmares_scries_two_only_when_you_control_an_enchantment() {
+        for (enchanted, scries) in [(true, true), (false, false)] {
+            let mut s =
+                five_color_setup(&["Taken by Nightmares", "Gray Ogre", "Honor of the Pure"]);
+            if enchanted {
+                s.force_permanent_on_battlefield(0, "Honor of the Pure");
+            }
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            cast(&mut s, "Taken by Nightmares");
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            spend_colorless(&mut s);
+            if scries {
+                pass_until(&mut s, ActionSpaceKind::Scry);
+                assert!(has_action(&s, |a| matches!(a, Action::ScryCard { .. })));
+            }
+            settle(&mut s);
+            assert!(s.game().state.permanents[ogre].is_none());
+            assert!(!has_action(&s, |a| matches!(a, Action::ScryCard { .. })));
+        }
+    }
+
+    #[test]
+    fn plunge_into_winter_taps_its_target() {
+        let mut s = five_color_setup(&["Plunge into Winter", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Plunge into Winter");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(tapped(&s, ogre));
     }
 
     #[test]

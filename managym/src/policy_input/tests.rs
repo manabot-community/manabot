@@ -6370,7 +6370,8 @@ fn faerie_fencing_cast_condition_is_public_in_both_layouts_only_when_it_held() {
     let player = PlayerId(0);
     let condition = fact(TextTerm::CastWith, program(&"CastCondition").unwrap());
     for faerie in [false, true] {
-        let mut game = priority_fixture(&["Faerie Fencing", "Spellstutter Sprite", "Shivan Dragon"]);
+        let mut game =
+            priority_fixture(&["Faerie Fencing", "Spellstutter Sprite", "Shivan Dragon"]);
         let dragon = game
             .scenario_force_battlefield(PlayerId(1), "Shivan Dragon", true)
             .unwrap();
@@ -6385,13 +6386,19 @@ fn faerie_fencing_cast_condition_is_public_in_both_layouts_only_when_it_held() {
             &mut game,
             |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
         );
-        step_offer(&mut game, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
         step_offer(&mut game, |a| {
-            matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == dragon)
+            matches!(a, Action::ChooseMode { mode: 1, .. })
         });
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == dragon),
+        );
         check_views(&game, |input| {
             assert_eq!(
-                input.nodes.iter().any(|node| node.programs.contains(&condition)),
+                input
+                    .nodes
+                    .iter()
+                    .any(|node| node.programs.contains(&condition)),
                 faerie
             );
         });

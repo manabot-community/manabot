@@ -488,7 +488,7 @@
     "spell_effects": [
       {
         "effect": "ApplyContinuous",
-        "affected": {"Players": "EachPlayer"},
+        "affected": {"Players": "You"},
         "modification": {
           "Replacement": {
             "replace": "ModifyDamage",
