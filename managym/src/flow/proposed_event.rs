@@ -2150,25 +2150,7 @@ fn duplicate_fold_key(
             ReplacementEffect::MultiplyTokens { multiplier, .. },
         ) => Some(DuplicateFoldKey::Tokens((*multiplier).max(0))),
         (
-            ProposedEvent::CounterChange { .. } | ProposedEvent::PlayerCounterChange { .. },
-            ReplacementEffect::ModifyCounters {
-                multiplier,
-                additional,
-                divisor,
-                ..
-            },
-        ) => Some(DuplicateFoldKey::Counters {
-            kind: None,
-            multiplier: *multiplier,
-            additional: *additional,
-            divisor: *divisor,
-        }),
-        (
-            ProposedEvent::ZoneMove {
-                to: ZoneType::Battlefield,
-                entry,
-                ..
-            },
+            event,
             ReplacementEffect::ModifyCounters {
                 kind,
                 multiplier,
@@ -2177,11 +2159,20 @@ fn duplicate_fold_key(
                 ..
             },
         ) => {
-            // A wildcard and a single-kind modifier touch different subsets
-            // once several kinds are being placed.
-            let several = entry.counters.iter().filter(|(_, n)| *n > 0).count() > 1;
+            // A kind filter only distinguishes modifiers on a multi-kind entry.
+            let kind = match event {
+                ProposedEvent::CounterChange { .. } | ProposedEvent::PlayerCounterChange { .. } => {
+                    None
+                }
+                ProposedEvent::ZoneMove {
+                    to: ZoneType::Battlefield,
+                    entry,
+                    ..
+                } => kind.filter(|_| entry.counters.iter().nth(1).is_some()),
+                _ => return None,
+            };
             Some(DuplicateFoldKey::Counters {
-                kind: if several { *kind } else { None },
+                kind,
                 multiplier: *multiplier,
                 additional: *additional,
                 divisor: *divisor,
@@ -6672,40 +6663,7 @@ impl Game {
                 ));
             }
             (
-                ProposedEvent::CounterChange {
-                    delta, provenance, ..
-                },
-                ReplacementEffect::ModifyCounters {
-                    multiplier,
-                    additional,
-                    divisor,
-                    ..
-                },
-            ) => {
-                provenance.replaced = true;
-                *delta = delta
-                    .saturating_mul(*multiplier)
-                    .saturating_add(*additional)
-                    .div_euclid((*divisor).max(1))
-                    .max(0);
-            }
-            (
-                ProposedEvent::PlayerCounterChange { delta, .. },
-                ReplacementEffect::ModifyCounters {
-                    multiplier,
-                    additional,
-                    divisor,
-                    ..
-                },
-            ) => {
-                *delta = delta
-                    .saturating_mul(*multiplier)
-                    .saturating_add(*additional)
-                    .div_euclid((*divisor).max(1))
-                    .max(0);
-            }
-            (
-                ProposedEvent::ZoneMove { entry, .. },
+                event,
                 ReplacementEffect::ModifyCounters {
                     kind,
                     multiplier,
@@ -6714,18 +6672,29 @@ impl Game {
                     ..
                 },
             ) => {
-                let kinds: Vec<_> = entry
-                    .counters
-                    .iter()
-                    .filter(|(placed, count)| *count > 0 && kind.is_none_or(|kind| kind == *placed))
-                    .collect();
-                for (kind, count) in kinds {
-                    let replaced = count
+                let replace = |count: i32| {
+                    count
                         .saturating_mul(*multiplier)
                         .saturating_add(*additional)
-                        .div_euclid((*divisor).max(1))
-                        .max(0);
-                    entry.counters.change(kind, replaced - count);
+                        .max(0)
+                        / (*divisor).max(1)
+                };
+                match event {
+                    ProposedEvent::CounterChange {
+                        delta, provenance, ..
+                    } => {
+                        provenance.replaced = true;
+                        *delta = replace(*delta);
+                    }
+                    ProposedEvent::PlayerCounterChange { delta, .. } => *delta = replace(*delta),
+                    ProposedEvent::ZoneMove { entry, .. } => {
+                        for (placed, count) in entry.counters.clone().iter() {
+                            if kind.is_none_or(|kind| kind == placed) {
+                                entry.counters.change(placed, replace(count) - count);
+                            }
+                        }
+                    }
+                    _ => {}
                 }
             }
             (ProposedEvent::ZoneMove { entry, .. }, ReplacementEffect::EntersPrepared) => {
