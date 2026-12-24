@@ -2942,13 +2942,6 @@ impl Game {
                 discarded: true,
                 ..
             } => Some(Target::ExiledCard(*object_id)),
-            // "That artifact" of a sacrifice trigger: the permanent as it
-            // last existed (CR 603.10a, 608.2h).
-            GameEvent::PermanentSacrificed { object_id, .. } => self
-                .lookup_current_permanent(*object_id)
-                .ok()
-                .or_else(|| self.object_lki(*object_id).map(|lki| lki.permanent))
-                .map(Target::Permanent),
             GameEvent::AttackersDeclared { attackers, .. } if attackers.len() == 1 => {
                 Some(Target::Permanent(attackers[0]))
             }
