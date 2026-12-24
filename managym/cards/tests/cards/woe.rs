@@ -4843,3 +4843,267 @@ fn graceful_takedown_skips_illegal_targets() {
         }
     }
 }
+
+/// Ruling 2a1ba7768126: a bargained Back for Seconds may still return every
+/// card to hand by declining the battlefield pick.
+#[test]
+fn back_for_seconds_bargained_may_decline_the_battlefield_pick() {
+    let mut s =
+        crate::support::game::five_color_setup(&["Back for Seconds", "Gray Ogre", "Hill Giant"]);
+    let ogre = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    let giant = move_from_library(&mut s, 0, "Hill Giant", ZoneType::Graveyard);
+    let token = s
+        .game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    let token = card_of(&s, token);
+    cast_bargained(&mut s, "Back for Seconds", true);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, ogre))));
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, giant))));
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        select_card(&mut s, token);
+    }
+    pay_if_asked(&mut s);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        crate::support::play::spend_colorless(&mut s);
+    }
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    settle(&mut s);
+    for card in [ogre, giant] {
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Hand));
+    }
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+}
+
+/// Ruling e351e6679b32: the replaced Role is already in the graveyard when
+/// the reflexive fight resolves, so a Wicked Role replaced by Monster drains.
+#[test]
+fn curse_of_the_werefox_replaced_role_is_gone_before_the_fight_resolves() {
+    let mut s = crate::support::game::five_color_setup(&[
+        "Curse of the Werefox",
+        "Gray Ogre",
+        "Hill Giant",
+        "Eriette's Whisper",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.game_mut()
+        .create_token_attached("token.wicked_role", PlayerId(0), ogre)
+        .unwrap();
+    assert_eq!(roles_on(&s, 0, ogre), ["Wicked"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Curse of the Werefox");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert_eq!(roles_on(&s, 0, ogre), ["Monster"]);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+}
+
+/// Ruling 131e29b0892e: Johann's Stopgap keeps mana value 4 while discounted.
+#[test]
+fn johanns_stopgap_discount_leaves_mana_value_unchanged() {
+    let mut s = five_color_unfunded_setup(&["Johann's Stopgap", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "UU");
+    let spell = force_new_card_in_hand(&mut s, 0, "Johann's Stopgap");
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let ogre = s.battlefield_permanents_named(1, "Gray Ogre")[0];
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(obs.stack_objects[0].effective_mana_value(), Some(4));
+}
+
+/// Ruling 221ff371447e: Witchstalker Frenzy keeps mana value 4 while discounted.
+#[test]
+fn witchstalker_frenzy_discount_leaves_mana_value_unchanged() {
+    let mut s = five_color_unfunded_setup(&["Witchstalker Frenzy", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre = card_of(&s, ogre);
+    for _ in 0..2 {
+        s.game_mut().state.turn.attacks_this_turn.push((ogre, 0));
+    }
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "1R");
+    let spell = force_new_card_in_hand(&mut s, 0, "Witchstalker Frenzy");
+    cast_card(&mut s, spell);
+    let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(obs.stack_objects[0].effective_mana_value(), Some(4));
+}
+
+/// Ruling 647e4ff077d2: sacrificing zero permanents is allowed.
+#[test]
+fn lich_knights_conquest_may_sacrifice_nothing() {
+    let mut s = crate::support::game::five_color_setup(&["Lich-Knights' Conquest", "Gray Ogre"]);
+    let dead = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    s.game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    let card = force_new_card_in_hand(&mut s, 0, "Lich-Knights' Conquest");
+    cast_card(&mut s, card);
+    pay_if_asked(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, dead)), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Rulings b4ad8e2a69d0 and 36f0dbd4a6c7: an artifact creature sacrificed to
+/// the spell is a legal return, and its death trigger waits for the return.
+#[test]
+fn lich_knights_conquest_can_return_the_sacrificed_artifact_creature() {
+    let mut s = crate::support::game::five_color_setup(&[
+        "Lich-Knights' Conquest",
+        "Steel Overseer",
+        "Blood Artist",
+    ]);
+    let overseer = s.force_permanent_on_battlefield(0, "Steel Overseer");
+    let overseer = card_of(&s, overseer);
+    s.force_permanent_on_battlefield(0, "Blood Artist");
+    let card = force_new_card_in_hand(&mut s, 0, "Lich-Knights' Conquest");
+    cast_card(&mut s, card);
+    pay_if_asked(&mut s);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        crate::support::play::spend_colorless(&mut s);
+    }
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, overseer);
+    // The sacrifice is done; pick the sacrificed creature as the return.
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            break;
+        }
+        if has_action(&s, |a| {
+            matches!(a, Action::SelectCard { object, .. } if *object == now(&s, overseer))
+        }) {
+            select_card(&mut s, overseer);
+        } else {
+            let index = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::PassPriority { .. } | Action::Decline { .. }))
+                .unwrap_or(0);
+            s.step_action(index);
+        }
+    }
+    assert!(
+        s.game().state.stack_objects.len() <= 1,
+        "Blood Artist trigger waits on the stack, not mid-resolution"
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Steel Overseer").len(), 1);
+}
+
+/// Rankle's Prank (rulings 85399bab1674, 11a4aeabff2e): each mode picks in
+/// turn order, then every pick is applied together.
+#[test]
+fn rankles_prank_picks_in_turn_order_then_discards_and_sacrifices_together() {
+    let mut s = crate::support::game::five_color_setup(&[
+        "Rankle's Prank",
+        "Gray Ogre",
+        "Hill Giant",
+        "Divination",
+    ]);
+    for seat in 0..2 {
+        crate::support::game::clear_hand(&mut s, seat);
+        for _ in 0..3 {
+            force_new_card_in_hand(&mut s, seat, "Divination");
+        }
+        for name in ["Gray Ogre", "Hill Giant", "Gray Ogre"] {
+            s.force_permanent_on_battlefield(seat, name);
+        }
+    }
+    let card = force_new_card_in_hand(&mut s, 0, "Rankle's Prank");
+    cast_card(&mut s, card);
+    crate::support::play::choose_mode(&mut s, 0);
+    crate::support::play::choose_mode(&mut s, 2);
+    crate::support::play::spend_colorless(&mut s);
+    let mut order = Vec::new();
+    for _ in 0..24 {
+        if s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty()
+        {
+            break;
+        }
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            order.push((
+                s.action_space().kind,
+                s.action_space().player,
+                s.zone_size(0, ZoneType::Hand),
+                s.zone_size(1, ZoneType::Hand),
+                creatures(&s, 0),
+                creatures(&s, 1),
+            ));
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| {
+                matches!(a, Action::SelectCard { .. } | Action::PassPriority { .. })
+            })
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    let seats: Vec<_> = order.iter().map(|o| o.1).collect();
+    let seat = |n| Some(PlayerId(n));
+    assert_eq!(
+        seats,
+        [seat(0), seat(0), seat(1), seat(1), seat(0), seat(0), seat(1), seat(1)],
+        "turn order, discards then sacrifices"
+    );
+    // Nothing is discarded until both players have chosen.
+    assert!(order[..4].iter().all(|o| (o.2, o.3) == (3, 3)));
+    // Nothing is sacrificed until both players have chosen.
+    assert!(order[4..].iter().all(|o| (o.2, o.3, o.4, o.5) == (1, 1, 3, 3)));
+    for seat in 0..2 {
+        assert_eq!(creatures(&s, seat), 1);
+    }
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+    assert_eq!(s.zone_size(1, ZoneType::Hand), 1);
+}
+
+fn creatures(s: &crate::support::game::Scenario, seat: usize) -> usize {
+    s.battlefield_permanents_named(seat, "Gray Ogre").len()
+        + s.battlefield_permanents_named(seat, "Hill Giant").len()
+}
+
+/// Ruling 40cf495d43e8: a mode may be chosen when no player can be affected.
+#[test]
+fn rankles_prank_may_choose_modes_that_affect_no_one() {
+    let mut s = crate::support::game::five_color_setup(&["Rankle's Prank"]);
+    for seat in 0..2 {
+        crate::support::game::clear_hand(&mut s, seat);
+    }
+    let life = [s.life(0), s.life(1)];
+    let card = force_new_card_in_hand(&mut s, 0, "Rankle's Prank");
+    cast_card(&mut s, card);
+    crate::support::play::choose_mode(&mut s, 0);
+    crate::support::play::choose_mode(&mut s, 2);
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!([s.life(0), s.life(1)], life);
+}
+
+/// Ruling 0698bf585d51: a Role does not target, so a hexproof creature gets one.
+#[test]
+fn asinine_antics_attaches_a_role_to_a_hexproof_creature() {
+    let mut s =
+        crate::support::game::five_color_setup(&["Asinine Antics", "Slippery Bogle", "Gray Ogre"]);
+    let bogle = s.force_permanent_on_battlefield(1, "Slippery Bogle");
+    assert!(s
+        .game()
+        .characteristics(bogle)
+        .keywords
+        .has(Keyword::Hexproof));
+    cast_and_settle(&mut s, "Asinine Antics");
+    assert_eq!(roles_on(&s, 0, bogle), ["Cursed"]);
+}
