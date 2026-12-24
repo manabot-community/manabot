@@ -1325,7 +1325,7 @@
   },
   {
     "key": "mid.suspicious_stowaway",
-    "scryfall_id": "5305fc4a-30c6-4aaf-b98c-9a2d273014fc",
+    "scryfall_id": "ab17c8fa-4c06-4542-848a-e3f2f9f47c27",
     "name": "Suspicious Stowaway",
     "mana_cost": "{1}{U}",
     "types": ["Creature"],
