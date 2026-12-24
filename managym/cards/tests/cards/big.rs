@@ -1645,7 +1645,7 @@ mod greeds_gambit {
         move_and_settle(&mut s, object, ZoneType::Graveyard);
         settle(&mut s);
         assert_eq!(s.life(0), life - 6);
-        assert_eq!(hand(&s, 0).len(), hand_before.saturating_sub(3));
+        assert_eq!(hand(&s, 0).len(), hand_before - 3);
         assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     }
 }
