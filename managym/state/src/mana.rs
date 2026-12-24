@@ -130,11 +130,6 @@ impl ManaTypeSet {
     }
 
     #[inline]
-    pub const fn bits(self) -> u8 {
-        self.0
-    }
-
-    #[inline]
     pub const fn from_bits(bits: u8) -> Self {
         Self(bits & Self::ANY.0)
     }
