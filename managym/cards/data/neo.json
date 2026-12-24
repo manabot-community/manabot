@@ -1545,6 +1545,74 @@
     "text_box": "Target permanent you control gains hexproof and indestructible until end of turn. You gain 2 life."
   },
   {
+    "key": "neo.tatsunari_toad_rider",
+    "scryfall_id": "abf42833-43d0-4b05-b499-d13b2c577ee8",
+    "name": "Tatsunari, Toad Rider",
+    "mana_cost": "{2}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Ninja"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"card_type": "Enchantment"}},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "named": "Keimi",
+                  "card_type": "Creature"
+                }
+              }
+            },
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [{"effect": "CreateToken", "token": "token.keimi", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{G/U}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtype": "Frog"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": {"Union": ["This", {"ClauseTarget": 0}]},
+                "modification": {
+                  "BlockRestriction": {
+                    "CantBeBlockedBy": {"none_of": [{"keyword": "flying"}, {"keyword": "reach"}]}
+                  }
+                },
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever you cast an enchantment spell, if you don't control a creature named Keimi, create Keimi, a legendary 3/3 black and green Frog creature token with \"Whenever you cast an enchantment spell, each opponent loses 1 life and you gain 1 life.\"\n{1}{G/U}: Tatsunari and target Frog you control can't be blocked this turn except by creatures with flying or reach."
+  },
+  {
     "key": "neo.the_restoration_of_eiganjo",
     "scryfall_id": "070d6344-ee01-4e27-a513-467d8775a853",
     "name": "The Restoration of Eiganjo",

@@ -821,6 +821,10 @@ pub enum CopyException<N = i32> {
     /// "Except its starting loyalty is N" (CR 306.5b, 707.9b): part of the
     /// copiable values, so a copy of the copy keeps it.
     SetLoyalty(N),
+    /// "Except it's [colors] in addition to its other colors" (CR 707.9b): the
+    /// copiable values gain the colors, and color-defining abilities stay
+    /// (CR 707.9d).
+    AddColors(Colors),
 }
 
 impl<N> CopyException<N> {
@@ -1011,8 +1015,8 @@ impl CopyException {
                 });
             }
             Self::AddColors(colors) => {
-                let merged = definition.colors().union(colors).copied().collect();
-                definition.color_override = Some(merged);
+                let combined = definition.colors().union(colors).copied().collect();
+                definition.color_override = Some(combined);
             }
             // "Except it has [this card's] other abilities" (CR 707.9b).
             Self::GrantActivated(ability) => {

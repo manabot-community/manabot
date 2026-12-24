@@ -3681,16 +3681,18 @@ pub(crate) fn mana_choices_description(choices: &[Mana]) -> String {
 fn mana_symbols(mana: &Mana) -> String {
     let restricted = mana.restricted_colors();
     let unrestricted = mana.unrestricted_colors();
-    ["W", "U", "B", "R", "G", "C"]
+    let counts: [usize; 6] =
+        std::array::from_fn(|i| usize::from(unrestricted[i]) + usize::from(restricted[i]));
+    let mut text = String::with_capacity(counts.iter().sum::<usize>() * 3);
+    for (symbol, count) in ["{W}", "{U}", "{B}", "{R}", "{G}", "{C}"]
         .into_iter()
-        .enumerate()
-        .flat_map(|(i, s)| {
-            std::iter::repeat_n(
-                format!("{{{s}}}"),
-                unrestricted[i] as usize + restricted[i] as usize,
-            )
-        })
-        .collect()
+        .zip(counts)
+    {
+        for _ in 0..count {
+            text.push_str(symbol);
+        }
+    }
+    text
 }
 
 fn describe_mana_classes(mana: &Mana, text: &mut String) {
@@ -6360,6 +6362,7 @@ fn continuous_replacement_description(
             predicate,
             multiplier: 1,
             additional,
+            divisor: 1,
             who: Actor::AnyPlayer,
             players,
         } => during(format!(
@@ -6372,6 +6375,7 @@ fn continuous_replacement_description(
             predicate,
             multiplier,
             additional: 0,
+            divisor: 1,
             who: Actor::You,
             players,
             ..
@@ -6385,6 +6389,20 @@ fn continuous_replacement_description(
                 predicate_description(predicate, if *players { "permanents or players" } else { "permanents" })
             ))
         }
+        ReplacementEffect::ModifyCounters {
+            effects_only: false,
+            kind: None,
+            predicate,
+            multiplier: 1,
+            additional: 0,
+            divisor: 2,
+            who: Actor::Opponent,
+            players,
+            ..
+        } => during(format!(
+            "if an opponent would put one or more counters on {}, they put half that many of each of those kinds of counters on it instead, rounded down",
+            predicate_description(predicate, if *players { "permanents or players" } else { "permanents" })
+        )),
         ReplacementEffect::MultiplyTokens {
             multiplier,
             controlled_by,
@@ -6547,6 +6565,16 @@ pub(crate) mod value_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mana_symbols_combine_restricted_and_ordinary_pips_in_color_order() {
+        use crate::state::mana::ManaRestriction;
+        let mut mana =
+            Mana::restricted_to(ManaRestriction::ExceptNonartifactSpells, [1, 0, 1, 0, 0, 2]);
+        mana.mana = [1, 1, 0, 1, 1, 0];
+        assert_eq!(mana_symbols(&mana), "{W}{W}{U}{B}{R}{G}{C}{C}");
+        assert_eq!(mana_symbols(&Mana::default()), "");
+    }
 
     #[test]
     fn dungeon_room_text_names_the_dungeon_and_room() {
