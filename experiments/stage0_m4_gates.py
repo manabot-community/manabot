@@ -2179,11 +2179,15 @@ def _play_decomp_leg(
     latencies: list[float] = []
     started = perf_counter()
     leg_deadline = started + spec.game_seconds
-    event_log = PublicEventLog()
+    fmt_cards = format_cards(fmt)
+    event_log = PublicEventLog(
+        name_to_idx={name: i for i, name in enumerate(fmt_cards.names)},
+        num_cards=len(fmt_cards.names),
+    )
     overflow = space.settings.action_overflow
     deck_by_seat = [
-        dict(leg.setup.players[0].decklist),
-        dict(leg.setup.players[1].decklist),
+        dict(leg.setup.hero_deck),
+        dict(leg.setup.villain_deck),
     ]
 
     with closing(
@@ -2386,7 +2390,6 @@ def run_search_decomp(
                 game_seconds=1800,
             )
             match = Match(
-                key=f"{wm}-deal-{pos}",
                 players=(dummy_player, dummy_player),
                 config=deal,
             )
@@ -2437,6 +2440,13 @@ def run_search_decomp(
             done_rows[wm, pos] = row
             with jsonl_path.open("a") as fh:
                 fh.write(json.dumps(row) + "\n")
+            completed_wm = sum(1 for p in deal_positions if (wm, p) in done_rows)
+            if completed_wm % 8 == 0 or completed_wm == len(deal_positions) or completed_wm == 1:
+                print(
+                    f"[search-decomp] {wm}: {completed_wm}/{len(deal_positions)} deals "
+                    f"(last deal={pos}, score={row['mean_score']:.2f}, {elapsed_total:.1f}s)",
+                    flush=True,
+                )
 
     # Summarize per-arm scores & paired decomposition contrasts on common deals.
     summary: dict[str, Any] = {"champion": champion, "arms": {}, "contrasts": {}}
