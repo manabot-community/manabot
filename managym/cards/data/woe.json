@@ -1123,7 +1123,8 @@
           }
         ]
       }
-    ]
+    ],
+    "text_box": "{2}{W}, {T}: Tap target creature."
   },
   {
     "key": "woe.gallant_pie_wielder",
@@ -1150,7 +1151,8 @@
         },
         "modifications": [{"AddKeywords": ["double_strike"]}]
       }
-    ]
+    ],
+    "text_box": "First strike\nCelebration — This creature has double strike as long as two or more nonland permanents entered the battlefield under your control this turn."
   },
   {
     "key": "woe.galvanic_giant",
@@ -1288,7 +1290,8 @@
           }
         ]
       }
-    ]
+    ],
+    "text_box": "Haste\nCelebration — As long as two or more nonland permanents entered the battlefield under your control this turn, Goddric is a Dragon with base power and toughness 4/4, flying, and \"{R}: Dragons you control get +1/+0 until end of turn.\" (He loses all other creature types.)"
   },
   {
     "key": "woe.grabby_giant",
@@ -1343,7 +1346,8 @@
         },
         "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}, {"AddKeywords": ["trample"]}]
       }
-    ]
+    ],
+    "text_box": "Celebration — This creature gets +1/+1 and has trample as long as two or more nonland permanents entered the battlefield under your control this turn."
   },
   {
     "key": "woe.greta_sweettooth_scourge",
@@ -1390,7 +1394,8 @@
           {"effect": "LoseLife", "player": "You", "amount": 1}
         ]
       }
-    ]
+    ],
+    "text_box": "When Greta enters, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\n{G}, Sacrifice a Food: Put a +1/+1 counter on target creature. Activate only as a sorcery.\n{1}{B}, Sacrifice a Food: You draw a card and you lose 1 life."
   },
   {
     "key": "woe.gruff_triplets",
@@ -1541,7 +1546,8 @@
           "program": [{"effect": "CreateToken", "token": "token.rat", "count": 1}]
         }
       }
-    ]
+    ],
+    "text_box": "Haste\nWhen this creature dies, create a 1/1 black Rat creature token with \"This token can't block.\""
   },
   {
     "key": "woe.heartflame_duelist",
@@ -1655,7 +1661,8 @@
           ]
         }
       }
-    ]
+    ],
+    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nFlying\nWhen this creature enters, if it was bargained, each opponent loses 3 life and you gain 3 life."
   },
   {
     "key": "woe.hollow_scavenger",
@@ -1756,7 +1763,8 @@
         },
         "modifications": [{"AddKeywords": ["haste"]}]
       }
-    ]
+    ],
+    "text_box": "Vigilance\nThis creature has haste as long as you own a card in exile that has an Adventure."
   },
   {
     "key": "woe.hylda_of_the_icy_crown",
@@ -2177,7 +2185,8 @@
           "program": [{"effect": "CreateToken", "token": "token.bird_1_1_w_flying", "count": 1}]
         }
       }
-    ]
+    ],
+    "text_box": "Whenever an enchantment you control is put into a graveyard from the battlefield, create a 1/1 white Bird creature token with flying."
   },
   {
     "key": "woe.lady_of_laughter",
@@ -2205,7 +2214,8 @@
           "program": [{"effect": "DrawCards", "count": 1}]
         }
       }
-    ]
+    ],
+    "text_box": "Flying\nCelebration — At the beginning of your end step, if two or more nonland permanents entered the battlefield under your control this turn, draw a card."
   },
   {
     "key": "woe.likeness_looter",
@@ -2390,7 +2400,8 @@
           }
         }
       }
-    ]
+    ],
+    "text_box": "When this creature enters, choose one —\n• Create a 1/1 black Rat creature token with \"This token can't block.\"\n• You may sacrifice another creature. If you do, scry 2, then draw a card.\n• Creatures you control gain menace until end of turn."
   },
   {
     "key": "woe.malevolent_witchkite",
@@ -2479,7 +2490,8 @@
           }
         ]
       }
-    ]
+    ],
+    "text_box": "{1}: This creature gets +1/-1 until end of turn.\nWhen this creature dies, scry 2."
   },
   {
     "key": "woe.merry_bards",
@@ -2585,7 +2597,8 @@
           "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
         }
       }
-    ]
+    ],
+    "text_box": "When this creature dies, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")"
   },
   {
     "key": "woe.mocking_sprite",
@@ -2837,7 +2850,8 @@
           "program": [{"effect": "LoseLife", "player": "EachOpponent", "amount": 1}]
         }
       }
-    ]
+    ],
+    "text_box": "Flash\nFlying\nWhenever another Faerie you control enters, each opponent loses 1 life."
   },
   {
     "key": "woe.obyras_attendants",
