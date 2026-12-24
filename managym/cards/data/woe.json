@@ -787,6 +787,93 @@
     "text_box": "Whenever this creature attacks, it gets +1/+0 until end of turn for each attacking creature. If a Rat is attacking, this creature gains trample until end of turn."
   },
   {
+    "key": "woe.charmed_clothier",
+    "scryfall_id": "994f4473-dfc9-45cd-8528-945db3aa6a9a",
+    "name": "Charmed Clothier",
+    "mana_cost": "{4}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Advisor"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "source_relation": "Other",
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              }
+            },
+            {
+              "effect": "CreateToken",
+              "token": "token.royal_role",
+              "count": 1,
+              "attach_to": {"Permanent": {"ClauseTarget": 0}}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, create a Royal Role token attached to another target creature you control. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1 and has ward {1}.)"
+  },
+  {
+    "key": "woe.charming_scoundrel",
+    "scryfall_id": "c8090bcf-e17a-4110-a518-77ccd045b18f",
+    "name": "Charming Scoundrel",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [{"effect": "Discard"}, {"effect": "DrawCards", "count": 1}],
+                [{"effect": "CreateToken", "token": "token.treasure", "count": 1}],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      },
+                      "min": 1,
+                      "max": 1
+                    }
+                  },
+                  {
+                    "effect": "CreateToken",
+                    "token": "token.wicked_role",
+                    "count": 1,
+                    "attach_to": {"Permanent": {"ClauseTarget": 0}}
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Haste\nWhen this creature enters, choose one —\n• Discard a card, then draw a card.\n• Create a Treasure token.\n• Create a Wicked Role token attached to target creature you control. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1. When this Aura is put into a graveyard from the battlefield, each opponent loses 1 life.)"
+  },
+  {
     "key": "woe.cheeky_house_mouse",
     "scryfall_id": "1f3013bf-9647-4bdb-a638-d299ae00f88e",
     "name": "Cheeky House-Mouse",
@@ -840,6 +927,33 @@
     }
   },
   {
+    "key": "woe.cursed_courtier",
+    "scryfall_id": "3d2d5a71-d6e1-4c96-9a53-0e370047a56e",
+    "name": "Cursed Courtier",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Noble"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.cursed_role",
+              "count": 1,
+              "attach_to": {"Permanent": "This"}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Lifelink\nWhen this creature enters, create a Cursed Role token attached to it. (Enchanted creature is 1/1.)"
+  },
+  {
     "key": "woe.decadent_dragon",
     "scryfall_id": "315cbbf7-a2ad-4565-9877-1e903d7fd797",
     "name": "Decadent Dragon",
@@ -888,6 +1002,46 @@
       }
     },
     "text_box": "Flying, trample\nWhenever this creature attacks, create a Treasure token."
+  },
+  {
+    "key": "woe.diminisher_witch",
+    "scryfall_id": "646d604f-b187-4122-bd4b-67634654b6f1",
+    "name": "Diminisher Witch",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warlock"],
+    "power": 3,
+    "toughness": 2,
+    "additional_costs": ["Bargain"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {"AdditionalCostPaid": "Bargain"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              }
+            },
+            {
+              "effect": "CreateToken",
+              "token": "token.cursed_role",
+              "count": 1,
+              "attach_to": {"Permanent": {"ClauseTarget": 0}}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nWhen this creature enters, if it was bargained, create a Cursed Role token attached to target creature an opponent controls. (If you control another Role on it, put that one into the graveyard. Enchanted creature is 1/1.)"
   },
   {
     "key": "woe.discerning_financier",
@@ -1145,6 +1299,124 @@
       }
     },
     "text_box": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nCreatures with power less than this creature's power can't block it."
+  },
+  {
+    "key": "woe.elvish_archivist",
+    "scryfall_id": "0670dbf0-b150-4e8d-bb40-f768b2f06fe5",
+    "name": "Elvish Archivist",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Artificer"],
+    "power": 0,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {
+              "when": "EntersTheBattlefield",
+              "subject": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"card_type": "Artifact"}
+                }
+              },
+              "per": "Batch"
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 2}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {
+              "when": "EntersTheBattlefield",
+              "subject": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"card_type": "Enchantment"}
+                }
+              },
+              "per": "Batch"
+            }
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever one or more artifacts you control enter, put two +1/+1 counters on this creature. This ability triggers only once each turn.\nWhenever one or more enchantments you control enter, draw a card. This ability triggers only once each turn."
+  },
+  {
+    "key": "woe.embereth_veteran",
+    "scryfall_id": "bc7130b8-3168-421f-912a-46ed5b769807",
+    "name": "Embereth Veteran",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 2,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "source_relation": "Other",
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            }
+          },
+          {
+            "effect": "CreateToken",
+            "token": "token.young_hero_role",
+            "count": 1,
+            "attach_to": {"Permanent": {"ClauseTarget": 0}}
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}, Sacrifice this creature: Create a Young Hero Role token attached to another target creature. (If you control another Role on it, put that one into the graveyard. Enchanted creature has \"Whenever this creature attacks, if its toughness is 3 or less, put a +1/+1 counter on it.\")"
+  },
+  {
+    "key": "woe.experimental_confectioner",
+    "scryfall_id": "49aaf5db-9418-4b97-97da-736c674905d4",
+    "name": "Experimental Confectioner",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Peasant"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Sacrificed",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Food"}}
+            }
+          },
+          "program": [{"effect": "CreateToken", "token": "token.rat", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nWhenever you sacrifice a Food, create a 1/1 black Rat creature token with \"This token can't block.\""
   },
   {
     "key": "woe.faerie_dreamthief",

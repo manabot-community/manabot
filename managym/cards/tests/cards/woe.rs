@@ -4187,3 +4187,227 @@ fn dutiful_griffin_returns_by_sacrificing_two_enchantments() {
         }
     }
 }
+
+/// Resolve the stack, answering a target prompt with `target` and a mode
+/// prompt with `mode`.
+fn resolve_choosing(s: &mut crate::support::game::Scenario, target: Option<Target>, mode: usize) {
+    for _ in 0..30 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => {
+                assert!(s.choose_target(target.clone().expect("a target prompt")));
+            }
+            ActionSpaceKind::Modal => crate::support::play::choose_mode(s, mode),
+            ActionSpaceKind::Priority
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+            {
+                return
+            }
+            _ if has_action(s, |a| matches!(a, Action::PassPriority { .. })) => s.pass_priority(),
+            _ => s.step_action(0),
+        }
+    }
+    panic!("did not settle");
+}
+
+fn pt(
+    s: &crate::support::game::Scenario,
+    id: managym::state::game_object::PermanentId,
+) -> (i32, i32) {
+    s.game().characteristics(id).pt()
+}
+
+/// Cursed Courtier cursed itself: lifelink and base 1/1 through the Role.
+#[test]
+fn cursed_courtier_enchants_itself_with_a_cursed_role() {
+    let mut s = five_color_unfunded_setup(&["Cursed Courtier"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let courtier = force_new_card_in_hand(&mut s, 0, "Cursed Courtier");
+    s.set_player_mana_pool(0, "WWW");
+    cast_card(&mut s, courtier);
+    settle(&mut s);
+    let courtier = s.battlefield_permanents_named(0, "Cursed Courtier")[0];
+    assert_eq!(s.battlefield_permanents_named(0, "Cursed").len(), 1);
+    assert_eq!(pt(&s, courtier), (1, 1));
+    assert!(keywords(&s, courtier).has(Keyword::Lifelink));
+}
+
+/// Charmed Clothier's Royal Role makes another creature +1/+1; a second Role
+/// you control on it puts the older into the graveyard (CR 704.5y), and a
+/// Wicked Role dying costs each opponent 1 life.
+#[test]
+fn charmed_clothier_royal_role_replaces_an_older_wicked_role() {
+    let mut s = five_color_unfunded_setup(&["Charmed Clothier", "Charming Scoundrel", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let scoundrel = force_new_card_in_hand(&mut s, 0, "Charming Scoundrel");
+    s.set_player_mana_pool(0, "RR");
+    cast_card(&mut s, scoundrel);
+    resolve_choosing(&mut s, Some(Target::Permanent(ogre)), 2);
+    assert_eq!(pt(&s, ogre), (3, 3));
+    assert_eq!(s.battlefield_permanents_named(0, "Wicked").len(), 1);
+    s.assert_life(1, 20);
+
+    let clothier = force_new_card_in_hand(&mut s, 0, "Charmed Clothier");
+    s.set_player_mana_pool(0, "WWWWW");
+    cast_card(&mut s, clothier);
+    resolve_choosing(&mut s, Some(Target::Permanent(ogre)), 0);
+    assert_eq!(pt(&s, ogre), (3, 3));
+    assert!(s.battlefield_permanents_named(0, "Wicked").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Royal").len(), 1);
+    s.assert_life(1, 19);
+    let clothier = s.battlefield_permanents_named(0, "Charmed Clothier")[0];
+    assert!(keywords(&s, clothier).has(Keyword::Flying));
+    assert_eq!(pt(&s, clothier), (3, 3));
+}
+
+/// Charming Scoundrel's modes: loot (a card is discarded and one drawn),
+/// Treasure, and Wicked Role.
+#[test]
+fn charming_scoundrel_offers_loot_treasure_or_wicked_role() {
+    // Loot.
+    let mut s = five_color_unfunded_setup(&["Charming Scoundrel", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let scoundrel = force_new_card_in_hand(&mut s, 0, "Charming Scoundrel");
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let hand = s.zone_size(0, ZoneType::Hand) - 1;
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "RR");
+    cast_card(&mut s, scoundrel);
+    resolve_choosing(&mut s, None, 0);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 1);
+    let body = s.battlefield_permanents_named(0, "Charming Scoundrel")[0];
+    assert!(keywords(&s, body).has(Keyword::Haste));
+
+    // Treasure.
+    let mut s = five_color_unfunded_setup(&["Charming Scoundrel"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let scoundrel = force_new_card_in_hand(&mut s, 0, "Charming Scoundrel");
+    s.set_player_mana_pool(0, "RR");
+    cast_card(&mut s, scoundrel);
+    resolve_choosing(&mut s, None, 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Diminisher Witch curses an opposing creature to 1/1 only when bargained.
+#[test]
+fn diminisher_witch_cursed_role_only_when_bargained() {
+    for bargain in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Diminisher Witch", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        let witch = force_new_card_in_hand(&mut s, 0, "Diminisher Witch");
+        s.set_player_mana_pool(0, "UUU");
+        cast_card(&mut s, witch);
+        choose(&mut s, |a| {
+            if bargain {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        if bargain {
+            select_cost_cards(&mut s);
+        }
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            pay_rest(&mut s);
+        }
+        resolve_choosing(&mut s, Some(Target::Permanent(ogre)), 0);
+        assert_eq!(pt(&s, ogre), if bargain { (1, 1) } else { (2, 2) });
+        // The Role is controlled by its creator, not the enchanted creature's controller.
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Cursed").len(),
+            usize::from(bargain)
+        );
+    }
+}
+
+/// Embereth Veteran sacrifices itself to give any creature a Young Hero
+/// Role; the Role counters only while toughness is 3 or less.
+#[test]
+fn embereth_veteran_young_hero_role_counts_only_at_low_toughness() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    use managym::state::permanent::CounterKind;
+    for (name, counters) in [("Gray Ogre", 1), ("Agatha's Champion", 0)] {
+        let mut s =
+            five_color_unfunded_setup(&["Embereth Veteran", "Gray Ogre", "Agatha's Champion"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.allow_priority_floats();
+        let veteran = s.force_permanent_on_battlefield(0, "Embereth Veteran");
+        let host = s.force_permanent_on_battlefield(0, name);
+        clear_summoning_sickness(&mut s, host);
+        s.set_player_mana_pool(0, "R");
+        activate(&mut s, veteran, 0);
+        resolve_choosing(&mut s, Some(Target::Permanent(host)), 0);
+        assert!(s
+            .battlefield_permanents_named(0, "Embereth Veteran")
+            .is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Young Hero").len(), 1);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, host);
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::counters_of(&s, host, CounterKind::PlusOnePlusOne),
+            counters,
+            "{name}"
+        );
+    }
+}
+
+/// Elvish Archivist grows once a turn for artifacts and draws once a turn
+/// for enchantments.
+#[test]
+fn elvish_archivist_triggers_once_each_turn_per_ability() {
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&[
+        "Elvish Archivist",
+        "Virtue of Loyalty",
+        "Experimental Confectioner",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let archivist = s.force_permanent_on_battlefield(0, "Elvish Archivist");
+    for _ in 0..2 {
+        let baker = force_new_card_in_hand(&mut s, 0, "Experimental Confectioner");
+        s.set_player_mana_pool(0, "BBB");
+        cast_card(&mut s, baker);
+        settle(&mut s);
+    }
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, archivist, CounterKind::PlusOnePlusOne),
+        2
+    );
+    assert_eq!(pt(&s, archivist), (2, 3));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    for _ in 0..2 {
+        let virtue = force_new_card_in_hand(&mut s, 0, "Virtue of Loyalty");
+        s.set_player_mana_pool(0, "20WWWWWW");
+        cast_card(&mut s, virtue);
+        settle(&mut s);
+    }
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Experimental Confectioner makes a Food, and a Rat whenever you sacrifice
+/// a Food.
+#[test]
+fn experimental_confectioner_makes_a_rat_for_each_sacrificed_food() {
+    let mut s = five_color_unfunded_setup(&["Experimental Confectioner"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.allow_priority_floats();
+    let confectioner = force_new_card_in_hand(&mut s, 0, "Experimental Confectioner");
+    s.set_player_mana_pool(0, "BBB");
+    cast_card(&mut s, confectioner);
+    settle(&mut s);
+    let food = s.battlefield_permanents_named(0, "Food Token");
+    assert_eq!(food.len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Rat Token").is_empty());
+    s.set_player_mana_pool(0, "CC");
+    activate(&mut s, food[0], 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    s.assert_life(0, 23);
+}
