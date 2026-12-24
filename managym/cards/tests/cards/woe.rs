@@ -6761,3 +6761,88 @@ fn ashiok_pays_dismembers_combined_life_from_the_library_only_when_it_holds_that
         );
     }
 }
+
+/// An animated Soulstone Sanctuary is both a land and a creature, so the
+/// Tortoise (land abilities) and Agatha (creature abilities) each take {1}
+/// off its {4} animation, in either entry order (CR 601.2f).
+#[test]
+fn soulstone_sanctuary_takes_both_the_tortoise_and_agatha_discounts() {
+    use crate::support::play::offers_ability;
+    for tortoise_first in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Soulstone Sanctuary",
+            "Blossoming Tortoise",
+            "Agatha of the Vile Cauldron",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let sanctuary = s.force_permanent_on_battlefield(0, "Soulstone Sanctuary");
+        s.set_player_mana_pool(0, "111");
+        activate(&mut s, sanctuary, 0);
+        settle(&mut s);
+        let order = if tortoise_first {
+            ["Blossoming Tortoise", "Agatha of the Vile Cauldron"]
+        } else {
+            ["Agatha of the Vile Cauldron", "Blossoming Tortoise"]
+        };
+        for name in order {
+            s.force_permanent_on_battlefield(0, name);
+        }
+        // Land creature: 3/3 plus the Tortoise's +1/+1.
+        assert_eq!(pt(&s, sanctuary), (4, 4), "{tortoise_first}");
+        // The animated land is summoning-sick and cannot tap for its own
+        // mana, so the pool alone pays the {2} left after both discounts.
+        s.set_player_mana_pool(0, "1");
+        assert!(!offers_ability(&mut s, sanctuary, 0), "{tortoise_first}");
+        s.set_player_mana_pool(0, "11");
+        assert!(offers_ability(&mut s, sanctuary, 0), "{tortoise_first}");
+    }
+}
+
+/// With Charming Scoundrel's loot mode and an empty hand, nothing is
+/// discarded but the draw still happens when the discard is not required.
+#[test]
+fn charming_scoundrel_loot_with_an_empty_hand_does_not_stall() {
+    let mut s = five_color_unfunded_setup(&["Charming Scoundrel"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let scoundrel = force_new_card_in_hand(&mut s, 0, "Charming Scoundrel");
+    s.set_player_mana_pool(0, "RR");
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    cast_card(&mut s, scoundrel);
+    resolve_choosing(&mut s, None, 0);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Charming Scoundrel")
+            .len(),
+        1
+    );
+}
+
+/// Mana Confluence's separate 1-life payment and Dismember's single
+/// 2-life payment are two sequential payments (CR 601.2h): at 3 life Ashiok
+/// replaces both with library exile, three cards in all.
+#[test]
+fn ashiok_pays_confluence_and_dismember_life_as_separate_payments() {
+    use crate::support::game::{enter_battlefield, shorten_library};
+    let mut s = five_color_unfunded_setup(&[
+        "Ashiok, Wicked Manipulator",
+        "Dismember",
+        "Mana Confluence",
+        "Gray Ogre",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    enter_battlefield(&mut s, "Ashiok, Wicked Manipulator");
+    s.force_permanent_on_battlefield(0, "Mana Confluence");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Dismember");
+    shorten_library(&mut s, 0, 10);
+    s.game_mut().scenario_set_life(PlayerId(0), 3);
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let before = s.zone_size(0, ZoneType::Exile);
+    assert!(castable(&mut s, card));
+    cast_card(&mut s, card);
+    settle(&mut s);
+    assert!(s.game().state.players[0].life >= 1);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), before + 3);
+    assert_eq!(s.game().state.players[0].life, 3);
+}
