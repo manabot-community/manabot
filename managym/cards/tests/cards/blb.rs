@@ -5181,7 +5181,10 @@ fn ral_plus_one_creates_an_otter_and_gains_loyalty() {
     crate::support::game::set_counters(&mut s, ral, CounterKind::Loyalty, 4);
     activate(&mut s, ral, 0);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Otter Token").len(), 1);
+    let otters = s.battlefield_permanents_named(0, "Otter Token");
+    assert_eq!(otters.len(), 1);
+    let otter = s.game().characteristics(otters[0]);
+    assert_eq!(otter.pt(), (1, 1));
     assert_eq!(
         crate::support::inspect::counters_of(&s, ral, CounterKind::Loyalty),
         5
