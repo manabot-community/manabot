@@ -145,17 +145,7 @@ All 21 cards authored in `woe.json` with passing `woe::` tests in `managym/cards
 
 ---
 
-### `slice-2` — Multi-host `Effect::CreateToken` `attach_to` + `token.wicked_role` + **Twisted Sewer-Witch**
-
-- **Card (1):** `99c9920a-f84b-4626-9fe5-d94cc62cd277` — **Twisted Sewer-Witch** (`woe.twisted_sewer_witch`)
-- **Engine & catalog edits:**
-  - `managym/src/flow/resolution.rs`: replace `Game::attach_host` with `Game::attach_hosts(&self, host: &AttachHost, frame: &EffectFrame) -> Vec<AttachmentTarget>`, emitting one `ProposedEvent::CreateTokens` per host in the same `event_batch`.
-  - `managym/cards/data/tokens.json` + `managym/cards/tests/fixtures/explicit_token_names.json`: add `token.wicked_role` (`a9b7040e-cd24-42cc-b043-9af8c557da6a`, `"Wicked"`).
-  - `managym/cards/data/woe.json` + `managym/cards/tests/cards/woe.rs`: author Twisted Sewer-Witch and directed tests (multiple Rats, hexproof/shroud Rat, protection-from-enchantments Rat, Role replacement + Wicked Role death drain, Doubling Season tie choice).
-- **Deleted symbols:** `Game::attach_host` in `managym/src/flow/resolution.rs` (replaced by `Game::attach_hosts`).
-- **Test roots & focused filters:**
-  - `cargo test -p managym-cards --test s_z woe::twisted_sewer_witch woe::monstrous_rage`
-  - `cargo test -p managym-cards --test catalog`
+### `slice-2` — DONE (Twisted Sewer-Witch; `Game::attach_hosts` emits one `CreateTokens` per host; `token.wicked_role` already existed). 3 `woe::twisted` tests pass. Catalog test not yet run (deferred to slice-6). Note: Tattered Ratter is not a Rat; tests use Burglar Rat.
 
 ---
 
