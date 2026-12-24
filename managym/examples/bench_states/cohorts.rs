@@ -81,4 +81,5 @@ cohorts! {
     cube_legendary_combat => "cube_legendary_combat.rs",
     cube_spell_batches => "cube_spell_batches.rs",
     cube_legendary_effects => "cube_legendary_effects.rs",
+    standard_staples => "standard_staples.rs",
 }
