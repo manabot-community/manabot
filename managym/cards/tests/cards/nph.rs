@@ -1184,3 +1184,28 @@ fn torpor_orb_suppresses_a_creature_entering_with_it_simultaneously() {
     assert_eq!(zone_of(&s, chupacabra), Some(ZoneType::Battlefield));
     assert!(s.game().state.permanents[ogre].is_some());
 }
+
+/// CR 702.79a + Torpor Orb: a persist creature returns after it dies, but the
+/// returning Kitchen Finks' enters trigger (gain 2 life) is suppressed.
+#[test]
+fn torpor_orb_suppresses_the_enters_trigger_of_a_persisted_creature() {
+    use crate::support::inspect::counters_of;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Torpor Orb", "Kitchen Finks", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Torpor Orb");
+    let finks = s.force_permanent_on_battlefield(1, "Kitchen Finks");
+    let life = s.game().state.players[1].life;
+    cast_owned(&mut s, "Lightning Bolt");
+    s.choose_target_named("Kitchen Finks");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let again = s.battlefield_permanents_named(1, "Kitchen Finks");
+    assert_eq!(again.len(), 1, "persist returns it");
+    assert_ne!(again[0], finks);
+    assert_eq!(counters_of(&s, again[0], CounterKind::MinusOneMinusOne), 1);
+    assert_eq!(
+        s.game().state.players[1].life,
+        life,
+        "enters trigger stopped"
+    );
+}
