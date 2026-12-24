@@ -822,12 +822,12 @@ fn large_exile_capture_preserves_order_and_separates_memory_from_look_permission
         let object = exile_card(&mut game, top, true);
         frame.moved.push(object);
     }
-    frame.remembered = game.capture_bindings(&ObjectSelector::Moved, &frame);
+    frame.remembered = game.capture_bindings(&ObjectSelector::Moved, &frame).into();
     assert!(frame
         .remembered
         .iter()
         .all(|binding| binding.known_to == [false; 2]));
-    frame.remembered[0].known_to[OWNER.0] = true;
+    frame.remembered.edit()[0].known_to[OWNER.0] = true;
     let remembered = frame.moved[0];
     let exposed = frame.moved[17];
     game.let_look_at_face_down(

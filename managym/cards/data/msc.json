@@ -113,6 +113,69 @@
     "text_box": "Multikicker {2} (You may pay an additional {2} any number of times as you cast this spell.)\nBatroc enters with a +1/+1 counter on him for each time he was kicked.\nWhen Batroc enters, he deals damage equal to his power to each of up to X targets, where X is the number of times he was kicked."
   },
   {
+    "key": "msc.council_of_reeds",
+    "scryfall_id": "2aa10540-b082-43d1-94d2-c78ebe6e4805",
+    "name": "Council of Reeds",
+    "mana_cost": "{2}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scientist", "Hero"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "intervening_if": {"if": "CastThisTurn", "none_of": [{"card_type": "Creature"}]},
+          "program": [{"effect": "CreateTokenCopy", "of": "This"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [{"StateBasedActionDoesntApply": "LegendRule"}]
+      }
+    ],
+    "text_box": "The \"legend rule\" doesn't apply to creatures you control.\nAt the beginning of combat on your turn, if you've cast a noncreature spell this turn, create a token that's a copy of Council of Reeds."
+  },
+  {
+    "key": "msc.doctor_doom_unrivaled",
+    "scryfall_id": "2973e855-fe93-41a1-a62e-4699ef2c3d1d",
+    "name": "Doctor Doom, Unrivaled",
+    "mana_cost": "{2}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Sorcerer", "Villain"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["lifelink"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {"effect": "LoseLife", "player": "You", "amount": 1},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
+              "op": "Eq",
+              "right": 0
+            },
+            "then": ["WinGame"]
+          }
+        ]
+      }
+    ],
+    "text_box": "Lifelink\n{T}: You draw a card and lose 1 life. Then if your library has no cards in it, you win the game. (You win even if you have 0 life or didn't draw a card.)"
+  },
+  {
     "key": "msc.mister_fantastic",
     "scryfall_id": "f1d80509-ece1-4b6d-bfe5-c6d003f581cf",
     "name": "Mister Fantastic",
@@ -211,6 +274,75 @@
       }
     ],
     "text_box": "When Okoye enters, you become the monarch.\nAt the beginning of combat on your turn, put a +1/+1 counter on target creature. Whenever that creature attacks the monarch this turn, it gains double strike and trample until end of turn."
+  },
+  {
+    "key": "msc.sauron_dino_devotee",
+    "scryfall_id": "6f8f9a5d-514b-491d-a802-3a7629340bca",
+    "name": "Sauron, Dino Devotee",
+    "mana_cost": "{3}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur", "Vampire", "Villain"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": {
+            "Modes": {
+              "modes": [
+                [{"effect": "GainLife", "amount": 3}],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                      "min": 1,
+                      "max": 1,
+                      "another": true
+                    },
+                    "effects": [
+                      {
+                        "effect": "PutCounters",
+                        "on": {"ClauseTarget": 0},
+                        "kind": "saurian",
+                        "amount": 1
+                      },
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": {"ClauseTarget": 0},
+                        "modification": {"SetCreatureTypes": ["Dinosaur"]},
+                        "duration": {"WhileAffectedHasCounter": "saurian"}
+                      },
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": {"ClauseTarget": 0},
+                        "modification": {"SetColors": ["Green"]},
+                        "duration": {"WhileAffectedHasCounter": "saurian"}
+                      },
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": {"ClauseTarget": 0},
+                        "modification": {"SetBasePt": {"power": 5, "toughness": 5}},
+                        "duration": {"WhileAffectedHasCounter": "saurian"}
+                      }
+                    ]
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever Sauron enters or attacks, choose one —\n• Cure Cancer — You gain 3 life.\n• Turn People into Dinosaurs — Put a saurian counter on another target creature. It's a green Dinosaur with base power and toughness 5/5 for as long as it has a saurian counter on it."
   },
   {
     "key": "msc.the_fantasticar",

@@ -88,6 +88,100 @@
     "text_box": "Until end of turn, target creature gets +2/+0 and gains \"When this creature dies, return it to the battlefield tapped under its owner's control and you create a Treasure token.\" (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
+    "key": "snc.fight_rigging",
+    "scryfall_id": "86fd3454-efe7-4feb-a6ad-069ae2fdbd18",
+    "name": "Fight Rigging",
+    "mana_cost": "{2}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 5},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "Move",
+                  "face_down": true,
+                  "what": "Selected",
+                  "to": "Exile",
+                  "linked": "WithSource"
+                },
+                {"effect": "MayLookAtWhileExiled", "what": "Moved", "viewer": "SourceController"},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": "AllTargets",
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                },
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "min_power": 7,
+                          "card_type": "Creature"
+                        }
+                      }
+                    },
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  "then": [
+                    {
+                      "effect": "MayCast",
+                      "from": {"ExiledWithSource": {}},
+                      "cost": "WithoutPayingManaCost",
+                      "play_lands": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Hideaway 5 (When this enchantment enters, look at the top five cards of your library, exile one face down, then put the rest on the bottom in a random order.)\nAt the beginning of combat on your turn, put a +1/+1 counter on target creature you control. Then if you control a creature with power 7 or greater, you may play the exiled card without paying its mana cost."
+  },
+  {
     "key": "snc.gala_greeters",
     "scryfall_id": "3c1baaa2-bd0b-4627-b93a-0753e0acd0f2",
     "name": "Gala Greeters",
@@ -259,6 +353,28 @@
       }
     ],
     "text_box": "Flying\nWhenever a player casts their second spell each turn, this creature connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)"
+  },
+  {
+    "key": "snc.make_disappear",
+    "scryfall_id": "3f2d6a21-ea77-484b-9e3a-1bd49806f907",
+    "name": "Make Disappear",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "additional_costs": [
+      {
+        "Casualty": {
+          "cost": {"cost": "Sacrifice", "predicate": {"min_power": 1, "card_type": "Creature"}}
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "CounterUnlessPays",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "cost": {"Mana": "{2}"}
+      }
+    ],
+    "text_box": "Casualty 1 (As you cast this spell, you may sacrifice a creature with power 1 or greater. When you do, copy this spell and you may choose a new target for the copy.)\nCounter target spell unless its controller pays {2}."
   },
   {
     "key": "snc.ob_nixilis_the_adversary",

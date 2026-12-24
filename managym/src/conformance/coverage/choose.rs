@@ -1,6 +1,6 @@
 use super::{
-    BurnTiming, CastProp, CastWindow, Exercise, Need, WalkerUse, BASIC_LANDS, FOOD_TOKEN,
-    FRIENDLY_TARGET_SPELL, OPPONENT_INTERACTION, SACRIFICE_CREATURE, SACRIFICE_OUTLET,
+    BurnTiming, CastProp, CastWindow, Exercise, Need, WalkerUse, ARTIFACT_OUTLET, BASIC_LANDS,
+    FOOD_TOKEN, FRIENDLY_TARGET_SPELL, OPPONENT_INTERACTION, SACRIFICE_CREATURE, SACRIFICE_OUTLET,
     SUPPORT_SPELLS, SUPPORT_TOKENS,
 };
 use crate::{
@@ -15,8 +15,11 @@ use crate::{
         turn::StepKind,
     },
     state::{
-        ability::{DayNight, Effect, HistoryTurn, PaymentCost},
-        card::{ActivationZone, CardDefId, Keyword, LoyaltyCost, SpellProfile, ValueChoiceKind},
+        ability::{Condition, DayNight, Effect, HistoryTurn, PaymentCost},
+        card::{
+            ActivationZone, CardDefId, EntryUnless, Keyword, LoyaltyCost, ReplacementEffect,
+            SpellProfile, ValueChoiceKind,
+        },
         effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::Color,
@@ -968,7 +971,14 @@ impl<'a> Chooser<'a> {
             } => self.score_blocker(blocker, attacker),
             Action::Decline { .. } if self.deaths.exploiting => -1,
             Action::PayCost { .. } => 2,
-            Action::ActivateCardAbility { .. } if self.wanted_offer(action) => 8,
+            Action::ActivateCardAbility { .. }
+                if self.ctx.player
+                    && self.ctx.game.coverage_offer_matches(action, |key| {
+                        self.ctx.wants(key) || self.ctx.reaches_with(key)
+                    }) =>
+            {
+                8
+            }
             _ => 0,
         }
     }
@@ -984,6 +994,16 @@ impl<'a> Chooser<'a> {
     fn score_pass(&self, player: PlayerId) -> i32 {
         if self.wait.pass {
             9
+        } else if self.ctx.followup == Some(ActivationZone::Hand)
+            && (self.ctx.has_need(Need::Raid)
+                || self.ctx.has_need(Need::Cast(CastProp::DiscardSource))
+                || (self.ctx.has_need(Need::Defend)
+                    && !self
+                        .ctx
+                        .active_needs()
+                        .any(|need| matches!(need, Need::Cast(_)))))
+        {
+            4
         } else if self.ctx.followup == Some(ActivationZone::Battlefield)
             || self.host.exercise_host
             || !self.ctx.game.mana_float_mode(player).is_off()
@@ -1018,6 +1038,22 @@ impl<'a> Chooser<'a> {
                 || (self.combat.raid
                     && ctx.on_board.is_none()
                     && game.state.turn.current_step_kind() == StepKind::Main))
+        {
+            return -2;
+        }
+        // Exercise conditional tapped entry before followups focus on resolution.
+        if own_card
+            && ctx.followup.is_none()
+            && profile == SpellProfile::Front
+            && game.state.turn.active_player == caster
+            && ctx
+                .pack
+                .definition(ctx.card)
+                .unwrap()
+                .replacement_effects
+                .contains(&ReplacementEffect::EntersTappedUnless(
+                    EntryUnless::Condition(Condition::YourTurn),
+                ))
         {
             return -2;
         }
@@ -1058,6 +1094,14 @@ impl<'a> Chooser<'a> {
                 -1
             };
         }
+        if !ctx.player
+            && ctx.followup.is_some()
+            && ctx
+                .active_needs()
+                .any(|need| matches!(need, Need::OpposingSpell(spell) if *spell == name))
+        {
+            return 5;
+        }
         if !ctx.player && self.opposition.wants_target && OPPONENT_INTERACTION.contains(&name) {
             return match (ctx.combat_source(), name) {
                 (Some(target), FRIENDLY_TARGET_SPELL)
@@ -1088,11 +1132,37 @@ impl<'a> Chooser<'a> {
         }
     }
 
+    fn discard_source(&self, object: ObjectId) -> bool {
+        self.cast_props.wants_discard
+            && self.ctx.is_card(object)
+            && self
+                .ctx
+                .game
+                .state
+                .zones
+                .zone_objects(ZoneType::Hand, PlayerId(0))
+                .contains(object)
+    }
+
     fn score_land(&self, object: ObjectId, profile: SpellProfile) -> i32 {
         let ctx = &self.ctx;
+        if self.discard_source(object) {
+            return -2;
+        }
         if ctx.player && ctx.is_card(object) {
             if self.offers.wants_back && profile == SpellProfile::BackFace {
                 return 8;
+            }
+            // Play the land before cycling it. A hand followup can still cycle.
+            if ctx.followup.is_none()
+                && !ctx
+                    .pack
+                    .definition(ctx.card)
+                    .unwrap()
+                    .replacement_effects
+                    .is_empty()
+            {
+                return 9;
             }
             return self.score_tested_card(false);
         }
@@ -1153,6 +1223,13 @@ impl<'a> Chooser<'a> {
             }
         }
         if let Some(score) = self.score_granted_ability(action) {
+            if ctx.combat_source() == Some(permanent)
+                && ctx.has_need(Need::Combat)
+                && ctx.pack.definition(ctx.card).unwrap().types.is_land()
+                && game.characteristics(permanent).is_creature()
+            {
+                return -1;
+            }
             return score;
         }
         if let Some(min) = self.walker.loyalty_to_remove {
@@ -1169,6 +1246,9 @@ impl<'a> Chooser<'a> {
                 return 0;
             };
             let row = &game.state[object];
+            if row.name == ARTIFACT_OUTLET && ctx.has_need(Need::StagePermanent(ARTIFACT_OUTLET)) {
+                return 6;
+            }
             return if (row.name == SACRIFICE_OUTLET && !self.combat.animate_vehicle)
                 || (self.deaths.wants_fodder
                     && ctx
@@ -1212,6 +1292,19 @@ impl<'a> Chooser<'a> {
         } else if let Some(score) = self.score_granted_ability(action) {
             score
         } else if self.ctx.player && self.offers.wants_bonus_mana {
+            if self
+                .ctx
+                .game
+                .permanent_object(permanent)
+                .is_some_and(|object| {
+                    let name = self.ctx.game.state[object].name.as_str();
+                    self.ctx
+                        .active_needs()
+                        .any(|need| matches!(need, Need::StagePermanent(prop) if *prop == name))
+                })
+            {
+                return 4;
+            }
             let view = self.ctx.game.characteristics(permanent);
             i32::from(view.types.is_land() && view.types.is_creature()) * 3
         } else {
@@ -1291,15 +1384,19 @@ impl<'a> Chooser<'a> {
         {
             return 6;
         }
-        if ctx.space.kind == ActionSpaceKind::Discard {
-            if (self.wait.night_entry && ctx.is_card(object))
-                || Wait::reserve_upkeep_spell(ctx, object)
-            {
-                return -2;
-            }
-            if self.cast_props.wants_discard && ctx.is_card(object) {
-                return 5;
-            }
+        // Keep the defending spell through cleanup until the opponent attacks.
+        if ctx.space.kind == ActionSpaceKind::Discard
+            && (Wait::reserve_upkeep_spell(ctx, object)
+                || (ctx.is_card(object)
+                    && (self.wait.night_entry
+                        || (ctx.followup == Some(ActivationZone::Hand)
+                            && ctx.has_need(Need::Defend)))))
+        {
+            return -2;
+        }
+        // Abandon Attachments selects a hand card before discarding it.
+        if self.discard_source(object) {
+            return 5;
         }
         if self.deaths.wants_creature_deaths
             && ctx.paying_sacrifice
@@ -1328,7 +1425,7 @@ impl<'a> Chooser<'a> {
 
     fn score_attacker(&self, permanent: PermanentId) -> i32 {
         let ctx = &self.ctx;
-        if self.wait.night_entry {
+        if self.wait.night_entry || (ctx.player && ctx.defending) {
             return -1;
         }
         if (!ctx.player && ctx.defending) || (ctx.player && self.combat.raid) {

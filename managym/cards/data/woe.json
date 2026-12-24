@@ -77,7 +77,7 @@
       },
       {
         "effect": "If",
-        "condition": "Bargained",
+        "condition": {"AdditionalCostPaid": "Bargain"},
         "then": [
           {
             "effect": "ApplyContinuous",
@@ -164,7 +164,7 @@
           "ShuffleLibrary",
           {
             "effect": "If",
-            "condition": "Bargained",
+            "condition": {"AdditionalCostPaid": "Bargain"},
             "then": [
               {
                 "effect": "MayCast",
@@ -425,6 +425,74 @@
       }
     },
     "text_box": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nCreatures with power less than this creature's power can't block it."
+  },
+  {
+    "key": "woe.feral_encounter",
+    "scryfall_id": "de21251f-40bf-4f7e-9e85-9033207a788f",
+    "name": "Feral Encounter",
+    "mana_cost": "{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 5},
+        "predicate": {"card_type": "Creature"},
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"},
+          {"effect": "Move", "what": "Selected", "to": "Exile"},
+          {"effect": "GrantPlay", "what": "Moved", "until": "ThisTurn"}
+        ],
+        "if_declined": [
+          {
+            "effect": "Move",
+            "library_end": "BottomRandom",
+            "what": {"LibraryTop": 5},
+            "to": "Library"
+          }
+        ]
+      },
+      {
+        "effect": "CreateDelayedTrigger",
+        "event": {"Whenever": {"when": "BeginningOf", "step": "Combat"}},
+        "frequency": "Once",
+        "expiry": "ThisTurn",
+        "program": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            }
+          },
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              },
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "DealDamage",
+                "amount": {"value": "Property", "of": {"ClauseTarget": 0}, "property": "Power"},
+                "what": {"ClauseTarget": 1},
+                "by": {"ClauseTarget": 0}
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Look at the top five cards of your library. You may exile a creature card from among them. Put the rest on the bottom of your library in a random order. You may cast the exiled card this turn. At the beginning of the next combat phase this turn, target creature you control deals damage equal to its power to up to one target creature you don't control."
   },
   {
     "key": "woe.frolicking_familiar",
@@ -2145,7 +2213,7 @@
     "spell_effects": [
       {
         "effect": "If",
-        "condition": "Bargained",
+        "condition": {"AdditionalCostPaid": "Bargain"},
         "then": [
           {
             "effect": "DealDamage",

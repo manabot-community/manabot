@@ -159,6 +159,7 @@ fn discard_temper(extra: &str, pool: &str) -> (Scenario, ObjectId) {
 fn fiery_temper_targets_above_thrill_and_pays_madness_plus_tax() {
     for (extra, pool, price) in [
         ("Gray Ogre", "1RR", "R"),
+        ("Dryad Militant", "1RR", "R"),
         ("Thalia, Guardian of Thraben", "3RR", "1R"),
     ] {
         let (mut s, card) = discard_temper(extra, pool);
@@ -172,7 +173,12 @@ fn fiery_temper_targets_above_thrill_and_pays_madness_plus_tax() {
         assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 3);
         resolve_top(&mut s);
         s.assert_life(1, 17);
-        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        let destination = if extra == "Dryad Militant" {
+            ZoneType::Exile
+        } else {
+            ZoneType::Graveyard
+        };
+        assert_eq!(zone_of(&s, card), Some(destination));
         s.assert_zone_size(0, ZoneType::Hand, 0);
         settle(&mut s);
         s.assert_zone_size(0, ZoneType::Hand, 2);

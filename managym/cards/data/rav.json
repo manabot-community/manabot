@@ -147,6 +147,27 @@
     "text_box": "Target creature gets -3/-3 until end of turn."
   },
   {
+    "key": "rav.lightning_helix",
+    "scryfall_id": "1b2ecf55-c1cc-4b28-b7ce-e1b25305155e",
+    "name": "Lightning Helix",
+    "mana_cost": "{W}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 3,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      },
+      {"effect": "GainLife", "amount": 3}
+    ],
+    "text_box": "Lightning Helix deals 3 damage to any target and you gain 3 life."
+  },
+  {
     "key": "rav.overgrown_tomb",
     "scryfall_id": "fce07335-cc78-4683-b2f0-9c98a06ea1d8",
     "name": "Overgrown Tomb",

@@ -602,13 +602,18 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   Several rows may name one test. Removing the ignore restores default coverage.
 - **`needs`** — carries a nonempty `needs` list of lowercase kebab-case slugs
   naming the missing mechanics, subsystems, or card definitions. For example,
-  `["undying"]` names one mechanic and `["multi-kicker", "regeneration"]` names two.
+  `["undying"]` names one mechanic and `["modular", "sunburst"]` names two.
 - **`out-of-scope`** — carries `reason` for examples outside modeled 2-player
-  competitive rules. The ledger uses `multiplayer`, `table procedure` and
-  `unmodeled casual variant` (for example, stickers).
+  competitive rules. Both `cr_examples.jsonl` and `external_scenarios.jsonl`
+  enforce one of four reasons: `multiplayer`, `table procedure`,
+  `unmodeled casual variant` (for example, Commander or stickers), or
+  `upstream engine internals`. Missing catalog cards or unimplemented
+  two-player mechanics belong in `needs`, never `out-of-scope`.
 
-The guard checks the edition count, rule order, example numbers, paraphrases,
-status fields and referenced tests. [Ledger guard](tests/rules/cr_examples_ledger.rs)
+The [ledger guard](tests/rules/cr_examples_ledger.rs) checks the edition count,
+rule order, example numbers, paraphrases, status fields and referenced tests.
+Run `uv run --no-project python scripts/external_census.py` to find stale
+`needs` entries in both ledgers.
 
 To run a single referenced test from the repository root, select
 `--test rules_tests` for `rules::` entries. For `cards::` entries, select
@@ -695,12 +700,9 @@ card's rows by `source_file`) and describe the behavior in a one-line
   unauthored card definitions as lowercase kebab-case slugs (use the mechanic's
   slug when a mechanic is missing, or the card's name when only the definition
   is). Reuse slugs across both ledgers so one search finds all affected rules.
-  Reserve `needs` for work someone could author.
-- **`out-of-scope`** — carries `reason` for methods inside a covered whole file
-  that are not two-player Magic rules scenarios. Uses `multiplayer` (matching
-  `cr_examples.jsonl`) for multiplayer-only tests and `upstream engine internals`
-  for engine-specific assertions such as XMage turn rollback or Forge
-  cache/serialization checks.
+- **`out-of-scope`** — use one of the [four CR ledger reasons](#comprehensive-rules-example-ledger).
+  For example, XMage turn rollback and Forge cache checks cover
+  `upstream engine internals`.
 
 After adding a card batch, run the census from the repository root:
 
@@ -715,13 +717,16 @@ missing ledger rows: 0
 stale ledger rows: 0
 ```
 
-Add a classification to `external_scenarios.jsonl` for each missing `@Test`
-in whole-file scope. Stale diagnostics identify external test references
-absent at the pin and `needs` slugs that now match a catalog card in either
-ledger. Revisit those classifications using the available cards. External
-diagnostics identify the engine, source file and method. CR example diagnostics
-identify the rule and example number. Missing or malformed ledger files also
+Missing or stale rows cause exit 1. Missing or malformed ledger files also
 fail the run.
+
+- Classify each missing `@Test` in whole-file scope in `external_scenarios.jsonl`.
+- Check `no such test at the pin` against the pinned source file and method.
+- In either ledger, a stale `needs` slug matches a catalog face
+  (`now a catalog card`) or a normalized definition identifier in
+  `cards/data/*.json` (`now used by <file>.json`). Link or write a witness,
+  remove the satisfied slug if other blockers remain, or narrow an ambiguous
+  slug to the missing capability, such as `bestow-aura-fallback`.
 
 The census uses only the Python standard library and runs locally. The first
 run fetches pinned sparse checkouts under `.cache/external/`. Later runs reuse
@@ -729,9 +734,10 @@ the cache and expand older Forge checkouts to include `forge-game` for
 curated references. Whole-file discovery still uses the existing suite
 directories. Selected topic-file and Phase rows stay curated by hand.
 
-The offline Rust guards check row order, source uniqueness, status fields and
-registered test references. The external guard also requires a tested row for
-each engine. [External ledger guard](tests/rules/external_scenarios_ledger.rs)
+The offline Rust guards check row order, source uniqueness, status fields
+(including the four allowed `out-of-scope` reasons) and registered test
+references. The external guard also requires a tested row for each engine.
+[External ledger guard](tests/rules/external_scenarios_ledger.rs)
 
 ```bash
 # Check both ledgers offline.
@@ -1395,8 +1401,9 @@ When a spell's target clause reads `X` (`max_mana_value` or
 `AnnouncedCosts` records printed slots, kinds, counts, and spliced cards
 (`AnnouncedCost::Splice { card, revealed }`) separately from `PaymentReceipt`
 (using `AnnouncedPrintedCost::AnyNumber` for nonzero `AnyNumber` counts, read
-by `EffectValue::TimesAdditionalCostPaid` during pricing and resolution without
-setting `kicked`).
+via `AnnouncedCosts::paid_count(AdditionalCostKind::AnyNumber)` and
+`EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::AnyNumber)` during
+pricing and resolution without setting `kicked`).
 A Gift promise costs nothing. The empty list allocates nothing. During casting,
 Casualty and Conspire also record the granting object and static ability so the
 engine can verify each grant at `SpellCast`, and committed splices record the
@@ -1422,11 +1429,13 @@ the engine reads the first functioning splice ability on that hand object
 and applies `CostComponent::for_cast` to its `PaymentCost` before payment can
 move the card. Plain spells allocate nothing here. Costs without `AnyOf`
 use a single branch.
-Card JSON `Condition::Kicked` and observation `kicked` fields use
-`AnnouncedCosts::has_optional_additional_cost()` for Kicker, Multikicker,
-Entwine, Optional, Bargain and Gift; Offspring and Squad leave `kicked` false
-and read `Condition::OffspringPaid`, `Condition::SquadPaid`, and
-`EffectValue::TimesSquadPaid`. Stack spells and triggers carrying a nonzero
+`Condition::Kicked` and the observed `kicked` bit group Kicker, Multikicker,
+Entwine, Optional, Bargain and Gift. Use `AdditionalCostPaid(Bargain)` or
+`AdditionalCostPaid(Squad)` to check a specific payment and
+`TimesAdditionalCostPaid(Squad)` to count it. Offspring and Gift keep
+`OffspringPaid` and `GiftPromised` through `0.4.x`. These conditions
+on individual costs read `AnnouncedCosts::paid_count(kind)`.
+Stack spells and triggers carrying a nonzero
 Multikicker or Squad count expose `StackObjectData.additional_cost_count`
 (omitted when zero). Keyword alternatives and marked `Pay` entries record
 `cast_with` on the payment receipt without setting `kicked`. Stack copies and
@@ -2862,8 +2871,8 @@ and duration-limited `Modification::Restriction(Restriction::CantBlock)` effects
 exclude the creature from eligible blockers and report
 `PermanentRestriction::CantBlock` once per source in permanent details;
 filtered `BlockRestriction` rules (`CantBlock` and `CantBeBlockedBy`, in
-`StaticAbility::BlockRestriction`, `StaticAbility::ScopedBlockRestriction`, or
-`Modification::BlockRestriction`) require
+`StaticAbility::BlockRestriction(StaticBlockRestriction)` for self-only or
+scoped statics, or `Modification::BlockRestriction`) require
 a nonempty predicate and share one attacker–blocker pair check.
 [Blocking restrictions (CR 509.1b)](../docs/engine.md#blocking-restrictions)
 

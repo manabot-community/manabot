@@ -1,5 +1,35 @@
 [
   {
+    "key": "lci.abuelos_awakening",
+    "scryfall_id": "647d2fe5-674d-4b3d-b658-ae6901e8044f",
+    "name": "Abuelo's Awakening",
+    "mana_cost": "{X}{3}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "any_of": [
+            {"card_type": "Artifact"},
+            {"none_of": [{"subtype": "Aura"}], "card_type": "Enchantment"}
+          ]
+        },
+        "to": "Battlefield",
+        "with_counters": [{"kind": "plus_one_plus_one", "count": "X"}],
+        "entry_modifications": [
+          {"AddTypes": ["Creature"]},
+          {"AddSubtypes": ["Spirit"]},
+          {"SetBasePt": {"power": 1, "toughness": 1}},
+          {"AddKeywords": ["flying"]}
+        ]
+      }
+    ],
+    "text_box": "Return target artifact or non-Aura enchantment card from your graveyard to the battlefield with X additional +1/+1 counters on it. It's a 1/1 Spirit creature with flying in addition to its other types."
+  },
+  {
     "key": "lci.anim_pakal_thousandth_moon",
     "scryfall_id": "868856b7-8875-43c1-8249-0f8fb2c8319b",
     "name": "Anim Pakal, Thousandth Moon",
@@ -119,6 +149,41 @@
     "text_box": "Flying, first strike\nAt the beginning of your upkeep, exile the top two cards of your library. You may play them this turn. If you exiled a land card this way, create a 3/1 red Dinosaur creature token. If you exiled a nonland card this way, create a Treasure token."
   },
   {
+    "key": "lci.confounding_riddle",
+    "scryfall_id": "f2ae23db-c391-402c-9568-65447cada66e",
+    "name": "Confounding Riddle",
+    "mana_cost": "{2}{U}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 4},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+                {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Stack"]}, "min": 1, "max": 1},
+              "effects": [
+                {"effect": "CounterUnlessPays", "what": "Target", "cost": {"Mana": "{4}"}}
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Look at the top four cards of your library. Put one of them into your hand and the rest into your graveyard.\n• Counter target spell unless its controller pays {4}."
+  },
+  {
     "key": "lci.deep_cavern_bat",
     "scryfall_id": "444190a9-5ad7-4132-aae4-247ad3d9ea01",
     "name": "Deep-Cavern Bat",
@@ -162,6 +227,97 @@
       }
     ],
     "text_box": "Flying, lifelink\nWhen this creature enters, look at target opponent's hand. You may exile a nonland card from it until this creature leaves the battlefield."
+  },
+  {
+    "key": "lci.dreadmaws_ire",
+    "scryfall_id": "062e00a1-f1dc-4089-b640-800ab781c590",
+    "name": "Dreadmaw's Ire",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "attacking": true,
+          "card_type": "Creature"
+        },
+        "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["trample"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {
+          "GrantTriggered": {
+            "Triggered": {
+              "condition": {
+                "when": "DealsCombatDamage",
+                "subject": "This",
+                "to": "AnyPlayer",
+                "per": "Object"
+              },
+              "program": [
+                {
+                  "effect": "Destroy",
+                  "what": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "Opponent"},
+                    "card_type": "Artifact"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Until end of turn, target attacking creature gets +2/+2 and gains trample and \"Whenever this creature deals combat damage to a player, destroy target artifact that player controls.\""
+  },
+  {
+    "key": "lci.dusk_rose_reliquary",
+    "scryfall_id": "a5f231ef-4167-4b0a-b54c-a098b2eb2f6f",
+    "name": "Dusk Rose Reliquary",
+    "mana_cost": "{W}",
+    "types": ["Artifact"],
+    "additional_costs": [
+      {"Pay": {"cost": "Sacrifice", "predicate": {"card_types_any": ["Artifact", "Creature"]}}}
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_types_any": ["Artifact", "Creature"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "text_box": "As an additional cost to cast this spell, sacrifice an artifact or creature.\nWard {2}\nWhen this artifact enters, exile target artifact or creature an opponent controls until this artifact leaves the battlefield."
   },
   {
     "key": "lci.eaten_by_piranhas",

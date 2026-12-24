@@ -158,6 +158,7 @@ input_words!(TextTerm {
     ExtraTurn => field("extra_turn"),
     ExtraTurnsBegun => field("extra_turns_begun"),
     CastInEarlierTurn => field("cast_in_earlier_turn"),
+    CastNamed => field("cast_named"),
     Face => field("face"),
     FaceDown => field("face_down"),
     FaceUp => field("face_up"),
@@ -178,6 +179,7 @@ input_words!(TextTerm {
     OnceEachTurn => field("once_each_turn"),
     Permission => field("permission"),
     Pile => field("pile"),
+    NotedManaType => field("noted_mana_type"),
     PhasedOut => field("phased_out"),
     PowerUpActivations => field("power_up_activations"),
     Prepared => field("prepared"),
@@ -229,4 +231,5 @@ input_words!(TextTerm {
     FurtherLoyaltyActivations => field("further_loyalty_activations_this_turn"),
     LeftDoorUnlocked => field("left_door_unlocked"),
     RightDoorUnlocked => field("right_door_unlocked"),
+    PlayerControlActive => field("player_control_active"),
 });

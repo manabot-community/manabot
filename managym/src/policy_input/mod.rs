@@ -782,6 +782,12 @@ impl Projection<'_> {
                 let term = designation_term(designation);
                 self.nodes[node].programs.push(vec![term.word()]);
             }
+            for index in perm.noted_mana_types.iter() {
+                let color = program(&Color::COLORS_OR_COLORLESS[index])?;
+                let mut fact = vec![TextTerm::NotedManaType.word()];
+                fact.extend(color);
+                self.nodes[node].programs.push(fact);
+            }
             if perm.class_level > 0 {
                 self.nodes[node].programs.push(vec![
                     TextTerm::ClassLevel.word(),
@@ -849,6 +855,26 @@ impl Projection<'_> {
         for item in game.state.stack_objects.iter() {
             let node = self.targets[&item.as_target()];
             self.stack_links(node, item, &Instructions::stack(game, item, None))?;
+        }
+        for control in game.state.turn.player_controls.iter() {
+            let mut text = program(&Effect::ControlPlayer {
+                player: crate::state::ability::PlayerSelector::Target(None),
+                duration: control.duration,
+                extra_turn_after: control.extra_turn_after,
+            })?;
+            if control.active {
+                text.push(TextTerm::PlayerControlActive.word());
+            }
+            let node = self.node(
+                NodeData::Effect(EffectNode {
+                    viewer_controls: (control.controller == self.viewer).into(),
+                    ..EffectNode::default()
+                }),
+                None,
+                text,
+            );
+            let affected = self.target(Target::Player(control.player));
+            self.edge(node, affected, (EdgeKind::Affects, None));
         }
         for effect in game.state.effects.iter() {
             let affected = match effect.affected {
@@ -1078,6 +1104,14 @@ impl Projection<'_> {
                     self.nodes[node].programs.push(fact(
                         TextTerm::CastWith,
                         program(&crate::state::stack_object::AnnouncedPrintedCost::Buyback)?,
+                    ));
+                }
+                if s.announced_costs.was_evidence_collected() {
+                    self.nodes[node].programs.push(fact(
+                        TextTerm::CastWith,
+                        program(
+                            &crate::state::stack_object::AnnouncedPrintedCost::CollectEvidence,
+                        )?,
                     ));
                 }
                 if s.flash_cleanup_sacrifice {
@@ -1639,6 +1673,10 @@ fn project_view(
         view.ask_term = Some(AskTerm::Vote);
         let chooser = view.target(Target::Player(*player));
         view.context.push((answer(AnswerLabel::Player), chooser));
+    } else if let Some(delegation) = game.delegation().filter(|d| d.chooser == viewer) {
+        // Even a pass-only priority ask must identify whose resources are in play.
+        let owner = view.target(Target::Player(delegation.player));
+        view.context.push((answer(AnswerLabel::Player), owner));
     }
     let span = if let Some(span) = view.ask_span.take() {
         span

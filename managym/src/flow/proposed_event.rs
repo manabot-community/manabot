@@ -1209,6 +1209,9 @@ impl ReplacementCandidate {
                 }
                 DamageTransform::PreventAll => "Prevent all damage".into(),
                 DamageTransform::PreventNext { .. } => "Prevent the next damage".into(),
+                DamageTransform::PreventNextAmount(amount) => {
+                    format!("Prevent the next {amount} damage")
+                }
                 DamageTransform::Prevent(amount) => format!("Prevent {amount} damage"),
                 DamageTransform::Double => "Double the damage".into(),
                 DamageTransform::Triple => "Triple the damage".into(),
@@ -1298,9 +1301,18 @@ impl ReplacementCandidate {
             ReplacementEffect::MultiplyTokens { multiplier, .. } => {
                 format!("Create {multiplier} times as many tokens")
             }
-            ReplacementEffect::AddTokens { token, count, .. } => {
+            ReplacementEffect::AddTokens {
+                token,
+                count,
+                per_token,
+                ..
+            } => {
                 let name = token_name(token);
-                format!("Create {count} additional {name} token")
+                if *per_token {
+                    format!("Create {count} additional {name} token for each token")
+                } else {
+                    format!("Create {count} additional {name} token")
+                }
             }
             ReplacementEffect::ModifyCounters {
                 multiplier,
@@ -2099,7 +2111,8 @@ fn duplicate_fold_key(
                 | PreventAndAddCounters { .. }
                 | PreventAndRemoveCounters { .. }
                 | PreventAndRetaliate
-                | PreventNext { .. } => None,
+                | PreventNext { .. }
+                | PreventNextAmount(_) => None,
             }
         }
         (
@@ -2192,7 +2205,8 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<Replace
                     | PreventAndRemoveCounters { .. }
                     | PreventAndRetaliate
                     | RedirectNext { .. }
-                    | PreventNext { .. },
+                    | PreventNext { .. }
+                    | PreventNextAmount(_),
                 ) => true,
             }
         }),
@@ -2798,7 +2812,8 @@ impl Game {
                             }
                         }
                     }
-                    let choice = choice.or_else(|| self.enter_attached_choice(pending));
+                    let choice = choice
+                        .or_else(|| self.enter_attached_choice(pending, !AUDIT && member != 0));
                     if pending.suppressed {
                         if let ProposedEvent::ZoneMove {
                             object_id,
@@ -2859,12 +2874,20 @@ impl Game {
                 )
         }) {
             questions.retain(|q| q.object.is_some());
-            if questions.len() > 1 {
-                return Some(Decision::OrderEntryChoices {
-                    player: questions[0].decision.player(),
-                    questions,
-                });
+        } else {
+            questions.truncate(1);
+        }
+        for q in &mut questions {
+            if matches!(&q.decision, Decision::AttachOnEntry { candidates, .. } if candidates.is_empty())
+            {
+                q.decision = self.enter_attached_choice(&mut batch.events[q.member], false)?;
             }
+        }
+        if questions.len() > 1 {
+            return Some(Decision::OrderEntryChoices {
+                player: questions[0].decision.player(),
+                questions,
+            });
         }
         Some(self.begin_member_question(batch, questions.into_iter().next()?))
     }
@@ -4116,7 +4139,7 @@ impl Game {
     /// attachment chooses among the legal permanents or players as it
     /// enters. It isn't cast, so hexproof and shroud don't apply; protection
     /// does (CR 303.4d, 702.16c).
-    fn enter_attached_choice(&self, pending: &mut PendingEvent) -> Option<Decision> {
+    fn enter_attached_choice(&self, pending: &mut PendingEvent, defer: bool) -> Option<Decision> {
         let ProposedEvent::ZoneMove {
             object_id,
             to: ZoneType::Battlefield,
@@ -4159,49 +4182,48 @@ impl Game {
             }
             return None;
         }
-        let mut candidates = Vec::new();
-        if let Some(spec) = enchant {
-            let seats = [self.active_player(), self.non_active_player()];
-            candidates.extend(
-                seats
-                    .into_iter()
-                    .filter(|&seat| self.can_enchant_player(seat, spec, &aura))
-                    .map(Target::Player),
-            );
-            candidates.extend(
-                seats
-                    .into_iter()
-                    .flat_map(|seat| self.iter_battlefield_permanents(seat))
-                    .filter(|&id| can_enchant(id, spec))
-                    .map(Target::Permanent),
-            );
-            if spec.accepts_zone(ZoneType::Graveyard) {
-                candidates.extend(
-                    seats
-                        .into_iter()
-                        .flat_map(|seat| {
-                            self.state
-                                .zones
-                                .zone_objects(ZoneType::Graveyard, seat)
-                                .iter()
-                                .copied()
-                        })
-                        .filter(|&card| {
-                            self.matches_graveyard_card(
-                                card,
-                                spec,
-                                player,
-                                Asker::Source(object_id),
-                            )
-                        })
-                        .map(Target::GraveyardCard),
-                );
-            }
-        }
-        if candidates.is_empty() {
+        let Some(spec) = enchant else {
             pending.suppressed = true;
             return None;
-        }
+        };
+        let seats = [self.active_player(), self.non_active_player()];
+        let players = seats
+            .into_iter()
+            .filter(|&seat| self.can_enchant_player(seat, spec, &aura))
+            .map(Target::Player);
+        let permanents = seats
+            .into_iter()
+            .flat_map(|seat| self.iter_battlefield_permanents(seat))
+            .filter(|&id| can_enchant(id, spec))
+            .map(Target::Permanent);
+        let cards = spec
+            .accepts_zone(ZoneType::Graveyard)
+            .then_some(seats)
+            .into_iter()
+            .flatten()
+            .flat_map(|seat| {
+                self.state
+                    .zones
+                    .zone_objects(ZoneType::Graveyard, seat)
+                    .iter()
+                    .copied()
+            })
+            .filter(|&card| {
+                self.matches_graveyard_card(card, spec, player, Asker::Source(object_id))
+            })
+            .map(Target::GraveyardCard);
+        let mut hosts = players.chain(permanents).chain(cards);
+        let Some(first) = hosts.next() else {
+            pending.suppressed = true;
+            return None;
+        };
+        // Suppression (including the stack fallback) must happen this round.
+        // Leave later lists empty until next_question selects the visible ones.
+        let candidates = if defer {
+            Vec::new()
+        } else {
+            std::iter::once(first).chain(hosts).collect()
+        };
         Some(Decision::AttachOnEntry {
             player,
             aura: object_id,
@@ -4265,10 +4287,10 @@ impl Game {
         else {
             unreachable!("entry copy decision belongs to a zone move");
         };
-        pending
-            .applied
-            .push(self.own_entry_copy_id(*object_id, replacement_index));
+        let identity = self.own_entry_replacement_id(*object_id, replacement_index);
+        pending.applied.push(identity);
         let Some(of) = of else { return };
+        self.count_replacement(identity, &pending.event);
         let source = self.target_object(of).expect("offered model");
         let ReplacementEffect::EntersAsCopy {
             tapped,
@@ -4348,7 +4370,29 @@ impl Game {
         models
     }
 
-    fn own_entry_copy_id(&self, object: ObjectId, index: usize) -> ReplacementId {
+    pub(super) fn coverage_entry_value(&mut self, event: &ProposedEvent) {
+        if self.ability_coverage.is_none() {
+            return;
+        }
+        let ProposedEvent::ZoneMove {
+            object_id, entry, ..
+        } = event
+        else {
+            return;
+        };
+        if let Some(index) = self
+            .battlefield_entry_face(*object_id, entry)
+            .and_then(|face| {
+                face.replacement_effects
+                    .iter()
+                    .position(|effect| matches!(effect, ReplacementEffect::AsEntersChoose { .. }))
+            })
+        {
+            self.count_replacement(self.own_entry_replacement_id(*object_id, index), event);
+        }
+    }
+
+    fn own_entry_replacement_id(&self, object: ObjectId, index: usize) -> ReplacementId {
         ReplacementId {
             source: object,
             definition_index: index,
@@ -5372,7 +5416,9 @@ impl Game {
         let Some(affected_controller) = self.damage_target_controller(target) else {
             return Vec::new();
         };
-        let applies = |source, controller, effect: &ReplacementEffect| {
+        // A record attached to the damaged player is "this" recipient too
+        // (CR 615.7, Bandage).
+        let applies_to = |attached_player: bool, source, controller, effect: &ReplacementEffect| {
             let ReplacementEffect::ModifyDamage {
                 source: dealer,
                 recipient,
@@ -5385,13 +5431,18 @@ impl Game {
             kind.includes(combat)
                 && self.damage_transform_applies(transform, source, target)
                 && self.damage_source_matches(dealer, controller, source, damage_source)
-                && self.damage_recipient_matches(
+                && (self.damage_recipient_matches(
                     recipient,
                     controller,
                     source,
                     target,
                     affected_controller,
-                )
+                ) || (attached_player
+                    && matches!(recipient, DamageRecipient::This)
+                    && matches!(target, ProposedDamageTarget::Player(_))))
+        };
+        let applies = |source, controller, effect: &ReplacementEffect| {
+            applies_to(false, source, controller, effect)
         };
         let mut out: Vec<_> = self.matching_replacements(None, &applies).collect();
         let damaged_object = match target {
@@ -5412,16 +5463,53 @@ impl Game {
                     &applies,
                 ));
             }
-            out.extend(matching_records(
-                self.player_effects(affected_controller),
-                |record| {
-                    Some((
-                        record.source_object.or(damaged_object).or(damage_source)?,
-                        affected_controller,
-                    ))
-                },
-                &applies,
-            ));
+            // PreventAll ends the event even in a mixed pool. Once a live
+            // round has an unused shield, later shields need no matching.
+            // Audit rounds still enumerate every matching identity.
+            let mut kept_shield = applied.is_some_and(|used| {
+                out.iter().any(|candidate| {
+                    matches!(
+                        candidate.damage_transform(),
+                        Some(DamageTransform::PreventAll)
+                    ) && !used.contains(&candidate.identity)
+                })
+            });
+            for record in self.player_effects(affected_controller) {
+                let Modification::Replacement(effect) = &record.modification else {
+                    continue;
+                };
+                let shield = matches!(
+                    &**effect,
+                    ReplacementEffect::ModifyDamage {
+                        transform: DamageTransform::PreventAll,
+                        ..
+                    }
+                );
+                if shield && kept_shield {
+                    continue;
+                }
+                let Some(source) = record.source_object.or(damaged_object).or(damage_source) else {
+                    continue;
+                };
+                if !applies_to(true, source, affected_controller, effect) {
+                    continue;
+                }
+                if let Some(used) = applied.filter(|_| shield) {
+                    if used
+                        .iter()
+                        .any(|id| id.source == source && id.effect == Some(record.timestamp))
+                    {
+                        continue;
+                    }
+                    kept_shield = true;
+                }
+                out.push(ReplacementCandidate::effect_replacement(
+                    source,
+                    record,
+                    affected_controller,
+                    (**effect).clone(),
+                ));
+            }
         }
         let Some(object) = damaged_object else {
             self.add_player_protection(&mut out, affected_controller, damage_source);
@@ -5686,7 +5774,7 @@ impl Game {
                     candidate.effect,
                     CandidateEffect::Declared(ReplacementEffect::EntersAsCopy { .. })
                 ) {
-                    candidate.identity = self.own_entry_copy_id(object, definition_index);
+                    candidate.identity = self.own_entry_replacement_id(object, definition_index);
                 }
                 Some(candidate)
             })
@@ -5944,7 +6032,7 @@ impl Game {
             DamageSource::This => damage_source == Some(replacement_source),
             DamageSource::Exact(chosen) => damage_source == Some(*chosen),
             // Pinned to `Exact` before any record exists.
-            DamageSource::Selected => false,
+            DamageSource::Selected | DamageSource::Target => false,
             DamageSource::Attached => {
                 let host = self
                     .state
@@ -6000,14 +6088,20 @@ impl Game {
         }
     }
 
+    fn count_replacement(&mut self, identity: ReplacementId, event: &ProposedEvent) {
+        if self.ability_coverage.is_some() {
+            if let Some(key) = self.coverage_replacement(identity, event) {
+                self.coverage_sink().count(key).applied += 1;
+            }
+        }
+    }
+
     /// Automatic and player-chosen replacements consume their identity together
     /// with the transformation, so neither path can offer it a second time.
     fn apply_replacement(&mut self, pending: &mut PendingEvent, candidate: &ReplacementCandidate) {
         let identity = candidate.identity;
-        if candidate.printed && self.ability_coverage.is_some() {
-            if let Some(key) = self.coverage_replacement(identity, &pending.event) {
-                self.coverage_sink().count(key).applied += 1;
-            }
+        if candidate.printed {
+            self.count_replacement(identity, &pending.event);
         }
         pending.applied.push(identity);
         let effect = match &candidate.effect {
@@ -6281,6 +6375,21 @@ impl Game {
                             .retain(|record| Some(record.timestamp) != identity.effect);
                     }
                 }
+                DamageTransform::PreventNextAmount(remaining) => {
+                    // Damage reduced to zero is not dealt, so it does not
+                    // use the shield up (CR 615.7).
+                    if *amount > 0
+                        && !*cant_be_prevented
+                        && self.damage_can_be_prevented(*dealer, *combat)
+                    {
+                        let prevented =
+                            (*amount).min(i32::try_from(*remaining).unwrap_or(i32::MAX));
+                        *amount -= prevented;
+                        if let Some(effect) = identity.effect {
+                            self.state.spend_prevention(effect, prevented as u32);
+                        }
+                    }
+                }
                 DamageTransform::RedirectToSource => {
                     *target = ProposedDamageTarget::Object(candidate.identity.source);
                 }
@@ -6494,15 +6603,46 @@ impl Game {
                 }
             }
             (
-                ProposedEvent::CreateTokens { added, .. },
-                ReplacementEffect::AddTokens { token, count, .. },
+                ProposedEvent::CreateTokens {
+                    definition,
+                    count: created,
+                    added,
+                    ..
+                },
+                ReplacementEffect::AddTokens {
+                    token,
+                    count,
+                    per_token,
+                    predicate,
+                },
             ) => {
+                let amount = if *per_token {
+                    let asker = Asker::Source(candidate.identity.source);
+                    let matching = |source: &TokenSource| {
+                        self.with_predicate_source(asker, predicate, |p| {
+                            source.matches(predicate, p)
+                        })
+                    };
+                    let primary = if matching(definition) { *created } else { 0 };
+                    let total = added
+                        .as_deref()
+                        .into_iter()
+                        .flatten()
+                        .filter(|(source, _)| matching(source))
+                        .fold(primary, |sum, (_, n)| sum.saturating_add(*n));
+                    total.saturating_mul(*count)
+                } else {
+                    *count
+                };
+                if amount <= 0 {
+                    return;
+                }
                 added.get_or_insert_with(Default::default).push((
                     TokenSource::Registered {
                         key: token.clone(),
                         base_pt: None,
                     },
-                    *count,
+                    amount,
                 ));
             }
             (
@@ -8943,6 +9083,7 @@ mod tests {
             predicate: CardPredicate::default(),
             token: "token.soldier".into(),
             count: 1,
+            per_token: false,
         };
         // Tokens in the batch: the created count plus every added one.
         let read = |_: &Game, event: &ProposedEvent| match event {
@@ -9221,6 +9362,49 @@ mod tests {
                 1,
             );
             assert_eq!(game.live_permanent(defender).damage, 0);
+        }
+    }
+
+    #[test]
+    fn prevent_all_keeps_first_unused_shield_in_live_rounds() {
+        use crate::state::effect::{Affected, EffectDuration, Modification};
+
+        let (mut game, ogre) = game_with_ogre();
+        let dealer = game.permanent_object(ogre).unwrap();
+        let defender = PlayerId(1);
+        for (affected, source) in [
+            (Affected::Object(dealer), DamageSource::This),
+            (Affected::Player(defender), DamageSource::This),
+            (Affected::Player(defender), DamageSource::Exact(dealer)),
+        ] {
+            game.apply_continuous(
+                Some(dealer),
+                defender,
+                [affected],
+                Modification::replacement(ReplacementEffect::ModifyDamage {
+                    source,
+                    recipient: DamageRecipient::any(),
+                    kind: DamageKind::Any,
+                    transform: DamageTransform::PreventAll,
+                }),
+                EffectDuration::EndOfTurn,
+            );
+        }
+        let event = ProposedEvent::Damage {
+            source: Some(dealer),
+            target: ProposedDamageTarget::Player(defender),
+            combat: false,
+            amount: 2,
+            cant_be_prevented: false,
+        };
+        let raw = game.collect_replacements(&event, None, None);
+        assert_eq!(raw.len(), 3);
+        for (index, expected) in raw.iter().enumerate() {
+            let applied: Vec<_> = raw[..index].iter().map(|r| r.identity).collect();
+            let mut live = game.collect_replacements(&event, None, Some(&applied));
+            live.retain(|r| !applied.contains(&r.identity));
+            assert_eq!(live.len(), 1);
+            assert_eq!(live[0].identity, expected.identity);
         }
     }
 

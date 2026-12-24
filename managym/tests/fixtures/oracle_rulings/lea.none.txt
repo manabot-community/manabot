@@ -34,3 +34,4 @@ lea.mox_ruby
 lea.mox_sapphire
 lea.wheel_of_fortune
 lea.wrath_of_god
+lea.regrowth

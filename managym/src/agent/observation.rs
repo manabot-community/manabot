@@ -210,6 +210,9 @@ pub struct PlayerData {
     /// Whether this player has cast a spell in an earlier turn of the game.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cast_in_earlier_turn: bool,
+    /// Spell names this player has cast this game, a name cast twice or more listed twice (CR 601.2i).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub names_cast: Vec<String>,
     /// Additional combat phases still to come this turn, on the active
     /// player's row (CR 500.8).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
@@ -686,6 +689,9 @@ pub struct StackObjectData {
     pub from_prepared: bool,
     #[serde(default)]
     pub buyback: bool,
+    /// Evidence was collected as an additional cost (CR 701.59a).
+    #[serde(default)]
+    pub evidence_collected: bool,
     /// This spell used its own flash permission (CR 603.7a).
     #[serde(default)]
     pub flash_cleanup_sacrifice: bool,
@@ -1301,7 +1307,9 @@ impl ContinuousEffectData {
 
 impl<'de> serde::Deserialize<'de> for PermanentData {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        super::observation_json::WirePermanentData::deserialize(deserializer).map(Into::into)
+        super::observation_json::WirePermanentData::deserialize(deserializer)?
+            .try_into()
+            .map_err(serde::de::Error::custom)
     }
 }
 
@@ -2154,6 +2162,12 @@ impl Observation {
                 .count() as u32,
             extra_turns_begun: u32::from(game.state.turn.extra_turns_begun[player.0]),
             cast_in_earlier_turn: game.state.turn.casts.cast_in_earlier_turn[player.0],
+            names_cast: game.state.turn.casts.names_cast[player.0]
+                .iter()
+                .flat_map(|(name, times)| {
+                    std::iter::repeat_n(name.to_string(), usize::from(*times))
+                })
+                .collect(),
             additional_combats: if game.active_player() == player {
                 game.state.turn.additional_combats.len() as u32
             } else {
@@ -2545,6 +2559,7 @@ impl Observation {
                     .map(|d| d.name().to_string())
                     .collect()
             },
+            noted_mana_types: permanent.noted_mana_types,
             class_level: permanent.class_level,
             chosen_modes: permanent.chosen_mode_indices().collect(),
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,
@@ -2711,6 +2726,7 @@ impl Observation {
                 power: characteristics.power,
                 toughness: characteristics.toughness,
                 printed_loyalty: object.loyalty,
+                printed_defense: object.defense,
                 is_legendary: characteristics.is_legendary,
                 is_ally,
                 is_lesson,
@@ -2823,6 +2839,7 @@ impl Observation {
             power: object.power.unwrap_or(0),
             toughness: object.toughness.unwrap_or(0),
             printed_loyalty: object.loyalty,
+            printed_defense: object.defense,
             is_legendary: object.is_legendary(),
             is_ally: object.has_subtype("Ally"),
             is_lesson,
@@ -2905,14 +2922,20 @@ impl Observation {
                         let card = &game.state[spell.object];
                         let mut details = Vec::new();
                         if spell.chosen_modes.len() > 1 {
-                            details.push(super::ability_description::effects_description(
-                                &SpellProgram::new(
-                                    card,
-                                    &spell.chosen_modes,
-                                    &spell.announced_costs,
-                                )
-                                .effects(),
-                            ));
+                            use super::ability_description::effects_description;
+                            // Each mode numbers its own target clauses (CR 700.2).
+                            let costs = &spell.announced_costs;
+                            let chosen = &spell.chosen_modes;
+                            details.push(match card.spell_modes() {
+                                Some(modes) if costs.spliced().next().is_none() => modes
+                                    .selected_modes(chosen)
+                                    .map(effects_description)
+                                    .collect::<Vec<_>>()
+                                    .join(". "),
+                                _ => effects_description(
+                                    &SpellProgram::new(card, chosen, costs).effects(),
+                                ),
+                            });
                         }
                         if spell.answers.divisions.iter().any(|&amount| amount > 0) {
                             details.push(super::effect_execution::division_description(
@@ -3006,6 +3029,7 @@ impl Observation {
             cast_with: cast_with.map(|keyword| format!("{keyword:?}")),
             kicked: stack_object.kicked(),
             buyback: matches!(stack_object, StackObject::Spell(spell) if spell.announced_costs.was_buyback_paid()),
+            evidence_collected: matches!(stack_object, StackObject::Spell(spell) if spell.announced_costs.was_evidence_collected()),
             additional_cost_count: game
                 .stack_additional_count(stack_object)
                 .map_or(0, |(_, n)| n),
@@ -3590,7 +3614,6 @@ impl Observation {
             Action::PlayLand { object, .. }
             | Action::ActivateCardAbility { object, .. }
             | Action::TurnFaceUp { object, .. }
-            | Action::UnlockDoor { object, .. }
             | Action::TakeCompanion { object, .. }
             | Action::Foretell { object, .. }
             | Action::Plot { object, .. }
@@ -3598,6 +3621,11 @@ impl Observation {
             | Action::ScryCard { object, .. }
             | Action::SelectCard { object, .. }
             | Action::LearnDiscard { object, .. } => smallvec![game.observed_object_id(*object)],
+            Action::UnlockDoor { object, .. } => smallvec![game
+                .state
+                .permanent_of(*object)
+                .and_then(|id| game.state.permanents[id].as_ref())
+                .map_or_else(|| game.observed_object_id(*object), |room| room.id)],
             Action::LearnTakeLesson { object, .. } => game
                 .state
                 .card_id(*object)

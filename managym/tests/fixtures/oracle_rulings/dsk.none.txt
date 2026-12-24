@@ -8,3 +8,4 @@ dsk.thornspire_verge
 dsk.ghost_vacuum
 dsk.exorcise
 dsk.unstoppable_slasher
+dsk.violent_urge

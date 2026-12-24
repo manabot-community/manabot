@@ -54,6 +54,29 @@
     "text_box": "Destroy target creature or enchantment."
   },
   {
+    "key": "gpt.repeal",
+    "scryfall_id": "9e7dd929-4bba-46a6-86c9-b8ed853eb721",
+    "name": "Repeal",
+    "mana_cost": "{X}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+          "min": 1,
+          "max": 1,
+          "exact_mana_value": "X"
+        },
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Hand"},
+          {"effect": "DrawCards", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "Return target nonland permanent with mana value X to its owner's hand.\nDraw a card."
+  },
+  {
     "key": "gpt.shattering_spree",
     "scryfall_id": "d6dcff21-5900-43c4-a38b-cdc19c704ce4",
     "name": "Shattering Spree",

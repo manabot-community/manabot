@@ -31,16 +31,21 @@ fn baloth_prime_enters_stunned_and_rewards_land_sacrifice() {
     };
     let lands = count(&s);
     let life = s.life(0);
-    activate(&mut s, prime, 0);
-    spend_colorless(&mut s);
-    settle(&mut s);
-    assert_eq!(count(&s), lands - 1);
-    assert_eq!(s.life(0), life + 2);
-    let beast = s.battlefield_permanents_named(0, "Beast Token")[0];
-    assert!(tapped(&s, beast), "the Beast enters tapped");
-    assert_eq!(s.battlefield_permanents_named(0, "Beast Token").len(), 1);
-    assert_eq!(counters_of(&s, prime, CounterKind::Stun), 5);
-    assert!(tapped(&s, prime));
+    for sacrifices in 1..=2 {
+        activate(&mut s, prime, 0);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(count(&s), lands - sacrifices);
+        assert_eq!(s.life(0), life + 2 * sacrifices as i32);
+        let beasts = s.battlefield_permanents_named(0, "Beast Token");
+        assert_eq!(beasts.len(), sacrifices);
+        assert!(beasts.iter().all(|&beast| tapped(&s, beast)));
+        assert_eq!(
+            counters_of(&s, prime, CounterKind::Stun),
+            6 - sacrifices as i32
+        );
+        assert!(tapped(&s, prime));
+    }
 }
 
 /// Baloth Prime sees lands sacrificed in the same event that sacrifices it

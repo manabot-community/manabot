@@ -119,6 +119,32 @@
     "text_box": "{1}{B}, {T}, Discard a card: Create a 2/2 black Zombie creature token.\nTap three untapped Zombies you control: You draw a card and lose 1 life."
   },
   {
+    "key": "emn.eldritch_evolution",
+    "scryfall_id": "efcb00e5-2caa-45c8-ad19-05d45c683d16",
+    "name": "Eldritch Evolution",
+    "mana_cost": "{1}{G}{G}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Pay": {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}}],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_type": "Creature"},
+        "max_mana_value": {
+          "value": "Arithmetic",
+          "op": "Add",
+          "left": {"value": "Property", "of": {"Paid": "Sacrificed"}, "property": "ManaValue"},
+          "right": 2
+        },
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      },
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice a creature.\nSearch your library for a creature card with mana value X or less, where X is 2 plus the sacrificed creature's mana value. Put that card onto the battlefield, then shuffle. Exile Eldritch Evolution."
+  },
+  {
     "key": "emn.emrakul_the_promised_end",
     "scryfall_id": "8d74a469-c71d-4773-99d3-5456b31df424",
     "name": "Emrakul, the Promised End",

@@ -7980,6 +7980,24 @@ fn spirit_tokens(s: &Scenario) -> usize {
     s.battlefield_permanents_named(0, "Spirit Token").len()
 }
 
+/// CR 702.103b: the spell targeting Brine Comber is already an Aura.
+#[test]
+fn brine_comber_triggers_on_a_bestowed_spell() {
+    let mut s = five_color_unfunded_setup(&["Brine Comber", "Springheart Nantuko"]);
+    let comber = s.force_permanent_on_battlefield(0, "Brine Comber");
+    let nantuko = force_new_card_in_hand(&mut s, 0, "Springheart Nantuko");
+    s.set_player_mana_pool(0, "1G");
+    play::cast_profile(&mut s, nantuko, SpellProfile::Swapped(TextSwap::Bestow));
+    assert!(s.choose_target(Target::Permanent(comber)));
+    settle(&mut s);
+    assert_eq!(spirit_tokens(&s), 1);
+    assert_eq!(s.game().characteristics(comber).pt(), (2, 2));
+    assert_eq!(
+        permanent(&s, permanent_of(&s, nantuko).unwrap()).attached_object(),
+        Some(card_of(&s, comber))
+    );
+}
+
 /// Brine Comber makes a flying Spirit as it enters and whenever an Aura
 /// spell targets it, a disturbed Aura included, but not for other spells
 /// (CR 603.2, 115.7).

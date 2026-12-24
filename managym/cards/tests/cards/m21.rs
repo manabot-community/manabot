@@ -1429,3 +1429,19 @@ mod elder_gargaroth {
         assert_eq!(s.life(0), 23);
     }
 }
+
+#[test]
+fn conclave_mentor_adds_a_counter_to_itself_after_entry() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Conclave Mentor", "Snakeskin Veil"]);
+    let mentor = s.force_permanent_on_battlefield(0, "Conclave Mentor");
+    cast(&mut s, "Snakeskin Veil");
+    assert!(s.choose_target(Target::Permanent(mentor)));
+    settle(&mut s);
+    assert_eq!(counters(&s, mentor), 2);
+}

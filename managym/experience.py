@@ -342,6 +342,9 @@ class LegacyCardView(ProtocolModel):
     printed_loyalty: Int32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    printed_defense: Int32 | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     text_box: str = Field(default="", exclude_if=lambda value: not value)
     id: UInt32
     registry_key: UInt32
@@ -485,6 +488,9 @@ class LegacyPermanentView(ProtocolModel):
     printed_loyalty: Int32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    printed_defense: Int32 | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     keyword_grants: dict[str, AbilityGrantView] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -522,6 +528,9 @@ class LegacyPermanentView(ProtocolModel):
     power_up_activations: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     phased_out: bool = Field(default=False, exclude_if=lambda value: not value)
     designations: list[str] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    noted_mana_types: list[str] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
     class_level: UInt8 = Field(default=0, exclude_if=lambda value: not value)
@@ -786,6 +795,7 @@ class LegacyPlayerView(ProtocolModel):
     cast_in_earlier_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    names_cast: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
     additional_combats: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     additional_upkeep_steps: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
@@ -873,6 +883,7 @@ class StackEntryView(ProtocolModel):
         default=None, exclude_if=lambda value: value is None
     )
     buyback: bool = Field(default=False, exclude_if=lambda value: not value)
+    evidence_collected: bool = Field(default=False, exclude_if=lambda value: not value)
     # A prepare spell, including copies of a prepare spell.
     from_prepared: bool = Field(default=False, exclude_if=lambda value: not value)
     flash_cleanup_sacrifice: bool = Field(

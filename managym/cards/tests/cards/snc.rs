@@ -1134,6 +1134,141 @@ mod unlicensed_hearse {
     }
 }
 
+/// Make Disappear: printed casualty 1 (CR 702.153a) and "counter unless its
+/// controller pays {2}".
+mod make_disappear {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_to_hand, Scenario},
+        inspect::{card_of, top_spell},
+        play::{cast_card, choose, pay_rest, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::Target, stack_object::StackObject},
+    };
+
+    const SILVERQUILL: &str = "Silverquill, the Disputant";
+
+    /// Player 0's Gray Ogre is on the stack; player 1 holds Make Disappear
+    /// beside `creatures` on the battlefield, with {1}{U} to cast it.
+    fn setup(creatures: &[&str]) -> (Scenario, managym::state::game_object::ObjectId) {
+        let mut s = five_color_unfunded_setup(&[
+            "Gray Ogre",
+            "Make Disappear",
+            "Savannah Lions",
+            "Wall of Omens",
+            SILVERQUILL,
+        ]);
+        s.set_player_mana_pool(0, "2R");
+        s.set_player_mana_pool(1, "1U");
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        let answer = force_new_card_in_hand(&mut s, 1, "Make Disappear");
+        for name in creatures {
+            s.force_permanent_on_battlefield(1, name);
+        }
+        cast_card(&mut s, ogre);
+        pay_rest(&mut s);
+        let target = top_spell(&s).object;
+        s.pass_priority();
+        cast_card(&mut s, answer);
+        (s, target)
+    }
+
+    fn pay(s: &mut Scenario, pay: bool) {
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        choose(s, |action| match action {
+            Action::PayCost { .. } => pay,
+            Action::Decline { .. } => !pay,
+            _ => false,
+        });
+    }
+
+    fn sacrifice(s: &mut Scenario, name: &str) {
+        let victim = s.battlefield_permanents_named(1, name)[0];
+        let object = card_of(s, victim);
+        select_card(s, object);
+    }
+
+    fn triggers(s: &Scenario) -> usize {
+        (s.game().state.stack_objects.iter())
+            .filter(|object| matches!(object, StackObject::TriggeredAbility(_)))
+            .count()
+    }
+
+    /// CR 702.153a: paying copies the spell, the copy takes a new target and
+    /// resolves first, and neither is a second cast (rulings 2022-04-29).
+    #[test]
+    fn paid_casualty_copies_the_spell_without_casting_it() {
+        let (mut s, ogre) = setup(&["Savannah Lions"]);
+        pay(&mut s, true);
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        sacrifice(&mut s, "Savannah Lions");
+        pay_rest(&mut s);
+        assert_eq!(triggers(&s), 1);
+        resolve_top(&mut s);
+        // The copy may take a new target; keeping the Ogre is the decline.
+        choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+        assert_eq!(s.game().state.turn.casts.this_turn[1].len(), 1);
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(1, "Savannah Lions")
+            .is_empty());
+        assert!(
+            s.battlefield_permanents_named(0, "Gray Ogre").is_empty(),
+            "{:?}",
+            s.game().state.stack_objects
+        );
+    }
+
+    #[test]
+    fn declined_casualty_sacrifices_nothing_and_makes_no_copy() {
+        let (mut s, ogre) = setup(&["Savannah Lions"]);
+        pay(&mut s, false);
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        pay_rest(&mut s);
+        assert_eq!(triggers(&s), 0);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Savannah Lions").len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
+
+    /// A creature with power 0 cannot pay casualty 1, so it is never offered.
+    #[test]
+    fn casualty_is_not_offered_without_a_creature_of_enough_power() {
+        let (mut s, ogre) = setup(&["Wall of Omens"]);
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        pay_rest(&mut s);
+        assert_eq!(triggers(&s), 0);
+    }
+
+    /// One printed instance sacrifices one creature (ruling 2022-04-29).
+    #[test]
+    fn one_printed_casualty_sacrifices_a_single_creature() {
+        let (mut s, ogre) = setup(&["Savannah Lions", "Savannah Lions"]);
+        pay(&mut s, true);
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        sacrifice(&mut s, "Savannah Lions");
+        pay_rest(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Savannah Lions").len(), 1);
+        assert_eq!(triggers(&s), 1);
+    }
+
+    /// CR 702.153b: casualty granted by a static is a second instance beside
+    /// the printed one, each with its own sacrifice and copy.
+    #[test]
+    fn printed_and_granted_casualty_are_paid_independently() {
+        let (mut s, ogre) = setup(&["Savannah Lions", "Savannah Lions", SILVERQUILL]);
+        pay(&mut s, true);
+        pay(&mut s, true);
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        sacrifice(&mut s, "Savannah Lions");
+        choose(&mut s, |action| matches!(action, Action::SelectCard { .. }));
+        pay_rest(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+        assert_eq!(s.action_space().actions.len(), 2);
+    }
+}
+
 mod raffines_informant {
     use crate::support::{
         game::{clear_hand, five_color_setup, pin_top},
@@ -1501,5 +1636,81 @@ mod illuminator_virtuoso {
         spend_colorless(&mut s);
         settle(&mut s);
         assert_eq!(hand(&s, 0).len(), before, "no draw or discard");
+    }
+}
+
+/// Hideaway 5, then the combat trigger: the +1/+1 counter lands first, so a
+/// 6-power creature reaches 7 and unlocks the free play of the hidden land.
+fn fight_rigging_at_combat(
+    counters: i32,
+    hidden: &str,
+) -> (Scenario, managym::state::game_object::ObjectId) {
+    use crate::support::game::pin_top;
+    use crate::support::play::{pass_until, select_card};
+    let mut s = five_color_setup(&["Fight Rigging", "Gray Ogre", "Gray Ogre", "Plains"]);
+    let top = pin_top(&mut s, &[hidden, "Gray Ogre", "Plains", "Island", "Swamp"]);
+    let rigging = crate::support::inspect::library_card(&s, 0, "Fight Rigging");
+    move_card(&mut s, rigging, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::LookAndSelect,
+    );
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::set_counters(
+        &mut s,
+        ogre,
+        managym::state::permanent::CounterKind::PlusOnePlusOne,
+        counters,
+    );
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
+    (s, top[0])
+}
+
+#[test]
+fn fight_rigging_plays_the_hidden_land_only_once_a_creature_reaches_power_seven() {
+    use crate::support::inspect::{now, zone_of};
+    use crate::support::play::resolve_top;
+    for (counters, plays) in [(3, false), (4, true)] {
+        let (mut s, card) = fight_rigging_at_combat(counters, "Forest");
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        resolve_top(&mut s);
+        let exiled = now(&s, card);
+        let offered = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == exiled));
+        assert_eq!(offered, plays, "{counters} counters before the trigger");
+    }
+}
+
+/// The hidden card may also be a nonland spell, cast without paying its mana
+/// cost once a creature reaches power seven (and not before).
+#[test]
+fn fight_rigging_casts_a_hidden_spell_for_free_only_at_power_seven() {
+    use crate::support::inspect::{now, zone_of};
+    use crate::support::play::resolve_top;
+    for (counters, casts) in [(3, false), (4, true)] {
+        let (mut s, card) = fight_rigging_at_combat(counters, "Gray Ogre");
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        resolve_top(&mut s);
+        let exiled = now(&s, card);
+        let offered = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == exiled));
+        assert_eq!(offered, casts, "{counters} counters before the trigger");
+        if casts {
+            crate::support::play::select_card(&mut s, exiled);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Battlefield));
+        } else {
+            assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+        }
     }
 }

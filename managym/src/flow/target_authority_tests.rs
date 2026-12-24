@@ -5,6 +5,7 @@ use crate::state::ability::PaymentCost;
 use crate::state::ability::TriggerCondition;
 use crate::state::ability::TurnStep;
 use crate::state::ability::{InlineTrigger, Program, TriggerCarrier};
+use crate::state::stack_object::AdditionalCostKind;
 use crate::state::stack_object::TargetAnswers;
 use std::collections::BTreeMap;
 
@@ -4313,11 +4314,16 @@ fn conspire_replays_ninth_grant_during_bargain() {
     crate::policy_input::tests::check_grant_source(game, "Raiding Schemes");
     let (object, _) = game.pending_spell_cast().unwrap();
     let spell = game.spell_on_stack(object).unwrap();
-    assert!(spell.announced_costs.was_bargained());
+    assert!(
+        spell
+            .announced_costs
+            .paid_count(AdditionalCostKind::Bargain)
+            > 0
+    );
     assert!(!spell.announced_costs.was_kicked());
     assert_eq!(spell.announced_costs.conspire_grants().count(), 1);
     let lki = game.snapshot_spell_lki(spell);
-    assert!(lki.announced_costs.was_bargained());
+    assert!(lki.announced_costs.paid_count(AdditionalCostKind::Bargain) > 0);
     assert!(lki.announced_costs.grants().next().is_none());
     let pending = game.decision_context(PlayerId(caster)).unwrap().pending;
     let frame = env.semantic_decision_frame().unwrap();
@@ -5008,7 +5014,10 @@ fn additional_count_squad_folds_zero_and_rejects_invalid_answers() {
         }
         let (_, cast) = game.pending_spell_cast().unwrap();
         assert!(cast.count_announced);
-        assert_eq!(usize::from(cast.announced_costs.squad_count()), count);
+        assert_eq!(
+            usize::from(cast.announced_costs.paid_count(AdditionalCostKind::Squad)),
+            count
+        );
         assert_eq!(cast.announced_costs.is_empty(), count == 0);
         assert!(!cast.announced_costs.was_kicked());
     }
@@ -5085,7 +5094,9 @@ fn additional_count_reduces_price_independently_of_x() {
         game.state[spell].statics = vec![StaticAbility::CostModification(
             CostModification::reduce(
                 CostSubject::This,
-                EffectValue::Fixed(2).times(EffectValue::TimesAdditionalCostPaid),
+                EffectValue::Fixed(2).times(EffectValue::TimesAdditionalCostPaid(
+                    AdditionalCostKind::AnyNumber,
+                )),
             )
             .into(),
         )];
@@ -5118,7 +5129,10 @@ fn additional_count_reduces_price_independently_of_x() {
         assert_eq!(usize::from(cast.x), x);
         assert!(cast.count_announced);
         assert_eq!(
-            usize::from(cast.announced_costs.any_number_count()),
+            usize::from(
+                cast.announced_costs
+                    .paid_count(AdditionalCostKind::AnyNumber)
+            ),
             x.min(2)
         );
         assert_eq!(

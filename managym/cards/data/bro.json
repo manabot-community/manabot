@@ -643,6 +643,68 @@
     "text_box": "If a creature an opponent controls would die, exile it instead.\n{1}: This creature gets +1/+1 until end of turn."
   },
   {
+    "key": "bro.mishras_research_desk",
+    "scryfall_id": "bb142d99-b210-47c8-897c-be62f90d2192",
+    "name": "Mishra's Research Desk",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{1}",
+        "effects": [
+          {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
+          {
+            "effect": "SelectCards",
+            "from": "Moved",
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {
+                "effect": "GrantPlay",
+                "what": "Selected",
+                "until": "ThroughYourNextTurn",
+                "terms": {"play_lands": true}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "zone": "Graveyard",
+        "mana_cost": "{1}{R}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "Move", "what": "This", "to": "Battlefield"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"Replacement": "ExileInstead"},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}, {T}, Sacrifice this artifact: Exile the top two cards of your library. Choose one of them. Until the end of your next turn, you may play that card.\nUnearth {1}{R} ({1}{R}: Return this card from your graveyard to the battlefield. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.)"
+  },
+  {
     "key": "bro.obliterating_bolt",
     "scryfall_id": "7f886411-8216-4fb7-9172-a408c39043ee",
     "name": "Obliterating Bolt",

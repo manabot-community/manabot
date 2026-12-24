@@ -1022,6 +1022,8 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub cast_in_earlier_turn: bool,
     #[pyo3(get, set)]
+    pub names_cast: Vec<String>,
+    #[pyo3(get, set)]
     pub additional_combats: u32,
     #[pyo3(get, set)]
     pub additional_upkeep_steps: u32,
@@ -1319,6 +1321,7 @@ impl From<PlayerData> for PyPlayer {
             extra_turns: value.extra_turns,
             extra_turns_begun: value.extra_turns_begun,
             cast_in_earlier_turn: value.cast_in_earlier_turn,
+            names_cast: value.names_cast,
             additional_combats: value.additional_combats,
             additional_upkeep_steps: value.additional_upkeep_steps,
             additional_end_steps: value.additional_end_steps,
@@ -1380,6 +1383,7 @@ impl From<PyPlayer> for PlayerData {
             extra_turns: value.extra_turns,
             extra_turns_begun: value.extra_turns_begun,
             cast_in_earlier_turn: value.cast_in_earlier_turn,
+            names_cast: value.names_cast,
             additional_combats: value.additional_combats,
             additional_upkeep_steps: value.additional_upkeep_steps,
             additional_end_steps: value.additional_end_steps,
@@ -1638,6 +1642,10 @@ impl PyObservationCharacteristics {
     #[getter]
     fn printed_loyalty(&self) -> Option<i32> {
         self.data.printed_loyalty
+    }
+    #[getter]
+    fn printed_defense(&self) -> Option<i32> {
+        self.data.printed_defense
     }
     #[getter]
     fn toughness(&self) -> i32 {
@@ -2223,6 +2231,22 @@ impl PyPermanent {
     #[setter]
     fn set_designations(&mut self, value: Vec<String>) {
         self.data.designations = value;
+    }
+
+    #[getter]
+    fn noted_mana_types(&self) -> Vec<String> {
+        self.data
+            .noted_mana_types
+            .names()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[setter]
+    fn set_noted_mana_types(&mut self, value: Vec<String>) -> PyResult<()> {
+        self.data.noted_mana_types =
+            crate::state::mana::ManaTypeSet::from_names(&value).map_err(PyValueError::new_err)?;
+        Ok(())
     }
 
     #[getter]
@@ -2966,6 +2990,11 @@ impl PyStackObject {
     #[getter]
     fn buyback(&self) -> bool {
         self.data.buyback
+    }
+
+    #[getter]
+    fn evidence_collected(&self) -> bool {
+        self.data.evidence_collected
     }
 
     #[getter(from_prepared)]

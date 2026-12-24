@@ -15,6 +15,7 @@ use super::history_reads::{HistoryReads, PlayerHistoryFact};
 use crate::flow::spell_program::SpellProgram;
 use crate::state::ability::{AbilityKey, AbilitySet};
 use crate::state::card::{EntryScope, ManaPaymentAssist, ReplacementEffect};
+use crate::state::stack_object::AdditionalCostKind;
 use crate::state::stack_object::TargetAnswers;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
 
@@ -127,7 +128,10 @@ impl CastCostPrompt<'_> {
         pay: bool,
     ) -> Result<(CastChoices, CastChoiceStep), AgentError> {
         let (answered, next) = match *self {
-            Self::Alternative(index, _) => return cast.clone().answer_alternative(index, pay),
+            Self::Alternative(index, ref cost) => {
+                let (answered, next) = cast.clone().answer_alternative(index, pay)?;
+                return Ok((answered.replacing_x(pay, cost), next));
+            }
             Self::Additional(index, slot, cost) => (
                 if pay {
                     cast.with_additional((slot, cost))
@@ -276,6 +280,16 @@ impl CastChoices {
             alternative: Some(alternative),
             ..self
         })
+    }
+
+    /// CR 107.3b: an alternative cost without {X} replaces the printed X, so
+    /// X is zero once it is taken.
+    fn replacing_x(self, taken: bool, cost: &AlternativeCost) -> Self {
+        if taken && !cost.announces_x() {
+            Self { x: 0, ..self }
+        } else {
+            self
+        }
     }
 
     /// Replacing the printed mana cost fixes its X at zero (CR 107.3b).
@@ -1484,11 +1498,22 @@ impl Game {
                 .iter()
                 .for_each(&mut owe);
         }
-        if cast.announced_costs.was_bargained() {
+        if cast.announced_costs.paid_count(AdditionalCostKind::Bargain) > 0 {
             components.extend(CostComponent::resolving_toward(
                 &PaymentCost::bargain(),
                 Toward::Bargain,
             ));
+        }
+        if cast.announced_costs.was_evidence_collected() {
+            if let Some(value) = spell.additional_costs.iter().find_map(|cost| match cost {
+                AdditionalCost::CollectEvidence(value) => Some(*value),
+                _ => None,
+            }) {
+                components.extend(CostComponent::for_cast(
+                    &PaymentCost::CollectEvidence(value),
+                    cast.x,
+                ));
+            }
         }
         for instance in self.paid_casualty(object, cast) {
             components.push(CostComponent::Sacrifice(instance.cost(), Toward::Casualty));
@@ -1897,7 +1922,9 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Result<(), AgentError> {
-        if self.cast_needs_x_before_costs(object, &cast) {
+        if self.cast_needs_x_before_costs(object, &cast)
+            && !self.alternatives_before_x(object, &cast)
+        {
             self.pending_choice = Some(PendingChoice::AnnounceX {
                 player,
                 object,
@@ -1970,6 +1997,17 @@ impl Game {
         selected_x || (!printed_x && additional_x) || card.replicate().is_some()
     }
 
+    /// Whether the alternative costs open to this cast are settled before X:
+    /// none of them announces X, so choosing one fixes X at zero.
+    fn alternatives_before_x(&self, object: ObjectId, cast: &CastChoices) -> bool {
+        cast.alternative.is_none()
+            && self.cast_needs_x_before_costs(object, cast)
+            && self
+                .alternative_costs(object, cast)
+                .iter()
+                .all(|cost| !cost.announces_x())
+    }
+
     fn cast_needs_x_after_costs(&self, object: ObjectId, cast: &CastChoices) -> bool {
         if cast.announced_costs.is_empty() {
             return false;
@@ -1993,7 +2031,7 @@ impl Game {
     }
 
     /// [`Game::can_pay_cast`] once `targets` are chosen (`None` before).
-    fn can_pay_cast_with_targets(
+    pub(super) fn can_pay_cast_with_targets(
         &self,
         player: PlayerId,
         object: ObjectId,
@@ -2427,7 +2465,14 @@ impl Game {
         probe: SpellPaymentProbe<'_>,
     ) -> Option<ManaCost> {
         let extra = probe.parts();
-        if !self.nonmana_parts_payable(player, object, extra, Some(object)) {
+        let face = cast.spell(&self.state[object]);
+        if !self.nonmana_parts_payable_as(
+            player,
+            object,
+            extra,
+            Some(object),
+            Asker::PendingSpell(face),
+        ) {
             return None;
         }
         let life = extra
@@ -2674,6 +2719,19 @@ impl Game {
                     Some(GraveyardExileNeed::Count { .. })
                 )) {
             self.discard_candidates(player, Some(object))
+                .filter(|card| {
+                    // Each discard slot takes its own card, so a card counts
+                    // when some slot accepts it.
+                    extra.iter().any(|part| match part {
+                        CostComponent::Discard => true,
+                        CostComponent::DiscardMatching(predicate) => self.object_matches_predicate(
+                            *card,
+                            predicate,
+                            Asker::PendingSpell(cast.spell(&self.state[object])),
+                        ),
+                        _ => false,
+                    })
+                })
                 .filter(|card| self.joins_graveyard_unreplaced(player, *card, ZoneType::Hand))
                 .take(discards)
                 .count()
@@ -3007,9 +3065,12 @@ impl Game {
         }
         let cast = cast.clone();
         self.pending_choice = None;
+        let settled = self.alternatives_before_x(object, &cast);
         let cast = self.announced(object, cast, x);
         if self.cast_needs_x_after_costs(object, &cast) {
             self.offer_splice(player, object, cast)
+        } else if settled {
+            self.begin_cast_cost_choice(player, object, cast, CastChoiceStep::Additional(0))
         } else {
             self.begin_cast_cost_choice(player, object, cast, CastChoiceStep::Alternative(0))
         }
@@ -3024,7 +3085,30 @@ impl Game {
         cast: CastChoices,
         step: CastChoiceStep,
     ) -> Result<(), AgentError> {
-        match self.settle_cast_cost_choice(player, object, cast, step) {
+        // CR 601.2b: settle alternatives before announcing X. A replacement
+        // without {X} can skip the announcement entirely (CR 107.3b).
+        let settled = match step {
+            CastChoiceStep::Alternative(start) if self.alternatives_before_x(object, &cast) => {
+                match self.settle_alternative_costs(player, object, cast, start) {
+                    SettledChoice::Fixed(cast)
+                        if !self.cast_needs_x_before_costs(object, &cast) =>
+                    {
+                        self.settle_additional(player, object, cast, 0)
+                    }
+                    SettledChoice::Fixed(cast) => {
+                        self.pending_choice = Some(PendingChoice::AnnounceX {
+                            player,
+                            object,
+                            cast,
+                        });
+                        return Ok(());
+                    }
+                    ask => ask,
+                }
+            }
+            _ => self.settle_cast_cost_choice(player, object, cast, step),
+        };
+        match settled {
             SettledChoice::Fixed(cast) if self.cast_needs_x_after_costs(object, &cast) => {
                 self.pending_choice = Some(PendingChoice::AnnounceX {
                     player,
@@ -3727,7 +3811,8 @@ impl Game {
             }
             let accepted = cast
                 .clone()
-                .choose_alternative(CastAlternative::Cost(index))?;
+                .choose_alternative(CastAlternative::Cost(index))?
+                .replacing_x(true, &costs[index]);
             self.cast_tail_cost_from(player, object, &accepted, 0)
                 .map(|cost| (accepted, index, cost))
         })
@@ -6103,6 +6188,11 @@ impl Game {
             answers: TargetAnswers::default(),
             copiable_ability: None,
             cant_be_copied: ability.cant_be_copied,
+            requirement_bases: ability
+                .ability
+                .effects
+                .modes()
+                .and_then(|modes| modes.requirement_bases(&chosen_modes)),
             effects: ability.ability.effects.into_selected(&chosen_modes),
             chosen_modes,
             program,
@@ -6180,6 +6270,9 @@ impl Game {
             answers: TargetAnswers::default(),
             copiable_ability: None,
             cant_be_copied: ability.ability.cant_be_copied,
+            requirement_bases: effects
+                .modes()
+                .and_then(|modes| modes.requirement_bases(&chosen_modes)),
             effects: effects.into_selected(&chosen_modes),
             chosen_modes,
             program,
@@ -6329,7 +6422,7 @@ mod alternative_cost_tests {
         costs.record_additional(3, &replicate, 0);
         assert_eq!(costs, AnnouncedCosts::NONE);
         costs.record_additional(1, &AdditionalCost::Bargain, 1);
-        assert!(costs.was_bargained());
+        assert!(costs.paid_count(AdditionalCostKind::Bargain) > 0);
         assert_eq!(costs.gift_promised(), None);
         costs.record_additional(2, &AdditionalCost::Gift(GiftKind::Treasure), 1);
         assert_eq!(costs.gift_promised(), Some(GiftKind::Treasure));

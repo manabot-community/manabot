@@ -8,6 +8,7 @@
 //! form the policy's program vocabulary.
 
 use crate::state::card::{NameFilter, TextSwap};
+use crate::state::stack_object::AdditionalCostKind;
 use std::{
     collections::{BTreeSet, HashSet},
     sync::LazyLock,
@@ -638,7 +639,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     witnesses!(out, DamageSource;
         Matching { whose, predicate: Some(predicate()) },
-        This, Attached, Selected, ; omit Exact,
+        This, Attached, Selected, Target, ; omit Exact,
     );
     witnesses!(out, DamageRecipient;
         This,
@@ -724,6 +725,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         RedirectToAttached,
         PreventNext { then: vec![] },
+        PreventNextAmount(1),
         PreventAndRetaliate,
         ReplaceWithCounters(counter),
         RedirectNext { amount: 1, to: RedirectTarget::Selected },
@@ -858,6 +860,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         OpponentGainsLife(3),
         GetCounters { kind: counter, count: 1 },
         LifeValue(Box::new(EffectValue::Fixed(1))),
+        RemoveCountersValue { from: ObjectSelector::This, kind: counter, count: Box::new(EffectValue::Fixed(1)) },
         ObjectManaCost { of: ObjectSelector::Moved, reduce_generic: 2 },
         Discard,
         DiscardMatching(predicate()),
@@ -1052,7 +1055,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Regenerate,
         ShieldDestruction,
         DestroyInstead { whose, predicate: Box::new(creature()), another: true, remove: CounterKind::PlusOnePlusOne },
-        AddTokens { predicate: creature(), token: "token.spirit".into(), count: 1 },
+        AddTokens { predicate: creature(), token: "token.spirit".into(), count: 1, per_token: true },
         ReplaceTokenCreation {
             predicate: creature(),
             with: TokenReplacement::Token("token.spirit".into()),
@@ -1120,6 +1123,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                     Squad,
                     AnyNumber,
                     Casualty,
+                    CollectEvidence,
                 ]
                 .into_iter()
                 .enumerate()
@@ -1252,7 +1256,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
     );
     register_rules(out, &EffectValue::CounteredThisWay);
-    register_rules(out, &EffectValue::TimesAdditionalCostPaid);
+    register_rules(
+        out,
+        &EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::AnyNumber),
+    );
     register_rules(out, &crate::state::ability::SpellTargetFilter::Single);
     register_rules(out, &TriggerCondition::YouCycleThis);
     register_rules(

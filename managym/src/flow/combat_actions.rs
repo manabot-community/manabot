@@ -1368,8 +1368,8 @@ impl Game {
         let blocker_source = super::resolution::TargetingSource::layered(controller, blocker_view);
 
         if blocker_view.static_abilities.iter().any(|ability| {
-            matches!(ability, StaticAbility::BlockRestriction(restriction)
-                if self.restriction_forbids_block(restriction, blocker_id, attacker_id, blocker_id))
+            matches!(ability, StaticAbility::BlockRestriction(rule)
+                if rule.scope.is_this() && self.restriction_forbids_block(&rule.restriction, blocker_id, attacker_id, blocker_id))
         }) {
             return false;
         }
@@ -1377,12 +1377,13 @@ impl Game {
             .static_abilities
             .iter()
             .any(|ability| match ability {
-                StaticAbility::BlockRestriction(restriction) => self.restriction_forbids_block(
-                    restriction,
-                    attacker_id,
-                    attacker_id,
-                    blocker_id,
-                ),
+                StaticAbility::BlockRestriction(rule) if rule.scope.is_this() => self
+                    .restriction_forbids_block(
+                        &rule.restriction,
+                        attacker_id,
+                        attacker_id,
+                        blocker_id,
+                    ),
                 StaticAbility::Landwalk(quality) => self
                     .iter_battlefield_permanents(blocker_source.controller)
                     .any(|land| {

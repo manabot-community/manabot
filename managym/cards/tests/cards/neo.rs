@@ -800,6 +800,40 @@ mod fable_of_the_mirror_breaker {
 
     const FABLE: &str = "Fable of the Mirror-Breaker";
     const REFLECTION: &str = "Reflection of Kiki-Jiki";
+    #[test]
+    fn transferred_defector_token_survives_the_delayed_sacrifice() {
+        for source in [REFLECTION, "Kiki-Jiki, Mirror Breaker"] {
+            let mut s = fable_with(&["Humble Defector", "Kiki-Jiki, Mirror Breaker"], 2);
+            let maker = if source == REFLECTION {
+                permanent_named(&s, REFLECTION)
+            } else {
+                s.force_permanent_on_battlefield(0, source)
+            };
+            clear_summoning_sickness(&mut s, maker);
+            let original = s.force_permanent_on_battlefield(0, "Humble Defector");
+            s.set_player_mana_pool(0, "1");
+            activate(&mut s, maker, 0);
+            assert!(s.choose_target(Target::Permanent(original)));
+            settle(&mut s);
+            let token = s
+                .battlefield_permanents_named(0, "Humble Defector")
+                .into_iter()
+                .find(|&id| id != original)
+                .unwrap();
+            activate(&mut s, token, 0);
+            settle(&mut s);
+            s.advance_to_active_step(0, StepKind::End);
+            settle(&mut s);
+            assert_eq!(
+                s.battlefield_permanents_named(1, "Humble Defector"),
+                [token]
+            );
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Humble Defector"),
+                [original]
+            );
+        }
+    }
 
     fn fable_after_chapter(lore: i32) -> crate::support::game::Scenario {
         fable_with(&[], lore)
@@ -2547,4 +2581,174 @@ fn kaito_shizuki_phases_back_in_with_the_same_loyalty_and_does_not_phase_out_aga
         !s.game().is_phased_out(kaito),
         "no second phase-out trigger"
     );
+}
+
+mod shigeki_jukai_visionary {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, pin_library_top, plant_in_graveyard, ready},
+        inspect::{now, zone_of},
+        play::{activate, activate_card, choose_mode, pay_rest, select_card, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    /// Returning Shigeki is a cost; of the top four a land enters tapped and
+    /// the rest go to the graveyard.
+    #[test]
+    fn reveals_four_puts_a_land_onto_the_battlefield_and_mills_the_rest() {
+        let mut s = five_color_setup(&[
+            "Shigeki, Jukai Visionary",
+            "Forest",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Mountain",
+        ]);
+        let shigeki = s.force_permanent_on_battlefield(0, "Shigeki, Jukai Visionary");
+        ready(&mut s, "Shigeki, Jukai Visionary");
+        let top = pin_library_top(&mut s, 0, &["Forest", "Gray Ogre", "Craw Wurm", "Mountain"]);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, shigeki, 0);
+        pay_rest(&mut s);
+        crate::support::play::resolve_top(&mut s);
+        select_card(&mut s, top[0]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Battlefield));
+        for &o in &top[1..] {
+            assert_eq!(zone_of(&s, o), Some(ZoneType::Graveyard));
+        }
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Shigeki, Jukai Visionary")
+                .len(),
+            0
+        );
+        let _ = now;
+    }
+
+    /// Channel: X target nonlegendary cards from the graveyard return to hand;
+    /// a legendary card is not a candidate.
+    #[test]
+    fn channel_returns_x_nonlegendary_cards() {
+        let mut s = five_color_setup(&[
+            "Shigeki, Jukai Visionary",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Teval, Arbiter of Virtue",
+        ]);
+        clear_hand(&mut s, 0);
+        let shigeki =
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Shigeki, Jukai Visionary");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+        let teval = plant_in_graveyard(&mut s, 0, "Teval, Arbiter of Virtue");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate_card(&mut s, shigeki, 1);
+        choose_mode(&mut s, 2);
+        assert!(!s.choose_target(Target::GraveyardCard(teval)));
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        assert!(s.choose_target(Target::GraveyardCard(wurm)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, wurm), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, teval), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, shigeki), Some(ZoneType::Graveyard));
+    }
+
+    /// X = 0 targets nothing: Shigeki is still discarded as the cost and
+    /// nothing returns.
+    #[test]
+    fn channel_with_x_zero_returns_nothing_but_still_discards() {
+        let mut s = five_color_setup(&["Shigeki, Jukai Visionary", "Gray Ogre"]);
+        clear_hand(&mut s, 0);
+        let shigeki =
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Shigeki, Jukai Visionary");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate_card(&mut s, shigeki, 1);
+        choose_mode(&mut s, 0);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, shigeki), Some(ZoneType::Graveyard));
+    }
+}
+
+/// Patchwork Automaton grows when its controller casts an artifact spell
+/// and not for other spells.
+#[test]
+fn patchwork_automaton_grows_for_artifact_spells_only() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{counters_of, permanent_named},
+        play::{cast_card, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        permanent::CounterKind,
+    };
+    let mut s = five_color_setup(&["Patchwork Automaton", "Lightning Bolt", "Ichor Wellspring"]);
+    s.force_permanent_on_battlefield(0, "Patchwork Automaton");
+    let a = permanent_named(&s, "Patchwork Automaton");
+    let well = force_new_card_in_hand(&mut s, 0, "Ichor Wellspring");
+    s.set_player_mana_pool(0, "2");
+    cast_card(&mut s, well);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, a, CounterKind::PlusOnePlusOne), 1);
+
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(
+        counters_of(&s, a, CounterKind::PlusOnePlusOne),
+        1,
+        "nonartifact spells do not trigger Patchwork Automaton"
+    );
+}
+
+/// Oni-Cult Anvil: sacrificing an artifact pings and gains; the first
+/// artifact to leave on your turn makes one Construct, once each turn.
+#[test]
+fn oni_cult_anvil_sacrifices_artifacts_for_drain_and_a_single_construct() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::card_of,
+        play::{activate, select_card, settle},
+    };
+    let mut s = five_color_setup(&["Oni-Cult Anvil", "Ichor Wellspring", "Patchwork Automaton"]);
+    let anvil = s.force_permanent_on_battlefield(0, "Oni-Cult Anvil");
+    clear_summoning_sickness(&mut s, anvil);
+    let well = s.force_permanent_on_battlefield(0, "Ichor Wellspring");
+    let well_card = card_of(&s, well);
+    activate(&mut s, anvil, 0);
+    select_card(&mut s, well_card);
+    settle(&mut s);
+    assert_eq!(s.life(1), 19);
+    assert_eq!(s.life(0), 21);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Construct Token").len(),
+        1
+    );
+}
+
+/// Tamiyo's Safekeeping protects any permanent you control, gains 2 life, and
+/// cannot target an opponent's permanent.
+#[test]
+fn tamiyos_safekeeping_protects_a_noncreature_permanent_and_gains_two() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{cast, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_setup(&["Tamiyo's Safekeeping", "Gray Ogre", "Plains"]);
+    let land = s.force_permanent_on_battlefield(0, "Plains");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Tamiyo's Safekeeping");
+    assert!(!s.choose_target(Target::Permanent(theirs)));
+    assert!(s.choose_target(Target::Permanent(land)));
+    settle(&mut s);
+    assert!(keywords(&s, land).has(Keyword::Hexproof));
+    assert!(keywords(&s, land).has(Keyword::Indestructible));
+    s.assert_life(0, 22);
 }

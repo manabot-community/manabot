@@ -824,6 +824,13 @@
           "type": "integer",
           "format": "int32"
         },
+        "printed_defense": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int32"
+        },
         "printed_loyalty": {
           "type": [
             "integer",
@@ -1464,14 +1471,21 @@
         "name": {
           "$ref": "#/$defs/RequiredNullable3"
         },
-        "once_triggers_used": {
-          "description": "\"Triggers only once\" abilities already put on the stack (CR 603.2h).",
+        "noted_mana_types": {
+          "description": "Types of mana last noted by this permanent's linked ability (CR 607.2).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "once_each_turn_used": {
+          "description": "\"Once each turn\" abilities this object has used this turn.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
         },
-        "once_each_turn_used": {
-          "description": "\"Once each turn\" abilities this object has used this turn.",
+        "once_triggers_used": {
+          "description": "\"Triggers only once\" abilities already put on the stack (CR 603.2h).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -1504,6 +1518,13 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "printed_defense": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int32"
         },
         "printed_loyalty": {
           "type": [
@@ -1850,6 +1871,13 @@
         "monarch": {
           "description": "The monarch designation (CR 726.1).",
           "type": "boolean"
+        },
+        "names_cast": {
+          "description": "Spell names this player has cast this game, a name cast twice or more listed twice (CR 601.2i).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "no_maximum_hand_size": {
           "type": "boolean"
@@ -4096,6 +4124,10 @@
           "format": "uint8",
           "maximum": 255,
           "minimum": 0
+        },
+        "evidence_collected": {
+          "description": "Evidence was collected as an additional cost (CR 701.59a).",
+          "type": "boolean"
         },
         "flash_cleanup_sacrifice": {
           "description": "The spell used its own flash permission with a cleanup sacrifice.",

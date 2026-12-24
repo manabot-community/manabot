@@ -58,6 +58,7 @@ class CardFace(TypedDict):
     keywords: list[str] | None
     power: int | None
     toughness: int | None
+    printed_defense: NotRequired[int]
     prototype: NotRequired[PrintedPt]
 
 
@@ -147,6 +148,8 @@ def face(definition: dict[str, Any]) -> CardFace:
         power=definition.get("power"),
         toughness=definition.get("toughness"),
     )
+    if (defense := definition.get("defense")) is not None:
+        result["printed_defense"] = defense
     if (prototype := definition.get("prototype")) is not None:
         power, toughness = prototype.get("power"), prototype.get("toughness")
         if power is not None and toughness is not None:
@@ -168,6 +171,10 @@ def shared_face(matches: list[CardFace]) -> CardFace:
         power=agreed([match["power"] for match in matches]),
         toughness=agreed([match["toughness"] for match in matches]),
     )
+    if (
+        defense := agreed([match.get("printed_defense") for match in matches])
+    ) is not None:
+        result["printed_defense"] = defense
     if (prototype := agreed([match.get("prototype") for match in matches])) is not None:
         result["prototype"] = prototype
     return result

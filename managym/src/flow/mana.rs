@@ -2517,7 +2517,10 @@ impl PaymentModel<'_> {
                     .filter(|cost| cost.kind == kind)
                 {
                     cost.available -= amount;
-                    if ability.facts.counter_tap && cost.available == i32::from(cost.amount) {
+                    if ability.facts.counter_tap
+                        && ability.facts.sacrifices
+                        && cost.available == i32::from(cost.amount)
+                    {
                         ability.source_departure = Some(How::Sacrificed);
                         return !source.owed;
                     }
@@ -3851,9 +3854,10 @@ impl PaymentModel<'_> {
                     PaymentCandidate::Produce((source.permanent, ability.kind)),
                 );
             }
+            // A source that leaves with the activation cannot be tapped later.
             model.reserve_mana_activation(
                 source.permanent,
-                ability.tap_source,
+                ability.tap_source || ability.source_departure.is_some(),
                 ability.source_departure.is_some(),
                 ability.counter_cost.map(|cost| (cost.kind, cost.amount)),
             );
@@ -4544,6 +4548,16 @@ impl Game {
                 for color in Color::COLORS {
                     if colors & color.bit() != 0 {
                         types.insert(ManaTypeSet::of(color));
+                    }
+                }
+            }
+            ManaTypeSource::LastNoted => {
+                if let Some(id) = frame
+                    .source()
+                    .and_then(|source| self.state.permanent_of(source))
+                {
+                    if let Some(permanent) = self.state.permanents[id].as_ref() {
+                        types = permanent.noted_mana_types;
                     }
                 }
             }
@@ -5488,7 +5502,8 @@ impl Game {
                         && ability.mana_cost.x == 0
                         && ability.costs.len() == 2
                         && kind.keyword().is_none()
-                        && last_counter_sacrifice(suffix) == Some(kind)
+                        && (is_payment_inert_mana_suffix(suffix)
+                            || last_counter_sacrifice(suffix) == Some(kind))
                         && characteristics
                             .activated_abilities
                             .iter()
@@ -5496,7 +5511,9 @@ impl Game {
                 });
                 let source_departure = source_departure.or_else(|| {
                     let (kind, amount) = counter_tap?;
-                    (source.counter_count(kind) == i32::from(amount)).then_some(How::Sacrificed)
+                    (last_counter_sacrifice(suffix) == Some(kind)
+                        && source.counter_count(kind) == i32::from(amount))
+                    .then_some(How::Sacrificed)
                 });
                 // A departing permanent takes the rules it supplies.
                 let rule_source = self.supplies_payment_rules(source.object, raw)
@@ -6329,6 +6346,18 @@ impl Game {
         else {
             return Ok(None);
         };
+        // Which mana is spent is the player's when the paid object reads the
+        // colors spent on it (CR 106.1a, Forge #9167).
+        let announced = match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
+            Some(Decision::ManaSpend { completion, .. }) => match completion.as_ref() {
+                SpendCompletion::Announced(payment) => Some(payment),
+                _ => None,
+            },
+            _ => self.paying().map(|(_, payment, _)| payment),
+        };
+        if announced.is_some_and(|payment| self.payment_reads_spent_colors(payment)) {
+            return Ok(None);
+        }
         // Whether convoke, improvise or delve may pay part of this mana step.
         let helped = match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
             Some(Decision::Payment(progress)) if !progress.can_decline() => false,
@@ -8099,7 +8128,12 @@ impl Game {
                 let Some(CostComponent::Mana { cost, .. }) = progress.owed.first() else {
                     return false;
                 };
-                if progress.player != player || progress.waterbends() {
+                if progress.player != player
+                    || progress.waterbends()
+                    || self
+                        .paying()
+                        .is_some_and(|(_, payment, _)| self.payment_reads_spent_colors(payment))
+                {
                     return false;
                 }
                 cost

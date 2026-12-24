@@ -9,6 +9,30 @@
     "text_box": "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead."
   },
   {
+    "key": "akh.approach_of_the_second_sun",
+    "scryfall_id": "fdf59a6e-7708-45a1-884d-d12e9f7b9ed9",
+    "name": "Approach of the Second Sun",
+    "mana_cost": "{6}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {
+          "AllOf": [
+            {"if": "CastFrom", "zone": "Hand", "owner": "You"},
+            {"if": "CastAnotherNamedThisGame", "named": "Approach of the Second Sun"}
+          ]
+        },
+        "then": ["WinGame"],
+        "otherwise": [
+          {"effect": "Move", "library_end": {"FromTop": 7}, "what": "This", "to": "Library"},
+          {"effect": "GainLife", "amount": 7}
+        ]
+      }
+    ],
+    "text_box": "If this spell was cast from your hand and you've cast another spell named Approach of the Second Sun this game, you win the game. Otherwise, put Approach of the Second Sun into its owner's library seventh from the top and you gain 7 life."
+  },
+  {
     "key": "akh.cascading_cataracts",
     "scryfall_id": "778739db-4431-4e58-91de-d2619aeef3ce",
     "name": "Cascading Cataracts",
@@ -29,6 +53,30 @@
     ],
     "mana_abilities": [{"mana": "{C}"}],
     "text_box": "Indestructible\n{T}: Add {C}.\n{5}, {T}: Add five mana in any combination of colors."
+  },
+  {
+    "key": "akh.censor",
+    "scryfall_id": "4cb4e315-1a77-479a-9f15-fb23575de805",
+    "name": "Censor",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CounterUnlessPays",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "cost": {"Mana": "{1}"}
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{U}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Counter target spell unless its controller pays {1}.\nCycling {U} ({U}, Discard this card: Draw a card.)"
   },
   {
     "key": "akh.commit_memory",
@@ -182,6 +230,39 @@
       }
     ],
     "text_box": "Flying, haste\nYou may exert this creature as it attacks. When you do, it deals 4 damage to target non-Dragon creature an opponent controls. (An exerted creature won't untap during your next untap step.)"
+  },
+  {
+    "key": "akh.hazoret_the_fervent",
+    "scryfall_id": "36ed9f9d-99a7-49f4-b0ad-d71355809d32",
+    "name": "Hazoret the Fervent",
+    "mana_cost": "{3}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["God"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["haste", "indestructible"],
+    "activated_abilities": [
+      {
+        "costs": ["Discard"],
+        "mana_cost": "{2}{R}",
+        "effects": [{"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": "This",
+        "kind": "CantAttackOrBlock",
+        "unless": {
+          "if": "Compare",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+          "op": "Le",
+          "right": 1
+        }
+      }
+    ],
+    "text_box": "Indestructible, haste\nHazoret can't attack or block unless you have one or fewer cards in hand.\n{2}{R}, Discard a card: Hazoret deals 2 damage to each opponent."
   },
   {
     "key": "akh.regal_caracal",

@@ -145,6 +145,39 @@ fn parallax_wave_returns_cards_to_owners_when_fading_fails() {
     assert!(s.battlefield_permanents_named(0, "Knight").is_empty());
 }
 
+/// CR 607.2a, 400.7. Each Wave returns itself before its older activation resolves.
+#[test]
+fn parallax_wave_self_exile_strands_each_pending_target() {
+    use crate::support::game::until_end_of_turn;
+
+    let mut s = five_color_setup(&["Parallax Wave", "Gray Ogre"]);
+    let card = enter_and_settle(&mut s, "Parallax Wave");
+    let mut stranded = Vec::new();
+    for _ in 0..2 {
+        let wave = permanent_of(&s, now(&s, card)).unwrap();
+        // Apply Opalescence's animation to each new appearance.
+        until_end_of_turn(
+            &mut s,
+            wave,
+            Modification::SetBasePt {
+                power: Some(4),
+                toughness: Some(4),
+            },
+        );
+        until_end_of_turn(&mut s, wave, Modification::BecomeCreature);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        stranded.push(card_of(&s, ogre));
+        activate_wave(&mut s, wave, ogre);
+        activate_wave(&mut s, wave, wave);
+        settle(&mut s);
+        let fresh = permanent_of(&s, now(&s, card)).unwrap();
+        assert_eq!(counters_of(&s, fresh, CounterKind::Fade), 5);
+        for &target in &stranded {
+            assert_eq!(zone_of(&s, target), Some(ZoneType::Exile));
+        }
+    }
+}
+
 /// CR 400.7 and 607.2a. The old return resolves before the second activation.
 /// Neither the old upkeep nor the new return can act on a different appearance.
 #[test]
@@ -370,4 +403,77 @@ fn tangle_wire_is_ineligible_when_already_tapped() {
     resolve_top(&mut s);
     assert!(lands.iter().all(|&land| tapped(&s, land)));
     assert_eq!(counters_of(&s, wire, CounterKind::Fade), 4);
+}
+
+mod seal_of_fire {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{activate, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    /// Sacrificing Seal of Fire deals 2 damage to a creature.
+    #[test]
+    fn sacrifice_deals_two_damage_to_a_creature() {
+        let mut s = five_color_setup(&["Seal of Fire", "Gray Ogre"]);
+        let seal = s.force_permanent_on_battlefield(0, "Seal of Fire");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let (seal_card, ogre_card) = (card_of(&s, seal), card_of(&s, ogre));
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, seal, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, seal_card), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    }
+
+    /// "Any target" includes a player.
+    #[test]
+    fn sacrifice_deals_two_damage_to_a_player() {
+        let mut s = five_color_setup(&["Seal of Fire"]);
+        let seal = s.force_permanent_on_battlefield(0, "Seal of Fire");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, seal, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s.assert_life(1, 18);
+        s.assert_life(0, 20);
+    }
+}
+
+/// Submerge puts a creature on top of its owner's library and is free only
+/// when an opponent controls a Forest and you control an Island.
+#[test]
+fn submerge_is_free_only_with_opposing_forest_and_your_island() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{card_of, top_spell, zone_of},
+        play::{cast_card, castable, resolve_top},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+    for (forest, island) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut s = five_color_unfunded_setup(&["Submerge", "Gray Ogre", "Forest", "Island"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        if forest {
+            s.force_permanent_on_battlefield(1, "Forest");
+        }
+        if island {
+            s.force_permanent_on_battlefield(0, "Island");
+        }
+        let spell = force_new_card_in_hand(&mut s, 0, "Submerge");
+        assert_eq!(castable(&mut s, spell), forest && island);
+        if forest && island {
+            let card = card_of(&s, ogre);
+            cast_card(&mut s, spell);
+            let _ = s.choose_target(Target::Permanent(ogre));
+            assert_eq!(top_spell(&s).spent.total(), 0);
+            resolve_top(&mut s);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+        }
+    }
 }

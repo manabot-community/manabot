@@ -142,3 +142,217 @@ fn cosmic_rebirth_declined_small_card_goes_to_hand() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
     s.assert_life(0, 23);
 }
+
+/// Nissa, Resurgent Animist: each landfall adds one mana of the chosen color.
+#[test]
+fn nissa_resurgent_animist_landfall_adds_one_chosen_mana() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{enter_and_settle, settle},
+    };
+    let mut s = five_color_setup(&["Nissa, Resurgent Animist", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Nissa, Resurgent Animist");
+    s.set_player_mana_pool(0, "");
+    s.allow_priority_floats();
+    enter_and_settle(&mut s, "Forest");
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+}
+
+const NISSA_RESURGENT: &str = "Nissa, Resurgent Animist";
+
+/// Nissa's landfall ability uses the stack (it is not a mana ability), reveals only on its
+/// second resolution each turn, and from the third resolution on just adds mana.
+#[test]
+fn nissa_resurgent_animist_landfall_uses_the_stack_and_reveals_only_on_the_second_resolution() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{enter_and_settle, move_and_settle, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[NISSA_RESURGENT, "Forest"]);
+    s.force_permanent_on_battlefield(0, NISSA_RESURGENT);
+    s.set_player_mana_pool(0, "");
+    s.allow_priority_floats();
+
+    let land = crate::support::inspect::library_card(&s, 0, "Forest");
+    crate::support::game::move_card(&mut s, land, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        0,
+        "the ability waits on the stack and can be responded to"
+    );
+    assert!(
+        !s.game().state.pending_triggers.is_empty() || !s.game().state.stack_objects.is_empty()
+    );
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+
+    let hand = s.zone_size(0, ZoneType::Hand);
+    enter_and_settle(&mut s, "Forest");
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand + 1,
+        "second resolution reveals"
+    );
+
+    let (hand, library) = (
+        s.zone_size(0, ZoneType::Hand),
+        s.zone_size(0, ZoneType::Library),
+    );
+    let third = crate::support::inspect::library_card(&s, 0, "Forest");
+    move_and_settle(&mut s, third, ZoneType::Battlefield);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand,
+        "third resolution only adds mana"
+    );
+    assert_eq!(
+        s.zone_size(0, ZoneType::Library),
+        library - 1,
+        "only the land left"
+    );
+}
+
+/// With no Elf or Elemental in the library, the second resolution reveals the whole library
+/// and puts every card back: no card reaches the hand and none is lost.
+#[test]
+fn nissa_resurgent_animist_without_an_elf_or_elemental_returns_the_whole_library() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        play::{enter_and_settle, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[NISSA_RESURGENT, "Forest"]);
+    s.force_permanent_on_battlefield(0, NISSA_RESURGENT);
+    for _ in 0..3 {
+        plant_in_graveyard(&mut s, 0, NISSA_RESURGENT);
+    }
+    s.set_player_mana_pool(0, "");
+    s.allow_priority_floats();
+    enter_and_settle(&mut s, "Forest");
+    settle(&mut s);
+    let (hand, library) = (
+        s.zone_size(0, ZoneType::Hand),
+        s.zone_size(0, ZoneType::Library),
+    );
+    enter_and_settle(&mut s, "Forest");
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand,
+        "no Elf or Elemental to take"
+    );
+    assert_eq!(
+        s.zone_size(0, ZoneType::Library),
+        library - 1,
+        "library intact but the land"
+    );
+}
+
+/// Karn's power and toughness equal the greatest mana value among artifacts
+/// its controller controls, itself included.
+#[test]
+fn karn_legacy_reforged_is_as_big_as_the_greatest_artifact() {
+    use crate::support::game::five_color_setup;
+    let mut s = five_color_setup(&["Karn, Legacy Reforged", "Ichor Wellspring"]);
+    let karn = s.force_permanent_on_battlefield(0, "Karn, Legacy Reforged");
+    s.force_permanent_on_battlefield(0, "Ichor Wellspring");
+    let c = s.game().characteristics(karn);
+    assert_eq!((c.power, c.toughness), (5, 5));
+}
+
+/// Karn adds `{C}` for each artifact at upkeep, and the mana survives the
+/// steps that follow until end of turn.
+#[test]
+fn karn_legacy_reforged_upkeep_mana_persists_through_the_turn() {
+    use crate::support::{game::five_color_unfunded_setup, play::settle};
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_unfunded_setup(&["Karn, Legacy Reforged", "Ichor Wellspring"]);
+    s.force_permanent_on_battlefield(0, "Karn, Legacy Reforged");
+    s.force_permanent_on_battlefield(0, "Ichor Wellspring");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle(&mut s);
+    s.advance_to_step(StepKind::Main);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+}
+
+/// Karn, Legacy Reforged rulings 2023-05-12: the upkeep ability uses the
+/// stack and counts artifacts as it resolves, and its mana pays for
+/// artifact spells but not nonartifact spells.
+#[test]
+fn karn_legacy_reforged_counts_on_resolution_and_only_pays_for_artifacts() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{castable, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Karn, Legacy Reforged",
+        "Ichor Wellspring",
+        "Mox Amber",
+        "Changeling Wayfinder",
+        "Fire Nation Cadets",
+    ]);
+    s.force_permanent_on_battlefield(0, "Karn, Legacy Reforged");
+    s.force_permanent_on_battlefield(0, "Ichor Wellspring");
+    let cadets = s.force_permanent_on_battlefield(0, "Fire Nation Cadets");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "an ability, not a mana ability"
+    );
+    s.force_permanent_on_battlefield(0, "Mox Amber");
+    settle(&mut s);
+    s.advance_to_step(StepKind::Main);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        3,
+        "counted on resolution"
+    );
+    let wayfinder = force_new_card_in_hand(&mut s, 0, "Changeling Wayfinder");
+    let artifact = force_new_card_in_hand(&mut s, 0, "Ichor Wellspring");
+    assert!(!castable(&mut s, wayfinder), "no nonartifact spells");
+    assert!(castable(&mut s, artifact));
+    // Ruling: the mana also pays for activated abilities of nonartifacts.
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(crate::support::play::offers_ability(&mut s, cadets, 0));
+    crate::support::play::activate(&mut s, cadets, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        1,
+        "{{2}} paid from the restricted pool"
+    );
+}
+
+/// Karn, Legacy Reforged ruling 2023-05-12: its characteristic-defining
+/// power and toughness apply in every zone, counting the other artifacts
+/// its controller has on the battlefield.
+#[test]
+fn karn_legacy_reforged_is_as_big_as_the_greatest_artifact_in_every_zone() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand, move_card};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Karn, Legacy Reforged", "Ichor Wellspring"]);
+    s.force_permanent_on_battlefield(0, "Ichor Wellspring");
+    let mut karn = force_new_card_in_hand(&mut s, 0, "Karn, Legacy Reforged");
+    assert_eq!(s.game().object_pt(karn), (2, 2), "hand");
+    for zone in [ZoneType::Graveyard, ZoneType::Exile, ZoneType::Library] {
+        karn = move_card(&mut s, karn, zone);
+        assert_eq!(s.game().object_pt(karn), (2, 2), "{zone:?}");
+    }
+}

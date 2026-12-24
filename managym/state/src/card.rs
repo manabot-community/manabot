@@ -7,9 +7,8 @@ use strum::VariantArray;
 
 use super::{
     ability::{
-        effect_target_clauses, effect_target_requirements, Ability, Actor, Condition, Effect,
-        EffectValue, ObjectSelector, PaymentCost, PlayerSelector, TargetClauses, TargetRequirement,
-        TargetSpec, Whose,
+        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
+        PlayerSelector, TargetClauses, TargetRequirement, TargetSpec, Whose,
     },
     game_object::{ObjectId, PlayerId},
     mana::{Color, Colors, Mana, ManaCost},
@@ -1212,6 +1211,10 @@ pub enum DamageTransform {
     PreventNext {
         then: Vec<Effect>,
     },
+    /// "Prevent the next N damage that would be dealt to [recipient]" (CR
+    /// 615.7): a prevention shield that each prevented point uses up. The
+    /// record keeps the remaining amount and ends at zero.
+    PreventNextAmount(u32),
     /// "Prevent all damage that sources would deal to [recipient]. This deals
     /// that much damage to the source, or to its controller if it isn't a
     /// creature" (CR 615.1, 615.5): the damage is dealt inline with the
@@ -1265,7 +1268,8 @@ impl DamageTransform {
             | Self::PreventAndRemoveCounters { .. }
             | Self::PreventAndAddCounters { .. }
             | Self::PreventAndRetaliate
-            | Self::PreventNext { .. } => true,
+            | Self::PreventNext { .. }
+            | Self::PreventNextAmount(_) => true,
             Self::Double
             | Self::Triple
             | Self::Add(_)
@@ -1567,6 +1571,9 @@ pub enum DamageSource {
     /// "A source of your choice" (CR 609.7a): the source the enclosing
     /// `ChooseDamageSource` picked, pinned to `Exact` as the effect is created.
     Selected,
+    /// "Target spell" or "target permanent" as the damage source (CR 115.1):
+    /// the enclosing clause's first target, pinned to `Exact` as the effect is created.
+    Target,
     /// The chosen source of damage (CR 609.7a).
     #[author(runtime)]
     Exact(#[serde(serialize_with = "crate::game_object::exact")] crate::game_object::ObjectId),
@@ -1594,7 +1601,7 @@ impl DamageSource {
     pub fn predicate(&self) -> Option<&CardPredicate> {
         match self {
             Self::Matching { predicate, .. } => predicate.as_deref(),
-            Self::This | Self::Attached | Self::Selected | Self::Exact(_) => None,
+            Self::This | Self::Attached | Self::Selected | Self::Target | Self::Exact(_) => None,
         }
     }
 }
@@ -2124,6 +2131,11 @@ pub enum ReplacementEffect {
         #[serde(rename = "token_name")]
         token: String,
         count: i32,
+        /// "That many": `count` of `token` for each token the event creates
+        /// (CR 614.1a), summed over the batch when this applies.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        per_token: bool,
     },
     /// "If one or more tokens matching `predicate` would be created under your
     /// control, that many [`with`] are created instead" (CR 614.1a).
@@ -2786,7 +2798,10 @@ impl ActivatedAbilityDefinition {
         let mut announced = self.clone();
         if x <= 0 {
             announced.costs.retain(|cost| match cost {
-                PaymentCost::TapX(_) | PaymentCost::RemoveCountersX { .. } => false,
+                PaymentCost::TapX(_)
+                | PaymentCost::RemoveCountersX { .. }
+                | PaymentCost::SacrificeX(_)
+                | PaymentCost::ExileFromGraveyardX { .. } => false,
                 PaymentCost::LifeValue(value) => **value != EffectValue::X,
                 _ => true,
             });
@@ -3310,14 +3325,14 @@ impl ActivatedAbilityDefinition {
         self.target_requirements_for_modes(&[])
     }
     pub fn target_requirements_for_modes(&self, chosen: &[usize]) -> Cow<'_, [TargetRequirement]> {
-        effect_target_requirements(self.effects.in_modes(chosen))
+        self.effects.target_requirements_in_modes(chosen)
     }
 
     pub fn target_clauses(&self) -> TargetClauses<'_> {
         self.target_clauses_for_modes(&[])
     }
     pub fn target_clauses_for_modes(&self, chosen: &[usize]) -> TargetClauses<'_> {
-        effect_target_clauses(self.effects.in_modes(chosen))
+        self.effects.target_clauses_in_modes(chosen)
     }
 
     pub fn has_target_requirements(&self) -> bool {
@@ -4210,8 +4225,8 @@ pub enum StaticAbility {
         #[serde(skip_serializing_if = "StaticScope::is_this")]
         scope: StaticScope,
     },
-    /// A blocking restriction on this creature (CR 509.1b).
-    BlockRestriction(BlockRestriction),
+    /// A blocking restriction on the creatures in scope (CR 509.1b).
+    BlockRestriction(StaticBlockRestriction),
     /// An increase, reduction or alternative applied during announcement.
     CostModification(Arc<CostModification>),
     /// "This spell can't be countered" (CR 101.2): an effect that would
@@ -4396,11 +4411,6 @@ pub enum StaticAbility {
     /// "You can't spend mana to cast this spell" (CR 101.2, 601.2h): only
     /// convoke, delve and other non-mana payments may pay its cost.
     CantSpendManaToCast,
-    /// A blocking restriction imposed on other combatants (CR 509.1b).
-    ScopedBlockRestriction {
-        scope: StaticScope,
-        restriction: Box<BlockRestriction>,
-    },
     /// Toxic N (CR 702.164): combat damage this creature deals to a player
     /// also gives that player N poison counters; a creature's total toxic
     /// value sums every instance (CR 702.164b).
@@ -4461,10 +4471,7 @@ impl CompanionCondition {
             count += 1;
             let value = card.mana_cost.as_ref().map_or(0, |cost| cost.mana_value);
             match self {
-                Self::NoRepeatedManaSymbols => card
-                    .mana_cost
-                    .as_ref()
-                    .is_none_or(|cost| !cost.has_repeated_symbols()),
+                Self::NoRepeatedManaSymbols => !card.has_repeated_mana_symbols(),
                 Self::CreaturesMatchSubtypes(subtypes) => {
                     !card.types.is_creature()
                         || card.has_all_creature_types()
@@ -4608,16 +4615,16 @@ impl StaticAbility {
             | Self::SetsLandType(_)
             | Self::HasChosenBasicLandType
             | Self::SpellsHaveCasualty { .. }
-            | Self::Splice { .. }
             | Self::SpellsHaveConspire { .. }
             | Self::Ward(_)
-            | Self::Toxic(_)
             | Self::Enlist
             | Self::Vanishing(_)
             | Self::Fading(_)
-            | Self::Reconfigure
             | Self::TriggeredGrant(_) => AbilityRating::Resolution,
             Self::ActivateAbilitiesAsThoughHaste(_)
+            | Self::Toxic(_)
+            | Self::Reconfigure
+            | Self::Splice { .. }
             | Self::HasChosenCreatureType
             | Self::BeginOnBattlefield
             | Self::OpeningHandReveal { .. }
@@ -4630,7 +4637,6 @@ impl StaticAbility {
             | Self::PlayPermission(_)
             | Self::GraveyardCardsHaveScavenge
             | Self::CastSpellsAsThoughFlash { .. }
-            | Self::ScopedBlockRestriction { .. }
             | Self::BlockRestriction(_)
             | Self::CostModification(_)
             | Self::CantBeCountered
@@ -4818,6 +4824,47 @@ impl StaticAbility {
     }
 }
 
+#[derive(managym_state_derive::CatalogBin, Clone, Debug, PartialEq, Eq)]
+pub struct StaticBlockRestriction {
+    pub scope: StaticScope,
+    pub restriction: Box<BlockRestriction>,
+}
+
+impl StaticBlockRestriction {
+    pub fn this(restriction: BlockRestriction) -> Self {
+        Self {
+            scope: StaticScope::This,
+            restriction: Box::new(restriction),
+        }
+    }
+}
+
+// Published self restrictions have no scope or wrapper in digests or tokens.
+impl serde::Serialize for StaticBlockRestriction {
+    fn serialize<S: serde::Serializer>(&self, out: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        if self.scope.is_this() {
+            return self.restriction.serialize(out);
+        }
+        let mut fields = out.serialize_struct("StaticBlockRestriction", 2)?;
+        fields.serialize_field("scope", &self.scope)?;
+        fields.serialize_field("restriction", &self.restriction)?;
+        fields.end()
+    }
+}
+
+impl crate::walk::Walk for StaticBlockRestriction {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+        if !self.scope.is_this() {
+            v.field("StaticBlockRestriction", "scope", &self.scope);
+            self.scope.walk(v);
+            v.field("StaticBlockRestriction", "restriction", &self.restriction);
+        }
+        self.restriction.walk(v);
+    }
+}
+
 /// Which blocks a creature's blocking restriction forbids (CR 509.1b).
 #[derive(
     managym_state_derive::Authoring,
@@ -4862,7 +4909,7 @@ impl AdditionalCost {
             | Self::Squad(cost)
             | Self::FlashSurcharge(cost)
             | Self::Casualty { cost, .. } => Some(cost),
-            Self::Bargain | Self::Gift(_) | Self::Replicate(_) => None,
+            Self::Bargain | Self::CollectEvidence(_) | Self::Gift(_) | Self::Replicate(_) => None,
         }
     }
 
@@ -4920,6 +4967,11 @@ pub enum AdditionalCost {
     /// token as you cast this spell." Chosen like kicker, which marks the
     /// spell kicked ("if this spell was bargained").
     Bargain,
+    /// Collect evidence N (CR 701.59a): "As an additional cost to cast this
+    /// spell, you may collect evidence N." Never marks the cast kicked; the
+    /// spell's own "if evidence was collected" reads
+    /// `Condition::AdditionalCostPaid` (CR 701.59c).
+    CollectEvidence(u16),
     /// Gift (CR 702.174): the caster may promise an opponent a gift as the
     /// spell is cast. Chosen like kicker, which marks the spell kicked ("if
     /// the gift was promised"); the opponent gets it before the spell's other
@@ -4942,7 +4994,7 @@ pub enum AdditionalCost {
     Multikicker(PaymentCost),
     /// Squad (CR 702.157a): an optional cost paid any number of times as the
     /// spell is cast. The card's own enters trigger reads
-    /// `EffectValue::TimesSquadPaid`.
+    /// `EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::Squad)`.
     #[serde(serialize_with = "serialize_mana_bare")]
     Squad(PaymentCost),
     /// Printed casualty (CR 702.153a): an optional sacrifice of a creature
@@ -5116,6 +5168,12 @@ impl AlternativeCost {
             | Self::Impending(cost)
             | Self::Surge(cost) => cost.clone(),
         }
+    }
+
+    /// Whether paying this alternative announces X (CR 107.3b): an {X} in
+    /// its mana or a non-mana cost that counts X.
+    pub fn announces_x(&self) -> bool {
+        self.mana().x > 0 || self.nonmana().is_some_and(|cost| cost.announces_x())
     }
 
     /// The non-mana cost paid with this alternative's mana: web-slinging's
@@ -5874,6 +5932,23 @@ impl PrintedCharacteristics {
         }
     }
 
+    fn has_repeated_mana_symbols(&self) -> bool {
+        if self
+            .mana_cost
+            .as_ref()
+            .is_some_and(ManaCost::has_repeated_symbols)
+        {
+            return true;
+        }
+        // CR 709.4b counts both printed generic symbols even though the
+        // combined cost stores only their sum.
+        self.split_halves().is_some_and(|(left, right)| {
+            let generic = |half: &Self| half.mana_cost.as_ref().map_or(0, ManaCost::generic);
+            let amount = generic(left);
+            amount != 0 && amount == generic(right)
+        })
+    }
+
     /// Compile the off-stack characteristics from both halves (CR 709.4).
     /// This runs at catalog build time, so play and observation can read the
     /// combined card directly without constructing it during priority.
@@ -6121,6 +6196,7 @@ impl AdditionalCost {
                 ..
             }) => Some(5),
             Self::Bargain => Some(6),
+            Self::CollectEvidence(_) => Some(6),
             Self::Gift(_) => Some(7),
             Self::Kicker(_) | Self::Entwine(_) | Self::Optional(_) => Some(8),
             Self::Offspring(_) => Some(9),
@@ -6155,7 +6231,7 @@ impl AdditionalCost {
             | Self::FlashSurcharge(cost)
             | Self::Casualty { cost, .. } => cost.may_spend_mana(),
             Self::Replicate(cost) => spends(cost),
-            Self::Bargain | Self::Gift(_) => false,
+            Self::Bargain | Self::CollectEvidence(_) | Self::Gift(_) => false,
         }
     }
 
@@ -6171,6 +6247,7 @@ impl AdditionalCost {
             | Self::Bargain
             | Self::Gift(_) => true,
             Self::FlashSurcharge(_)
+            | Self::CollectEvidence(_)
             | Self::Offspring(_)
             | Self::Buyback(_)
             | Self::Pay(_)
@@ -6196,6 +6273,7 @@ impl AdditionalCost {
             Self::Bargain => ("bargained", "bargain"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
             Self::FlashSurcharge(_)
+            | Self::CollectEvidence(_)
             | Self::Offspring(_)
             | Self::Buyback(_)
             | Self::Pay(_)
@@ -6247,26 +6325,23 @@ impl PrintedCharacteristics {
     }
 
     pub fn target_requirements_for_modes(&self, chosen: &[usize]) -> Cow<'_, [TargetRequirement]> {
-        if chosen.is_empty() {
-            return self.target_requirements();
-        }
-        effect_target_requirements(self.spell_effects.in_modes(chosen))
+        self.spell_effects.target_requirements_in_modes(chosen)
     }
 
     /// Explicit clauses bind distinct targets; repeated effects on "that"
     /// target share the inferred single clause.
     pub fn target_requirements(&self) -> Cow<'_, [TargetRequirement]> {
         // Modal spells declare no target until their modes are announced.
-        effect_target_requirements(self.spell_effects.in_modes(&[]))
+        self.target_requirements_for_modes(&[])
     }
 
     /// `target_requirements`, borrowed.
     pub fn target_clauses(&self) -> TargetClauses<'_> {
-        effect_target_clauses(self.spell_effects.in_modes(&[]))
+        self.target_clauses_for_modes(&[])
     }
 
     pub fn target_clauses_for_modes(&self, chosen: &[usize]) -> TargetClauses<'_> {
-        effect_target_clauses(self.spell_effects.in_modes(chosen))
+        self.spell_effects.target_clauses_in_modes(chosen)
     }
 
     /// A Saga (CR 715.1): an enchantment with the Saga subtype.
@@ -6436,12 +6511,11 @@ impl PrintedCharacteristics {
     pub fn cloaked() -> &'static Arc<Self> {
         static CLOAKED: std::sync::LazyLock<Arc<PrintedCharacteristics>> =
             std::sync::LazyLock::new(|| {
-                Arc::new(PrintedCharacteristics {
-                    statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse(
-                        "{2}",
-                    )))],
-                    ..(**PrintedCharacteristics::face_down()).clone()
-                })
+                let mut face = (**PrintedCharacteristics::face_down()).clone();
+                face.add_static(StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse(
+                    "{2}",
+                ))));
+                Arc::new(face)
             });
         &CLOAKED
     }

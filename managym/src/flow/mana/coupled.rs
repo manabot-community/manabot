@@ -357,7 +357,9 @@ impl<'a> CoupledPayment<'a> {
         let fixed_output = !ability.has_dynamic_mana_output()
             || matches!(
                 output,
-                Effect::AddManaCombination {
+                Effect::AddManaOfType {
+                    of: ManaTypeSource::LastNoted
+                } | Effect::AddManaCombination {
                     amount: EffectValue::Fixed(_),
                     ..
                 } | Effect::AddOneColorManaValue {

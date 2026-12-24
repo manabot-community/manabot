@@ -189,6 +189,47 @@ impl ManaTypeSet {
     }
 }
 
+impl ManaTypeSet {
+    /// `skip_serializing_if` adapter.
+    pub fn omit(&self) -> bool {
+        self.is_empty()
+    }
+
+    pub const fn bits(self) -> u8 {
+        self.0
+    }
+
+    pub fn from_names(names: &[String]) -> Result<Self, String> {
+        let mut types = Self::EMPTY;
+        for name in names {
+            let index = Self::ANY
+                .names()
+                .position(|candidate| candidate == name)
+                .ok_or_else(|| format!("unknown mana type {name:?}"))?;
+            types.insert(Self::bit(index));
+        }
+        Ok(types)
+    }
+
+    /// Lowercase type names in W/U/B/R/G/C order (CR 106.1b).
+    pub fn names(self) -> impl Iterator<Item = &'static str> {
+        const NAMES: [&str; 6] = ["white", "blue", "black", "red", "green", "colorless"];
+        self.iter().map(|index| NAMES[index])
+    }
+}
+
+impl serde::Serialize for ManaTypeSet {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.names())
+    }
+}
+
+impl crate::walk::Walk for ManaTypeSet {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+    }
+}
+
 pub type Colors = BTreeSet<Color>;
 
 /// One purpose mana may be spent on (CR 106.6), as a restriction names it.
@@ -1167,7 +1208,7 @@ impl ManaCost {
             })
     }
 
-    /// The mana symbols of both halves of a split card (CR 709.4b).
+    /// Combined split cost (CR 709.4b), summing generic amounts.
     pub(crate) fn combine_printed(&self, other: &Self) -> Self {
         let mut combined = self.clone();
         for (total, amount) in combined.cost.iter_mut().zip(other.cost) {

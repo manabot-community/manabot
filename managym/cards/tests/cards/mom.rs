@@ -234,46 +234,62 @@ fn ghalta_and_mavren_modes_read_the_other_attackers() {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup},
         inspect::tapped,
-        play::{attack_with_group, choose_mode, settle},
+        play::{attack_with_group, choose_mode, settle_targeting_opponent},
     };
     use managym::flow::turn::StepKind;
 
-    let attack = |mode: usize, with_ogre: bool| {
-        let mut s = five_color_setup(&["Ghalta and Mavren", "Gray Ogre"]);
-        let ghalta = s.force_permanent_on_battlefield(0, "Ghalta and Mavren");
-        clear_summoning_sickness(&mut s, ghalta);
-        let mut attackers = vec![ghalta];
-        if with_ogre {
-            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-            clear_summoning_sickness(&mut s, ogre);
-            attackers.push(ogre);
+    const GHALTA: &str = "Ghalta and Mavren";
+    const OGRE: &str = "Gray Ogre";
+    for (names, power, damage) in [
+        (&[GHALTA][..], 0, 12),
+        (&[OGRE], 2, 2),
+        (&[OGRE, GHALTA], 2, 14),
+        (&[OGRE, "Serra Angel", "Hill Giant"], 4, 9),
+        (&[OGRE, OGRE, OGRE, OGRE, "Bear Cub"], 2, 10),
+    ] {
+        for mode in [0, 1] {
+            let mut s = five_color_setup(&[
+                GHALTA,
+                OGRE,
+                "Blood Artist",
+                "Serra Angel",
+                "Hill Giant",
+                "Bear Cub",
+            ]);
+            let ghalta = s.force_permanent_on_battlefield(0, GHALTA);
+            s.force_permanent_on_battlefield(0, "Blood Artist");
+            let mut attackers = Vec::new();
+            for &name in names {
+                let id = if name == GHALTA {
+                    ghalta
+                } else {
+                    s.force_permanent_on_battlefield(0, name)
+                };
+                clear_summoning_sickness(&mut s, id);
+                attackers.push(id);
+            }
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with_group(&mut s, &attackers);
+            choose_mode(&mut s, mode);
+            settle_targeting_opponent(&mut s);
+
+            let dinosaurs = s.battlefield_permanents_named(0, "Dinosaur Token");
+            let vampires = s.battlefield_permanents_named(0, "Vampire Token");
+            let others = names.iter().filter(|&&name| name != GHALTA).count();
+            assert_eq!(vampires.len(), if mode == 1 { others } else { 0 });
+            assert_eq!(dinosaurs.len(), usize::from(mode == 0 && power > 0));
+            for dinosaur in dinosaurs {
+                assert!(tapped(&s, dinosaur));
+                assert_eq!(s.game().characteristics(dinosaur).pt(), (power, power));
+            }
+            // Only the 0/0 Dinosaur dies and triggers Blood Artist (CR 704.5f).
+            let drain = i32::from(mode == 0 && others == 0);
+            s.assert_life(0, 20 + drain);
+            s.advance_to_active_step(0, StepKind::PostcombatMain);
+            let extra = if mode == 0 { power } else { 0 };
+            s.assert_life(1, 20 - damage - extra - drain);
         }
-        s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        attack_with_group(&mut s, &attackers);
-        choose_mode(&mut s, mode);
-        settle(&mut s);
-        s
-    };
-
-    let s = attack(0, true);
-    let dinosaurs = s.battlefield_permanents_named(0, "Dinosaur Token");
-    assert_eq!(dinosaurs.len(), 1);
-    assert!(tapped(&s, dinosaurs[0]));
-    assert_eq!(s.game().characteristics(dinosaurs[0]).pt(), (2, 2));
-
-    let s = attack(0, false);
-    assert!(s
-        .battlefield_permanents_named(0, "Dinosaur Token")
-        .is_empty());
-
-    let s = attack(1, true);
-    let vampires = s.battlefield_permanents_named(0, "Vampire Token");
-    assert_eq!(vampires.len(), 1);
-
-    let s = attack(1, false);
-    assert!(s
-        .battlefield_permanents_named(0, "Vampire Token")
-        .is_empty());
+    }
 }
 
 /// The Dinosaur token is never declared as an attacker, so "whenever a

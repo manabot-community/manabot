@@ -50,6 +50,47 @@
     "text_box": "Target creature you control deals damage equal to its power to each other creature and each opponent."
   },
   {
+    "key": "ori.dark_petition",
+    "scryfall_id": "e9df9c5e-7087-42b2-9001-c89d40a66c68",
+    "name": "Dark Petition",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "min": 1,
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_types_any": ["Instant", "Sorcery"]
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 2
+        },
+        "then": [{"effect": "AddMana", "mana": "{B}{B}{B}"}]
+      }
+    ],
+    "text_box": "Search your library for a card, put that card into your hand, then shuffle.\nSpell mastery — If there are two or more instant and/or sorcery cards in your graveyard, add {B}{B}{B}."
+  },
+  {
     "key": "ori.days_undoing",
     "scryfall_id": "1a11287a-8002-4679-9f69-a7360e7f4d3c",
     "name": "Day's Undoing",
@@ -214,6 +255,47 @@
       }
     ],
     "text_box": "Whenever a creature you control with power 3 or greater enters, draw a card."
+  },
+  {
+    "key": "ori.hangarback_walker",
+    "scryfall_id": "791c21fb-fc78-4106-9a42-abc73f41ab8b",
+    "name": "Hangarback Walker",
+    "mana_cost": "{X}{X}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 0,
+    "toughness": 0,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.thopter_1_1_c_flying",
+              "count": {
+                "value": "Property",
+                "of": "This",
+                "property": {"Counters": "plus_one_plus_one"}
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
+    ],
+    "text_box": "This creature enters with X +1/+1 counters on it.\nWhen this creature dies, create a 1/1 colorless Thopter artifact creature token with flying for each +1/+1 counter on this creature.\n{1}, {T}: Put a +1/+1 counter on this creature."
   },
   {
     "key": "ori.harbinger_of_the_tides",

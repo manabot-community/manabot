@@ -182,6 +182,23 @@ fn silkguard_applies_counters_before_selecting_modified_creatures() {
     }
 }
 
+#[test]
+fn swift_reconfiguration_strips_both_creature_subtypes_from_an_artifact() {
+    use crate::support::play::{cast, settle};
+    let mut s = five_color_setup(&["Swift Reconfiguration", "Wurmcoil Engine"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Wurmcoil Engine");
+    cast(&mut s, "Swift Reconfiguration");
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    let view = s.game().characteristics(wurm);
+    assert!(!view.is_creature());
+    assert!(view
+        .types
+        .types
+        .contains(&managym::state::card::CardType::Artifact));
+    assert_eq!(view.subtypes, ["Vehicle"]);
+}
+
 /// Swift Reconfiguration (CR 205.1a, 613.1d): the enchanted creature is a
 /// noncreature Vehicle artifact that keeps its abilities and crews at 5,
 /// and an attacker is removed from combat (CR 506.4).

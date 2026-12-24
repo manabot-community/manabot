@@ -952,3 +952,118 @@ fn shallow_grave_returns_the_owner_choice_after_traumatize_or_lethal_damage() {
         });
     }
 }
+
+mod worldly_tutor {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library_card, library_top, now, offered_cards},
+        play::{cast_owned, resolve_top, select_card, settle, spend_colorless},
+    };
+
+    #[test]
+    fn puts_a_found_creature_on_top_and_offers_only_creatures() {
+        let mut s = five_color_setup(&["Worldly Tutor", "Gray Ogre", "Sol Ring"]);
+        let ogre = library_card(&s, 0, "Gray Ogre");
+        let ring = library_card(&s, 0, "Sol Ring");
+        cast_owned(&mut s, "Worldly Tutor");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let offered = offered_cards(&s);
+        assert!(offered.contains(&ogre));
+        assert!(!offered.contains(&ring));
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(library_top(&s, 0), now(&s, ogre));
+    }
+}
+
+#[test]
+fn one_dreadnought_pays_for_another() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, choose, pass_until, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Phyrexian Dreadnought"]);
+    let old = s.force_permanent_on_battlefield(0, "Phyrexian Dreadnought");
+    let old = card_of(&s, old);
+    let new = cast(&mut s, "Phyrexian Dreadnought");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, old);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, old), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, new), Some(ZoneType::Battlefield));
+}
+
+/// Rampant Growth finds only a basic land, puts it onto the battlefield
+/// tapped without using the land drop, and may find nothing.
+#[test]
+fn rampant_growth_fetches_a_tapped_basic_land() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{offered_cards, tapped},
+        play::{cast, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Rampant Growth", "Forest", "Stomping Ground"]);
+    cast(&mut s, "Rampant Growth");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    assert!(!offered.is_empty());
+    assert!(offered
+        .iter()
+        .all(|id| s.game().state[*id].name != "Stomping Ground"));
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    let forests = s.battlefield_permanents_named(0, "Forest");
+    let fetched = *forests.last().unwrap();
+    assert!(tapped(&s, fetched));
+    assert!(s
+        .battlefield_permanents_named(0, "Stomping Ground")
+        .is_empty());
+}
+
+/// Rampant Growth's land does not use the land drop, and finding nothing
+/// declines the choice yet still shuffles the library.
+#[test]
+fn rampant_growth_keeps_the_land_drop_and_may_find_nothing() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{can_play_land, library, offered_cards},
+        play::{cast, choose, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let mut s = five_color_setup(&["Rampant Growth", "Forest", "Forest", "Forest"]);
+    let land = force_new_card_in_hand(&mut s, 0, "Forest");
+    let mut declined = s.clone();
+    cast(&mut s, "Rampant Growth");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    assert!(can_play_land(&s, land));
+
+    cast(&mut declined, "Rampant Growth");
+    spend_colorless(&mut declined);
+    pass_until(&mut declined, ActionSpaceKind::LookAndSelect);
+    let mut order = library(&declined, 0);
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut declined);
+    assert!(declined
+        .battlefield_permanents_named(0, "Forest")
+        .is_empty());
+    let mut shuffled = library(&declined, 0);
+    assert_ne!(shuffled, order);
+    order.sort();
+    shuffled.sort();
+    assert_eq!(shuffled, order);
+}

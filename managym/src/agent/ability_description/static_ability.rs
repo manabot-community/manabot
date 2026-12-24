@@ -222,18 +222,11 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             let subject = capitalized(scope_subject(scope).0);
             format!("{subject} has all activated abilities of all {cards} {source}")
         }
-        StaticAbility::ScopedBlockRestriction { scope, restriction } => {
-            let (subject, affected) = scope_subject(scope);
+        StaticAbility::BlockRestriction(rule) => {
+            let (subject, affected) = scope_subject(&rule.scope);
             modification_sentence(TriggerText::symbolic("permanent"), &capitalized(subject), &affected,
-                &Modification::BlockRestriction(restriction.clone()), EffectDuration::Indefinite)
+                &Modification::BlockRestriction(rule.restriction.clone()), EffectDuration::Indefinite)
         }
-        StaticAbility::BlockRestriction(restriction) => modification_sentence(
-            TriggerText::symbolic("permanent"),
-            "This",
-            &ObjectSelector::This,
-            &Modification::BlockRestriction(Box::new(restriction.clone())),
-            EffectDuration::Indefinite,
-        ),
         StaticAbility::CostModification(modifier) => static_cost_description(modifier),
         StaticAbility::CantBeCountered => "This spell can't be countered".into(),
         StaticAbility::CantBeCopied => "This spell can't be copied".into(),
