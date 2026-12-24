@@ -3735,5 +3735,8 @@ fn library_for_life_budget_offers_by_life_and_spends_library() {
         library_for_life: Some(1),
         ..life_budget(3)
     };
-    assert_eq!(thin.pay(3).map(|b| (b.life, b.library_for_life)), Some((0, Some(1))));
+    assert_eq!(
+        thin.pay(3).map(|b| (b.life, b.library_for_life)),
+        Some((0, Some(1)))
+    );
 }

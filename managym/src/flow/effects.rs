@@ -898,13 +898,14 @@ impl Game {
                 .state
                 .zone_cards(crate::state::zone::ZoneType::Graveyard, player)
                 .count() as u32,
-            library_for_life: self.player_has(player, &Modification::ExileLibraryInsteadOfPayLife).then(
-                || {
+            library_for_life: self
+                .player_has(player, &Modification::ExileLibraryInsteadOfPayLife)
+                .then(|| {
                     self.state
                         .zones
-                        .size(crate::state::zone::ZoneType::Library, player) as u32
-                },
-            ),
+                        .size(crate::state::zone::ZoneType::Library, player)
+                        as u32
+                }),
         }
     }
 

@@ -5148,3 +5148,99 @@ fn birthright_boon_searches_then_kellan_casts_from_exile() {
     settle(&mut s);
     assert!(permanent_of(&s, kellan).is_some());
 }
+
+/// Ashiok's +1 looks at the top two, exiling one and hand-delivering the
+/// other; a short library exiles what is there and draws nothing extra.
+#[test]
+fn ashiok_plus_one_handles_short_libraries() {
+    use crate::support::game::{enter_battlefield, shorten_library};
+    use managym::state::game_object::PlayerId;
+    for (library, exiled, hand) in [(2, 1, 1), (1, 1, 0), (0, 0, 0)] {
+        let mut s = five_color_unfunded_setup(&["Ashiok, Wicked Manipulator"]);
+        let ashiok = enter_battlefield(&mut s, "Ashiok, Wicked Manipulator");
+        shorten_library(&mut s, 0, library);
+        let top = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))
+            .last()
+            .copied();
+        let (exile_before, hand_before) = (
+            s.zone_size(0, ZoneType::Exile),
+            s.zone_size(0, ZoneType::Hand),
+        );
+        activate(&mut s, ashiok, 0);
+        s.pass_priority();
+        if library == 2 {
+            s.pass_priority();
+            select_card(&mut s, top.unwrap());
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Exile),
+            exile_before + exiled,
+            "library {library}"
+        );
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand_before + hand,
+            "library {library}"
+        );
+        assert_eq!(s.zone_size(0, ZoneType::Library), 0, "library {library}");
+    }
+}
+
+/// Ashiok's -7 totals only cards you own in exile: an opponent's exiled card
+/// adds nothing (CR 108.3).
+#[test]
+fn ashiok_ultimate_ignores_exiled_cards_an_opponent_owns() {
+    use crate::support::{
+        game::{enter_battlefield, plant_in_graveyard, set_counters},
+        inspect::now,
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s =
+        five_color_unfunded_setup(&["Ashiok, Wicked Manipulator", "Gray Ogre", "Gray Ogre"]);
+    let ashiok = enter_battlefield(&mut s, "Ashiok, Wicked Manipulator");
+    set_counters(&mut s, ashiok, CounterKind::Loyalty, 7);
+    for owner in [0, 1] {
+        let ogre = plant_in_graveyard(&mut s, owner, "Gray Ogre");
+        let ogre = now(&s, ogre);
+        s.game_mut().move_object(ogre, ZoneType::Exile);
+    }
+    let opponent_library = s.zone_size(1, ZoneType::Library);
+    activate(&mut s, ashiok, 2);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Library), opponent_library - 3);
+}
+
+/// Two 2-life Phyrexian payments under Ashiok: each spends library cards
+/// only while the library still holds that many, else life (CR 118.11, 119.4).
+#[test]
+#[ignore = "ashiok-sequential-life: the payment path sums both {B/P} into one 4-life payment (decision.rs tail_life), so a 3-card library pays life and at 2 life the offered cast dead-ends in an empty PayOrNot"]
+fn ashiok_pays_sequential_life_costs_from_the_library_while_it_lasts() {
+    use crate::support::game::{enter_battlefield, shorten_library};
+    for (library, life, exiled) in [(4, 20, 4), (3, 20, 2)] {
+        let mut s =
+            five_color_unfunded_setup(&["Ashiok, Wicked Manipulator", "Dismember", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        enter_battlefield(&mut s, "Ashiok, Wicked Manipulator");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = force_new_card_in_hand(&mut s, 0, "Dismember");
+        shorten_library(&mut s, 0, library);
+        s.game_mut().scenario_set_life(PlayerId(0), life);
+        s.set_player_mana_pool(0, "1");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let before = s.zone_size(0, ZoneType::Exile);
+        assert!(castable(&mut s, card), "library {library}");
+        cast_card(&mut s, card);
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Exile),
+            before + exiled,
+            "library {library}"
+        );
+    }
+}
