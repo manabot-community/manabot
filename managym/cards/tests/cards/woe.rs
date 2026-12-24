@@ -3580,6 +3580,42 @@ fn wicked_role_drains_when_its_host_leaves() {
     }
 }
 
+/// Wicked Role drains only when the Aura itself is put into a graveyard from the
+/// battlefield: destroying it drains once, while exiling or bouncing the Aura
+/// directly keeps it out of the graveyard and drains nothing (CR 704.5m).
+#[test]
+fn wicked_role_drains_only_when_the_aura_is_destroyed() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        play::{cast_card, cast_profile, pay_rest, settle},
+    };
+    use managym::state::card::SpellProfile;
+    for (remover, mana, drained) in [
+        ("Disenchant", "1W", 1),
+        ("Exorcise", "1W", 0),
+        ("Into the Roil", "1U", 0),
+    ] {
+        let mut s = five_color_setup(&["Conceited Witch", "Gray Ogre", remover]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let hand = move_to_hand(&mut s, "Conceited Witch");
+        cast_profile(&mut s, hand, SpellProfile::Adventure);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        let role = s.battlefield_permanents_named(0, "Wicked")[0];
+        s.assert_life(1, 20);
+        s.set_player_mana_pool(0, mana);
+        let spell = move_to_hand(&mut s, remover);
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(role)), "{remover}");
+        s.pass_priority();
+        s.pass_priority();
+        settle(&mut s);
+        assert!(roles_on(&s, 0, ogre).is_empty(), "{remover}");
+        s.assert_life(1, 20 - drained);
+    }
+}
+
 /// Cursed Role sets base power and toughness (CR 613.4b); counters and pump
 /// apply on top (CR 613.4c).
 #[test]
@@ -4232,6 +4268,44 @@ mod virtues {
         assert_eq!(s.game().producible_mana(PlayerId(0)), Mana::parse(""));
     }
 
+    /// A basic land tapped by another permanent's ability (Rishadan Port) makes
+    /// no mana; Virtue of Strength only multiplies mana from the land's own
+    /// mana ability (CR 106.12a).
+    #[test]
+    fn virtue_of_strength_makes_no_mana_when_a_land_is_tapped_by_another_ability() {
+        use crate::support::play::activate;
+        use managym::state::mana::Mana;
+        let mut s = five_color_setup(&["Virtue of Strength", "Forest", "Rishadan Port"]);
+        s.force_permanent_on_battlefield(0, "Virtue of Strength");
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        let port = s.force_permanent_on_battlefield(0, "Rishadan Port");
+        s.set_player_mana_pool(0, "1");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, port, 0);
+        assert!(s.choose_target(Target::Permanent(forest)));
+        settle(&mut s);
+        assert!(s.game().state.permanents[forest].as_ref().unwrap().tapped);
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(""));
+    }
+
+    /// CR 603.2d: Virtue of Knowledge sees its own entry, so Entity Tracker's
+    /// "enchantment you control enters" trigger fires twice for the Virtue.
+    #[test]
+    fn virtue_of_knowledge_doubles_triggers_for_its_own_entry() {
+        let mut s = five_color_setup(&["Virtue of Knowledge", "Entity Tracker"]);
+        s.force_permanent_on_battlefield(0, "Entity Tracker");
+        let before = s.zone_size(0, ZoneType::Hand);
+        cast_main(&mut s, "Virtue of Knowledge");
+        settle(&mut s);
+        // `before` predates the Virtue entering the hand; it then cast, and two cards drew.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 2);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Virtue of Knowledge")
+                .len(),
+            1
+        );
+    }
+
     #[test]
     fn garenbrig_growth_returns_a_creature_or_land_not_a_spell() {
         let mut s = five_color_setup(&[
@@ -4359,6 +4433,27 @@ mod virtues {
         assert_eq!(s.zone_size(0, ZoneType::Library), library - 2);
         // The two exiled cards plus the Adventure card itself.
         assert_eq!(s.zone_size(0, ZoneType::Exile), 3);
+    }
+
+    /// A permanent's ability that damages an opponent during the combat phase is
+    /// still noncombat damage (CR 120.2): Goblin Bombardment fires the trigger.
+    #[test]
+    fn virtue_of_courage_counts_a_permanents_damage_during_combat() {
+        use crate::support::play::activate;
+        let mut s = five_color_setup(&["Virtue of Courage", "Goblin Bombardment", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Virtue of Courage");
+        let bombardment = s.force_permanent_on_battlefield(0, "Goblin Bombardment");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.advance_to_step(StepKind::DeclareAttackers);
+        let library = s.zone_size(0, ZoneType::Library);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, bombardment, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        s.step_action(0); // sacrifice the lone Gray Ogre
+        settle_answering_may(&mut s, true);
+        assert_eq!(s.life(1), 19);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
     }
 
     #[test]
@@ -4846,6 +4941,14 @@ mod adventure_witnesses {
             labels.iter().any(|l| l.contains("Fell Horseman")),
             "creature half lapsed after the land drop: {labels:?}"
         );
+        let horseman = labels
+            .iter()
+            .position(|l| l.contains("Fell Horseman"))
+            .unwrap();
+        s.step_action(horseman);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, exiled[1]), Some(ZoneType::Battlefield));
         s.advance_to_step(StepKind::Cleanup);
         let labels = offer_labels(&s);
         assert!(
