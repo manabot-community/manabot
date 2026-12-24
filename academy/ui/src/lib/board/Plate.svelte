@@ -43,6 +43,8 @@
     NextSpellCost: 'Next spell costs less',
   };
 
+  const COLOR_NAMES = ['white', 'blue', 'black', 'red', 'green'];
+
   function playerEffectStatuses(player: PlayerState): string[] {
     const counts = new Map<string, number>();
     for (const { modification, description, color } of player.effects ?? []) {
@@ -166,7 +168,11 @@
     if (player.extra_turns) lines.push(`${player.extra_turns} extra turn${player.extra_turns === 1 ? '' : 's'} queued`);
     return lines;
   });
-  const label = $derived([name, `${player.life} life`, declared ?? '', player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', player.ring_temptations ? `Ring tempted ${player.ring_temptations}` : '', player.monarch ? 'monarch' : '', player.citys_blessing ? 'city’s blessing' : '', counters, ...statuses]
+  const dealt = $derived((player.damage_dealt_this_turn ?? []).map(([combat, colors, amount]) => {
+    const names = COLOR_NAMES.filter((_, bit) => colors & (1 << bit));
+    return `Sources dealt ${amount} ${combat ? 'combat' : 'noncombat'} damage this turn (${names.join(' ') || 'colorless'} then).`;
+  }));
+  const label = $derived([name, `${player.life} life`, declared ?? '', player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', player.ring_temptations ? `Ring tempted ${player.ring_temptations}` : '', player.monarch ? 'monarch' : '', player.citys_blessing ? 'city’s blessing' : '', counters, ...statuses, ...dealt]
     .filter(Boolean).join(', ') + (offers.length ? ` — ${offers.map(placed => `${placed.offer.label} (${placed.number})`).join('; ')}` : ''));
 </script>
 
@@ -198,6 +204,7 @@
     {#if player.citys_blessing}<span class="type-caption" data-testid="player-citys-blessing">City’s blessing</span>{/if}
     {#if counters}<span class="type-caption">{counters}</span>{/if}
     {#each statuses as status}<span class="type-caption effect-status">{status}</span>{/each}
+    {#each dealt as line (line)}<span class="type-caption effect-status" data-testid="player-damage-dealt">{line}</span>{/each}
   </button>
   {#if companion}
     <div class="companion" data-testid="plate-companion">

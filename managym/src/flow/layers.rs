@@ -1196,6 +1196,9 @@ impl ReadSet {
                 self.state.history.include(HistoryReads::ATTACKS);
                 self.predicate(predicate);
             }
+            EffectValue::DamageDealtThisTurn { .. } => {
+                self.state.history.include(HistoryReads::DAMAGE_DEALT_LOG);
+            }
             EffectValue::Devotion { .. } => self.fields |= CONTROL,
             EffectValue::Player { quantity, .. } => match quantity {
                 PlayerQuantity::CardsInHand | PlayerQuantity::CardsInLibrary => {
@@ -6267,6 +6270,59 @@ fn stack_spell_count_invalidates_the_layer_board() {
     assert_eq!(game.characteristics(ogre).pt(), (2, 2));
     game.push_to_stack(spell);
     assert_eq!(game.characteristics(ogre).pt(), (3, 2));
+}
+
+#[cfg(test)]
+#[test]
+fn damage_dealt_log_invalidates_the_layer_board() {
+    use crate::state::{
+        ability::DamageKind,
+        effect::{Affected, EffectDuration},
+        player::PlayerConfig,
+    };
+    use std::collections::BTreeMap;
+
+    let player = PlayerId(0);
+    let deck = BTreeMap::from([("Gray Ogre".into(), 40)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        711,
+        true,
+    );
+    game.keep_opening_hands();
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    game.apply_continuous(
+        None,
+        player,
+        [Affected::Object(game.permanent_object(ogre).unwrap())],
+        Modification::GrantStatic(Box::new(StaticAbility::continuous(
+            StaticScope::This,
+            None,
+            vec![Modification::ModifyPt {
+                power: EffectValue::DamageDealtThisTurn {
+                    who: PlayerSelector::You,
+                    kind: DamageKind::Noncombat,
+                    color: Color::Red,
+                },
+                toughness: EffectValue::Fixed(0),
+            }],
+        ))),
+        EffectDuration::EndOfTurn,
+    );
+    assert_eq!(game.characteristics(ogre).pt(), (2, 2));
+    game.state
+        .record_damage_dealt_log(crate::flow::turn::RecordedDamageDealt {
+            controller: player,
+            combat: false,
+            amount: 3,
+            colors: Color::Red.bit(),
+        });
+    assert_eq!(game.characteristics(ogre).pt(), (5, 2));
 }
 
 #[cfg(test)]
