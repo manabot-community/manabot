@@ -1,5 +1,7 @@
 //! Audit the bindings and target slots authored card programs can read.
 
+use std::borrow::Cow;
+
 use managym::agent::continuation::delayed_event_code;
 use managym::flow::modification_has_layer;
 use managym::flow::trigger::DelayedTriggerEvent;
@@ -7,9 +9,9 @@ use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::subtype::is_basic_land_type;
 use managym::state::{
     ability::{
-        effect_target_requirements, Ability, Actor, Aggregate, Condition, ContextRead,
-        DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, ExileStop, Modes,
-        ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, Program,
+        clause_requirements, effect_target_requirements, Ability, Actor, Aggregate, Condition,
+        ContextRead, DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, ExileStop,
+        Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, Program,
         TargetRelation, TargetRequirement, TriggerCondition, TurnStep, ValueNeeds,
     },
     card::{
@@ -118,22 +120,6 @@ fn counter_prices_require_a_window_and_player_costs_name_your_counters() {
             "player counter costs require You and a counter kind"
         );
     }
-}
-
-fn names_a_clause_index(effect: &Effect) -> bool {
-    #[derive(Default)]
-    struct Indexes(bool);
-    impl Visitor for Indexes {
-        fn variant(&mut self, ty: &'static str, name: &'static str) {
-            self.0 |= matches!(
-                (ty, name),
-                ("ObjectSelector", "ClauseTarget") | ("PlayerSelector", "TargetClause")
-            );
-        }
-    }
-    let mut indexes = Indexes::default();
-    effect.walk(&mut indexes);
-    indexes.0
 }
 
 /// The JSON walk reaches inset spells, nested grants and effect programs. Slots
@@ -1032,7 +1018,7 @@ impl TargetAudit {
     }
 
     fn program(&mut self, effects: &[Effect], path: &str) {
-        self.placement(effects.iter(), path);
+        self.placement(effects.iter(), effect_target_requirements(effects), path);
     }
 
     fn modal(&mut self, modes: &Modes, path: &str) {
@@ -1047,12 +1033,6 @@ impl TargetAudit {
             Some(EffectValue::Fixed(n)) => (*min, (*n).max(0) as usize),
             Some(_) => (*min, bullets.len()),
         };
-        // A clause index counts across every chosen bullet, so only the first
-        // printed bullet knows where its own clauses fall (CR 700.2d).
-        if max > 1 && bullets.iter().skip(1).flatten().any(names_a_clause_index) {
-            self.reject(path, "a later bullet names a target clause by index");
-        }
-
         if max > 1 {
             let targeted: Vec<_> = bullets
                 .iter()
@@ -1072,24 +1052,34 @@ impl TargetAudit {
             }
         }
 
-        // Check each placed program with only its chosen effects.
+        // Always audit each bullet alone because clause indices are local to it.
         let mut choices = vec![Vec::new()];
         for i in 0..bullets.len() {
             for j in 0..choices.len() {
-                if choices[j].len() < max {
+                if choices[j].len() < max.max(1) {
                     let mut chosen = choices[j].clone();
                     chosen.push(i);
                     choices.push(chosen);
                 }
             }
         }
-        for chosen in choices.into_iter().filter(|modes| modes.len() >= min) {
-            self.placement(modes.selected(&chosen), &format!("{path}/modes/{chosen:?}"));
+        for chosen in choices {
+            if chosen.len() == 1 || chosen.len() >= min {
+                self.placement(
+                    modes.selected(&chosen),
+                    clause_requirements(modes.selected_clauses(&chosen)),
+                    &format!("{path}/modes/{chosen:?}"),
+                );
+            }
         }
     }
 
-    fn placement<'a>(&mut self, effects: impl Iterator<Item = &'a Effect> + Clone, path: &str) {
-        let clauses = effect_target_requirements(effects.clone());
+    fn placement<'a>(
+        &mut self,
+        effects: impl Iterator<Item = &'a Effect> + Clone,
+        clauses: Cow<'_, [TargetRequirement]>,
+        path: &str,
+    ) {
         let explicit = effects
             .clone()
             .any(|effect| matches!(effect, Effect::TargetClause { .. }));
@@ -1873,33 +1863,6 @@ fn rejects_invalid_target_provenance() {
     );
 
     let mut audit = TargetAudit::default();
-    audit.modal(
-        &Modes {
-            min: 1,
-            up_to: Some(2.into()),
-            modes: vec![
-                vec![Effect::declare_target(TargetRequirement::one(
-                    creature.clone(),
-                ))],
-                vec![
-                    Effect::declare_target(TargetRequirement::one(creature.clone())),
-                    damage(ObjectSelector::ClauseTarget(0)),
-                ],
-            ],
-            ..Default::default()
-        },
-        "/fixture",
-    );
-    assert!(
-        audit
-            .findings
-            .iter()
-            .any(|finding| finding.ends_with("a later bullet names a target clause by index")),
-        "{:?}",
-        audit.findings
-    );
-
-    let mut audit = TargetAudit::default();
     audit.program(
         &[Effect::CounterUnlessPays {
             what: ObjectSelector::target(TargetSpec::ability()),
@@ -1965,6 +1928,36 @@ fn modal_trigger_cannot_read_targets_from_its_caller_or_another_mode() {
     assert!(
         finding.ends_with("target clause index is out of bounds"),
         "{finding}"
+    );
+}
+
+/// `ClauseTarget(i)` is local to its bullet (CR 700.2): an index that fits
+/// another bullet's clauses but not its own is rejected.
+#[test]
+fn modal_bullet_clause_index_must_fit_its_own_bullet() {
+    use managym::state::ability::TargetSpec;
+
+    let clause = |effects| Effect::TargetClause {
+        requirement: Box::new(TargetRequirement::one(TargetSpec::creature())),
+        effects,
+    };
+    let damage = |index| Effect::deal_damage(1, ObjectSelector::ClauseTarget(index));
+    let modes = Modes {
+        min: 2,
+        up_to: Some(2.into()),
+        modes: vec![vec![clause(vec![damage(0)])], vec![clause(vec![damage(1)])]],
+        ..Default::default()
+    };
+    let mut audit = TargetAudit::default();
+    audit.modal(&modes, "/fixture");
+    assert!(
+        audit
+            .findings
+            .iter()
+            .any(|finding| finding.contains("/modes/[1]/")
+                && finding.ends_with("target clause index is out of bounds")),
+        "{:?}",
+        audit.findings
     );
 }
 
@@ -3327,6 +3320,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Don't Move",
             "Dorothea's Retribution",
             "Dorothea, Vengeful Victim",
+            "Feral Encounter",
             "Flitterwing Nuisance",
             "Flitterwing Nuisance",
             "Forth Eorlingas!",

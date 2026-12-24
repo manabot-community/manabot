@@ -676,6 +676,16 @@
     "text_box": "Whenever an opponent casts their first noncreature spell each turn, draw a card unless that player pays {X}, where X is this creature's power."
   },
   {
+    "key": "mh2.faithless_salvaging",
+    "scryfall_id": "c6ed4077-4ed5-48fb-91c9-a9195d652978",
+    "name": "Faithless Salvaging",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "keywords": ["rebound"],
+    "spell_effects": [{"effect": "Discard"}, {"effect": "DrawCards", "count": 1}],
+    "text_box": "Discard a card, then draw a card.\nRebound (If you cast this spell from your hand, exile it as it resolves. At the beginning of your next upkeep, you may cast this card from exile without paying its mana cost.)"
+  },
+  {
     "key": "mh2.fury",
     "scryfall_id": "bd281158-8180-40b9-a5b7-03cfc712d81a",
     "name": "Fury",

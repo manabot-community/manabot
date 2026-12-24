@@ -144,6 +144,23 @@
     "text_box": "Crackling Doom deals 2 damage to each opponent. Each opponent sacrifices a creature with the greatest power among creatures that player controls."
   },
   {
+    "key": "ktk.defiant_strike",
+    "scryfall_id": "39ec83fa-5cb4-4633-8827-36d874a2d2e7",
+    "name": "Defiant Strike",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Target creature gets +1/+0 until end of turn.\nDraw a card."
+  },
+  {
     "key": "ktk.deflecting_palm",
     "scryfall_id": "32374918-1bcb-4516-96af-f27da752517e",
     "name": "Deflecting Palm",

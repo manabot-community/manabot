@@ -7096,3 +7096,119 @@ fn ajani_can_decline_transformation_when_only_the_other_cat_dies() {
     settle(&mut s);
     assert_eq!(permanent_named(&s, "Ajani, Nacatl Pariah"), ajani);
 }
+
+/// Tune the Narrative draws a card and gives two energy.
+#[test]
+fn tune_the_narrative_draws_and_gains_two_energy() {
+    let mut s = five_color_setup(&["Tune the Narrative"]);
+    let before = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+    cast(&mut s, "Tune the Narrative");
+    settle(&mut s);
+    assert_eq!(energy_of(&s, 0), 2);
+    assert_eq!(
+        s.zone_size(0, managym::state::zone::ZoneType::Hand),
+        before + 1,
+        "the spell joined the hand and a card was drawn"
+    );
+}
+
+/// Wrath of the Skies gives X energy, then destroys artifacts, creatures and
+/// enchantments with mana value up to the energy paid; lands are untouched.
+#[test]
+fn wrath_of_the_skies_destroys_up_to_the_energy_paid() {
+    for (pay, dies, left) in [(0, false, 3), (2, false, 1), (3, true, 0)] {
+        let mut s = five_color_setup(&["Wrath of the Skies", "Gray Ogre", "Plains"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Plains");
+        cast(&mut s, "Wrath of the Skies");
+        choose_mode(&mut s, 3);
+        spend_colorless(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(offer_labels(&s).len(), 4, "zero through three");
+        s.step_action(pay);
+        settle(&mut s);
+        assert_eq!(energy_of(&s, 0), left);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Gray Ogre").is_empty(),
+            dies,
+            "paid {pay}"
+        );
+        assert_eq!(s.battlefield_permanents_named(1, "Plains").len(), 1);
+    }
+}
+
+/// Paying no energy still destroys every artifact, creature and enchantment
+/// with mana value 0, including tokens, while lands survive.
+#[test]
+fn wrath_of_the_skies_paying_zero_destroys_mana_value_zero_permanents() {
+    let mut s = five_color_setup(&["Wrath of the Skies", "Gray Ogre", "Thraben Inspector"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::enter_and_settle(&mut s, "Thraben Inspector");
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    cast(&mut s, "Wrath of the Skies");
+    choose_mode(&mut s, 1);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    s.step_action(0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Thraben Inspector").len(),
+        1
+    );
+}
+
+/// Flare of Denial may be cast for {1}{U}{U} or by sacrificing a nontoken blue creature.
+#[test]
+fn flare_of_denial_counters_for_mana_or_by_sacrificing_a_nontoken_blue_creature() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, move_to_hand},
+        inspect::{card_of, now, offer_labels, zone_of},
+        play::{cast_card, castable, choose, select_card, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Flare of Denial", "Gray Ogre", "Wind Drake", "Hill Giant"]);
+    clear_hand(&mut s, 0);
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, ogre);
+    let flare = move_to_hand(&mut s, "Flare of Denial");
+    assert!(
+        !castable(&mut s, flare),
+        "no creature to sacrifice, no mana"
+    );
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    assert!(!castable(&mut s, flare), "a nonblue creature is not enough");
+    s.game_mut()
+        .create_token("token.fish", PlayerId(0))
+        .unwrap();
+    assert!(
+        !castable(&mut s, flare),
+        "a blue creature token is not nontoken"
+    );
+    let drake = s.force_permanent_on_battlefield(0, "Wind Drake");
+    let drake = card_of(&s, drake);
+    assert!(castable(&mut s, flare));
+    cast_card(&mut s, flare);
+    if offer_labels(&s)
+        .iter()
+        .any(|label| label.contains("Sacrifice"))
+    {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    assert!(s.choose_target(Target::StackSpell(now(&s, ogre))));
+    select_card(&mut s, drake);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, drake), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}

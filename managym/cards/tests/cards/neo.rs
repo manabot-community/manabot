@@ -2806,3 +2806,25 @@ mod tatsunari_toad_rider {
         assert!(!blockers.contains(&ogre));
     }
 }
+
+/// Tamiyo's Safekeeping protects any permanent you control, gains 2 life, and
+/// cannot target an opponent's permanent.
+#[test]
+fn tamiyos_safekeeping_protects_a_noncreature_permanent_and_gains_two() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{cast, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_setup(&["Tamiyo's Safekeeping", "Gray Ogre", "Plains"]);
+    let land = s.force_permanent_on_battlefield(0, "Plains");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Tamiyo's Safekeeping");
+    assert!(!s.choose_target(Target::Permanent(theirs)));
+    assert!(s.choose_target(Target::Permanent(land)));
+    settle(&mut s);
+    assert!(keywords(&s, land).has(Keyword::Hexproof));
+    assert!(keywords(&s, land).has(Keyword::Indestructible));
+    s.assert_life(0, 22);
+}

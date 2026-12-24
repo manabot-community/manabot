@@ -463,6 +463,19 @@ impl Program {
         }
     }
 
+    /// The target clauses of the unconditional instructions, or of the chosen
+    /// bullets numbered across modes.
+    pub fn target_clauses_in_modes(&self, chosen: &[usize]) -> TargetClauses<'_> {
+        match self {
+            Self::Effects(effects) => effect_target_clauses(effects),
+            Self::Modes(modes) => modes.selected_clauses(chosen),
+        }
+    }
+
+    pub fn target_requirements_in_modes(&self, chosen: &[usize]) -> Cow<'_, [TargetRequirement]> {
+        clause_requirements(self.target_clauses_in_modes(chosen))
+    }
+
     pub fn selected(&self, chosen: &[usize]) -> Cow<'_, [Effect]> {
         match self {
             Self::Effects(effects) => Cow::Borrowed(effects),
@@ -603,22 +616,13 @@ impl<'a> TriggerRule<'a> {
 
     /// Target clauses belong to the program selected at placement.
     pub fn target_requirements(self, chosen: Option<&[usize]>) -> Cow<'a, [TargetRequirement]> {
-        match (self.program, chosen) {
-            (Program::Effects(effects), _) => effect_target_requirements(effects),
-            (Program::Modes(modes), Some(chosen)) => {
-                effect_target_requirements(modes.selected(chosen))
-            }
-            (Program::Modes(_), None) => Cow::Borrowed(&[]),
-        }
+        clause_requirements(self.target_clauses(chosen))
     }
 
     /// `target_requirements`, borrowed.
     pub fn target_clauses(self, chosen: Option<&[usize]>) -> TargetClauses<'a> {
-        match (self.program, chosen) {
-            (Program::Effects(effects), _) => effect_target_clauses(effects),
-            (Program::Modes(modes), Some(chosen)) => effect_target_clauses(modes.selected(chosen)),
-            (Program::Modes(_), None) => TargetClauses::new(),
-        }
+        self.program
+            .target_clauses_in_modes(chosen.unwrap_or_default())
     }
 
     /// Show the intervening condition alongside the program or its selected bullets.
@@ -4911,7 +4915,45 @@ impl Modes {
         &'a self,
         chosen: &'m [usize],
     ) -> impl Iterator<Item = &'a Effect> + Clone + use<'a, 'm> {
-        chosen.iter().flat_map(|&index| &self.modes[index])
+        self.selected_modes(chosen).flatten()
+    }
+
+    /// Each chosen mode's instructions, one slice per mode (CR 700.2).
+    pub fn selected_modes<'a, 'm>(
+        &'a self,
+        chosen: &'m [usize],
+    ) -> impl Iterator<Item = &'a [Effect]> + Clone + use<'a, 'm> {
+        chosen.iter().map(|&index| self.modes[index].as_slice())
+    }
+
+    /// The chosen modes' target clauses in order, each read after the clauses
+    /// of the modes before it.
+    pub fn selected_clauses<'a>(&'a self, chosen: &[usize]) -> TargetClauses<'a> {
+        let mut clauses = TargetClauses::new();
+        for effects in self.selected_modes(chosen) {
+            let before = clauses.len();
+            clauses.extend(
+                effect_target_clauses(effects)
+                    .into_iter()
+                    .map(|clause| clause.after(before)),
+            );
+        }
+        clauses
+    }
+}
+
+impl Modes {
+    /// For each target requirement of the chosen bullets, the index of its
+    /// bullet's first requirement, so `ClauseTarget(i)` is local to its bullet
+    /// (CR 700.2). `None` when every base is zero.
+    pub fn requirement_bases(&self, chosen: &[usize]) -> Option<Box<[usize]>> {
+        let mut bases = Vec::new();
+        for effects in self.selected_modes(chosen) {
+            let count = effect_target_clauses(effects).len();
+            let base = bases.len();
+            bases.extend(std::iter::repeat_n(base, count));
+        }
+        bases.iter().any(|&base| base != 0).then(|| bases.into())
     }
 }
 
@@ -7379,6 +7421,22 @@ pub enum TargetRelation {
     /// 603.3d): not the permanent whose targeting fired the trigger, which
     /// the occurrence remembers.
     OtherThanTargeted,
+}
+
+impl TargetRelation {
+    /// The relation as read in a clause list where `offset` clauses of earlier
+    /// chosen modes come first (CR 700.2, 115.1). Modes are authored with
+    /// mode-local clause numbers.
+    pub fn shift(self, offset: usize) -> Self {
+        match self {
+            Self::AttachedToEarlier(clause) => Self::AttachedToEarlier(clause + offset),
+            Self::DifferentControllerFrom(clause) => Self::DifferentControllerFrom(clause + offset),
+            Self::SameControllerAs(clause) => Self::SameControllerAs(clause + offset),
+            Self::OwnedByEarlier(clause) => Self::OwnedByEarlier(clause + offset),
+            Self::OwnedByControllerOf(clause) => Self::OwnedByControllerOf(clause + offset),
+            other => other,
+        }
+    }
 }
 
 impl ObjectSelector {
@@ -10183,6 +10241,9 @@ pub struct TargetClauseRef<'a> {
     /// The clause's bounds and conditions. Its `spec` is not this clause's
     /// when inferred, so it never leaves this type.
     bounds: &'a TargetRequirement,
+    /// Target clauses of earlier chosen modes: this clause's relations are
+    /// authored mode-locally and read after them (CR 700.2).
+    clause_offset: usize,
 }
 
 static INFERRED_BOUNDS: LazyLock<TargetRequirement> =
@@ -10193,6 +10254,7 @@ impl<'a> From<&'a TargetRequirement> for TargetClauseRef<'a> {
         Self {
             spec: &requirement.spec,
             bounds: requirement,
+            clause_offset: 0,
         }
     }
 }
@@ -10202,7 +10264,14 @@ impl<'a> TargetClauseRef<'a> {
         Self {
             spec,
             bounds: &INFERRED_BOUNDS,
+            clause_offset: 0,
         }
+    }
+
+    /// The clause after `count` clauses of earlier chosen modes.
+    pub fn after(mut self, count: usize) -> Self {
+        self.clause_offset += count;
+        self
     }
 
     /// The explicit requirement this clause borrows, if any.
@@ -10211,10 +10280,12 @@ impl<'a> TargetClauseRef<'a> {
     }
 
     pub fn to_requirement(self) -> TargetRequirement {
-        match self.explicit() {
+        let mut requirement = match self.explicit() {
             Some(requirement) => requirement.clone(),
             None => TargetRequirement::one(self.spec.clone()),
-        }
+        };
+        requirement.relation = self.relation();
+        requirement
     }
 
     pub fn together(self) -> Option<TargetsTogether> {
@@ -10230,7 +10301,9 @@ impl<'a> TargetClauseRef<'a> {
         self.bounds.condition.as_deref()
     }
     pub fn relation(self) -> Option<TargetRelation> {
-        self.bounds.relation
+        self.bounds
+            .relation
+            .map(|relation| relation.shift(self.clause_offset))
     }
     pub fn max_value(self) -> Option<&'a EffectValue> {
         self.bounds.max_value.as_deref()
@@ -10291,10 +10364,14 @@ pub fn effect_target_clauses<'a>(
 pub fn effect_target_requirements<'a>(
     effects: impl IntoIterator<Item = &'a Effect>,
 ) -> Cow<'a, [TargetRequirement]> {
-    let clauses = effect_target_clauses(effects);
+    clause_requirements(effect_target_clauses(effects))
+}
+
+/// Owned requirements for borrowed clauses, borrowing a lone explicit clause.
+pub fn clause_requirements(clauses: TargetClauses<'_>) -> Cow<'_, [TargetRequirement]> {
     match clauses.as_slice() {
         [] => Cow::Borrowed(&[]),
-        [clause] if clause.explicit().is_some() => {
+        [clause] if clause.clause_offset == 0 && clause.explicit().is_some() => {
             Cow::Borrowed(std::slice::from_ref(clause.explicit().unwrap()))
         }
         clauses => Cow::Owned(
@@ -10679,6 +10756,83 @@ impl TriggerCondition {
 #[cfg(test)]
 mod tests {
     use super::TriggerCondition;
+
+    #[test]
+    fn target_relation_shift_moves_only_clause_references() {
+        use super::TargetRelation as R;
+        assert_eq!(R::OwnedByEarlier(0).shift(2), R::OwnedByEarlier(2));
+        assert_eq!(R::AttachedToEarlier(1).shift(1), R::AttachedToEarlier(2));
+        assert_eq!(R::SameControllerAs(0).shift(3), R::SameControllerAs(3));
+        assert_eq!(
+            R::DifferentControllerFrom(0).shift(1),
+            R::DifferentControllerFrom(1)
+        );
+        assert_eq!(
+            R::OwnedByControllerOf(0).shift(1),
+            R::OwnedByControllerOf(1)
+        );
+        assert_eq!(R::DistinctFromEarlier.shift(5), R::DistinctFromEarlier);
+        assert_eq!(R::OtherThanHost.shift(5), R::OtherThanHost);
+    }
+
+    #[test]
+    fn modes_selected_clauses_rebase_each_mode_after_earlier_ones() {
+        use super::{Effect, Modes, ObjectSelector, TargetRelation, TargetRequirement, TargetSpec};
+
+        let clause = |relation| Effect::TargetClause {
+            requirement: Box::new(TargetRequirement {
+                relation,
+                ..TargetRequirement::one(TargetSpec::creature())
+            }),
+            effects: vec![Effect::deal_damage(1, ObjectSelector::ClauseTarget(0))],
+        };
+        let modes = Modes {
+            modes: vec![
+                vec![clause(None)],
+                vec![
+                    clause(None),
+                    clause(Some(TargetRelation::OwnedByEarlier(0))),
+                ],
+            ],
+            ..Default::default()
+        };
+        let relations = |chosen: &[usize]| -> Vec<_> {
+            modes
+                .selected_clauses(chosen)
+                .iter()
+                .map(|clause| clause.relation())
+                .collect()
+        };
+        // A lone mode reads its own numbering.
+        assert_eq!(
+            relations(&[1]),
+            [None, Some(TargetRelation::OwnedByEarlier(0))]
+        );
+        // After a one-clause mode, the second mode's reference moves up one.
+        assert_eq!(
+            relations(&[0, 1]),
+            [None, None, Some(TargetRelation::OwnedByEarlier(1))]
+        );
+        // Choosing a mode twice rebases the repeat after its first copy.
+        assert_eq!(
+            relations(&[1, 1]),
+            [
+                None,
+                Some(TargetRelation::OwnedByEarlier(0)),
+                None,
+                Some(TargetRelation::OwnedByEarlier(2))
+            ]
+        );
+        // A lone shifted clause cannot borrow its unshifted requirement directly.
+        let requirement = TargetRequirement {
+            relation: Some(TargetRelation::OwnedByEarlier(0)),
+            ..TargetRequirement::one(TargetSpec::creature())
+        };
+        let shifted = super::TargetClauseRef::from(&requirement).after(2);
+        let reqs = super::clause_requirements(smallvec::smallvec![shifted]);
+        assert!(matches!(reqs, std::borrow::Cow::Owned(_)));
+        assert_eq!(reqs[0].relation, Some(TargetRelation::OwnedByEarlier(2)));
+    }
 
     #[test]
     fn player_selectors_supply_trigger_reads_and_target_specs() {

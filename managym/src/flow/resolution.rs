@@ -35,13 +35,14 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Ability, Actor, Aggregate, AttachHost, BoundController,
-            CastFrom, CastManaValue, CastWindow, CompareOp, Condition, ContextRead, CopyTargets,
-            DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, ExileStop,
-            ExileViewer, HistoryTurn, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty,
-            ObjectSelector, PaymentCost, PlayerSelector, PropertyValue, TargetClauseRef,
-            TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerRule,
-            TriggerSubject, TurnStep, ValueNeeds, SELECT_EXACTLY_MAX,
+            clause_requirements, effect_target_clauses, Ability, Actor, Aggregate, AttachHost,
+            BoundController, CastFrom, CastManaValue, CastWindow, CompareOp, Condition,
+            ContextRead, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
+            EffectValue, Except, ExileStop, ExileViewer, HistoryTurn, LibraryEnd, LinkedChooser,
+            LinkedExile, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector,
+            PropertyValue, TargetClauseRef, TargetRequirement, TargetSpec, TargetsTogether,
+            TriggerCondition, TriggerRule, TriggerSubject, TurnStep, ValueNeeds,
+            SELECT_EXACTLY_MAX,
         },
         binding::ZoneSelection,
         card::{
@@ -74,7 +75,7 @@ impl EffectFrame {
         Self {
             remembered: trigger.remembered.clone().into(),
             source_identity: Some(trigger.source_identity),
-            ..Self::for_stack(trigger.controller, Vec::new(), Vec::new())
+            ..Self::for_stack(trigger.controller, Vec::new(), Vec::new(), None)
         }
     }
 
@@ -94,10 +95,11 @@ impl EffectFrame {
     /// requirements. Retargeting and copying keep those requirement indices.
     /// A clause with no effects only declares its target: it leaves the cursor
     /// alone, so later instructions read the first clause as "it".
-    fn for_stack(
+    pub(super) fn for_stack(
         controller: PlayerId,
         effects: Vec<Effect>,
         targets: Vec<ResolutionTarget>,
+        requirement_bases: Option<Box<[usize]>>,
     ) -> Self {
         // Clause-free programs run as passed, without a second vector.
         let program = if effects
@@ -109,7 +111,12 @@ impl EffectFrame {
             for effect in effects {
                 match effect {
                     Effect::TargetClause { effects, .. } => {
-                        if !effects.is_empty() {
+                        // A bullet's first clause moves the cursor even when
+                        // empty, so its trailing effects read bullet-local clauses.
+                        let starts_bullet = requirement_bases
+                            .as_deref()
+                            .is_some_and(|bases| bases.get(index) == Some(&index));
+                        if !effects.is_empty() || starts_bullet {
                             bound.push(Effect::SelectTargetRequirement { index });
                         }
                         index += 1;
@@ -124,6 +131,7 @@ impl EffectFrame {
         };
         Self {
             targets,
+            requirement_bases,
             ..Self::new(controller, program)
         }
     }
@@ -2156,7 +2164,12 @@ impl Game {
                 object,
                 attach_to: None,
             },
-            ..EffectFrame::for_stack(spell.controller, effects, targets)
+            ..EffectFrame::for_stack(
+                spell.controller,
+                effects,
+                targets,
+                program.requirement_bases(),
+            )
         };
         // CR 702.47: legality was checked for the entire spell. Execute
         // each text in a fresh scope, retaining its local clause numbering.
@@ -2174,8 +2187,9 @@ impl Game {
                 announced_costs: frame.announced_costs.clone(),
                 x: frame.x,
                 spent: frame.spent.clone(),
+                chosen_value: frame.chosen_value.clone(),
                 completion: frame.completion,
-                ..EffectFrame::for_stack(spell.controller, effects, local)
+                ..EffectFrame::for_stack(spell.controller, effects, local, None)
             };
             frame.completion = FrameCompletion::Frame(Box::new(next));
         }
@@ -2475,7 +2489,12 @@ impl Game {
             ability_face: Some(linked_face),
             completion: FrameCompletion::Ability(ability.id),
             resolutions_this_turn,
-            ..EffectFrame::for_stack(ability.controller, effects, targets)
+            ..EffectFrame::for_stack(
+                ability.controller,
+                effects,
+                targets,
+                ability.requirement_bases,
+            )
         };
         self.run_frame(frame);
     }
@@ -2513,6 +2532,9 @@ impl Game {
         let intervening_if = rule.intervening_if.cloned();
         let reads_resolution_count = effects.iter().any(Effect::reads_resolution_count);
         let ability_key = triggered.ability_key();
+        let requirement_bases = rule
+            .modes()
+            .and_then(|modes| modes.requirement_bases(&triggered.chosen_modes));
         let copiable_ability = match rule.event {
             TriggerCarrier::Condition(condition)
                 if effects.iter().any(Effect::retains_copy_ability) =>
@@ -2554,7 +2576,7 @@ impl Game {
             ability_face: ability_key.and(triggered.source_definition_id),
             acquired: occurrence.acquired,
             completion: FrameCompletion::Ability(triggered.id),
-            ..EffectFrame::for_stack(occurrence.controller, effects, targets)
+            ..EffectFrame::for_stack(occurrence.controller, effects, targets, requirement_bases)
         };
         // CR 603.4: recheck before counting a resolution. The frame keeps
         // the spell's kicker choice even if its permanent has since left.
@@ -2586,7 +2608,15 @@ impl Game {
                 &spell.announced_costs,
             )
             .requirements(),
-            StackObject::ActivatedAbility(ability) => effect_target_requirements(&ability.effects),
+            StackObject::ActivatedAbility(ability) => {
+                let mut clauses = effect_target_clauses(&ability.effects);
+                if let Some(bases) = ability.requirement_bases.as_deref() {
+                    for (clause, &base) in clauses.iter_mut().zip(bases) {
+                        *clause = clause.after(base);
+                    }
+                }
+                clause_requirements(clauses)
+            }
             StackObject::TriggeredAbility(trigger) => {
                 stacked_trigger_rule(trigger).target_requirements(Some(&trigger.chosen_modes))
             }
@@ -3191,7 +3221,7 @@ impl Game {
                 let frame = frame?;
                 let targeted = |seat: PlayerId| {
                     frame
-                        .legal_slots(Some(*index))
+                        .legal_slots(Some(frame.clause_base() + *index))
                         .any(|slot| slot.target == Target::Player(seat))
                 };
                 let seats = both().map(|seat| targeted(seat).then_some(seat));
@@ -3735,7 +3765,14 @@ impl Game {
                         source, transform, ..
                     } = effect.as_mut()
                     {
-                        if matches!(source, DamageSource::Selected) {
+                        if matches!(source, DamageSource::Target) {
+                            // CR 115.1: an illegal target leaves no source to prevent.
+                            *source = DamageSource::Exact(match frame.primary_target()? {
+                                Target::StackSpell(id) => id,
+                                Target::Permanent(id) => self.permanent_object(id)?,
+                                _ => return None,
+                            });
+                        } else if matches!(source, DamageSource::Selected) {
                             let chosen = *frame.selected.first()?;
                             let (_, pinned) = self
                                 .damage_source_choices()
@@ -4220,6 +4257,7 @@ impl Game {
                 let library_top_departure = what.is_library_top();
                 let inspected_selection = frame.selected_from.is_none()
                     && !(*to == ZoneType::Hand && *unrevealed)
+                    && !(*to == ZoneType::Exile && *face_down)
                     && selects_scoped_partition(what);
                 let ninja_defender = frame.spent.returned_attack_target();
                 let mut events = Vec::new();

@@ -775,3 +775,97 @@ mod the_gitrog_monster {
         assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
     }
 }
+
+/// Traverse the Ulvenwald fetches a basic land, or a creature or any land
+/// with delirium (four card types in your graveyard).
+#[test]
+fn traverse_the_ulvenwald_upgrades_its_search_with_delirium() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::offered_cards,
+        play::{cast, pass_until, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let names = |s: &crate::support::game::Scenario| -> Vec<String> {
+        offered_cards(s)
+            .iter()
+            .map(|id| s.game().state[*id].name.clone())
+            .collect()
+    };
+    let deck = [
+        "Traverse the Ulvenwald",
+        "Gray Ogre",
+        "Stomping Ground",
+        "Forest",
+    ];
+    let mut plain = five_color_setup(&deck);
+    cast(&mut plain, "Traverse the Ulvenwald");
+    spend_colorless(&mut plain);
+    pass_until(&mut plain, ActionSpaceKind::LookAndSelect);
+    let basic = names(&plain);
+    assert!(basic
+        .iter()
+        .all(|n| n != "Gray Ogre" && n != "Stomping Ground"));
+
+    let mut delirious = five_color_setup(&[
+        "Traverse the Ulvenwald",
+        "Gray Ogre",
+        "Stomping Ground",
+        "Lightning Bolt",
+        "Sol Ring",
+        "Plains",
+        "Hill Giant",
+    ]);
+    for card in ["Lightning Bolt", "Sol Ring", "Plains", "Hill Giant"] {
+        plant_in_graveyard(&mut delirious, 0, card);
+    }
+    cast(&mut delirious, "Traverse the Ulvenwald");
+    spend_colorless(&mut delirious);
+    pass_until(&mut delirious, ActionSpaceKind::LookAndSelect);
+    let upgraded = names(&delirious);
+    assert!(upgraded.iter().any(|n| n == "Gray Ogre"), "{upgraded:?}");
+    assert!(
+        upgraded.iter().any(|n| n == "Stomping Ground"),
+        "{upgraded:?}"
+    );
+}
+
+/// Delirium counts card types only: a double-faced card contributes its front
+/// face, and an artifact creature contributes both types.
+#[test]
+fn traverse_the_ulvenwald_counts_card_types_not_cards() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::offered_cards,
+        play::{cast, pass_until, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let offers_creature = |graveyard: &[&str]| -> bool {
+        let mut deck = vec!["Traverse the Ulvenwald", "Gray Ogre", "Forest"];
+        deck.extend_from_slice(graveyard);
+        let mut s = five_color_setup(&deck);
+        for card in graveyard {
+            plant_in_graveyard(&mut s, 0, card);
+        }
+        cast(&mut s, "Traverse the Ulvenwald");
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        offered_cards(&s)
+            .iter()
+            .any(|id| s.game().state[*id].name == "Gray Ogre")
+    };
+    // Treasure Map's land back face does not count: artifact, creature,
+    // instant is three types, with a repeated type and a subtype ignored.
+    assert!(!offers_creature(&[
+        "Treasure Map",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt"
+    ]));
+    // Artifact creature + instant + land is four types from three cards.
+    assert!(offers_creature(&[
+        "Myr Retriever",
+        "Lightning Bolt",
+        "Plains"
+    ]));
+}

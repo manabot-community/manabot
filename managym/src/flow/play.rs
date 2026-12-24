@@ -6188,6 +6188,11 @@ impl Game {
             answers: TargetAnswers::default(),
             copiable_ability: None,
             cant_be_copied: ability.cant_be_copied,
+            requirement_bases: ability
+                .ability
+                .effects
+                .modes()
+                .and_then(|modes| modes.requirement_bases(&chosen_modes)),
             effects: ability.ability.effects.into_selected(&chosen_modes),
             chosen_modes,
             program,
@@ -6265,6 +6270,9 @@ impl Game {
             answers: TargetAnswers::default(),
             copiable_ability: None,
             cant_be_copied: ability.ability.cant_be_copied,
+            requirement_bases: effects
+                .modes()
+                .and_then(|modes| modes.requirement_bases(&chosen_modes)),
             effects: effects.into_selected(&chosen_modes),
             chosen_modes,
             program,

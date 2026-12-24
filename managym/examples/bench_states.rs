@@ -3359,7 +3359,10 @@ fn run(
                 ))
             || (layer == "step:land"
                 && !recipe.state.starts_with("kuruk-waterbend")
-                && recipe.state != "fin_exile_play_grants")
+                && !matches!(
+                    recipe.state.as_str(),
+                    "fin_exile_play_grants" | "explore-lands"
+                ))
         {
             continue;
         }
@@ -3368,7 +3371,7 @@ fn run(
             ("ruins-mine", "x", "step:choice") => actions(&mut probe).iter().position(
                 |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size + 1),
             ),
-            ("field-wave", "last-land", "step:choice")
+            ("field-wave" | "rage-lands", "last-land", "step:choice")
             | ("yorion-blink", "first" | "last", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::SelectCard { .. })),
@@ -3430,7 +3433,8 @@ fn run(
                     )
                 })
             }
-            ("mariner-targets", "second-target", "step:choice") => {
+            ("quandrix-shuffle", "owner", "step:choice")
+            | ("mariner-targets", "second-target", "step:choice") => {
                 actions(&mut probe).iter().position(|a| {
                     matches!(
                         a,
@@ -3449,6 +3453,21 @@ fn run(
                     if game.characteristics(*permanent).name == "Wizard's Rockets")
                 })
             }
+            ("quandrix-shuffle", "second-mode", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::ChooseMode { mode: 3, .. })),
+            ("quandrix-shuffle", "grave-0" | "grave-1" | "grave-2", "step:choice") => {
+                actions(&mut probe).iter().position(|a| {
+                    matches!(
+                        a,
+                        Action::ChooseTarget {
+                            target: Target::GraveyardCard(_),
+                            ..
+                        }
+                    )
+                })
+            }
+            ("wrath-energy", "payment", "step:choice") => Some(recipe.size),
             ("burglars-plot", _, "step:cast") => first_action(&mut probe, "adventure"),
             ("squad-entries" | "chalice-count" | "infiltrator-count", "count", "step:choice")
             | ("otter-division", "choose-x", "step:choice") => actions(&mut probe)

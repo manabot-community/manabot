@@ -1472,3 +1472,70 @@ fn hazoret_the_fervent_discards_a_card_to_hit_each_opponent_for_two() {
     s.assert_zone_size(0, ZoneType::Hand, 0);
     s.assert_zone_size(0, ZoneType::Graveyard, 1);
 }
+
+fn censor_against_ogre(
+    spare: usize,
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::ObjectId,
+) {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::stack_spell_card,
+        play::{cast, cast_card},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::game_object::{PlayerId, Target},
+    };
+    let mut s = five_color_unfunded_setup(&["Censor", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "2R");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    cast_card(&mut s, ogre);
+    let ogre = stack_spell_card(&s, "Gray Ogre");
+    s.set_player_mana_pool(0, "1U");
+    cast(&mut s, "Censor");
+    assert!(s.choose_target(Target::StackSpell(ogre)));
+    s.set_player_mana_pool(0, &spare.to_string());
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    (s, ogre)
+}
+
+#[test]
+fn censor_counters_unless_its_controller_pays_one() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{settle, spend_colorless},
+    };
+    use managym::{agent::action::ActionType, state::zone::ZoneType};
+    let (mut s, ogre) = censor_against_ogre(1);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    let (mut s, _) = censor_against_ogre(1);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+#[test]
+fn censor_cycles_for_blue() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::zone_of,
+        play::{activate_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Censor", "Gray Ogre"]);
+    let censor = move_to_hand(&mut s, "Censor");
+    s.set_player_mana_pool(0, "U");
+    let library = s.zone_size(0, ZoneType::Library);
+    activate_card(&mut s, censor, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, censor), Some(ZoneType::Graveyard));
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+}

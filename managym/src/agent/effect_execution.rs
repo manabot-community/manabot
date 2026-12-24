@@ -3542,6 +3542,7 @@ mod tests {
                 ability: ActivatedAbilityOnStack {
                     chosen_modes: Vec::new(),
                     effects: Vec::new(),
+                    requirement_bases: None,
                     copiable_ability: None,
                     program: false,
                     cant_be_copied: false,

@@ -637,7 +637,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     witnesses!(out, DamageSource;
         Matching { whose, predicate: Some(predicate()) },
-        This, Attached, Selected, ; omit Exact,
+        This, Attached, Selected, Target, ; omit Exact,
     );
     witnesses!(out, DamageRecipient;
         This,

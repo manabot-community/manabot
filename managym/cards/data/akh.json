@@ -55,6 +55,30 @@
     "text_box": "Indestructible\n{T}: Add {C}.\n{5}, {T}: Add five mana in any combination of colors."
   },
   {
+    "key": "akh.censor",
+    "scryfall_id": "4cb4e315-1a77-479a-9f15-fb23575de805",
+    "name": "Censor",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CounterUnlessPays",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "cost": {"Mana": "{1}"}
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{U}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Counter target spell unless its controller pays {1}.\nCycling {U} ({U}, Discard this card: Draw a card.)"
+  },
+  {
     "key": "akh.commit_memory",
     "scryfall_id": "06c9e2e8-2b4c-4087-9141-6aa25a506626",
     "name": "Commit // Memory",

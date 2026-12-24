@@ -1123,6 +1123,27 @@ fn snapcaster_flashback_keeps_x_and_applies_cost_increases() {
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
 }
 
+/// XMage `FlashbackTest::testSnapcasterMageWithRepeal`: Repeal cast with
+/// granted flashback for X = 2 bounces Snapcaster Mage itself, then exiles.
+#[test]
+fn snapcaster_flashback_repeal_bounces_the_mage_and_exiles() {
+    use crate::support::game::plant_in_graveyard;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{choose_mode, spend_colorless};
+
+    let mut s = five_color_setup(&["Snapcaster Mage", "Repeal"]);
+    let repeal = plant_in_graveyard(&mut s, 0, "Repeal");
+    let mage = grant_snapcaster_flashback(&mut s, repeal);
+    cast_card(&mut s, repeal);
+    choose_mode(&mut s, 2);
+    let target = permanent_of(&s, mage).unwrap();
+    assert!(s.choose_target(Target::Permanent(target)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, mage), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, repeal), Some(ZoneType::Exile));
+}
+
 #[test]
 fn snapcaster_flashback_requires_altar_s_reap_sacrifice() {
     use crate::support::game::plant_in_graveyard;
@@ -1690,4 +1711,37 @@ fn snapcaster_grants_each_half_of_fire_ice_its_own_flashback_cost() {
         s.set_player_mana_pool(0, pool);
         assert_eq!(cast_profiles(&mut s, card), halves, "{pool}");
     }
+}
+
+/// Unburial Rites reanimates from the graveyard and flashbacks for {3}{W}.
+#[test]
+fn unburial_rites_reanimates_and_flashes_back() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{offered_targets, zone_of},
+        play::{cast, cast_card, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Unburial Rites", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    cast(&mut s, "Unburial Rites");
+    spend_colorless(&mut s);
+    let offered = offered_targets(&s);
+    assert!(
+        !offered.contains(&Target::GraveyardCard(bolt)),
+        "{offered:?}"
+    );
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    let rites = crate::support::inspect::find_owned_card_off_battlefield(&s, 0, "Unburial Rites");
+    assert_eq!(zone_of(&s, rites), Some(ZoneType::Graveyard));
+    let second = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "3W");
+    cast_card(&mut s, rites);
+    assert!(s.choose_target(Target::GraveyardCard(second)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+    assert_eq!(zone_of(&s, rites), Some(ZoneType::Exile));
 }

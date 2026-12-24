@@ -461,6 +461,31 @@
     }
   },
   {
+    "key": "mid.fading_hope",
+    "scryfall_id": "c2fb1fff-12be-4bd5-8dba-c36e84d49651",
+    "name": "Fading Hope",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "to": "Hand"
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Property", "of": "Target", "property": "ManaValue"},
+          "op": "Le",
+          "right": 3
+        },
+        "then": [{"effect": "Scry", "count": 1}]
+      }
+    ],
+    "text_box": "Return target creature to its owner's hand. If its mana value was 3 or less, scry 1. (Look at the top card of your library. You may put that card on the bottom.)"
+  },
+  {
     "key": "mid.graveyard_trespasser",
     "scryfall_id": "daa2a273-488f-4285-a069-ad159ad2d393",
     "name": "Graveyard Trespasser",
@@ -1127,6 +1152,51 @@
       }
     ],
     "text_box": "This land enters tapped unless you control two or more other lands.\n{T}: Add {U} or {B}."
+  },
+  {
+    "key": "mid.siphon_insight",
+    "scryfall_id": "d329e2d4-e483-4981-8a0b-6a9a717d50cd",
+    "name": "Siphon Insight",
+    "mana_cost": "{U}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"select": "LibraryTopOf", "player": "Target", "count": 2},
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "face_down": true, "what": "Selected", "to": "Exile"},
+              {"effect": "MayLookAtWhileExiled", "what": "Moved"},
+              {
+                "effect": "GrantPlay",
+                "what": "Moved",
+                "until": "WhileInZone",
+                "terms": {"play_lands": true, "spending": "AnyColor"}
+              },
+              {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+            ],
+            "if_declined": [
+              {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{1}{U}{B}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Look at the top two cards of target opponent's library. Exile one of them face down and put the other on the bottom of that library. You may play the exiled card for as long as it remains exiled, and you may spend mana as though it were mana of any color to cast that spell.\nFlashback {1}{U}{B} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
   },
   {
     "key": "mid.stromkirk_bloodthief",

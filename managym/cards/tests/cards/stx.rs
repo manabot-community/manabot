@@ -2753,6 +2753,173 @@ mod quandrix_apprentice {
     }
 }
 
+mod quandrix_command {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card, plant_in_graveyard, Scenario},
+        inspect::{card_of, library, now, offered_targets, zone_of},
+        play::{cast_card, choose_mode, pay_rest, resolve_top, settle},
+    };
+    use managym::{
+        agent::observation::Observation,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    fn cast_with_modes(s: &mut Scenario, modes: [usize; 2]) {
+        let spell = force_new_card_in_hand(s, 0, "Quandrix Command");
+        cast_card(s, spell);
+        choose_mode(s, modes[0]);
+        choose_mode(s, modes[1]);
+    }
+
+    /// CR 700.2, 115.1: the shuffle mode's graveyard clause follows the bounce
+    /// mode's target but still belongs to the player chosen in its own mode.
+    #[test]
+    fn bounces_a_creature_and_offers_only_the_chosen_players_graveyard() {
+        let mut s = five_color_setup(&["Quandrix Command", "Savannah Lions", "Island", "Plains"]);
+        let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let lions_card = card_of(&s, lions);
+        let ours = plant_in_graveyard(&mut s, 0, "Island");
+        let theirs = plant_in_graveyard(&mut s, 1, "Plains");
+        let before = library(&s, 1);
+        cast_with_modes(&mut s, [0, 3]);
+        assert!(s.choose_target(Target::Permanent(lions)));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(!offered_targets(&s).contains(&Target::GraveyardCard(ours)));
+        assert!(s.choose_target(Target::GraveyardCard(theirs)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, lions_card), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, theirs), Some(ZoneType::Library));
+        assert_eq!(library(&s, 1).len(), before.len() + 1);
+        assert_eq!(zone_of(&s, ours), Some(ZoneType::Graveyard));
+    }
+
+    /// Mode 3 + 4: the counters land on the creature, not the player, and the
+    /// graveyard cards go to the library of the player named by mode 4.
+    #[test]
+    fn puts_counters_and_shuffles_graveyard_cards() {
+        let mut s = five_color_setup(&["Quandrix Command", "Savannah Lions", "Plains"]);
+        let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+        let theirs = plant_in_graveyard(&mut s, 1, "Plains");
+        cast_with_modes(&mut s, [2, 3]);
+        assert!(s.choose_target(Target::Permanent(lions)));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::GraveyardCard(theirs)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(crate::support::inspect::counters(&s, lions), 2);
+        assert_eq!(zone_of(&s, theirs), Some(ZoneType::Library));
+    }
+
+    /// CR 701.24d, ruling: the target player shuffles even when every
+    /// targeted graveyard card became illegal.
+    #[test]
+    fn shuffles_the_player_when_every_graveyard_target_is_gone() {
+        let mut s = five_color_setup(&["Quandrix Command", "Savannah Lions", "Plains"]);
+        let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+        let theirs = plant_in_graveyard(&mut s, 1, "Plains");
+        let before = library(&s, 1);
+        cast_with_modes(&mut s, [2, 3]);
+        assert!(s.choose_target(Target::Permanent(lions)));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::GraveyardCard(theirs)));
+        pay_rest(&mut s);
+        move_card(&mut s, theirs, ZoneType::Exile);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(crate::support::inspect::counters(&s, lions), 2);
+        assert_eq!(library(&s, 1).len(), before.len());
+        assert_ne!(library(&s, 1), before);
+    }
+
+    /// CR 700.2: each chosen mode numbers its own clauses, so the stack text
+    /// reads the shuffle mode's player and cards as clauses 1 and 2.
+    #[test]
+    fn the_stack_text_numbers_each_modes_clauses_from_one() {
+        let mut s = five_color_setup(&["Quandrix Command", "Savannah Lions", "Plains"]);
+        let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let theirs = plant_in_graveyard(&mut s, 1, "Plains");
+        cast_with_modes(&mut s, [0, 3]);
+        assert!(s.choose_target(Target::Permanent(lions)));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::GraveyardCard(theirs)));
+        pay_rest(&mut s);
+        let observation = Observation::for_player(s.game(), PlayerId(0));
+        let text = observation.stack_objects[0].description.as_deref().unwrap();
+        assert!(text.contains("the targets of clause 2"), "{text}");
+        assert!(!text.contains("clause 3"), "{text}");
+        assert!(text.contains("clause 1"), "{text}");
+    }
+
+    /// CR 608.2b, ruling: with every target illegal the spell is countered on
+    /// resolution and none of its modes happens.
+    #[test]
+    fn fizzles_when_every_target_of_both_modes_is_gone() {
+        let mut s = five_color_setup(&["Quandrix Command", "Savannah Lions", "Plains"]);
+        let theirs_lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let theirs_card = card_of(&s, theirs_lions);
+        let ours = s.force_permanent_on_battlefield(0, "Savannah Lions");
+        let ours_card = card_of(&s, ours);
+        cast_with_modes(&mut s, [0, 2]);
+        assert!(s.choose_target(Target::Permanent(theirs_lions)));
+        assert!(s.choose_target(Target::Permanent(ours)));
+        pay_rest(&mut s);
+        move_card(&mut s, theirs_card, ZoneType::Exile);
+        move_card(&mut s, ours_card, ZoneType::Exile);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, ours_card), Some(ZoneType::Exile));
+    }
+
+    /// Mode 2 counters only an artifact or enchantment spell, and a 0-card
+    /// shuffle mode still shuffles its target player.
+    #[test]
+    fn counters_an_artifact_spell_but_never_offers_a_creature_spell() {
+        let mut s = five_color_setup(&["Quandrix Command", "Brineborn Cutthroat", "Sol Ring"]);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        s.set_player_mana_pool(0, "WWWGGUU");
+        let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        cast_card(&mut s, ring);
+        pay_rest(&mut s);
+        let cutthroat = force_new_card_in_hand(&mut s, 0, "Brineborn Cutthroat");
+        cast_card(&mut s, cutthroat);
+        pay_rest(&mut s);
+        let before = library(&s, 1);
+        cast_with_modes(&mut s, [1, 3]);
+        let target = Target::StackSpell(now(&s, ring));
+        assert!(!offered_targets(&s).contains(&Target::StackSpell(now(&s, cutthroat))));
+        assert!(s.choose_target(target));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, ring), Some(ZoneType::Graveyard));
+        assert_eq!(library(&s, 1).len(), before.len());
+    }
+
+    /// CR 608.2b: when the creature target is illegal the other mode still
+    /// resolves for its legal targets.
+    #[test]
+    fn the_shuffle_still_resolves_when_the_creature_target_is_gone() {
+        let mut s = five_color_setup(&["Quandrix Command", "Savannah Lions", "Plains"]);
+        let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let lions_card = card_of(&s, lions);
+        let theirs = plant_in_graveyard(&mut s, 1, "Plains");
+        cast_with_modes(&mut s, [0, 3]);
+        assert!(s.choose_target(Target::Permanent(lions)));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::GraveyardCard(theirs)));
+        pay_rest(&mut s);
+        move_card(&mut s, lions_card, ZoneType::Exile);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, theirs), Some(ZoneType::Library));
+        assert_eq!(zone_of(&s, lions_card), Some(ZoneType::Exile));
+    }
+}
+
 mod quandrix_cultivator {
     use crate::support::{
         game::{enter_battlefield, five_color_setup},
@@ -3257,4 +3424,26 @@ fn elite_spellbinder_tax_does_not_follow_the_cascade_hit() {
     settle(&mut s);
     assert_eq!(s.life(0), 17);
     assert_eq!(zone_of(&s, elf), Some(ZoneType::Battlefield));
+}
+
+/// Vanishing Verse exiles monocolored permanents only.
+#[test]
+fn vanishing_verse_rejects_colorless_and_multicolored_permanents() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Vanishing Verse", "Gray Ogre", "Sol Ring", "Dryad Militant"]);
+    let multicolored = s.force_permanent_on_battlefield(1, "Dryad Militant");
+    let colorless = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let mono = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, mono);
+    cast(&mut s, "Vanishing Verse");
+    assert!(!s.choose_target(Target::Permanent(colorless)));
+    assert!(!s.choose_target(Target::Permanent(multicolored)));
+    assert!(s.choose_target(Target::Permanent(mono)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
 }

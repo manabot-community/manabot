@@ -1288,3 +1288,83 @@ mod shelinda_yevon_acolyte {
         assert_eq!(counters(&s, shelinda), 1);
     }
 }
+
+/// Yuna's Decision: "Find Another Way" returns up to two permanent cards.
+#[test]
+fn yunas_decision_find_another_way_returns_permanent_cards() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "Yuna's Decision",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    cast(&mut s, "Yuna's Decision");
+    choose_mode(&mut s, 1);
+    spend_colorless(&mut s);
+    assert!(!s.choose_target(Target::GraveyardCard(bolt)));
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    assert!(s.choose_target(Target::GraveyardCard(giant)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Hand));
+}
+
+/// Yuna's Decision "Continue the Pilgrimage": sacrifice a creature, draw, then
+/// put a creature card and a land card from hand onto the battlefield.
+#[test]
+fn yunas_decision_continue_the_pilgrimage_sacrifices_draws_and_drops_cards() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{can_play_land, hand, offered_cards},
+        play::{cast, choose_mode, select_card, settle, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Yuna's Decision", "Gray Ogre", "Hill Giant", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    move_to_hand(&mut s, "Hill Giant");
+    move_to_hand(&mut s, "Forest");
+    move_to_hand(&mut s, "Forest");
+    let before = hand(&s, 0).len();
+    cast(&mut s, "Yuna's Decision");
+    choose_mode(&mut s, 0);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        let offered = offered_cards(&s);
+        let id = offered
+            .iter()
+            .copied()
+            .find(|id| matches!(s.game().state[*id].name.as_str(), "Hill Giant" | "Forest"))
+            .unwrap_or(offered[0]);
+        select_card(&mut s, id);
+    }
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
+    assert_eq!(
+        s.zone_size(0, managym::state::zone::ZoneType::Graveyard),
+        2,
+        "the sacrificed creature and the spell"
+    );
+    assert_eq!(
+        hand(&s, 0).len(),
+        before - 1,
+        "one card drawn, two put onto the battlefield"
+    );
+    let forest = hand(&s, 0)
+        .into_iter()
+        .find(|id| s.game().state[*id].name == "Forest")
+        .expect("a second Forest stays in hand");
+    assert!(can_play_land(&s, forest), "the land drop is still unused");
+}
