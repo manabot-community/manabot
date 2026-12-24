@@ -1,12 +1,19 @@
 # Archetype specialists and multi-policy league on 9-set Big Scene
 
-Branching 1-seat specialists from the warm 9-set `W384L12_P6` Scene generalist (`big_scene_9set_jace_r2/jace-geometric-fast@40902` `u2500-ema`) produces real, deck-strength-deconfounded specialization along both macro-strategic (`aggro`, `midrange`, `control`) and color-pair (`RW`, `BU`, `BG`) axes—with **macro-strategic specialization clearly cleaner and more consistent than guild specialization**—yet every 1-seat specialist trails matched homogeneous 2-seat self-play (`s1-generalist-control`: `78.52%` vs `native-v4`, `51.12%` vs `u0`; `s2-generalist-control@u1200`: `51.61%` vs `u0`) by `-1.2` to `-2.6 pp` overall due to 1-seat frozen-opponent drag. Testing a fuller LR/`tau` schedule reset (`s1-specialist-aggro-reset`) disproved the hypothesis that conservative `5e-5` / mature `parent_tau` was starving specialist headroom: resetting LR to `1e-4` and `tau_scale=0.1` pushed KL up `+60%` (`0.130 -> 0.207`), degraded combat discipline (`chump_b` `22.7% -> 25.8%`), and lost `-5.25 ± 3.87 pp` on its own `macro:aggro` slice directly to the conservative `s1-specialist-aggro`.
+**Exploratory (one seed, `$22.50` of `$25`).** We branched specialists from the warm 9-set generalist to see whether diverse, higher-skill opponents could push strength past plain self-play.
+
+- **Specialists do specialize, and macro beats guild as the axis.** Aggro, midrange and control specialists each did best on their own slice (3/3 diagonals) and spread out in play: blocking rose `55.8% → 58.5% → 61.3%` from aggro to control. Guild specialists (RW, BU, BG) showed a shared-color gradient for RW and BU, while BG drifted.
+- **No specialist beat plain two-seat self-play.** Every one-seat specialist trailed `s1-generalist-control` (`78.52%` vs `native-v4`) by `1.2–2.6` points overall. Even on its own slice, the best specialist only matched it. One-seat training against frozen opponents costs about 2.3× more per learner transition, and its policies chump-block more.
+- **Resetting LR and entropy on warm weights hurts.** The reset aggro specialist lost `−5.25 ± 3.87` points to the conservative one on aggro decks.
+- **The league question is still open.** The generalist-vs-specialist-pool run OOM'd and could not be resumed (source upload timeouts). The no-specialist self-pool ablation trailed two-seat control at `u300`.
+
+**Best guess:** keep two-seat self-play as the 9-set continuation default. If a league comes back, build its pool from macro specialists and train symmetrically, so no seat plays against frozen opponents.
 
 ## Question
 
 1. **Macro-strategic vs color-pair (guild) specialization (Stage 1A vs Stage 1B):** Branched from the same warm 9-set `u2500` anchor (`77.17%` vs `native-v4`), do 1-seat specialists trained 80% on a target slice / 20% natural anchor against the full within-set opposing field beat matched homogeneous continuation (`s1-generalist-control`) on their target held-out decks, how much do they forget off-slice, and which axis of the canonical Track 6 `Color (Guild) × Macro` space (`manabot.belief.deck_stats.summarize`, `guild_labels`) carries real playing-strength specialization signal?
 2. **Warm-start schedule reset (Stage 1R):** Does resetting the learning-rate and entropy schedules (`peak_lr=1e-4`, fresh `tau_scale=0.1` power-law decay, 80% live self / 20% anchor) unlock stronger specialist headroom than conservative continuation (`peak_lr=5e-5`, mature `parent_tau ≈ 0.0067` + 250u pulse, 50/50 self/anchor)?
-3. **Multi-policy Stage 2 league vs controls (Stage 2A):** Does training a 1-seat generalist via PFSP against the winning Stage 1 specialist pool (`s2-generalist-league`) beat homogeneous 2-seat continuation (`s2-generalist-control`) and a no-specialist PFSP lagged self-play ablation (`s2-generalist-self-pool`) at equal learner transitions and equal GPU wall time? *(Partial: `s2-generalist-control` completed `u1200`; `s2-generalist-self-pool` reached `u584+` / `u300` evaluated; `s2-generalist-league` resume after the `3d9b8c8c9b` VRAM offload fix was blocked by 5 consecutive Etude Server `408`/`Broken pipe` timeouts on the `41 MB` source archive upload, leaving `$2.50` unspent inside the `$25.00` cap.)*
+3. **Multi-policy Stage 2 league vs controls (Stage 2A):** Does training a 1-seat generalist via PFSP against the winning Stage 1 specialist pool (`s2-generalist-league`) beat homogeneous 2-seat continuation (`s2-generalist-control`) and a no-specialist PFSP lagged self-play ablation (`s2-generalist-self-pool`) at equal learner transitions and equal GPU wall time? *(Partial: `s2-generalist-control` completed `u1200`; `s2-generalist-self-pool` reached `u584+` with `u300` evaluated; `s2-generalist-league` was never resumed after its VRAM fix. See section 4.)*
 
 ## Main results
 
@@ -72,7 +79,7 @@ Projecting every specialist's deconfounded per-deck delta onto standardized `man
 
 - `s2-generalist-control@u1200` (2-seat homogeneous continuation, `$1.61` on L4): **`77.39%`** `[75.53, 79.15]` vs `native-v4` (`n=2048`; ladder `u300: 76.17% -> u600: 75.78% -> u900: 77.34% -> u1200: 76.95%`), and **`51.61%`** `[49.45, 53.77]` H2H vs `anchor-u2500` (`n=2048`, extending `s1-generalist-control@u800`'s `51.12%`).
 - `s2-generalist-self-pool@u300` (1-seat PFSP lagged self-play without specialists): `74.02%` `[70.06, 77.63]` (`n=512`, trailing `s2-generalist-control@u300`'s `76.17%` by `-2.15 pp`); run reached `u584+` (`$2.39`) before exhausting its `$2.40` run cap / attempt limit.
-- `s2-generalist-league@40902`: OOM'd at `u16` (`$0.12`, `21.43 / 22.03 GiB` with 7 compiled external opponent policies resident on L4). Fixed cleanly in `3d9b8c8c9b` (verified via `s2-generalist-self-pool` resume + unit tests), but resuming `s2-generalist-league` hit 5 consecutive Etude Server `408 server_request_timeout` / `Broken pipe` errors while uploading the `41 MB` base64 source archive. `$2.50` remains unspent inside the `$25.00` cap for resuming `s2-generalist-league` (`u16 -> u600`) from a higher-upload link.
+- `s2-generalist-league@40902`: OOM'd at `u16` (`$0.12`, `21.43 / 22.03 GiB` with 7 compiled external opponent policies resident on L4). The fix (opponent policies and EMA offloaded to CPU; see appendix) held on the `s2-generalist-self-pool` resume, but resuming `s2-generalist-league` hit 5 consecutive Etude Server `408 server_request_timeout` / `Broken pipe` errors while uploading the `41 MB` base64 source archive. `$2.50` remains unspent inside the `$25.00` cap for resuming `s2-generalist-league` (`u16 -> u600`) from a higher-upload link.
 
 ## Behaviour changes
 
@@ -97,6 +104,12 @@ Two clear behavioural mechanisms explain the strength results:
 ## League training dynamics
 
 <!-- etude:league_dynamics -->
+
+## Limits
+
+- **One seed.** Every arm is seed `40902`; most single-slice gaps sit inside their 95% intervals, so the diagonal pattern, not any one cell, carries the macro-vs-guild result.
+- **Strongest confound: one-seat versus two-seat training.** Specialists learn from one seat against frozen opponents, while the control learns from both seats of games against itself. The no-specialist self-pool ablation also trailed the control (`-2.15` points at `u300`). So part of the specialist deficit comes from the one-seat regime, not from specialization itself. Co-evolution is the test that separates the two.
+- **MSH is excluded.** A deterministic engine hang (Task `4aa838`) kept MSH out of the eval sweeps, so the results cover 8 of the 9 training sets.
 
 ## Recommendation and revisit triggers
 

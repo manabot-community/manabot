@@ -1371,6 +1371,19 @@ def report() -> Report:
         )
         for population in POPULATIONS
     )
+    lead = Curve(
+        title="Held-out score against native-v4, 8 sets pooled",
+        matches=tuple(
+            Matches(tag=f"{population.lower()}-native-v4")
+            for population in POPULATIONS
+            if population != "MSH"
+        ),
+        caption=(
+            "Every arm branched from the same warm 9-set generalist (77.17% vs native-v4). "
+            "Plain two-seat self-play kept climbing to 78.52% at u800; each one-seat "
+            "specialist, macro or guild, finished 1.2 to 2.6 points behind it overall."
+        ),
+    )
     league_panels = (
         Series(
             title="PFSP opponent pool win-rate EMA",
@@ -1405,14 +1418,12 @@ def report() -> Report:
         update={
             "title": title,
             "summary": (
-                "Exploratory Colab L4 study branched from warm 9-set W384L12_P6 "
-                "(jace-geometric-fast@40902 u2500-ema, ~$22.50 of $25 cap, 560 sealed 8-set MLX eval runs): "
-                "Stage 1A macro specialists (aggro/midrange/control) beat Stage 1B guild specialists (RW/BU/BG) "
-                "on deck-strength-deconfounded diagonal consistency (3/3 vs 2/3 CRN, 3/3 vs 1/3 H2H) and combat "
-                "differentiation, though all 1-seat specialists trailed 2-seat s1-generalist-control (78.52% vs v4) "
-                "by 1.2-2.6pp overall. Stage 1R full LR/tau reset (1e-4, tau_scale=0.1) regressed -5.25+/-3.87pp "
-                "on aggro vs conservative 5e-5/parent_tau. Stage 2A s2-generalist-control@u1200 reached 51.61% vs u0; "
-                "s2-generalist-league resume after the 3d9b8c8c9b VRAM offload fix awaits upload clearance ($2.50 remaining)."
+                "Exploratory single-seed screen on warm 9-set W384L12_P6 (~$22.50 of $25): one-seat "
+                "archetype specialists do specialize, and macro partitions (aggro/midrange/control) "
+                "specialize more cleanly than guild partitions (RW/BU/BG), but every specialist trails "
+                "plain two-seat self-play by 1.2-2.6 pp overall. Resetting LR and entropy on warm weights "
+                "hurt (-5.25 pp on its own slice). The generalist-vs-specialist league run was not "
+                "completed, so the league question stays open."
             ),
             "tier": "experiment",
             "verdict": "inconclusive",
@@ -1427,7 +1438,7 @@ def report() -> Report:
                 "multi-set",
             ),
             "revisit": (
-                "Resume s2-generalist-league@40902 (u16->u600, revision 3d9b8c8c9b) within remaining $2.50 cap once upload clears",
+                "Resume s2-generalist-league@40902 (u16->u600) within the remaining $2.50 once the source upload clears",
                 "Test symmetric 1-seat-per-learner specialist co-evolution (s2-specialist-coev) to eliminate 1-seat frozen-anchor drag",
                 "Re-enable MSH in 9-set automated sweeps after defect Task 4aa838 is fixed",
             ),
@@ -1435,6 +1446,7 @@ def report() -> Report:
             "clock": "updates",
             "score": Score(table="plays", value="score", reference=0.5, range=(0, 1)),
             "evals": per_set_curves,
+            "lead": lead,
             "body": markdown_file(
                 "reports/archetype_league.md",
                 section=title,
