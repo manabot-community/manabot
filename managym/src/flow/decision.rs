@@ -3413,7 +3413,6 @@ impl Game {
                                     .spent
                                     .was_cast_with(crate::state::permission::PlayKeyword::Sneak);
                                 let spell = SpellEntry {
-                                    cast_condition_met: frame.cast_condition_met,
                                     announced_costs: frame.announced_costs.clone(),
                                     x: frame.x.try_into().expect("spell X fits in cast units"),
                                     payment: self

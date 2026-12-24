@@ -3569,11 +3569,11 @@ fn variable_counter_cost_preserves_source_json() {
 #[test]
 fn as_cast_conditions_are_single_and_only_in_spell_effects() {
     #[derive(Default)]
-    struct AsCast(Vec<String>);
+    struct AsCast(Vec<Condition>);
     impl Visitor for AsCast {
         fn node(&mut self, node: &dyn Any) {
             if let Some(Condition::AsCast(inner)) = node.downcast_ref() {
-                self.0.push(format!("{inner:?}"));
+                self.0.push((**inner).clone());
             }
         }
     }
@@ -3591,14 +3591,8 @@ fn as_cast_conditions_are_single_and_only_in_spell_effects() {
             "{}: Condition::AsCast outside spell_effects is never judged",
             face.name
         );
-        in_spell.0.dedup();
-        assert_eq!(
-            in_spell
-                .0
-                .iter()
-                .collect::<std::collections::BTreeSet<_>>()
-                .len(),
-            1,
+        assert!(
+            in_spell.0.windows(2).all(|pair| pair[0] == pair[1]),
             "{}: one distinct Condition::AsCast per face",
             face.name
         );

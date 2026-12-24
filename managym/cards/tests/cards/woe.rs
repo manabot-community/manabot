@@ -3495,6 +3495,241 @@ fn feral_encounter_has_a_creature_deal_damage_at_the_next_combat() {
     assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
 }
 
+/// The discount counts instants, sorceries and Adventure cards, each card once.
+#[test]
+fn hearth_elemental_discount_counts_each_instant_sorcery_and_adventure_card_once() {
+    use crate::support::game::plant_in_graveyard;
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_unfunded_setup(&[
+        "Hearth Elemental",
+        "Lightning Bolt",
+        "Bonecrusher Giant",
+        "Gray Ogre",
+    ]);
+    let elemental = force_new_card_in_hand(&mut s, 0, "Hearth Elemental");
+    for name in ["Lightning Bolt", "Bonecrusher Giant", "Gray Ogre"] {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    let front = |s: &mut crate::support::game::Scenario, pool: &str| {
+        s.set_player_mana_pool(0, pool);
+        crate::support::play::cast_profiles(s, elemental).contains(&SpellProfile::Front)
+    };
+    assert!(!front(&mut s, "2R"));
+    assert!(front(&mut s, "3R"));
+}
+
+/// Stoke Genius empties the hand, draws two, and leaves the creature castable
+/// from exile.
+#[test]
+fn stoke_genius_discards_the_hand_draws_two_and_exiles_the_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{hand, zone_of},
+        play::cast_profile,
+    };
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Hearth Elemental", "Gray Ogre"]);
+    let elemental = force_new_card_in_hand(&mut s, 0, "Hearth Elemental");
+    let discarded = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast_profile(&mut s, elemental, SpellProfile::Adventure);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 2);
+    assert_eq!(zone_of(&s, discarded), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, elemental), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "5R");
+    let exiled = now(&s, elemental);
+    assert!(castable(&mut s, exiled));
+}
+
+/// Counts creatures that died under your control this turn, not the opponent's.
+#[test]
+fn callous_sell_sword_counts_only_your_creatures_that_died_this_turn() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::counters,
+    };
+    let mut s = five_color_setup(&["Callous Sell-Sword", "Gray Ogre", "Hill Giant"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let mine = card_of(&s, mine);
+    let theirs = card_of(&s, theirs);
+    move_card(&mut s, mine, ZoneType::Graveyard);
+    move_card(&mut s, theirs, ZoneType::Graveyard);
+    let sword = force_new_card_in_hand(&mut s, 0, "Callous Sell-Sword");
+    cast_card(&mut s, sword);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let sword = s.battlefield_permanents_named(0, "Callous Sell-Sword")[0];
+    assert_eq!(counters(&s, sword), 1);
+}
+
+/// Rulings `a99db7b1f640`: a spell on the stack with X uses the chosen X for
+/// its mana value (CR 202.3e), so Rolling Thunder pings at X=1 (value 3) and
+/// not at X=2 (value 4).
+#[test]
+fn scalding_viper_reads_the_announced_x_in_mana_value() {
+    use crate::support::play::choose_mode;
+    use managym::flow::turn::StepKind;
+    for (x, life) in [(1, 19), (2, 20)] {
+        let mut s = five_color_unfunded_setup(&["Scalding Viper", "Rolling Thunder"]);
+        s.force_permanent_on_battlefield(0, "Scalding Viper");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "4RR");
+        let thunder = move_from_library(&mut s, 1, "Rolling Thunder", ZoneType::Hand);
+        cast_card(&mut s, thunder);
+        choose_mode(&mut s, x);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        s.assert_life(1, life);
+    }
+}
+
+/// An opponent's spell of mana value 3 or less pings its caster; larger ones and X spells use stack value.
+#[test]
+fn scalding_viper_pings_opponent_casts_by_mana_value_on_the_stack() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Scalding Viper", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Scalding Viper");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "2R");
+    let ogre = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Hand);
+    cast_card(&mut s, ogre);
+    settle(&mut s);
+    s.assert_life(1, 19);
+    s.set_player_mana_pool(1, "3R");
+    let giant = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
+    cast_card(&mut s, giant);
+    settle(&mut s);
+    s.assert_life(1, 19);
+}
+
+/// Song of Totentanz makes X Rats that cannot block, and every creature
+/// then on the battlefield under your control gains haste (CR 611.2c).
+#[test]
+fn song_of_totentanz_makes_hasty_rats_that_cannot_block() {
+    let mut s = five_color_unfunded_setup(&["Song of Totentanz", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let song = force_new_card_in_hand(&mut s, 0, "Song of Totentanz");
+    s.set_player_mana_pool(0, "3R");
+    cast_card(&mut s, song);
+    crate::support::play::choose_mode(&mut s, 3);
+    settle(&mut s);
+    let rats = s.battlefield_permanents_named(0, "Rat Token");
+    assert_eq!(rats.len(), 3);
+    for rat in rats {
+        assert!(crate::support::inspect::keywords(&s, rat).has(Keyword::Haste));
+    }
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert!(crate::support::inspect::keywords(&s, ogre).has(Keyword::Haste));
+}
+
+/// Song of Totentanz grants haste only to creatures on the battlefield as it
+/// resolves; a creature entering later that turn has none (CR 611.2c).
+#[test]
+fn song_of_totentanz_haste_skips_creatures_that_enter_later() {
+    let mut s = five_color_unfunded_setup(&["Song of Totentanz", "Gray Ogre"]);
+    let song = force_new_card_in_hand(&mut s, 0, "Song of Totentanz");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, song);
+    crate::support::play::choose_mode(&mut s, 0);
+    settle(&mut s);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!crate::support::inspect::keywords(&s, ogre).has(Keyword::Haste));
+}
+
+/// Rulings `bbbe51dd3391` and `cbb7abac16f6` (CR 608.2b): Burn Together still
+/// resolves when only one of its targets is illegal; the legal target is
+/// still affected and the illegal one is skipped.
+mod burn_together {
+    use super::*;
+    use crate::support::game::{five_color_setup, move_card, Scenario};
+
+    /// Casts Burn Together (the Adventure half) on `mine` and `other`.
+    fn cast_burn_together(s: &mut Scenario, mine: Target, other: Target) {
+        let sword = crate::support::game::move_to_hand(s, "Callous Sell-Sword");
+        crate::support::play::cast_profile(s, sword, managym::state::card::SpellProfile::Adventure);
+        assert!(s.choose_target(mine));
+        assert!(s.choose_target(other));
+        pay_rest(s);
+    }
+
+    #[test]
+    fn first_target_illegal_deals_no_damage_and_sacrifices_nothing() {
+        let mut s = five_color_setup(&["Callous Sell-Sword", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        cast_burn_together(&mut s, Target::Permanent(ogre), Target::Player(PlayerId(1)));
+        move_card(&mut s, ogre_card, ZoneType::Hand);
+        settle(&mut s);
+        s.assert_life(1, 20);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
+    }
+
+    #[test]
+    fn last_target_illegal_still_sacrifices_the_first_target() {
+        let mut s = five_color_setup(&["Callous Sell-Sword", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let (ogre_card, giant_card) = (card_of(&s, ogre), card_of(&s, giant));
+        cast_burn_together(&mut s, Target::Permanent(ogre), Target::Permanent(giant));
+        move_card(&mut s, giant_card, ZoneType::Hand);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    }
+}
+
+/// Kellan gets no bonus itself: other creatures you control get +1/+0 for each
+/// Aura and Equipment attached to Kellan, counted live.
+#[test]
+fn kellan_the_fae_blooded_pumps_other_creatures_per_attachment_on_it() {
+    use crate::support::game::five_color_setup;
+    use managym::state::game_object::AttachmentTarget;
+    let mut s = five_color_setup(&["Kellan, the Fae-Blooded", "Conqueror's Flail", "Gray Ogre"]);
+    let kellan = s.force_permanent_on_battlefield(0, "Kellan, the Fae-Blooded");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let flail = s.force_permanent_on_battlefield(0, "Conqueror's Flail");
+    let kellan_card = crate::support::inspect::card_of(&s, kellan);
+    assert_eq!(s.game().characteristics(ogre).power, 2);
+    s.game_mut().state.permanents[flail]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(kellan_card));
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+    s.game_mut().state.permanents[flail]
+        .as_mut()
+        .unwrap()
+        .attached_to = None;
+    assert_eq!(s.game().characteristics(ogre).power, 2);
+}
+
+/// Birthright Boon tutors an Aura or Equipment, goes on an adventure, and
+/// Kellan can then be cast from exile.
+#[test]
+fn birthright_boon_searches_then_kellan_casts_from_exile() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{library_card, permanent_of},
+        play::cast_profile,
+    };
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Kellan, the Fae-Blooded", "Conqueror's Flail"]);
+    let flail = library_card(&s, 0, "Conqueror's Flail");
+    let kellan = move_to_hand(&mut s, "Kellan, the Fae-Blooded");
+    cast_profile(&mut s, kellan, SpellProfile::Adventure);
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, flail);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, flail), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, kellan), Some(ZoneType::Exile));
+    assert!(castable(&mut s, kellan));
+    cast_card(&mut s, kellan);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(permanent_of(&s, kellan).is_some());
+}
+
 mod instants_part_one {
     use crate::support::{
         game::five_color_setup,
@@ -3576,32 +3811,12 @@ mod instants_part_one {
     }
 
     #[test]
-    fn taken_by_nightmares_exiles_and_scries_only_with_an_enchantment() {
-        let mut s = five_color_setup(&["Taken by Nightmares", "Gray Ogre"]);
-        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let card = crate::support::inspect::card_of(&s, ogre);
-        cast(&mut s, "Taken by Nightmares");
-        assert!(s.choose_target(Target::Permanent(ogre)));
-        spend_colorless(&mut s);
-        settle(&mut s);
-        assert_eq!(
-            zone_of(&s, crate::support::inspect::now(&s, card)),
-            Some(ZoneType::Exile)
-        );
-    }
-
-    #[test]
     fn feed_the_cauldron_makes_food_only_on_your_turn() {
-        for (victim_seat, food) in [(1usize, 1usize)] {
-            let mut s = five_color_setup(&["Feed the Cauldron", "Gray Ogre"]);
-            let ogre = s.force_permanent_on_battlefield(victim_seat, "Gray Ogre");
-            cast(&mut s, "Feed the Cauldron");
-            assert!(s.choose_target(Target::Permanent(ogre)));
-            spend_colorless(&mut s);
-            settle(&mut s);
-            assert!(s.game().state.permanents[ogre].is_none());
-            assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), food);
-        }
+        let mut s = five_color_setup(&["Feed the Cauldron", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast_on_permanent(&mut s, "Feed the Cauldron", ogre);
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
     }
 
     #[test]
@@ -3788,23 +4003,24 @@ mod instants_part_one {
 
     #[test]
     fn taken_by_nightmares_scries_two_only_when_you_control_an_enchantment() {
-        for (enchanted, scries) in [(true, true), (false, false)] {
+        for enchanted in [false, true] {
             let mut s =
                 five_color_setup(&["Taken by Nightmares", "Gray Ogre", "Honor of the Pure"]);
             if enchanted {
                 s.force_permanent_on_battlefield(0, "Honor of the Pure");
             }
             let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let card = crate::support::inspect::card_of(&s, ogre);
             cast(&mut s, "Taken by Nightmares");
             assert!(s.choose_target(Target::Permanent(ogre)));
             spend_colorless(&mut s);
-            if scries {
-                pass_until(&mut s, ActionSpaceKind::Scry);
-                assert!(has_action(&s, |a| matches!(a, Action::ScryCard { .. })));
-            }
+            crate::support::play::resolve_top(&mut s);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+            assert_eq!(
+                has_action(&s, |a| matches!(a, Action::ScryCard { .. })),
+                enchanted
+            );
             settle(&mut s);
-            assert!(s.game().state.permanents[ogre].is_none());
-            assert!(!has_action(&s, |a| matches!(a, Action::ScryCard { .. })));
         }
     }
 
@@ -4289,190 +4505,6 @@ fn rowans_grim_search_bargained_keeps_the_chosen_cards_and_bins_the_rest() {
     }
 }
 
-/// The discount counts instants, sorceries and Adventure cards, each card once.
-#[test]
-fn hearth_elemental_discount_counts_each_instant_sorcery_and_adventure_card_once() {
-    use crate::support::game::plant_in_graveyard;
-    use managym::state::card::SpellProfile;
-    let mut s = five_color_unfunded_setup(&[
-        "Hearth Elemental",
-        "Lightning Bolt",
-        "Bonecrusher Giant",
-        "Gray Ogre",
-    ]);
-    let elemental = force_new_card_in_hand(&mut s, 0, "Hearth Elemental");
-    for name in ["Lightning Bolt", "Bonecrusher Giant", "Gray Ogre"] {
-        plant_in_graveyard(&mut s, 0, name);
-    }
-    let front = |s: &mut crate::support::game::Scenario, pool: &str| {
-        s.set_player_mana_pool(0, pool);
-        crate::support::play::cast_profiles(s, elemental).contains(&SpellProfile::Front)
-    };
-    assert!(!front(&mut s, "2R"));
-    assert!(front(&mut s, "3R"));
-}
-
-/// Stoke Genius empties the hand, draws two, and leaves the creature castable
-/// from exile.
-#[test]
-fn stoke_genius_discards_the_hand_draws_two_and_exiles_the_creature() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::{hand, zone_of},
-        play::cast_profile,
-    };
-    use managym::state::card::SpellProfile;
-    let mut s = five_color_setup(&["Hearth Elemental", "Gray Ogre"]);
-    let elemental = force_new_card_in_hand(&mut s, 0, "Hearth Elemental");
-    let discarded = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
-    cast_profile(&mut s, elemental, SpellProfile::Adventure);
-    pay_rest(&mut s);
-    settle(&mut s);
-    assert_eq!(hand(&s, 0).len(), 2);
-    assert_eq!(zone_of(&s, discarded), Some(ZoneType::Graveyard));
-    assert_eq!(zone_of(&s, elemental), Some(ZoneType::Exile));
-    s.set_player_mana_pool(0, "5R");
-    let exiled = now(&s, elemental);
-    assert!(castable(&mut s, exiled));
-}
-
-/// Counts creatures that died under your control this turn, not the opponent's.
-#[test]
-fn callous_sell_sword_counts_only_your_creatures_that_died_this_turn() {
-    use crate::support::{
-        game::{five_color_setup, move_card},
-        inspect::counters,
-    };
-    let mut s = five_color_setup(&["Callous Sell-Sword", "Gray Ogre", "Hill Giant"]);
-    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
-    let mine = card_of(&s, mine);
-    let theirs = card_of(&s, theirs);
-    move_card(&mut s, mine, ZoneType::Graveyard);
-    move_card(&mut s, theirs, ZoneType::Graveyard);
-    let sword = force_new_card_in_hand(&mut s, 0, "Callous Sell-Sword");
-    cast_card(&mut s, sword);
-    pay_rest(&mut s);
-    settle(&mut s);
-    let sword = s.battlefield_permanents_named(0, "Callous Sell-Sword")[0];
-    assert_eq!(counters(&s, sword), 1);
-}
-
-/// Rulings `a99db7b1f640`: a spell on the stack with X uses the chosen X for
-/// its mana value (CR 202.3e), so Rolling Thunder pings at X=1 (value 3) and
-/// not at X=2 (value 4).
-#[test]
-fn scalding_viper_reads_the_announced_x_in_mana_value() {
-    use crate::support::play::choose_mode;
-    use managym::flow::turn::StepKind;
-    for (x, life) in [(1, 19), (2, 20)] {
-        let mut s = five_color_unfunded_setup(&["Scalding Viper", "Rolling Thunder"]);
-        s.force_permanent_on_battlefield(0, "Scalding Viper");
-        s.advance_to_active_step(1, StepKind::Main);
-        s.set_player_mana_pool(1, "4RR");
-        let thunder = move_from_library(&mut s, 1, "Rolling Thunder", ZoneType::Hand);
-        cast_card(&mut s, thunder);
-        choose_mode(&mut s, x);
-        assert!(s.choose_target(Target::Player(PlayerId(0))));
-        settle(&mut s);
-        s.assert_life(1, life);
-    }
-}
-
-/// An opponent's spell of mana value 3 or less pings its caster; larger ones and X spells use stack value.
-#[test]
-fn scalding_viper_pings_opponent_casts_by_mana_value_on_the_stack() {
-    use managym::flow::turn::StepKind;
-    let mut s = five_color_unfunded_setup(&["Scalding Viper", "Gray Ogre", "Hill Giant"]);
-    s.force_permanent_on_battlefield(0, "Scalding Viper");
-    s.advance_to_active_step(1, StepKind::Main);
-    s.set_player_mana_pool(1, "2R");
-    let ogre = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Hand);
-    cast_card(&mut s, ogre);
-    settle(&mut s);
-    s.assert_life(1, 19);
-    s.set_player_mana_pool(1, "3R");
-    let giant = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
-    cast_card(&mut s, giant);
-    settle(&mut s);
-    s.assert_life(1, 19);
-}
-
-/// Song of Totentanz makes X Rats that cannot block, and every creature
-/// then on the battlefield under your control gains haste (CR 611.2c).
-#[test]
-fn song_of_totentanz_makes_hasty_rats_that_cannot_block() {
-    let mut s = five_color_unfunded_setup(&["Song of Totentanz", "Gray Ogre"]);
-    s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let song = force_new_card_in_hand(&mut s, 0, "Song of Totentanz");
-    s.set_player_mana_pool(0, "3R");
-    cast_card(&mut s, song);
-    crate::support::play::choose_mode(&mut s, 3);
-    settle(&mut s);
-    let rats = s.battlefield_permanents_named(0, "Rat Token");
-    assert_eq!(rats.len(), 3);
-    for rat in rats {
-        assert!(crate::support::inspect::keywords(&s, rat).has(Keyword::Haste));
-    }
-    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
-    assert!(crate::support::inspect::keywords(&s, ogre).has(Keyword::Haste));
-}
-
-/// Song of Totentanz grants haste only to creatures on the battlefield as it
-/// resolves; a creature entering later that turn has none (CR 611.2c).
-#[test]
-fn song_of_totentanz_haste_skips_creatures_that_enter_later() {
-    let mut s = five_color_unfunded_setup(&["Song of Totentanz", "Gray Ogre"]);
-    let song = force_new_card_in_hand(&mut s, 0, "Song of Totentanz");
-    s.set_player_mana_pool(0, "R");
-    cast_card(&mut s, song);
-    crate::support::play::choose_mode(&mut s, 0);
-    settle(&mut s);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    assert!(!crate::support::inspect::keywords(&s, ogre).has(Keyword::Haste));
-}
-
-/// Rulings `bbbe51dd3391` and `cbb7abac16f6` (CR 608.2b): Burn Together still
-/// resolves when only one of its targets is illegal; the legal target is
-/// still affected and the illegal one is skipped.
-mod burn_together {
-    use super::*;
-    use crate::support::game::{five_color_setup, move_card, Scenario};
-
-    /// Casts Burn Together (the Adventure half) on `mine` and `other`.
-    fn cast_burn_together(s: &mut Scenario, mine: Target, other: Target) {
-        let sword = crate::support::game::move_to_hand(s, "Callous Sell-Sword");
-        crate::support::play::cast_profile(s, sword, managym::state::card::SpellProfile::Adventure);
-        assert!(s.choose_target(mine));
-        assert!(s.choose_target(other));
-        pay_rest(s);
-    }
-
-    #[test]
-    fn first_target_illegal_deals_no_damage_and_sacrifices_nothing() {
-        let mut s = five_color_setup(&["Callous Sell-Sword", "Gray Ogre"]);
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let ogre_card = card_of(&s, ogre);
-        cast_burn_together(&mut s, Target::Permanent(ogre), Target::Player(PlayerId(1)));
-        move_card(&mut s, ogre_card, ZoneType::Hand);
-        settle(&mut s);
-        s.assert_life(1, 20);
-        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
-    }
-
-    #[test]
-    fn last_target_illegal_still_sacrifices_the_first_target() {
-        let mut s = five_color_setup(&["Callous Sell-Sword", "Gray Ogre", "Hill Giant"]);
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-        let (ogre_card, giant_card) = (card_of(&s, ogre), card_of(&s, giant));
-        cast_burn_together(&mut s, Target::Permanent(ogre), Target::Permanent(giant));
-        move_card(&mut s, giant_card, ZoneType::Hand);
-        settle(&mut s);
-        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
-    }
-}
-
 fn wicked_roles(s: &crate::support::game::Scenario, seat: usize) -> usize {
     s.battlefield_permanents_named(seat, "Wicked").len()
 }
@@ -4619,10 +4651,6 @@ fn not_dead_after_all_does_nothing_when_the_creature_is_exiled() {
     assert_eq!(wicked_roles(&s, 0), 0);
 }
 
-fn rowdy_research_after_attacks(attackers: usize) -> (bool, bool) {
-    rowdy_research_after_combat(attackers, 0, 0)
-}
-
 /// `dead` of the attackers die and `joined` tokens enter attacking (CR 508.4) before the second main phase.
 fn rowdy_research_after_combat(attackers: usize, dead: usize, joined: usize) -> (bool, bool) {
     use crate::support::{
@@ -4669,10 +4697,10 @@ fn rowdy_research_after_combat(attackers: usize, dead: usize, joined: usize) -> 
 #[test]
 fn rowdy_research_counts_creatures_any_player_attacked_with() {
     // {6}{U} minus three attackers is {3}{U}: affordable for either player.
-    assert_eq!(rowdy_research_after_attacks(3), (true, true));
+    assert_eq!(rowdy_research_after_combat(3, 0, 0), (true, true));
     // Two attackers leave {4}{U}, which {3}{U} can't pay.
-    assert_eq!(rowdy_research_after_attacks(2), (false, false));
-    assert_eq!(rowdy_research_after_attacks(0), (false, false));
+    assert_eq!(rowdy_research_after_combat(2, 0, 0), (false, false));
+    assert_eq!(rowdy_research_after_combat(0, 0, 0), (false, false));
 }
 
 /// A creature that attacked and then died still counts; one that entered
@@ -4965,57 +4993,6 @@ mod the_end {
     }
 }
 
-/// Kellan gets no bonus itself: other creatures you control get +1/+0 for each
-/// Aura and Equipment attached to Kellan, counted live.
-#[test]
-fn kellan_the_fae_blooded_pumps_other_creatures_per_attachment_on_it() {
-    use crate::support::game::five_color_setup;
-    use managym::state::game_object::AttachmentTarget;
-    let mut s = five_color_setup(&["Kellan, the Fae-Blooded", "Conqueror's Flail", "Gray Ogre"]);
-    let kellan = s.force_permanent_on_battlefield(0, "Kellan, the Fae-Blooded");
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let flail = s.force_permanent_on_battlefield(0, "Conqueror's Flail");
-    let kellan_card = crate::support::inspect::card_of(&s, kellan);
-    assert_eq!(s.game().characteristics(ogre).power, 2);
-    s.game_mut().state.permanents[flail]
-        .as_mut()
-        .unwrap()
-        .attached_to = Some(AttachmentTarget::Permanent(kellan_card));
-    assert_eq!(s.game().characteristics(ogre).power, 3);
-    s.game_mut().state.permanents[flail]
-        .as_mut()
-        .unwrap()
-        .attached_to = None;
-    assert_eq!(s.game().characteristics(ogre).power, 2);
-}
-
-/// Birthright Boon tutors an Aura or Equipment, goes on an adventure, and
-/// Kellan can then be cast from exile.
-#[test]
-fn birthright_boon_searches_then_kellan_casts_from_exile() {
-    use crate::support::{
-        game::{five_color_setup, move_to_hand},
-        inspect::{library_card, permanent_of},
-        play::cast_profile,
-    };
-    use managym::state::card::SpellProfile;
-    let mut s = five_color_setup(&["Kellan, the Fae-Blooded", "Conqueror's Flail"]);
-    let flail = library_card(&s, 0, "Conqueror's Flail");
-    let kellan = move_to_hand(&mut s, "Kellan, the Fae-Blooded");
-    cast_profile(&mut s, kellan, SpellProfile::Adventure);
-    pay_rest(&mut s);
-    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-    select_card(&mut s, flail);
-    settle(&mut s);
-    assert_eq!(zone_of(&s, flail), Some(ZoneType::Hand));
-    assert_eq!(zone_of(&s, kellan), Some(ZoneType::Exile));
-    assert!(castable(&mut s, kellan));
-    cast_card(&mut s, kellan);
-    pay_rest(&mut s);
-    settle(&mut s);
-    assert!(permanent_of(&s, kellan).is_some());
-}
-
 /// Witnesses for WotC rulings on the instants and sorceries of this set.
 mod ruling_witnesses {
     use crate::support::{
@@ -5029,66 +5006,44 @@ mod ruling_witnesses {
         zone::ZoneType,
     };
 
-    /// Cast `card` at `target`, remove the target before resolution, then resolve.
-    fn cast_then_lose_the_target(card: &str, victim: &str) -> crate::support::game::Scenario {
-        let mut s = five_color_setup(&[card, victim]);
-        let target = s.force_permanent_on_battlefield(1, victim);
+    /// CR 608.2b. Remove the sole target before resolution.
+    fn cast_then_lose_the_target(card: &str) -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&[card, "Gray Ogre"]);
+        let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
         let target_card = card_of(&s, target);
+        let hand = s.zone_size(0, ZoneType::Hand);
         cast(&mut s, card);
         assert!(s.choose_target(Target::Permanent(target)));
         spend_colorless(&mut s);
         move_card(&mut s, target_card, ZoneType::Graveyard);
         stack_departures(&mut s);
         settle(&mut s);
+        // cast adds the spell to hand first, so an unchanged hand means no draw.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
         s
     }
 
-    /// With its only target gone, the spell is removed from the stack: no Treasure, no card.
     #[test]
     fn flick_a_coin_with_an_illegal_target_does_nothing() {
-        let mut s = five_color_setup(&["Flick a Coin", "Gray Ogre"]);
-        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let ogre_card = card_of(&s, ogre);
-        let hand = s.zone_size(0, ZoneType::Hand);
-        cast(&mut s, "Flick a Coin");
-        assert!(s.choose_target(Target::Permanent(ogre)));
-        spend_colorless(&mut s);
-        move_card(&mut s, ogre_card, ZoneType::Graveyard);
-        stack_departures(&mut s);
-        settle(&mut s);
-        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 0);
-        // `cast` put the spell's card in hand first; nothing was drawn after it left.
-        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        let s = cast_then_lose_the_target("Flick a Coin");
+        assert!(s
+            .battlefield_permanents_named(0, "Treasure Token")
+            .is_empty());
     }
 
-    /// An illegal sole target makes Rat Out fizzle entirely: no Rat.
     #[test]
     fn rat_out_with_an_illegal_target_makes_no_rat() {
-        let s = cast_then_lose_the_target("Rat Out", "Gray Ogre");
-        assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 0);
+        let s = cast_then_lose_the_target("Rat Out");
+        assert!(s.battlefield_permanents_named(0, "Rat Token").is_empty());
     }
 
-    /// CR 608.2b: Plunge into Winter's only target is gone, so it fizzles: no scry, no draw.
     #[test]
     fn plunge_into_winter_with_an_illegal_target_does_nothing() {
-        let mut s = five_color_setup(&["Plunge into Winter", "Gray Ogre"]);
-        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let ogre_card = card_of(&s, ogre);
-        let hand = s.zone_size(0, ZoneType::Hand);
-        cast(&mut s, "Plunge into Winter");
-        assert!(s.choose_target(Target::Permanent(ogre)));
-        spend_colorless(&mut s);
-        move_card(&mut s, ogre_card, ZoneType::Graveyard);
-        stack_departures(&mut s);
-        settle(&mut s);
-        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        cast_then_lose_the_target("Plunge into Winter");
     }
 
-    /// CR 111.1, 303.4: a token Aura is a permanent card-less enchantment; Break the
-    /// Spell destroys it but a token is not a card, so the opponent's token draws nothing.
     #[test]
     fn break_the_spell_destroys_an_opponents_token_enchantment_and_draws() {
-        use crate::support::play::cast;
         let mut s = five_color_setup(&["Break the Spell", "Gray Ogre"]);
         let host = s.force_permanent_on_battlefield(1, "Gray Ogre");
         let role = s

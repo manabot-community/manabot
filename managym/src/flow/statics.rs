@@ -3308,11 +3308,7 @@ impl Game {
         controller: PlayerId,
         source: ObjectId,
     ) -> bool {
-        debug_assert!(
-            condition.needs().fits(ValueNeeds::SOURCE),
-            "condition needs more than its source: {condition:?}"
-        );
-        self.condition_holds(condition, controller, None, Some(source), None)
+        self.check_source_condition_announced(condition, controller, source, None)
     }
 
     /// Answer an intervening "if" (CR 603.4) of the ability of the exact
@@ -3386,7 +3382,7 @@ impl Game {
 
     /// As `condition_holds`, reading `announced` as the costs chosen so far
     /// while a spell is still being priced (CR 601.2b, 601.2f).
-    pub(crate) fn condition_holds_announced(
+    fn condition_holds_announced(
         &self,
         condition: &Condition,
         controller: PlayerId,
@@ -3415,6 +3411,9 @@ impl Game {
         let asker = frame
             .filter(|frame| frame.source().is_some())
             .map_or_else(|| Asker::if_present(source), Asker::Frame);
+        let holds = |inner: &Condition| {
+            self.condition_holds_announced(inner, controller, frame, source, triggering, announced)
+        };
         match condition {
             Condition::OwnsMeldPair { partner } => source.is_some_and(|object| {
                 self.meld_partners(controller, object, partner)
@@ -3616,15 +3615,9 @@ impl Game {
             Condition::SourceDealtDamage => {
                 source_permanent().is_some_and(|permanent| permanent.history.dealt_damage())
             }
-            Condition::AllOf(conditions) => conditions.iter().all(|condition| {
-                self.condition_holds_announced(condition, controller, frame, source, triggering, announced)
-            }),
-            Condition::AnyOf(conditions) => conditions.iter().any(|condition| {
-                self.condition_holds_announced(condition, controller, frame, source, triggering, announced)
-            }),
-            Condition::Not(condition) => {
-                !self.condition_holds_announced(condition, controller, frame, source, triggering, announced)
-            }
+            Condition::AllOf(conditions) => conditions.iter().all(holds),
+            Condition::AnyOf(conditions) => conditions.iter().any(holds),
+            Condition::Not(condition) => !holds(condition),
             Condition::CastFrom { zone, owner } => {
                 source.is_some_and(|object| match self.spell_on_stack(object) {
                     Some(spell) => {
@@ -3646,16 +3639,7 @@ impl Game {
                         }),
                 })
             }
-            Condition::AsCast(_) => match frame {
-                Some(frame) => frame.cast_condition_met,
-                None => source.is_some_and(|object| match self.spell_on_stack(object) {
-                    Some(spell) => spell.cast_condition_met,
-                    None => self
-                        .state
-                        .spell_entry(object)
-                        .is_some_and(|entry| entry.cast_condition_met),
-                }),
-            },
+            Condition::AsCast(_) => frame.is_some_and(|frame| frame.cast_condition_met),
             Condition::Kicked => announced_costs().is_some_and(|costs| costs.has_optional_additional_cost()),
             Condition::GiftPromised => paid(AdditionalCostKind::Gift),
             Condition::OffspringPaid => paid(AdditionalCostKind::Offspring),
