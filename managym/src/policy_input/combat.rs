@@ -57,6 +57,25 @@ impl Projection<'_> {
         self.ask_term = Some(AskTerm::CombatDamage);
         let holder = self.card(split.attacker)?;
         self.ask_on(holder);
+        if split.unblocked {
+            // CR 510.1c: 0 assigns among the blockers, 1 sends it all to
+            // the defender as though unblocked.
+            let defender = game
+                .state
+                .permanent_of(split.attacker)
+                .and_then(|id| game.state.combat.as_ref()?.defender(id))
+                .and_then(|defender| game.attack_target_subject(defender));
+            if let Some(defender) = defender {
+                let target = self.target(defender);
+                self.context.push((answer(AnswerLabel::Defender), target));
+            }
+            return self.offers(actions, |_, action| {
+                let Action::ChooseMode { mode, .. } = action else {
+                    return Err(unsupported(action));
+                };
+                Ok((number(*mode as i32), None))
+            });
+        }
         let blocker = self.card(split.blocker)?;
         self.remaining = Some(split.remaining);
         self.context.push((answer(AnswerLabel::Target), blocker));

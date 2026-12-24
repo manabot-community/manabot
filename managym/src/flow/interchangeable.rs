@@ -2010,6 +2010,7 @@ impl<'a> ReferenceCensus<'a> {
                 minimum: _,
                 remaining: _,
                 last: _,
+                unblocked: _,
                 pass: _,
                 assigned: _,
             } => {

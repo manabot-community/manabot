@@ -1548,6 +1548,9 @@ pub enum Decision {
         minimum: i32,
         remaining: i32,
         last: bool,
+        /// CR 510.1c: the choice is whether to assign as though unblocked.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        unblocked: bool,
         pass: crate::flow::game::CombatDamagePass,
         assigned: Vec<i32>,
     },

@@ -2060,3 +2060,64 @@ fn invasion_of_amonkhet_mills_both_players_then_discards_and_draws() {
     assert_eq!(s.zone_size(1, ZoneType::Graveyard), 3 + 1);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
+
+/// Zilortha, Apex of Ikoria (CR 510.1c): a blocked non-Human creature may
+/// assign its combat damage as though it weren't blocked, all or nothing;
+/// the blocker still deals its own damage. Humans are not offered the choice.
+mod zilortha_unblocked_damage {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, Scenario},
+        play::{attack_with, choose_mode},
+    };
+    use managym::{
+        flow::{decision::Decision, turn::StepKind},
+        state::game_object::PlayerId,
+    };
+
+    fn blocked_attack(attacker: &str) -> (Scenario, managym::state::game_object::PermanentId) {
+        let mut s = combat_priority_setup(&[attacker, "Glory Seeker", "Zilortha, Apex of Ikoria"]);
+        s.force_permanent_on_battlefield(0, "Zilortha, Apex of Ikoria");
+        let creature = s.force_permanent_on_battlefield(0, attacker);
+        let blocker = s.force_permanent_on_battlefield(1, "Glory Seeker");
+        clear_summoning_sickness(&mut s, creature);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, creature);
+        s.advance_to_step(StepKind::DeclareBlockers);
+        s.declare_block();
+        s.advance_to_step(StepKind::CombatDamage);
+        (s, blocker)
+    }
+
+    fn asks_unblocked(s: &Scenario) -> bool {
+        matches!(
+            s.game().state.suspended_decision.as_ref().map(|d| &d.decision),
+            Some(Decision::AssignCombatDamage { unblocked: true, .. })
+        )
+    }
+
+    #[test]
+    fn a_blocked_non_human_may_assign_all_its_damage_to_the_defender() {
+        let (mut s, blocker) = blocked_attack("Gray Ogre");
+        assert!(asks_unblocked(&s));
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        let life = s.life(1);
+        choose_mode(&mut s, 1);
+        assert_eq!(s.life(1), life - 2);
+        assert_eq!(s.game().state.permanents[blocker].as_ref().map(|p| p.damage), Some(0));
+    }
+
+    #[test]
+    fn declining_assigns_damage_to_the_blocker_as_usual() {
+        let (mut s, blocker) = blocked_attack("Gray Ogre");
+        let life = s.life(1);
+        choose_mode(&mut s, 0);
+        assert_eq!(s.life(1), life);
+        assert!(s.game().state.permanents[blocker].is_none());
+    }
+
+    #[test]
+    fn a_blocked_human_is_not_offered_the_choice() {
+        let (s, _) = blocked_attack("Glory Seeker");
+        assert!(!asks_unblocked(&s));
+    }
+}

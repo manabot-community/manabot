@@ -31,6 +31,10 @@ pub(crate) struct CombatDamageSplit {
     pub minimum: i32,
     pub remaining: i32,
     pub last: bool,
+    /// Whether the pending choice is CR 510.1c's "as though it weren't
+    /// blocked" (0 = assign among the blockers, 1 = all to the defender);
+    /// `blocker` then repeats the attacker.
+    pub unblocked: bool,
 }
 
 /// What one creature may answer in the sequential attack declaration.
@@ -958,6 +962,7 @@ impl Game {
                         minimum: split.minimum,
                         remaining: split.remaining,
                         last: split.last,
+                        unblocked: split.unblocked,
                         pass,
                         assigned,
                     },
@@ -1077,6 +1082,36 @@ impl Game {
             if !attacker_deals {
                 continue;
             }
+            // CR 510.1c: a blocked creature that may assign as though
+            // unblocked chooses once per damage step, all or nothing. The
+            // choice is skipped when both answers deal the same damage.
+            if combat.is_blocked(attacker_id)
+                && attacker_damage > 0
+                && (!blockers.is_empty() || (!attacker_has_trample && defender.is_some()))
+                && self.creature_rule(
+                    attacker_id,
+                    &self.characteristics(attacker_id),
+                    self.live_permanent(attacker_id).controller,
+                    CreatureRule::AssignDamageAsUnblocked,
+                )
+            {
+                let Some(answer) = choices.next() else {
+                    return Some(CombatDamageSplit {
+                        attacker: attacker_ref,
+                        blocker: attacker_ref,
+                        minimum: 0,
+                        remaining: 1,
+                        last: false,
+                        unblocked: true,
+                    });
+                };
+                if answer == 1 {
+                    if let Some(target) = defender {
+                        assign(attacker_ref, target, attacker_damage);
+                    }
+                    continue;
+                }
+            }
             let mut remaining_damage = attacker_damage;
             let mut can_trample = attacker_has_trample && defender.is_some();
             for (index, &blocker_id) in blockers.iter().enumerate() {
@@ -1116,6 +1151,7 @@ impl Game {
                         minimum,
                         remaining: remaining_damage,
                         last,
+                        unblocked: false,
                     });
                 };
                 can_trample &= assigned >= lethal;

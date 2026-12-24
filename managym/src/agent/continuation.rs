@@ -1499,6 +1499,7 @@ mod tests {
                 minimum: 2,
                 remaining: 5,
                 last: true,
+                unblocked: false,
                 pass: crate::flow::game::CombatDamagePass::Normal,
                 assigned: Vec::new(),
             },
