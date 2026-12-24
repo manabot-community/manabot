@@ -600,7 +600,7 @@ fn offers_tap(s: &Table, object: ObjectId) -> bool {
     )
 }
 
-/// Cast Go Nuts! with `{G}` coming only from the board's mana creatures and
+/// Cast Go Nuts! with `{G}` coming only from the battlefield and
 /// stop at the first teamwork tap choice.
 fn go_nuts_at_tap_choice(s: &mut Table, mine: PermanentId) {
     let foe = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
@@ -610,6 +610,45 @@ fn go_nuts_at_tap_choice(s: &mut Table, mine: PermanentId) {
         choose(
             s,
             |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == target),
+        );
+    }
+}
+
+#[test]
+fn teamwork_offers_every_squirrel_and_keeps_each_remaining_tap_selectable() {
+    use crate::support::{inspect::offered_cards, play::selection_command};
+
+    for count in [8, 250] {
+        let mut s = five_color_unfunded_setup(&["Go Nuts!", "Runeclaw Bear"]);
+        s.force_permanent_on_battlefield(0, "Forest");
+        let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        let squirrels: Vec<_> = (0..count)
+            .map(|_| {
+                let id = s
+                    .game_mut()
+                    .create_token("token.squirrel_1_1_g", PlayerId(0))
+                    .unwrap();
+                card_of(&s, id)
+            })
+            .collect();
+        go_nuts_at_tap_choice(&mut s, bear);
+
+        for tap in 0..3 {
+            assert!(!offers_teamwork(&s));
+            assert_eq!(offered_cards(&s), [card_of(&s, bear), squirrels[tap]]);
+            let aliases: Vec<_> = squirrels[tap + 1..].iter().map(|&id| (1, id)).collect();
+            assert_eq!(s.game().action_aliases(), aliases);
+            let command = selection_command(&s, squirrels[tap]);
+            s.game_mut().execute_semantic_command(&command).unwrap();
+        }
+        assert!(offers_teamwork(&s));
+        crate::support::play::pay_rest(&mut s);
+        assert_eq!(
+            top_spell(&s)
+                .spent
+                .contributed(How::Tapped, Toward::Teamwork)
+                .collect::<Vec<_>>(),
+            squirrels[..3],
         );
     }
 }

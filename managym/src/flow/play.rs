@@ -32,7 +32,7 @@ use crate::{
             PendingChoice, SpellTargeting,
         },
         knowledge::Announcement,
-        mana::PaymentModel,
+        mana::TeamworkSources,
         modes::ModeSelection,
         payment::{
             forage_food_cost, CostComponent, CostPermissionContext, GraveyardExile,
@@ -2515,8 +2515,7 @@ impl Game {
                             .can_pay_priced_spell(player, object, cast, &priced, life, probe)
                     };
                     self.any_teamwork_taps(
-                        &model,
-                        source.live(self, player).waterbend > 0,
+                        &self.teamwork_sources(&model, source.live(self, player).waterbend > 0),
                         player,
                         power,
                         &[],
@@ -2548,8 +2547,7 @@ impl Game {
     /// creatures of each mana profile that can cover the remaining power.
     pub(super) fn any_teamwork_taps(
         &self,
-        model: &PaymentModel<'_>,
-        waterbend: bool,
+        sources: &TeamworkSources<'_>,
         player: PlayerId,
         owed: i64,
         tapped: &[PermanentId],
@@ -2560,7 +2558,7 @@ impl Game {
         }
         let mut taps = tapped.to_vec();
         let mut owed = owed;
-        let (kinds, mut plain) = self.split_teamwork_taps(model, waterbend, player, tapped);
+        let (kinds, mut plain) = self.split_teamwork_taps(sources, player, tapped);
         plain.sort_by_key(|(_, power)| std::cmp::Reverse(*power));
         for (id, power) in plain {
             if owed <= 0 {
