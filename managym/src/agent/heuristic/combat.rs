@@ -268,7 +268,14 @@ pub(super) fn assign_damage(
     board: &Board<'_>,
     plan: &mut Option<DamageAssignment>,
 ) -> Option<usize> {
-    let [attacker_id, blocker_id, ..] = board.actions.first()?.focus.as_slice() else {
+    let focus = board.actions.first()?.focus.as_slice();
+    if let [_attacker_only] = focus {
+        // CR 510.1c: the unblocked choice names no blocker. Mode 1 sends
+        // all damage to the defender; take it as a blocked attacker that
+        // may do so is usually better off than splitting among blockers.
+        return board.actions.iter().position(|a| a.mode == 1);
+    }
+    let [attacker_id, blocker_id, ..] = focus else {
         return None;
     };
     let attacker = Fighter::new(board.permanent(*attacker_id)?);
