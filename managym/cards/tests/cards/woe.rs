@@ -4083,6 +4083,29 @@ mod adventures {
         assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
     }
 
+    /// CR 400.7: a card that left the graveyard and came back is a new object,
+    /// so Fell Horseman's trigger leaves it in the graveyard.
+    #[test]
+    fn fell_horseman_stays_in_the_graveyard_after_a_round_trip() {
+        let mut s = five_color_setup(&["Fell Horseman", "Lightning Bolt"]);
+        let horseman = s.force_permanent_on_battlefield(0, "Fell Horseman");
+        let card = crate::support::inspect::card_of(&s, horseman);
+        s.set_player_mana_pool(0, "R");
+        let spell = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(horseman)));
+        s.pass_priority();
+        s.pass_priority();
+        let object = crate::support::inspect::now(&s, card);
+        let exiled = crate::support::game::move_card(&mut s, object, ZoneType::Exile);
+        crate::support::game::move_card(&mut s, exiled, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Graveyard)
+        );
+    }
+
     /// Croaking Curse and Galvanic Giant may target an already tapped creature
     /// and still apply their effect.
     #[test]
@@ -4187,6 +4210,26 @@ mod virtues {
             // Four tripled lands would be {12}; untripled they are {4}.
             assert!(!funds_seven(1, "Breeding Pool", 4, payment), "{payment:?}");
         }
+    }
+
+    /// Virtue of Strength produces no mana itself, and a basic land tapped for
+    /// any reason other than its own mana ability yields nothing.
+    #[test]
+    fn virtue_of_strength_makes_no_mana_without_an_untapped_basic_land() {
+        use managym::state::mana::Mana;
+        let mut s = five_color_unfunded_setup(&["Virtue of Strength", "Forest"]);
+        for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+            permanent.tapped = true;
+        }
+        s.force_permanent_on_battlefield(0, "Virtue of Strength");
+        assert_eq!(s.game().producible_mana(PlayerId(0)), Mana::parse(""));
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        assert_eq!(s.game().producible_mana(PlayerId(0)), Mana::parse("GGG"));
+        s.game_mut().state.permanents[forest]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        assert_eq!(s.game().producible_mana(PlayerId(0)), Mana::parse(""));
     }
 
     #[test]
