@@ -106,7 +106,7 @@ fn cleanse(
 ) {
     use crate::support::{
         game::force_new_card_in_hand,
-        play::{cast_card, resolve_top},
+        play::{cast_card, pay_rest, resolve_top},
     };
     use managym::state::game_object::Target;
     let spell = force_new_card_in_hand(s, 0, "Temporal Cleansing");
@@ -128,7 +128,7 @@ fn temporal_cleansing_puts_the_permanent_second_from_the_top_or_on_the_bottom() 
     use crate::support::{
         game::five_color_unfunded_setup,
         inspect::{card_of, library, library_top, now, offered_targets},
-        play::{cast_card, choose_mode},
+        play::{cast_card, choose_mode, pay_rest},
     };
     use managym::{
         agent::action::ActionSpaceKind,
@@ -1028,7 +1028,7 @@ fn chrome_host_seedshark_uses_the_chosen_x_for_the_spells_mana_value() {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand},
         inspect::counters_of,
-        play::{cast_card, choose_mode, settle, spend_colorless},
+        play::{cast_card, choose_mode, pay_rest, settle, spend_colorless},
     };
     use managym::state::permanent::CounterKind;
 
@@ -1053,7 +1053,7 @@ fn chrome_host_seedshark_ignores_creature_spells_and_counts_one_counter() {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand},
         inspect::counters_of,
-        play::{cast_card, settle, spend_colorless},
+        play::{cast_card, pay_rest, settle, spend_colorless},
     };
     use managym::state::permanent::CounterKind;
 
@@ -1246,7 +1246,7 @@ mod invasion_of_gobakhan {
         use crate::support::{
             game::{five_color_setup, force_new_card_in_hand},
             inspect::zone_of,
-            play::{cast_card, spend_colorless},
+            play::{cast_card, pay_rest, spend_colorless},
         };
         use managym::state::{game_object::Target, zone::ZoneType};
         let mut s = five_color_setup(&[SIEGE, "Gray Ogre", "Mirrorform"]);
@@ -1273,7 +1273,7 @@ mod invasion_of_gobakhan {
         use crate::support::{
             game::{five_color_setup, force_new_card_in_hand},
             inspect::{permanent_of, zone_of},
-            play::{cast_card, resolve_top, spend_colorless},
+            play::{cast_card, pay_rest, resolve_top, spend_colorless},
         };
         use managym::state::{game_object::Target, zone::ZoneType};
         let mut s = five_color_setup(&[SIEGE, "Clever Impersonator", "Serra Angel"]);
@@ -1305,7 +1305,7 @@ mod invasion_of_gobakhan {
     fn a_transforming_siege_copy_is_attackable_and_cast_transformed_when_defeated() {
         use crate::support::{
             game::{five_color_setup, force_new_card_in_hand, set_counters},
-            play::{cast_card, resolve_everything, spend_colorless},
+            play::{cast_card, pay_rest, resolve_everything, spend_colorless},
         };
         use managym::state::game_object::Target;
         let mut s = five_color_setup(&[SIEGE, "Outland Liberator", "Mirrorform", "Serra Angel"]);
@@ -1841,7 +1841,7 @@ fn chandra_hopes_beacon_plus_one_permits_casting_only_one_exiled_card() {
 fn chandra_hopes_beacon_copies_only_the_first_instant_or_sorcery_each_turn() {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand},
-        play::{cast_card, settle},
+        play::{cast_card, pay_rest, settle},
     };
     use managym::state::game_object::{PlayerId, Target};
 
@@ -2269,7 +2269,7 @@ mod zilortha_unblocked_damage {
 fn invasion_of_ikoria_searches_for_a_non_human_creature_with_mana_value_x_or_less() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand},
-        play::{cast_card, choose, choose_mode, resolve_top, settle},
+        play::{cast_card, choose, choose_mode, pay_rest, resolve_top, settle},
     };
     use managym::agent::action::{Action, ActionSpaceKind};
     let run = |x: usize, creature: &str| {
@@ -2420,7 +2420,7 @@ fn heliod_the_warped_eclipse_grants_flash_only_to_spells() {
 fn heliod_the_warped_eclipse_reduces_a_flashback_cost() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand},
-        play::{cast_card, castable_with_pool, settle},
+        play::{cast_card, castable_with_pool, pay_rest, settle},
     };
     use managym::state::game_object::PlayerId;
     let mut s = five_color_unfunded_setup(&["Heliod, the Radiant Dawn", "Faithless Looting"]);
@@ -2448,7 +2448,7 @@ fn heliod_the_warped_eclipse_reduces_a_flashback_cost() {
 fn heliod_the_warped_eclipse_reduces_the_total_cost_after_x_is_chosen() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand},
-        play::{cast_card, choose_mode, settle},
+        play::{cast_card, choose_mode, pay_rest, settle},
     };
     use managym::state::game_object::PlayerId;
     let mut s = five_color_unfunded_setup(&["Heliod, the Radiant Dawn", "Mind Twist"]);
@@ -2464,4 +2464,136 @@ fn heliod_the_warped_eclipse_reduces_the_total_cost_after_x_is_chosen() {
     choose_mode(&mut s, 2);
     let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
     assert_eq!(observation.stack_objects[0].effective_mana_value(), Some(3));
+}
+
+mod rona_herald_of_invasion {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, Scenario},
+        inspect::{counters_of, now as now_card, permanent_named, tapped, zone_of},
+        play::{
+            cast_card, enter_and_settle, pay_rest, play_land, resolve_top, select_card, settle,
+            tap, target_opponent,
+        },
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::zones::TransformCause,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+
+    const RONA: &str = "Rona, Herald of Invasion";
+
+    fn tapped_rona(extra: &[&str]) -> (Scenario, managym::state::game_object::PermanentId) {
+        let mut names = vec![RONA];
+        names.extend_from_slice(extra);
+        let mut s = five_color_setup(&names);
+        enter_and_settle(&mut s, RONA);
+        let rona = permanent_named(&s, RONA);
+        tap(&mut s, rona);
+        (s, rona)
+    }
+
+    /// Ruling 2023-04-14 (1d2ce18950eb): the untap trigger goes on the stack
+    /// above the legendary spell, so it resolves first; a nonlegendary spell
+    /// causes no trigger.
+    #[test]
+    fn untap_trigger_resolves_before_the_legendary_spell() {
+        let (mut s, rona) = tapped_rona(&["Vorinclex", "Gray Ogre"]);
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        cast_card(&mut s, ogre);
+        settle(&mut s);
+        assert!(tapped(&s, rona), "a nonlegendary spell does not untap Rona");
+        let vorinclex = force_new_card_in_hand(&mut s, 0, "Vorinclex");
+        cast_card(&mut s, vorinclex);
+        pay_rest(&mut s);
+        assert_eq!(s.game().state.stack_objects.len(), 2, "spell and trigger");
+        resolve_top(&mut s);
+        assert!(!tapped(&s, rona), "the trigger resolved first");
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            1,
+            "the legendary spell is still on the stack"
+        );
+        assert_ne!(zone_of(&s, vorinclex), Some(ZoneType::Battlefield));
+    }
+
+    /// Ruling 2023-04-14 (6db379c77654): playing a legendary land is not
+    /// casting a spell.
+    #[test]
+    fn playing_a_legendary_land_does_not_untap() {
+        let (mut s, rona) = tapped_rona(&["Karakas"]);
+        force_new_card_in_hand(&mut s, 0, "Karakas");
+        play_land(&mut s, "Karakas");
+        settle(&mut s);
+        assert!(s.game().state.stack_objects.is_empty());
+        assert!(tapped(&s, rona));
+    }
+
+    /// A transformed Rona whose damage trigger casts `spell` from the
+    /// controller's hand (the only card left) after a Lightning Bolt hits it.
+    fn bolted_obliterator(
+        spell: &str,
+        extra: &[&str],
+    ) -> (Scenario, managym::state::game_object::ObjectId) {
+        let mut names = vec![RONA, spell, "Lightning Bolt"];
+        names.extend_from_slice(extra);
+        let mut s = five_color_setup(&names);
+        enter_and_settle(&mut s, RONA);
+        let rona = permanent_named(&s, RONA);
+        s.game_mut()
+            .transform_permanent(rona, TransformCause::Instruction);
+        clear_hand(&mut s, 0);
+        let card = force_new_card_in_hand(&mut s, 0, spell);
+        crate::support::play::bolt(&mut s, rona);
+        (s, card)
+    }
+
+    /// Ruling 2023-04-14 (8697b2bdb4e8, 1abd98e24db7): the exiled nonland card
+    /// is cast during the trigger's resolution, and an {X} spell has X = 0.
+    #[test]
+    fn free_cast_happens_during_resolution_with_x_zero() {
+        let (mut s, card) = bolted_obliterator("Mind Twist", &[]);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let hand = s.zone_size(1, ZoneType::Hand);
+        select_card(&mut s, card);
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            target_opponent(&mut s);
+        }
+        assert_eq!(
+            crate::support::inspect::stack_spell_card(&s, "Mind Twist"),
+            now_card(&s, card),
+            "the spell is on the stack while the trigger is still resolving"
+        );
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        assert_eq!(
+            s.zone_size(1, ZoneType::Hand),
+            hand,
+            "X = 0 discards nothing"
+        );
+    }
+
+    /// Ruling 2023-04-14 (6c3c36d17c26): a free cast offers no alternative
+    /// cost, so an impending Overlord enters as a creature with no time counters.
+    #[test]
+    fn free_cast_offers_no_alternative_cost() {
+        let (mut s, card) = bolted_obliterator("Overlord of the Balemurk", &[]);
+        resolve_top(&mut s);
+        select_card(&mut s, card);
+        settle(&mut s);
+        let overlord = permanent_named(&s, "Overlord of the Balemurk");
+        assert_eq!(counters_of(&s, overlord, CounterKind::Time), 0);
+        assert_eq!(s.game().characteristics(overlord).pt(), (5, 5));
+    }
+
+    /// A random land card may be put onto the battlefield under your control.
+    #[test]
+    fn a_random_land_may_be_put_onto_the_battlefield() {
+        let (mut s, card) = bolted_obliterator("Forest", &[]);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    }
 }
