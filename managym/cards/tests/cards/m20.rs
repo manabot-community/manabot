@@ -2481,6 +2481,26 @@ fn knight_of_the_ebon_legion_sums_life_lost_across_the_turn() {
     }
 }
 
+/// The Knight's end-step trigger needs one player to have lost 4 life, not
+/// the total across players: a 2 + 2 split puts no counter on it.
+#[test]
+fn knight_of_the_ebon_legion_ignores_life_lost_split_across_players() {
+    use crate::support::{inspect::counters, play::settle};
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+    let mut s = five_color_setup(&["Knight of the Ebon Legion", "Shock"]);
+    let knight = s.force_permanent_on_battlefield(0, "Knight of the Ebon Legion");
+    for player in [0, 1] {
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Shock");
+        assert!(s.choose_target(Target::Player(PlayerId(player))));
+        settle(&mut s);
+    }
+    assert_eq!((s.life(0), s.life(1)), (18, 18));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters(&s, knight), 0);
+}
+
 /// Mystic Forge casts only artifact and colorless spells from the top of the
 /// library, and `{T}`, pay 1 life exiles the top card.
 #[test]

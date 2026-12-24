@@ -4939,6 +4939,33 @@ fn iridescent_vinelasher_landfall_pings_opponent() {
     s.assert_life(0, 20);
 }
 
+/// Offspring {2}: paying it adds a 1/1 token copy; the token also pings on landfall.
+#[test]
+fn iridescent_vinelasher_offspring_adds_a_one_one_token_copy() {
+    for (pool, offspring, count) in [("2B", true, 2), ("2B", false, 1)] {
+        let mut s = five_color_unfunded_setup(&["Iridescent Vinelasher"]);
+        s.set_player_mana_pool(0, pool);
+        cast(&mut s, "Iridescent Vinelasher");
+        if offspring {
+            command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        } else {
+            command(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let lashers = s.battlefield_permanents_named(0, "Iridescent Vinelasher");
+        assert_eq!(lashers.len(), count, "offspring {offspring}");
+        if offspring {
+            let mut sizes: Vec<_> = lashers
+                .iter()
+                .map(|&id| s.game().characteristics(id).pt())
+                .collect();
+            sizes.sort();
+            assert_eq!(sizes, [(1, 1), (1, 2)]);
+        }
+    }
+}
+
 /// Beza's four comparisons each look at the board as it stands when they
 /// resolve: an opponent ahead on lands, life, creatures and cards in hand
 /// pays out all four, and an even table pays out none.

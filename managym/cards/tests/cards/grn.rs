@@ -1052,6 +1052,33 @@ mod knight_of_autumn {
     }
 }
 
+/// Goblin Cratermaker's second mode targets only colorless nonland permanents.
+#[test]
+fn goblin_cratermaker_destroys_only_colorless_nonland_permanents() {
+    use crate::support::play::{activate, choose_mode, resolve_everything};
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Goblin Cratermaker", "Gray Ogre", "Sol Ring", "Mountain"]);
+    let maker = s.force_permanent_on_battlefield(0, "Goblin Cratermaker");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Mountain");
+    s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    activate(&mut s, maker, 0);
+    choose_mode(&mut s, 1);
+    let targets = s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::ChooseTarget { .. }))
+        .count();
+    assert_eq!(targets, 1, "only the colorless nonland Sol Ring is legal");
+    s.choose_target_named("Sol Ring");
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(1, "Mountain").len(), 1);
+}
+
 /// Goblin Cratermaker sacrifices itself to deal 2 damage to a creature.
 #[test]
 fn goblin_cratermaker_sacrifice_deals_two_damage() {
