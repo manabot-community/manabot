@@ -729,7 +729,7 @@ fn nicol_bolas_the_ravager_transforms_into_a_planeswalker_that_draws_two() {
     assert_eq!(hand(&s, 0).len(), before + 2);
 }
 
-/// CR 712.8a, 712.8e, 712.9, 712.3: a double-faced card is its front face off
+/// CR 712.8a, 712.9, 712.3: a double-faced card is its front face off
 /// the battlefield and as it enters; each face has its own characteristics; the
 /// back face's color comes from its indicator, and the card's mana value stays
 /// the front face's after it transforms.
@@ -847,7 +847,7 @@ fn nicol_bolas_the_ravager_leaving_in_response_stays_where_it_went() {
 }
 
 /// A non-double-faced copy that exiles itself with Bolas's ability has no
-/// back face to return transformed, so it only exiles (CR 712.18).
+/// back face to return transformed, so it only exiles (CR 712.14).
 #[test]
 fn nicol_bolas_the_ravager_copy_only_exiles() {
     use crate::support::{
