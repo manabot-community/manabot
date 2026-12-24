@@ -1266,6 +1266,59 @@
     "text_box": "This creature has first strike during your turn.\nWhenever an opponent draws a card, this creature deals 1 damage to them."
   },
   {
+    "key": "dsk.roaring_furnace",
+    "scryfall_id": "94352ffb-d716-484d-b018-4e1c033ef2f3",
+    "name": "Roaring Furnace // Steaming Sauna",
+    "types": ["Enchantment"],
+    "subtypes": ["Room"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Roaring Furnace",
+          "mana_cost": "{1}{R}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "UnlocksDoor", "door": "left_door_unlocked"},
+                "program": [
+                  {
+                    "effect": "DealDamage",
+                    "amount": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+                    "what": {
+                      "select": "Target",
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "Opponent"},
+                      "card_type": "Creature"
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "text_box": "When you unlock this door, this Room deals damage equal to the number of cards in your hand to target creature an opponent controls.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        },
+        "right": {
+          "name": "Steaming Sauna",
+          "mana_cost": "{3}{U}{U}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+                "program": [{"effect": "DrawCards", "count": 1}]
+              }
+            }
+          ],
+          "statics": [{"static": "PlayerHas", "modification": {"MaxHandSize": "Unlimited"}}],
+          "text_box": "You have no maximum hand size.\nAt the beginning of your end step, draw a card.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        }
+      }
+    }
+  },
+  {
     "key": "dsk.screaming_nemesis",
     "scryfall_id": "ad3f4c72-ff6e-4d7f-8eb8-45a0a9605fc0",
     "name": "Screaming Nemesis",
@@ -1955,5 +2008,71 @@
       }
     ],
     "text_box": "Target creature gets +1/+0 and gains first strike until end of turn.\nDelirium — If there are four or more card types among cards in your graveyard, that creature gains double strike until end of turn."
+  },
+  {
+    "key": "dsk.walk_in_closet",
+    "scryfall_id": "0adcd4e5-d542-4293-8774-ace2305ef820",
+    "name": "Walk-In Closet // Forgotten Cellar",
+    "types": ["Enchantment"],
+    "subtypes": ["Room"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Walk-In Closet",
+          "mana_cost": "{2}{G}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "statics": [
+            {
+              "static": "PlayPermission",
+              "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+              "who": "You",
+              "terms": {"predicate": {"card_type": "Land"}, "play_lands": true}
+            }
+          ],
+          "text_box": "You may play lands from your graveyard.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        },
+        "right": {
+          "name": "Forgotten Cellar",
+          "mana_cost": "{3}{G}{G}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "UnlocksDoor", "door": "right_door_unlocked"},
+                "program": [
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": {"Players": "You"},
+                    "modification": {
+                      "GrantStatic": {
+                        "static": "PlayPermission",
+                        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+                        "who": "You"
+                      }
+                    },
+                    "duration": "EndOfTurn"
+                  },
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": {"Players": "You"},
+                    "modification": {
+                      "Replacement": {
+                        "replace": "GraveyardInstead",
+                        "what": {"Matching": {"whose": {"owned_by": "You"}}},
+                        "to": "Exile"
+                      }
+                    },
+                    "duration": "EndOfTurn"
+                  }
+                ]
+              }
+            }
+          ],
+          "text_box": "When you unlock this door, you may cast spells from your graveyard this turn, and if a card would be put into your graveyard from anywhere this turn, exile it instead.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        }
+      }
+    }
   }
 ]

@@ -5005,3 +5005,109 @@ fn betrayers_bargain_exiles_a_survivor_that_dies_later_this_turn() {
     settle(&mut s);
     assert_eq!(zone_of(&s, target), Some(ZoneType::Exile));
 }
+
+mod cube_rooms {
+    use super::*;
+    use crate::support::play::cast_profile;
+    use managym::state::{card::SpellProfile, game_object::Target, permanent::Designation};
+
+    const FURNACE: &str = "Roaring Furnace // Steaming Sauna";
+    const CLOSET: &str = "Walk-In Closet // Forgotten Cellar";
+
+    fn hand(s: &Scenario) -> usize {
+        s.zone_size(0, ZoneType::Hand)
+    }
+
+    /// Unlocking Roaring Furnace deals damage equal to the cards in hand to
+    /// the chosen opponent creature.
+    #[test]
+    fn roaring_furnace_deals_damage_equal_to_cards_in_hand() {
+        let mut s = five_color_setup(&[FURNACE, "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let card = move_to_hand(&mut s, FURNACE);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        let cards = hand(&s) as i32;
+        settle(&mut s);
+        assert_eq!(permanent(&s, giant).damage, cards.min(3));
+        let room = permanent_of(&s, card).unwrap();
+        let door = s.game().state.permanents[room].as_ref().unwrap();
+        assert!(door.has_designation(Designation::LeftDoorUnlocked));
+    }
+
+    /// CR 702.? ruling: with no creature an opponent controls the door still
+    /// unlocks and the trigger leaves no stack object.
+    #[test]
+    fn roaring_furnace_without_a_target_unlocks_and_puts_nothing_on_the_stack() {
+        let mut s = five_color_setup(&[FURNACE]);
+        let card = move_to_hand(&mut s, FURNACE);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        settle(&mut s);
+        let room = permanent_of(&s, card).unwrap();
+        let door = s.game().state.permanents[room].as_ref().unwrap();
+        assert!(door.has_designation(Designation::LeftDoorUnlocked));
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+
+    /// Steaming Sauna draws at the beginning of its controller's end step.
+    #[test]
+    fn steaming_sauna_draws_at_the_beginning_of_your_end_step() {
+        let mut s = five_color_setup(&[FURNACE]);
+        let card = move_to_hand(&mut s, FURNACE);
+        cast_profile(&mut s, card, SpellProfile::SplitRight);
+        pay_rest(&mut s);
+        settle(&mut s);
+        let before = hand(&s);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(hand(&s), before + 1);
+    }
+
+    /// Walk-In Closet lets its controller play lands from the graveyard.
+    #[test]
+    fn walk_in_closet_plays_lands_from_the_graveyard() {
+        use crate::support::{game::plant_in_graveyard, inspect::can_play_land};
+        let mut s = five_color_setup(&[CLOSET, "Forest"]);
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_play_land(&s, forest), "no permission before the Room");
+        let card = move_to_hand(&mut s, CLOSET);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, forest));
+    }
+
+    /// Forgotten Cellar permits casting spells (not lands) from the graveyard
+    /// this turn and exiles cards that would be put into the graveyard.
+    #[test]
+    fn forgotten_cellar_casts_from_graveyard_and_exiles_cards_headed_there() {
+        let mut s = five_color_setup(&[CLOSET, "Forest", "Gray Ogre", "Lightning Bolt"]);
+        let forest = move_to_hand(&mut s, "Forest");
+        s.game_mut().move_object(forest, ZoneType::Graveyard);
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        s.game_mut().move_object(ogre, ZoneType::Graveyard);
+        let card = move_to_hand(&mut s, CLOSET);
+        cast_profile(&mut s, card, SpellProfile::SplitRight);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(castable(&mut s, ogre), "spells castable from the graveyard");
+        assert!(!s.action_space().actions.iter().any(
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == forest)
+        ));
+        let bolt = move_to_hand(&mut s, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of_card(&s, bolt), Some(ZoneType::Exile));
+    }
+
+    fn zone_of_card(s: &Scenario, id: managym::state::game_object::ObjectId) -> Option<ZoneType> {
+        crate::support::inspect::zone_of(s, id)
+    }
+}
