@@ -190,7 +190,7 @@
   },
   {
     "key": "big.esoteric_duplicator",
-    "scryfall_id": "0752fe67-9b8a-42c0-90e3-087d426b2f3b",
+    "scryfall_id": "3dbb2755-97d9-492e-8697-5548160678c8",
     "name": "Esoteric Duplicator",
     "mana_cost": "{2}{U}",
     "types": ["Artifact"],
@@ -745,7 +745,7 @@
   },
   {
     "key": "big.memory_vessel",
-    "scryfall_id": "0179bc62-823e-46b9-b536-342904fedafc",
+    "scryfall_id": "2e37a5cd-887d-4b41-97f7-ae0bba85436b",
     "name": "Memory Vessel",
     "mana_cost": "{4}",
     "types": ["Artifact"],
