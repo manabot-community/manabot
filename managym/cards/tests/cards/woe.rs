@@ -4441,4 +4441,148 @@ mod sagas {
         settle(&mut s);
         assert_eq!(counters_of(&s, human, CounterKind::PlusOnePlusOne), 2);
     }
+
+    /// Ruling 2023-09-01: with no creature chosen, no Cursed Role is created.
+    #[test]
+    fn gadwicks_first_duel_without_a_target_creates_no_role() {
+        let mut s = start(&[], "Gadwick's First Duel", "1U");
+        cast(&mut s, "Gadwick's First Duel");
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Cursed").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Cursed").is_empty());
+    }
+
+    /// Ruling 2023-09-01: chapter IV affects only creatures you control as it
+    /// resolves; chapter II copies the token's original characteristics, not
+    /// its counters.
+    #[test]
+    fn three_blind_mice_copies_original_characteristics_and_pumps_only_present_creatures() {
+        let mut s = start(&["Gray Ogre"], "Three Blind Mice", "2W");
+        cast(&mut s, "Three Blind Mice");
+        resolve_top(&mut s);
+        settle(&mut s);
+        let mouse = s.battlefield_permanents_named(0, "Mouse Token")[0];
+        crate::support::game::set_counters(&mut s, mouse, CounterKind::PlusOnePlusOne, 2);
+        assert_eq!(pt(&s, mouse), (3, 3));
+        next_precombat_main_of(&mut s, 0);
+        let _ = s.choose_target(Target::Permanent(mouse));
+        settle(&mut s);
+        let copy = *s
+            .battlefield_permanents_named(0, "Mouse Token")
+            .iter()
+            .find(|&&p| p != mouse)
+            .unwrap();
+        assert_eq!(pt(&s, copy), (1, 1));
+        assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
+        next_precombat_main_of(&mut s, 0);
+        let _ = s.choose_target(Target::Permanent(copy));
+        settle(&mut s);
+        next_precombat_main_of(&mut s, 0);
+        settle(&mut s);
+        let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        assert_eq!(pt(&s, late), (2, 2));
+        assert!(!crate::support::inspect::keywords(&s, late).has(Keyword::Vigilance));
+    }
+
+    /// Ruling 2023-09-01: Sanctuary ignores taps an opponent performs on
+    /// their own permanents, such as Tangle Wire's upkeep trigger.
+    #[test]
+    fn solitary_sanctuary_ignores_taps_the_opponent_performs() {
+        use crate::support::{inspect::permanent_of, play::enter_and_settle};
+        let mut s = five_color_setup(&["Tangle Wire", "Solitary Sanctuary", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Solitary Sanctuary");
+        let bear = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = enter_and_settle(&mut s, "Tangle Wire");
+        assert!(permanent_of(&s, card).is_some());
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+        resolve_top(&mut s);
+        for _ in 0..4 {
+            if s.action_space().player != Some(PlayerId(1)) {
+                break;
+            }
+            let Some(&Action::SelectCard { object, .. }) = s
+                .action_space()
+                .actions
+                .iter()
+                .find(|a| matches!(a, Action::SelectCard { .. }))
+            else {
+                break;
+            };
+            select_card(&mut s, object);
+        }
+        assert!(crate::support::inspect::tapped(&s, theirs));
+        assert_eq!(counters_of(&s, bear, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    /// Ruling 2023-09-01: the token copies only printed characteristics; the
+    /// copied creature's counters and tapped state are not copied.
+    #[test]
+    fn the_apprentices_folly_copies_printed_characteristics_only() {
+        let mut s = start(&["Runeclaw Bear"], "The Apprentice's Folly", "2UR");
+        let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        crate::support::game::set_counters(&mut s, bear, CounterKind::PlusOnePlusOne, 2);
+        s.game_mut().state.permanents[bear].as_mut().unwrap().tapped = true;
+        cast(&mut s, "The Apprentice's Folly");
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(bear)));
+        settle(&mut s);
+        let token = *s
+            .battlefield_permanents_named(0, "Runeclaw Bear")
+            .iter()
+            .find(|&&p| p != bear)
+            .unwrap();
+        assert_eq!(pt(&s, token), (2, 2));
+        assert_eq!(counters_of(&s, token, CounterKind::PlusOnePlusOne), 0);
+        assert!(!crate::support::inspect::tapped(&s, token));
+    }
+
+    /// Ruling 2023-09-01: The Irencrag stays Everflame beyond the turn.
+    #[test]
+    fn the_irencrag_stays_everflame_across_turns() {
+        use crate::support::play::settle_answering_may;
+        let mut s = five_color_setup(&["The Irencrag", "Thalia, Heretic Cathar"]);
+        let crag = s.force_permanent_on_battlefield(0, "The Irencrag");
+        let legend = crate::support::inspect::library_card(&s, 0, "Thalia, Heretic Cathar");
+        crate::support::game::move_card(&mut s, legend, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if !s.game().state.pending_triggers.is_empty() {
+            s.pass_priority();
+        }
+        settle_answering_may(&mut s, true);
+        next_precombat_main_of(&mut s, 0);
+        next_precombat_main_of(&mut s, 0);
+        let seen = crate::support::inspect::observed(&s, crag).characteristics;
+        assert_eq!(seen.name, "Everflame, Heroes' Legacy");
+    }
+
+    /// Ruling 2023-09-01: X is fixed and only creatures present are affected
+    /// when Night of the Sweets' Revenge resolves.
+    #[test]
+    fn night_of_the_sweets_revenge_fixes_x_and_creatures_at_resolution() {
+        use crate::support::{
+            inspect::permanent_named,
+            play::{enter_and_settle, spend_colorless},
+        };
+        let mut s = five_color_setup(&[
+            "Night of the Sweets' Revenge",
+            "Gray Ogre",
+            "Hill Giant",
+            "Candy Trail",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enter_and_settle(&mut s, "Night of the Sweets' Revenge");
+        let base = pt(&s, ogre);
+        let night = crate::support::inspect::permanent_named(&s, "Night of the Sweets' Revenge");
+        activate(&mut s, night, 0);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(pt(&s, ogre), (base.0 + 1, base.1 + 1));
+        s.force_permanent_on_battlefield(0, "Candy Trail");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        assert_eq!(pt(&s, ogre), (base.0 + 1, base.1 + 1));
+        assert_eq!(pt(&s, giant), (3, 3));
+        let _ = permanent_named;
+    }
 }
