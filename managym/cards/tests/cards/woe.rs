@@ -5669,3 +5669,91 @@ fn talion_noncreature_spell_has_no_power_or_toughness() {
     assert_eq!(talion_cast(&mut talion_choosing(0, &[]), "Divination"), (0, 0));
     assert_eq!(talion_cast(&mut talion_choosing(3, &[]), "Divination"), (2, 1));
 }
+
+/// Yenna ready to activate at sorcery speed with `{2}` available, plus `others`
+/// on the battlefield under player 0 (and `foes` under player 1).
+fn yenna_with(others: &[&str], foes: &[&str]) -> (Scenario, managym::state::game_object::PermanentId) {
+    let mut names = vec!["Yenna, Redtooth Regent"];
+    names.extend(others);
+    names.extend(foes);
+    let mut s = five_color_unfunded_setup(&names);
+    let yenna = s.force_permanent_on_battlefield(0, "Yenna, Redtooth Regent");
+    crate::support::game::clear_summoning_sickness(&mut s, yenna);
+    for name in others {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    for name in foes {
+        s.force_permanent_on_battlefield(1, name);
+    }
+    s.set_player_mana_pool(0, "11");
+    (s, yenna)
+}
+
+/// Whether Yenna's ability offers `target`: activate it and look at the target choices.
+fn yenna_offers(
+    s: &mut Scenario,
+    yenna: managym::state::game_object::PermanentId,
+    target: managym::state::game_object::PermanentId,
+) -> bool {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if !has_action(s, |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == yenna)) {
+        return false;
+    }
+    activate(s, yenna, 0);
+    has_action(s, |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == target))
+}
+
+fn yenna_copy(s: &mut Scenario, yenna: managym::state::game_object::PermanentId, name: &str) {
+    activate(s, yenna, 0);
+    s.choose_target_named(name);
+    pay_rest(s);
+    settle(s);
+}
+
+/// A unique-name enchantment is copied as a token; the tap cost stays paid.
+#[test]
+fn yenna_redtooth_regent_copies_an_enchantment_with_a_unique_name() {
+    let (mut s, yenna) = yenna_with(&["Honor of the Pure"], &[]);
+    yenna_copy(&mut s, yenna, "Honor of the Pure");
+    assert_eq!(s.battlefield_permanents_named(0, "Honor of the Pure").len(), 2);
+    assert!(crate::support::inspect::tapped(&s, yenna), "not an Aura: Yenna stays tapped");
+}
+
+/// CR 201.2: another permanent you control with the target's name makes it illegal,
+/// even when that permanent is not an enchantment; an opponent's does not.
+#[test]
+fn yenna_redtooth_regent_refuses_a_name_you_control_twice_but_not_an_opponents() {
+    let (mut s, yenna) = yenna_with(&["Honor of the Pure", "Honor of the Pure"], &[]);
+    let honor = s.battlefield_permanents_named(0, "Honor of the Pure")[0];
+    assert!(!yenna_offers(&mut s, yenna, honor), "two Honors: neither is legal");
+
+    let (mut s, yenna) = yenna_with(&["Honor of the Pure"], &["Honor of the Pure"]);
+    let honor = s.battlefield_permanents_named(0, "Honor of the Pure")[0];
+    assert!(yenna_offers(&mut s, yenna, honor), "an opponent's Honor does not count");
+}
+
+/// The token is not legendary, so the legend rule leaves both (CR 707.2).
+#[test]
+fn yenna_redtooth_regent_copy_of_a_legendary_enchantment_is_not_legendary() {
+    let (mut s, yenna) = yenna_with(&["Way of the Pyromancer"], &[]);
+    yenna_copy(&mut s, yenna, "Way of the Pyromancer");
+    assert_eq!(s.battlefield_permanents_named(0, "Way of the Pyromancer").len(), 2);
+    // A copy of the copy is still not legendary, and now both names collide.
+    let token = s.battlefield_permanents_named(0, "Way of the Pyromancer")[1];
+    assert!(!s.game().characteristics(token).is_legendary);
+}
+
+/// An Aura token chooses its host without targeting (CR 303.4f); Yenna untaps and scries 2.
+#[test]
+fn yenna_redtooth_regent_aura_copy_attaches_untaps_yenna_and_scries() {
+    let (mut s, yenna) = yenna_with(&["Pacifism"], &[]);
+    let pacifism = s.battlefield_permanents_named(0, "Pacifism")[0];
+    let host = s.game().state.permanents[yenna].as_ref().unwrap().object;
+    s.game_mut().state.permanents[pacifism].as_mut().unwrap().attached_to =
+        Some(managym::state::game_object::AttachmentTarget::Permanent(host));
+    let before = s.zone_size(0, ZoneType::Library);
+    yenna_copy(&mut s, yenna, "Pacifism");
+    assert_eq!(s.battlefield_permanents_named(0, "Pacifism").len(), 2);
+    assert!(!crate::support::inspect::tapped(&s, yenna), "Aura copy untaps Yenna");
+    assert_eq!(s.zone_size(0, ZoneType::Library), before, "scry keeps the library size");
+}

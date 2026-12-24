@@ -2268,6 +2268,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 SourceRelation::NamesakeOfLegendaryYouControl => {
                     "with the same name as a legendary permanent you control"
                 }
+                SourceRelation::SharesNameWithAnotherPermanentYouControl => {
+                    "with the same name as another permanent you control"
+                }
             }
             .into(),
         );

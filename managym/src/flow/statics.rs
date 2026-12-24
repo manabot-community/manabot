@@ -2121,6 +2121,7 @@ impl Game {
                 exiled_name: None,
                 exiled_card_types: None,
                 legendary_name_you_control: None,
+                other_permanent_named: None,
                 power: None,
                 controller: None,
                 object: None,
@@ -2161,6 +2162,7 @@ impl Game {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            other_permanent_named: None,
             power: matches!(
                 predicate.source_relation,
                 Some(
@@ -2250,11 +2252,31 @@ impl Game {
                 })
             })
         };
+        let other_named = |controller, candidate: Option<ObjectId>, name: &str| {
+            self.with_layer_board(|board| {
+                self.other_permanent_named(board, controller, candidate, name)
+            })
+        };
         let source = source.map(|source| PredicateSource {
             legendary_name_you_control: Some(&legendary_name),
+            other_permanent_named: Some(&other_named),
             ..source
         });
         self.with_linked_predicate_source(asker, source, matches)
+    }
+
+    /// Whether `controller` controls a permanent other than `candidate`
+    /// named `name` on `board` (CR 201.2).
+    fn other_permanent_named(
+        &self,
+        board: &LayerBoard,
+        controller: PlayerId,
+        candidate: Option<ObjectId>,
+        name: &str,
+    ) -> bool {
+        self.iter_battlefield_permanents(controller).any(|id| {
+            Some(self.live_permanent(id).object) != candidate && board.view(id).name == name
+        })
     }
 
     fn with_linked_predicate_source(
@@ -3926,6 +3948,13 @@ impl Game {
         // A battlefield candidate reads the asking ability's linked exiles
         // too (a played land "shares a card type with the exiled card").
         let source = self.object_predicate_source(asker, predicate, |id| Some(board.view(id)));
+        let other_named = |controller, candidate: Option<ObjectId>, name: &str| {
+            self.other_permanent_named(board, controller, candidate, name)
+        };
+        let source = source.map(|source| PredicateSource {
+            other_permanent_named: Some(&other_named),
+            ..source
+        });
         self.with_linked_predicate_source(asker, source, |source| {
             matches_view(self, id, predicate, board.view(id), source)
         })
