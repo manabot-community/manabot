@@ -1501,7 +1501,7 @@
     "back_face": {
       "name": "Barracks of the Thousand",
       "supertypes": ["Legendary"],
-      "types": ["Artifact", "Land"],
+      "types": ["Land", "Artifact"],
       "abilities": [
         {
           "Triggered": {
