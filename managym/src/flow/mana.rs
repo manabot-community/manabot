@@ -7264,7 +7264,8 @@ impl Game {
     ) -> Result<(), AgentError> {
         if self.activations_prohibited(permanent)
             || self.activation_lock(player, None) == super::effects::ActivationLock::All
-            || self.activation_barred_for(&self.layer_board(), player, permanent)
+            || (self.with_layer_board(|board| self.has_activation_bars(board, player))
+                && self.activation_barred_for(&self.layer_board(), player, permanent))
         {
             return Err(AgentError("illegal mana activation".into()));
         }
@@ -10125,6 +10126,7 @@ impl Game {
         {
             return probe;
         }
+        let barred = self.has_activation_bars(&board, player);
         for (index, source) in model.sources.iter().enumerate() {
             let Some(raw) = board.get(source.permanent) else {
                 continue;
@@ -10137,7 +10139,7 @@ impl Game {
             };
             if self.source_activation_lock_on(&board, permanent.object)
                 != super::effects::ActivationLock::None
-                || self.activation_barred_for(&board, player, source.permanent)
+                || (barred && self.activation_barred_for(&board, player, source.permanent))
             {
                 continue;
             }
@@ -10441,6 +10443,7 @@ impl Game {
         let board = self.layer_board();
         let triggers: Vec<_> = self.mana_triggers(&board).collect();
         let multipliers: Vec<_> = self.tap_multipliers(player, &board).collect();
+        let barred = self.has_activation_bars(&board, player);
         for permanent_id in self.iter_battlefield_permanents(player) {
             let Some(raw) = board.get(permanent_id) else {
                 continue;
@@ -10451,7 +10454,7 @@ impl Game {
             };
             if !self.permanent_can_pay_tap_cost(permanent_id)
                 || self.activations_prohibited_on(&board, permanent_id)
-                || self.activation_barred_for(&board, player, permanent_id)
+                || (barred && self.activation_barred_for(&board, player, permanent_id))
             {
                 continue;
             }

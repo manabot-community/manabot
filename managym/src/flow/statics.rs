@@ -6622,6 +6622,7 @@ mod cache_tests {
             object,
             crate::state::card::SpellProfile::Front,
             &board.play_rules[player.0],
+            game.cant_play_from_hand_on(&board, player),
         );
         assert!(matches!(
             casts.next().and_then(|cast| cast.route),
