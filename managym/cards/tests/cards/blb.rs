@@ -4802,6 +4802,194 @@ mod dragonhawk_fates_tempest {
     }
 }
 
+/// Fecund Greenshell's ten-land anthem and its look-at-the-top entry trigger.
+mod fecund_greenshell {
+    use crate::support::{
+        game::{five_color_setup, force_lands, move_card, pin_library_top},
+        inspect::{hand, library_card, observed, tapped},
+        play::{choose_mode, enter_and_settle, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    #[test]
+    fn a_nonland_top_card_goes_to_hand() {
+        let mut s = five_color_setup(&["Fecund Greenshell", "Lightning Bolt"]);
+        pin_library_top(&mut s, 0, &["Lightning Bolt"]);
+        enter_and_settle(&mut s, "Fecund Greenshell");
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|&o| s.game().state[o].name == "Lightning Bolt"));
+    }
+
+    fn land_choice(mode: usize) -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&["Fecund Greenshell", "Forest"]);
+        pin_library_top(&mut s, 0, &["Forest"]);
+        let id = library_card(&s, 0, "Fecund Greenshell");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..4 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            s.step_action(0);
+        }
+        choose_mode(&mut s, mode);
+        settle(&mut s);
+        s
+    }
+
+    #[test]
+    fn a_land_may_enter_tapped() {
+        let s = land_choice(0);
+        let forests = s.battlefield_permanents_named(0, "Forest");
+        assert!(forests.iter().any(|&f| tapped(&s, f)));
+    }
+
+    #[test]
+    fn a_land_may_go_to_hand_instead() {
+        let s = land_choice(1);
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|&o| s.game().state[o].name == "Forest"));
+    }
+
+    /// Ruling 2024-07-26: the enters check sees power and toughness as the
+    /// creature enters, effects and counters included.
+    #[test]
+    fn the_enters_check_sees_the_creature_as_it_enters() {
+        use crate::support::game::creature_static;
+        use managym::state::effect::Modification;
+        let mut s = five_color_setup(&["Fecund Greenshell", "Gray Ogre", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Fecund Greenshell");
+        pin_library_top(&mut s, 0, &["Lightning Bolt"]);
+        enter_and_settle(&mut s, "Gray Ogre");
+        assert!(
+            !hand(&s, 0)
+                .iter()
+                .any(|&o| s.game().state[o].name == "Lightning Bolt"),
+            "a 2/2 has toughness equal to power"
+        );
+        creature_static(
+            &mut s,
+            Modification::ModifyPt {
+                power: managym::state::ability::EffectValue::Fixed(0),
+                toughness: managym::state::ability::EffectValue::Fixed(1),
+            },
+        );
+        pin_library_top(&mut s, 0, &["Lightning Bolt"]);
+        let before = hand(&s, 0).len();
+        enter_and_settle(&mut s, "Gray Ogre");
+        assert_eq!(hand(&s, 0).len(), before + 1, "a 2/3 enters");
+    }
+
+    /// "This creature or another creature you control with toughness greater
+    /// than its power": the Greenshell's own entry triggers regardless of its
+    /// stats, even when a boost makes its power exceed its toughness.
+    #[test]
+    fn the_greenshell_triggers_on_its_own_entry_whatever_its_stats() {
+        use crate::support::game::creature_static;
+        use managym::state::{ability::EffectValue, effect::Modification};
+        for power in [0, 3] {
+            let mut s = five_color_setup(&["Fecund Greenshell", "Lightning Bolt"]);
+            creature_static(
+                &mut s,
+                Modification::ModifyPt {
+                    power: EffectValue::Fixed(power),
+                    toughness: EffectValue::Fixed(0),
+                },
+            );
+            pin_library_top(&mut s, 0, &["Lightning Bolt"]);
+            let before = hand(&s, 0).len();
+            enter_and_settle(&mut s, "Fecund Greenshell");
+            let gained = hand(&s, 0).len() - before;
+            assert_eq!(gained, 1, "power boost {power}");
+        }
+    }
+
+    /// Ruling 2024-07-26: damage marked while the +2/+2 applied stays until
+    /// end of turn after it stops applying.
+    #[test]
+    fn marked_damage_stays_after_the_bonus_ends() {
+        use crate::support::{
+            inspect::permanent,
+            play::{bolt, cast},
+        };
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[
+            "Fecund Greenshell",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Unsummon",
+        ]);
+        let shell = s.force_permanent_on_battlefield(0, "Fecund Greenshell");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        force_lands(&mut s, 0, "Forest", 10);
+        assert_eq!(observed(&s, ogre).toughness, 4);
+        bolt(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(permanent(&s, ogre).damage, 3);
+        s.set_player_mana_pool(0, "U");
+        cast(&mut s, "Unsummon");
+        assert!(s.choose_target(Target::Permanent(shell)));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len(),
+            0,
+            "the 2/2 Ogre carries lethal damage once the bonus ends"
+        );
+    }
+
+    #[test]
+    fn ten_lands_give_creatures_plus_two() {
+        let mut s = five_color_setup(&["Fecund Greenshell"]);
+        let g = s.force_permanent_on_battlefield(0, "Fecund Greenshell");
+        let before = observed(&s, g).power;
+        force_lands(&mut s, 0, "Forest", 10);
+        assert_eq!(observed(&s, g).power, before + 2);
+    }
+}
+
+/// Iridescent Vinelasher pings the opponent when its controller's land enters.
+#[test]
+fn iridescent_vinelasher_landfall_pings_opponent() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    let mut s = five_color_setup(&["Iridescent Vinelasher"]);
+    s.force_permanent_on_battlefield(0, "Iridescent Vinelasher");
+    enter_and_settle(&mut s, "Forest");
+    s.assert_life(1, 19);
+    s.assert_life(0, 20);
+}
+
+/// Offspring {2}: paying it adds a 1/1 token copy; the token also pings on landfall.
+#[test]
+fn iridescent_vinelasher_offspring_adds_a_one_one_token_copy() {
+    for (pool, offspring, count) in [("2B", true, 2), ("2B", false, 1)] {
+        let mut s = five_color_unfunded_setup(&["Iridescent Vinelasher"]);
+        s.set_player_mana_pool(0, pool);
+        cast(&mut s, "Iridescent Vinelasher");
+        if offspring {
+            command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        } else {
+            command(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let lashers = s.battlefield_permanents_named(0, "Iridescent Vinelasher");
+        assert_eq!(lashers.len(), count, "offspring {offspring}");
+        if offspring {
+            let mut sizes: Vec<_> = lashers
+                .iter()
+                .map(|&id| s.game().characteristics(id).pt())
+                .collect();
+            sizes.sort();
+            assert_eq!(sizes, [(1, 1), (1, 2)]);
+        }
+    }
+}
+
 /// Beza's four comparisons each look at the board as it stands when they
 /// resolve: an opponent ahead on lands, life, creatures and cards in hand
 /// pays out all four, and an even table pays out none.
@@ -4839,6 +5027,70 @@ fn beza_the_bounding_spring_rewards_each_deficit_independently() {
         );
         s.assert_life(0, if behind { 24 } else { 20 });
         assert_eq!(s.zone_size(0, ZoneType::Hand), behind as usize);
+    }
+}
+
+/// Might of the Meek: trample, +1/+0 with a Mouse, and a card.
+mod might_of_the_meek {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{keywords, pt_modifications},
+        play::{cast_card, pay_rest, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+
+    #[test]
+    fn grants_trample_and_draws_without_a_mouse() {
+        let mut s = five_color_setup(&["Might of the Meek", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let before = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+        let spell = force_new_card_in_hand(&mut s, 0, "Might of the Meek");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Trample));
+        assert_eq!(pt_modifications(&s, ogre), (0, 0));
+        assert_eq!(
+            s.zone_size(0, managym::state::zone::ZoneType::Hand),
+            before + 1
+        );
+    }
+    /// Ruling 2024-07-26: if the target is illegal on resolution nothing
+    /// happens, and you don't draw (CR 608.2b).
+    #[test]
+    fn draws_nothing_when_the_target_is_illegal() {
+        use crate::support::{game::move_card, inspect::card_of, play::resolve_top};
+        let mut s = five_color_setup(&["Might of the Meek", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let before = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+        let spell = force_new_card_in_hand(&mut s, 0, "Might of the Meek");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        move_card(&mut s, ogre_card, managym::state::zone::ZoneType::Hand);
+        resolve_top(&mut s);
+        // The Ogre's own card is in hand now; the spell drew nothing.
+        assert_eq!(
+            s.zone_size(0, managym::state::zone::ZoneType::Hand),
+            before + 1
+        );
+    }
+
+    /// Controlling a Mouse adds +1/+0 to the target as well.
+    #[test]
+    fn a_mouse_adds_plus_one_power() {
+        let mut s = five_color_setup(&["Might of the Meek", "Gray Ogre", "Heartfire Hero"]);
+        s.force_permanent_on_battlefield(0, "Heartfire Hero");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Might of the Meek");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Trample));
+        assert_eq!(pt_modifications(&s, ogre), (1, 0));
     }
 }
 
@@ -4945,5 +5197,459 @@ fn cache_grab_makes_food_when_a_squirrel_is_controlled_even_if_declined() {
             food,
             "{controls_squirrel}"
         );
+    }
+}
+
+/// Rockface Village's restricted {R} pays for creature spells only; it can
+/// pay neither a noncreature spell nor an activation (including its own).
+#[test]
+fn rockface_village_red_mana_is_creature_spells_only() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::castable,
+    };
+    let mut s = five_color_unfunded_setup(&[CLAW, "Lightning Bolt", "Rockface Village"]);
+    s.force_permanent_on_battlefield(0, "Rockface Village");
+    let claw = force_new_card_in_hand(&mut s, 0, CLAW);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(castable(&mut s, claw), "restricted R casts a creature");
+    assert!(!castable(&mut s, bolt), "but not an instant");
+}
+
+/// The restricted {R} cannot pay an activated ability's {R}: a second
+/// Village's pump is not offered on Villages alone, but is with a Mountain.
+#[test]
+fn rockface_village_red_mana_cannot_pay_an_activation() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        play::offers_ability,
+    };
+    for mountain in [false, true] {
+        let mut s = five_color_unfunded_setup(&[CLAW, "Rockface Village", "Mountain"]);
+        let village = s.force_permanent_on_battlefield(0, "Rockface Village");
+        s.force_permanent_on_battlefield(0, "Rockface Village");
+        let claw = s.force_permanent_on_battlefield(0, CLAW);
+        clear_summoning_sickness(&mut s, claw);
+        if mountain {
+            s.force_permanent_on_battlefield(0, "Mountain");
+        }
+        assert_eq!(
+            offers_ability(&mut s, village, 1),
+            mountain,
+            "mountain: {mountain}"
+        );
+    }
+}
+
+/// The sorcery-speed ability pumps only the four named creature types.
+#[test]
+fn rockface_village_pumps_lizards_mice_otters_and_raccoons_at_sorcery_speed() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::offered_targets,
+        play::{activate, spend_colorless},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&[CLAW, "Gray Ogre", "Rockface Village", "Mountain"]);
+    let village = s.force_permanent_on_battlefield(0, "Rockface Village");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    let claw = s.force_permanent_on_battlefield(0, CLAW);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, claw);
+    activate(&mut s, village, 1);
+    spend_colorless(&mut s);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(claw)));
+    assert!(!offered.contains(&Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(claw)));
+    settle(&mut s);
+    let c = s.game().characteristics(claw);
+    assert_eq!((c.power, c.toughness), (2, 2));
+    assert!(c.keywords.has(Keyword::Haste));
+}
+
+/// Eddymurk Crab costs {1} less per instant or sorcery in your graveyard, enters
+/// tapped off your turn, and taps up to two creatures.
+#[test]
+fn eddymurk_crab_discounts_enters_tapped_off_turn_and_taps_creatures() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::tapped,
+        play::{castable_with_pool, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Eddymurk Crab", "Lightning Bolt", "Gray Ogre"]);
+    let crab = force_new_card_in_hand(&mut s, 0, "Eddymurk Crab");
+    assert!(!castable_with_pool(&mut s, "4UU", crab));
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    assert!(castable_with_pool(&mut s, "4UU", crab));
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "4UU");
+    cast_card(&mut s, crab);
+    crate::support::play::pay_rest(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    let crab = s.battlefield_permanents_named(0, "Eddymurk Crab")[0];
+    assert!(tapped(&s, crab), "enters tapped on the opponent's turn");
+    assert!(tapped(&s, theirs));
+}
+
+/// Long River's Pull: the gift draws the opponent a card before the counter;
+/// a noncreature spell can be countered only by promising it (CR 702.174m).
+#[test]
+fn long_rivers_pull_counters_a_noncreature_spell_only_with_the_gift() {
+    use crate::support::inspect::{hand, top_spell, zone_of};
+    let mut s = five_color_setup(&["Long River's Pull", "Lightning Bolt"]);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    let bolt = top_spell(&s).object;
+    let drawn = hand(&s, 1).len();
+    cast(&mut s, "Long River's Pull");
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 1).len(), drawn + 1, "the forced gift draws first");
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 20);
+}
+
+/// Without the gift, Long River's Pull counters creature spells and draws
+/// nobody a card.
+#[test]
+fn long_rivers_pull_without_the_gift_counters_a_creature_spell() {
+    use crate::support::inspect::{hand, top_spell, zone_of};
+    let mut s = five_color_setup(&["Long River's Pull", "Gray Ogre"]);
+    let ogre = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).object, crate::support::inspect::now(&s, ogre));
+    let drawn = hand(&s, 1).len();
+    cast(&mut s, "Long River's Pull");
+    pay_or_decline(&mut s, false);
+    assert!(s.choose_target(Target::StackSpell(crate::support::inspect::now(&s, ogre))));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 1).len(), drawn, "no gift, no card");
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+/// Starscape Cleric: offspring makes a 1/1 token copy; each life gain drains
+/// each opponent for 1; it cannot block.
+#[test]
+fn starscape_cleric_offspring_copy_drains_per_life_gain_and_cannot_block() {
+    use crate::support::{
+        cards::{blocks_against, lifelink_combat},
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::choose,
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Starscape Cleric"]);
+    let cleric = force_new_card_in_hand(&mut s, 0, "Starscape Cleric");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3BB");
+    cast_card(&mut s, cleric);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let mut sizes: Vec<_> = s
+        .battlefield_permanents_named(0, "Starscape Cleric")
+        .iter()
+        .map(|&id| {
+            let c = s.game().characteristics(id);
+            (c.power, c.toughness)
+        })
+        .collect();
+    sizes.sort();
+    assert_eq!(sizes, vec![(1, 1), (2, 1)]);
+
+    let s = lifelink_combat(&["Starscape Cleric"], false);
+    s.assert_life(1, 16); // two Hawk hits, two drains
+    let s = lifelink_combat(&["Starscape Cleric"], true);
+    s.assert_life(1, 18); // one trample point, plus one drain for the Soldier's single gain
+
+    let mut s = five_color_setup(&["Starscape Cleric", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Starscape Cleric");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(blocks_against(&mut s, ogre).is_empty());
+}
+
+/// CR 702.40b: Ral's emblem gives each instant and sorcery its own instance
+/// of storm, and a printed instance is a second one.
+#[test]
+fn ral_emblem_grants_storm_and_stacks_with_printed_storm() {
+    use crate::support::{inspect::top_spell, play::activate};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[
+        "Ral, Crackling Wit",
+        "Lightning Bolt",
+        "Flusterstorm",
+        "Gray Ogre",
+    ]);
+    let ral = s.force_permanent_on_battlefield(0, "Ral, Crackling Wit");
+    crate::support::game::set_counters(&mut s, ral, CounterKind::Loyalty, 10);
+    activate(&mut s, ral, 2);
+    settle(&mut s);
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).storm, 1, "the emblem grants one instance");
+    cast(&mut s, "Flusterstorm");
+    let bolt_now = crate::support::inspect::now(&s, bolt);
+    assert!(s.choose_target(Target::StackSpell(bolt_now)));
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).storm, 2, "printed storm plus the emblem's");
+}
+
+/// CR 702.40b: each emblem is its own source of storm, so two emblems give
+/// an instant two instances.
+#[test]
+fn two_ral_emblems_grant_two_storm_instances() {
+    use crate::support::{inspect::top_spell, play::activate};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Ral, Crackling Wit", "Lightning Bolt", "Gray Ogre"]);
+    for _ in 0..2 {
+        let ral = s.force_permanent_on_battlefield(0, "Ral, Crackling Wit");
+        crate::support::game::set_counters(&mut s, ral, CounterKind::Loyalty, 10);
+        activate(&mut s, ral, 2);
+        settle(&mut s);
+    }
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).storm, 2, "one instance per emblem");
+}
+
+/// Ral's +1 makes an Otter token and raises loyalty by one.
+#[test]
+fn ral_plus_one_creates_an_otter_and_gains_loyalty() {
+    use crate::support::play::activate;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Ral, Crackling Wit"]);
+    let ral = s.force_permanent_on_battlefield(0, "Ral, Crackling Wit");
+    crate::support::game::set_counters(&mut s, ral, CounterKind::Loyalty, 4);
+    activate(&mut s, ral, 0);
+    settle(&mut s);
+    let otters = s.battlefield_permanents_named(0, "Otter Token");
+    assert_eq!(otters.len(), 1);
+    let otter = s.game().characteristics(otters[0]);
+    assert_eq!(otter.pt(), (1, 1));
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, ral, CounterKind::Loyalty),
+        5
+    );
+}
+
+/// Ral's -3 draws three cards, then the controller discards two of them.
+#[test]
+fn ral_minus_three_draws_three_then_discards_two() {
+    use crate::support::play::activate;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Ral, Crackling Wit", "Gray Ogre"]);
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    let ral = s.force_permanent_on_battlefield(0, "Ral, Crackling Wit");
+    crate::support::game::set_counters(&mut s, ral, CounterKind::Loyalty, 4);
+    let grave = s.zone_size(0, ZoneType::Graveyard);
+    activate(&mut s, ral, 1);
+    resolve_top(&mut s);
+    for _ in 0..2 {
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+        let pick = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| !matches!(a, Action::Decline { .. }))
+            .expect("a hand card is offered for discard");
+        s.step_action(pick);
+    }
+    settle(&mut s);
+    assert_eq!(hand_size(&s, 0), 1, "drew three, discarded two");
+    s.assert_zone_size(0, ZoneType::Graveyard, grave + 2);
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, ral, CounterKind::Loyalty),
+        1
+    );
+}
+
+/// The emblem reaches instants and sorceries only, never creature spells.
+#[test]
+fn ral_emblem_grants_no_storm_to_a_creature_spell() {
+    use crate::support::{inspect::top_spell, play::activate};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Ral, Crackling Wit", "Gray Ogre"]);
+    let ral = s.force_permanent_on_battlefield(0, "Ral, Crackling Wit");
+    crate::support::game::set_counters(&mut s, ral, CounterKind::Loyalty, 10);
+    activate(&mut s, ral, 2);
+    settle(&mut s);
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).storm, 0);
+}
+
+/// Ral's cast trigger adds loyalty for a noncreature spell, not a creature.
+#[test]
+fn ral_gains_loyalty_for_noncreature_spells_only() {
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Ral, Crackling Wit", "Opt", "Gray Ogre"]);
+    let ral = s.force_permanent_on_battlefield(0, "Ral, Crackling Wit");
+    crate::support::game::set_counters(&mut s, ral, CounterKind::Loyalty, 4);
+    let start = crate::support::inspect::counters_of(&s, ral, CounterKind::Loyalty);
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, ral, CounterKind::Loyalty),
+        start
+    );
+    cast(&mut s, "Opt");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, ral, CounterKind::Loyalty),
+        start + 1
+    );
+}
+
+/// Ruling `61ebb0bdc74a`: Ral's trigger resolves even when the spell that
+/// caused it is countered.
+#[test]
+fn ral_loyalty_trigger_resolves_when_its_spell_is_countered() {
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Ral, Crackling Wit", "Opt", "Counterspell"]);
+    let ral = s.force_permanent_on_battlefield(0, "Ral, Crackling Wit");
+    crate::support::game::set_counters(&mut s, ral, CounterKind::Loyalty, 4);
+    let start = crate::support::inspect::counters_of(&s, ral, CounterKind::Loyalty);
+    let opt = cast(&mut s, "Opt");
+    spend_colorless(&mut s);
+    cast(&mut s, "Counterspell");
+    let opt_now = crate::support::inspect::now(&s, opt);
+    assert!(s.choose_target(Target::StackSpell(opt_now)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, opt),
+        Some(managym::state::zone::ZoneType::Graveyard)
+    );
+    // One trigger for Opt and one for Counterspell, both resolved.
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, ral, CounterKind::Loyalty),
+        start + 2
+    );
+}
+
+mod sunspine_lynx {
+    use crate::support::{
+        game::{five_color_setup, protection, until_end_of_turn},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::{card::SourceQuality, mana::Color};
+
+    const NAME: &str = "Sunspine Lynx";
+
+    /// CR 608.2c: each player's damage counts only the nonbasic lands that
+    /// player controls, and both amounts are read before either is dealt.
+    #[test]
+    fn deals_each_player_damage_equal_to_their_own_nonbasic_lands() {
+        let mut s = five_color_setup(&[NAME, "Evolving Wilds"]);
+        s.force_permanent_on_battlefield(0, "Evolving Wilds");
+        s.force_permanent_on_battlefield(1, "Evolving Wilds");
+        s.force_permanent_on_battlefield(1, "Evolving Wilds");
+        let (mine, theirs) = (s.life(0), s.life(1));
+        cast(&mut s, NAME);
+        settle(&mut s);
+        assert_eq!(s.life(0), mine - 1, "one nonbasic land");
+        assert_eq!(s.life(1), theirs - 2, "two nonbasic lands");
+    }
+
+    /// Players can't gain life while the Lynx is on the battlefield; a spell
+    /// that also does something else still does it.
+    #[test]
+    fn stops_life_gain_but_not_the_rest_of_the_spell() {
+        for lynx in [false, true] {
+            let mut s = five_color_setup(&[NAME, "Moment of Craving", "Gray Ogre"]);
+            if lynx {
+                s.force_permanent_on_battlefield(1, NAME);
+            }
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let card = s.game().permanent_object(ogre).unwrap();
+            let mine = s.life(0);
+            s.set_player_mana_pool(0, "1B");
+            cast(&mut s, "Moment of Craving");
+            assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+            resolve_top(&mut s);
+            assert_eq!(
+                s.life(0),
+                if lynx { mine } else { mine + 2 },
+                "lynx: {lynx}"
+            );
+            assert!(
+                s.game().lookup_current_permanent(card).is_err(),
+                "the Ogre still dies"
+            );
+        }
+    }
+
+    /// Rulings `8a1510f24e75`: Providence sets life to 26; under the Lynx a
+    /// total below 26 cannot rise, while one above 26 still falls.
+    #[test]
+    fn setting_life_higher_is_stopped_but_setting_it_lower_is_not() {
+        use managym::state::game_object::PlayerId;
+        for (start, end) in [(20, 20), (28, 26)] {
+            let mut s = five_color_setup(&[NAME, "Providence"]);
+            s.force_permanent_on_battlefield(1, NAME);
+            s.game_mut().scenario_set_life(PlayerId(0), start);
+            cast(&mut s, "Providence");
+            crate::support::play::spend_colorless(&mut s);
+            settle(&mut s);
+            assert_eq!(s.life(0), end, "from {start}");
+        }
+    }
+
+    /// Rulings `1578dd9f4d27`: the Lynx stops only prevention; Ancient
+    /// Adamantoise's redirection of damage still applies.
+    #[test]
+    fn damage_redirection_is_not_prevention() {
+        use managym::state::game_object::{PlayerId, Target};
+        let mut s = five_color_setup(&[NAME, "Ancient Adamantoise", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(1, NAME);
+        let turtle = s.force_permanent_on_battlefield(0, "Ancient Adamantoise");
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        resolve_top(&mut s);
+        s.assert_life(0, 20);
+        assert_eq!(crate::support::inspect::permanent(&s, turtle).damage, 3);
+    }
+
+    #[test]
+    fn basic_lands_deal_nothing() {
+        let mut s = five_color_setup(&[NAME]);
+        let (mine, theirs) = (s.life(0), s.life(1));
+        cast(&mut s, NAME);
+        settle(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (mine, theirs));
+    }
+
+    /// "Damage can't be prevented" stops protection's prevention (CR 615.12)
+    /// while the Lynx is on the battlefield.
+    #[test]
+    fn stops_protection_from_preventing_damage() {
+        for lynx in [false, true] {
+            let mut s = five_color_setup(&[NAME, "Pyroclasm", "Gray Ogre"]);
+            if lynx {
+                s.force_permanent_on_battlefield(1, NAME);
+            }
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let card = s.game().permanent_object(ogre).unwrap();
+            until_end_of_turn(&mut s, ogre, protection(SourceQuality::Color(Color::Red)));
+            s.set_player_mana_pool(0, "2R");
+            cast(&mut s, "Pyroclasm");
+            resolve_top(&mut s);
+            let alive = s.game().lookup_current_permanent(card).is_ok();
+            assert_eq!(alive, !lynx, "lynx on battlefield: {lynx}");
+        }
     }
 }

@@ -51,6 +51,7 @@ struct PriorityWindow<'a> {
     // Nonmana locks prohibit casts but leave land plays available.
     locked: bool,
     sorcery_timing: bool,
+    hand_barred: bool,
     can_sneak: bool,
     land_available: std::cell::OnceCell<bool>,
     hand_cast: CastChoices,
@@ -553,6 +554,13 @@ impl Game {
             Action::UnlockDoor { object, door, .. } => {
                 let (left, right) = self.state[*object].copiable_face().split_halves()?;
                 let half = if *door == RoomDoor::Left { left } else { right };
+                // An unlock instruction opens the door without paying its cost.
+                if matches!(
+                    self.state.suspended_decision.as_ref().map(|s| &s.decision),
+                    Some(Decision::ChooseRoomDoor { .. })
+                ) {
+                    return Some(format!("Unlock {}", half.name));
+                }
                 Some(format!(
                     "Unlock {} for {}",
                     half.name,
@@ -1166,6 +1174,14 @@ impl Game {
                 last,
                 ..
             }) => {
+                let Some(blocker) = blocker else {
+                    let name = self.observed_object_name(*attacker);
+                    return Some(if mode == 0 {
+                        format!("{name} assigns combat damage among its blockers")
+                    } else {
+                        format!("{name} assigns combat damage as though it weren't blocked")
+                    });
+                };
                 let rest = remaining - mode as i32;
                 let recipient = if *last {
                     let id = self.state.permanent_of(*attacker)?;
@@ -1300,6 +1316,23 @@ impl Game {
                     default_content_pack().definition(card.definition)?.name
                 ))
             }
+            Some(Decision::AllocateRedirection(allocation)) => {
+                let name_of = |target| match target {
+                    crate::flow::proposed_event::ProposedDamageTarget::Player(player) => {
+                        self.state.players[player.0].name.to_string()
+                    }
+                    crate::flow::proposed_event::ProposedDamageTarget::Object(object) => {
+                        self.observed_object_name(object)
+                    }
+                };
+                Some(format!(
+                    "{}: Redirect {mode} of {} damage dealt to {} to {}",
+                    self.observed_object_name(allocation.source),
+                    allocation.current()?.amount,
+                    name_of(allocation.current()?.target),
+                    name_of(allocation.destination),
+                ))
+            }
             Some(Decision::OrderReplacement { candidates, .. }) => {
                 let candidate = candidates.get(mode)?;
                 let name = candidate
@@ -1315,11 +1348,17 @@ impl Game {
                         |definition| definition.name.clone(),
                     );
                 Some(match candidate.redirect_destination() {
-                    Some((dest, amount)) => format!(
+                    Some((crate::state::card::RedirectTarget::ExactPlayer(player), amount)) => {
+                        format!(
+                            "{name}: Redirect the next {amount} damage to {}",
+                            self.state.players[player.0].name
+                        )
+                    }
+                    Some((crate::state::card::RedirectTarget::Exact(dest), amount)) => format!(
                         "{name}: Redirect the next {amount} damage to {}",
                         self.observed_object_name(dest)
                     ),
-                    None => format!("{name}: {}", candidate.description()),
+                    _ => format!("{name}: {}", candidate.description()),
                 })
             }
             Some(Decision::OrderEntryChoices { questions, .. }) => {
@@ -1692,6 +1731,7 @@ impl Game {
             rules,
             locked,
             sorcery_timing,
+            hand_barred: self.cant_play_from_hand_on(&board, player),
             can_sneak: self.can_sneak(player),
             land_available: Default::default(),
             hand_cast: CastChoices::default(),
@@ -1986,7 +2026,7 @@ impl Game {
             if !self.state[object].copiable_face().is_room_card() {
                 continue;
             }
-            for door in [RoomDoor::Left, RoomDoor::Right] {
+            for door in RoomDoor::ALL {
                 if self
                     .locked_door_cost(object, door)
                     .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
@@ -2044,6 +2084,7 @@ impl Game {
                 |&id| self.state[self.live_permanent(id).object].is_face_down()
                     || !board.view(id).activated_abilities.is_empty()
             )));
+        let barred = self.has_activation_bars(board, player);
         for permanent_id in controlled_sources.chain(shared) {
             let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
                 continue;
@@ -2077,7 +2118,9 @@ impl Game {
                 continue;
             }
             let lock = lock.max(self.source_activation_lock_on(board, permanent.object));
-            if lock == ActivationLock::All {
+            if lock == ActivationLock::All
+                || (barred && self.activation_barred_for(board, player, permanent_id))
+            {
                 continue;
             }
             let view = self.finalized_view(board, permanent.controller, permanent_id, raw);
@@ -2274,6 +2317,7 @@ impl Game {
         };
         let hand_front = own_hand
             && !window.can_sneak
+            && !window.hand_barred
             && rules.hand_route_only(player, card)
             && (window.sorcery_timing
                 || (card.flash_surcharge().is_none()
@@ -2298,7 +2342,7 @@ impl Game {
             }
             // Name overlapping routes before testing affordability.
             let mut casts = self
-                .permitted_priority_casts(player, object, profile, rules)
+                .permitted_priority_casts(player, object, profile, rules, window.hand_barred)
                 .peekable();
             let Some(first) = casts.next() else { continue };
             let overlapping = casts.peek().is_some();
@@ -2928,6 +2972,9 @@ impl Game {
                     FrameCompletion::TurnFaceUp(*object),
                 )
             }
+            Action::UnlockDoor { .. } if self.state.suspended_decision.is_some() => {
+                self.execute_decision_action(action)
+            }
             Action::UnlockDoor {
                 player,
                 object,
@@ -3259,10 +3306,13 @@ fn choice_verb(effect: &Effect) -> &'static str {
         Effect::ChooseRingBearer { .. } => "ChooseRingBearer",
         Effect::Harness { .. } => "Harness",
         Effect::Solve { .. } => "Solve",
+        Effect::UnlockDoor { .. } => "UnlockDoor",
         Effect::Suspect { .. } => "Suspect",
         Effect::Monstrosity { .. } => "Monstrosity",
         Effect::Connive { .. } => "Connive",
+        Effect::Explore { .. } => "Explore",
         Effect::Tap { .. } => "Tap",
+        Effect::Enlist => "Enlist",
         Effect::Untap { .. } => "Untap",
         Effect::Unattach { .. } => "Unattach",
         Effect::Destroy { .. } => "Destroy",

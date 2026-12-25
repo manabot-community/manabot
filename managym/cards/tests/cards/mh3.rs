@@ -6984,6 +6984,71 @@ fn reckless_pyrosurfer_battle_cry_and_boost_end_with_the_turn() {
     assert_eq!(s.game().characteristics(surfer).power, 2);
 }
 
+/// Glaring Fleshraker makes a Spawn for colorless spells; the colorless Spawn then pings.
+mod glaring_fleshraker {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, resolve_everything, spend_colorless},
+    };
+
+    #[test]
+    fn a_colorless_spell_makes_a_spawn_that_pings_the_opponent() {
+        let mut s = five_color_setup(&["Glaring Fleshraker", "Sol Ring"]);
+        s.force_permanent_on_battlefield(0, "Glaring Fleshraker");
+        let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        cast_card(&mut s, ring);
+        let _ = spend_colorless;
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Eldrazi Spawn Token")
+                .len(),
+            1
+        );
+        assert_eq!(s.life(1), 19);
+    }
+
+    #[test]
+    fn a_colored_spell_makes_no_spawn() {
+        let mut s = five_color_setup(&["Glaring Fleshraker", "Llanowar Elves"]);
+        s.force_permanent_on_battlefield(0, "Glaring Fleshraker");
+        let elves = force_new_card_in_hand(&mut s, 0, "Llanowar Elves");
+        cast_card(&mut s, elves);
+        resolve_everything(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Eldrazi Spawn Token")
+            .is_empty());
+        assert_eq!(s.life(1), 20);
+    }
+
+    /// Ruling 2024-06-07: the cast trigger resolves before the spell, even
+    /// if the spell is countered.
+    #[test]
+    fn the_trigger_resolves_even_when_the_spell_is_countered() {
+        use crate::support::{
+            inspect::{stack_spell_card, zone_of},
+            play::{pay_rest, settle},
+        };
+        use managym::state::{game_object::Target, zone::ZoneType};
+        let mut s = five_color_setup(&["Glaring Fleshraker", "Sol Ring", "Counterspell"]);
+        s.force_permanent_on_battlefield(0, "Glaring Fleshraker");
+        let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+        cast_card(&mut s, ring);
+        pay_rest(&mut s);
+        s.pass_priority();
+        cast_card(&mut s, counter);
+        assert!(s.choose_target(Target::StackSpell(stack_spell_card(&s, "Sol Ring"))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ring), Some(ZoneType::Graveyard));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Eldrazi Spawn Token")
+                .len(),
+            1
+        );
+    }
+}
+
 mod ripples_of_undeath {
     use crate::support::{
         game::{five_color_setup, pin_top},
@@ -7095,6 +7160,309 @@ fn ajani_can_decline_transformation_when_only_the_other_cat_dies() {
     choose_mode(&mut s, 1);
     settle(&mut s);
     assert_eq!(permanent_named(&s, "Ajani, Nacatl Pariah"), ajani);
+}
+
+/// Planar Genesis: look at four; a land to the battlefield tapped, otherwise one to hand.
+mod planar_genesis {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, pin_library_top},
+        inspect::hand,
+        play::{cast_card, pay_rest, select_cost_cards, settle},
+    };
+
+    #[test]
+    fn puts_a_land_onto_the_battlefield_tapped() {
+        let mut s = five_color_setup(&["Planar Genesis", "Bear Cub", "Forest"]);
+        clear_hand(&mut s, 0);
+        pin_library_top(&mut s, 0, &["Bear Cub", "Forest", "Bear Cub", "Bear Cub"]);
+        let before = s.battlefield_permanents_named(0, "Forest").len();
+        let spell = force_new_card_in_hand(&mut s, 0, "Planar Genesis");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            s.pass_priority();
+        }
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Forest").len(),
+            before + 1
+        );
+        assert!(hand(&s, 0).is_empty());
+    }
+
+    /// With no land among the top four, the caster takes a card to hand
+    /// instead and no land enters.
+    #[test]
+    fn without_a_land_a_card_goes_to_hand() {
+        let mut s = five_color_setup(&["Planar Genesis", "Bear Cub"]);
+        clear_hand(&mut s, 0);
+        pin_library_top(&mut s, 0, &["Bear Cub", "Bear Cub", "Bear Cub", "Bear Cub"]);
+        let lands = s.battlefield_permanents_named(0, "Forest").len();
+        let spell = force_new_card_in_hand(&mut s, 0, "Planar Genesis");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            s.pass_priority();
+        }
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), lands);
+        assert_eq!(hand(&s, 0).len(), 1);
+    }
+
+    /// The card taken to hand stays hidden from the opponent: no reveal event
+    /// and nothing in the opponent's known-hand view.
+    #[test]
+    fn the_card_taken_to_hand_is_hidden_from_the_opponent() {
+        use managym::agent::observation::Observation;
+        use managym::state::game_object::PlayerId;
+        let mut s = five_color_setup(&["Planar Genesis", "Bear Cub"]);
+        clear_hand(&mut s, 0);
+        pin_library_top(&mut s, 0, &["Bear Cub", "Bear Cub", "Bear Cub", "Bear Cub"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Planar Genesis");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            s.pass_priority();
+        }
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 1);
+        assert!(Observation::for_player(s.game(), PlayerId(1))
+            .opponent
+            .known_hand
+            .is_empty());
+        for event in s.drain_events() {
+            assert!(
+                !matches!(event, managym::flow::event::GameEvent::CardRevealed { .. }),
+                "{event:?}"
+            );
+        }
+    }
+}
+
+/// Invert Polarity: a won flip hands the spell to its caster (CR 108.4a);
+/// a lost flip counters it.
+mod invert_polarity {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, cast_owned, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+
+    /// Player 0 casts Gray Ogre, player 1 answers with Invert Polarity on
+    /// `seed`; the Ogre's controller afterwards, if it survived.
+    fn ogre_controller_after(seed: u64) -> Option<usize> {
+        let mut s = five_color_unfunded_setup(&["Gray Ogre", "Invert Polarity"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.set_player_mana_pool(0, "2R");
+        let ogre = cast_owned(&mut s, "Gray Ogre");
+        s.pass_priority();
+        s.game_mut().reseed(seed);
+        s.set_player_mana_pool(1, "UUR");
+        let polarity = force_new_card_in_hand(&mut s, 1, "Invert Polarity");
+        cast_card(&mut s, polarity);
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        s.pass_priority();
+        s.pass_priority();
+        let _ = spend_colorless;
+        settle(&mut s);
+        (0..2).find(|&p| !s.battlefield_permanents_named(p, "Gray Ogre").is_empty())
+    }
+
+    use crate::support::game::Scenario;
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{offered_targets, top_spell},
+        play::{cast, choose, target_opponent},
+    };
+    use managym::agent::action::Action;
+    use managym::state::{
+        game_object::{ObjectId, PlayerId},
+        zone::ZoneType,
+    };
+
+    /// Player 0 casts a spell via `cast_spell`; player 1 answers with Invert
+    /// Polarity on `seed`. `Some` when the flip was won: the spell is on the
+    /// stack under player 1, waiting on the retarget decision (ruling 1).
+    /// `None` when it was countered.
+    fn invert(
+        seed: u64,
+        extra: &[&str],
+        prepare: impl Fn(&mut Scenario),
+        cast_spell: impl Fn(&mut Scenario) -> ObjectId,
+    ) -> Option<Scenario> {
+        let mut names = vec!["Invert Polarity"];
+        names.extend_from_slice(extra);
+        let mut s = five_color_setup(&names);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        prepare(&mut s);
+        let spell = cast_spell(&mut s);
+        s.pass_priority();
+        s.game_mut().reseed(seed);
+        s.set_player_mana_pool(1, "UUR");
+        let polarity = force_new_card_in_hand(&mut s, 1, "Invert Polarity");
+        cast_card(&mut s, polarity);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        s.pass_priority();
+        s.pass_priority();
+        let won = s.game().state.stack_objects.iter().any(|o| {
+            matches!(o, managym::state::stack_object::StackObject::Spell(sp)
+                if sp.object == spell && sp.controller == PlayerId(1))
+        });
+        won.then_some(s)
+    }
+
+    fn first_won(
+        extra: &[&str],
+        prepare: impl Fn(&mut Scenario) + Copy,
+        cast_spell: impl Fn(&mut Scenario) -> ObjectId + Copy,
+    ) -> Scenario {
+        (0..32)
+            .find_map(|seed| invert(seed, extra, prepare, cast_spell))
+            .expect("some seed wins the flip")
+    }
+
+    fn cast_bolt(s: &mut Scenario) -> ObjectId {
+        cast(s, "Lightning Bolt");
+        target_opponent(s);
+        top_spell(s).object
+    }
+
+    /// Ruling 1: a won flip offers a retarget decision; the new controller
+    /// may aim the Bolt back at its caster.
+    #[test]
+    fn a_won_flip_offers_a_retarget() {
+        let mut s = first_won(&["Lightning Bolt"], |_| {}, cast_bolt);
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Player(PlayerId(0))));
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (17, 20));
+    }
+
+    /// Ruling 2: the new controller may keep the original target.
+    #[test]
+    fn a_won_flip_may_keep_the_original_target() {
+        let mut s = first_won(&["Lightning Bolt"], |_| {}, cast_bolt);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (20, 17));
+    }
+
+    /// A lost flip counters the spell and offers no decision.
+    #[test]
+    fn a_lost_flip_counters_without_a_retarget() {
+        let s = (0..32).find_map(|seed| {
+            let mut s = five_color_setup(&["Invert Polarity", "Lightning Bolt"]);
+            s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+            let bolt = cast_bolt(&mut s);
+            s.pass_priority();
+            s.game_mut().reseed(seed);
+            s.set_player_mana_pool(1, "UUR");
+            let polarity = force_new_card_in_hand(&mut s, 1, "Invert Polarity");
+            cast_card(&mut s, polarity);
+            assert!(s.choose_target(Target::StackSpell(bolt)));
+            s.pass_priority();
+            s.pass_priority();
+            s.game().state.stack_objects.is_empty().then_some(s)
+        });
+        let mut s = s.expect("some seed loses the flip");
+        assert!(offered_targets(&s).is_empty());
+        settle(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (20, 20));
+    }
+
+    /// Ruling 2 with CR 108.4a: "target creature you control" is judged for
+    /// the new controller, so only player 1's creature is offered.
+    #[test]
+    fn new_targets_are_legal_for_the_new_controller() {
+        let s = first_won(
+            &["Snakeskin Veil", "Hill Giant"],
+            |s| {
+                s.force_permanent_on_battlefield(1, "Hill Giant");
+            },
+            |s| {
+                let ogre = s.force_permanent_on_battlefield(0, "Hill Giant");
+                cast(s, "Snakeskin Veil");
+                assert!(s.choose_target(Target::Permanent(ogre)));
+                top_spell(s).object
+            },
+        );
+        let offered = offered_targets(&s);
+        let controllers: Vec<_> = offered
+            .iter()
+            .filter_map(|t| match t {
+                Target::Permanent(p) => {
+                    Some(s.game().state.permanents[*p].as_ref().unwrap().controller)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            controllers,
+            [PlayerId(1)],
+            "only the new controller's creature"
+        );
+    }
+
+    /// Rulings 3 and 4: the number of targets and the damage division stay
+    /// as announced while the targets may change.
+    #[test]
+    fn retargeting_keeps_the_target_count_and_division() {
+        let mut s = first_won(
+            &["Twin Bolt", "Hill Giant"],
+            |s| {
+                s.force_permanent_on_battlefield(1, "Hill Giant");
+            },
+            |s| {
+                cast(s, "Twin Bolt");
+                target_opponent(s);
+                let giant = s.battlefield_permanents_named(1, "Hill Giant")[0];
+                assert!(s.choose_target(Target::Permanent(giant)));
+                top_spell(s).object
+            },
+        );
+        while !offered_targets(&s).is_empty() {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        assert_eq!(top_spell(&s).answers.chosen.len(), 2, "still two targets");
+        settle(&mut s);
+        assert_eq!(s.life(1), 19, "one damage each, as divided at cast");
+        let giant = s.battlefield_permanents_named(1, "Hill Giant")[0];
+        assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 1);
+    }
+
+    /// Invert Polarity fizzles when its target left the stack: no flip.
+    #[test]
+    fn it_fizzles_when_the_spell_left_the_stack() {
+        let mut s = five_color_setup(&["Invert Polarity", "Lightning Bolt"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let bolt = cast_bolt(&mut s);
+        s.pass_priority();
+        let polarity = force_new_card_in_hand(&mut s, 1, "Invert Polarity");
+        cast_card(&mut s, polarity);
+        assert!(s.choose_target(Target::StackSpell(bolt)));
+        move_card(&mut s, bolt, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (20, 20));
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+
+    #[test]
+    fn a_won_flip_takes_the_spell_and_a_lost_flip_counters_it() {
+        let outcomes: Vec<_> = (0..16).map(ogre_controller_after).collect();
+        assert!(
+            outcomes.contains(&Some(1)),
+            "a won flip: caster controls it"
+        );
+        assert!(outcomes.contains(&None), "a lost flip counters it");
+        assert!(
+            !outcomes.contains(&Some(0)),
+            "never resolves for its caster"
+        );
+    }
 }
 
 /// Tune the Narrative draws a card and gives two energy.
@@ -7211,4 +7579,149 @@ fn flare_of_denial_counters_for_mana_or_by_sacrificing_a_nontoken_blue_creature(
     settle(&mut s);
     assert_eq!(zone_of(&s, drake), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+/// Fell the Profane destroys a creature; its Fell Mire back face offers the
+/// pay-3-life shock choice and taps for {B}.
+#[test]
+fn fell_the_profane_destroys_a_creature_and_fell_mire_is_a_shock_land() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{permanent_of, tapped},
+    };
+    let mut s = five_color_setup(&["Fell the Profane", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Fell the Profane");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+
+    for paid in [false, true] {
+        let mut s = five_color_setup(&["Fell the Profane"]);
+        let card = move_to_hand(&mut s, "Fell the Profane");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, profile: SpellProfile::BackFace, .. } if *object == card),
+        );
+        choose(&mut s, |a| {
+            if paid {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        let mire = permanent_of(&s, card).unwrap();
+        assert_eq!(s.game().characteristics(mire).name, "Fell Mire");
+        assert_eq!(tapped(&s, mire), !paid);
+        s.assert_life(0, if paid { 17 } else { 20 });
+    }
+}
+
+/// Sundering Eruption destroys the land; its controller then may search for a
+/// basic land that enters tapped (ruling: this happens even if the land is
+/// indestructible and survives).
+#[test]
+fn sundering_eruption_destroys_a_land_and_its_controller_may_search() {
+    for accept in [false, true] {
+        let mut s = five_color_setup(&["Sundering Eruption", "Forest"]);
+        let forest = s.force_permanent_on_battlefield(1, "Forest");
+        let card = card_of(&s, forest);
+        cast(&mut s, "Sundering Eruption");
+        assert!(s.choose_target(Target::Permanent(forest)));
+        spend_colorless(&mut s);
+        while s.action_space().kind != ActionSpaceKind::Modal {
+            s.pass_priority();
+        }
+        choose_mode(&mut s, usize::from(!accept));
+        if accept {
+            let pick = crate::support::inspect::library_card(&s, 1, "Forest");
+            crate::support::play::select_card(&mut s, pick);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        let found = s.battlefield_permanents_named(1, "Forest");
+        assert_eq!(found.len(), usize::from(accept));
+        if accept {
+            assert!(tapped(&s, found[0]));
+        }
+    }
+}
+
+/// Ruling 2024-06-07: a land that survives (indestructible) still lets its
+/// controller search, and the can't-block effect still applies.
+#[test]
+fn sundering_eruption_indestructible_land_survives_but_still_searches_and_stops_blocks() {
+    use crate::support::cards::blocks_against;
+    let mut s = five_color_setup(&["Sundering Eruption", "Cascading Cataracts", "Gray Ogre"]);
+    let land = s.force_permanent_on_battlefield(1, "Cascading Cataracts");
+    let card = card_of(&s, land);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Sundering Eruption");
+    assert!(s.choose_target(Target::Permanent(land)));
+    spend_colorless(&mut s);
+    while s.action_space().kind != ActionSpaceKind::Modal {
+        s.pass_priority();
+    }
+    choose_mode(&mut s, 0);
+    let pick = crate::support::inspect::library_card(&s, 1, "Forest");
+    crate::support::play::select_card(&mut s, pick);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    assert_eq!(s.battlefield_permanents_named(1, "Forest").len(), 1);
+    let asked = blocks_against(&mut s, attacker);
+    assert_eq!(
+        asked,
+        [(ogre, vec![])],
+        "the Ogre is offered no attacker to block"
+    );
+}
+
+/// Ruling 2024-06-07: creatures without flying that enter later in the turn
+/// can't block either, while a flier still can.
+#[test]
+fn sundering_eruption_stops_nonfliers_that_enter_later_but_not_fliers() {
+    use crate::support::cards::blocks_against;
+    let mut s = five_color_setup(&["Sundering Eruption", "Forest", "Gray Ogre", "Wind Drake"]);
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Sundering Eruption");
+    assert!(s.choose_target(Target::Permanent(forest)));
+    spend_colorless(&mut s);
+    while s.action_space().kind != ActionSpaceKind::Modal {
+        s.pass_priority();
+    }
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    let late_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+    let asked = blocks_against(&mut s, attacker);
+    assert!(
+        asked.contains(&(late_ogre, vec![])),
+        "later nonflier is offered no attacker"
+    );
+    assert!(asked.contains(&(drake, vec![attacker])), "flier still can");
+}
+
+/// Ruling 2024-06-07: with its target illegal on resolution the spell does
+/// not resolve: no search, and blockers are unrestricted.
+#[test]
+fn sundering_eruption_with_an_illegal_target_does_nothing() {
+    use crate::support::cards::blocks_against;
+    let mut s = five_color_setup(&["Sundering Eruption", "Forest", "Gray Ogre"]);
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, forest);
+    cast(&mut s, "Sundering Eruption");
+    assert!(s.choose_target(Target::Permanent(forest)));
+    spend_colorless(&mut s);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
+    assert_eq!(blocks_against(&mut s, attacker), [(ogre, vec![attacker])]);
 }

@@ -533,8 +533,17 @@ impl<'a> ReferenceCensus<'a> {
             }
             self.mark_opt_object(*source_object);
             if let Modification::Replacement(replacement) = modification {
-                if let Some((dest, _)) = replacement.redirection() {
+                if let Some((crate::state::card::RedirectTarget::Exact(dest), _)) =
+                    replacement.redirection()
+                {
                     self.mark_object(dest);
+                }
+                if let crate::state::card::ReplacementEffect::ModifyDamage {
+                    source: crate::state::card::DamageSource::Exact(chosen),
+                    ..
+                } = &**replacement
+                {
+                    self.mark_object(*chosen);
                 }
             }
             if let Some(target) = modification.required_defender() {
@@ -574,7 +583,8 @@ impl<'a> ReferenceCensus<'a> {
             damage_pairs,
             damage_controllers,
             combat_hit_sources,
-            attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
+            damage_dealt_this_turn: _, // seats and colors only, no object identities
+            attacks_this_turn: _,      // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
             counters_put_this_turn: _, // per-object entries compared in `post_census_permanents_equivalent` for readers
             targeted_this_turn: _, // per-object entries compared beside `counters_put_this_turn`
@@ -692,6 +702,7 @@ impl<'a> ReferenceCensus<'a> {
             declined_blockers: _,    // vouched symmetry-breaking list for DeclareBlockers
             detached_declarers: _,   // already excluded from declaration candidates
             attack_tax_charged: _,   // the pending payment is the decision itself
+            enlist_asked: _,         // the pending enlist choice is the decision itself
         } = combat;
         for &id in first_strikers {
             self.mark_permanent(id);
@@ -753,6 +764,7 @@ impl<'a> ReferenceCensus<'a> {
                 fixed_cost: _,
                 keyword: _,
                 group: _,
+                expires_on_turn_of: _,
             } = grant;
             self.mark_object(*object);
             self.mark_opt_object(*source);
@@ -866,6 +878,7 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_spell_on_stack(&mut self, spell: &SpellOnStack) {
         let SpellOnStack {
+            cast_condition_met: _,
             flash_cleanup_sacrifice: _,
             leave_stack: _,
             cast_from: _,
@@ -1169,6 +1182,7 @@ impl<'a> ReferenceCensus<'a> {
                 target,
                 amount: _,
                 combat: _,
+                only_target: _,
             } => {
                 self.mark_opt_object(*source);
                 match target {
@@ -1245,6 +1259,10 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::ClassLevelGained { permanent, .. }
             | GameEvent::BecameMonstrous { permanent, .. }
             | GameEvent::LastCounterRemoved { permanent, .. } => self.mark_permanent(*permanent),
+            GameEvent::CreatureEnlisted { attacker, enlisted } => {
+                self.mark_permanent(*attacker);
+                self.mark_permanent(*enlisted);
+            }
             GameEvent::PermanentTargeted {
                 permanent,
                 by,
@@ -1608,6 +1626,7 @@ impl<'a> ReferenceCensus<'a> {
             triggering_amount: _,
             triggering_modes: _,
             announced_costs: _,
+            cast_condition_met: _,
             x: _,
             times_paid: _,
             spent,
@@ -1635,6 +1654,7 @@ impl<'a> ReferenceCensus<'a> {
             departed_pt,
             selected_revealed: _,
             selected_library_top: _,
+            selected_by_each: _,
             heads: _,
             die_result: _,
             counters_put: _,
@@ -2014,7 +2034,20 @@ impl<'a> ReferenceCensus<'a> {
                 assigned: _,
             } => {
                 self.mark_object(*attacker);
-                self.mark_object(*blocker);
+                if let Some(blocker) = blocker {
+                    self.mark_object(*blocker);
+                }
+            }
+            Decision::AllocateRedirection(allocation) => {
+                self.mark_object(allocation.source);
+                if let ProposedDamageTarget::Object(dest) = allocation.destination {
+                    self.mark_object(dest);
+                }
+                for recipient in &allocation.recipients {
+                    if let ProposedDamageTarget::Object(object) = recipient.target {
+                        self.mark_object(object);
+                    }
+                }
             }
             Decision::OrderReplacement {
                 player: _,
@@ -2022,7 +2055,9 @@ impl<'a> ReferenceCensus<'a> {
             } => {
                 for candidate in candidates {
                     self.mark_object(candidate.source());
-                    if let Some((dest, _)) = candidate.redirect_destination() {
+                    if let Some((crate::state::card::RedirectTarget::Exact(dest), _)) =
+                        candidate.redirect_destination()
+                    {
                         self.mark_object(dest);
                     }
                 }
@@ -2276,6 +2311,7 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(object);
                 }
             }
+            Decision::ChooseRoomDoor { room, .. } => self.mark_object(*room),
             Decision::OrderGraveyard {
                 object_ids, rest, ..
             } => {
@@ -2367,6 +2403,7 @@ impl<'a> ReferenceCensus<'a> {
             } => self.mark_opt_object(*source),
             Decision::PartitionPiles {
                 player: _,
+                owner: _,
                 chooser: _,
                 looked,
                 next: _,
@@ -3514,6 +3551,11 @@ impl Game {
         }
         let turn = &self.state.turn;
         let own = left_view.source_history_reads;
+        // A permanent whose own abilities read which source paid for a spell
+        // is a distinct mana producer from its twin.
+        if own.reads(HistoryReads::MANA_SOURCES) {
+            return false;
+        }
         if (own.reads(HistoryReads::ENTRY)
             && left.entered_this_turn(turn.turn_number)
                 != right.entered_this_turn(turn.turn_number))
@@ -3622,6 +3664,7 @@ impl Game {
             | Decision::OrderMeldedCards { .. }
             | Decision::AssignCombatDamage { .. }
             | Decision::OrderReplacement { .. }
+            | Decision::AllocateRedirection(_)
             | Decision::NameCard { .. }
             | Decision::ChoosePaymentX { .. }
             | Decision::ManaSpend { .. }
@@ -3632,6 +3675,7 @@ impl Game {
             | Decision::Surveil { .. }
             | Decision::OrderLibrary { .. }
             | Decision::OrderGraveyard { .. }
+            | Decision::ChooseRoomDoor { .. }
             | Decision::OrderSpellCopies { .. }
             | Decision::PartitionPiles { .. }
             | Decision::ChoosePile { .. }

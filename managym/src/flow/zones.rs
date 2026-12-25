@@ -897,14 +897,24 @@ impl Game {
     /// Returns whether the permanent transitioned. Tapping for mana triggers
     /// nothing here: triggered mana abilities wait for the mana ability to
     /// produce mana (CR 106.12a; `flow/mana.rs`).
-    pub(crate) fn tap_permanent(&mut self, permanent_id: PermanentId, for_mana: bool) -> bool {
+    pub(crate) fn tap_permanent(
+        &mut self,
+        permanent_id: PermanentId,
+        for_mana: bool,
+        by: Option<PlayerId>,
+    ) -> bool {
         self.break_simultaneous_batch();
-        self.tap_in_batch(permanent_id, for_mana)
+        self.tap_in_batch(permanent_id, for_mana, by)
     }
 
     /// Tap a permanent as part of the open simultaneous batch: a declaration or
     /// one multi-permanent instruction taps everything at once (CR 603.2c).
-    pub(crate) fn tap_in_batch(&mut self, permanent_id: PermanentId, for_mana: bool) -> bool {
+    pub(crate) fn tap_in_batch(
+        &mut self,
+        permanent_id: PermanentId,
+        for_mana: bool,
+        by: Option<PlayerId>,
+    ) -> bool {
         let first_this_turn = !self.state.tapped_this_turn(permanent_id);
         if !self.state.tap(permanent_id) {
             return false;
@@ -914,6 +924,7 @@ impl Game {
             for_mana,
             toward: None,
             first_this_turn,
+            by,
         });
         true
     }
@@ -1524,6 +1535,7 @@ impl Game {
             answers,
             x: cast.x,
             storm: 0,
+            cast_condition_met: false,
             gift_recipient: cast.announced_costs.gift_recipient(controller),
             announced_costs: cast.announced_costs.clone(),
             chosen_modes: Vec::new(),

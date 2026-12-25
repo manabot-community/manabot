@@ -423,6 +423,7 @@ fn grant_program(grant: &CastPermissionData, viewer: i32) -> Result<Program, Pol
         pay_life,
         put_lore_counter_on_source,
         until_your_next_end_step,
+        until_next_turn_of,
         one_of,
         condition,
         cost_increase,
@@ -446,6 +447,7 @@ fn grant_program(grant: &CastPermissionData, viewer: i32) -> Result<Program, Pol
         plotted: *plotted,
         harmonize: *harmonize,
         adventure_only: *adventure_only,
+        until_next_turn_of: until_next_turn_of.map(|player| player == viewer),
     };
     let base = (
         *player_id == viewer,
@@ -948,6 +950,17 @@ impl Projection<'_> {
                 if let Some(chosen) = chosen_damage_source(replacement) {
                     self.object_edge(node, chosen, (EdgeKind::Source, None));
                 }
+                // A redirection's destination is as public as a chosen source (CR 614.9).
+                match replacement.redirection() {
+                    Some((RedirectTarget::Exact(dest), _)) => {
+                        self.object_edge(node, dest, answer(AnswerLabel::Target));
+                    }
+                    Some((RedirectTarget::ExactPlayer(player), _)) => {
+                        let target = self.target(Target::Player(player));
+                        self.edge(node, target, answer(AnswerLabel::Target));
+                    }
+                    _ => {}
+                }
             }
         }
         Ok(())
@@ -1113,6 +1126,11 @@ impl Projection<'_> {
                             &crate::state::stack_object::AnnouncedPrintedCost::CollectEvidence,
                         )?,
                     ));
+                }
+                if s.cast_condition_met {
+                    self.nodes[node]
+                        .programs
+                        .push(vec![TextTerm::CastConditionMet.word()]);
                 }
                 if s.flash_cleanup_sacrifice {
                     self.nodes[node].programs.push(fact(
@@ -1850,23 +1868,13 @@ fn append_term(text: &mut Program, part: Program) {
     text.extend(part);
 }
 
-/// The object a "source of your choice" replacement was pinned to (CR 609.7a)
-/// or a redirection sends damage to.
+/// The object a "source of your choice" replacement was pinned to (CR 609.7a).
 fn chosen_damage_source(replacement: &ReplacementEffect) -> Option<ObjectId> {
     match replacement {
         ReplacementEffect::ModifyDamage {
             source: DamageSource::Exact(chosen),
             ..
         } => Some(*chosen),
-        // A redirection's destination is as public as a chosen source (CR 614.9).
-        ReplacementEffect::ModifyDamage {
-            transform:
-                DamageTransform::RedirectNext {
-                    to: RedirectTarget::Exact(dest),
-                    ..
-                },
-            ..
-        } => Some(*dest),
         _ => None,
     }
 }

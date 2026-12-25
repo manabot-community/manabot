@@ -1120,3 +1120,77 @@ fn jeweled_amulet_keeps_its_noted_type_across_cold_restore_and_fork() {
         ManaTypeSet::of(Color::Blue)
     );
 }
+
+/// Pyroblast: the color is read as it resolves, not when it is targeted
+/// (CR 608.2b), so any spell or permanent is a legal target.
+mod pyroblast {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        play::{cast_card, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    fn destroy_mode_against(creature: &str) -> bool {
+        let mut s = five_color_setup(&["Pyroblast", creature]);
+        let id = s.force_permanent_on_battlefield(1, creature);
+        let card = move_to_hand(&mut s, "Pyroblast");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, 1);
+        assert!(
+            s.choose_target(Target::Permanent(id)),
+            "any permanent is targetable"
+        );
+        spend_colorless(&mut s);
+        settle(&mut s);
+        s.game().state.permanents[id].is_none()
+    }
+
+    #[test]
+    fn destroys_a_blue_permanent_but_not_a_red_one() {
+        assert!(destroy_mode_against("Lord of Atlantis"));
+        assert!(!destroy_mode_against("Gray Ogre"));
+    }
+
+    /// Whether `spell`, cast first, survives a counter-mode Pyroblast.
+    fn counter_mode_against(spell: &str) -> bool {
+        let mut s = five_color_setup(&["Pyroblast", spell]);
+        let target = crate::support::play::cast_owned(&mut s, spell);
+        spend_colorless(&mut s);
+        let card = move_to_hand(&mut s, "Pyroblast");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, 0);
+        assert!(
+            s.choose_target(Target::StackSpell(target)),
+            "any spell is targetable"
+        );
+        spend_colorless(&mut s);
+        settle(&mut s);
+        {
+            let _ = target;
+            !s.battlefield_permanents_named(0, spell).is_empty()
+        }
+    }
+
+    #[test]
+    fn counters_a_blue_spell_but_not_a_red_one() {
+        assert!(!counter_mode_against("Lord of Atlantis"));
+        assert!(counter_mode_against("Gray Ogre"));
+    }
+
+    #[test]
+    fn each_mode_needs_its_own_kind_of_target() {
+        let mut s = five_color_setup(&["Pyroblast", "Gray Ogre"]);
+        let card = move_to_hand(&mut s, "Pyroblast");
+        assert!(
+            !crate::support::play::castable(&mut s, card),
+            "no spell and no permanent"
+        );
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast_card(&mut s, card);
+        // Only the permanent mode has a legal target on an empty stack.
+        assert!(s.action_space().actions.iter().all(|a| !matches!(
+            a,
+            managym::agent::action::Action::ChooseMode { mode: 0, .. }
+        )));
+    }
+}

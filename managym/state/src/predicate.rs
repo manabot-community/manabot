@@ -140,6 +140,9 @@ pub enum SourceRelation {
     /// Same name as a legendary permanent the asking source's controller
     /// controls (CR 201.2). An empty name names nothing (CR 201.2a).
     NamesakeOfLegendaryYouControl,
+    /// Same name as a token the asking source's controller controls
+    /// (CR 201.2, 111.1). An empty name names nothing (CR 201.2a).
+    NamesakeOfTokenYouControl,
     /// Mana value of the parity the source chose (CR 107.1b, 202.3e: zero is
     /// even, and a spell's X counts on the stack).
     ChosenParity,
@@ -194,6 +197,9 @@ pub struct PredicateSource<'a> {
     /// Whether the asking source's controller controls a legendary
     /// permanent with the given name, as its characteristics are now.
     pub legendary_name_you_control: Option<&'a dyn Fn(&str) -> bool>,
+    /// Whether the asking source's controller controls a token with the
+    /// given name, as its characteristics are now.
+    pub token_name_you_control: Option<&'a dyn Fn(&str) -> bool>,
     /// The asking source's current power, when it is on the battlefield.
     pub power: Option<i32>,
     /// The asking source's controller ("you"), when it has one.
@@ -252,6 +258,9 @@ impl SourceRelation {
             }
             Self::NamesakeOfLegendaryYouControl => {
                 !name.is_empty() && source.legendary_name_you_control.is_some_and(|f| f(name))
+            }
+            Self::NamesakeOfTokenYouControl => {
+                !name.is_empty() && source.token_name_you_control.is_some_and(|f| f(name))
             }
             Self::ChosenParity => matches!(source.chosen,
                 Some(ValueChoice::Parity(parity)) if Parity::of(u32::from(mana_value())) == *parity),
@@ -560,6 +569,11 @@ pub struct CardPredicate {
     /// to it, whoever controls that Aura.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub enchanted: bool,
+    /// "Enchanted by an Aura you control" (CR 303.4, 109.5): a battlefield
+    /// permanent with an Aura attached to it that the asking source's
+    /// controller controls.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub enchanted_by_you: bool,
     /// "With power greater than its base power" (CR 208.4, 613.4): current
     /// power exceeds the power left by layers 7a and 7b alone.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -676,6 +690,7 @@ impl CardPredicate {
                 crewed_source_this_turn: false,
                 equipped: false,
                 enchanted: false,
+                enchanted_by_you: false,
                 power_greater_than_base_power: false,
                 modified: false,
                 min_mana_value: None,
@@ -891,6 +906,7 @@ impl CardPredicate {
             || self.counter_put_by_you_this_turn.is_some()
             || self.crewed_source_this_turn
             || self.attacking_you
+            || self.enchanted_by_you
             || self.any_child(Self::reads_source)
     }
 
@@ -929,7 +945,7 @@ impl CardPredicate {
     /// Whether matching reads the Auras attached to the permanent.
     #[inline]
     pub fn reads_enchanted(&self) -> bool {
-        self.enchanted || self.any_child(Self::reads_enchanted)
+        self.enchanted || self.enchanted_by_you || self.any_child(Self::reads_enchanted)
     }
 
     /// Whether matching reads counters and attachments (CR 700.9).
@@ -1106,6 +1122,7 @@ impl CardPredicate {
                 && !p.crewed_source_this_turn
                 && !p.equipped
                 && !p.enchanted
+                && !p.enchanted_by_you
                 && !p.power_greater_than_base_power
                 && !p.modified
                 && p.designation.is_none()
@@ -1190,6 +1207,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            token_name_you_control: None,
             power: None,
             controller: None,
             object: None,
@@ -1350,6 +1368,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            token_name_you_control: None,
             power: None,
             controller: None,
             object: None,
@@ -1481,6 +1500,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            token_name_you_control: None,
             power: None,
             controller: None,
             object: None,
@@ -1503,6 +1523,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            token_name_you_control: None,
             power: None,
             controller: None,
             object: Some(source_id),
@@ -1553,6 +1574,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            token_name_you_control: None,
             power: None,
             controller: None,
             object: None,

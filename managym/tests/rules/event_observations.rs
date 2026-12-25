@@ -169,6 +169,7 @@ fn combat_damage_emits_damage_and_life_change_events() {
         target: DamageTarget::Player(PlayerId(1)),
         amount: 1,
         combat: true,
+        only_target: false,
     }));
     assert!(events.contains(&GameEvent::LifeChanged {
         player: PlayerId(1),

@@ -89,6 +89,8 @@ pub(crate) mod obligation {
     pub const CHOOSE_CONNIVER: u8 = 47;
     pub const VOTE: u8 = 48;
     pub const ORDER_GRAVEYARD: u8 = 49;
+    pub const CHOOSE_ROOM_DOOR: u8 = 50;
+    pub const ALLOCATE_REDIRECTION: u8 = 51;
 }
 
 pub(crate) mod opening {
@@ -1173,7 +1175,7 @@ impl Game {
 
 /// Highest obligation code `decision_code` assigns. Captured continuation
 /// frames are validated against it; raise it with each new code.
-pub const MAX_DECISION_CODE: u8 = obligation::ORDER_GRAVEYARD;
+pub const MAX_DECISION_CODE: u8 = obligation::ALLOCATE_REDIRECTION;
 
 /// A suspended obligation's stable code in `ContinuationFrame::decision`
 /// (1..=`MAX_DECISION_CODE`). Codes are part of retained captures: append
@@ -1231,6 +1233,8 @@ fn obligation_code(kind: DecisionKind, each_player: bool, ordered_end: Option<Or
             _ => obligation::ORDER_LIBRARY_BOTTOM,
         },
         Kind::OrderGraveyard => obligation::ORDER_GRAVEYARD,
+        Kind::ChooseRoomDoor => obligation::CHOOSE_ROOM_DOOR,
+        Kind::AllocateRedirection => obligation::ALLOCATE_REDIRECTION,
         Kind::OrderSpellCopies => obligation::ORDER_SPELL_COPIES,
     }
 }
@@ -1495,7 +1499,7 @@ mod tests {
             Decision::AssignCombatDamage {
                 player,
                 attacker: game.state.object_of(game.state.players[0].deck[0]),
-                blocker: game.state.object_of(game.state.players[1].deck[0]),
+                blocker: Some(game.state.object_of(game.state.players[1].deck[0])),
                 minimum: 2,
                 remaining: 5,
                 last: true,
@@ -1506,6 +1510,24 @@ mod tests {
                 player: PlayerId(0),
                 candidates: Vec::new(),
             },
+            Decision::AllocateRedirection(Box::new(
+                crate::flow::proposed_event::RedirectionAllocation {
+                    player,
+                    source: game.state.object_of(game.state.players[0].deck[0]),
+                    identity: crate::flow::proposed_event::ReplacementId {
+                        source: game.state.object_of(game.state.players[0].deck[0]),
+                        definition_index: 0,
+                        static_ability: false,
+                        effect: None,
+                        copy_definition: None,
+                    },
+                    shield: crate::state::game_object::Timestamp(0),
+                    destination: crate::flow::proposed_event::ProposedDamageTarget::Player(player),
+                    remaining: 2,
+                    recipients: Vec::new(),
+                    allocated: Vec::new(),
+                },
+            )),
             Decision::ChoosePaymentX {
                 player,
                 unit: None,
@@ -1520,6 +1542,7 @@ mod tests {
                 name: Some("Gray Ogre".into()),
                 remaining: Some(4),
                 any_number: false,
+                hand_exiles: None,
             },
             Decision::Payment(PaymentProgress::new(
                 player,
@@ -1661,6 +1684,10 @@ mod tests {
                 next: 0,
                 rest: None,
             },
+            Decision::ChooseRoomDoor {
+                player,
+                room: game.state.zones.latest().next().unwrap(),
+            },
             Decision::OrderSpellCopies {
                 player,
                 spell: Target::StackSpell(game.state.zones.latest().next().unwrap()),
@@ -1676,6 +1703,7 @@ mod tests {
             },
             Decision::PartitionPiles {
                 player,
+                owner: player,
                 chooser: player,
                 looked: vec![],
                 next: 0,

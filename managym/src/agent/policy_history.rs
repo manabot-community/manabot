@@ -382,6 +382,7 @@ mod tests {
             target: DamageTarget::Permanent(permanent),
             amount: 1,
             combat: false,
+            only_target: false,
         });
         let root = game.policy_history.clone();
         for _ in 0..2048 {

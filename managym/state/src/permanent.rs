@@ -181,6 +181,8 @@ pub enum CounterKind {
     Nest,
     /// CR 122.1: no rules meaning of its own; Sauron, Dino Devotee tracks it.
     Saurian,
+    /// CR 122.1: no rules meaning of its own; Rotisserie Elemental exiles that many cards.
+    Skewer,
 }
 
 impl CounterKind {
@@ -266,6 +268,7 @@ impl CounterKind {
             CounterKind::Experience => "experience",
             CounterKind::Nest => "nest",
             CounterKind::Saurian => "saurian",
+            CounterKind::Skewer => "skewer",
         }
     }
 
@@ -304,7 +307,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 79] = [
+    pub const ALL: [CounterKind; 80] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -384,6 +387,7 @@ impl CounterKind {
         CounterKind::Experience,
         CounterKind::Nest,
         CounterKind::Saurian,
+        CounterKind::Skewer,
     ];
 }
 
@@ -770,6 +774,8 @@ pub enum RoomDoor {
 }
 
 impl RoomDoor {
+    pub const ALL: [Self; 2] = [Self::Left, Self::Right];
+
     /// CR 709.5: the designation recording this door as unlocked.
     pub fn designation(self) -> Designation {
         match self {
@@ -869,6 +875,9 @@ pub struct PermanentAbilityHistory {
     /// Power-up repeats once per activation so extra grants can count uses.
     #[serde(rename = "exhausted", skip_serializing_if = "<[_]>::is_empty")]
     spent_abilities: Vec<(AbilitySet, AbilitySlot)>,
+    /// `TriggerCondition::Once` abilities already put on the stack (CR 603.2h).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    spent_triggers: Vec<(AbilitySet, AbilitySlot)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     chosen_modes: Vec<(AbilitySet, AbilitySlot, usize)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -884,6 +893,7 @@ impl PermanentAbilityHistory {
         self.spent_abilities
             .iter()
             .map(|entry| entry.0)
+            .chain(self.spent_triggers.iter().map(|entry| entry.0))
             .chain(self.modes().map(|entry| entry.0))
     }
 }
@@ -1181,7 +1191,10 @@ impl Permanent {
         self.further_loyalty_activations_this_turn = 0;
         if let Some(history) = &mut self.ability_history {
             history.chosen_modes_this_turn.clear();
-            if history.spent_abilities.is_empty() && history.chosen_modes.is_empty() {
+            if history.spent_abilities.is_empty()
+                && history.spent_triggers.is_empty()
+                && history.chosen_modes.is_empty()
+            {
                 self.ability_history = None;
             }
         }
@@ -1223,6 +1236,39 @@ impl Permanent {
         self.ability_history
             .as_ref()
             .map_or(&[], |h| &h.spent_abilities)
+    }
+
+    /// CR 707.2: a permanent that becomes a copy has new printed abilities, so
+    /// the once-each-turn and exhaust uses of the old ones start over.
+    pub fn clear_printed_spent_abilities(&mut self) {
+        let Some(history) = &mut self.ability_history else {
+            return;
+        };
+        history
+            .spent_abilities
+            .retain(|(set, _)| !matches!(set, AbilitySet::Printed(_)));
+        if history.spent_abilities.is_empty()
+            && history.spent_triggers.is_empty()
+            && history.chosen_modes.is_empty()
+            && history.chosen_modes_this_turn.is_empty()
+        {
+            self.ability_history = None;
+        }
+    }
+
+    /// `TriggerCondition::Once` abilities already put on the stack (CR 603.2h).
+    pub fn spent_triggers(&self) -> &[(AbilitySet, AbilitySlot)] {
+        self.ability_history
+            .as_ref()
+            .map_or(&[], |h| &h.spent_triggers)
+    }
+
+    /// Record that a "triggers only once" ability went on the stack (CR 603.2h).
+    pub fn spend_trigger(&mut self, identity: (AbilitySet, AbilitySlot)) {
+        let history = self.ability_history.get_or_insert_default();
+        if !history.spent_triggers.contains(&identity) {
+            history.spent_triggers.push(identity);
+        }
     }
 
     pub fn has_chosen_mode(&self, (set, slot): (AbilitySet, AbilitySlot), mode: usize) -> bool {

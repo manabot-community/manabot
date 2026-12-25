@@ -258,6 +258,7 @@ impl ExecutionNote for PlayDuration {
             PlayDuration::ThisTurn => "this turn",
             PlayDuration::ThroughYourNextTurn => "through your next turn",
             PlayDuration::UntilYourNextEndStep => "until your next end step",
+            PlayDuration::UntilYourNextTurn => "until your next turn",
             PlayDuration::WhileInZone => "while it stays there",
             PlayDuration::UntilAnotherExiledWithSource => {
                 "until another card is exiled with the source"
@@ -658,6 +659,11 @@ impl ExecutionNote for CostComponent {
                     " attached to this"
                 } else {
                     ""
+                };
+                let attached = if cost.distinct_names {
+                    format!("{attached} with different names")
+                } else {
+                    attached.to_string()
                 };
                 format!(
                     "{verb} {}{attached}{}",

@@ -405,6 +405,9 @@ impl Serialize for CastPermissionJson<'_> {
         if value.until_your_next_end_step {
             map.serialize_entry("until_your_next_end_step", &true)?;
         }
+        if let Some(player) = &value.until_next_turn_of {
+            map.serialize_entry("until_next_turn_of", player)?;
+        }
         if value.one_of {
             map.serialize_entry("one_of", &true)?;
         }
@@ -478,6 +481,9 @@ impl Serialize for StackObjectJson<'_> {
         }
         if value.evidence_collected {
             map.serialize_entry("evidence_collected", &true)?;
+        }
+        if value.cast_condition_met {
+            map.serialize_entry("cast_condition_met", &true)?;
         }
         if value.from_prepared {
             map.serialize_entry("from_prepared", &true)?;
@@ -1155,6 +1161,10 @@ pub(super) struct WirePermanentData {
     pub class_level: u8,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub chosen_modes: Vec<usize>,
+    /// "Triggers only once" abilities of this object already put on the
+    /// stack (CR 603.2h).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub once_triggers_used: i32,
     /// "Once each turn" abilities this object has used this turn: activated
     /// abilities, once-each-turn triggers that fired and "do this only once
     /// each turn" options taken.
@@ -1347,6 +1357,8 @@ pub(super) struct WireStackObjectData {
     #[serde(default)]
     pub evidence_collected: bool,
     #[serde(default)]
+    pub cast_condition_met: bool,
+    #[serde(default)]
     pub flash_cleanup_sacrifice: bool,
     #[serde(default)]
     pub flashback: bool,
@@ -1447,6 +1459,7 @@ impl TryFrom<WirePermanentData> for PermanentData {
             noted_mana_types: crate::state::mana::ManaTypeSet::from_names(&w.noted_mana_types)?,
             class_level: w.class_level,
             chosen_modes: w.chosen_modes,
+            once_triggers_used: w.once_triggers_used,
             once_each_turn_used: w.once_each_turn_used,
             loyalty_activated_this_turn: w.loyalty_activated_this_turn,
             further_loyalty_activations_this_turn: w.further_loyalty_activations_this_turn,
@@ -1571,6 +1584,7 @@ impl Serialize for PermanentData {
             noted_mana_types: self.noted_mana_types.names().map(str::to_owned).collect(),
             class_level: self.class_level,
             chosen_modes: self.chosen_modes.clone(),
+            once_triggers_used: self.once_triggers_used,
             once_each_turn_used: self.once_each_turn_used,
             loyalty_activated_this_turn: self.loyalty_activated_this_turn,
             further_loyalty_activations_this_turn: self.further_loyalty_activations_this_turn,
@@ -1652,6 +1666,7 @@ impl From<WireStackObjectData> for StackObjectData {
             from_prepared: w.from_prepared,
             buyback: w.buyback,
             evidence_collected: w.evidence_collected,
+            cast_condition_met: w.cast_condition_met,
             flash_cleanup_sacrifice: w.flash_cleanup_sacrifice,
             flashback: w.flashback,
             chosen_creature_type: w.chosen_creature_type,

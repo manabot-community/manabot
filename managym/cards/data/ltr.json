@@ -646,6 +646,60 @@
     "text_box": "Return target spell to its owner's hand.\nDraw a card."
   },
   {
+    "key": "ltr.samwise_gamgee",
+    "scryfall_id": "a1b6f13e-63d0-46bf-aa57-23c2dbdf62dd",
+    "name": "Samwise Gamgee",
+    "mana_cost": "{W}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Halfling", "Peasant"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"none_of": [{"token": true}], "card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "count": 3, "predicate": {"subtype": "Food"}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "any_of": [
+                  {"card_type": "Artifact"},
+                  {"supertype": "Legendary"},
+                  {"subtype": "Saga"}
+                ]
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever another nontoken creature you control enters, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nSacrifice three Foods: Return target historic card from your graveyard to your hand. (Artifacts, legendaries, and Sagas are historic.)"
+  },
+  {
     "key": "ltr.samwise_the_stouthearted",
     "scryfall_id": "214c270e-29ca-4d69-bea6-9252ae7707ad",
     "name": "Samwise the Stouthearted",

@@ -184,6 +184,7 @@ fn cr_603_2e_entering_tapped_is_not_becoming_tapped() {
             toward: None,
             per: managym::state::ability::Per::Object,
             first_this_turn: false,
+            by: managym::state::ability::Actor::AnyPlayer,
         },
     );
     let land = play_land(&mut s, "Scoured Barrens");
@@ -626,6 +627,7 @@ fn cr_603_10a_sacrifice_during_resolution_queues_the_departed_sources_trigger() 
             predicate: CardPredicate::card_type(CardType::Artifact),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         })),
         repeat: false,
         if_paid: vec![Effect::destroy(ObjectSelector::target(

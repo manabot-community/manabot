@@ -3270,6 +3270,129 @@ mod dragonsguard_elite {
     }
 }
 
+mod velomachus_lorehold {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_top},
+        inspect::{now, zone_of},
+        play::{attack_with, choose, pass_until},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    /// Attacking looks at seven; only instants and sorceries with mana value
+    /// at most Velomachus's power (5) are offered, and it is cast for free.
+    #[test]
+    fn attack_offers_only_cheap_instants_and_sorceries() {
+        let mut s = five_color_setup(&[
+            "Velomachus Lorehold",
+            "Lightning Bolt",
+            "Gray Ogre",
+            "Forest",
+        ]);
+        let v = s.force_permanent_on_battlefield(0, "Velomachus Lorehold");
+        clear_summoning_sickness(&mut s, v);
+        let top = pin_top(&mut s, &["Gray Ogre", "Lightning Bolt", "Forest"]);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, v);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let offered: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect();
+        let bolt = top[1];
+        assert!(offered.contains(&bolt));
+        assert!(!offered.contains(&top[0]), "creatures are not offered");
+        assert!(!offered.contains(&top[2]), "lands are not offered");
+        choose(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == bolt),
+        );
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Stack));
+    }
+
+    /// Declining the cast puts every revealed card on the bottom, and none
+    /// can be cast later.
+    #[test]
+    fn declining_puts_all_cards_on_the_bottom() {
+        let mut s = five_color_setup(&[
+            "Velomachus Lorehold",
+            "Lightning Bolt",
+            "Gray Ogre",
+            "Forest",
+        ]);
+        let v = s.force_permanent_on_battlefield(0, "Velomachus Lorehold");
+        clear_summoning_sickness(&mut s, v);
+        let top = pin_top(&mut s, &["Gray Ogre", "Lightning Bolt", "Forest"]);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, v);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        for o in &top {
+            assert_eq!(zone_of(&s, *o), Some(ZoneType::Library));
+        }
+        let lib = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0));
+        let bottom: Vec<_> = lib.iter().take(7).copied().collect();
+        for o in &top {
+            assert!(
+                bottom.contains(&now(&s, *o)),
+                "revealed cards go to the bottom"
+            );
+        }
+    }
+
+    /// A free-cast `{X}` spell has X = 0 (ruling c53f4a43): Mind Twist makes
+    /// the opponent discard nothing. Only the immediate cast is offered, so
+    /// the revealed cards left on the stack/bottom are never castable later
+    /// (ruling 7830308a).
+    #[test]
+    fn a_free_cast_x_spell_uses_zero_and_is_cast_immediately() {
+        use crate::support::game::force_new_card_in_hand;
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&["Velomachus Lorehold", "Mind Twist", "Gray Ogre", "Forest"]);
+        let v = s.force_permanent_on_battlefield(0, "Velomachus Lorehold");
+        clear_summoning_sickness(&mut s, v);
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let hand_before = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, PlayerId(1))
+            .len();
+        let top = pin_top(&mut s, &["Gray Ogre", "Mind Twist", "Forest"]);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, v);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let twist = top[1];
+        choose(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == twist),
+        );
+        assert_eq!(zone_of(&s, twist), Some(ZoneType::Stack), "cast at once");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        crate::support::play::settle(&mut s);
+        let hand_after = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, PlayerId(1))
+            .len();
+        assert_eq!(hand_after, hand_before, "X was 0, nothing discarded");
+        assert_eq!(zone_of(&s, now(&s, twist)), Some(ZoneType::Graveyard));
+    }
+}
+
 #[test]
 fn elite_spellbinder_tax_does_not_follow_the_cascade_hit() {
     use crate::support::{
@@ -3301,6 +3424,100 @@ fn elite_spellbinder_tax_does_not_follow_the_cascade_hit() {
     settle(&mut s);
     assert_eq!(s.life(0), 17);
     assert_eq!(zone_of(&s, elf), Some(ZoneType::Battlefield));
+}
+
+/// Prismari Command: choose two of four modes.
+mod prismari_command {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, choose, pay_rest, settle},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::state::game_object::{PlayerId, Target};
+
+    #[test]
+    fn deals_two_damage_and_makes_a_treasure() {
+        let mut s = five_color_setup(&["Prismari Command"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Prismari Command");
+        cast_card(&mut s, spell);
+        for wanted in [0usize, 2] {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == wanted),
+            );
+        }
+        while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            let who = if s.choose_target(Target::Player(PlayerId(1))) {
+                1
+            } else {
+                0
+            };
+            let _ = who;
+        }
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 18);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Treasure Token").len()
+                + s.battlefield_permanents_named(0, "Treasure Token").len(),
+            1
+        );
+    }
+
+    fn illegal_target_setup() -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+        managym::state::game_object::PermanentId,
+    ) {
+        let mut s = five_color_setup(&["Prismari Command", "Sol Ring", "Savannah Lions"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let spell = force_new_card_in_hand(&mut s, 0, "Prismari Command");
+        cast_card(&mut s, spell);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == 0),
+        );
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == 3),
+        );
+        assert!(s.choose_target(Target::Permanent(lions)));
+        assert!(s.choose_target(Target::Permanent(ring)));
+        pay_rest(&mut s);
+        (s, lions, ring)
+    }
+
+    /// Ruling 2021-04-16 (CR 608.2b): with every target illegal it does nothing.
+    #[test]
+    fn does_nothing_when_every_target_is_illegal() {
+        use crate::support::{game::move_card, inspect::card_of, play::resolve_top};
+        use managym::state::zone::ZoneType;
+        let (mut s, lions, ring) = illegal_target_setup();
+        let (lions_card, ring_card) = (card_of(&s, lions), card_of(&s, ring));
+        move_card(&mut s, lions_card, ZoneType::Hand);
+        move_card(&mut s, ring_card, ZoneType::Hand);
+        resolve_top(&mut s);
+        assert!(s.game().state.stack_objects.is_empty());
+        s.assert_life(1, 20);
+    }
+
+    /// Ruling 2021-04-16: one legal target is enough; the rest still happens.
+    #[test]
+    fn resolves_for_the_target_that_is_still_legal() {
+        use crate::support::{
+            game::move_card,
+            inspect::{card_of, zone_of},
+            play::resolve_top,
+        };
+        use managym::state::zone::ZoneType;
+        let (mut s, lions, ring) = illegal_target_setup();
+        let (lions_card, ring_card) = (card_of(&s, lions), card_of(&s, ring));
+        move_card(&mut s, lions_card, ZoneType::Hand);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Graveyard));
+    }
 }
 
 /// Vanishing Verse exiles monocolored permanents only.

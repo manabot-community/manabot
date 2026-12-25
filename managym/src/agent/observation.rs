@@ -135,6 +135,12 @@ pub struct PlayerData {
     /// whether it was legendary (CR 510.2, 608.2h).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub combat_damage_sources: Vec<(Option<i32>, bool)>,
+    /// Damage this player's sources dealt this turn, summed by whether it was
+    /// combat damage and the source's color bits when it dealt it
+    /// (`(combat, colors, amount)`, CR 120.2, 608.2h). Present only while a
+    /// card in the game reads it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub damage_dealt_this_turn: Vec<(bool, u8, u32)>,
     /// No maximum hand size for the rest of the game (Spirit Water Revival).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_maximum_hand_size: bool,
@@ -396,6 +402,10 @@ pub struct CastPermissionData {
     /// Ends as the permitted player's next end step begins.
     #[serde(default)]
     pub until_your_next_end_step: bool,
+    /// Ends as this player's next turn begins (CR 502.1): the effect's
+    /// controller, who need not be the permitted player.
+    #[serde(default)]
+    pub until_next_turn_of: Option<i32>,
     /// Playing a card through this grant ends the rest of the group one
     /// instruction issued ("you may play one of them").
     #[serde(default)]
@@ -692,6 +702,9 @@ pub struct StackObjectData {
     /// Evidence was collected as an additional cost (CR 701.59a).
     #[serde(default)]
     pub evidence_collected: bool,
+    /// The "as you cast this spell" condition held as the spell was cast (CR 601.2i).
+    #[serde(default)]
+    pub cast_condition_met: bool,
     /// This spell used its own flash permission (CR 603.7a).
     #[serde(default)]
     pub flash_cleanup_sacrifice: bool,
@@ -869,7 +882,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 122] = [
+pub const MODIFICATION_NAMES: [&str; 126] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -992,6 +1005,10 @@ pub const MODIFICATION_NAMES: [&str; 122] = [
     "CreaturesAttackEachCombat",
     "AttackTax",
     "ExtraLoyaltyActivations",
+    Restriction::CantAttackYouOrPlaneswalkers.name(),
+    "ExileLibraryInsteadOfPayLife",
+    "CantActivate",
+    "CantPlayFromHand",
 ];
 
 impl ContinuousEffectData {
@@ -1102,6 +1119,7 @@ impl ContinuousEffectData {
             }
             Modification::LoyaltyAtInstantSpeed(_)
             | Modification::CantCast(_)
+            | Modification::CantActivate(_)
             | Modification::CantCastMoreThan { .. }
             | Modification::CantDrawMoreThan(_)
             | Modification::SourcesDamageCantBePrevented { .. }
@@ -1215,12 +1233,14 @@ impl ContinuousEffectData {
             | Modification::CreatureRule(_)
             | Modification::BlockRestriction(_)
             | Modification::PayLifeToAddMana
+            | Modification::ExileLibraryInsteadOfPayLife
             | Modification::LifeTotalCantChange
             | Modification::CantGainLife
             | Modification::CantDraw
             | Modification::OpponentEffectsCantCauseDiscard
             | Modification::OpponentEffectsCantCauseSacrifice
             | Modification::CastOnlyFromHand
+            | Modification::CantPlayFromHand
             | Modification::CastOnlyAsSorcery
             | Modification::CantCastOrActivateNonmana
             | Modification::CantCastOrActivate
@@ -1261,11 +1281,17 @@ impl ContinuousEffectData {
             return;
         };
         if let Some((dest, _)) = replacement.redirection() {
-            let name = game.observed_object_name(dest);
+            let name = match dest {
+                crate::state::card::RedirectTarget::ExactPlayer(player) => {
+                    game.state.players[player.0].name.to_string()
+                }
+                crate::state::card::RedirectTarget::Exact(dest) => game.observed_object_name(dest),
+                crate::state::card::RedirectTarget::Selected => return,
+            };
             self.description = self
                 .description
                 .take()
-                .map(|text| text.replace("the chosen permanent", &name));
+                .map(|text| text.replace("the chosen target", &name));
         }
         if let ReplacementEffect::ModifyDamage {
             source: DamageSource::Exact(source),
@@ -2107,6 +2133,11 @@ impl Observation {
                     (definition, facts.is_legendary)
                 })
                 .collect(),
+            damage_dealt_this_turn: if game.state.turn.damage_dealt_this_turn().is_empty() {
+                Vec::new()
+            } else {
+                game.state.turn.damage_totals(player).collect()
+            },
             hand_only_until: game
                 .hand_only_until(player)
                 .map(|until| game.state.players[until.0].id.0 as i32),
@@ -2564,6 +2595,7 @@ impl Observation {
             chosen_modes: permanent.chosen_mode_indices().collect(),
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,
             further_loyalty_activations_this_turn: permanent.further_loyalty_activations_this_turn,
+            once_triggers_used: permanent.spent_triggers().len() as i32,
             once_each_turn_used: if turn.ability_uses_this_turn.is_empty() {
                 0
             } else {
@@ -3029,6 +3061,7 @@ impl Observation {
             kicked: stack_object.kicked(),
             buyback: matches!(stack_object, StackObject::Spell(spell) if spell.announced_costs.was_buyback_paid()),
             evidence_collected: matches!(stack_object, StackObject::Spell(spell) if spell.announced_costs.was_evidence_collected()),
+            cast_condition_met: matches!(stack_object, StackObject::Spell(spell) if spell.cast_condition_met),
             additional_cost_count: game
                 .stack_additional_count(stack_object)
                 .map_or(0, |(_, n)| n),
@@ -3383,6 +3416,7 @@ impl Observation {
             | GameEvent::LastCounterRemoved { .. }
             | GameEvent::ClassLevelGained { .. }
             | GameEvent::BecameMonstrous { .. }
+            | GameEvent::CreatureEnlisted { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
             | GameEvent::FacedDilemma { .. }
@@ -3719,8 +3753,17 @@ impl Observation {
                     ) => {
                         return candidates
                             .get(*mode)
-                            .and_then(|candidate| visible.reference(candidate.focus()).object)
-                            .map(|id| PublicId(id as u32))
+                            .and_then(|candidate| match candidate.focus() {
+                                crate::flow::proposed_event::ReplacementFocus::Object(object) => {
+                                    visible
+                                        .reference(object)
+                                        .object
+                                        .map(|id| PublicId(id as u32))
+                                }
+                                crate::flow::proposed_event::ReplacementFocus::Player(player) => {
+                                    Some(game.state.players[player.0].id)
+                                }
+                            })
                             .into_iter()
                             .collect();
                     }
@@ -3747,6 +3790,27 @@ impl Observation {
                         Action::ChooseMode { .. },
                         Some(Decision::PartitionPiles { looked, next, .. }),
                     ) => return smallvec![game.observed_object_id(looked[*next])],
+                    // A redirected amount is about the recipient losing it
+                    // and the destination taking it.
+                    (
+                        Action::ChooseMode { .. },
+                        Some(Decision::AllocateRedirection(allocation)),
+                    ) => {
+                        return allocation
+                            .current()
+                            .map(|recipient| recipient.target)
+                            .into_iter()
+                            .chain([allocation.destination])
+                            .filter_map(|target| match target {
+                                crate::flow::proposed_event::ProposedDamageTarget::Object(
+                                    object,
+                                ) => game.state.permanent_of(object),
+                                _ => None,
+                            })
+                            .filter_map(|permanent| game.state.permanents[permanent].as_ref())
+                            .map(|permanent| permanent.id)
+                            .collect();
+                    }
                     // An amount of combat damage is about the attacker
                     // assigning it and the blocker receiving it.
                     (
@@ -3755,8 +3819,8 @@ impl Observation {
                             attacker, blocker, ..
                         }),
                     ) => {
-                        return [attacker, blocker]
-                            .into_iter()
+                        return std::iter::once(attacker)
+                            .chain(blocker)
                             .filter_map(|object| game.state.permanent_of(*object))
                             .filter_map(|permanent| game.state.permanents[permanent].as_ref())
                             .map(|permanent| permanent.id)

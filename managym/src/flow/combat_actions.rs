@@ -24,10 +24,11 @@ use crate::{
 /// The declarations checked on a fork, in the order they must be made.
 pub(super) type AttackCompletion = std::collections::VecDeque<(PermanentId, Option<AttackTarget>)>;
 
-/// The next blocker whose share of the attacker’s damage is still a choice.
+/// The next combat damage choice, before or during assignment to blockers.
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) struct CombatDamageSplit {
     pub attacker: ObjectId,
-    pub blocker: ObjectId,
+    pub blocker: Option<ObjectId>,
     pub minimum: i32,
     pub remaining: i32,
     pub last: bool,
@@ -389,7 +390,7 @@ impl Game {
 
     fn has_permitted_attack(&self, attacker: PermanentId) -> bool {
         // The opposing player is always among the declaration targets.
-        !self.may_have_restriction(Restriction::CantAttackYou)
+        !self.may_have_attack_you_restriction()
             || self
                 .declaration_targets(self.active_player())
                 .any(|target| self.attack_permitted(attacker, target))
@@ -472,21 +473,38 @@ impl Game {
             .reduce(|total, cost| total.plus(&cost))
     }
 
+    fn may_have_attack_you_restriction(&self) -> bool {
+        self.may_have_restriction(Restriction::CantAttackYou)
+            || self.may_have_restriction(Restriction::CantAttackYouOrPlaneswalkers)
+    }
+
     /// Whether no "can't attack you" effect bars `attacker` from `target`
-    /// (CR 508.1c). Only the player is barred; a planeswalker or battle that
-    /// player controls stays attackable (CR 506.3).
+    /// (CR 508.1c). `CantAttackYou` bars only the player; a planeswalker or
+    /// battle that player controls stays attackable (CR 506.3).
+    /// `CantAttackYouOrPlaneswalkers` also bars their planeswalkers.
     pub(super) fn attack_permitted(&self, attacker: PermanentId, target: AttackTarget) -> bool {
-        let AttackTarget::Player(defender) = target else {
-            return true;
-        };
-        if !self.may_have_restriction(Restriction::CantAttackYou) {
+        if !self.may_have_attack_you_restriction() {
             return true;
         }
+        let (defender, planeswalker) = match target {
+            AttackTarget::Player(defender) => (defender, false),
+            AttackTarget::Permanent(object) => {
+                let Some(id) = self.state.permanent_of(object) else {
+                    return true;
+                };
+                if !self.characteristics(id).types.is_planeswalker() {
+                    return true;
+                }
+                (self.live_permanent(id).controller, true)
+            }
+        };
         let board = self.layer_board();
-        let barred = self
-            .restriction_sources(&board, attacker, Restriction::CantAttackYou)
-            .any(|source| self.live_permanent(source).controller == defender);
-        !barred
+        let bars = |restriction| {
+            self.restriction_sources(&board, attacker, restriction)
+                .any(|source| self.live_permanent(source).controller == defender)
+        };
+        !(bars(Restriction::CantAttackYouOrPlaneswalkers)
+            || !planeswalker && bars(Restriction::CantAttackYou))
     }
 
     /// Whether the active player could still pay every attack tax if
@@ -633,6 +651,130 @@ impl Game {
         true
     }
 
+    /// CR 702.154a, 508.1g: once every attacker is declared, the active
+    /// player may pay each Enlist instance's optional cost, before attack
+    /// costs are paid. Suspends on the first offer that has a candidate.
+    pub(crate) fn offer_enlist(&mut self, active: PlayerId) -> bool {
+        let Some(combat) = self.state.combat.as_ref() else {
+            return false;
+        };
+        // Each attacker occurs once. Only earlier calls can have asked
+        // about an attacker we haven't reached yet.
+        let prior = combat.enlist_asked.len();
+        let mut no_helpers = false;
+        let mut index = combat.already_attacking;
+        while let Some(combat) = self.state.combat.as_ref() {
+            let Some(&(attacker, _)) = combat.attack_targets.get(index) else {
+                break;
+            };
+            index += 1;
+            let instances = self.enlist_instances(attacker);
+            if instances == 0 {
+                continue;
+            }
+            let asked = combat.enlist_asked[..prior]
+                .iter()
+                .filter(|&&a| a == attacker)
+                .count();
+            let remaining = instances.saturating_sub(asked);
+            if remaining == 0 {
+                continue;
+            }
+            if no_helpers {
+                self.state.record_enlist_questions(attacker, remaining);
+                continue;
+            }
+            let Some(object) = self.permanent_object(attacker) else {
+                self.state.record_enlist_questions(attacker, remaining);
+                continue;
+            };
+            let mut frame = EffectFrame::new(active, Vec::new());
+            frame.bind_source(Some(object), Some(object));
+            frame.completion = FrameCompletion::Continue;
+            let decision = Decision::ChooseObject {
+                player: active,
+                clause: crate::state::ability::ObjectClause::creature_you_control(),
+                excluded: vec![attacker],
+                optional: true,
+                effect: Box::new(crate::state::ability::Effect::Enlist),
+            };
+            if self
+                .choice_candidates(&decision, Asker::Frame(&frame))
+                .is_empty()
+            {
+                // Every attacker is already excluded by the nonattacking
+                // requirement. Control, tap eligibility and tax are identical
+                // until a choice resumes the declaration.
+                no_helpers = true;
+                self.state.record_enlist_questions(attacker, remaining);
+                continue;
+            }
+            self.state.record_enlist_questions(attacker, 1);
+            *self.state.suspended_decision_mut() = Some(SuspendedResolution { frame, decision });
+            return true;
+        }
+        false
+    }
+
+    fn enlist_instances(&self, id: PermanentId) -> usize {
+        let Some(permanent) = self.state.permanents[id].as_ref() else {
+            return 0;
+        };
+        self.with_layer_board(|board| {
+            board.get(id).map_or(0, |own| {
+                self.functioning_battlefield_statics(permanent.object, &own.static_abilities)
+                    .filter(|(_, ability)| matches!(ability, StaticAbility::Enlist))
+                    .count()
+            })
+        })
+    }
+
+    /// CR 702.154a–b: `attacker` taps `enlisted`; the "when you do" trigger
+    /// adds the enlisted creature's power as it resolves (CR 608.2h).
+    pub(crate) fn enlist(&mut self, attacker: PermanentId, enlisted: PermanentId) {
+        use crate::state::{
+            ability::{
+                Aggregate, Effect, InlineTrigger, ObjectProperty, ObjectSelector, TriggerCarrier,
+            },
+            effect::Modification,
+        };
+        self.break_simultaneous_batch();
+        let tapper = self.state.permanents[attacker]
+            .as_ref()
+            .map(|p| p.controller);
+        self.tap_in_batch(enlisted, false, tapper);
+        self.emit(GameEvent::CreatureEnlisted { attacker, enlisted });
+        let (Some(object), Some(controller)) = (
+            self.permanent_object(attacker),
+            self.state.permanents[attacker]
+                .as_ref()
+                .map(|p| p.controller),
+        ) else {
+            return;
+        };
+        let pump = Effect::until_end_of_turn(
+            ObjectSelector::This,
+            Modification::ModifyPt {
+                // CR 107.1b: a negative power adds 0.
+                power: crate::state::ability::EffectValue::Arithmetic {
+                    op: crate::state::ability::ArithmeticOp::Max,
+                    left: Box::new(crate::state::ability::EffectValue::Fixed(0)),
+                    right: Box::new(
+                        ObjectSelector::Triggering.property(ObjectProperty::Power, Aggregate::Sum),
+                    ),
+                },
+                toughness: crate::state::ability::EffectValue::Fixed(0),
+            },
+        );
+        let inline = InlineTrigger::new(TriggerCarrier::Reflexive, vec![pump]);
+        self.enqueue_inline_trigger(
+            crate::state::game_object::AbilitySource::exact(object),
+            controller,
+            inline,
+            Some(crate::state::game_object::Target::Permanent(enlisted)),
+        );
+    }
+
     pub(crate) fn declare_attacker(
         &mut self,
         permanent_id: PermanentId,
@@ -744,7 +886,10 @@ impl Game {
         if !has_vigilance {
             // CR 508.1f — Attackers without vigilance become tapped, which
             // fires "becomes tapped" triggers.
-            self.tap_in_batch(permanent_id, false);
+            let attacker = self.state.permanents[permanent_id]
+                .as_ref()
+                .map(|p| p.controller);
+            self.tap_in_batch(permanent_id, false, attacker);
         }
         if let Some(combat) = self.state.combat_mut() {
             combat.attack_targets.push((permanent_id, Some(target)));
@@ -924,7 +1069,7 @@ impl Game {
         };
         let mut frame = EffectFrame::new(self.active_player(), Vec::new());
         frame.completion = FrameCompletion::Continue;
-        self.assign_combat_damage(frame, pass, Vec::new());
+        self.assign_combat_damage(frame, pass, Vec::new(), None);
     }
 
     pub(crate) fn assign_combat_damage(
@@ -932,7 +1077,36 @@ impl Game {
         mut frame: EffectFrame,
         pass: CombatDamagePass,
         assigned: Vec<i32>,
+        unblocked_answer: Option<ObjectId>,
     ) {
+        // The binary choice is always this attacker's first assignment. A
+        // decline can still prompt for a split on the very same attacker.
+        let start = unblocked_answer.and_then(|attacker| {
+            let permanent = self.state.permanent_of(attacker)?;
+            self.state
+                .combat
+                .as_ref()?
+                .attackers()
+                .position(|id| id == permanent)
+        });
+        if let (Some(start), Some(answer)) = (start, assigned.last()) {
+            let next = self.visit_combat_damage_from(
+                start,
+                pass,
+                std::slice::from_ref(answer),
+                |_, _, _| {},
+            );
+            debug_assert_eq!(
+                next,
+                self.visit_combat_damage(pass, &assigned, |_, _, _| {})
+            );
+            if let Some(split) = next {
+                self.suspend_combat_damage(frame, pass, assigned, split);
+                return;
+            }
+        }
+
+        // CR 510.2 deals all assignments together, including earlier attackers.
         let mut events = Vec::new();
         let result = self.visit_combat_damage(pass, &assigned, |source, target, amount| {
             events.push(ProposedEvent::Damage {
@@ -948,22 +1122,30 @@ impl Game {
                 frame.batch = Some(self.event_batch(EventBinding::Combat, events));
                 self.run_frame(frame);
             }
-            Some(split) => {
-                *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-                    frame,
-                    decision: Decision::AssignCombatDamage {
-                        player: self.active_player(),
-                        attacker: split.attacker,
-                        blocker: split.blocker,
-                        minimum: split.minimum,
-                        remaining: split.remaining,
-                        last: split.last,
-                        pass,
-                        assigned,
-                    },
-                });
-            }
+            Some(split) => self.suspend_combat_damage(frame, pass, assigned, split),
         }
+    }
+
+    fn suspend_combat_damage(
+        &mut self,
+        frame: EffectFrame,
+        pass: CombatDamagePass,
+        assigned: Vec<i32>,
+        split: CombatDamageSplit,
+    ) {
+        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
+            frame,
+            decision: Decision::AssignCombatDamage {
+                player: self.active_player(),
+                attacker: split.attacker,
+                blocker: split.blocker,
+                minimum: split.minimum,
+                remaining: split.remaining,
+                last: split.last,
+                pass,
+                assigned,
+            },
+        });
     }
 
     /// Whether a creature recorded in combat still takes part: one that
@@ -1022,14 +1204,24 @@ impl Game {
         &self,
         pass: CombatDamagePass,
         assignments: &[i32],
+        assign: impl FnMut(ObjectId, ProposedDamageTarget, i32),
+    ) -> Option<CombatDamageSplit> {
+        self.visit_combat_damage_from(0, pass, assignments, assign)
+    }
+
+    fn visit_combat_damage_from(
+        &self,
+        start: usize,
+        pass: CombatDamagePass,
+        assignments: &[i32],
         mut assign: impl FnMut(ObjectId, ProposedDamageTarget, i32),
     ) -> Option<CombatDamageSplit> {
         let combat = self.state.combat.as_ref().expect("combat damage step");
         let board = self.layer_board();
         let mut choices = assignments.iter().copied();
 
-        for attacker_id in combat.attackers() {
-            let defender = match combat.defender(attacker_id) {
+        for &(attacker_id, target) in &combat.attack_targets[start..] {
+            let defender = match target {
                 Some(AttackTarget::Player(player)) => Some(ProposedDamageTarget::Player(player)),
                 Some(AttackTarget::Permanent(object))
                     if self.is_valid_permanent_defender(object) =>
@@ -1077,6 +1269,35 @@ impl Game {
             if !attacker_deals {
                 continue;
             }
+            // CR 510.1c: a blocked creature that may assign as though
+            // unblocked chooses once per damage step, all or nothing. The
+            // choice is skipped when both answers deal the same damage.
+            if combat.is_blocked(attacker_id)
+                && attacker_damage > 0
+                && (!blockers.is_empty() || (!attacker_has_trample && defender.is_some()))
+                && self.creature_rule(
+                    attacker_id,
+                    board.view(attacker_id),
+                    self.live_permanent(attacker_id).controller,
+                    CreatureRule::AssignDamageAsUnblocked,
+                )
+            {
+                let Some(answer) = choices.next() else {
+                    return Some(CombatDamageSplit {
+                        attacker: attacker_ref,
+                        blocker: None,
+                        minimum: 0,
+                        remaining: attacker_damage,
+                        last: false,
+                    });
+                };
+                if answer == 1 {
+                    if let Some(target) = defender {
+                        assign(attacker_ref, target, attacker_damage);
+                    }
+                    continue;
+                }
+            }
             let mut remaining_damage = attacker_damage;
             let mut can_trample = attacker_has_trample && defender.is_some();
             for (index, &blocker_id) in blockers.iter().enumerate() {
@@ -1112,7 +1333,7 @@ impl Game {
                 } else {
                     return Some(CombatDamageSplit {
                         attacker: attacker_ref,
-                        blocker: blocker.object,
+                        blocker: Some(blocker.object),
                         minimum,
                         remaining: remaining_damage,
                         last,
@@ -1363,6 +1584,10 @@ impl Game {
         }
         // CR 702.28b: shadow blocks and is blocked only across shadow.
         if attacker_keywords.has(Keyword::Shadow) != blocker_keywords.has(Keyword::Shadow) {
+            return false;
+        }
+        // CR 702.118b: skulk can't be blocked by creatures with greater power.
+        if attacker_keywords.has(Keyword::Skulk) && blocker_view.power > attacker_view.power {
             return false;
         }
         // CR 702.36b.

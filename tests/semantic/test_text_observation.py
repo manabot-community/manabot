@@ -124,7 +124,7 @@ def test_player_rule_effect_text_without_native_description(
 
 # Modifications whose records always arrive with a native description.
 NATIVELY_DESCRIBED = frozenset(
-    """AddChosenColor AddChosenCreatureType AddColors AddTypes CantCast CantCastMoreThan
+    """AddChosenColor AddChosenCreatureType AddColors AddTypes CantActivate CantCast CantCastMoreThan
     CantDrawMoreThan Copy EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm
     GrantStatic GrantTriggered GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize
     ModifyCounters ModifyDamage MultiplyTokens OpponentEffectsCantCauseDiscard OpponentEffectsCantCauseSacrifice Regenerate RemoveTypes
@@ -2462,6 +2462,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "designations": "harnessed, suspected, prepared, monstrous, ring-bearer",
         "class_level": "class level",
         "chosen_modes": "modes already chosen",
+        "once_triggers_used": "once-only triggers used",
         "once_each_turn_used": "once-each-turn abilities used this turn",
         "granted_firebending": "firebending",
         "toxic": "toxic",
@@ -2515,6 +2516,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "pay_life": "paying life equal to mana value instead of the mana cost",
         "put_lore_counter_on_source": "they put a lore counter on its source this turn",
         "until_your_next_end_step": "until their next end step",
+        "until_next_turn_of": "until <player>'s next turn begins",
         "condition": "if <condition>",
         "cost_increase": "which costs <mana> more to cast",
         "lands_enter_tapped": "a land played this way enters tapped",
@@ -2578,6 +2580,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "gift_recipient": "gift promised to",
         "buyback": "buyback paid",
         "evidence_collected": "evidence collected",
+        "cast_condition_met": "cast condition held",
         "from_prepared": "prepare spell",
         "flash_cleanup_sacrifice": "sacrifice at the beginning of the next cleanup step",
         "flashback": "cast with flashback",
@@ -2667,6 +2670,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "pooled_mana_sources": "Floating mana from",
         "spent_graveyard_types": "graveyard play this turn",
         "combat_damage_sources": "Dealt combat damage this turn by",
+        "damage_dealt_this_turn": "Sources dealt",
         "hand_only_until": "Can cast spells only from hand",
         "venture_marker": "Venture marker is in",
         "completed_dungeons": "Has completed",
@@ -2986,6 +2990,19 @@ def test_turn_and_lifetime_history_reaches_text() -> None:
         "scried; surveilled; searched their library; took 3 noncombat damage; "
         "took 2 combat damage." in decision.text
     )
+
+
+def test_damage_dealt_this_turn_reaches_text() -> None:
+    env = priority_root((), ("Gray Ogre",))
+    payload = json.loads(capture_text_decision(env).capture_json)
+    agent = payload["observation"]["viewer_state"]["agent"]
+    assert "damage_dealt_this_turn" not in agent
+    assert "Sources dealt" not in render_decision(_redigest(payload)).text
+
+    agent["damage_dealt_this_turn"] = [[False, 0b01000, 4], [True, 0, 2]]
+    text = render_decision(_redigest(payload)).text
+    assert "Sources dealt 4 noncombat damage this turn (red then)." in text
+    assert "Sources dealt 2 combat damage this turn (colorless then)." in text
 
 
 def test_pooled_mana_text_puts_amounts_before_optional_qualifiers() -> None:

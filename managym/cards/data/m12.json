@@ -82,6 +82,33 @@
     "text_box": "Trample\nPlay with the top card of your library revealed.\nYou may cast creature spells from the top of your library. (Do this only any time you could cast that creature spell. You still pay the spell's costs.)"
   },
   {
+    "key": "m12.grand_abolisher",
+    "scryfall_id": "67e35a40-37dd-436c-b4ac-b17b04508c1f",
+    "name": "Grand Abolisher",
+    "mana_cost": "{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 2,
+    "toughness": 2,
+    "statics": [
+      {
+        "static": "PlayerHas",
+        "who": "Opponent",
+        "modification": {"CantCast": {}},
+        "condition": "YourTurn"
+      },
+      {
+        "static": "PlayerHas",
+        "who": "Opponent",
+        "modification": {
+          "CantActivate": {"card_types_any": ["Artifact", "Creature", "Enchantment"]}
+        },
+        "condition": "YourTurn"
+      }
+    ],
+    "text_box": "During your turn, your opponents can't cast spells or activate abilities of artifacts, creatures, or enchantments."
+  },
+  {
     "key": "m12.hunters_insight",
     "scryfall_id": "e4044a9f-43bd-4c32-9d53-29a27ad9be80",
     "name": "Hunter's Insight",
@@ -301,6 +328,22 @@
       }
     ],
     "text_box": "Equipped creature has hexproof and haste. (It can't be the target of spells or abilities your opponents control. It can attack and {T} no matter when it came under your control.)\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
+    "key": "m12.titanic_growth",
+    "scryfall_id": "db3c8982-e1c2-48be-8094-683d00c2e52b",
+    "name": "Titanic Growth",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 4, "toughness": 4}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Target creature gets +4/+4 until end of turn."
   },
   {
     "key": "m12.visions_of_beyond",

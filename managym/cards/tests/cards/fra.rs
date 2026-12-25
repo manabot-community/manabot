@@ -9296,6 +9296,7 @@ fn jiang_yanggu_alone_and_titanbones_towering_heart_use_committed_discards() {
         what: GraveyardMover::all_cards(CardPredicate::creature()),
         to: ReplacementZone::Exile,
         counter: None,
+        linked: false,
     }];
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let giant = s.force_permanent_on_battlefield(0, "Hill Giant");

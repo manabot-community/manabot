@@ -317,6 +317,10 @@ pub enum Modification<N = i32> {
     CantGainLife,
     /// The affected player can cast spells only from their hand.
     CastOnlyFromHand,
+    /// The affected player can't play lands or cast spells from their hand
+    /// (CR 101.2, 305.1, 601.1a). Other zones and activated abilities of hand
+    /// cards are untouched.
+    CantPlayFromHand,
     /// The affected player can cast spells only any time they could cast a
     /// sorcery (CR 307.5, 101.2): this beats flash and resolution-time casts.
     CastOnlyAsSorcery,
@@ -325,6 +329,10 @@ pub enum Modification<N = i32> {
     /// The affected player can't cast spells or activate abilities, mana
     /// abilities included (CR 101.2, 602.5, 605.3a).
     CantCastOrActivate,
+    /// The affected player can't activate abilities, mana abilities included
+    /// (CR 605.3a), of the battlefield permanents the predicate matches.
+    /// Cards in other zones are untouched (CR 109.2).
+    CantActivate(Box<crate::predicate::CardPredicate>),
     /// The affected player plays with their hand revealed (CR 402.3).
     HandRevealed,
     /// The affected player can't lose the game and their opponents can't win it.
@@ -373,6 +381,10 @@ pub enum Modification<N = i32> {
     OpponentEffectsCantCauseSacrifice,
     /// CR 116.2c, 605.3a and 119.4: pay 1 life to add {C} at mana ability timing.
     PayLifeToAddMana,
+    /// CR 614.1a, 118.8: "If you would pay life while your library has at
+    /// least that many cards in it, exile that many cards from the top of
+    /// your library instead." The payment still counts as made (CR 118.11).
+    ExileLibraryInsteadOfPayLife,
     /// Layer 6 replaces the enchant ability with one tied to this return (CR 702.5a).
     SetEnchant(Box<EnchantCreature>),
     /// CR 106.1b: mana of any color cannot substitute for {C}.
@@ -385,6 +397,41 @@ pub enum Modification<N = i32> {
     /// CR 305.2: no limit on the number of lands played on your turn.
     UnlimitedLandPlays,
     AttackRequirement(Box<RequiredDefender>),
+}
+
+impl Modification<EffectValue> {
+    /// The record's form, with every amount resolved.
+    ///
+    /// CR 608.2h: a spell-cost amount ("cost {X} less, where X is the life you
+    /// lost this turn") is fixed as the effect resolves, not re-read at each
+    /// cast. CR 107.1b: a negative amount counts as 0.
+    pub fn resolve(&self, mut amount: impl FnMut(&EffectValue) -> i32) -> Modification<i32> {
+        if let Self::SpellCost(modifier) = self {
+            use super::cost_modification::{CostChange, ManaAmount};
+            let (CostChange::Reduce {
+                amount: ManaAmount::Generic(value),
+                ..
+            }
+            | CostChange::Increase(ManaAmount::Generic(value))) = &modifier.change
+            else {
+                return self.map_amount(amount);
+            };
+            if !matches!(value, EffectValue::Fixed(_)) {
+                let locked = EffectValue::Fixed(amount(value).max(0));
+                let mut fixed = (**modifier).clone();
+                if let CostChange::Reduce {
+                    amount: ManaAmount::Generic(v),
+                    ..
+                }
+                | CostChange::Increase(ManaAmount::Generic(v)) = &mut fixed.change
+                {
+                    *v = locked;
+                }
+                return Modification::SpellCost(Arc::new(fixed));
+            }
+        }
+        self.map_amount(amount)
+    }
 }
 
 impl<N> Modification<N> {
@@ -469,6 +516,7 @@ impl<N> Modification<N> {
             | Self::LifeTotalCantChange
             | Self::CantActivatePowerUp
             | Self::CantCast(_)
+            | Self::CantActivate(_)
             | Self::CantCastMoreThan { .. }
             | Self::Hexproof
             | Self::Control
@@ -476,6 +524,7 @@ impl<N> Modification<N> {
             | Self::AllCreatureTypes
             | Self::CantGainLife
             | Self::CastOnlyFromHand
+            | Self::CantPlayFromHand
             | Self::CastOnlyAsSorcery
             | Self::CantCastOrActivateNonmana
             | Self::CantCastOrActivate
@@ -499,6 +548,7 @@ impl<N> Modification<N> {
             | Self::OpponentEffectsCantCauseDiscard
             | Self::OpponentEffectsCantCauseSacrifice
             | Self::PayLifeToAddMana
+            | Self::ExileLibraryInsteadOfPayLife
             | Self::SetEnchant(_) => AbilityRating::Listed,
         }
     }
@@ -571,6 +621,7 @@ impl<N> Modification<N> {
             | Self::BlockRestriction(_)
             | Self::SpellCost(_)
             | Self::PayLifeToAddMana
+            | Self::ExileLibraryInsteadOfPayLife
             | Self::LifeTotalCantChange
             | Self::CantActivatePowerUp
             | Self::CantCast(_)
@@ -585,9 +636,11 @@ impl<N> Modification<N> {
             | Self::OpponentEffectsCantCauseDiscard
             | Self::OpponentEffectsCantCauseSacrifice
             | Self::CastOnlyFromHand
+            | Self::CantPlayFromHand
             | Self::CastOnlyAsSorcery
             | Self::CantCastOrActivateNonmana
             | Self::CantCastOrActivate
+            | Self::CantActivate(_)
             | Self::HandRevealed
             | Self::FirstCoinFlipWins
             | Self::ReuseExhaustOnceEachTurn
@@ -644,11 +697,6 @@ impl<N> Modification<N> {
             }
             _ => false,
         }
-    }
-
-    /// The record's form, with every amount resolved.
-    pub fn resolve(&self, amount: impl FnMut(&N) -> i32) -> Modification<i32> {
-        self.map_amount(amount)
     }
 
     pub fn map_amount<M>(&self, mut amount: impl FnMut(&N) -> M) -> Modification<M> {
@@ -729,9 +777,11 @@ impl<N> Modification<N> {
             Self::BlockRestriction(r) => Modification::BlockRestriction(r.clone()),
             Self::SpellCost(modifier) => Modification::SpellCost(modifier.clone()),
             Self::PayLifeToAddMana => Modification::PayLifeToAddMana,
+            Self::ExileLibraryInsteadOfPayLife => Modification::ExileLibraryInsteadOfPayLife,
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
             Self::CantActivatePowerUp => Modification::CantActivatePowerUp,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),
+            Self::CantActivate(permanents) => Modification::CantActivate(permanents.clone()),
             Self::CantCastMoreThan { spells, each_turn } => Modification::CantCastMoreThan {
                 spells: spells.clone(),
                 each_turn: *each_turn,
@@ -744,6 +794,7 @@ impl<N> Modification<N> {
                 Modification::OpponentEffectsCantCauseSacrifice
             }
             Self::CastOnlyFromHand => Modification::CastOnlyFromHand,
+            Self::CantPlayFromHand => Modification::CantPlayFromHand,
             Self::CastOnlyAsSorcery => Modification::CastOnlyAsSorcery,
             Self::CantCastOrActivateNonmana => Modification::CantCastOrActivateNonmana,
             Self::CantCastOrActivate => Modification::CantCastOrActivate,
@@ -818,6 +869,10 @@ pub enum CopyException<N = i32> {
     /// "Except its starting loyalty is N" (CR 306.5b, 707.9b): part of the
     /// copiable values, so a copy of the copy keeps it.
     SetLoyalty(N),
+    /// "Except it's [colors] in addition to its other colors" (CR 707.9b): the
+    /// copiable values gain the colors, and color-defining abilities stay
+    /// (CR 707.9d).
+    AddColors(Colors),
 }
 
 impl<N> CopyException<N> {
@@ -833,6 +888,7 @@ impl<N> CopyException<N> {
             | Self::AddTypes(_)
             | Self::SetTypes { .. }
             | Self::SetColors(_)
+            | Self::AddColors(_)
             | Self::BecomeCreature
             | Self::GrantActivated(_)
             | Self::GrantTriggered(_)
@@ -864,6 +920,7 @@ impl<N> CopyException<N> {
                 subtypes: subtypes.clone(),
             },
             Self::SetColors(colors) => CopyException::SetColors(colors.clone()),
+            Self::AddColors(colors) => CopyException::AddColors(colors.clone()),
             Self::BecomeCreature => CopyException::BecomeCreature,
             Self::GrantActivated(ability) => CopyException::GrantActivated(ability.clone()),
             Self::GrantTriggered(ability) => CopyException::GrantTriggered(ability.clone()),
@@ -896,6 +953,7 @@ impl<N: Clone> CopyException<N> {
                 subtypes: subtypes.clone(),
             },
             Self::SetColors(colors) => Modification::SetColors(colors.clone()),
+            Self::AddColors(colors) => Modification::AddColors(colors.clone()),
             Self::BecomeCreature => Modification::BecomeCreature,
             Self::GrantActivated(ability) => Modification::GrantActivated(ability.clone()),
             Self::GrantTriggered(ability) => Modification::GrantTriggered(ability.clone()),
@@ -1003,6 +1061,10 @@ impl CopyException {
                         Modification::SetColors(_) | Modification::AddColors(_)
                     )
                 });
+            }
+            Self::AddColors(colors) => {
+                let combined = definition.colors().union(colors).copied().collect();
+                definition.color_override = Some(combined);
             }
             // "Except it has [this card's] other abilities" (CR 707.9b).
             Self::GrantActivated(ability) => {
@@ -1154,6 +1216,17 @@ mod tests {
         assert_eq!(printing.colors(), [Color::Green].into());
         assert_eq!(printing.keywords, Keywords::of(&[Keyword::Flying]));
         assert_eq!(printing.statics, [pt]);
+    }
+
+    /// CR 707.9b: "in addition to its other colors" keeps the copied colors.
+    #[test]
+    fn adding_a_copy_color_keeps_the_copied_colors() {
+        let mut printing = PrintedCharacteristics {
+            mana_cost: Some(crate::mana::ManaCost::parse("{1}{G}")),
+            ..Default::default()
+        };
+        CopyException::AddColors([Color::Black].into()).apply(&mut printing);
+        assert_eq!(printing.colors(), [Color::Green, Color::Black].into());
     }
 
     #[test]
@@ -1844,6 +1917,22 @@ impl EffectRecords {
                 }
             }
         }
+    }
+
+    /// Whether any depleting redirection shield is live (CR 614.9).
+    pub fn has_redirection(&self) -> bool {
+        self.iter().any(|record| {
+            matches!(
+                &record.modification,
+                Modification::Replacement(effect) if matches!(
+                    &**effect,
+                    ReplacementEffect::ModifyDamage {
+                        transform: DamageTransform::RedirectNext { .. },
+                        ..
+                    }
+                )
+            )
+        })
     }
 
     /// Spend `moved` of the redirection `timestamp` names (CR 615.7), dropping

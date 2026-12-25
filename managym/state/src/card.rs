@@ -604,6 +604,8 @@ macro_rules! for_each_keyword {
             /// CR 702.150a — Enters with two fewer loyalty counters for each
             /// Phyrexian mana symbol of its cost paid with life.
             Compleated => compleated,
+            /// CR 702.118a — Can't be blocked by creatures with greater power.
+            Skulk => skulk,
         }
     };
 }
@@ -1080,6 +1082,10 @@ pub enum Restriction {
     /// "Can't be turned face up" (CR 101.2, 708.8): neither the special
     /// action nor an effect turns it face up.
     CantTurnFaceUp,
+    /// "Can't attack you or planeswalkers you control" (CR 508.1c, 506.3): the
+    /// source's controller and their planeswalkers are not legal defenders,
+    /// though battles they protect still are.
+    CantAttackYouOrPlaneswalkers,
 }
 
 impl Restriction {
@@ -1109,6 +1115,7 @@ impl Restriction {
         Self::CantPhaseIn,
         Self::CantBlockAlone,
         Self::CantTurnFaceUp,
+        Self::CantAttackYouOrPlaneswalkers,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -1168,6 +1175,11 @@ pub enum DamageTransform {
     Double,
     /// "It deals triple that damage instead" (CR 614.1a).
     Triple,
+    /// "If a source would deal less than [value] damage, it deals that much
+    /// instead" (CR 614.1a): replaces only damage that is dealt (CR 120.8)
+    /// and is below the floor, so it does not commute with other damage
+    /// replacements (CR 616.1 rechecks applicability after each).
+    AtLeast(Box<EffectValue>),
     Add(Box<EffectValue>),
     Prevent(u32),
     PreventAll,
@@ -1252,11 +1264,18 @@ pub enum RedirectTarget {
     Selected,
     #[author(runtime)]
     Exact(#[serde(serialize_with = "crate::game_object::exact")] crate::game_object::ObjectId),
+    /// A player the effect's target pinned as the destination (CR 614.9, 120.3).
+    #[author(runtime)]
+    ExactPlayer(PlayerId),
 }
 
 impl DamageTransform {
     pub fn add(amount: EffectValue) -> Self {
         Self::Add(Box::new(amount))
+    }
+
+    pub fn at_least(floor: EffectValue) -> Self {
+        Self::AtLeast(Box::new(floor))
     }
 
     /// Whether this is a prevention effect (CR 615.1), which can't apply
@@ -1272,6 +1291,7 @@ impl DamageTransform {
             | Self::PreventNextAmount(_) => true,
             Self::Double
             | Self::Triple
+            | Self::AtLeast(_)
             | Self::Add(_)
             | Self::RedirectToSource
             | Self::RedirectToAttached
@@ -1284,33 +1304,33 @@ impl DamageTransform {
 
 impl DamageTransform {
     /// A prevention whose non-prevention side effect still applies while
-    /// damage can't be prevented (CR 615.12): a shield counter comes off and
-    /// an incarnation counter goes on, though the damage is dealt anyway.
+    /// damage can't be prevented (CR 615.12): counters still come off (one
+    /// shield counter, or one per point of damage for other kinds) and an
+    /// incarnation counter goes on, though the damage is dealt anyway.
     pub fn applies_when_unpreventable(&self) -> bool {
         matches!(
             self,
-            Self::PreventAndRemoveCounters {
-                kind: CounterKind::Shield,
-                ..
-            } | Self::PreventAndAddCounters {
-                amount: PreventionCounterAmount::Fixed(_),
-                ..
-            }
+            Self::PreventAndRemoveCounters { .. }
+                | Self::PreventAndAddCounters {
+                    amount: PreventionCounterAmount::Fixed(_),
+                    ..
+                }
         )
     }
 }
 
 impl ReplacementEffect {
-    pub fn redirection(&self) -> Option<(ObjectId, u32)> {
+    /// CR 614.9: where a resolved redirection shield sends damage, once pinned.
+    pub fn redirection(&self) -> Option<(RedirectTarget, u32)> {
         match self {
             Self::ModifyDamage {
                 transform:
                     DamageTransform::RedirectNext {
                         amount,
-                        to: RedirectTarget::Exact(dest),
+                        to: to @ (RedirectTarget::Exact(_) | RedirectTarget::ExactPlayer(_)),
                     },
                 ..
-            } => Some((*dest, *amount)),
+            } => Some((*to, *amount)),
             _ => None,
         }
     }
@@ -1350,6 +1370,7 @@ impl ReplacementEffect {
             what: GraveyardMover::ThisPermanent,
             to: ReplacementZone::Exile,
             counter: None,
+            linked: false,
         }
     }
 
@@ -1917,6 +1938,10 @@ pub enum ReplacementEffect {
         /// card enters its new zone with this counter.
         #[serde(skip_serializing_if = "Option::is_none")]
         counter: Option<crate::permanent::CounterKind>,
+        /// The exiled card is linked to the replacement's source (CR 607.2a).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        linked: bool,
     },
     /// "If it would [leave], exile it instead": replaces a departure from the
     /// stack or the battlefield to any other zone (CR 702.84a, 122.1h).
@@ -2094,6 +2119,11 @@ pub enum ReplacementEffect {
         predicate: CardPredicate,
         multiplier: i32,
         additional: i32,
+        /// The result `count * multiplier + additional` is divided by this,
+        /// rounding down ("half that many, rounded down", CR 107.1a).
+        #[author(default = 1)]
+        #[serde(skip_serializing_if = "is_one_multiplier")]
+        divisor: i32,
         /// Who must be putting the counters, relative to this effect's
         /// controller ("if you would put counters"). Entry counters are put by
         /// the entering permanent's controller (CR 122.6).
@@ -2478,12 +2508,27 @@ pub fn materialize_mana_combination(
     colors: &crate::mana::Colors,
     restriction: Option<&crate::mana::ManaRestriction>,
 ) -> Effect {
+    let outputs = mana_combination_outputs(amount, colors, restriction);
+    match <[Mana; 1]>::try_from(outputs) {
+        Ok([only]) => Effect::add_mana(only),
+        Err(outputs) => Effect::mana_choice(outputs),
+    }
+}
+
+/// Enumerate the same ordered pools directly for payment planning.
+pub fn mana_combination_outputs(
+    amount: i32,
+    colors: &crate::mana::Colors,
+    restriction: Option<&crate::mana::ManaRestriction>,
+) -> Vec<Mana> {
     let amount = amount.clamp(0, u8::MAX as i32) as u8;
     let colors: Vec<Color> = colors.iter().copied().collect();
     if amount == 0 || colors.is_empty() {
-        return Effect::add_mana(Mana::default());
+        return vec![Mana::default()];
     }
-    let mut outputs = Vec::new();
+    // Stars and bars: choose colors.len() - 1 separators among the pips.
+    let count = (1..colors.len()).fold(1usize, |n, i| n * (usize::from(amount) + i) / i);
+    let mut outputs = Vec::with_capacity(count);
     let mut amounts = [0u8; 6];
     fn split(
         colors: &[Color],
@@ -2514,10 +2559,7 @@ pub fn materialize_mana_combination(
         amounts[*color as usize] = 0;
     }
     split(&colors, amount, &mut amounts, &mut outputs, restriction);
-    match <[Mana; 1]>::try_from(outputs) {
-        Ok([only]) => Effect::add_mana(only),
-        Err(outputs) => Effect::mana_choice(outputs),
-    }
+    outputs
 }
 
 /// A single fixed immediate mana output (CR 605.1a).
@@ -3403,6 +3445,11 @@ pub struct SacrificeCost {
     /// Only permanents attached to the cost's source (CR 301.5c).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub attached_to_source: bool,
+    /// "with different names" (CR 201.2): each sacrificed permanent has a
+    /// name unlike every other permanent paid toward this cost.
+    #[author(default = false)]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub distinct_names: bool,
 }
 
 fn sacrifices_one(count: &usize) -> bool {
@@ -3958,6 +4005,10 @@ pub enum CreatureRule {
     /// "Crews Vehicles as though its power were N greater" (CR 702.122a);
     /// unlike `CrewSaddlePowerBonus`, it adds nothing toward saddling.
     CrewPowerBonus(i32),
+    /// "You may have this creature assign its combat damage as though it
+    /// weren't blocked" (CR 510.1c), chosen each time it is blocked and
+    /// would assign damage.
+    AssignDamageAsUnblocked,
 }
 
 /// Which triggered abilities trigger an additional time (CR 603.2d), with
@@ -4400,6 +4451,10 @@ pub enum StaticAbility {
     FlashWithCleanupSacrifice,
     /// Plot this card from hand for this cost (CR 702.170a).
     Plot(ManaCost),
+    /// Dredge N (CR 702.52a): while in its owner's graveyard, if that player has
+    /// at least N cards in their library, a draw may instead mill N and return
+    /// this card to hand.
+    Dredge(u8),
     /// CR 702.139a: a restriction on the starting deck for pregame reveal.
     Companion(CompanionCondition),
     /// Fading N (CR 702.32a) supplies entry counters and an upkeep trigger.
@@ -4423,6 +4478,12 @@ pub enum StaticAbility {
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
     },
+    /// Enlist (CR 702.154a): as this creature attacks, its controller may tap
+    /// an untapped nonattacking creature they control that has not come
+    /// under their control since the turn began (or has haste) as an
+    /// optional attack cost. A creature enlists at most once per instance of
+    /// the ability (CR 702.154d).
+    Enlist,
 }
 
 /// CR 702.139a–c: the condition checks only the starting deck.
@@ -4611,6 +4672,7 @@ impl StaticAbility {
             | Self::SpellsHaveCasualty { .. }
             | Self::SpellsHaveConspire { .. }
             | Self::Ward(_)
+            | Self::Enlist
             | Self::Vanishing(_)
             | Self::Fading(_)
             | Self::TriggeredGrant(_) => AbilityRating::Resolution,
@@ -4663,6 +4725,7 @@ impl StaticAbility {
             | Self::Morph(_)
             | Self::FlashWithCleanupSacrifice
             | Self::Plot(_)
+            | Self::Dredge(_)
             | Self::OffBattlefieldCharacteristics { .. }
             | Self::Companion(_) => AbilityRating::Listed,
         }
@@ -5183,6 +5246,7 @@ impl AlternativeCost {
                 },
                 another: false,
                 attached_to_source: false,
+                distinct_names: false,
             })),
             Self::Sneak(_) => Some(Self::creature_return()),
             Self::Pay { cost, .. } => cost.without_mana(),
@@ -5200,6 +5264,7 @@ impl AlternativeCost {
             predicate: crate::predicate::CardPredicate::creature(),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         })
     }
 
@@ -6290,6 +6355,29 @@ impl PrintedCharacteristics {
     #[inline]
     pub fn is_instant_speed(&self) -> bool {
         self.types.is_instant() || self.keywords.has(Keyword::Flash)
+    }
+
+    /// The "as you cast this spell" condition the spell's effects read
+    /// (CR 601.2i), judged once as it finishes being cast.
+    pub fn as_cast_condition(&self) -> Option<crate::ability::Condition> {
+        use crate::ability::Condition;
+        use crate::walk::{Visitor, Walk};
+        struct Inner(Option<Condition>);
+        impl Visitor for Inner {
+            fn node(&mut self, node: &dyn std::any::Any) {
+                if self.0.is_none() {
+                    if let Some(Condition::AsCast(inner)) = node.downcast_ref() {
+                        self.0 = Some((**inner).clone());
+                    }
+                }
+            }
+        }
+        if self.spell_effects.is_empty() {
+            return None;
+        }
+        let mut found = Inner(None);
+        self.spell_effects.walk(&mut found);
+        found.0
     }
 
     /// Modes are announced before targets (CR 601.2b-c).

@@ -1549,7 +1549,7 @@ fn build(recipe: &Recipe) -> Env {
     }
     if matches!(
         recipe.state.as_str(),
-        "guildpact-lands" | "chancellor-swarm"
+        "guildpact-lands" | "chancellor-swarm" | "leyline-retarget"
     ) && env.action_space_kind() == Some(ActionSpaceKind::LookAndSelect)
     {
         msh::choose(&mut env, |a| matches!(a, Action::Decline { .. }));
@@ -3311,8 +3311,13 @@ fn run(
         let private = matches!(
             (recipe.state.as_str(), checkpoint),
             ("taste-exile" | "jar-hands", "settled")
+                | ("debut-library", "first")
                 | ("courier-return", "priority")
+                | ("woe-johann", "priority")
+                | ("woe-end" | "woe-farsight" | "woe-rowan", "pick" | "order")
                 | ("alpha-library", "result")
+                | ("journey-lands", "pick")
+                | ("vessel-grants", "granted")
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
         let both_layouts = split
@@ -3368,6 +3373,16 @@ fn run(
         }
         let mut probe = root.fork().unwrap();
         let index = match (recipe.state.as_str(), checkpoint, layer) {
+            ("woe-looter", "priority", "step:activate") => actions(&mut probe)
+                .iter()
+                .position(woe_creatures::copy_ability),
+            ("font-names" | "duplicator-clues", "priority", "step:activate") => {
+                nth_action(&mut probe, "activate", 1)
+            }
+            ("font-names", "first" | "second" | "third", "step:choice")
+            | ("journey-lands", "pick", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::SelectCard { .. })),
             ("ruins-mine", "x", "step:choice") => actions(&mut probe).iter().position(
                 |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size + 1),
             ),
@@ -3376,7 +3391,10 @@ fn run(
                 .iter()
                 .position(|a| matches!(a, Action::SelectCard { .. })),
             (
-                "photon-barrage-copies" | "photon-barrage-targets" | "heroic-feast-targets",
+                "photon-barrage-copies"
+                | "photon-barrage-targets"
+                | "heroic-feast-targets"
+                | "graceful-targets",
                 _,
                 "step:choice",
             ) => actions(&mut probe)
@@ -3416,7 +3434,8 @@ fn run(
             ("esper-terra-saga-copies", "extra-lore", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::ChooseMode { mode: 2, .. })),
-            ("clive-red-devotion", "discard-and-draw", "step:choice") => actions(&mut probe)
+            ("stopgap-treasures" | "torch-treasures", "bargain", "step:choice")
+            | ("clive-red-devotion", "discard-and-draw", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::PayCost { .. })),
             ("image-chain" | "image-control", "copy" | "target", "step:choice") => {
@@ -3493,7 +3512,9 @@ fn run(
             continue;
         }
         let batch = (checkpoint == "resolve-batch" && layer == "step:resolve").then(|| {
-            if recipe.state == "pact-singletons" {
+            if recipe.state == "woe-hylda" {
+                woe_creatures::hylda_path(&mut root.fork().unwrap(), recipe.size)
+            } else if recipe.state == "pact-singletons" {
                 let mut path = vec![index.unwrap() as i64];
                 path.extend(std::iter::repeat_n(1, recipe.size));
                 path

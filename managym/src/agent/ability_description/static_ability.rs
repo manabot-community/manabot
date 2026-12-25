@@ -240,6 +240,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             "You can't cast this spell unless {}",
             condition_text("spell", condition)
         ),
+        StaticAbility::Dredge(n) => format!("Dredge {n}"),
         StaticAbility::Plot(cost) => format!("Plot {}", cost_description(cost)),
         StaticAbility::Madness(cost) => format!("Madness {}", cost_description(cost)),
         StaticAbility::Miracle(cost) => format!("Miracle {}", cost_description(cost)),
@@ -251,6 +252,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         }
         StaticAbility::Ward(cost) => ward_description(cost),
         StaticAbility::Toxic(n) => format!("Toxic {n}"),
+        StaticAbility::Enlist => "Enlist".into(),
         StaticAbility::Reconfigure => "Reconfigure".into(),
         StaticAbility::Fading(n) => format!("Fading {n}"),
         StaticAbility::Vanishing(0) => "Vanishing".into(),

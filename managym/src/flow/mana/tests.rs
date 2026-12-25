@@ -24,6 +24,39 @@ fn waterbend(cost: &ManaCost, split: u8) -> Vec<Obligation> {
 }
 
 #[test]
+fn mana_outputs_keep_first_witness_and_distinct_spending_classes() {
+    let blue = [0, 1, 0, 0, 0, 0];
+    let ordinary = Mana::parse("U");
+    let restricted = Mana::restricted_to(ManaRestriction::CannotPayGeneric, blue);
+    let effect = Mana::of_class(
+        SpendEffect::CreatureEntersWithPlusOneCounter {
+            without_subtype: "Human".into(),
+        }
+        .into(),
+        blue,
+    );
+    for width in [0, 70] {
+        let mut expected = vec![restricted.clone(), ordinary.clone(), effect.clone()];
+        expected.extend((1..=width).map(|amount| {
+            let mut mana = Mana::parse("R");
+            mana.scale(amount);
+            mana
+        }));
+        let mut saturated = Mana::parse("RR");
+        saturated.scale(128);
+        expected.push(saturated);
+        let mut outputs = expected.clone();
+        let mut maximum = Mana::parse("R");
+        maximum.scale(u8::MAX);
+        outputs.push(maximum);
+        outputs.insert(2, restricted.clone());
+        outputs.extend(expected.iter().rev().cloned());
+        super::deduplicate_mana(&mut outputs);
+        assert_eq!(outputs, expected);
+    }
+}
+
+#[test]
 fn nongeneric_mana_payment_search_keeps_pip_restrictions() {
     let mut model = forests(0);
     let mana = Mana::restricted_to(ManaRestriction::CannotPayGeneric, [1, 1, 1, 1, 1, 0]);
@@ -633,6 +666,7 @@ pub(super) fn life_budget(life: i32) -> super::CostBudget {
         life,
         cant_change: false,
         graveyard: 0,
+        library_for_life: None,
     }
 }
 
@@ -2607,6 +2641,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
         [
             "Ancient Tomb",
             "Codie, Vociferous Codex",
+            "Elves of Deep Shadow",
             "Ether",
             "Foraging Wickermaw",
             "Foreboding Statue",
@@ -3676,4 +3711,26 @@ fn convoke_hybrid_with_and_without_mana() {
     assert!(!path
         .iter()
         .any(|step| matches!(step, PaymentStep::Fixed(_))));
+}
+
+/// Ashiok never lets a payment exceed the life total (CR 119.4), but exiled
+/// payments leave life intact, so sequential ones outlast it (CR 118.11).
+#[test]
+fn library_for_life_budget_offers_by_life_and_spends_library() {
+    let budget = super::CostBudget {
+        library_for_life: Some(10),
+        ..life_budget(3)
+    };
+    assert!(!budget.can_pay(5), "5 life is not offered at 3 life");
+    assert!(budget.can_pay(3));
+    let paid = budget.pay(3).unwrap();
+    assert_eq!((paid.life, paid.library_for_life), (3, Some(7)));
+    let thin = super::CostBudget {
+        library_for_life: Some(1),
+        ..life_budget(3)
+    };
+    assert_eq!(
+        thin.pay(3).map(|b| (b.life, b.library_for_life)),
+        Some((0, Some(1)))
+    );
 }

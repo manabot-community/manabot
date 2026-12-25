@@ -1378,6 +1378,76 @@ mod conclave_mentor {
     }
 }
 
+/// Elder Gargaroth's modal trigger fires on attack and on block (CR 508.1, 509.1).
+mod elder_gargaroth {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, choose_mode, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    fn attacking() -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&["Elder Gargaroth"]);
+        let g = s.force_permanent_on_battlefield(0, "Elder Gargaroth");
+        clear_summoning_sickness(&mut s, g);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, g);
+        s
+    }
+
+    #[test]
+    fn attacking_can_create_a_beast() {
+        let mut s = attacking();
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Beast Token").len(), 1);
+    }
+
+    /// Ruling 2020-06-23: players get priority after the trigger resolves,
+    /// before blockers are declared.
+    #[test]
+    fn players_get_priority_after_the_trigger_resolves() {
+        use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+        let mut s = attacking();
+        choose_mode(&mut s, 1);
+        for _ in 0..4 {
+            if s.life(0) == 23 {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.life(0), 23);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(s.current_step(), StepKind::DeclareAttackers);
+    }
+
+    #[test]
+    fn attacking_can_gain_three_life() {
+        let mut s = attacking();
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(s.life(0), 23);
+    }
+
+    #[test]
+    fn blocking_triggers_the_same_modes() {
+        let mut s = five_color_setup(&["Elder Gargaroth", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Elder Gargaroth");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::DeclareBlocker,
+        );
+        s.declare_block();
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(s.life(0), 23);
+    }
+}
+
 #[test]
 fn conclave_mentor_adds_a_counter_to_itself_after_entry() {
     use crate::support::{
