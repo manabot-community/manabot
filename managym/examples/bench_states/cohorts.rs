@@ -86,4 +86,5 @@ cohorts! {
     standard_staples => "standard_staples.rs",
     woe => "woe.rs",
     woe_instants => "woe_instants.rs",
+    cube_spell_events => "cube_spell_events.rs",
 }
