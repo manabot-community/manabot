@@ -981,6 +981,69 @@ fn tithe_taker_leaves_a_flying_spirit_when_it_dies() {
     assert_eq!((c.power, c.toughness), (1, 1));
 }
 
+/// Tithe Taker taxes activated abilities an opponent activates during its
+/// controller's turn, even ones that cost no mana (2019 ruling: {1} plus
+/// non-mana costs), but never mana abilities (CR 605.1a) and never
+/// triggered abilities (CR 603.2).
+mod tithe_taker_ability_tax {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        play::{offers_ability, settle},
+    };
+    use managym::state::{game_object::PlayerId, mana::Mana, player::ManaPayment};
+
+    #[test]
+    fn a_free_activated_ability_costs_one_during_its_controllers_turn() {
+        let mut s = five_color_unfunded_setup(&["Tithe Taker", "Mother of Runes"]);
+        let taker = s.force_permanent_on_battlefield(0, "Tithe Taker");
+        clear_summoning_sickness(&mut s, taker);
+        let mother = s.force_permanent_on_battlefield(1, "Mother of Runes");
+        clear_summoning_sickness(&mut s, mother);
+        s.game_mut().mana_payment[1] = ManaPayment::Auto;
+        s.pass_priority();
+        s.set_player_mana_pool(1, "");
+        assert!(!offers_ability(&mut s, mother, 0), "{{T}} alone is taxed");
+        s.set_player_mana_pool(1, "1");
+        assert!(offers_ability(&mut s, mother, 0), "{{1}} plus {{T}} pays");
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        s.set_player_mana_pool(1, "");
+        assert!(offers_ability(&mut s, mother, 0), "own turn is untaxed");
+    }
+
+    #[test]
+    fn mana_abilities_stay_free() {
+        let mut s = five_color_unfunded_setup(&["Tithe Taker", "Llanowar Elves"]);
+        let taker = s.force_permanent_on_battlefield(0, "Tithe Taker");
+        clear_summoning_sickness(&mut s, taker);
+        let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        clear_summoning_sickness(&mut s, elves);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(s.game().producible_mana(PlayerId(1)), Mana::parse("G"));
+    }
+
+    #[test]
+    fn an_opponents_triggered_ability_is_not_taxed() {
+        use crate::support::game::{five_color_setup, force_new_card_in_hand};
+        use crate::support::play::{cast_card, spend_colorless};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&["Tithe Taker", "Lightning Bolt"]);
+        let mine = s.force_permanent_on_battlefield(0, "Tithe Taker");
+        let theirs = s.force_permanent_on_battlefield(1, "Tithe Taker");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Tithe Taker").is_empty());
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Spirit Token").len(),
+            1,
+            "afterlife triggered with no payment"
+        );
+        let _ = mine;
+    }
+}
+
 /// Frilled Mystic has flash and may counter a spell when it enters.
 mod frilled_mystic {
     use crate::support::{
