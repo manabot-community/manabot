@@ -7268,6 +7268,41 @@ fn troyan_mana_pays_only_for_big_or_x_spells() {
     }
 }
 
+/// Troyan's two mana need not go to one spell: with {G}{U} floating, an X = 0
+/// Mockingbird takes the {U} and an X = 0 Pest Infestation takes the {G}, each
+/// paying a colored pip of a spell with {X} in its cost.
+#[test]
+fn troyan_mana_may_be_split_across_two_x_spells() {
+    use crate::support::play::{cast, choose_mode, tap_for_mana};
+    use managym::state::player::ManaFloats;
+    let mut s =
+        five_color_unfunded_setup(&["Troyan, Gutsy Explorer", "Mockingbird", "Pest Infestation"]);
+    let troyan = s.force_permanent_on_battlefield(0, "Troyan, Gutsy Explorer");
+    crate::support::game::clear_summoning_sickness(&mut s, troyan);
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
+    s.game_mut().mana_floats[0] = ManaFloats::All;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, troyan);
+    assert_eq!(s.game().state.players[0].mana_pool.unit_count(), 2);
+
+    cast(&mut s, "Mockingbird");
+    pay_rest(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.unit_count(), 1);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.unit_color(0),
+        4,
+        "{{G}} remains"
+    );
+    settle_answering_may(&mut s, false);
+    assert_eq!(s.battlefield_permanents_named(0, "Mockingbird").len(), 1);
+
+    cast(&mut s, "Pest Infestation");
+    choose_mode(&mut s, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.players[0].mana_pool.unit_count() == 0);
+}
+
 /// Ashiok's +1 looks at the top two, exiling one and hand-delivering the
 /// other; a short library exiles what is there and draws nothing extra.
 #[test]
