@@ -6541,6 +6541,44 @@ fn malevolent_witchkite_draws_for_a_sacrifice_that_rest_in_peace_exiles() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
 
+/// CR 603.3 / 701.17a: Witchkite draws before the sacrifice payoff it caused
+/// goes on the stack, and sacrificing nothing triggers nothing.
+#[test]
+fn malevolent_witchkite_draws_before_sacrifice_payoffs_trigger() {
+    for sacrifice in [true, false] {
+        let mut s = five_color_setup(&["Malevolent Witchkite", "Korvold, Fae-Cursed King"]);
+        s.force_permanent_on_battlefield(0, "Korvold, Fae-Cursed King");
+        s.game_mut()
+            .create_token("token.food", PlayerId(0))
+            .unwrap();
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let card = force_new_card_in_hand(&mut s, 0, "Malevolent Witchkite");
+        cast_card(&mut s, card);
+        pay_rest(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        if sacrifice {
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        }
+        while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            choose(&mut s, |a| !matches!(a, Action::SelectCard { .. }));
+        }
+        let mut seen = vec![s.zone_size(0, ZoneType::Hand)];
+        for _ in 0..6 {
+            s.pass_priority();
+            let now = s.zone_size(0, ZoneType::Hand);
+            if seen.last() != Some(&now) {
+                seen.push(now);
+            }
+        }
+        let expected: Vec<usize> = if sacrifice {
+            vec![hand + 1, hand + 2]
+        } else {
+            vec![hand]
+        };
+        assert_eq!(seen, expected, "sacrifice={sacrifice}");
+    }
+}
+
 /// Lectern may be activated with no target: it draws and makes no Role.
 #[test]
 fn living_lectern_with_no_other_creature_still_draws_and_makes_no_role() {
