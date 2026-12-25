@@ -87,12 +87,10 @@ impl Damage {
                 self.add(right, repeat);
             }
             EffectValue::Objects { of, in_zone: None } => {
-                if let ObjectSelector::Each {
-                    clause,
-                    controller: None,
-                    ..
-                } = of.as_ref()
-                {
+                if let Some(clause) = match of.as_ref() {
+                    ObjectSelector::Each(each) if each.controller.is_none() => Some(&each.clause),
+                    _ => None,
+                } {
                     if let Some(predicate) =
                         clause.sole_battlefield_predicate(Whose::controlled_by(Actor::You))
                     {
@@ -288,18 +286,12 @@ impl Effects {
         if names_chosen_target(target) {
             self.polarity.include(polarity);
         }
-        if let ObjectSelector::Each {
-            clause,
-            controller,
-            max_mana_value,
-            ..
-        } = target
-        {
-            if clause.accepts_zone(ZoneType::Battlefield) {
+        if let ObjectSelector::Each(each) = target {
+            if each.clause.accepts_zone(ZoneType::Battlefield) {
                 self.sweep = Some(Sweep {
-                    clause,
-                    controller: *controller,
-                    max_mana_value: max_mana_value.as_deref(),
+                    clause: &each.clause,
+                    controller: each.controller,
+                    max_mana_value: each.max_mana_value.as_deref(),
                 });
             }
         }
