@@ -2445,7 +2445,7 @@ mod agathas_soul_cauldron {
                 ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => return,
                 ActionSpaceKind::Priority => s.pass_priority(),
                 ActionSpaceKind::OrderTriggers => s.step_action(0),
-                other => panic!("unexpected {other:?}"),
+                other => panic!("unexpected {other:?} {:?}", s.action_space().actions),
             }
         }
         panic!("the stack did not settle");
@@ -5201,6 +5201,130 @@ fn two_irencrags_that_become_everflame_fall_to_the_legend_rule() {
     assert_eq!(alive, 1, "the legend rule leaves one Everflame");
 }
 
+/// A Tale for the Ages counts an Aura an opponent cast as enchanting.
+#[test]
+fn a_tale_for_the_ages_counts_an_aura_the_opponent_cast() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        play::cast_card,
+    };
+    use managym::{flow::turn::StepKind, state::player::ManaPayment};
+    let mut s = five_color_unfunded_setup(&["A Tale for the Ages", "Cooped Up", "Gray Ogre"]);
+    s.game_mut().mana_payment[1] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "A Tale for the Ages");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let base = pt(&s, mine);
+    let cooped = move_from_library(&mut s, 1, "Cooped Up", ZoneType::Hand);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.allow_priority_floats();
+    s.set_player_mana_pool(1, "1W");
+    cast_card(&mut s, cooped);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    settle(&mut s);
+    assert_eq!(pt(&s, mine), (base.0 + 2, base.1 + 2));
+}
+
+/// Extraordinary Journey draws once each turn however many nontoken creatures
+/// enter from exile.
+#[test]
+fn extraordinary_journey_draws_only_once_each_turn() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{hand, library_card, now},
+    };
+    let mut s = five_color_setup(&["Extraordinary Journey", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Extraordinary Journey");
+    let before = hand(&s, 0).len();
+    for _ in 0..2 {
+        let ogre = library_card(&s, 0, "Gray Ogre");
+        move_card(&mut s, ogre, ZoneType::Exile);
+        let exiled = now(&s, ogre);
+        move_card(&mut s, exiled, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if !s.game().state.pending_triggers.is_empty() {
+            s.pass_priority();
+        }
+        settle(&mut s);
+    }
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+/// "Its owner may play it": an opponent's exiled creature is replayed by its
+/// owner on their own turn, and the Journey's controller draws.
+#[test]
+fn extraordinary_journey_lets_the_opponent_owner_replay_their_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, hand, now},
+        play::{cast_card, choose_mode, spend_colorless},
+    };
+    use managym::{flow::turn::StepKind, state::player::ManaPayment};
+    let mut s = five_color_setup(&["Extraordinary Journey", "Gray Ogre"]);
+    s.game_mut().mana_payment[1] = ManaPayment::Auto;
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, theirs);
+    let card = force_new_card_in_hand(&mut s, 0, "Extraordinary Journey");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 1);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    let exiled = now(&s, ogre_card);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    let before = hand(&s, 0).len();
+    s.advance_to_active_step(1, StepKind::Main);
+    s.allow_priority_floats();
+    s.set_player_mana_pool(1, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(castable(&mut s, exiled));
+    cast_card(&mut s, exiled);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+/// Judge Q&A 4082#q11: an Irencrag that becomes Everflame keeps coexisting
+/// with an Irencrag that stays untransformed, and only the latter taps for mana.
+#[test]
+fn an_untransformed_irencrag_coexists_with_everflame_and_keeps_its_mana() {
+    use crate::support::{
+        game::five_color_unfunded_setup, inspect::observed, play::settle_answering_may,
+    };
+    let mut s = five_color_unfunded_setup(&["The Irencrag", "Thalia, Heretic Cathar"]);
+    let first = s.force_permanent_on_battlefield(0, "The Irencrag");
+    let legend = crate::support::inspect::library_card(&s, 0, "Thalia, Heretic Cathar");
+    crate::support::game::move_card(&mut s, legend, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle_answering_may(&mut s, true);
+    let second = s.force_permanent_on_battlefield(0, "The Irencrag");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_ne!(first, second);
+    let name = |s: &crate::support::game::Scenario, p| observed(s, p).characteristics.name;
+    let mut names = [name(&s, first), name(&s, second)];
+    names.sort();
+    assert_eq!(names, ["Everflame, Heroes' Legacy", "The Irencrag"]);
+    let (crag, everflame) = if name(&s, first) == "The Irencrag" {
+        (first, second)
+    } else {
+        (second, first)
+    };
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let offered = |s: &crate::support::game::Scenario, p| {
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == p))
+    };
+    assert!(
+        offered(&s, crag),
+        "the untransformed Irencrag taps for {{C}}"
+    );
+    assert!(!offered(&s, everflame), "Everflame lost the mana ability");
+}
+
 /// Three Bowls of Porridge offers each mode once; a chosen mode is gone.
 #[test]
 fn three_bowls_of_porridge_offers_each_mode_only_once() {
@@ -7635,6 +7759,50 @@ mod sagas {
         assert_eq!(exiled.len(), 3, "chapter III exiles three of their cards");
     }
 
+    /// Chapter III's exiled opponent cards may be cast this turn by the Saga's controller.
+    #[test]
+    fn korvold_chapter_three_lets_you_cast_an_exiled_opponent_card() {
+        use crate::support::{
+            game::pin_library_top,
+            inspect::{now, zone_of},
+            play::cast_card,
+        };
+        let mut s = start(&["Gray Ogre"], "Korvold and the Noble Thief", "3R");
+        pin_library_top(
+            &mut s,
+            1,
+            &["Gray Ogre", "Gray Ogre", "Gray Ogre", "Gray Ogre"],
+        );
+        cast(&mut s, "Korvold and the Noble Thief");
+        resolve_top(&mut s);
+        settle(&mut s);
+        next_precombat_main_of(&mut s, 0);
+        let before = library(&s, 1);
+        next_precombat_main_of(&mut s, 0);
+        settle(&mut s);
+        let exiled: Vec<_> = before
+            .iter()
+            .map(|&c| now(&s, c))
+            .filter(|&c| zone_of(&s, c) == Some(ZoneType::Exile))
+            .collect();
+        assert_eq!(exiled.len(), 3);
+        s.set_player_mana_pool(0, "2R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let ogre = exiled
+            .iter()
+            .copied()
+            .find(|&c| {
+                s.action_space()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, Action::CastSpell { object, .. } if *object == c))
+            })
+            .expect("an exiled Gray Ogre is castable");
+        cast_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
     /// Chapter I exiles, II pumps, III returns the exiled card (CR 607.2a); a Saga
     /// removed before III leaves it exiled.
     #[test]
@@ -7797,6 +7965,60 @@ mod sagas {
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Runeclaw Bear").len(), 1);
         assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    }
+
+    /// CR 608.2b: a namesake token that appears in response makes Chapter I's
+    /// target illegal, so it does nothing.
+    #[test]
+    fn the_apprentices_folly_chapter_one_fizzles_when_a_namesake_token_appears() {
+        let mut s = start(
+            &["Runeclaw Bear", "Kiki-Jiki, Mirror Breaker"],
+            "The Apprentice's Folly",
+            "2UR",
+        );
+        let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        let kiki = s.force_permanent_on_battlefield(0, "Kiki-Jiki, Mirror Breaker");
+        crate::support::game::clear_summoning_sickness(&mut s, kiki);
+        cast(&mut s, "The Apprentice's Folly");
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(bear)));
+        crate::support::play::activate(&mut s, kiki, 0);
+        assert!(s.choose_target(Target::Permanent(bear)));
+        settle(&mut s);
+        let bears = s.battlefield_permanents_named(0, "Runeclaw Bear");
+        assert_eq!(bears.len(), 2, "only Kiki-Jiki's copy exists");
+        assert!(bears.iter().all(|&p| {
+            !s.game()
+                .characteristics(p)
+                .subtypes
+                .iter()
+                .any(|t| t == "Reflection")
+        }));
+    }
+
+    /// Only a token you control blocks a namesake: an opponent's token of the
+    /// same name leaves your creature a legal target.
+    #[test]
+    fn the_apprentices_folly_ignores_an_opponents_namesake_token() {
+        use crate::support::{game::move_from_library, play::cast_card};
+        let mut s = five_color_setup(&["The Apprentice's Folly", "Runeclaw Bear"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.game_mut().mana_payment[1] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+        let folly = move_from_library(&mut s, 1, "The Apprentice's Folly", ZoneType::Hand);
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        s.allow_priority_floats();
+        s.set_player_mana_pool(1, "2UR");
+        cast_card(&mut s, folly);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Runeclaw Bear").len(), 2);
+        s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        let mine_folly = move_from_library(&mut s, 0, "The Apprentice's Folly", ZoneType::Hand);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        s.set_player_mana_pool(0, "2UR");
+        cast_card(&mut s, mine_folly);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Runeclaw Bear").len(), 2);
     }
 
     /// Chapter I destroys a small opposing creature, II makes Food, III gives a Wicked Role.
