@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept &amp;amp; Card Review: Cube Staples 33 (25 cards, 5 shared mechanisms)</title>
+<title>Concept &amp;amp; Card Review (Pass 2): Cube Staples 33 (25 cards, 5 shared mechanisms)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -1077,13 +1077,66 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept &amp; Card Review: Cube Staples 33 (25 cards, 5 shared mechanisms)</h1>
+<h1>Concept &amp; Card Review (Pass 2): Cube Staples 33 (25 cards, 5 shared mechanisms)</h1>
 
 <p><strong>Area &amp; setup:</strong> <code>managym</code> rules engine, catalog definitions, Oracle rulings ledger, and Python/Academy/policy-input projections for Task <code data-no-check>4907e2</code> (25 creature cards + 2 tokens across 23 sets), running on <code>mini-heart</code> with the shared native build slot and CI cross-consumer gates.</p>
 
 <section>
-  <h2>Decision: <code>iterate</code> (Pass 1)</h2>
-  <p>The five shared mechanisms mostly choose the right owners (<code>CostChange::IncreaseLife</code>, <code>SourceRelation::BlockedBySource</code>, <code>PlayerTurnHistory::descended</code>, <code>OptionalPayment.max_times</code>), and batch coverage is 25/25 assigned Oracle IDs ready. However, live verification against Scryfall, <code>public_api.py check</code>, <code>conformance_tests</code>, and rules inspection uncovered <strong>five blocking clusters</strong> that must be fixed before advancing: two cards have wrong printed stats/costs/keywords, <code>descended</code> breaks <code>public_api.py</code>, differential history conformance, and CR 700.11a face-reset rules, Simian Spirit Guide lacks CR 605.3a payment-window mana and <code>is_mana_ability</code> projection while carrying a misdiagnosed <code>#[ignore]</code>, <code>effective_spell_life_cost</code> mishandles optional/multi-clause/modal targets, and five Oracle rulings have wrong <code>out-of-scope</code> dispositions or non-discriminating witnesses.</p>
+  <h2>Decision: <code>iterate</code> (Pass 2 at <code data-no-check>fc891fe76</code>)</h2>
+  <p>Substantial progress landed since Pass 1 (<code data-no-check>856fa4a82</code>): printed data for <code>mh1.soulherder</code> and <code>lci.stalactite_stalker</code> is fixed, <code>PlayerTurnHistory::descended</code> now passes <code>public_api.py check</code> and checks the graveyard front face in both <code>zones.rs</code> and <code>differential.rs</code>, <code>effective_spell_life_cost</code> evaluates each <code>min &gt; 0</code> requirement independently, Simian Spirit Guide's false <code>#[ignore]</code> is gone with <code>is_mana_ability</code> / privacy / lock witnesses in place, and 3 of 5 Oracle rulings gaps are closed.</p>
+  <p>Four concrete blockers remain before advancing: (1) the native extension was never rebuilt and <code>refresh_card_fixture.py</code> was never run, so <code>tests/infra/test_check_scryfall.py</code> and <code>conformance_tests</code> still fail; (2) Simian Spirit Guide still lacks CR 605.3a payment-window mana (which maps cleanly onto the existing <code>PayLifeToAddMana</code> pattern in <code>CoupledPayment</code> without touching permanent-indexed <code>ManaSource</code>); (3) directed tests for the new graveyard-face <code>descended</code> rule and Terror optional/multi-target/<code>LifeTotalCantChange</code> cases are still missing (exact catalog cards identified below); and (4) 2 Oracle rulings gaps remain.</p>
+</section>
+
+<section>
+  <h2>Pass 1 Review Targets Status</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Pass 1 Target</th>
+        <th>Status</th>
+        <th>Evidence at <code data-no-check>fc891fe76</code></th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>1</td>
+        <td>Fix <code>mh1.soulherder</code> &amp; <code>lci.stalactite_stalker</code> printed data; rebuild extension &amp; refresh Scryfall snapshot</td>
+        <td><strong>Partial (UNMET)</strong></td>
+        <td>Card JSONs fixed in <code data-no-check>7da5dce94</code>. However, <code>managym/_managym.cpython-313-darwin.so</code> is still stale from Dec 24 15:41, <code>managym/tests/fixtures/scryfall_cards/</code> has 0 diff, and <code>tests/infra/test_check_scryfall.py::test_native_catalog_face_join_and_snapshot_agreement</code> <strong>FAILS</strong>.</td>
+      </tr>
+      <tr>
+        <td>2</td>
+        <td>Fix <code>PlayerTurnHistory::descended</code> in <code>__init__.pyi</code>, <code>differential.rs</code>, and <code>zones.rs</code> + MDFC/Adventure test</td>
+        <td><strong>Partial (UNMET)</strong></td>
+        <td><code>public_api.py check</code> now <strong>PASSES</strong>; <code>zones.rs:2178</code> and <code>differential.rs:282</code> both read the newly minted graveyard appearance's front face. Directed MDFC/Adventure test in <code>lci.rs</code> was not written (noted in <code>questions.md</code>).</td>
+      </tr>
+      <tr>
+        <td>3</td>
+        <td>Finish <code>plc.simian_spirit_guide</code>: fix false <code>#[ignore]</code>, wire <code>is_mana_ability</code> + locks/privacy, complete CR 605.3a payment-window mana</td>
+        <td><strong>Partial (UNMET)</strong></td>
+        <td>Ninjutsu test un-ignored &amp; passing; <code>observation.rs:3562</code> sets <code>is_mana_ability</code>; privacy &amp; lock tests added (<code data-no-check>1d315ed5d</code>, <code data-no-check>f342b1a0a</code>). Payment-window mana is still absent and <code>definitions.rs:768</code> still carries its carve-out.</td>
+      </tr>
+      <tr>
+        <td>4</td>
+        <td>Fix <code>effective_spell_life_cost</code> pre-target check + Terror edge tests</td>
+        <td><strong>Partial (UNMET)</strong></td>
+        <td>Per-requirement <code>min &gt; 0</code> fix landed in <code>cost_modification.rs:478</code> (<code>&amp;[]</code> modes matches <code>price_spell_cost</code>); Layer 6 ability-loss test added (<code data-no-check>e1f23cdb6</code>). Optional-target, two-Terror (6 life), and <code>LifeTotalCantChange</code> tests not yet written.</td>
+      </tr>
+      <tr>
+        <td>5</td>
+        <td>Close 5 Oracle rulings ledger gaps</td>
+        <td><strong>Partial (UNMET)</strong></td>
+        <td>3 closed (<code>rna.tithe_taker</code> <code data-no-check>2128550363c4</code>, <code>emn.spell_queller</code> <code data-no-check>76be369d9357</code>, <code>jmp.witch_of_the_moors</code> <code data-no-check>3518ca8d3f6b</code>). 2 remain: <code>rna.tithe_taker</code> <code data-no-check>b9392f938187</code> still <code>out-of-scope</code>; <code>clu.unruly_krasis</code> <code data-no-check>896932e206db</code> tests only counters, not overwriting an earlier base-P/T setter.</td>
+      </tr>
+      <tr>
+        <td>6</td>
+        <td>Complete &amp; record all handoff checks at final commit</td>
+        <td><strong>UNMET</strong></td>
+        <td>No post-fix handoff checks logged yet; extension rebuild, <code>refresh_card_fixture.py</code>, <code>test_check_scryfall.py</code>, and <code>conformance_tests</code> remain red/unrun.</td>
+      </tr>
+    </tbody>
+  </table>
 </section>
 
 <section>
@@ -1102,329 +1155,112 @@ button.lf-btn-quiet[aria-pressed="true"] {
         <td>Hand-zone activated mana ability (CR 605.1a, 605.3a, 605.3b)</td>
         <td><code>ActivatedAbilityDefinition::hand_exile_mana</code> + <code>Game::exile_for_hand_mana</code></td>
         <td><strong>Split / incomplete</strong></td>
-        <td>Works only at priority. Missing from <code>PaymentModel</code> / <code>PaymentStep</code> / affordability (cannot pay Ward, Mana Leak, or resolution costs with no priority window), projected as <code>is_mana_ability: false</code> in <code>observation.rs:3548</code>, and masked by a carve-out in <code>definitions.rs:768</code>.</td>
+        <td>Works only at priority. Earlier passes assumed payment-window integration required refactoring permanent-indexed <code>ManaSource</code> (84 <code>PermanentId</code> sites), overlooking that <code>PayLifeToAddMana</code> (Channel) already handles non-permanent mana abilities cleanly through <code>CoupledPayment</code> without touching <code>ManaSource</code>.</td>
       </tr>
       <tr>
         <td>Static additional life cost on spells (CR 118.8, 601.2f)</td>
         <td><code>CostChange::IncreaseLife</code> + <code>Game::effective_spell_life_cost</code></td>
-        <td><strong>Good owner, pre-target edge bug</strong></td>
-        <td>Right single owner on <code>CostModification</code>, properly folded by <code>LifeCost::owed</code>. Pre-target check flattens all requirements from <code>SpellProgram::new(card_ref, &amp;[], ..)</code>, ignoring <code>cast.modes</code> and <code>req.min == 0</code> (blocks optional-target casts at 2 life; fails to catch single-forced-clause multi-target spells).</td>
+        <td><strong>Aligned (tests incomplete)</strong></td>
+        <td>Code is sound; missing directed witnesses for optional-target (<code>min: 0</code>), two Terrors (6 life), and <code>LifeTotalCantChange</code>. Existing catalog card <code>ecl.rime_chill</code> (<code>min: 0, max: 2</code>) covers both optional and two-Terror cases directly.</td>
       </tr>
       <tr>
         <td>Blocking combat relation with LKI (CR 509.1g, 506.4, 608.2h)</td>
         <td><code>SourceRelation::BlockedBySource</code> + <code>Game::blocked_by_source</code></td>
         <td><strong>Aligned</strong></td>
-        <td>Cleanly reuses <code>CombatState::attacker_to_blockers</code> via LKI <code>PermanentId</code> without adding a new state vec. Only missing a negative test for attacker removal from combat / battlefield before resolution (deferred).</td>
+        <td>Cleanly reuses <code>CombatState::attacker_to_blockers</code> via LKI <code>PermanentId</code>.</td>
       </tr>
       <tr>
         <td>Descend turn counter (CR 700.11a, 712.8a, 715.4)</td>
         <td><code>PlayerTurnHistory::descended</code> + <code>TurnCount::Descended</code></td>
-        <td><strong>Good owner, 3 contract bugs</strong></td>
-        <td>(1) Checked on <code>prior_object</code> before <code>show_zone_face(ZoneType::Graveyard)</code>, so back-face MDFC lands / manifested instants falsely descend and countered Adventures fail to descend. (2) Missing from <code>managym/__init__.pyi</code> (fails <code>public_api.py check</code>). (3) Never incremented in <code>differential.rs</code> <code>HistoryFold::apply</code> while compared at line 603.</td>
+        <td><strong>Aligned (test missing)</strong></td>
+        <td><code>zones.rs:2178</code>, <code>differential.rs:282</code>, and <code>managym/__init__.pyi</code> all agree on graveyard front-face permanent cards. Needs directed witness with <code>mh3.fell_the_profane</code> (back-face land) and <code>eld.bonecrusher_giant</code> (countered Adventure).</td>
       </tr>
       <tr>
         <td>Bounded repeated optional payment (CR 118.12, 603.12, 700.2)</td>
         <td><code>OptionalPayment.max_times</code> + <code>Decision::ChoosePaymentX</code></td>
         <td><strong>Aligned</strong></td>
-        <td>Single owner, omit-default serialization preserves digests, <code>Modes { up_to: X }</code> handles <code>min: 0</code>. Non-mana repeated costs ignore <code>max_times</code> (documented as mana-only; noted as deferred).</td>
+        <td>Single owner, omit-default serialization preserves digests.</td>
       </tr>
       <tr>
-        <td>Printed card identity (Scryfall &amp; catalog conformance)</td>
+        <td>Printed card identity &amp; Scryfall snapshot</td>
         <td><code>managym/cards/data/*.json</code> + <code>scryfall_cards/*.jsonl</code></td>
-        <td><strong>Broken on 2 cards + stale snapshot</strong></td>
-        <td><code>mh1.soulherder</code> is authored as <code>{1}{W}{G}</code> 2/2 Elf Cleric instead of <code>{1}{W}{U}</code> 1/1 Spirit; <code>lci.stalactite_stalker</code> is <code>{1}{B}</code> First strike instead of <code>{B}</code> Menace. All 26 new printings are absent from <code>scryfall_cards/*.jsonl</code> because the extension was stale when <code>refresh_card_fixture.py</code> ran.</td>
+        <td><strong>Snapshot missing</strong></td>
+        <td>Card JSONs are now fixed, but <code>_managym*.so</code> was not rebuilt and <code>refresh_card_fixture.py</code> was not run, leaving all 26 new printings absent from the Scryfall fixture snapshot.</td>
       </tr>
     </tbody>
   </table>
 </section>
 
 <section>
-  <h2>Cross-Consumer &amp; Handoff Check Results (at <code>856fa4a82</code>)</h2>
-  <ul>
-    <li><strong>PASS:</strong> <code>coverage.py report --set cube-staples --batch .lf/scratch/batch.tsv</code> (25/25 ready, Problems: None)</li>
-    <li><strong>PASS:</strong> <code>rulings_census.py</code> (0 missing, 0 stale; 70 tested, 10 out-of-scope for batch), <code>judge_qa_census.py check</code> (0 missing, 0 stale)</li>
-    <li><strong>PASS:</strong> <code>test_card_coverage_audit.py</code>, <code>test_input_readings.py</code>, <code>test_admission.py</code>, <code>test_pinned_pilot.py</code>, <code>test_academy_drift_gates.py</code>, <code>test_experience_protocol.py</code>, <code>test_text_observation.py -k "label or every_observed_field"</code></li>
-    <li><strong>FAIL:</strong> <code>check_scryfall.py --bulk ...</code> — 6 real card errors on <code>mh1.soulherder</code> and <code>lci.stalactite_stalker</code> (plus expected unprinted <code>token.sorcerer_role</code>)</li>
-    <li><strong>FAIL:</strong> <code>tests/infra/test_check_scryfall.py</code> — snapshot out of sync with native catalog (missing 26 new printings; stale pre-merge <code>.so</code>)</li>
-    <li><strong>FAIL:</strong> <code>cargo test -p managym --features managym-test-support/fixtures --test conformance_tests</code> — 2 failures (<code>every_registered_printed_face_matches_scryfall_text_and_keywords</code> missing 26 fixture entries; <code>naming_catalog_matches_printed_names_and_fixture_back_faces</code>)</li>
-    <li><strong>FAIL:</strong> <code>scripts/public_api.py check</code> — <code>BREAKING managym.PlayerTurnHistory.descended: removed</code> (missing from <code>managym/__init__.pyi</code>)</li>
-    <li><strong>FAIL:</strong> <code>cargo test -p managym-engine --lib conformance::differential::</code> — 2 failed (<code>rejects_history_and_materialized_view_drift</code>, <code>taking_an_opponents_graveyard_card_counts_for_its_owner</code>): <code>expected descended: 0, got descended: 1</code> because <code>HistoryFold::apply</code> never increments <code>descended</code></li>
-    <li><strong>DEFERRED (tool absent):</strong> <code>scripts/card_tests.py</code> requires <code>cargo-nextest</code>, which is not installed on this host (runs in CI).</li>
-  </ul>
-</section>
-
-<section>
-  <h2>Biggest Mismatches &amp; Recommendations</h2>
-
-  <h3>1. Wrong printed definitions on <code>mh1.soulherder</code> and <code>lci.stalactite_stalker</code></h3>
+  <h2>Biggest Mismatch &amp; Blueprint: Hand-Exile Mana via <code>CoupledPayment</code></h2>
+  <p>The reason Simian Spirit Guide stayed priority-only was the assumption that non-permanent mana requires rewriting <code>ManaSource</code>. In fact, <code>PayLifeToAddMana</code> (Channel) already establishes the exact non-permanent mana seam inside <code>CoupledPayment</code> (~20 call sites, zero changes to <code>ManaSource</code>, zero cost when absent):</p>
   <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-      <p><strong>Current catalog (fails <code>check_scryfall.py</code>):</strong></p>
-      <div class="lf-codeblock" data-path="managym/cards/data/mh1.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/mh1.json</span><span class="lf-codeblock-range">:1158-1170</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1155,6 +1155,60 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="1158"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1158</td><td class="lf-sign">+</td><td>  {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1159"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1159</td><td class="lf-sign">+</td><td>    &quot;key&quot;: &quot;mh1.soulherder&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1160"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1160</td><td class="lf-sign">+</td><td>    &quot;scryfall_id&quot;: &quot;ea23111b-ccc1-4d5c-a9d2-9db14c728820&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1161"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1161</td><td class="lf-sign">+</td><td>    &quot;name&quot;: &quot;Soulherder&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1162"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1162</td><td class="lf-sign">+</td><td>    &quot;mana_cost&quot;: &quot;{1}{W}{G}&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1163"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1163</td><td class="lf-sign">+</td><td>    &quot;types&quot;: [&quot;Creature&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="1164"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1164</td><td class="lf-sign">+</td><td>    &quot;subtypes&quot;: [&quot;Elf&quot;, &quot;Cleric&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="1165"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1165</td><td class="lf-sign">+</td><td>    &quot;power&quot;: 2,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1166"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1166</td><td class="lf-sign">+</td><td>    &quot;toughness&quot;: 2,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1167"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1167</td><td class="lf-sign">+</td><td>    &quot;abilities&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="1168"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1168</td><td class="lf-sign">+</td><td>      {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1169"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1169</td><td class="lf-sign">+</td><td>        &quot;Triggered&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1170"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1170</td><td class="lf-sign">+</td><td>          &quot;condition&quot;: {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1158" data-line="1212"><td class="lf-ln lf-ln-old">1158</td><td class="lf-ln lf-ln-new">1212</td><td class="lf-sign"> </td><td>  {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1159" data-line="1213"><td class="lf-ln lf-ln-old">1159</td><td class="lf-ln lf-ln-new">1213</td><td class="lf-sign"> </td><td>    &quot;key&quot;: &quot;mh1.springbloom_druid&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1160" data-line="1214"><td class="lf-ln lf-ln-old">1160</td><td class="lf-ln lf-ln-new">1214</td><td class="lf-sign"> </td><td>    &quot;scryfall_id&quot;: &quot;6161d2ed-7cff-4c90-9e74-1d179a6c1498&quot;,</td></tr>
+      <p><strong>Current priority-only branch + catalog carve-out:</strong></p>
+      <div class="lf-codeblock" data-path="managym/cards/tests/cards/definitions.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/definitions.rs</span><span class="lf-codeblock-range">:764-775</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="764"><td class="lf-ln lf-ln-single">764</td><td>                return;</td></tr>
+<tr class="lf-code-row" data-line="765"><td class="lf-ln lf-ln-single">765</td><td>            };</td></tr>
+<tr class="lf-code-row" data-line="766"><td class="lf-ln lf-ln-single">766</td><td>            self.seen += 1;</td></tr>
+<tr class="lf-code-row" data-line="767"><td class="lf-ln lf-ln-single">767</td><td>            // A hand-exile mana ability resolves inside its activation instead.</td></tr>
+<tr class="lf-code-row" data-line="768"><td class="lf-ln lf-ln-single">768</td><td>            let inline = ability.pays_inline() || ability.hand_exile_mana().is_some();</td></tr>
+<tr class="lf-code-row" data-line="769"><td class="lf-ln lf-ln-single">769</td><td>            if ability.is_mana_ability() != inline {</td></tr>
+<tr class="lf-code-row" data-line="770"><td class="lf-ln lf-ln-single">770</td><td>                self.disagreeing.push(format!(</td></tr>
+<tr class="lf-code-row" data-line="771"><td class="lf-ln lf-ln-single">771</td><td>                    &quot;{}: costs {:?}, effects {:?}&quot;,</td></tr>
+<tr class="lf-code-row" data-line="772"><td class="lf-ln lf-ln-single">772</td><td>                    self.card, ability.costs, ability.effects</td></tr>
+<tr class="lf-code-row" data-line="773"><td class="lf-ln lf-ln-single">773</td><td>                ));</td></tr>
+<tr class="lf-code-row" data-line="774"><td class="lf-ln lf-ln-single">774</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="775"><td class="lf-ln lf-ln-single">775</td><td>        }</td></tr>
 </tbody></table></div></div>
-      <div class="lf-codeblock" data-path="managym/cards/data/lci.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/lci.json</span><span class="lf-codeblock-range">:1745-1760</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1742,6 +1742,73 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="1745"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1745</td><td class="lf-sign">+</td><td>  {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1746"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1746</td><td class="lf-sign">+</td><td>    &quot;key&quot;: &quot;lci.stalactite_stalker&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1747"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1747</td><td class="lf-sign">+</td><td>    &quot;scryfall_id&quot;: &quot;5319c0b1-de54-492a-bdea-85a5a75d693e&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1748"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1748</td><td class="lf-sign">+</td><td>    &quot;name&quot;: &quot;Stalactite Stalker&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1749"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1749</td><td class="lf-sign">+</td><td>    &quot;mana_cost&quot;: &quot;{1}{B}&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1750"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1750</td><td class="lf-sign">+</td><td>    &quot;types&quot;: [&quot;Creature&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="1751"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1751</td><td class="lf-sign">+</td><td>    &quot;subtypes&quot;: [&quot;Goblin&quot;, &quot;Rogue&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="1752"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1752</td><td class="lf-sign">+</td><td>    &quot;power&quot;: 1,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1753"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1753</td><td class="lf-sign">+</td><td>    &quot;toughness&quot;: 1,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1754"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1754</td><td class="lf-sign">+</td><td>    &quot;keywords&quot;: [&quot;first_strike&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="1755"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1755</td><td class="lf-sign">+</td><td>    &quot;abilities&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="1756"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1756</td><td class="lf-sign">+</td><td>      {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1757"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1757</td><td class="lf-sign">+</td><td>        &quot;Triggered&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1758"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1758</td><td class="lf-sign">+</td><td>          &quot;condition&quot;: {&quot;when&quot;: &quot;BeginningOf&quot;, &quot;step&quot;: &quot;End&quot;, &quot;whose&quot;: &quot;You&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="1759"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1759</td><td class="lf-sign">+</td><td>          &quot;intervening_if&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1760"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1760</td><td class="lf-sign">+</td><td>            &quot;if&quot;: &quot;Compare&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1745" data-line="1812"><td class="lf-ln lf-ln-old">1745</td><td class="lf-ln lf-ln-new">1812</td><td class="lf-sign"> </td><td>  {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1746" data-line="1813"><td class="lf-ln lf-ln-old">1746</td><td class="lf-ln lf-ln-new">1813</td><td class="lf-sign"> </td><td>    &quot;key&quot;: &quot;lci.sunken_citadel&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1747" data-line="1814"><td class="lf-ln lf-ln-old">1747</td><td class="lf-ln lf-ln-new">1814</td><td class="lf-sign"> </td><td>    &quot;scryfall_id&quot;: &quot;3e1c9b1a-e306-47bb-9f68-2083660319c0&quot;,</td></tr>
+      <div class="lf-codeblock" data-path="managym/src/flow/action.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/action.rs</span><span class="lf-codeblock-range">:2895-2901</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2895"><td class="lf-ln lf-ln-single">2895</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="2896"><td class="lf-ln lf-ln-single">2896</td><td>            Action::ActivateCardAbility {</td></tr>
+<tr class="lf-code-row" data-line="2897"><td class="lf-ln lf-ln-single">2897</td><td>                player,</td></tr>
+<tr class="lf-code-row" data-line="2898"><td class="lf-ln lf-ln-single">2898</td><td>                object,</td></tr>
+<tr class="lf-code-row" data-line="2899"><td class="lf-ln lf-ln-single">2899</td><td>                ability_index,</td></tr>
+<tr class="lf-code-row" data-line="2900"><td class="lf-ln lf-ln-single">2900</td><td>            } =&gt; self.activate_card_ability_action(*player, *object, *ability_index),</td></tr>
+<tr class="lf-code-row" data-line="2901"><td class="lf-ln lf-ln-single">2901</td><td>            Action::TurnFaceUp { player, object } =&gt; {</td></tr>
 </tbody></table></div></div>
     
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-      <p><strong>Required Scryfall values (proposed):</strong></p>
-      <pre><code>mh1.soulherder:
-  "mana_cost": "{1}{W}{U}"
-  "subtypes": ["Spirit"]
-  "power": 1, "toughness": 1
-
-lci.stalactite_stalker:
-  "mana_cost": "{B}"
-  "keywords": ["menace"]
-  "text_box": "Menace\nAt the beginning of your end step, ..."</code></pre>
-      <p>Then rebuild the extension at current <code>HEAD</code> and run <code>refresh_card_fixture.py --bulk ...</code> so only the 26 new printings are added without reverting post-merge shards.</p>
-    
-  </div>
-</div>
-
-
-  <h3>2. <code>PlayerTurnHistory::descended</code> reads pre-reset face &amp; omits <code>__init__.pyi</code> / <code>HistoryFold</code></h3>
-  <div class="lf-before-after">
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">Before</div>
-    
-      <p><strong>Current <code>zones.rs</code> checks <code>prior_object</code> before graveyard face reset:</strong></p>
-      <div class="lf-codeblock" data-path="managym/src/flow/zones.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/zones.rs</span><span class="lf-codeblock-range">:1974-2013</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1974,6 +1975,7 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1974" data-line="1975"><td class="lf-ln lf-ln-old">1974</td><td class="lf-ln lf-ln-new">1975</td><td class="lf-sign"> </td><td>        let owner = object.owner;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1975" data-line="1976"><td class="lf-ln lf-ln-old">1975</td><td class="lf-ln lf-ln-new">1976</td><td class="lf-sign"> </td><td>        let definition = object.definition_id;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1976" data-line="1977"><td class="lf-ln lf-ln-old">1976</td><td class="lf-ln lf-ln-new">1977</td><td class="lf-sign"> </td><td>        let is_card = object.is_card();</td></tr>
-<tr class="lf-add lf-code-row" data-line="1978"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1978</td><td class="lf-sign">+</td><td>        let is_permanent_card = object.types.is_permanent();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1977" data-line="1979"><td class="lf-ln lf-ln-old">1977</td><td class="lf-ln lf-ln-new">1979</td><td class="lf-sign"> </td><td>        let public_source = old_zone.is_some_and(|zone| {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1978" data-line="1980"><td class="lf-ln lf-ln-old">1978</td><td class="lf-ln lf-ln-new">1980</td><td class="lf-sign"> </td><td>            zone.is_public()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1979" data-line="1981"><td class="lf-ln lf-ln-old">1979</td><td class="lf-ln lf-ln-new">1981</td><td class="lf-sign"> </td><td>                &amp;&amp; !(zone == ZoneType::Exile &amp;&amp; self.is_face_down_in_exile(prior_object))</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -1998,6 +2000,16 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1998" data-line="2000"><td class="lf-ln lf-ln-old">1998</td><td class="lf-ln lf-ln-new">2000</td><td class="lf-sign"> </td><td>                    1,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1999" data-line="2001"><td class="lf-ln lf-ln-old">1999</td><td class="lf-ln lf-ln-new">2001</td><td class="lf-sign"> </td><td>                );</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2000" data-line="2002"><td class="lf-ln lf-ln-old">2000</td><td class="lf-ln lf-ln-new">2002</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="2003"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2003</td><td class="lf-sign">+</td><td>            if to_zone == ZoneType::Graveyard &amp;&amp; is_permanent_card {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2004"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2004</td><td class="lf-sign">+</td><td>                // CR 700.11a: the card&#39;s owner descends, from any zone.</td></tr>
-<tr class="lf-add lf-code-row" data-line="2005"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2005</td><td class="lf-sign">+</td><td>                super::turn::saturating_bump(</td></tr>
-<tr class="lf-add lf-code-row" data-line="2006"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2006</td><td class="lf-sign">+</td><td>                    &amp;mut self</td></tr>
-<tr class="lf-add lf-code-row" data-line="2007"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2007</td><td class="lf-sign">+</td><td>                        .state</td></tr>
-<tr class="lf-add lf-code-row" data-line="2008"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2008</td><td class="lf-sign">+</td><td>                        .record_player(owner, PlayerHistoryFact::Descended)</td></tr>
-<tr class="lf-add lf-code-row" data-line="2009"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2009</td><td class="lf-sign">+</td><td>                        .descended,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2010"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2010</td><td class="lf-sign">+</td><td>                    1,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2011"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2011</td><td class="lf-sign">+</td><td>                );</td></tr>
-<tr class="lf-add lf-code-row" data-line="2012"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2012</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2001" data-line="2013"><td class="lf-ln lf-ln-old">2001</td><td class="lf-ln lf-ln-new">2013</td><td class="lf-sign"> </td><td>            if to_zone == ZoneType::Exile {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2002" data-line="2014"><td class="lf-ln lf-ln-old">2002</td><td class="lf-ln lf-ln-new">2014</td><td class="lf-sign"> </td><td>                super::turn::saturating_bump(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2003" data-line="2015"><td class="lf-ln lf-ln-old">2003</td><td class="lf-ln lf-ln-new">2015</td><td class="lf-sign"> </td><td>                    &amp;mut self</td></tr>
+      <p><strong>Existing non-permanent mana blueprint (<code>PayLifeToAddMana</code>):</strong></p>
+      <div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana.rs</span><span class="lf-codeblock-range">:6275-6296</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="6275"><td class="lf-ln lf-ln-single">6275</td><td>    fn append_life_to_mana_payment(</td></tr>
+<tr class="lf-code-row" data-line="6276"><td class="lf-ln lf-ln-single">6276</td><td>        &amp;self,</td></tr>
+<tr class="lf-code-row" data-line="6277"><td class="lf-ln lf-ln-single">6277</td><td>        player: PlayerId,</td></tr>
+<tr class="lf-code-row" data-line="6278"><td class="lf-ln lf-ln-single">6278</td><td>        model: &amp;PaymentModel&lt;&#39;_&gt;,</td></tr>
+<tr class="lf-code-row" data-line="6279"><td class="lf-ln lf-ln-single">6279</td><td>        actions: &amp;mut Vec&lt;Action&gt;,</td></tr>
+<tr class="lf-code-row" data-line="6280"><td class="lf-ln lf-ln-single">6280</td><td>    ) {</td></tr>
+<tr class="lf-code-row" data-line="6281"><td class="lf-ln lf-ln-single">6281</td><td>        if self.life_to_mana_permission(player).is_some()</td></tr>
+<tr class="lf-code-row" data-line="6282"><td class="lf-ln lf-ln-single">6282</td><td>            &amp;&amp; self.life_budget(player).can_pay(1)</td></tr>
+<tr class="lf-code-row" data-line="6283"><td class="lf-ln lf-ln-single">6283</td><td>            &amp;&amp; model.coupled.as_ref().is_some_and(|coupled| {</td></tr>
+<tr class="lf-code-row" data-line="6284"><td class="lf-ln lf-ln-single">6284</td><td>                let owed = self.payment_obligations_for(player, model);</td></tr>
+<tr class="lf-code-row" data-line="6285"><td class="lf-ln lf-ln-single">6285</td><td>                coupled.can_pay_life_to_add_mana(&amp;owed)</td></tr>
+<tr class="lf-code-row" data-line="6286"><td class="lf-ln lf-ln-single">6286</td><td>                    &amp;&amp; coupled.payable_after(</td></tr>
+<tr class="lf-code-row" data-line="6287"><td class="lf-ln lf-ln-single">6287</td><td>                        self.pooled_mana(player),</td></tr>
+<tr class="lf-code-row" data-line="6288"><td class="lf-ln lf-ln-single">6288</td><td>                        owed,</td></tr>
+<tr class="lf-code-row" data-line="6289"><td class="lf-ln lf-ln-single">6289</td><td>                        PaymentCandidate::PayLifeToAddMana,</td></tr>
+<tr class="lf-code-row" data-line="6290"><td class="lf-ln lf-ln-single">6290</td><td>                    )</td></tr>
+<tr class="lf-code-row" data-line="6291"><td class="lf-ln lf-ln-single">6291</td><td>            })</td></tr>
+<tr class="lf-code-row" data-line="6292"><td class="lf-ln lf-ln-single">6292</td><td>        {</td></tr>
+<tr class="lf-code-row" data-line="6293"><td class="lf-ln lf-ln-single">6293</td><td>            actions.push(Action::PayLifeToAddMana { player });</td></tr>
+<tr class="lf-code-row" data-line="6294"><td class="lf-ln lf-ln-single">6294</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="6295"><td class="lf-ln lf-ln-single">6295</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="6296"><td class="lf-ln lf-ln-single">6296</td><td></td></tr>
 </tbody></table></div></div>
-      <p><strong>Current <code>differential.rs</code> compares <code>descended</code> without folding it:</strong></p>
-      <div class="lf-codeblock" data-path="managym/src/conformance/differential.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/conformance/differential.rs</span><span class="lf-codeblock-range">:598-612</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -600,6 +600,7 @@ impl TurnHistory {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="600" data-line="600"><td class="lf-ln lf-ln-old">600</td><td class="lf-ln lf-ln-new">600</td><td class="lf-sign"> </td><td>                dilemmas_faced: actual.dilemmas_faced,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="601" data-line="601"><td class="lf-ln lf-ln-old">601</td><td class="lf-ln lf-ln-new">601</td><td class="lf-sign"> </td><td>                permanents_returned_to_hand: actual.permanents_returned_to_hand,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="602" data-line="602"><td class="lf-ln lf-ln-old">602</td><td class="lf-ln lf-ln-new">602</td><td class="lf-sign"> </td><td>                creatures_left: actual.creatures_left,</td></tr>
-<tr class="lf-add lf-code-row" data-line="603"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">603</td><td class="lf-sign">+</td><td>                descended: actual.descended,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="603" data-line="604"><td class="lf-ln lf-ln-old">603</td><td class="lf-ln lf-ln-new">604</td><td class="lf-sign"> </td><td>                land_entered: false,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="604" data-line="605"><td class="lf-ln lf-ln-old">604</td><td class="lf-ln lf-ln-new">605</td><td class="lf-sign"> </td><td>                plus_one_counters_put_on_creatures: 0,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="605" data-line="606"><td class="lf-ln lf-ln-old">605</td><td class="lf-ln lf-ln-new">606</td><td class="lf-sign"> </td><td>                counters_put_on_creatures: 0,</td></tr>
+      <div class="lf-codeblock" data-path="managym/src/flow/action.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/action.rs</span><span class="lf-codeblock-range">:3209-3214</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="3209"><td class="lf-ln lf-ln-single">3209</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="3210"><td class="lf-ln lf-ln-single">3210</td><td>            Action::PayLifeToAddMana { player } =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="3211"><td class="lf-ln lf-ln-single">3211</td><td>                self.pay_life_to_add_mana(*player)?;</td></tr>
+<tr class="lf-code-row" data-line="3212"><td class="lf-ln lf-ln-single">3212</td><td>                self.resume_after_mana_production(*player)</td></tr>
+<tr class="lf-code-row" data-line="3213"><td class="lf-ln lf-ln-single">3213</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="3214"><td class="lf-ln lf-ln-single">3214</td><td>            Action::TapForMana { player, permanent } =&gt; {</td></tr>
 </tbody></table></div></div>
-    
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    
-      <p><strong>Proposed fix:</strong></p>
-      <ol>
-        <li>Move the <code>descended</code> increment in <code>zones.rs</code> to the graveyard-arrival block (around line 2185), checking <code>is_card &amp;&amp; old_zone.is_some_and(|z| z != to_zone) &amp;&amp; self.state[object_id].types.is_permanent()</code> after <code>show_zone_face(ZoneType::Graveyard)</code>.</li>
-        <li>In <code>differential.rs::HistoryFold::apply</code> (<code>GameEvent::CardMoved</code>), increment <code>history[owner.0].descended</code> when <code>card.is_card() &amp;&amp; from.is_some_and(|z| z != to) &amp;&amp; to == ZoneType::Graveyard</code> using the card's printed front face.</li>
-        <li>Add <code>descended: int</code> to <code>PlayerTurnHistory</code> in <code>managym/__init__.pyi</code> so <code>public_api.py check</code> passes.</li>
-      </ol>
-    
-  </div>
-</div>
-
-
-  <h3>3. Simian Spirit Guide: priority-only carve-out, missing <code>is_mana_ability</code>, and false <code>#[ignore]</code></h3>
-  <div class="lf-before-after">
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">Before</div>
-    
-      <p><strong>Current priority-only activation + false ninjutsu ignore + <code>observation.rs</code> omission:</strong></p>
-      <div class="lf-codeblock" data-path="managym/cards/tests/cards/definitions.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/definitions.rs</span><span class="lf-codeblock-range">:764-772</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -764,7 +764,9 @@ fn every_authored_mana_ability_pays_inline() {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="764" data-line="764"><td class="lf-ln lf-ln-old">764</td><td class="lf-ln lf-ln-new">764</td><td class="lf-sign"> </td><td>                return;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="765" data-line="765"><td class="lf-ln lf-ln-old">765</td><td class="lf-ln lf-ln-new">765</td><td class="lf-sign"> </td><td>            };</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="766" data-line="766"><td class="lf-ln lf-ln-old">766</td><td class="lf-ln lf-ln-new">766</td><td class="lf-sign"> </td><td>            self.seen += 1;</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="767"><td class="lf-ln lf-ln-old">767</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            if ability.is_mana_ability() != ability.pays_inline() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="767"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">767</td><td class="lf-sign">+</td><td>            // A hand-exile mana ability resolves inside its activation instead.</td></tr>
-<tr class="lf-add lf-code-row" data-line="768"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">768</td><td class="lf-sign">+</td><td>            let inline = ability.pays_inline() || ability.hand_exile_mana().is_some();</td></tr>
-<tr class="lf-add lf-code-row" data-line="769"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">769</td><td class="lf-sign">+</td><td>            if ability.is_mana_ability() != inline {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="768" data-line="770"><td class="lf-ln lf-ln-old">768</td><td class="lf-ln lf-ln-new">770</td><td class="lf-sign"> </td><td>                self.disagreeing.push(format!(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="769" data-line="771"><td class="lf-ln lf-ln-old">769</td><td class="lf-ln lf-ln-new">771</td><td class="lf-sign"> </td><td>                    &quot;{}: costs {:?}, effects {:?}&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="770" data-line="772"><td class="lf-ln lf-ln-old">770</td><td class="lf-ln lf-ln-new">772</td><td class="lf-sign"> </td><td>                    self.card, ability.costs, ability.effects</td></tr>
-</tbody></table></div></div>
-      <div class="lf-codeblock" data-path="managym/src/agent/observation.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/agent/observation.rs</span><span class="lf-codeblock-range">:3545-3562</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="3545"><td class="lf-ln lf-ln-single">3545</td><td>            continuation_index: frame.filter(|_| action.player() == visible.viewer),</td></tr>
-<tr class="lf-code-row" data-line="3546"><td class="lf-ln lf-ln-single">3546</td><td>            action_type: action.action_type(),</td></tr>
-<tr class="lf-code-row" data-line="3547"><td class="lf-ln lf-ln-single">3547</td><td>            pays_directly: matches!(action, Action::WaterbendTap { .. }),</td></tr>
-<tr class="lf-code-row" data-line="3548"><td class="lf-ln lf-ln-single">3548</td><td>            is_mana_ability: match action {</td></tr>
-<tr class="lf-code-row" data-line="3549"><td class="lf-ln lf-ln-single">3549</td><td>                Action::TapForMana { .. } =&gt; true,</td></tr>
-<tr class="lf-code-row" data-line="3550"><td class="lf-ln lf-ln-single">3550</td><td>                Action::ActivateAbility {</td></tr>
-<tr class="lf-code-row" data-line="3551"><td class="lf-ln lf-ln-single">3551</td><td>                    permanent,</td></tr>
-<tr class="lf-code-row" data-line="3552"><td class="lf-ln lf-ln-single">3552</td><td>                    ability_index,</td></tr>
-<tr class="lf-code-row" data-line="3553"><td class="lf-ln lf-ln-single">3553</td><td>                    ..</td></tr>
-<tr class="lf-code-row" data-line="3554"><td class="lf-ln lf-ln-single">3554</td><td>                } =&gt; game</td></tr>
-<tr class="lf-code-row" data-line="3555"><td class="lf-ln lf-ln-single">3555</td><td>                    .characteristics(*permanent)</td></tr>
-<tr class="lf-code-row" data-line="3556"><td class="lf-ln lf-ln-single">3556</td><td>                    .activated_abilities</td></tr>
-<tr class="lf-code-row" data-line="3557"><td class="lf-ln lf-ln-single">3557</td><td>                    .get(*ability_index)</td></tr>
-<tr class="lf-code-row" data-line="3558"><td class="lf-ln lf-ln-single">3558</td><td>                    .is_some_and(|ability| ability.pays_inline()),</td></tr>
-<tr class="lf-code-row" data-line="3559"><td class="lf-ln lf-ln-single">3559</td><td>                _ =&gt; false,</td></tr>
-<tr class="lf-code-row" data-line="3560"><td class="lf-ln lf-ln-single">3560</td><td>            },</td></tr>
-<tr class="lf-code-row" data-line="3561"><td class="lf-ln lf-ln-single">3561</td><td>            announces_x: mode_index.is_some() &amp;&amp; game.announces_x(),</td></tr>
-<tr class="lf-code-row" data-line="3562"><td class="lf-ln lf-ln-single">3562</td><td>            division_amount: match (mode_index, &amp;game.pending_choice) {</td></tr>
-</tbody></table></div></div>
-      <div class="lf-codeblock" data-path="managym/cards/tests/cards/plc.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/plc.rs</span><span class="lf-codeblock-range">:545-571</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -512,3 +514,58 @@ fn urborg_and_yavimaya_grant_separate_mana_choices_not_additive_mana() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="545"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">545</td><td class="lf-sign">+</td><td>/// Oracle ruling: Simian Spirit Guide&#39;s mana cannot pay a cost that begins by</td></tr>
-<tr class="lf-add lf-code-row" data-line="546"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">546</td><td class="lf-sign">+</td><td>/// returning the Simian (ninjutsu) to hand — hand mana is not available while</td></tr>
-<tr class="lf-add lf-code-row" data-line="547"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">547</td><td class="lf-sign">+</td><td>/// costs are paid, so {2}{U}{B} stays unaffordable with only three other mana.</td></tr>
-<tr class="lf-add lf-code-row" data-line="548"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">548</td><td class="lf-sign">+</td><td>#[test]</td></tr>
-<tr class="lf-add lf-code-row" data-line="549"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">549</td><td class="lf-sign">+</td><td>#[ignore = &quot;4907e2: ninjutsu is offered as affordable by counting the returned Simian&#39;s own hand mana&quot;]</td></tr>
-<tr class="lf-add lf-code-row" data-line="550"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">550</td><td class="lf-sign">+</td><td>fn simian_spirit_guide_cannot_pay_for_the_ninjutsu_that_returns_it() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="551"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">551</td><td class="lf-sign">+</td><td>    use crate::support::{</td></tr>
-<tr class="lf-add lf-code-row" data-line="552"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">552</td><td class="lf-sign">+</td><td>        game::{clear_summoning_sickness, combat_priority_setup},</td></tr>
-<tr class="lf-add lf-code-row" data-line="553"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">553</td><td class="lf-sign">+</td><td>        play::attack_with,</td></tr>
-<tr class="lf-add lf-code-row" data-line="554"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">554</td><td class="lf-sign">+</td><td>    };</td></tr>
-<tr class="lf-add lf-code-row" data-line="555"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">555</td><td class="lf-sign">+</td><td>    use managym::flow::turn::StepKind;</td></tr>
-<tr class="lf-add lf-code-row" data-line="556"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">556</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="557"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">557</td><td class="lf-sign">+</td><td>    let mut s = combat_priority_setup(&amp;[&quot;Fallen Shinobi&quot;, &quot;Simian Spirit Guide&quot;]);</td></tr>
-<tr class="lf-add lf-code-row" data-line="558"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">558</td><td class="lf-sign">+</td><td>    let guide = s.force_permanent_on_battlefield(0, &quot;Simian Spirit Guide&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="559"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">559</td><td class="lf-sign">+</td><td>    clear_summoning_sickness(&amp;mut s, guide);</td></tr>
-<tr class="lf-add lf-code-row" data-line="560"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">560</td><td class="lf-sign">+</td><td>    s.advance_to_active_step(0, StepKind::DeclareAttackers);</td></tr>
-<tr class="lf-add lf-code-row" data-line="561"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">561</td><td class="lf-sign">+</td><td>    attack_with(&amp;mut s, guide);</td></tr>
-<tr class="lf-add lf-code-row" data-line="562"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">562</td><td class="lf-sign">+</td><td>    s.advance_to_active_step(0, StepKind::DeclareBlockers);</td></tr>
-<tr class="lf-add lf-code-row" data-line="563"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">563</td><td class="lf-sign">+</td><td>    let shinobi = force_new_card_in_hand(&amp;mut s, 0, &quot;Fallen Shinobi&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="564"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">564</td><td class="lf-sign">+</td><td>    s.set_player_mana_pool(0, &quot;UBU&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="565"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">565</td><td class="lf-sign">+</td><td>    s.game_mut().scenario_refresh_priority().unwrap();</td></tr>
-<tr class="lf-add lf-code-row" data-line="566"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">566</td><td class="lf-sign">+</td><td>    assert!(!s</td></tr>
-<tr class="lf-add lf-code-row" data-line="567"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">567</td><td class="lf-sign">+</td><td>        .action_space()</td></tr>
-<tr class="lf-add lf-code-row" data-line="568"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">568</td><td class="lf-sign">+</td><td>        .actions</td></tr>
-<tr class="lf-add lf-code-row" data-line="569"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">569</td><td class="lf-sign">+</td><td>        .iter()</td></tr>
-<tr class="lf-add lf-code-row" data-line="570"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">570</td><td class="lf-sign">+</td><td>        .any(|a| matches!(a, managym::agent::action::Action::ActivateCardAbility { object, .. } if *object == shinobi)));</td></tr>
-<tr class="lf-add lf-code-row" data-line="571"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">571</td><td class="lf-sign">+</td><td>}</td></tr>
-</tbody></table></div></div>
-    
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    
-      <p><strong>Proposed fix:</strong></p>
-      <ol>
-        <li>Fix <code>simian_spirit_guide_cannot_pay_for_the_ninjutsu_that_returns_it</code> by removing the free <code>Mountain</code> spawned by <code>combat_priority_setup</code> (<code>support/game.rs:320</code>) and drop <code>#[ignore]</code>.</li>
-        <li>Mark <code>Action::ActivateCardAbility</code> with <code>is_mana_ability: true</code> in <code>observation.rs:3548</code> when the card ability <code>is_mana_ability()</code>, and test viewer privacy + activation locks.</li>
-        <li>Wire hand-exile mana into <code>PaymentModel</code> / <code>PaymentStep</code> / affordability (<code>automatic = false</code>, excluding the spell being cast and owed hand-cost cards, zero-allocation fast path when no hand card has <code>hand_exile_mana()</code>) so CR 605.3a payment windows (Ward, Mana Leak, optional resolution payments) work and the <code>definitions.rs</code> carve-out is removed.</li>
-      </ol>
-    
-  </div>
-</div>
-
-
-  <h3>4. <code>CostChange::IncreaseLife</code> pre-target check flattens optional/multi-clause targets</h3>
-  <div class="lf-before-after">
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">Before</div>
-    
-      <p><strong>Current pre-target loop in <code>cost_modification.rs</code>:</strong></p>
-      <div class="lf-codeblock" data-path="managym/src/flow/cost_modification.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/cost_modification.rs</span><span class="lf-codeblock-range">:460-485</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -421,6 +421,80 @@ impl Game {</td></tr>
-<tr class="lf-add lf-code-row" data-line="460"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">460</td><td class="lf-sign">+</td><td>                            source.object,</td></tr>
-<tr class="lf-add lf-code-row" data-line="461"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">461</td><td class="lf-sign">+</td><td>                            [target].into_iter(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="462"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">462</td><td class="lf-sign">+</td><td>                        ) &gt; 0</td></tr>
-<tr class="lf-add lf-code-row" data-line="463"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">463</td><td class="lf-sign">+</td><td>                    };</td></tr>
-<tr class="lf-add lf-code-row" data-line="464"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">464</td><td class="lf-sign">+</td><td>                    match targets {</td></tr>
-<tr class="lf-add lf-code-row" data-line="465"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">465</td><td class="lf-sign">+</td><td>                        Some(targets) =&gt; targets.iter().copied().any(earns),</td></tr>
-<tr class="lf-add lf-code-row" data-line="466"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">466</td><td class="lf-sign">+</td><td>                        None =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="467"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">467</td><td class="lf-sign">+</td><td>                            let requirements = super::spell_program::SpellProgram::new(</td></tr>
-<tr class="lf-add lf-code-row" data-line="468"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">468</td><td class="lf-sign">+</td><td>                                card_ref,</td></tr>
-<tr class="lf-add lf-code-row" data-line="469"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">469</td><td class="lf-sign">+</td><td>                                &amp;[],</td></tr>
-<tr class="lf-add lf-code-row" data-line="470"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">470</td><td class="lf-sign">+</td><td>                                &amp;cast.announced_costs,</td></tr>
-<tr class="lf-add lf-code-row" data-line="471"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">471</td><td class="lf-sign">+</td><td>                            )</td></tr>
-<tr class="lf-add lf-code-row" data-line="472"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">472</td><td class="lf-sign">+</td><td>                            .requirements();</td></tr>
-<tr class="lf-add lf-code-row" data-line="473"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">473</td><td class="lf-sign">+</td><td>                            let mut candidates = requirements</td></tr>
-<tr class="lf-add lf-code-row" data-line="474"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">474</td><td class="lf-sign">+</td><td>                                .iter()</td></tr>
-<tr class="lf-add lf-code-row" data-line="475"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">475</td><td class="lf-sign">+</td><td>                                .flat_map(|requirement| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="476"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">476</td><td class="lf-sign">+</td><td>                                    self.legal_spell_targets(player, object, card_ref, requirement)</td></tr>
-<tr class="lf-add lf-code-row" data-line="477"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">477</td><td class="lf-sign">+</td><td>                                })</td></tr>
-<tr class="lf-add lf-code-row" data-line="478"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">478</td><td class="lf-sign">+</td><td>                                .peekable();</td></tr>
-<tr class="lf-add lf-code-row" data-line="479"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">479</td><td class="lf-sign">+</td><td>                            candidates.peek().is_some() &amp;&amp; candidates.all(earns)</td></tr>
-<tr class="lf-add lf-code-row" data-line="480"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">480</td><td class="lf-sign">+</td><td>                        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="481"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">481</td><td class="lf-sign">+</td><td>                    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="482"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">482</td><td class="lf-sign">+</td><td>                }</td></tr>
-<tr class="lf-add lf-code-row" data-line="483"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">483</td><td class="lf-sign">+</td><td>            };</td></tr>
-<tr class="lf-add lf-code-row" data-line="484"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">484</td><td class="lf-sign">+</td><td>            if owed {</td></tr>
-<tr class="lf-add lf-code-row" data-line="485"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">485</td><td class="lf-sign">+</td><td>                let amount = self.spell_cost_value(</td></tr>
-</tbody></table></div></div>
-    
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    
-      <p><strong>Proposed fix:</strong></p>
-      <pre><code>let requirements = SpellProgram::new(
-    card_ref,
-    &amp;cast.modes,
-    &amp;cast.announced_costs,
-)
-.requirements();
-requirements.iter().any(|requirement| {
-    requirement.min &gt; 0 &amp;&amp; {
-        let mut candidates = self
-            .legal_spell_targets(player, object, card_ref, requirement)
-            .peekable();
-        candidates.peek().is_some() &amp;&amp; candidates.all(earns)
-    }
-})</code></pre>
-      <p>Allows optional-target spells (<code>min == 0</code>) at 2 life when only Terror is on board, blocks multi-clause spells whose mandatory clause only has Terror, and respects already-chosen <code>cast.modes</code>.</p>
+      <p>Mirror this exact path for <code>hand_exile_mana_sources(player, exclude)</code>: add <code>PaymentStep::HandExileMana(ObjectId, usize)</code> &rarr; <code>Action::ActivateCardAbility</code>, <code>PaymentCandidate::HandExileMana(ObjectId, usize)</code> in <code>mana/coupled.rs</code> (gated on <code>SourcePolicy::All</code>), <code>append_hand_exile_mana_payment</code> at <code>mana.rs:6683, 6796, 8860</code>, keep payment windows open in <code>decision.rs:4193, 5581</code>, and dispatch payment-window <code>Action::ActivateCardAbility</code> via <code>exile_for_hand_mana</code> + <code>resume_after_mana_production</code> in <code>action.rs</code>. Exclude the spell being cast (<code>hand_exclude: Option&lt;ObjectId&gt;</code>) during pre-announcement affordability (CR 601.2a).</p>
     
   </div>
 </div>
@@ -1432,31 +1268,17 @@ requirements.iter().any(|requirement| {
 </section>
 
 <section>
-  <h2>Findings &amp; Dispositions</h2>
+  <h2>Findings &amp; Remaining Work</h2>
   <ol>
-    <li><strong>Fix printed card data (<code>mh1.soulherder</code>, <code>lci.stalactite_stalker</code>) &amp; refresh Scryfall snapshot</strong> — <em>this work</em>. Rebuilding the extension at <code>HEAD</code> first eliminates the 25-shard diff Pass 24 saw.</li>
-    <li><strong>Fix <code>descended</code> across <code>zones.rs</code>, <code>differential.rs</code>, and <code>managym/__init__.pyi</code></strong> — <em>this work</em>. Restores CR 700.11a/712.8a/715.4 fidelity, differential history checks, and <code>public_api.py check</code>.</li>
-    <li><strong>Finish <code>plc.simian_spirit_guide</code> (drop misdiagnosed <code>#[ignore]</code>, wire <code>is_mana_ability</code>, integrate payment-window hand mana)</strong> — <em>this work</em>. If <code>PaymentModel</code> integration hits an Engine Budget regression despite a zero-alloc hand fast path, surface the concrete measurement for review rather than silently shipping a carve-out.</li>
-    <li><strong>Fix <code>effective_spell_life_cost</code> optional/multi-clause/modal pre-target check &amp; add Terror edge tests</strong> — <em>this work</em>. Covers optional targets, two Terrors (6 life), Layer 6 ability loss, and <code>LifeTotalCantChange</code>.</li>
-    <li><strong>Fix 5 Oracle ruling ledger gaps</strong> — <em>this work</em>:
-      <ul>
-        <li><code>rna.tithe_taker</code> (<code data-no-check>2128550363c4</code>, <code data-no-check>b9392f938187</code>): move from <code>out-of-scope</code> to <code>tested</code> with two-seat witnesses.</li>
-        <li><code>emn.spell_queller</code> (<code data-no-check>76be369d9357</code>): assert <code>X=3</code> (MV 6 &gt; 4) is rejected, not just <code>X=2</code> allowed.</li>
-        <li><code>clu.unruly_krasis</code> (<code data-no-check>896932e206db</code>): assert Krasis overwrites an earlier base-P/T-setting effect, not only keeps counters.</li>
-        <li><code>jmp.witch_of_the_moors</code> (<code data-no-check>3518ca8d3f6b</code>): add 0-target witness asserting opponent still sacrifices.</li>
-      </ul>
-    </li>
-    <li><strong>Deferred notes (below bar, for <code>ship-review</code>)</strong> — <em>separate / optional</em>:
-      <ul>
-        <li><code>OptionalPayment.max_times</code> on non-mana repeated costs (no catalog caller; field doc explicitly scopes to repeating mana costs).</li>
-        <li><code>definitions.rs:2481</code> allowing untargeted <code>CostChange::IncreaseLife</code> (engine already supports <code>target: None</code>; relax when first untargeted card lands).</li>
-        <li>Extra negative/edge tests: Tinder Wall attacker removed from combat/battlefield before resolution, Tranquil Frillback destroy-artifact mode &amp; 0-mode decline.</li>
-      </ul>
-    </li>
+    <li><strong>Wire hand-exile mana into <code>CoupledPayment</code> payment windows &amp; remove <code>definitions.rs:768</code> carve-out</strong> — <em>this work</em>. Uses the existing <code>PayLifeToAddMana</code> seam with zero fast-path overhead; test Ward/optional payment window, 0-land direct cast in Manual/Auto, and self-exclusion (1 Guide vs 2 Guides).</li>
+    <li><strong>Add missing directed witnesses for <code>descended</code> face reset and Terror edge cases</strong> — <em>this work</em>. Use catalog cards <code>mh3.fell_the_profane</code> + <code>eld.bonecrusher_giant</code> in <code>lci.rs</code>, and <code>ecl.rime_chill</code> (<code>min: 0, max: 2</code>) + <code>Modification::LifeTotalCantChange</code> in <code>m21.rs</code>.</li>
+    <li><strong>Close remaining 2 Oracle rulings gaps</strong> — <em>this work</em>: <code>rna.tithe_taker</code> (<code data-no-check>b9392f938187</code>) afterlife Spirit cannot block in the same combat after blockers are declared; <code>clu.unruly_krasis</code> (<code data-no-check>896932e206db</code>) overwrites an earlier base-P/T-setting effect (e.g., <code>Eaten by Piranhas</code>).</li>
+    <li><strong>Rebuild native extension, run <code>refresh_card_fixture.py --bulk ...</code>, and log all handoff checks at the final commit</strong> — <em>this work</em>. Turns <code>test_check_scryfall.py</code> and <code>conformance_tests</code> green and records fresh evidence in <code>plan.md</code>.</li>
+    <li><strong>Deferred notes (unchanged, for <code>ship-review</code>)</strong> — <em>separate / optional</em>: non-mana <code>OptionalPayment.max_times</code>, untargeted <code>CostChange::IncreaseLife</code> allowlist in <code>definitions.rs:2481</code>, extra non-ruling edge tests for Tinder Wall / Tranquil Frillback / Warren Warleader.</li>
   </ol>
 </section>
 </main>
-<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/4907e2-cube-staples-33","work":{"kind":"task","issue":"4907e2"},"steer":{"kind":"work","work_id":"4907e210-8461-8c9f-8765-de646c667700"},"operations":[],"base":"bb3373198e3ec1d168ac5067977f12854a09c4e7","head":"856fa4a82","path":".lf/scratch/concept-review.html","build_id":"43f39117583ee2cd","controls":[],"protocol":{"revision":36,"min_revision":36}}</script>
+<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/4907e2-cube-staples-33","work":{"kind":"task","issue":"4907e2"},"steer":{"kind":"work","work_id":"4907e210-8461-8c9f-8765-de646c667700"},"operations":[],"base":"429ac22a879be88e19b78a52dfe7d741ede8653a","head":"fc891fe76","path":".lf/scratch/concept-review.html","build_id":"8545e57e85f535fa","controls":[],"protocol":{"revision":36,"min_revision":36}}</script>
 <script>
 (function () {
   "use strict";
