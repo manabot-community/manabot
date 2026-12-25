@@ -7170,13 +7170,23 @@ fn tattered_ratter_pumps_a_blocked_rat() {
 fn totentanz_makes_a_rat_when_a_nontoken_creature_dies_but_not_a_token() {
     use crate::support::game::five_color_setup;
 
-    let mut s = five_color_setup(&["Totentanz, Swarm Piper", "Gray Ogre", "Lightning Bolt"]);
+    let mut s = five_color_setup(&[
+        "Totentanz, Swarm Piper",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Lightning Bolt",
+    ]);
     s.force_permanent_on_battlefield(0, "Totentanz, Swarm Piper");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     crate::support::play::cast(&mut s, "Lightning Bolt");
     assert!(s.choose_target(Target::Permanent(ogre)));
     pay_and_settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    let rat = s.battlefield_permanents_named(0, "Rat Token")[0];
+    crate::support::play::cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(rat)));
+    pay_and_settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Rat Token").is_empty());
 }
 
 #[test]
