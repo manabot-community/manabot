@@ -7653,6 +7653,36 @@ mod sagas {
         assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
     }
 
+    /// CR 400.7: a flickered Saga is a new object, so its chapter III returns only
+    /// the card its own chapter I exiled and the first exile stays put.
+    #[test]
+    fn the_princess_takes_flight_flickered_returns_only_the_new_exile() {
+        let mut s = start(&["Gray Ogre"], "The Princess Takes Flight", "2W");
+        let first = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let (first_card, second_card) = (card_of(&s, first), card_of(&s, second));
+        cast(&mut s, "The Princess Takes Flight");
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(first)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, first_card), Some(ZoneType::Exile));
+        let saga = s.battlefield_permanents_named(0, "The Princess Takes Flight")[0];
+        let saga_card = card_of(&s, saga);
+        crate::support::game::move_card(&mut s, saga_card, ZoneType::Exile);
+        crate::support::game::move_card(&mut s, saga_card, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(second)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, second_card), Some(ZoneType::Exile));
+        next_precombat_main_of(&mut s, 0);
+        settle(&mut s);
+        next_precombat_main_of(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, second_card), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, first_card), Some(ZoneType::Exile));
+    }
+
     /// CR 701.26a: the Sanctuary's own tap of an untapped opposing creature
     /// triggers its second ability; tapping one that is already tapped does not.
     #[test]
