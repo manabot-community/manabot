@@ -1315,6 +1315,22 @@ impl Game {
                     default_content_pack().definition(card.definition)?.name
                 ))
             }
+            Some(Decision::AllocateRedirection(allocation)) => {
+                let name_of = |target| match target {
+                    crate::flow::proposed_event::ProposedDamageTarget::Player(player) => {
+                        self.state.players[player.0].name.to_string()
+                    }
+                    crate::flow::proposed_event::ProposedDamageTarget::Object(object) => {
+                        self.observed_object_name(object)
+                    }
+                };
+                Some(format!(
+                    "{}: Redirect {mode} damage dealt to {} to {}",
+                    self.observed_object_name(allocation.source),
+                    name_of(allocation.current()?.target),
+                    name_of(allocation.destination),
+                ))
+            }
             Some(Decision::OrderReplacement { candidates, .. }) => {
                 let candidate = candidates.get(mode)?;
                 let name = candidate

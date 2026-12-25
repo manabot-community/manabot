@@ -708,6 +708,45 @@ impl Projection<'_> {
 
     /// One CR 616.1 choice applies to the batch member at the engine's cursor.
     /// Only published actions are offers: a payment can exclude some candidates.
+    /// CR 614.9: the controller of a depleting redirection divides it among
+    /// the damaged recipients. Settled recipients keep their amounts as
+    /// edges; the offers are the amounts the current recipient may give up.
+    pub(super) fn redirection_allocation(
+        &mut self,
+        allocation: &crate::flow::proposed_event::RedirectionAllocation,
+        actions: &[Action],
+    ) -> Result<(), PolicyInputError> {
+        let recipient_of = |this: &mut Self, target: ProposedDamageTarget| match target {
+            ProposedDamageTarget::Player(seat) => Ok(this.target(Target::Player(seat))),
+            ProposedDamageTarget::Object(object) => this.card(object),
+        };
+        self.ask_term = Some(AskTerm::Replacements);
+        let source = self.card(allocation.source)?;
+        self.ask_on(source);
+        self.remaining = Some(allocation.remaining as i32);
+        for (recipient, &moved) in allocation.recipients.iter().zip(&allocation.allocated) {
+            let target = recipient_of(self, recipient.target)?;
+            self.edge(source, target, answer(AnswerLabel::Damage))
+                .literal
+                .extend(number(moved as i32));
+        }
+        let current = allocation
+            .current()
+            .ok_or_else(|| PolicyInputError::projection("redirection already allocated"))?;
+        let recipient = recipient_of(self, current.target)?;
+        self.context
+            .push((answer(AnswerLabel::Recipient), recipient));
+        let destination = recipient_of(self, allocation.destination)?;
+        self.context
+            .push((answer(AnswerLabel::Target), destination));
+        self.offers(actions, |_, action| {
+            let Action::ChooseMode { mode, .. } = action else {
+                return Err(unsupported(action));
+            };
+            Ok((number(*mode as i32), None))
+        })
+    }
+
     pub(super) fn replacement_order(
         &mut self,
         frame: &EffectFrame,

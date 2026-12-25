@@ -1255,6 +1255,10 @@ impl Game {
                         "Choose the next replacement to apply to the proposed event, or decline the optional one.",
                     )
                 }
+                Decision::AllocateRedirection(_) => (
+                    "allocate_redirection",
+                    "Choose how much of the redirected damage to move away from this recipient.",
+                ),
                 Decision::OrderReplacement { .. } => (
                     "order_replacement",
                     "Choose the next replacement to apply to the proposed event.",

@@ -2035,6 +2035,17 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(*blocker);
                 }
             }
+            Decision::AllocateRedirection(allocation) => {
+                self.mark_object(allocation.source);
+                if let ProposedDamageTarget::Object(dest) = allocation.destination {
+                    self.mark_object(dest);
+                }
+                for recipient in &allocation.recipients {
+                    if let ProposedDamageTarget::Object(object) = recipient.target {
+                        self.mark_object(object);
+                    }
+                }
+            }
             Decision::OrderReplacement {
                 player: _,
                 candidates,
@@ -3650,6 +3661,7 @@ impl Game {
             | Decision::OrderMeldedCards { .. }
             | Decision::AssignCombatDamage { .. }
             | Decision::OrderReplacement { .. }
+            | Decision::AllocateRedirection(_)
             | Decision::NameCard { .. }
             | Decision::ChoosePaymentX { .. }
             | Decision::ManaSpend { .. }

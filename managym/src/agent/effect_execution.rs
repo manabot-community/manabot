@@ -2815,6 +2815,25 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             out.field(field::REMAINING, remaining);
             out.field(field::ASSIGNED_COMBAT_DAMAGE, assigned);
         }
+        Decision::AllocateRedirection(allocation) => {
+            out.object(field::REPLACEMENT_SOURCE, allocation.source);
+            match allocation.current().map(|recipient| recipient.target) {
+                Some(ProposedDamageTarget::Player(player)) => {
+                    out.field(field::DAMAGED_PLAYER, &player)
+                }
+                Some(ProposedDamageTarget::Object(object)) => {
+                    out.object(field::DAMAGE_TARGET, object)
+                }
+                None => {}
+            }
+            match allocation.destination {
+                ProposedDamageTarget::Player(player) => {
+                    out.reference(field::TARGET, VisibleReference::player(player.0))
+                }
+                ProposedDamageTarget::Object(object) => out.object(field::TARGET, object),
+            }
+            out.field(field::REMAINING, &(allocation.remaining as i32));
+        }
         Decision::OrderEntryChoices { questions, .. } => {
             for q in questions {
                 out.object_id(field::ENTERING_CARD, q.entrant());

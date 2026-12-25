@@ -3782,6 +3782,27 @@ impl Observation {
                         Action::ChooseMode { .. },
                         Some(Decision::PartitionPiles { looked, next, .. }),
                     ) => return smallvec![game.observed_object_id(looked[*next])],
+                    // A redirected amount is about the recipient losing it
+                    // and the destination taking it.
+                    (
+                        Action::ChooseMode { .. },
+                        Some(Decision::AllocateRedirection(allocation)),
+                    ) => {
+                        return allocation
+                            .current()
+                            .map(|recipient| recipient.target)
+                            .into_iter()
+                            .chain([allocation.destination])
+                            .filter_map(|target| match target {
+                                crate::flow::proposed_event::ProposedDamageTarget::Object(
+                                    object,
+                                ) => game.state.permanent_of(object),
+                                _ => None,
+                            })
+                            .filter_map(|permanent| game.state.permanents[permanent].as_ref())
+                            .map(|permanent| permanent.id)
+                            .collect();
+                    }
                     // An amount of combat damage is about the attacker
                     // assigning it and the blocker receiving it.
                     (

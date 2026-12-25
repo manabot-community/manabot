@@ -181,6 +181,7 @@ _STAGES = frozenset(
         "entry_choice",
         "order_entry_choices",
         "order_replacement",
+        "allocate_redirection",
         "order_melded_cards",
         "manifest_dread",
         "assign_combat_damage",

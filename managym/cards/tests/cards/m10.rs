@@ -494,6 +494,121 @@ mod harms_way {
         s.assert_life(0, 20);
     }
 
+    /// Player 0 casts Pyroclasm (2 damage to each creature) over `ogres` Gray
+    /// Ogres player 1 controls; player 1 answers with Harm's Way naming it,
+    /// redirecting to player 0. Stops at the first prompt after the source choice.
+    fn pyroclasm_over(
+        ogres: usize,
+    ) -> (
+        crate::support::game::Scenario,
+        Vec<managym::state::game_object::PermanentId>,
+    ) {
+        let mut s = five_color_setup(&["Pyroclasm", "Gray Ogre", HARMS_WAY]);
+        let ogres: Vec<_> = (0..ogres)
+            .map(|_| s.force_permanent_on_battlefield(1, "Gray Ogre"))
+            .collect();
+        let pyroclasm = cast(&mut s, "Pyroclasm");
+        s.advance_until(
+            |s| {
+                s.action_space().kind == ActionSpaceKind::Priority
+                    && s.action_space().player == Some(PlayerId(1))
+            },
+            "no priority".into(),
+        );
+        let card = force_new_card_in_hand(&mut s, 1, HARMS_WAY);
+        s.set_player_mana_pool(1, "W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+            "no source choice".into(),
+        );
+        select_card(&mut s, pyroclasm);
+        (s, ogres)
+    }
+
+    fn modes(s: &crate::support::game::Scenario) -> Vec<usize> {
+        use managym::agent::action::Action;
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        s.action_space()
+            .actions
+            .iter()
+            .map(|a| match a {
+                Action::ChooseMode { mode, .. } => *mode,
+                other => panic!("unexpected {other:?}"),
+            })
+            .collect()
+    }
+
+    /// CR 614.9, 616.1: Pyroclasm deals 2 to each of two Ogres at once; the
+    /// shield's 2 points are divided as its controller chooses, here 1 + 1.
+    #[test]
+    fn splits_the_shield_across_simultaneous_noncombat_damage() {
+        use crate::support::play::choose_mode;
+        let (mut s, ogres) = pyroclasm_over(2);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::Modal,
+            "no allocation".into(),
+        );
+        assert_eq!(modes(&s), vec![0, 1, 2]);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(permanent(&s, ogres[0]).damage, 1);
+        assert_eq!(permanent(&s, ogres[1]).damage, 1);
+        s.assert_life(0, 18);
+        s.assert_life(1, 20);
+    }
+
+    /// All of the shield may go to one recipient; the other takes full damage.
+    #[test]
+    fn the_shield_may_cover_one_recipient_entirely() {
+        use crate::support::play::choose_mode;
+        for (first, survivor) in [(2, 0), (0, 1)] {
+            let (mut s, ogres) = pyroclasm_over(2);
+            s.advance_until(
+                |s| s.action_space().kind == ActionSpaceKind::Modal,
+                "no allocation".into(),
+            );
+            choose_mode(&mut s, first);
+            settle(&mut s);
+            assert_eq!(permanent(&s, ogres[survivor]).damage, 0);
+            assert!(s.game().state.permanents[ogres[1 - survivor]].is_none());
+            s.assert_life(0, 18);
+        }
+    }
+
+    /// With three recipients the division takes two steps; the last
+    /// recipient's amount is forced, so it is never offered.
+    #[test]
+    fn a_forced_tail_is_not_offered() {
+        use crate::support::play::choose_mode;
+        let (mut s, ogres) = pyroclasm_over(3);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::Modal,
+            "no allocation".into(),
+        );
+        assert_eq!(modes(&s), vec![0, 1, 2]);
+        choose_mode(&mut s, 1);
+        assert_eq!(modes(&s), vec![0, 1]);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(permanent(&s, ogres[0]).damage, 1);
+        assert!(s.game().state.permanents[ogres[1]].is_none());
+        assert_eq!(permanent(&s, ogres[2]).damage, 1);
+        s.assert_life(0, 18);
+    }
+
+    /// One affected recipient has nothing to divide: the shield applies
+    /// without a prompt.
+    #[test]
+    fn a_lone_recipient_is_redirected_without_a_prompt() {
+        let (mut s, ogres) = pyroclasm_over(1);
+        settle(&mut s);
+        assert_eq!(permanent(&s, ogres[0]).damage, 0);
+        s.assert_life(0, 18);
+    }
+
     /// Ruling 2009-10-01: redirecting 1 of the shield's 2 points from a
     /// 1-damage source leaves the remaining point for that source's next
     /// damage this turn.

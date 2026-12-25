@@ -32,7 +32,8 @@ use crate::{
         payment::{CostComponent, LifeCost, LifePayment, Payment, PaymentProgress},
         proposed_event::{
             BatchProgress, DiscardCause, EntryFace, EventBatch, EventBinding, EventResult,
-            LibraryDeparture, ProposedEvent, ReplacementCandidate, ZoneEntry,
+            LibraryDeparture, ProposedEvent, RedirectionAllocation, ReplacementCandidate,
+            ZoneEntry,
         },
         retarget::Retargeted,
         sba::SbaProgress,
@@ -1561,6 +1562,9 @@ pub enum Decision {
         player: PlayerId,
         candidates: Vec<ReplacementCandidate>,
     },
+    /// CR 614.9: divide a depleting redirection shield among simultaneous
+    /// damage to several recipients. Boxed to keep `Decision` small.
+    AllocateRedirection(Box<RedirectionAllocation>),
     /// "You may have this creature enter as a copy of [a creature]" (CR
     /// 707.5): the entering card's controller chooses one of `candidates`
     /// or declines before its move commits; the copy's own entry
@@ -2021,6 +2025,7 @@ impl Decision {
     pub fn player(&self) -> PlayerId {
         match self {
             Decision::Payment(payment) | Decision::Behold(payment) => payment.player,
+            Decision::AllocateRedirection(allocation) => allocation.player,
             Decision::OrderMeldedCards { player, .. }
             | Decision::AssignCombatDamage { player, .. }
             | Decision::Proliferate { player, .. }
@@ -2144,6 +2149,7 @@ impl Decision {
             | Self::OrderSpellCopies { .. }
             | Self::AssignCombatDamage { .. }
             | Self::OrderReplacement { .. }
+            | Self::AllocateRedirection(_)
             | Self::EnterAttacking { .. }
             | Self::OrderEntryChoices { .. }
             | Self::ChooseEntryValue { .. }
@@ -3963,6 +3969,18 @@ impl Game {
                     .collect(),
                 focus: source_focus(),
             },
+            Decision::AllocateRedirection(allocation) => ActionSpace {
+                player: Some(allocation.player),
+                kind: ActionSpaceKind::Modal,
+                actions: allocation
+                    .range()
+                    .map(|amount| Action::ChooseMode {
+                        player: allocation.player,
+                        mode: amount as usize,
+                    })
+                    .collect(),
+                focus: source_focus(),
+            },
             Decision::EnterAttacking {
                 player,
                 object,
@@ -4812,18 +4830,21 @@ impl Game {
         let Decision::OrderReplacement { candidates, .. } = &suspended.decision else {
             unreachable!("expected a replacement order");
         };
-        let Some(candidate) = candidates.get(mode) else {
+        let Some(candidate) = candidates.get(mode).cloned() else {
             *self.state.suspended_decision_mut() = Some(suspended);
             return Err(AgentError("illegal replacement".into()));
         };
-        self.choose_replacement(
-            suspended
-                .frame
-                .batch
-                .as_mut()
-                .expect("retained event batch"),
-            candidate,
-        );
+        let batch = suspended
+            .frame
+            .batch
+            .as_mut()
+            .expect("retained event batch");
+        if let Some(allocation) = self.redirection_allocation(batch, batch.cursor, &candidate) {
+            suspended.decision = Decision::AllocateRedirection(Box::new(allocation));
+            *self.state.suspended_decision_mut() = Some(suspended);
+            return Ok(());
+        }
+        self.choose_replacement(batch, &candidate);
         self.run_payment_frame(suspended.frame)
     }
 
@@ -5183,6 +5204,21 @@ impl Game {
             }
             (Decision::OrderReplacement { .. }, Action::ChooseMode { mode, .. }) => {
                 self.apply_replacement_order(suspended, *mode)
+            }
+            (Decision::AllocateRedirection(allocation), Action::ChooseMode { mode, .. }) => {
+                if !u32::try_from(*mode).is_ok_and(|amount| allocation.assign(amount)) {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Err(AgentError("illegal redirection amount".into()));
+                }
+                if allocation.is_complete() {
+                    let allocation = (**allocation).clone();
+                    let mut batch = suspended.frame.batch.take().expect("retained event batch");
+                    self.commit_redirection(&mut batch, &allocation);
+                    suspended.frame.batch = Some(batch);
+                    return self.run_payment_frame(suspended.frame);
+                }
+                *self.state.suspended_decision_mut() = Some(suspended);
+                Ok(())
             }
             (
                 Decision::ChoosePaymentX {

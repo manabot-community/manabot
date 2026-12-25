@@ -1559,6 +1559,76 @@ pub(crate) struct EventBatch {
     pub binding: EventBinding,
 }
 
+/// One damaged recipient a redirection shield could take damage from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct RedirectionRecipient {
+    /// Index of the damage proposal in its batch.
+    pub(crate) member: usize,
+    pub(crate) target: ProposedDamageTarget,
+    pub(crate) amount: u32,
+}
+
+/// CR 614.9, 616.1: a depleting redirection shield meets damage dealt to
+/// several recipients at once, more than it can move. Its controller divides
+/// the shield among them, one recipient at a time.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct RedirectionAllocation {
+    pub(crate) player: PlayerId,
+    /// The permanent the shield belongs to.
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub(crate) source: ObjectId,
+    pub(crate) identity: ReplacementId,
+    pub(crate) shield: Timestamp,
+    pub(crate) destination: ProposedDamageTarget,
+    /// Shield left to place on the recipients not yet allocated.
+    pub(crate) remaining: u32,
+    pub(crate) recipients: Vec<RedirectionRecipient>,
+    /// Amounts redirected from the recipients already allocated, in order.
+    pub(crate) allocated: Vec<u32>,
+}
+
+impl RedirectionAllocation {
+    /// The amounts the next recipient may give up: the shield must still
+    /// fit on the recipients after it.
+    pub(crate) fn range(&self) -> std::ops::RangeInclusive<u32> {
+        let index = self.allocated.len();
+        let rest: u32 = self.recipients[index + 1..].iter().map(|r| r.amount).sum();
+        self.remaining.saturating_sub(rest)..=self.remaining.min(self.recipients[index].amount)
+    }
+
+    pub(crate) fn current(&self) -> Option<&RedirectionRecipient> {
+        self.recipients.get(self.allocated.len())
+    }
+
+    pub(crate) fn is_complete(&self) -> bool {
+        self.allocated.len() == self.recipients.len()
+    }
+
+    /// Record the next recipient's amount, then fill in every recipient
+    /// whose amount is forced.
+    pub(crate) fn assign(&mut self, amount: u32) -> bool {
+        if self.is_complete() || !self.range().contains(&amount) {
+            return false;
+        }
+        self.allocated.push(amount);
+        self.remaining -= amount;
+        self.settle();
+        true
+    }
+
+    pub(crate) fn settle(&mut self) {
+        while !self.is_complete() {
+            let range = self.range();
+            if range.start() != range.end() {
+                return;
+            }
+            let forced = *range.start();
+            self.allocated.push(forced);
+            self.remaining -= forced;
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct EntryQuestion {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2586,6 +2656,16 @@ impl Game {
             let mut questions = Vec::new();
             while batch.cursor < batch.events.len() {
                 let member = batch.cursor;
+                if let Some(allocation) = self.sole_redirection_allocation(batch, member) {
+                    questions.push(MemberQuestion {
+                        member,
+                        object: None,
+                        decision: Decision::AllocateRedirection(Box::new(allocation)),
+                        look_at_opponent_hand: false,
+                    });
+                    batch.cursor += 1;
+                    continue;
+                }
                 let pending = &mut batch.events[member];
                 if let Some(question) = self.member_question::<false>(
                     member,
@@ -2640,6 +2720,148 @@ impl Game {
                 return None;
             }
             self.expand_mills(batch);
+        }
+    }
+
+    /// A depleting redirection that is the only replacement left for this
+    /// damage and has more damage to move than it can take.
+    fn sole_redirection_allocation(
+        &self,
+        batch: &EventBatch,
+        member: usize,
+    ) -> Option<RedirectionAllocation> {
+        let pending = &batch.events[member];
+        if pending.suppressed
+            || !matches!(pending.event, ProposedEvent::Damage { amount, .. } if amount > 0)
+            || !self.state.effects.has_redirection()
+            || batch
+                .events
+                .iter()
+                .filter(|p| matches!(p.event, ProposedEvent::Damage { .. }))
+                .count()
+                < 2
+        {
+            return None;
+        }
+        let mut candidates =
+            self.collect_replacements(&pending.event, None, Some(&pending.applied[..]));
+        candidates.retain(|candidate| !pending.applied.contains(&candidate.identity));
+        fold_duplicate_candidates(&pending.event, &mut candidates);
+        match candidates.as_slice() {
+            [candidate] if !candidate.is_optional() => {
+                self.redirection_allocation(batch, member, candidate)
+            }
+            _ => None,
+        }
+    }
+
+    /// CR 614.9: the shield `candidate` offers, divided among every damage
+    /// proposal in the batch it still applies to. `None` when the shield
+    /// moves all of them or only one is affected.
+    pub(crate) fn redirection_allocation(
+        &self,
+        batch: &EventBatch,
+        member: usize,
+        candidate: &ReplacementCandidate,
+    ) -> Option<RedirectionAllocation> {
+        let (to, shield) = candidate.redirect_destination()?;
+        let destination = self.redirect_destination(to)?;
+        let shield_timestamp = candidate.identity.effect?;
+        let identity = candidate.identity;
+        let mut recipients = Vec::new();
+        for (index, other) in batch.events.iter().enumerate() {
+            let ProposedEvent::Damage { amount, target, .. } = other.event else {
+                continue;
+            };
+            if amount <= 0
+                || other.suppressed
+                || other.applied.contains(&identity)
+                || (index != member
+                    && !self
+                        .collect_replacements(&other.event, None, Some(&other.applied[..]))
+                        .iter()
+                        .any(|c| c.identity == identity))
+            {
+                continue;
+            }
+            recipients.push(RedirectionRecipient {
+                member: index,
+                target,
+                amount: amount as u32,
+            });
+        }
+        let total: u32 = recipients.iter().map(|r| r.amount).sum();
+        if recipients.len() < 2 || total <= shield || shield == 0 {
+            return None;
+        }
+        let mut allocation = RedirectionAllocation {
+            player: candidate
+                .effect_controller
+                .unwrap_or_else(|| self.affected_player(&batch.events[member].event)),
+            source: identity.source,
+            identity,
+            shield: shield_timestamp,
+            destination,
+            remaining: shield,
+            recipients,
+            allocated: Vec::new(),
+        };
+        allocation.settle();
+        (!allocation.is_complete()).then_some(allocation)
+    }
+
+    /// Commit a finished division: spend the shield, redirect each
+    /// recipient's share, and keep the rest as the original damage (CR 615.7).
+    /// Every affected proposal has now used this replacement (CR 614.5).
+    pub(crate) fn commit_redirection(
+        &mut self,
+        batch: &mut EventBatch,
+        allocation: &RedirectionAllocation,
+    ) {
+        let total: u32 = allocation.allocated.iter().sum();
+        self.state.deplete_redirection(allocation.shield, total);
+        let mut portions = Vec::new();
+        for (recipient, &moved) in allocation.recipients.iter().zip(&allocation.allocated) {
+            let pending = &mut batch.events[recipient.member];
+            pending.applied.push(allocation.identity);
+            let ProposedEvent::Damage {
+                source,
+                amount,
+                target,
+                combat,
+                cant_be_prevented,
+            } = &mut pending.event
+            else {
+                continue;
+            };
+            if moved == 0 {
+                continue;
+            }
+            if moved as i32 == *amount {
+                *target = allocation.destination;
+            } else {
+                *amount -= moved as i32;
+                let portion = ProposedEvent::Damage {
+                    source: *source,
+                    amount: moved as i32,
+                    target: allocation.destination,
+                    combat: *combat,
+                    cant_be_prevented: *cant_be_prevented,
+                };
+                portions.push((
+                    recipient.member,
+                    pending.ordinal,
+                    portion,
+                    pending.applied.clone(),
+                ));
+            }
+        }
+        // Later members first, so earlier indices stay valid.
+        for (member, ordinal, portion, applied) in portions.into_iter().rev() {
+            if let Some(mut sibling) = self.pending_event(ordinal, portion) {
+                sibling.applied = applied;
+                batch.events.insert(member + 1, sibling);
+            }
         }
     }
 

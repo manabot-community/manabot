@@ -1988,6 +1988,9 @@ impl<'game> Projection<'game> {
                 Decision::AssignCombatDamage { pass, assigned, .. } => {
                     return self.combat_damage(*pass, assigned, actions);
                 }
+                Decision::AllocateRedirection(allocation) => {
+                    return self.redirection_allocation(allocation, actions);
+                }
                 Decision::OrderReplacement { candidates, .. } => {
                     return self.replacement_order(&suspended.frame, candidates, actions);
                 }
