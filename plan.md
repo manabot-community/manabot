@@ -338,35 +338,31 @@ Boards that can grow copies, choices, or per-step work (for `card-perf`):
 
 ## Review targets
 
-Updated after `card-review` pass 2 (`56c74ef3e`):
+Updated after `card-review` pass 3 (`d68f402ed`):
 
-- **Met since pass 1 (keep green):**
-  - Target 1 (`woe.none.txt` duplicate `woe.gruff_triplets`): fixed in `e6ae707e1`; `scripts/rulings_census.py --set woe` (0 missing/stale) and `cargo test --test rules_tests oracle_rulings mechanic_rulings cr_citations` (6/6) both pass.
-  - Target 2 core (`turn.rs` sorted `damage_received_this_turn`, `academy/ui/src/lib/board/badges.ts` + `badges.test.ts`, `catalog_history_readers` in `history_reads.rs`, `PolicyInput` both `card_frames` layouts in `56c74ef3e`): fixed.
-  - Target 5 hygiene (`cn2.tsv` restored, unused `StepKind` import removed, debug `eprintln!` removed): fixed.
+- **Met since pass 2 (keep green):**
+  - **All Oracle rulings & hollow witnesses:** Closed both scriptable `needs` rulings (`woe.troyan_gutsy_explorer` `f73a066fd4bf` via `troyan_mana_may_be_split_across_two_x_spells` in `c4cd7b4c1`, `woe.yenna_redtooth_regent` `61d0d0fa470f` via `yenna_redtooth_regent_copy_of_a_copy_enchantment_is_the_copied_card` in `4129aa384`) and replaced all 6 hollow witnesses (`362b7e5bc9dd`, `343c0fddc345`, `af4957c3bb0b`, `f0bd7aab15ff`, `966b25132cb9`, and `0698bf585d51` on Syr Armont & Twisted Sewer-Witch). `rules_tests` (`oracle_rulings`, `mechanic_rulings`, `cr_citations`, 6/6), `rulings_census.py --set woe` (0 missing/stale; only shared `37b171ea35b7` `bargain-conditional-targets` remains `needs` on this batch), `conformance_tests` (6/6), and `managym-cards --test s_z -- woe::` (422/422) all pass.
+  - **`text_observation` render assertion:** Added in `217716192`; `test_text_observation.py` (21/21) passes.
+  - **Partial edge-case suites:** Added Totentanz token death (`38352e921`), Tangled Colony regeneration-then-destroy (`29a67937d`), Will multicolor-once, Twisted Sewer-Witch shroud Rat & replacing Wicked Role drain, and Talion ignoring its controller's own spells (`d68f402ed`).
 
-Concrete remaining blocking items for the next `implement` pass:
+Concrete remaining blocking items for the final `implement` pass:
 
-1. **Close scriptable `needs` rulings & replace hollow Oracle ruling witnesses (`woe.jsonl` + `woe.rs`):**
-   - `woe.troyan_gutsy_explorer` (`f73a066fd4bf`, currently `needs`, and `362b7e5bc9dd`, hollow witness): use `s.game_mut().mana_payment[0] = ManaPayment::Manual; s.game_mut().mana_floats[0] = ManaFloats::All; s.game_mut().scenario_refresh_priority().unwrap(); tap_for_mana(&mut s, troyan);` (same pattern as `managym/cards/tests/cards/fem.rs:197-200`) to float Troyan's restricted `{G}{U}` at priority, then cast two qualifying spells spending `{U}` on one and `{G}` on the other — e.g. `Mockingbird` (`{X}{U}`, X=0 -> `{U}`) and `Pest Infestation` (`{X}{X}{G}`, X=0 -> `{G}`), which simultaneously witnesses `{X}` spells with MV < 5 paying non-X colored pips (`362b7e5bc9dd`) and splitting `{G}`/`{U}` across two spells (`f73a066fd4bf`). Mark `f73a066fd4bf` `tested`.
-   - `woe.yenna_redtooth_regent` (`61d0d0fa470f`, currently `needs`): cast `Honor of the Pure`, cast `Estrid's Invocation` (`c18.estrids_invocation`) entering as a copy of `Honor of the Pure`, destroy the original `Honor of the Pure` (`Disenchant`) so player 0 controls only the copy, then activate Yenna targeting `Estrid's Invocation`; assert the token enters as `Honor of the Pure` with Estrid's upkeep trigger (CR 707.9b) and mark `61d0d0fa470f` `tested`.
-   - `woe.warehouse_tabby` (`343c0fddc345`) & `woe.wicked_visitor` (`af4957c3bb0b`): witness an **enchantment token** (e.g. a Role token sent to graveyard via Role replacement SBA or `Disenchant`) triggering both cards before ceasing to exist (current test only destroys nontoken `Pacifism`).
-   - `woe.talions_messenger` (`f0bd7aab15ff`): assert that no target is chosen at attack-trigger time, that the reflexive trigger goes on the stack after discard with a priority response window, and that discarding 0 cards (empty hand / no discard) creates no reflexive trigger.
-   - `woe.yenna_redtooth_regent` (`966b25132cb9`): tap, put a counter on, or apply a non-copy continuous modification to the original enchantment and assert the token copy has none of them.
-   - `woe.syr_armont_the_redeemer` & `woe.twisted_sewer_witch` (`0698bf585d51`): point both rows to a real hexproof/shroud Role attachment witness (`cards::woe::asinine_antics_attaches_a_role_to_a_hexproof_creature`, `cards::woe::not_dead_after_all_role_ignores_hexproof`, or the new Twisted Sewer-Witch shroud-Rat test) instead of `monstrous_rage_and_royal_treatment_replace_the_same_players_role`.
-2. **Add missing upstream-engine & CR mechanism edge-case tests (`woe.rs`):**
-   - **Tangled Colony (XMage `TangledColony.java`, CR 120.3d / 701.19a):** wither/infect `-1/-1` counter damage (`ecl.spinerock_tyrant` 6/6 wither or `som.skithiryx_the_blight_dragon` 4/4 infect) creates matching Rats; regenerating (`tsp.swarmyard` or `plc.dawn_charm`) clears marked damage yet destroying it later the same turn still creates Rats for the earlier damage.
-   - **Will, Scion of Peace (XMage `RowanScionOfWarTest`):** multicolor W+U spell (`c16.ishai_ojutai_dragonspeaker` `{2}{W}{U}` or `dft.guidelight_pathmaker` `{4}{W}{U}`) reduced only once; untapping (`fin.magic_damper` `{U}`) and activating a second time after gaining more life stacks `{X1} + {X2}` (not `2 * X2`); cannot activate at instant speed / opponent's turn; discount persists after Will leaves the battlefield.
-   - **Talion, the Kindly Lord (Forge / CR 208.3 / 604.3):** Vehicle spell on the stack (`dft.apocalypse_runner` `{2}{B}{R}` 6/5 — distinct MV 4, P 6, T 5) matches printed P/T and independently witnesses power-only vs toughness-only matching; CDA creature spell on the stack (`woe.regal_bunnicorn`) matches CDA P/T; controller's own spells do not trigger Talion.
-   - **Yenna, Redtooth Regent (Forge / CR 201.2 / 608.2b / 303.4f–g):** a non-enchantment permanent sharing the enchantment's name makes it illegal; CR 608.2b target recheck fizzles when a same-named flash enchantment (`dsk.nowhere_to_run`) enters under your control in response; CR 303.4f Aura token copy attaches to a shroud creature (`until_end_of_turn(..., Modification::GrantKeyword(Keyword::Shroud))` or `mrd.lightning_greaves`); CR 303.4g Aura token copy with no legal host is not created and Yenna neither untaps nor scries.
-   - **Twisted Sewer-Witch (CR 303.4f / 704.5y):** shroud Rat receives a Wicked Role; replacing an existing Wicked Role on a Rat triggers the 1-life drain; Wicked Role dying when its Rat dies triggers the 1-life drain (and Doubling Season excess Wicked Roles drain opponent).
-   - **Totentanz, Swarm Piper:** actually kill a token creature in `totentanz_makes_a_rat_when_a_nontoken_creature_dies_but_not_a_token` and assert no Rat token is created.
-3. **Complete `text_observation` render assertion, rebuild stale native extension, & re-run handoff gates:**
-   - (DONE in this pass: render assertion committed; native .so rebuild still pending) Add a `render_decision` assertion for non-zero `damage_received_this_turn` (and omission when 0) in `tests/semantic/test_text_observation.py` (next to `has_dealt_damage_this_turn` at line 2869).
-   - Rebuild `managym/_managym*.so` via `uv run python scripts/build_managym_extension.py` under the ordered native locks (currently stale at `15:58`, older than `e6ae707e1`'s `turn.rs` edit at `16:32`).
-   - Re-run `cargo fmt --all -- --check`, `cargo test --test rules_tests oracle_rulings mechanic_rulings cr_citations`, `cargo test -p managym --test conformance_tests`, `cargo test -p managym-cards --test s_z woe::`, `uv run python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv`, `uv run --no-project python scripts/rulings_census.py --set woe`, `uv run --no-project python scripts/judge_qa_census.py check`, and `uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field or damage_received" -q`.
-
-Pass 4 (done, this commit): item 1 Troyan witnesses (`troyan_mana_may_be_split_across_two_x_spells`, `f73a066fd4bf` + `362b7e5bc9dd` tested); census 0 missing/stale, 20 `needs` remain. Next: Yenna Estrid copy (`61d0d0fa470f`), then hollow witnesses, edge groups, .so rebuild + gates.
+1. **Add the 4 remaining upstream-engine & CR mechanism edge-case tests (`managym/cards/tests/cards/woe.rs`):**
+   - **Talion, the Kindly Lord (`SourceRelation::ToughnessEqualsChosenNumber` currently has zero independent coverage!):** Gray Ogre is 2/2, so `any_of` short-circuits on `PowerEqualsChosenNumber`. Test `dft.apocalypse_runner` (`{2}{B}{R}` 6/5 Vehicle — MV 4, P 6, T 5) on the stack to verify Vehicle printed P/T (CR 208.3) AND independently witness power-only (chosen 6) vs toughness-only (chosen 5); also test a CDA creature spell on the stack (`woe.regal_bunnicorn`, CR 604.3).
+   - **Tangled Colony (XMage `TangledColony.java`, CR 120.3d):** wither/infect `-1/-1` counter damage (`ecl.spinerock_tyrant` / `som.skithiryx_the_blight_dragon` or granting `Keyword::Wither` via `until_end_of_turn` to a creature dealing combat/fight damage to Tangled Colony — 0 marked damage, `-1/-1` counters only) still creates matching Rat tokens when Tangled Colony dies.
+   - **Will, Scion of Peace (XMage `RowanScionOfWarTest`):** untap (`fin.magic_damper` or an untapper) and activate a second time after gaining more life -> stacks `{X1} + {X2}` (not `2 * X2`); cannot activate at instant speed / on opponent's turn; discount persists after Will leaves the battlefield.
+   - **Yenna, Redtooth Regent (Forge / CR 201.2, 608.2b, 303.4f–g):** a **non-enchantment** permanent sharing the enchantment's name makes it illegal (the existing test's doc comment claims this, but only puts two `Honor of the Pure`s on board — e.g. turn a copy into a non-enchantment or animate/copy a permanent sharing a name); CR 608.2b target recheck fizzles when a same-named flash enchantment (`dsk.nowhere_to_run`) enters under your control in response; CR 303.4f Aura token copy attaches to a shroud creature; CR 303.4g Aura token copy with no legal host is not created and Yenna neither untaps nor scries.
+2. **Rebuild stale native extension (`managym/_managym*.so`) & verify all handoff gates pass:**
+   - Rebuild `managym/_managym*.so` via `uv run python scripts/build_managym_extension.py` under the ordered native locks (currently stale at `Dec 24 15:58`, predating both `e6ae707e1`'s `turn.rs` edit and the `429ac22a8` merge, which currently fails `tests/infra/test_check_scryfall.py::test_native_catalog_face_join_and_snapshot_agreement` with 51+ missing cards).
+   - Re-run after the new tests and rebuild:
+     - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`
+     - `cargo test -p managym-cards --test s_z -- woe:: --test-threads 2` (under ordered locks)
+     - `cargo test --test rules_tests -- oracle_rulings mechanic_rulings cr_citations --test-threads 2` (under ordered locks)
+     - `uv run --extra dev pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py -q`
+     - `uv run python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv`
+     - `uv run --no-project python scripts/rulings_census.py --set woe`
+     - `uv run --no-project python scripts/judge_qa_census.py check`
+     - `uv run python scripts/public_api.py check`
 
 ## Deferred findings
 
