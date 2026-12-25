@@ -306,9 +306,55 @@ Boards from this cohort that can grow copies, triggers, or legal-choice branchin
    - **Step**: `ChoosePaymentX` (`0..=3`) followed by `Modes` (`0..=X` from 3 modes) and per-mode targeting on a board with many artifacts/enchantments.
    - **Growth axis**: available green mana sources (testing `ChoosePaymentX` capping at 3 without probing `X = 4..N`) × artifact/enchantment target count during mode legality checks.
 
+## Review targets
+
+Recorded by `card-review` pass 1 at commit `856fa4a82` (see `.lf/scratch/concept-review.html`):
+
+1. **Fix wrong printed card data (`mh1.soulherder`, `lci.stalactite_stalker`) and refresh the Scryfall fixture snapshot**:
+   - `managym/cards/data/mh1.json` (`mh1.soulherder`): change `mana_cost` from `"{1}{W}{G}"` to `"{1}{W}{U}"`, `subtypes` from `["Elf", "Cleric"]` to `["Spirit"]`, and `power`/`toughness` from `2`/`2` to `1`/`1`.
+   - `managym/cards/data/lci.json` (`lci.stalactite_stalker`): change `mana_cost` from `"{1}{B}"` to `"{B}"`, `keywords` from `["first_strike"]` to `["menace"]`, and update `text_box` to match Scryfall (`"Menace\n..."` and `"this creature"`). Also check `ice.tinder_wall` `text_box` wording if `conformance_tests` flags it.
+   - Rebuild the native extension under locks at current `HEAD` (eliminates the stale pre-merge `.so` that caused Pass 24 to churn 25 shards), run `uv run python scripts/refresh_card_fixture.py --bulk "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`, and verify BOTH `uv run --extra dev python -m pytest tests/infra/test_check_scryfall.py -q` AND `cargo test -p managym --features managym-test-support/fixtures --test conformance_tests` pass.
+2. **Fix `PlayerTurnHistory::descended` across public API, differential conformance, and CR 700.11a face reset**:
+   - Add `descended: int` to `PlayerTurnHistory` in `managym/__init__.pyi` so `uv run python scripts/public_api.py check` exits 0 (currently fails `BREAKING managym.PlayerTurnHistory.descended: removed`).
+   - In `managym/src/conformance/differential.rs` (`HistoryFold::apply`, `GameEvent::CardMoved`), increment `history[owner.0].descended` when a permanent card enters a graveyard from another zone (using its printed/retained front face) so `cargo test -p managym-engine --lib conformance::differential::` passes 21/21 (currently fails 2 tests with `expected descended: 0, got descended: 1`).
+   - In `managym/src/flow/zones.rs`, move the `descended` increment from line 1978 (`entry_object(prior_object).types.is_permanent()`, which reads the pre-reset battlefield/stack face) to the graveyard-arrival block around line 2185 after `show_zone_face(ZoneType::Graveyard)` (`self.state[object_id].types.is_permanent()`), so back-face-up MDFC lands (`Fell Mire // Fell the Profane`) and manifested instants dying do NOT descend while countered Adventures on permanent cards (`Bonecrusher Giant // Stomp`) DO descend (CR 700.11a, 712.8a, 715.4). Add a directed test in `managym/cards/tests/cards/lci.rs`.
+3. **Finish `plc.simian_spirit_guide` (fix false `#[ignore]`, wire `is_mana_ability`, complete CR 605.3a payment-window hand mana)**:
+   - Fix `managym/cards/tests/cards/plc.rs::simian_spirit_guide_cannot_pay_for_the_ninjutsu_that_returns_it`: the `#[ignore = "4907e2: ..."]` diagnosis was caused by `combat_priority_setup` spawning an untapped `Mountain` for player 0 (`support/game.rs:320`), giving 4 total mana (`UBU` + `{R}`) for Fallen Shinobi's `{2}{U}{B}` ninjutsu. Remove the extra Mountain (or build unfunded), remove `#[ignore]`, and verify it passes.
+   - Update `managym/src/agent/observation.rs:3548` so `ActionOption.is_mana_ability` is `true` for `Action::ActivateCardAbility` when the card ability `is_mana_ability()`. Add directed tests in `plc.rs` for viewer privacy (opponent does not see the hand card before activation, sees it in exile after), `is_mana_ability == true`, and activation locks (`CantCastOrActivateNonmana` allows it; `CantCastOrActivate` prohibits it).
+   - Wire hand-exile mana abilities (`hand_exile_mana()`) into `PaymentModel` / `PaymentStep` / `PaymentQuery::payable` / affordability (`automatic = false`, zero-alloc fast path when no hand card has `hand_exile_mana()`, excluding the spell being cast and owed hand-cost cards per CR 601.2a/601.2g) so mid-payment windows (Ward, Mana Leak, optional resolution payments) and direct casting work under CR 605.3a, and remove the `definitions.rs:768` carve-out. Add tests in `plc.rs` for payment-window activation and self-exclusion (1 Guide + 2 lands cannot cast Simian Spirit Guide; 2 Guides + 2 lands can).
+4. **Fix `CostChange::IncreaseLife` pre-target check and add missing Terror of the Peaks edge tests**:
+   - In `managym/src/flow/cost_modification.rs:463-482` (`effective_spell_life_cost`), pass `&cast.modes` to `SpellProgram::new` and check `requirements.iter().any(|req| req.min > 0 && { let mut c = self.legal_spell_targets(player, object, card_ref, req).peekable(); c.peek().is_some() && c.all(earns) })` instead of flattening all requirements together. This fixes optional-target spells (`min == 0`) being falsely blocked at 2 life when only Terror is on board, multi-clause spells with one forced-Terror clause, and modal spells.
+   - Add directed tests in `managym/cards/tests/cards/m21.rs` for: optional-target (`min: 0`) spell castable at 2 life with 0 targets when only Terror is on board; two Terrors targeted by one multi-target spell costing 6 life (unpayable at 5 life); Layer 6 ability loss removing the 3-life tax; `LifeTotalCantChange` preventing targeting Terror.
+5. **Close 5 Oracle rulings ledger gaps**:
+   - `rna.tithe_taker` (`2128550363c4`, `b9392f938187`): move from `out-of-scope` to `tested` with real two-seat witnesses in `managym/cards/tests/cards/rna.rs` (cost order increase-then-reduction with unchanged MV; Afterlife Spirit cannot block in the same declare-blockers step).
+   - `emn.spell_queller` (`76be369d9357`): add a negative assertion in `managym/cards/tests/cards/emn.rs` that an X spell with `X=3` (`Walking Ballista`, MV 6 > 4) is NOT a legal target (and MV 5 spell rejected), since `X=2` alone would still pass if X were ignored as 0.
+   - `clu.unruly_krasis` (`896932e206db`): assert in `managym/cards/tests/cards/clu.rs` that Krasis overwrites an earlier base-P/T-setting effect (not only preserves `+1/+1` counters).
+   - `jmp.witch_of_the_moors` (`3518ca8d3f6b`): add a 0-target witness in `managym/cards/tests/cards/jmp.rs` asserting the opponent still sacrifices a creature when no graveyard target is chosen.
+6. **Complete and record all handoff checks at the final commit**:
+   - Re-run `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`, `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets`, extension rebuild, `conformance_tests`, `conformance::differential::`, `catalog`, `observability`, `oracle_rulings`, affected card test roots, `coverage.py report --batch .lf/scratch/batch.tsv`, `rulings_census.py`, `judge_qa_census.py check`, `public_api.py check`, `test_check_scryfall.py`, `test_card_coverage_audit.py`, `test_text_observation.py`, `test_input_readings.py`, `test_pinned_pilot.py`, `test_academy_drift_gates.py`, and `test_experience_protocol.py`. Record exact commit SHA and results in `## Handoff check log`.
+
+## Deferred findings
+
+Below-bar items for `ship-review` (not blocking this review pass):
+
+- `OptionalPayment.max_times` (`managym/src/flow/resolution.rs:6457`): only bounds repeating `PaymentCost::Mana` via `ChoosePaymentX`; non-mana repeated `OptionalPayment` ignores `max_times` (field doc scopes it to repeating mana costs; no catalog caller uses non-mana bounded repeat).
+- `CostChange::IncreaseLife` with `target: None` (`managym/cards/tests/cards/definitions.rs:2481`): engine already supports untargeted static life increases, while `definitions.rs` allowlists only `target == "This"`; relax when the first untargeted life-tax card is authored.
+- Additional non-ruling edge tests: `ice.tinder_wall` fizzling when the targeted attacker is removed from combat (CR 506.4) or leaves the battlefield before resolution; `mat.tranquil_frillback` mode-0 destroy-artifact/enchantment and 0-mode decline tests; `blb.warren_warleader` mode-2 clause omits redundant `"card_type": "Creature"` alongside `"attacking": true`.
+- `managym/cards/tests/cards/tmp.rs` unused `zone_of` import (pre-existing outside this batch).
+
 ## Handoff check log
 
-_(Populated by `card-implement` and updated by `compress` with tested commit SHA and exact command results.)_
+- **`card-review` pass 1 (`856fa4a82`)**:
+  - PASS: `uv run python scripts/cards/coverage.py report --set cube-staples --batch .lf/scratch/batch.tsv` (25/25 ready, Problems: None)
+  - PASS: `uv run --no-project python scripts/rulings_census.py` (0 missing, 0 stale; batch 70 tested, 10 out-of-scope)
+  - PASS: `uv run --no-project python scripts/judge_qa_census.py check` (0 missing, 0 stale)
+  - PASS: `pytest tests/infra/test_card_coverage_audit.py tests/model/test_input_readings.py tests/model/test_admission.py tests/model/test_pinned_pilot.py tests/academy/test_academy_drift_gates.py tests/academy/test_experience_protocol.py` + `tests/semantic/test_text_observation.py -k "label or every_observed_field"` (20 passed)
+  - FAIL: `uv run python managym/cards/tests/cards/check_scryfall.py --bulk ... --key ...` (6 card mismatches on `mh1.soulherder` and `lci.stalactite_stalker`, plus expected unprinted `token.sorcerer_role`)
+  - FAIL: `pytest tests/infra/test_check_scryfall.py` (`test_native_catalog_face_join_and_snapshot_agreement` — missing 26 new printings + stale pre-merge `.so`)
+  - FAIL: `cargo test -p managym --features managym-test-support/fixtures --test conformance_tests` (2 failed: 26 missing Scryfall fixture entries + `naming_catalog_matches_printed_names_and_fixture_back_faces`)
+  - FAIL: `uv run python scripts/public_api.py check` (`BREAKING managym.PlayerTurnHistory.descended: removed` — missing from `managym/__init__.pyi`)
+  - FAIL: `cargo test -p managym-engine --lib conformance::differential::` (2 failed: `rejects_history_and_materialized_view_drift`, `taking_an_opponents_graveyard_card_counts_for_its_owner` — `expected descended: 0, got descended: 1`)
+  - DEFERRED (host lacks `cargo-nextest`): `uv run --no-project python scripts/card_tests.py` (runs in CI)
 
 ## Pass log
 

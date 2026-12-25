@@ -1,0 +1,188 @@
+<h1>Concept &amp; Card Review: Cube Staples 33 (25 cards, 5 shared mechanisms)</h1>
+
+<p><strong>Area &amp; setup:</strong> <code>managym</code> rules engine, catalog definitions, Oracle rulings ledger, and Python/Academy/policy-input projections for Task <code data-no-check>4907e2</code> (25 creature cards + 2 tokens across 23 sets), running on <code>mini-heart</code> with the shared native build slot and CI cross-consumer gates.</p>
+
+<section>
+  <h2>Decision: <code>iterate</code> (Pass 1)</h2>
+  <p>The five shared mechanisms mostly choose the right owners (<code>CostChange::IncreaseLife</code>, <code>SourceRelation::BlockedBySource</code>, <code>PlayerTurnHistory::descended</code>, <code>OptionalPayment.max_times</code>), and batch coverage is 25/25 assigned Oracle IDs ready. However, live verification against Scryfall, <code>public_api.py check</code>, <code>conformance_tests</code>, and rules inspection uncovered <strong>five blocking clusters</strong> that must be fixed before advancing: two cards have wrong printed stats/costs/keywords, <code>descended</code> breaks <code>public_api.py</code>, differential history conformance, and CR 700.11a face-reset rules, Simian Spirit Guide lacks CR 605.3a payment-window mana and <code>is_mana_ability</code> projection while carrying a misdiagnosed <code>#[ignore]</code>, <code>effective_spell_life_cost</code> mishandles optional/multi-clause/modal targets, and five Oracle rulings have wrong <code>out-of-scope</code> dispositions or non-discriminating witnesses.</p>
+</section>
+
+<section>
+  <h2>Domain vs Code Concepts</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>CR / Domain Concept</th>
+        <th>Code Owner</th>
+        <th>Alignment</th>
+        <th>Exact Mismatch</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Hand-zone activated mana ability (CR 605.1a, 605.3a, 605.3b)</td>
+        <td><code>ActivatedAbilityDefinition::hand_exile_mana</code> + <code>Game::exile_for_hand_mana</code></td>
+        <td><strong>Split / incomplete</strong></td>
+        <td>Works only at priority. Missing from <code>PaymentModel</code> / <code>PaymentStep</code> / affordability (cannot pay Ward, Mana Leak, or resolution costs with no priority window), projected as <code>is_mana_ability: false</code> in <code>observation.rs:3548</code>, and masked by a carve-out in <code>definitions.rs:768</code>.</td>
+      </tr>
+      <tr>
+        <td>Static additional life cost on spells (CR 118.8, 601.2f)</td>
+        <td><code>CostChange::IncreaseLife</code> + <code>Game::effective_spell_life_cost</code></td>
+        <td><strong>Good owner, pre-target edge bug</strong></td>
+        <td>Right single owner on <code>CostModification</code>, properly folded by <code>LifeCost::owed</code>. Pre-target check flattens all requirements from <code>SpellProgram::new(card_ref, &amp;[], ..)</code>, ignoring <code>cast.modes</code> and <code>req.min == 0</code> (blocks optional-target casts at 2 life; fails to catch single-forced-clause multi-target spells).</td>
+      </tr>
+      <tr>
+        <td>Blocking combat relation with LKI (CR 509.1g, 506.4, 608.2h)</td>
+        <td><code>SourceRelation::BlockedBySource</code> + <code>Game::blocked_by_source</code></td>
+        <td><strong>Aligned</strong></td>
+        <td>Cleanly reuses <code>CombatState::attacker_to_blockers</code> via LKI <code>PermanentId</code> without adding a new state vec. Only missing a negative test for attacker removal from combat / battlefield before resolution (deferred).</td>
+      </tr>
+      <tr>
+        <td>Descend turn counter (CR 700.11a, 712.8a, 715.4)</td>
+        <td><code>PlayerTurnHistory::descended</code> + <code>TurnCount::Descended</code></td>
+        <td><strong>Good owner, 3 contract bugs</strong></td>
+        <td>(1) Checked on <code>prior_object</code> before <code>show_zone_face(ZoneType::Graveyard)</code>, so back-face MDFC lands / manifested instants falsely descend and countered Adventures fail to descend. (2) Missing from <code>managym/__init__.pyi</code> (fails <code>public_api.py check</code>). (3) Never incremented in <code>differential.rs</code> <code>HistoryFold::apply</code> while compared at line 603.</td>
+      </tr>
+      <tr>
+        <td>Bounded repeated optional payment (CR 118.12, 603.12, 700.2)</td>
+        <td><code>OptionalPayment.max_times</code> + <code>Decision::ChoosePaymentX</code></td>
+        <td><strong>Aligned</strong></td>
+        <td>Single owner, omit-default serialization preserves digests, <code>Modes { up_to: X }</code> handles <code>min: 0</code>. Non-mana repeated costs ignore <code>max_times</code> (documented as mana-only; noted as deferred).</td>
+      </tr>
+      <tr>
+        <td>Printed card identity (Scryfall &amp; catalog conformance)</td>
+        <td><code>managym/cards/data/*.json</code> + <code>scryfall_cards/*.jsonl</code></td>
+        <td><strong>Broken on 2 cards + stale snapshot</strong></td>
+        <td><code>mh1.soulherder</code> is authored as <code>{1}{W}{G}</code> 2/2 Elf Cleric instead of <code>{1}{W}{U}</code> 1/1 Spirit; <code>lci.stalactite_stalker</code> is <code>{1}{B}</code> First strike instead of <code>{B}</code> Menace. All 26 new printings are absent from <code>scryfall_cards/*.jsonl</code> because the extension was stale when <code>refresh_card_fixture.py</code> ran.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Cross-Consumer &amp; Handoff Check Results (at <code>856fa4a82</code>)</h2>
+  <ul>
+    <li><strong>PASS:</strong> <code>coverage.py report --set cube-staples --batch .lf/scratch/batch.tsv</code> (25/25 ready, Problems: None)</li>
+    <li><strong>PASS:</strong> <code>rulings_census.py</code> (0 missing, 0 stale; 70 tested, 10 out-of-scope for batch), <code>judge_qa_census.py check</code> (0 missing, 0 stale)</li>
+    <li><strong>PASS:</strong> <code>test_card_coverage_audit.py</code>, <code>test_input_readings.py</code>, <code>test_admission.py</code>, <code>test_pinned_pilot.py</code>, <code>test_academy_drift_gates.py</code>, <code>test_experience_protocol.py</code>, <code>test_text_observation.py -k "label or every_observed_field"</code></li>
+    <li><strong>FAIL:</strong> <code>check_scryfall.py --bulk ...</code> — 6 real card errors on <code>mh1.soulherder</code> and <code>lci.stalactite_stalker</code> (plus expected unprinted <code>token.sorcerer_role</code>)</li>
+    <li><strong>FAIL:</strong> <code>tests/infra/test_check_scryfall.py</code> — snapshot out of sync with native catalog (missing 26 new printings; stale pre-merge <code>.so</code>)</li>
+    <li><strong>FAIL:</strong> <code>cargo test -p managym --features managym-test-support/fixtures --test conformance_tests</code> — 2 failures (<code>every_registered_printed_face_matches_scryfall_text_and_keywords</code> missing 26 fixture entries; <code>naming_catalog_matches_printed_names_and_fixture_back_faces</code>)</li>
+    <li><strong>FAIL:</strong> <code>scripts/public_api.py check</code> — <code>BREAKING managym.PlayerTurnHistory.descended: removed</code> (missing from <code>managym/__init__.pyi</code>)</li>
+    <li><strong>FAIL:</strong> <code>cargo test -p managym-engine --lib conformance::differential::</code> — 2 failed (<code>rejects_history_and_materialized_view_drift</code>, <code>taking_an_opponents_graveyard_card_counts_for_its_owner</code>): <code>expected descended: 0, got descended: 1</code> because <code>HistoryFold::apply</code> never increments <code>descended</code></li>
+    <li><strong>DEFERRED (tool absent):</strong> <code>scripts/card_tests.py</code> requires <code>cargo-nextest</code>, which is not installed on this host (runs in CI).</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Biggest Mismatches &amp; Recommendations</h2>
+
+  <h3>1. Wrong printed definitions on <code>mh1.soulherder</code> and <code>lci.stalactite_stalker</code></h3>
+  <lf-component name="before-after">
+    <div slot="before">
+      <p><strong>Current catalog (fails <code>check_scryfall.py</code>):</strong></p>
+      <lf-diff path="managym/cards/data/mh1.json" lines="1158-1170"></lf-diff>
+      <lf-diff path="managym/cards/data/lci.json" lines="1745-1760"></lf-diff>
+    </div>
+    <div slot="after">
+      <p><strong>Required Scryfall values (proposed):</strong></p>
+      <pre><code>mh1.soulherder:
+  "mana_cost": "{1}{W}{U}"
+  "subtypes": ["Spirit"]
+  "power": 1, "toughness": 1
+
+lci.stalactite_stalker:
+  "mana_cost": "{B}"
+  "keywords": ["menace"]
+  "text_box": "Menace\nAt the beginning of your end step, ..."</code></pre>
+      <p>Then rebuild the extension at current <code>HEAD</code> and run <code>refresh_card_fixture.py --bulk ...</code> so only the 26 new printings are added without reverting post-merge shards.</p>
+    </div>
+  </lf-component>
+
+  <h3>2. <code>PlayerTurnHistory::descended</code> reads pre-reset face &amp; omits <code>__init__.pyi</code> / <code>HistoryFold</code></h3>
+  <lf-component name="before-after">
+    <div slot="before">
+      <p><strong>Current <code>zones.rs</code> checks <code>prior_object</code> before graveyard face reset:</strong></p>
+      <lf-diff path="managym/src/flow/zones.rs" lines="1974-2013"></lf-diff>
+      <p><strong>Current <code>differential.rs</code> compares <code>descended</code> without folding it:</strong></p>
+      <lf-diff path="managym/src/conformance/differential.rs" lines="598-612"></lf-diff>
+    </div>
+    <div slot="after">
+      <p><strong>Proposed fix:</strong></p>
+      <ol>
+        <li>Move the <code>descended</code> increment in <code>zones.rs</code> to the graveyard-arrival block (around line 2185), checking <code>is_card &amp;&amp; old_zone.is_some_and(|z| z != to_zone) &amp;&amp; self.state[object_id].types.is_permanent()</code> after <code>show_zone_face(ZoneType::Graveyard)</code>.</li>
+        <li>In <code>differential.rs::HistoryFold::apply</code> (<code>GameEvent::CardMoved</code>), increment <code>history[owner.0].descended</code> when <code>card.is_card() &amp;&amp; from.is_some_and(|z| z != to) &amp;&amp; to == ZoneType::Graveyard</code> using the card's printed front face.</li>
+        <li>Add <code>descended: int</code> to <code>PlayerTurnHistory</code> in <code>managym/__init__.pyi</code> so <code>public_api.py check</code> passes.</li>
+      </ol>
+    </div>
+  </lf-component>
+
+  <h3>3. Simian Spirit Guide: priority-only carve-out, missing <code>is_mana_ability</code>, and false <code>#[ignore]</code></h3>
+  <lf-component name="before-after">
+    <div slot="before">
+      <p><strong>Current priority-only activation + false ninjutsu ignore + <code>observation.rs</code> omission:</strong></p>
+      <lf-diff path="managym/cards/tests/cards/definitions.rs" lines="764-772"></lf-diff>
+      <lf-file path="managym/src/agent/observation.rs" lines="3545-3562"></lf-file>
+      <lf-diff path="managym/cards/tests/cards/plc.rs" lines="545-571"></lf-diff>
+    </div>
+    <div slot="after">
+      <p><strong>Proposed fix:</strong></p>
+      <ol>
+        <li>Fix <code>simian_spirit_guide_cannot_pay_for_the_ninjutsu_that_returns_it</code> by removing the free <code>Mountain</code> spawned by <code>combat_priority_setup</code> (<code>support/game.rs:320</code>) and drop <code>#[ignore]</code>.</li>
+        <li>Mark <code>Action::ActivateCardAbility</code> with <code>is_mana_ability: true</code> in <code>observation.rs:3548</code> when the card ability <code>is_mana_ability()</code>, and test viewer privacy + activation locks.</li>
+        <li>Wire hand-exile mana into <code>PaymentModel</code> / <code>PaymentStep</code> / affordability (<code>automatic = false</code>, excluding the spell being cast and owed hand-cost cards, zero-allocation fast path when no hand card has <code>hand_exile_mana()</code>) so CR 605.3a payment windows (Ward, Mana Leak, optional resolution payments) work and the <code>definitions.rs</code> carve-out is removed.</li>
+      </ol>
+    </div>
+  </lf-component>
+
+  <h3>4. <code>CostChange::IncreaseLife</code> pre-target check flattens optional/multi-clause targets</h3>
+  <lf-component name="before-after">
+    <div slot="before">
+      <p><strong>Current pre-target loop in <code>cost_modification.rs</code>:</strong></p>
+      <lf-diff path="managym/src/flow/cost_modification.rs" lines="460-485"></lf-diff>
+    </div>
+    <div slot="after">
+      <p><strong>Proposed fix:</strong></p>
+      <pre><code>let requirements = SpellProgram::new(
+    card_ref,
+    &amp;cast.modes,
+    &amp;cast.announced_costs,
+)
+.requirements();
+requirements.iter().any(|requirement| {
+    requirement.min &gt; 0 &amp;&amp; {
+        let mut candidates = self
+            .legal_spell_targets(player, object, card_ref, requirement)
+            .peekable();
+        candidates.peek().is_some() &amp;&amp; candidates.all(earns)
+    }
+})</code></pre>
+      <p>Allows optional-target spells (<code>min == 0</code>) at 2 life when only Terror is on board, blocks multi-clause spells whose mandatory clause only has Terror, and respects already-chosen <code>cast.modes</code>.</p>
+    </div>
+  </lf-component>
+</section>
+
+<section>
+  <h2>Findings &amp; Dispositions</h2>
+  <ol>
+    <li><strong>Fix printed card data (<code>mh1.soulherder</code>, <code>lci.stalactite_stalker</code>) &amp; refresh Scryfall snapshot</strong> — <em>this work</em>. Rebuilding the extension at <code>HEAD</code> first eliminates the 25-shard diff Pass 24 saw.</li>
+    <li><strong>Fix <code>descended</code> across <code>zones.rs</code>, <code>differential.rs</code>, and <code>managym/__init__.pyi</code></strong> — <em>this work</em>. Restores CR 700.11a/712.8a/715.4 fidelity, differential history checks, and <code>public_api.py check</code>.</li>
+    <li><strong>Finish <code>plc.simian_spirit_guide</code> (drop misdiagnosed <code>#[ignore]</code>, wire <code>is_mana_ability</code>, integrate payment-window hand mana)</strong> — <em>this work</em>. If <code>PaymentModel</code> integration hits an Engine Budget regression despite a zero-alloc hand fast path, surface the concrete measurement for review rather than silently shipping a carve-out.</li>
+    <li><strong>Fix <code>effective_spell_life_cost</code> optional/multi-clause/modal pre-target check &amp; add Terror edge tests</strong> — <em>this work</em>. Covers optional targets, two Terrors (6 life), Layer 6 ability loss, and <code>LifeTotalCantChange</code>.</li>
+    <li><strong>Fix 5 Oracle ruling ledger gaps</strong> — <em>this work</em>:
+      <ul>
+        <li><code>rna.tithe_taker</code> (<code data-no-check>2128550363c4</code>, <code data-no-check>b9392f938187</code>): move from <code>out-of-scope</code> to <code>tested</code> with two-seat witnesses.</li>
+        <li><code>emn.spell_queller</code> (<code data-no-check>76be369d9357</code>): assert <code>X=3</code> (MV 6 &gt; 4) is rejected, not just <code>X=2</code> allowed.</li>
+        <li><code>clu.unruly_krasis</code> (<code data-no-check>896932e206db</code>): assert Krasis overwrites an earlier base-P/T-setting effect, not only keeps counters.</li>
+        <li><code>jmp.witch_of_the_moors</code> (<code data-no-check>3518ca8d3f6b</code>): add 0-target witness asserting opponent still sacrifices.</li>
+      </ul>
+    </li>
+    <li><strong>Deferred notes (below bar, for <code>ship-review</code>)</strong> — <em>separate / optional</em>:
+      <ul>
+        <li><code>OptionalPayment.max_times</code> on non-mana repeated costs (no catalog caller; field doc explicitly scopes to repeating mana costs).</li>
+        <li><code>definitions.rs:2481</code> allowing untargeted <code>CostChange::IncreaseLife</code> (engine already supports <code>target: None</code>; relax when first untargeted card lands).</li>
+        <li>Extra negative/edge tests: Tinder Wall attacker removed from combat/battlefield before resolution, Tranquil Frillback destroy-artifact mode &amp; 0-mode decline.</li>
+      </ul>
+    </li>
+  </ol>
+</section>
