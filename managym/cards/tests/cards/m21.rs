@@ -1612,7 +1612,10 @@ fn two_terror_tax_is_unpayable_at_five_life() {
     cast(&mut s, "Rime Chill");
     assert!(s.choose_target(Target::Permanent(terrors[0])));
     let targets = offered_targets(&s);
-    assert!(!targets.contains(&Target::Permanent(terrors[1])), "{targets:?}");
+    assert!(
+        !targets.contains(&Target::Permanent(terrors[1])),
+        "{targets:?}"
+    );
 }
 
 /// Life that can't change can't be paid, so Terror can't be targeted.
@@ -1629,5 +1632,8 @@ fn terror_of_the_peaks_untargetable_while_life_total_cannot_change() {
     );
     cast(&mut s, "Rime Chill");
     let targets = offered_targets(&s);
-    assert!(!targets.contains(&Target::Permanent(terrors[0])), "{targets:?}");
+    assert!(
+        !targets.contains(&Target::Permanent(terrors[0])),
+        "{targets:?}"
+    );
 }
