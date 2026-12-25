@@ -5769,12 +5769,6 @@ fn talions_messenger_loots_then_counters_a_faerie_only_after_a_discard() {
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     crate::support::play::attack_with(&mut s, messenger);
     settle(&mut s);
-    eprintln!(
-        "hand {} gy {} ev {:?}",
-        s.zone_size(0, ZoneType::Hand),
-        s.zone_size(0, ZoneType::Graveyard),
-        s.drain_events()
-    );
     assert_eq!(counters(&s, messenger), 1);
 }
 
