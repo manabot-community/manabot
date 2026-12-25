@@ -4830,7 +4830,7 @@ impl Game {
         let Decision::OrderReplacement { candidates, .. } = &suspended.decision else {
             unreachable!("expected a replacement order");
         };
-        let Some(candidate) = candidates.get(mode).cloned() else {
+        let Some(candidate) = candidates.get(mode) else {
             *self.state.suspended_decision_mut() = Some(suspended);
             return Err(AgentError("illegal replacement".into()));
         };
@@ -4839,12 +4839,12 @@ impl Game {
             .batch
             .as_mut()
             .expect("retained event batch");
-        if let Some(allocation) = self.redirection_allocation(batch, batch.cursor, &candidate) {
+        if let Some(allocation) = self.redirection_allocation(batch, batch.cursor, candidate) {
             suspended.decision = Decision::AllocateRedirection(Box::new(allocation));
             *self.state.suspended_decision_mut() = Some(suspended);
             return Ok(());
         }
-        self.choose_replacement(batch, &candidate);
+        self.choose_replacement(batch, candidate);
         self.run_payment_frame(suspended.frame)
     }
 
@@ -5211,10 +5211,12 @@ impl Game {
                     return Err(AgentError("illegal redirection amount".into()));
                 }
                 if allocation.is_complete() {
-                    let allocation = (**allocation).clone();
-                    let mut batch = suspended.frame.batch.take().expect("retained event batch");
-                    self.commit_redirection(&mut batch, &allocation);
-                    suspended.frame.batch = Some(batch);
+                    let batch = suspended
+                        .frame
+                        .batch
+                        .as_mut()
+                        .expect("retained event batch");
+                    self.commit_redirection(batch, allocation);
                     return self.run_payment_frame(suspended.frame);
                 }
                 *self.state.suspended_decision_mut() = Some(suspended);

@@ -628,6 +628,35 @@ pub(crate) enum ProposedEvent {
 }
 
 impl ProposedEvent {
+    /// Redirect the whole hit in place, or return the portion that splits off.
+    fn redirect_damage(&mut self, moved: u32, destination: ProposedDamageTarget) -> Option<Self> {
+        let Self::Damage {
+            source,
+            amount,
+            target,
+            combat,
+            cant_be_prevented,
+        } = self
+        else {
+            return None;
+        };
+        if moved == 0 {
+            return None;
+        }
+        if moved as i32 == *amount {
+            *target = destination;
+            return None;
+        }
+        *amount -= moved as i32;
+        Some(Self::Damage {
+            source: *source,
+            amount: moved as i32,
+            target: destination,
+            combat: *combat,
+            cant_be_prevented: *cant_be_prevented,
+        })
+    }
+
     /// An effect's instruction to destroy `target` (CR 701.8b).
     pub(crate) fn destroy(target: ObjectId) -> Self {
         Self::Destroy {
@@ -1610,21 +1639,18 @@ impl RedirectionAllocation {
         if self.is_complete() || !self.range().contains(&amount) {
             return false;
         }
-        self.allocated.push(amount);
-        self.remaining -= amount;
-        self.settle();
-        true
-    }
-
-    pub(crate) fn settle(&mut self) {
-        while !self.is_complete() {
+        let mut next = amount;
+        loop {
+            self.allocated.push(next);
+            self.remaining -= next;
+            if self.is_complete() {
+                return true;
+            }
             let range = self.range();
             if range.start() != range.end() {
-                return;
+                return true;
             }
-            let forced = *range.start();
-            self.allocated.push(forced);
-            self.remaining -= forced;
+            next = *range.start();
         }
     }
 }
@@ -2794,7 +2820,7 @@ impl Game {
         if recipients.len() < 2 || total <= shield || shield == 0 {
             return None;
         }
-        let mut allocation = RedirectionAllocation {
+        Some(RedirectionAllocation {
             player: candidate
                 .effect_controller
                 .unwrap_or_else(|| self.affected_player(&batch.events[member].event)),
@@ -2805,9 +2831,7 @@ impl Game {
             remaining: shield,
             recipients,
             allocated: Vec::new(),
-        };
-        allocation.settle();
-        (!allocation.is_complete()).then_some(allocation)
+        })
     }
 
     /// Commit a finished division: spend the shield, redirect each
@@ -2820,47 +2844,16 @@ impl Game {
     ) {
         let total: u32 = allocation.allocated.iter().sum();
         self.state.deplete_redirection(allocation.shield, total);
-        let mut portions = Vec::new();
-        for (recipient, &moved) in allocation.recipients.iter().zip(&allocation.allocated) {
+        // Insert later portions first so earlier member indices stay valid.
+        let shares = allocation.recipients.iter().zip(&allocation.allocated);
+        for (recipient, &moved) in shares.rev() {
             let pending = &mut batch.events[recipient.member];
             pending.applied.push(allocation.identity);
-            let ProposedEvent::Damage {
-                source,
-                amount,
-                target,
-                combat,
-                cant_be_prevented,
-            } = &mut pending.event
-            else {
-                continue;
-            };
-            if moved == 0 {
-                continue;
-            }
-            if moved as i32 == *amount {
-                *target = allocation.destination;
-            } else {
-                *amount -= moved as i32;
-                let portion = ProposedEvent::Damage {
-                    source: *source,
-                    amount: moved as i32,
-                    target: allocation.destination,
-                    combat: *combat,
-                    cant_be_prevented: *cant_be_prevented,
-                };
-                portions.push((
-                    recipient.member,
-                    pending.ordinal,
-                    portion,
-                    pending.applied.clone(),
-                ));
-            }
-        }
-        // Later members first, so earlier indices stay valid.
-        for (member, ordinal, portion, applied) in portions.into_iter().rev() {
-            if let Some(mut sibling) = self.pending_event(ordinal, portion) {
-                sibling.applied = applied;
-                batch.events.insert(member + 1, sibling);
+            if let Some(portion) = pending.event.redirect_damage(moved, allocation.destination) {
+                if let Some(mut sibling) = self.pending_event(pending.ordinal, portion) {
+                    sibling.applied = pending.applied.clone();
+                    batch.events.insert(recipient.member + 1, sibling);
+                }
             }
         }
     }
@@ -5859,16 +5852,7 @@ impl Game {
                         let Modification::Replacement(effect) = &record.modification else {
                             return false;
                         };
-                        if !matches!(
-                            &**effect,
-                            ReplacementEffect::ModifyDamage {
-                                transform: DamageTransform::RedirectNext {
-                                    to: RedirectTarget::Exact(_) | RedirectTarget::ExactPlayer(_),
-                                    ..
-                                },
-                                ..
-                            }
-                        ) {
+                        if effect.redirection().is_none() {
                             return false;
                         }
                         count += 1;
@@ -5975,8 +5959,7 @@ impl Game {
         .filter(|&object| self.lookup_current_permanent(object).is_ok())
     }
 
-    /// The permanent a redirection sends damage to, while it is still a
-    /// creature, planeswalker, or battle on the battlefield (CR 120.1a, 400.7).
+    /// The player or permanent still eligible to receive damage (CR 120.1a, 400.7).
     fn redirect_destination(&self, to: RedirectTarget) -> Option<ProposedDamageTarget> {
         let dest = match to {
             RedirectTarget::Selected => return None,
@@ -6739,17 +6722,7 @@ impl Game {
                     {
                         let moved = (*shield).min(*amount as u32);
                         self.state.deplete_redirection(timestamp, moved);
-                        if moved as i32 == *amount {
-                            *target = dest;
-                        } else {
-                            *amount -= moved as i32;
-                            let portion = ProposedEvent::Damage {
-                                source: *dealer,
-                                amount: moved as i32,
-                                target: dest,
-                                combat: *combat,
-                                cant_be_prevented: *cant_be_prevented,
-                            };
+                        if let Some(portion) = pending.event.redirect_damage(moved, dest) {
                             let applied = pending.applied.clone();
                             pending
                                 .split_off
