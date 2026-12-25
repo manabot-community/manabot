@@ -5691,6 +5691,40 @@ fn input_folds_permanent_history_when_the_roster_cannot_read_it() {
     }
 }
 
+/// CR 120.3: damage a permanent received this turn reaches the model as a
+/// number only when a card in the game reads the amount (Tangled Colony), under
+/// both frame layouts.
+#[test]
+fn input_projects_damage_received_this_turn_when_the_roster_reads_it() {
+    let player = PlayerId(0);
+    let definition = default_content_pack().definition_id("Gray Ogre").unwrap();
+    for reads in [false, true] {
+        let mut names = vec!["Gray Ogre"];
+        if reads {
+            names.push("Tangled Colony");
+        }
+        let mut game = priority_fixture_with_decklists(&names, DecklistMode::Open);
+        let ogre = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let object = game.permanent_object(ogre).unwrap();
+        game.state.record_damage_received(object, 3);
+        game.scenario_refresh_priority().unwrap();
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            let expected = fact(TextTerm::DamageReceivedThisTurn, number(3));
+            let carriers = input
+                .nodes
+                .iter()
+                .filter(|node| {
+                    node.definition == Some(definition.0) && node.programs.contains(&expected)
+                })
+                .count();
+            assert_eq!(carriers, usize::from(reads), "reader present: {reads}");
+        }
+    }
+}
+
 /// CR 120.2: the damage log reaches the model only when a card in the game
 /// reads it (Ojer Axonil's Temple of Power), under both frame layouts, summed
 /// per (seat, combat, colors) on each seat's node, and a search fork keeps it.
