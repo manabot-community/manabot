@@ -1,0 +1,6 @@
+
+- **`deck_stats + colored_sources` wins on every fold in both seeds.** Paired CIs exclude zero by a wide margin (`-0.13` to `-0.19` nats/draw), and seeds agree to `0.2 pp`. It closes `35%` of the gap still left between `color-bridge` and in-set training. It also predicts basic lands better than `target-native` (`1.682` vs `1.714`). Explicit color sources are the likely reason: pooling three sets gives the mana-base head three times as many examples.
+- **Frozen RL Scene ties `color-bridge` on FDN and TLA, helps slightly on VOW (`-0.054`), and collapses on FRA (`+0.247`).** Lack of exposure does not explain this, since the RL champion trained on FRA and TLA. The 384D vector plus projection seems to give E0 enough capacity to fit quirks of the three source sets, and that fit breaks on the one fold whose card pool is furthest from the rest. This is our best guess; we did not isolate it.
+- **Both JEPA variants are worse than `color-bridge` on all four folds** (`+0.07` to `+0.29` nats/draw) and slightly worse on basic lands.
+- **Cross-attention ties dot product everywhere**: within `0.0014` nats/draw on `deck_stats`, and at most `0.014` on the neural representations, with no consistent sign. On E0, the readout is not the bottleneck. The card features are.
+
