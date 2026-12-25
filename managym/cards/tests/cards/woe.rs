@@ -7565,6 +7565,7 @@ fn rapier_wit_and_answer(
                 }
             }
             ActionSpaceKind::Modal => choose_mode(s, mode),
+            ActionSpaceKind::Scry => choose(s, |a| matches!(a, Action::ScryCard { .. })),
             _ => {
                 if !s.choose_target(target) {
                     s.pass_priority();
@@ -7595,6 +7596,27 @@ mod hylda_of_the_icy_crown {
         assert_eq!(counters(&s, hylda), 1);
         assert_eq!(counters(&s, mine), 1);
         assert_eq!(counters(&s, theirs), 0);
+    }
+
+    #[test]
+    fn the_first_mode_creates_a_four_four_elemental_token() {
+        let mut s = five_color_setup(&["Hylda of the Icy Crown", "Gray Ogre", "Rapier Wit"]);
+        s.force_permanent_on_battlefield(0, "Hylda of the Icy Crown");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let before = s.zone_size(0, ZoneType::Battlefield);
+        rapier_wit_and_answer(&mut s, Target::Permanent(theirs), true, 0);
+        assert_eq!(s.zone_size(0, ZoneType::Battlefield), before + 1);
+    }
+
+    #[test]
+    fn the_third_mode_scries_two_then_draws_a_card() {
+        let mut s = five_color_setup(&["Hylda of the Icy Crown", "Gray Ogre", "Rapier Wit"]);
+        s.force_permanent_on_battlefield(0, "Hylda of the Icy Crown");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let before = crate::support::inspect::hand(&s, 0).len();
+        rapier_wit_and_answer(&mut s, Target::Permanent(theirs), true, 2);
+        // Rapier Wit leaves the hand when cast, so the draw nets one card.
+        assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 2);
     }
 
     #[test]
