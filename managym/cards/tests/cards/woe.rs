@@ -7789,3 +7789,36 @@ mod the_end {
         }
     }
 }
+
+/// A Dragon that enters after Goddric's pump resolves is not pumped (CR 611.2c).
+#[test]
+fn goddric_pump_does_not_reach_a_dragon_that_enters_afterwards() {
+    let mut s = five_color_setup(&["Goddric, Cloaked Reveler", "Shivan Dragon", "Gray Ogre"]);
+    let goddric = s.force_permanent_on_battlefield(0, "Goddric, Cloaked Reveler");
+    crate::support::game::clear_summoning_sickness(&mut s, goddric);
+    enter_ogres(&mut s, 2);
+    let dragon = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    let before = s.game().characteristics(dragon).pt();
+    activate(&mut s, goddric, 0);
+    pay_and_settle(&mut s);
+    assert_eq!(s.game().characteristics(dragon).pt().0, before.0 + 1);
+    let late = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    assert_ne!(late, dragon);
+    assert_eq!(s.game().characteristics(late).pt(), before);
+}
+
+/// A Role that falls off a dying host by state-based action did not leave with it,
+/// so Knight of Doves and Neva do not see it go (they trigger only when both are
+/// destroyed by the same effect).
+#[test]
+fn knight_of_doves_and_neva_ignore_a_role_that_falls_off_after_they_die() {
+    for name in ["Knight of Doves", "Neva, Stalked by Nightmares"] {
+        let mut s = five_color_setup(&[name, "Conceited Witch", "Lightning Bolt"]);
+        let host = s.force_permanent_on_battlefield(0, name);
+        resolve_adventure(&mut s, "Conceited Witch", Some(Target::Permanent(host)));
+        assert_eq!(roles_on(&s, 0, host), ["Wicked"]);
+        die(&mut s, host);
+        let birds = s.battlefield_permanents_named(0, "Bird Token").len();
+        assert_eq!(birds, 0, "{name}");
+    }
+}
