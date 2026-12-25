@@ -7466,6 +7466,34 @@ fn talions_messenger_loots_then_counters_a_faerie_only_after_a_discard() {
     assert_eq!(counters(&s, messenger), 1);
 }
 
+/// The counter's target is chosen when the reflexive trigger is put on the stack, after the
+/// discard, not when Talion's Messenger's attack trigger goes on the stack.
+#[test]
+fn talions_messenger_chooses_its_counter_target_only_after_the_discard() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::counters,
+    };
+
+    let mut s = combat_priority_setup(&["Talion's Messenger", "Barrow Naughty"]);
+    let messenger = s.force_permanent_on_battlefield(0, "Talion's Messenger");
+    clear_summoning_sickness(&mut s, messenger);
+    s.force_permanent_on_battlefield(0, "Barrow Naughty");
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with(&mut s, messenger);
+    // The attack trigger goes on the stack without a target.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    s.pass_priority();
+    // The loot resolves, then the reflexive trigger asks for its target (CR 603.12).
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.game().state.stack_objects.is_empty());
+    s.step_action(0);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    assert_eq!(counters(&s, messenger), 1);
+}
+
 /// Cast Twisted Sewer-Witch and let its enters trigger resolve.
 fn cast_sewer_witch(s: &mut Scenario) {
     let card = force_new_card_in_hand(s, 0, "Twisted Sewer-Witch");
