@@ -397,3 +397,7 @@ Remaining: target 2 e2e projection witness (Observation/PolicyInput both card_fr
 ## Pass 6 result
 - 0835aaeae: Role-token death witness (Tabby/Visitor), shroud Rat + hexproof Syr Armont Role witnesses; rows 343c/af49/0698 (Armont, Sewer-Witch) repointed. Census 0 missing/stale.
 - Still open: Talion's Messenger reflexive (f0bd), Yenna non-copy modification (966b) + token Estrid upkeep trigger assert, six edge groups (Tangled Colony, Will, Talion, Yenna, Sewer-Witch, Totentanz token), .so rebuild + gates (s_z woe::, coverage.py, judge_qa_census, text_observation pytest). Note: settle picks target index 0; force extra creatures after the ETB resolves.
+
+## Pass 7 result
+- Talion's Messenger reflexive witness (`talions_messenger_chooses_its_counter_target_only_after_the_discard`): attack trigger has no target; target asked after loot resolves; f0bd row repointed. Census clean.
+- Still open: Yenna non-copy modification (966b) + token Estrid upkeep trigger assert; six edge groups (Tangled Colony, Will, Talion, Yenna, Sewer-Witch, Totentanz token); .so rebuild + gates (s_z woe::, coverage.py --batch, judge_qa_census, text_observation pytest).
