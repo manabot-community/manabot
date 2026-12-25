@@ -850,6 +850,49 @@ fn play_grant_face_down_adventure_only_ends_when_its_source_leaves() {
     check_private_exile(&game, exiled, None);
 }
 
+/// Sentinel of Lost Lore targets only face-up exiled Adventure cards: a
+/// face-down one has no characteristics (CR 708.2), so mode 1 is not offered.
+#[test]
+fn sentinel_of_lost_lore_offers_the_adventure_mode_only_for_face_up_exile() {
+    use crate::flow::proposed_event::ZoneEntry;
+    for face_down in [false, true] {
+        let owner = PlayerId(0);
+        let mut game = priority_fixture(&["Sentinel of Lost Lore", "Mosswood Dreadknight"]);
+        let knight = hand_card(&mut game, owner, "Mosswood Dreadknight");
+        let appearance = game.latest_appearance(knight).unwrap();
+        game.move_object_with_entry(
+            appearance,
+            ZoneType::Exile,
+            ZoneEntry {
+                face_down,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let sentinel = hand_card(&mut game, owner, "Sentinel of Lost Lore");
+        game.move_object(sentinel, ZoneType::Battlefield);
+        game.scenario_refresh_priority().unwrap();
+        for _ in 0..4 {
+            let space = game.action_space().unwrap();
+            if space
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::ChooseMode { .. }))
+            {
+                break;
+            }
+            step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+        }
+        let offered_first = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        assert_eq!(offered_first, !face_down, "face_down = {face_down}");
+    }
+}
+
 #[test]
 fn flameshape_projects_conditional_land_grants_only_for_the_controller() {
     use crate::state::card::SpellProfile;

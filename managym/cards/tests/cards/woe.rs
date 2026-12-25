@@ -13027,31 +13027,41 @@ fn count_named(s: &Scenario, player: usize, name: &str) -> usize {
     s.battlefield_permanents_named(player, name).len()
 }
 
-/// Ogre Chitterlord counts the Rats it just made: four Rats give no pump,
-/// the attack trigger's two more make six and pump every Rat +2/+0.
+/// Ogre Chitterlord counts the Rats it just made: with a second Chitterlord
+/// out, four Rats give no pump, and the attack trigger's two more make six and
+/// pump every Rat +2/+0.
 #[test]
 fn ogre_chitterlord_pumps_rats_only_at_five() {
     use crate::support::{
         game::clear_summoning_sickness,
-        inspect::permanent_named,
         play::{attack_with, enter_and_settle},
     };
-    let mut s = five_color_setup(&["Ogre Chitterlord", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Ogre Chitterlord"]);
     enter_and_settle(&mut s, "Ogre Chitterlord");
-    let ogre = permanent_named(&s, "Ogre Chitterlord");
     assert_eq!(count_named(&s, 0, "Rat Token"), 2);
     let rat = s.battlefield_permanents_named(0, "Rat Token")[0];
-    assert_eq!(s.game().characteristics(rat).pt(), (1, 1));
-    s.force_permanent_on_battlefield(0, "Gray Ogre");
-    clear_summoning_sickness(&mut s, ogre);
-    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
-    attack_with(&mut s, ogre);
-    settle(&mut s);
+    assert_eq!(
+        s.game().characteristics(rat).pt(),
+        (1, 1),
+        "two Rats: no pump"
+    );
+    enter_and_settle(&mut s, "Ogre Chitterlord");
     assert_eq!(count_named(&s, 0, "Rat Token"), 4);
     assert_eq!(
         s.game().characteristics(rat).pt(),
         (1, 1),
         "four Rats: no pump"
+    );
+    let ogre = s.battlefield_permanents_named(0, "Ogre Chitterlord")[0];
+    clear_summoning_sickness(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(count_named(&s, 0, "Rat Token"), 6);
+    assert_eq!(
+        s.game().characteristics(rat).pt(),
+        (3, 1),
+        "six Rats: +2/+0"
     );
 }
 
@@ -13538,12 +13548,61 @@ fn rotisserie_elemental_sacrifices_for_cards_equal_to_its_skewer_counters() {
     }
 }
 
-/// Ruling 63ab664f01f7: "If you do" needs the sacrifice to happen. A
+/// Ruling 63ab664f01f7: cards played from exile follow normal costs and
+/// timing — an exiled land is played with the land drop (at sorcery speed) and
+/// an exiled creature spell still needs its mana cost and main phase.
+#[test]
+fn rotisserie_elemental_exiled_cards_follow_normal_costs_and_timing() {
+    use crate::support::{
+        game::{clear_summoning_sickness, pin_library_top, set_counters},
+        play::{attack_with, castable_with_pool},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind::Skewer};
+    let mut s = five_color_unfunded_setup(&["Rotisserie Elemental", "Forest", "Gray Ogre"]);
+    let elemental = s.force_permanent_on_battlefield(0, "Rotisserie Elemental");
+    clear_summoning_sickness(&mut s, elemental);
+    set_counters(&mut s, elemental, Skewer, 1);
+    let top = pin_library_top(&mut s, 0, &["Forest", "Gray Ogre"]);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, elemental);
+    for _ in 0..12 {
+        if s.life(1) < 20 {
+            break;
+        }
+        s.pass_priority();
+    }
+    settle_answering_may(&mut s, true);
+    let (forest, ogre) = (now(&s, top[0]), now(&s, top[1]));
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    let playable = |s: &mut Scenario, id| {
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.action_space().actions.iter().any(|a| {
+            matches!(a, Action::PlayLand { object, .. } | Action::CastSpell { object, .. } if *object == id)
+        })
+    };
+    assert!(!playable(&mut s, forest), "no land drop in combat");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(playable(&mut s, forest), "land drop in a main phase");
+    assert!(
+        !castable_with_pool(&mut s, "", ogre),
+        "creature needs its cost"
+    );
+    assert!(
+        castable_with_pool(&mut s, "2R", ogre),
+        "creature at full cost"
+    );
+}
+
+/// CR 608.2c: "If you do" needs the sacrifice to happen. A
 /// Rotisserie Elemental destroyed in response to its trigger is not
 /// sacrificed on resolution, so nothing is exiled.
 #[test]
 fn rotisserie_elemental_killed_in_response_exiles_nothing() {
-    use crate::support::{game::clear_summoning_sickness, play::{attack_with, bolt}};
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, bolt},
+    };
     let mut s = five_color_setup(&["Rotisserie Elemental", "Lightning Bolt"]);
     let elemental = s.force_permanent_on_battlefield(0, "Rotisserie Elemental");
     clear_summoning_sickness(&mut s, elemental);
@@ -13558,7 +13617,12 @@ fn rotisserie_elemental_killed_in_response_exiles_nothing() {
     }
     bolt(&mut s, elemental);
     settle_answering_may(&mut s, true);
-    assert!(zone_named(&s, 0, "Rotisserie Elemental", ZoneType::Graveyard));
+    assert!(zone_named(
+        &s,
+        0,
+        "Rotisserie Elemental",
+        ZoneType::Graveyard
+    ));
     assert_eq!(s.zone_size(0, ZoneType::Exile), exile_before);
 }
 
@@ -13596,6 +13660,271 @@ fn rowan_scion_of_war_locks_in_life_lost_when_the_ability_resolves() {
             "{{2}}{{R}} Gray Ogre for {{R}} only when the life was already lost"
         );
     }
+}
+
+/// Advance to player 0's beginning of combat, letting the Celebration check run.
+fn celebration_counters_after_combat_begins(s: &mut Scenario, pests: PermanentId) -> i32 {
+    use managym::flow::turn::StepKind;
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    settle(s);
+    crate::support::inspect::counters_of(
+        s,
+        pests,
+        managym::state::permanent::CounterKind::PlusOnePlusOne,
+    )
+}
+
+/// Pests of Honor's Celebration needs two nonland permanents entering under
+/// its controller this turn, even if one has since left; lands do not count.
+#[test]
+fn pests_of_honor_celebrates_with_two_nonland_permanents_entering() {
+    use crate::support::play::{bolt, enter_and_settle};
+    // (nonland entering, lands entering, nonland then killed, expected counters)
+    for (nonland, lands, killed, expected) in
+        [(0, 0, 0, 0), (1, 1, 0, 0), (2, 0, 0, 1), (2, 0, 1, 1)]
+    {
+        let mut s = five_color_setup(&["Pests of Honor", "Gray Ogre", "Forest", "Lightning Bolt"]);
+        let pests = s.force_permanent_on_battlefield(0, "Pests of Honor");
+        let mut entered = Vec::new();
+        for _ in 0..nonland {
+            enter_and_settle(&mut s, "Gray Ogre");
+            entered.push(crate::support::inspect::permanent_named(&s, "Gray Ogre"));
+        }
+        for _ in 0..lands {
+            enter_and_settle(&mut s, "Forest");
+        }
+        for _ in 0..killed {
+            bolt(&mut s, entered[0]);
+            settle(&mut s);
+        }
+        assert_eq!(
+            celebration_counters_after_combat_begins(&mut s, pests),
+            expected,
+            "{nonland} nonland, {lands} land, {killed} killed"
+        );
+    }
+}
+
+/// Provisions Merchant's attack trigger pumps attackers only if a Food is
+/// sacrificed; declining leaves the attack unchanged.
+#[test]
+fn provisions_merchant_sacrifices_food_for_a_team_pump() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{keywords, permanent_named},
+        play::{attack_with, enter_and_settle},
+    };
+    use managym::state::card::Keyword;
+    for accept in [false, true] {
+        let mut s = five_color_setup(&["Provisions Merchant"]);
+        enter_and_settle(&mut s, "Provisions Merchant");
+        let merchant = permanent_named(&s, "Provisions Merchant");
+        assert_eq!(count_named(&s, 0, "Food Token"), 1);
+        clear_summoning_sickness(&mut s, merchant);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, merchant);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| {
+            if accept {
+                matches!(a, Action::SelectCard { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        settle_answering_may(&mut s, accept);
+        assert_eq!(
+            s.game().characteristics(merchant).pt(),
+            if accept { (4, 4) } else { (3, 3) }
+        );
+        assert_eq!(keywords(&s, merchant).has(Keyword::Trample), accept);
+        assert_eq!(count_named(&s, 0, "Food Token"), usize::from(!accept));
+    }
+}
+
+/// Realm-Scorcher Hellkite adds four mana only when bargained, and pings for
+/// {1}{R}.
+#[test]
+fn realm_scorcher_hellkite_pings_for_one_red() {
+    let mut s = five_color_unfunded_setup(&["Realm-Scorcher Hellkite"]);
+    let hellkite = s.force_permanent_on_battlefield(0, "Realm-Scorcher Hellkite");
+    s.set_player_mana_pool(0, "1R");
+    activate(&mut s, hellkite, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 19);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
+/// Old Flitterfang's activated ability sacrifices another creature or artifact
+/// for +2/+2, and never the Flitterfang itself.
+#[test]
+fn old_flitterfang_sacrifices_another_permanent_for_a_pump() {
+    use crate::support::inspect::permanent_named;
+    let mut s = five_color_setup(&["Old Flitterfang", "Gray Ogre"]);
+    let fang = s.force_permanent_on_battlefield(0, "Old Flitterfang");
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !s.action_space().actions.iter().any(|a| matches!(
+            a,
+            Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == fang
+        )),
+        "nothing else to sacrifice"
+    );
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, fang, 0);
+    settle(&mut s);
+    assert!(zone_named(&s, 0, "Gray Ogre", ZoneType::Graveyard));
+    assert_eq!(
+        s.game()
+            .characteristics(permanent_named(&s, "Old Flitterfang"))
+            .pt(),
+        (5, 6)
+    );
+}
+
+/// Sentinel of Lost Lore's second mode puts a non-owned Adventure card from
+/// exile on the bottom of its owner's library; a face-down card is no target
+/// (ruling 6da23625c0ef covers face-up cards only).
+#[test]
+fn sentinel_of_lost_lore_sends_an_opponents_adventure_card_to_the_bottom() {
+    use crate::support::game::move_card;
+    let mut s = five_color_setup(&["Sentinel of Lost Lore", "Beluna Grandsquall"]);
+    let theirs = crate::support::inspect::library_card(&s, 1, "Beluna Grandsquall");
+    let theirs = move_card(&mut s, theirs, ZoneType::Exile);
+    enter_until(&mut s, "Sentinel of Lost Lore", ActionSpaceKind::Modal);
+    choose_mode_for(&mut s, 1);
+    decline_action(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::ExiledCard(now(&s, theirs))));
+    settle(&mut s);
+    let theirs = now(&s, theirs);
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Library));
+    let library: Vec<_> = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, PlayerId(1))
+        .iter()
+        .copied()
+        .collect();
+    let top = s.game().state.zones.top(ZoneType::Library, PlayerId(1));
+    let bottom = if top == library.last().copied() {
+        library.first()
+    } else {
+        library.last()
+    };
+    assert_eq!(
+        bottom.copied(),
+        Some(theirs),
+        "bottom of the owner's library"
+    );
+}
+
+/// Sharae's draw triggers only once each turn: a second tap draws nothing.
+#[test]
+fn sharae_of_numbing_depths_draws_once_each_turn() {
+    let mut s = five_color_setup(&["Sharae of Numbing Depths", "Dispatch", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Sharae of Numbing Depths");
+    let a = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let b = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    for target in [a, b] {
+        crate::support::play::cast(&mut s, "Dispatch");
+        assert!(s.choose_target(Target::Permanent(target)));
+        spend_colorless(&mut s);
+        crate::support::play::resolve_top(&mut s);
+        settle(&mut s);
+        assert!(crate::support::inspect::tapped(&s, target));
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand + 1,
+            "one draw for the first tap, none for the second"
+        );
+    }
+}
+
+/// Rowan's discount covers black and/or red spells once, reduces only
+/// generic mana, ignores other colors, needs sorcery timing, outlives Rowan
+/// and ends with the turn.
+#[test]
+fn rowan_scion_of_war_discounts_black_and_red_spells_only() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{bolt, castable_with_pool},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Rowan, Scion of War",
+        "Lightning Bolt",
+        "Vampire Nighthawk",
+        "Bloodbraid Elf",
+        "Sol Ring",
+        "Provisions Merchant",
+    ]);
+    let rowan = s.force_permanent_on_battlefield(0, "Rowan, Scion of War");
+    clear_summoning_sickness(&mut s, rowan);
+    s.set_player_mana_pool(0, "R");
+    let self_bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, self_bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    // Sorcery timing: nothing activates with a spell on the stack.
+    assert!(!s.action_space().actions.iter().any(|a| matches!(
+        a,
+        Action::ActivateAbility { permanent, .. } if *permanent == rowan
+    )));
+    s.pass_priority();
+    s.pass_priority();
+    s.assert_life(0, 17);
+    activate(&mut s, rowan, 0);
+    settle(&mut s);
+    let doom = force_new_card_in_hand(&mut s, 0, "Vampire Nighthawk");
+    let command = force_new_card_in_hand(&mut s, 0, "Bloodbraid Elf");
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    let merchant = force_new_card_in_hand(&mut s, 0, "Provisions Merchant");
+    // CR 107.1b + 601.2f: generic mana only, never below zero.
+    assert!(
+        castable_with_pool(&mut s, "BB", doom),
+        "{{1}}{{B}}{{B}} black"
+    );
+    assert!(
+        !castable_with_pool(&mut s, "B", doom),
+        "colors are not reduced"
+    );
+    assert!(
+        castable_with_pool(&mut s, "RG", command),
+        "red, capped by its {{2}}"
+    );
+    assert!(
+        !castable_with_pool(&mut s, "R", command),
+        "colors are not reduced"
+    );
+    assert!(!castable_with_pool(&mut s, "", ring), "colorless");
+    assert!(!castable_with_pool(&mut s, "GG", merchant), "green");
+    // The amount is locked in and survives Rowan leaving the battlefield.
+    s.set_player_mana_pool(0, "R");
+    bolt(&mut s, rowan);
+    settle(&mut s);
+    assert!(zone_named(
+        &s,
+        0,
+        "Rowan, Scion of War",
+        ZoneType::Graveyard
+    ));
+    assert!(castable_with_pool(&mut s, "BB", doom), "outlives Rowan");
+    // Consumers see the resolved amount, not the "life lost" formula.
+    let shared = managym::agent::shared_effects::project(s.game());
+    assert!(
+        shared
+            .iter()
+            .any(|data| data.effect.modification == "SpellCost"),
+        "shared effects project the discount"
+    );
+    // It ends with the turn: the next turn's Doom Blade costs full price.
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    assert!(
+        !castable_with_pool(&mut s, "BB", doom),
+        "expired at end of turn"
+    );
 }
 
 /// Sharae of Numbing Depths draws when its own enters trigger taps an
