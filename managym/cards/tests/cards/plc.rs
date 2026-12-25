@@ -546,7 +546,7 @@ fn simian_spirit_guide_mana_pays_for_a_spell_without_lands() {
 /// returning the Simian (ninjutsu) to hand — hand mana is not available while
 /// costs are paid, so {2}{U}{B} stays unaffordable with only three other mana.
 #[test]
-#[ignore = "simian-ninjutsu-affordability: ninjutsu is offered as affordable by counting the returned Simian's own hand mana"]
+#[ignore = "4907e2: ninjutsu is offered as affordable by counting the returned Simian's own hand mana"]
 fn simian_spirit_guide_cannot_pay_for_the_ninjutsu_that_returns_it() {
     use crate::support::{
         game::{clear_summoning_sickness, combat_priority_setup},
