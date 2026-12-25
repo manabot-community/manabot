@@ -5949,6 +5949,46 @@ fn hamlet_glutton_costs_two_less_when_bargained() {
     }
 }
 
+/// Hamlet Glutton resolves for five mana when bargained and seven when not,
+/// and gains 3 life when it enters either way.
+#[test]
+fn hamlet_glutton_resolves_bargained_and_unbargained_and_gains_three_life() {
+    for bargain in [true, false] {
+        let mut s = five_color_unfunded_setup(&["Hamlet Glutton"]);
+        s.set_player_mana_pool(0, if bargain { "CCCGG" } else { "CCCCCGG" });
+        let food = s
+            .game_mut()
+            .create_token("token.food", PlayerId(0))
+            .unwrap();
+        let food_card = card_of(&s, food);
+        let glutton = force_new_card_in_hand(&mut s, 0, "Hamlet Glutton");
+        cast_card(&mut s, glutton);
+        if s.action_space().kind != ActionSpaceKind::LookAndSelect {
+            choose(&mut s, |a| {
+                if bargain {
+                    matches!(a, Action::PayCost { .. })
+                } else {
+                    matches!(a, Action::Decline { .. })
+                }
+            });
+        }
+        if bargain && s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            select_card(&mut s, food_card);
+        }
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            pay_rest(&mut s);
+        }
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Hamlet Glutton").len(), 1);
+        assert_eq!(s.life(0), 23, "bargain {bargain}");
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Food Token").len(),
+            usize::from(!bargain),
+            "the Food is sacrificed only to bargain"
+        );
+    }
+}
+
 /// Lodestone Golem's {1} tax lands before Bargain's {2} reduction (CR 601.2f):
 /// bargained Hamlet Glutton costs {4}{G}{G}, unbargained {6}{G}{G}.
 #[test]
@@ -6265,6 +6305,18 @@ mod imodane_the_pyrohammer {
         cast_bolt_at(&mut s, 0, Target::Permanent(giant));
         assert_eq!(s.life(0), 20, "the Bolt belongs to Imodane's opponent");
         assert_eq!(s.life(1), 20);
+    }
+
+    /// An untargeted sweep has no target, so the "only target" test fails (CR 115.9c).
+    #[test]
+    fn an_untargeted_damage_sweep_does_not_trigger() {
+        let (mut s, giant) = setup(&["Pyroclasm"]);
+        let pyroclasm = force_new_card_in_hand(&mut s, 0, "Pyroclasm");
+        cast_card(&mut s, pyroclasm);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(pt(&s, giant), (3, 3));
+        assert_eq!(s.life(1), 20, "Pyroclasm damaged creatures only");
     }
 
     #[test]
