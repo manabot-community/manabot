@@ -7377,6 +7377,30 @@ fn johann_casts_one_instant_or_sorcery_from_the_library_top_each_turn() {
     assert!(!castable(&mut s, second), "once each turn");
 }
 
+/// Johann lets only its controller look at their library's top card; the
+/// opponent's observation shows nothing of it.
+#[test]
+fn johann_shows_the_library_top_to_its_controller_only() {
+    use crate::support::game::pin_library_top;
+    use managym::agent::observation::Observation;
+    let mut s = five_color_setup(&["Johann, Apprentice Sorcerer", "Lightning Bolt"]);
+    pin_library_top(&mut s, 0, &["Lightning Bolt"]);
+    assert!(Observation::for_player(s.game(), PlayerId(0))
+        .agent
+        .known_library
+        .is_empty());
+    s.force_permanent_on_battlefield(0, "Johann, Apprentice Sorcerer");
+    let own = Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(
+        own.agent.known_library.keys().copied().collect::<Vec<_>>(),
+        [0]
+    );
+    assert!(Observation::for_player(s.game(), PlayerId(1))
+        .opponent
+        .known_library
+        .is_empty());
+}
+
 #[test]
 fn malevolent_witchkite_sacrifices_tokens_and_draws_that_many() {
     let mut s = five_color_setup(&["Malevolent Witchkite"]);
