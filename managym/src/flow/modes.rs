@@ -40,9 +40,14 @@ impl Game {
         x: i32,
         triggering_amount: i32,
         triggering_modes: u8,
+        kicked: bool,
         legal: impl Fn(usize) -> bool,
     ) -> ModeSelection {
         let (min, max) = match &rule.up_to {
+            // CR 702.33a: "If this spell was kicked, choose any number instead."
+            _ if kicked && rule.when_kicked == Some(WhenKicked::ChooseAnyNumber) => {
+                (0, rule.modes.len())
+            }
             None => (1, 1),
             Some(limit) => {
                 let mut frame = EffectFrame::at_announcement(player, None, x, false);

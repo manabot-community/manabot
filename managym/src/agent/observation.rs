@@ -1281,11 +1281,17 @@ impl ContinuousEffectData {
             return;
         };
         if let Some((dest, _)) = replacement.redirection() {
-            let name = game.observed_object_name(dest);
+            let name = match dest {
+                crate::state::card::RedirectTarget::ExactPlayer(player) => {
+                    game.state.players[player.0].name.to_string()
+                }
+                crate::state::card::RedirectTarget::Exact(dest) => game.observed_object_name(dest),
+                crate::state::card::RedirectTarget::Selected => return,
+            };
             self.description = self
                 .description
                 .take()
-                .map(|text| text.replace("the chosen permanent", &name));
+                .map(|text| text.replace("the chosen target", &name));
         }
         if let ReplacementEffect::ModifyDamage {
             source: DamageSource::Exact(source),
@@ -3747,8 +3753,17 @@ impl Observation {
                     ) => {
                         return candidates
                             .get(*mode)
-                            .and_then(|candidate| visible.reference(candidate.focus()).object)
-                            .map(|id| PublicId(id as u32))
+                            .and_then(|candidate| match candidate.focus() {
+                                crate::flow::proposed_event::ReplacementFocus::Object(object) => {
+                                    visible
+                                        .reference(object)
+                                        .object
+                                        .map(|id| PublicId(id as u32))
+                                }
+                                crate::flow::proposed_event::ReplacementFocus::Player(player) => {
+                                    Some(game.state.players[player.0].id)
+                                }
+                            })
                             .into_iter()
                             .collect();
                     }
@@ -3775,6 +3790,27 @@ impl Observation {
                         Action::ChooseMode { .. },
                         Some(Decision::PartitionPiles { looked, next, .. }),
                     ) => return smallvec![game.observed_object_id(looked[*next])],
+                    // A redirected amount is about the recipient losing it
+                    // and the destination taking it.
+                    (
+                        Action::ChooseMode { .. },
+                        Some(Decision::AllocateRedirection(allocation)),
+                    ) => {
+                        return allocation
+                            .current()
+                            .map(|recipient| recipient.target)
+                            .into_iter()
+                            .chain([allocation.destination])
+                            .filter_map(|target| match target {
+                                crate::flow::proposed_event::ProposedDamageTarget::Object(
+                                    object,
+                                ) => game.state.permanent_of(object),
+                                _ => None,
+                            })
+                            .filter_map(|permanent| game.state.permanents[permanent].as_ref())
+                            .map(|permanent| permanent.id)
+                            .collect();
+                    }
                     // An amount of combat damage is about the attacker
                     // assigning it and the blocker receiving it.
                     (

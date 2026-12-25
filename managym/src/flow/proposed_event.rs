@@ -628,6 +628,35 @@ pub(crate) enum ProposedEvent {
 }
 
 impl ProposedEvent {
+    /// Redirect the whole hit in place, or return the portion that splits off.
+    fn redirect_damage(&mut self, moved: u32, destination: ProposedDamageTarget) -> Option<Self> {
+        let Self::Damage {
+            source,
+            amount,
+            target,
+            combat,
+            cant_be_prevented,
+        } = self
+        else {
+            return None;
+        };
+        if moved == 0 {
+            return None;
+        }
+        if moved as i32 == *amount {
+            *target = destination;
+            return None;
+        }
+        *amount -= moved as i32;
+        Some(Self::Damage {
+            source: *source,
+            amount: moved as i32,
+            target: destination,
+            combat: *combat,
+            cant_be_prevented: *cant_be_prevented,
+        })
+    }
+
     /// An effect's instruction to destroy `target` (CR 701.8b).
     pub(crate) fn destroy(target: ObjectId) -> Self {
         Self::Destroy {
@@ -901,15 +930,19 @@ pub(crate) enum CandidateEffect {
     ReboundExile,
     MadnessExile,
     BuybackHand,
+    /// CR 702.52a: mill this many cards and return the dredge card instead of drawing.
+    Dredge(u8),
 }
 
 impl CandidateEffect {
     pub(crate) fn declared(&self) -> Option<&ReplacementEffect> {
         match self {
             Self::Declared(effect) => Some(effect),
-            Self::AdventureExile | Self::ReboundExile | Self::MadnessExile | Self::BuybackHand => {
-                None
-            }
+            Self::AdventureExile
+            | Self::ReboundExile
+            | Self::MadnessExile
+            | Self::BuybackHand
+            | Self::Dredge(_) => None,
         }
     }
 }
@@ -930,6 +963,9 @@ impl serde::Serialize for CandidateEffect {
             }
             Self::ReboundExile => {
                 serializer.serialize_unit_variant("ReplacementEffect", 0, "ReboundExile")
+            }
+            Self::Dredge(n) => {
+                serializer.serialize_newtype_variant("ReplacementEffect", 0, "Dredge", n)
             }
         }
     }
@@ -1054,21 +1090,26 @@ impl ReplacementCandidate {
     }
 
     /// CR 614.9: a resolved redirection shield is told apart by where it sends damage.
-    pub(crate) fn redirect_destination(&self) -> Option<(ObjectId, u32)> {
+    pub(crate) fn redirect_destination(&self) -> Option<(RedirectTarget, u32)> {
         self.effect.declared()?.redirection()
     }
 
-    /// The object a player sees this offer as: the redirect destination, else the source.
-    pub(crate) fn focus(&self) -> ObjectId {
-        self.redirect_destination()
-            .map_or_else(|| self.source(), |(dest, _)| dest)
+    /// What a player sees this offer as: the redirect destination, else the source.
+    pub(crate) fn focus(&self) -> ReplacementFocus {
+        match self.redirect_destination() {
+            Some((RedirectTarget::ExactPlayer(player), _)) => ReplacementFocus::Player(player),
+            Some((RedirectTarget::Exact(dest), _)) => ReplacementFocus::Object(dest),
+            _ => ReplacementFocus::Object(self.source()),
+        }
     }
 
     /// Whether the affected player may decline it.
     pub(crate) fn is_optional(&self) -> bool {
-        self.effect
-            .declared()
-            .is_some_and(ReplacementEffect::is_optional)
+        matches!(self.effect, CandidateEffect::Dredge(_))
+            || self
+                .effect
+                .declared()
+                .is_some_and(ReplacementEffect::is_optional)
     }
 
     /// A mandatory skip consumes the entire turn. Other events can still
@@ -1100,6 +1141,7 @@ impl ReplacementCandidate {
             CandidateEffect::MadnessExile => return "Exile with madness".into(),
             CandidateEffect::BuybackHand => return "Return to hand with buyback".into(),
             CandidateEffect::ReboundExile => return "Exile with rebound".into(),
+            CandidateEffect::Dredge(n) => return format!("Dredge {n}"),
         };
         match effect {
             ReplacementEffect::ExileOnResolve {
@@ -1221,7 +1263,7 @@ impl ReplacementCandidate {
                     "Redirect the damage to the enchanted creature".into()
                 }
                 DamageTransform::RedirectNext { .. } => {
-                    "Redirect the next damage to the chosen permanent".into()
+                    "Redirect the next damage to the chosen target".into()
                 }
                 DamageTransform::ReplaceWithCounters(kind) => format!(
                     "Put that many {} counters on it instead", counter_description(*kind)
@@ -1544,6 +1586,73 @@ pub(crate) struct EventBatch {
     pub events: Vec<PendingEvent>,
     pub cursor: usize,
     pub binding: EventBinding,
+}
+
+/// One damaged recipient a redirection shield could take damage from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct RedirectionRecipient {
+    /// Index of the damage proposal in its batch.
+    pub(crate) member: usize,
+    pub(crate) target: ProposedDamageTarget,
+    pub(crate) amount: u32,
+}
+
+/// CR 614.9, 616.1: a depleting redirection shield meets damage dealt to
+/// several recipients at once, more than it can move. Its controller divides
+/// the shield among them, one recipient at a time.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct RedirectionAllocation {
+    pub(crate) player: PlayerId,
+    /// The permanent the shield belongs to.
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub(crate) source: ObjectId,
+    pub(crate) identity: ReplacementId,
+    pub(crate) shield: Timestamp,
+    pub(crate) destination: ProposedDamageTarget,
+    /// Shield left to place on the recipients not yet allocated.
+    pub(crate) remaining: u32,
+    pub(crate) recipients: Vec<RedirectionRecipient>,
+    /// Amounts redirected from the recipients already allocated, in order.
+    pub(crate) allocated: Vec<u32>,
+}
+
+impl RedirectionAllocation {
+    /// The amounts the next recipient may give up: the shield must still
+    /// fit on the recipients after it.
+    pub(crate) fn range(&self) -> std::ops::RangeInclusive<u32> {
+        let index = self.allocated.len();
+        let rest: u32 = self.recipients[index + 1..].iter().map(|r| r.amount).sum();
+        self.remaining.saturating_sub(rest)..=self.remaining.min(self.recipients[index].amount)
+    }
+
+    pub(crate) fn current(&self) -> Option<&RedirectionRecipient> {
+        self.recipients.get(self.allocated.len())
+    }
+
+    pub(crate) fn is_complete(&self) -> bool {
+        self.allocated.len() == self.recipients.len()
+    }
+
+    /// Record the next recipient's amount, then fill in every recipient
+    /// whose amount is forced.
+    pub(crate) fn assign(&mut self, amount: u32) -> bool {
+        if self.is_complete() || !self.range().contains(&amount) {
+            return false;
+        }
+        let mut next = amount;
+        loop {
+            self.allocated.push(next);
+            self.remaining -= next;
+            if self.is_complete() {
+                return true;
+            }
+            let range = self.range();
+            if range.start() != range.end() {
+                return true;
+            }
+            next = *range.start();
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -2050,6 +2159,13 @@ fn matching_records<'a>(
     })
 }
 
+/// What a replacement offer is about to the viewer (CR 614.9 destinations may be players).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ReplacementFocus {
+    Object(ObjectId),
+    Player(PlayerId),
+}
+
 /// What makes two replacement candidates interchangeable: applying either one
 /// leaves the same event and the same replacements applicable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2060,7 +2176,7 @@ enum DuplicateFoldKey {
     Double,
     Triple,
     Prevent(u32),
-    RedirectNext(ObjectId, u32),
+    RedirectNext(RedirectTarget, u32),
     AddFixed(i32),
     LifeGain {
         multiplier: i32,
@@ -2110,8 +2226,8 @@ fn duplicate_fold_key(
                 },
                 RedirectNext {
                     amount,
-                    to: RedirectTarget::Exact(dest),
-                } => Some(DuplicateFoldKey::RedirectNext(*dest, *amount)),
+                    to: to @ (RedirectTarget::Exact(_) | RedirectTarget::ExactPlayer(_)),
+                } => Some(DuplicateFoldKey::RedirectNext(*to, *amount)),
                 RedirectNext { .. }
                 | RedirectToSource
                 | RedirectToAttached
@@ -2564,8 +2680,34 @@ impl Game {
             .collect();
         loop {
             let mut questions = Vec::new();
+            let mut last_division = None;
             while batch.cursor < batch.events.len() {
                 let member = batch.cursor;
+                if let Some(candidate) = self.sole_redirection(batch, member) {
+                    let player = candidate
+                        .effect_controller
+                        .unwrap_or_else(|| self.affected_player(&batch.events[member].event));
+                    // The first question already covers every eligible member.
+                    // Only reuse it across consecutive, unchanged proposals.
+                    if last_division == Some((candidate.identity, player)) {
+                        batch.cursor += 1;
+                        continue;
+                    }
+                    if let Some(allocation) = self.redirection_allocation(batch, member, &candidate)
+                    {
+                        last_division = Some((allocation.identity, allocation.player));
+                        questions.push(MemberQuestion {
+                            member,
+                            object: None,
+                            decision: Decision::AllocateRedirection(Box::new(allocation)),
+                            look_at_opponent_hand: false,
+                        });
+                        batch.cursor += 1;
+                        continue;
+                    }
+                }
+                // Member processing can change proposals or spend a shield.
+                last_division = None;
                 let pending = &mut batch.events[member];
                 if let Some(question) = self.member_question::<false>(
                     member,
@@ -2620,6 +2762,158 @@ impl Game {
                 return None;
             }
             self.expand_mills(batch);
+        }
+    }
+
+    fn sole_redirection(&self, batch: &EventBatch, member: usize) -> Option<ReplacementCandidate> {
+        let pending = &batch.events[member];
+        if pending.suppressed
+            || !matches!(pending.event, ProposedEvent::Damage { amount, .. } if amount > 0)
+            || !self.state.effects.has_redirection()
+            || batch
+                .events
+                .iter()
+                .filter(|p| matches!(p.event, ProposedEvent::Damage { .. }))
+                .nth(1)
+                .is_none()
+        {
+            return None;
+        }
+        let mut candidates =
+            self.collect_replacements(&pending.event, None, Some(&pending.applied[..]));
+        candidates.retain(|candidate| !pending.applied.contains(&candidate.identity));
+        fold_duplicate_candidates(&pending.event, &mut candidates);
+        match candidates.as_slice() {
+            [candidate]
+                if !candidate.is_optional() && candidate.redirect_destination().is_some() =>
+            {
+                candidates.pop()
+            }
+            _ => None,
+        }
+    }
+
+    /// CR 614.9: the shield `candidate` offers, divided among every damage
+    /// proposal in the batch it still applies to. `None` when the shield
+    /// moves all of them or only one is affected.
+    pub(crate) fn redirection_allocation(
+        &self,
+        batch: &EventBatch,
+        member: usize,
+        candidate: &ReplacementCandidate,
+    ) -> Option<RedirectionAllocation> {
+        let (to, shield) = candidate.redirect_destination()?;
+        let destination = self.redirect_destination(to)?;
+        let shield_timestamp = candidate.identity.effect?;
+        let identity = candidate.identity;
+        // One timestamp may cover several attachments. An object record
+        // uses the attached object itself as its replacement identity.
+        let records: smallvec::SmallVec<[_; 3]> = self
+            .state
+            .effects
+            .iter()
+            .filter(|r| {
+                r.timestamp == shield_timestamp
+                    && (r.affects_object(identity.source)
+                        || matches!(r.affected, Affected::Player(_)))
+            })
+            .collect();
+        let effect = candidate.effect.declared()?;
+        let mut recipients = Vec::new();
+        for (index, other) in batch.events.iter().enumerate() {
+            let ProposedEvent::Damage {
+                amount,
+                target,
+                source,
+                combat,
+                ..
+            } = other.event
+            else {
+                continue;
+            };
+            if amount <= 0 || other.suppressed || other.applied.contains(&identity) {
+                continue;
+            }
+            if index != member {
+                let Some(affected) = self.damage_target_controller(target) else {
+                    continue;
+                };
+                let object = match target {
+                    ProposedDamageTarget::Object(id) => Some(id),
+                    ProposedDamageTarget::Player(_) => None,
+                };
+                // Redirection still applies to unpreventable damage (CR 614.9).
+                let applies = self.damage_matcher(source, target, combat, amount, affected);
+                if !records.iter().any(|record| {
+                    let controller = match record.affected {
+                        Affected::Player(player)
+                            if player == affected
+                                && record.source_object.or(object).or(source)
+                                    == Some(identity.source) =>
+                        {
+                            player
+                        }
+                        Affected::Object(id) if Some(id) == source => {
+                            self.source_controller(id).unwrap_or(record.controller)
+                        }
+                        Affected::Object(id) if Some(id) == object => affected,
+                        _ => return false,
+                    };
+                    applies(
+                        record.affects_player(affected),
+                        identity.source,
+                        controller,
+                        effect,
+                    )
+                }) {
+                    continue;
+                }
+            }
+            recipients.push(RedirectionRecipient {
+                member: index,
+                target,
+                amount: amount as u32,
+            });
+        }
+        let total: u32 = recipients.iter().map(|r| r.amount).sum();
+        if recipients.len() < 2 || total <= shield || shield == 0 {
+            return None;
+        }
+        Some(RedirectionAllocation {
+            player: candidate
+                .effect_controller
+                .unwrap_or_else(|| self.affected_player(&batch.events[member].event)),
+            source: identity.source,
+            identity,
+            shield: shield_timestamp,
+            destination,
+            remaining: shield,
+            recipients,
+            allocated: Vec::new(),
+        })
+    }
+
+    /// Commit a finished division: spend the shield, redirect each
+    /// recipient's share, and keep the rest as the original damage (CR 615.7).
+    /// Every affected proposal has now used this replacement (CR 614.5).
+    pub(crate) fn commit_redirection(
+        &mut self,
+        batch: &mut EventBatch,
+        allocation: &RedirectionAllocation,
+    ) {
+        let total: u32 = allocation.allocated.iter().sum();
+        self.state.deplete_redirection(allocation.shield, total);
+        // Insert later portions first so earlier member indices stay valid.
+        let shares = allocation.recipients.iter().zip(&allocation.allocated);
+        for (recipient, &moved) in shares.rev() {
+            let pending = &mut batch.events[recipient.member];
+            pending.applied.push(allocation.identity);
+            if let Some(portion) = pending.event.redirect_damage(moved, allocation.destination) {
+                if let Some(mut sibling) = self.pending_event(pending.ordinal, portion) {
+                    sibling.applied = pending.applied.clone();
+                    batch.events.insert(recipient.member + 1, sibling);
+                }
+            }
         }
     }
 
@@ -5081,14 +5375,47 @@ impl Game {
     ) -> impl Iterator<Item = ReplacementCandidate> + '_ {
         // "Except the first one you draw in each of your draw steps."
         let first_in_draw_step = self.state.turn.first_draw_in_draw_step(player);
-        self.matching_replacements(None, move |_, controller, effect| {
+        let declared = self.matching_replacements(None, move |_, controller, effect| {
             matches!(effect, ReplacementEffect::DrawInstead {
                 who,
                 except_first_in_draw_step,
                 ..
             } if who.includes(controller, player)
                 && !(*except_first_in_draw_step && first_in_draw_step))
-        })
+        });
+        declared.chain(self.dredge_replacements(player))
+    }
+
+    /// CR 702.52a-b: each dredge card in the drawing player's graveyard, while
+    /// their library holds at least that many cards.
+    fn dredge_replacements(&self, player: PlayerId) -> Vec<ReplacementCandidate> {
+        let library = self.state.zones.size(ZoneType::Library, player);
+        self.state
+            .zones
+            .zone_objects(ZoneType::Graveyard, player)
+            .card_objects(&self.state.objects)
+            .filter_map(|(object, _)| {
+                let face = self.state[object].retained_base().1;
+                let (slot, n) = face
+                    .statics
+                    .iter()
+                    .enumerate()
+                    .find_map(|(slot, ability)| match ability {
+                        StaticAbility::Dredge(n) => Some((slot, *n)),
+                        _ => None,
+                    })?;
+                (library >= usize::from(n)).then(|| {
+                    let mut candidate = ReplacementCandidate::declared(
+                        object,
+                        slot,
+                        CandidateEffect::Dredge(n),
+                        false,
+                    );
+                    candidate.identity.static_ability = true;
+                    candidate
+                })
+            })
+            .collect()
     }
 
     fn replacements_with_players<'a, const N: usize>(
@@ -5420,20 +5747,17 @@ impl Game {
         candidates
     }
 
-    fn damage_replacement_candidates(
+    fn damage_matcher(
         &self,
         damage_source: Option<ObjectId>,
         target: ProposedDamageTarget,
         combat: bool,
         amount: i32,
-        applied: Option<&[ReplacementId]>,
-    ) -> Vec<ReplacementCandidate> {
-        let Some(affected_controller) = self.damage_target_controller(target) else {
-            return Vec::new();
-        };
+        affected_controller: PlayerId,
+    ) -> impl Fn(bool, ObjectId, PlayerId, &ReplacementEffect) -> bool + '_ {
         // A record attached to the damaged player is "this" recipient too
         // (CR 615.7, Bandage).
-        let applies_to = |attached_player: bool, source, controller, effect: &ReplacementEffect| {
+        move |attached_player: bool, source, controller, effect: &ReplacementEffect| {
             let ReplacementEffect::ModifyDamage {
                 source: dealer,
                 recipient,
@@ -5455,7 +5779,22 @@ impl Game {
                 ) || (attached_player
                     && matches!(recipient, DamageRecipient::This)
                     && matches!(target, ProposedDamageTarget::Player(_))))
+        }
+    }
+
+    fn damage_replacement_candidates(
+        &self,
+        damage_source: Option<ObjectId>,
+        target: ProposedDamageTarget,
+        combat: bool,
+        amount: i32,
+        applied: Option<&[ReplacementId]>,
+    ) -> Vec<ReplacementCandidate> {
+        let Some(affected_controller) = self.damage_target_controller(target) else {
+            return Vec::new();
         };
+        let applies_to =
+            self.damage_matcher(damage_source, target, combat, amount, affected_controller);
         let applies = |source, controller, effect: &ReplacementEffect| {
             applies_to(false, source, controller, effect)
         };
@@ -5489,6 +5828,17 @@ impl Game {
                     ) && !used.contains(&candidate.identity)
                 })
             });
+            // Only fold live, pure redirection pools. A source-relative
+            // redirect elsewhere in the pool can make order matter (CR 616).
+            let out_was_empty = out.is_empty();
+            let fold_redirects = LazyCell::new(|| {
+                applied.is_some() && out_was_empty
+                    && damaged_object.is_none_or(|id| self.state.effects.on_count(id) == 0)
+                    && self.player_effects(affected_controller).all(|r| {
+                        matches!(&r.modification, Modification::Replacement(e) if e.redirection().is_some())
+                    })
+            });
+            let mut last_redirect: Option<&ContinuousEffect> = None;
             for record in self.player_effects(affected_controller) {
                 let Modification::Replacement(effect) = &record.modification else {
                     continue;
@@ -5506,6 +5856,9 @@ impl Game {
                 let Some(source) = record.source_object.or(damaged_object).or(damage_source) else {
                     continue;
                 };
+                if last_redirect.is_some_and(|last| last.modification == record.modification) {
+                    continue;
+                }
                 if !applies_to(true, source, affected_controller, effect) {
                     continue;
                 }
@@ -5518,6 +5871,19 @@ impl Game {
                     }
                     kept_shield = true;
                 }
+                // A different spell object cannot affect these predicates.
+                last_redirect = (matches!(&**effect, ReplacementEffect::ModifyDamage {
+                    source: DamageSource::Exact(_),
+                    recipient: DamageRecipient::Matching { another: false, permanents, .. },
+                    transform: DamageTransform::RedirectNext { .. },
+                    ..
+                } if permanents.as_deref().is_none_or(CardPredicate::is_default))
+                    && *fold_redirects
+                    && !applied.is_some_and(|used| {
+                        used.iter()
+                            .any(|id| id.source == source && id.effect == Some(record.timestamp))
+                    }))
+                .then_some(record);
                 out.push(ReplacementCandidate::effect_replacement(
                     source,
                     record,
@@ -5584,16 +5950,7 @@ impl Game {
                         let Modification::Replacement(effect) = &record.modification else {
                             return false;
                         };
-                        if !matches!(
-                            &**effect,
-                            ReplacementEffect::ModifyDamage {
-                                transform: DamageTransform::RedirectNext {
-                                    to: RedirectTarget::Exact(_),
-                                    ..
-                                },
-                                ..
-                            }
-                        ) {
+                        if effect.redirection().is_none() {
                             return false;
                         }
                         count += 1;
@@ -5700,17 +6057,22 @@ impl Game {
         .filter(|&object| self.lookup_current_permanent(object).is_ok())
     }
 
-    /// The permanent a redirection sends damage to, while it is still a
-    /// creature, planeswalker, or battle on the battlefield (CR 120.1a, 400.7).
-    fn redirect_destination(&self, to: RedirectTarget) -> Option<ObjectId> {
-        let RedirectTarget::Exact(dest) = to else {
-            return None;
+    /// The player or permanent still eligible to receive damage (CR 120.1a, 400.7).
+    fn redirect_destination(&self, to: RedirectTarget) -> Option<ProposedDamageTarget> {
+        let dest = match to {
+            RedirectTarget::Selected => return None,
+            RedirectTarget::ExactPlayer(player) => {
+                return (player.0 < self.state.players.len())
+                    .then_some(ProposedDamageTarget::Player(player));
+            }
+            RedirectTarget::Exact(dest) => dest,
         };
         let types = self
             .characteristics(self.lookup_current_permanent(dest).ok()?)
             .types
             .clone();
-        (types.is_creature() || types.is_planeswalker() || types.is_battle()).then_some(dest)
+        (types.is_creature() || types.is_planeswalker() || types.is_battle())
+            .then_some(ProposedDamageTarget::Object(dest))
     }
 
     /// A counter-removal prevention applies only while the damaged permanent
@@ -6157,6 +6519,25 @@ impl Game {
                 }
                 return;
             }
+            CandidateEffect::Dredge(n) => {
+                let source = candidate.source();
+                let controller = self.state[source].owner;
+                let mut frame = EffectFrame::new(
+                    controller,
+                    vec![
+                        crate::state::ability::Effect::mill(i32::from(*n)),
+                        crate::state::ability::Effect::move_to(
+                            crate::state::ability::ObjectSelector::This,
+                            ZoneType::Hand,
+                        ),
+                    ],
+                );
+                frame.bind_source(Some(source), Some(source));
+                frame.applied_replacements = Some(Box::new(pending.applied.clone()));
+                pending.suppressed = true;
+                pending.instead = Some(Box::new(frame));
+                return;
+            }
             CandidateEffect::ReboundExile => {
                 if let ProposedEvent::ZoneMove { to, entry, .. } = &mut pending.event {
                     *to = ZoneType::Exile;
@@ -6439,17 +6820,7 @@ impl Game {
                     {
                         let moved = (*shield).min(*amount as u32);
                         self.state.deplete_redirection(timestamp, moved);
-                        if moved as i32 == *amount {
-                            *target = ProposedDamageTarget::Object(dest);
-                        } else {
-                            *amount -= moved as i32;
-                            let portion = ProposedEvent::Damage {
-                                source: *dealer,
-                                amount: moved as i32,
-                                target: ProposedDamageTarget::Object(dest),
-                                combat: *combat,
-                                cant_be_prevented: *cant_be_prevented,
-                            };
+                        if let Some(portion) = pending.event.redirect_damage(moved, dest) {
                             let applied = pending.applied.clone();
                             pending
                                 .split_off
@@ -8583,38 +8954,102 @@ mod tests {
     fn duplicate_shields_keep_the_first_unused_identity() {
         use crate::state::effect::{Affected, EffectDuration, Modification};
 
-        let (mut game, mut batch) = damage_order_fixture([]);
-        let event = &mut batch.events[0].event;
-        let ProposedEvent::Damage { source, target, .. } = event else {
-            unreachable!()
-        };
-        let object = source.take().unwrap();
-        *target = ProposedDamageTarget::Object(object);
-        for amount in [1, 1, 2] {
-            game.apply_continuous(
-                Some(object),
-                PlayerId(0),
-                [Affected::Object(object)],
-                Modification::replacement(ReplacementEffect::ModifyDamage {
-                    source: DamageSource::any(),
-                    recipient: DamageRecipient::This,
-                    kind: DamageKind::Any,
-                    transform: DamageTransform::RedirectNext {
-                        amount,
-                        to: super::RedirectTarget::Exact(object),
-                    },
-                }),
-                EffectDuration::EndOfTurn,
+        for on_player in [false, true] {
+            let (mut game, mut batch) = damage_order_fixture([]);
+            let event = &mut batch.events[0].event;
+            let ProposedEvent::Damage { source, target, .. } = event else {
+                unreachable!()
+            };
+            let object = source.unwrap();
+            let (attachment, dealer, recipient) = if on_player {
+                (
+                    Affected::Player(PlayerId(0)),
+                    DamageSource::Exact(object),
+                    DamageRecipient::player(Actor::You),
+                )
+            } else {
+                *source = None;
+                *target = ProposedDamageTarget::Object(object);
+                (
+                    Affected::Object(object),
+                    DamageSource::any(),
+                    DamageRecipient::This,
+                )
+            };
+            for amount in [1, 1, 2] {
+                game.apply_continuous(
+                    Some(object),
+                    PlayerId(0),
+                    [attachment],
+                    Modification::replacement(ReplacementEffect::ModifyDamage {
+                        source: dealer.clone(),
+                        recipient: recipient.clone(),
+                        kind: DamageKind::Any,
+                        transform: DamageTransform::RedirectNext {
+                            amount,
+                            to: super::RedirectTarget::Exact(object),
+                        },
+                    }),
+                    EffectDuration::EndOfTurn,
+                );
+            }
+            let raw = game.collect_replacements(event, None, None);
+            assert_eq!(raw.len(), 3);
+            assert_eq!(
+                damage_choices(&mut game, &mut batch),
+                [raw[0].clone(), raw[2].clone()]
             );
+            batch.events[0].applied.push(raw[0].identity);
+            assert_eq!(damage_choices(&mut game, &mut batch), raw[1..]);
         }
-        let raw = game.collect_replacements(event, None, None);
-        assert_eq!(raw.len(), 3);
-        assert_eq!(
-            damage_choices(&mut game, &mut batch),
-            [raw[0].clone(), raw[2].clone()]
+    }
+
+    #[test]
+    fn redirection_checks_each_attachment_and_damage_source() {
+        use crate::state::effect::{Affected, EffectDuration, Modification};
+
+        let (mut game, ogre) = game_with_ogre();
+        let dealer = game.permanent_object(ogre).unwrap();
+        game.apply_continuous(
+            Some(dealer),
+            PlayerId(0),
+            [Affected::Player(PlayerId(0)), Affected::Player(PlayerId(1))],
+            Modification::replacement(ReplacementEffect::ModifyDamage {
+                source: DamageSource::Exact(dealer),
+                recipient: DamageRecipient::player(Actor::You),
+                kind: DamageKind::Any,
+                transform: DamageTransform::RedirectNext {
+                    amount: 2,
+                    to: super::RedirectTarget::Exact(dealer),
+                },
+            }),
+            EffectDuration::EndOfTurn,
         );
-        batch.events[0].applied.push(raw[0].identity);
-        assert_eq!(damage_choices(&mut game, &mut batch), raw[1..]);
+        let damage = |player, source| ProposedEvent::Damage {
+            source,
+            target: ProposedDamageTarget::Player(PlayerId(player)),
+            amount: 2,
+            combat: false,
+            cant_be_prevented: true,
+        };
+        let batch = game.event_batch(
+            EventBinding::None,
+            [
+                damage(0, Some(dealer)),
+                damage(1, None),
+                damage(1, Some(dealer)),
+            ],
+        );
+        let candidate = game.sole_redirection(&batch, 0).unwrap();
+        let allocation = game.redirection_allocation(&batch, 0, &candidate).unwrap();
+        assert_eq!(
+            allocation
+                .recipients
+                .iter()
+                .map(|r| r.member)
+                .collect::<Vec<_>>(),
+            [0, 2]
+        );
     }
 
     #[test]

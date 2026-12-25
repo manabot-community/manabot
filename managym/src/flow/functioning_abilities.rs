@@ -142,6 +142,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
             FunctionZones::InZone(ZoneType::Stack)
         }
         StaticAbility::OffBattlefieldCharacteristics { .. } => FunctionZones::NotBattlefield,
+        StaticAbility::Dredge(_) => FunctionZones::InZone(ZoneType::Graveyard),
         StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
         StaticAbility::Companion(_) => FunctionZones::OutsideGame,
         StaticAbility::BeginOnBattlefield

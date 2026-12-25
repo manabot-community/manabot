@@ -339,6 +339,499 @@ fn great_sable_stag_survives_a_counterspell() {
     assert_eq!(zone_of(&s, now(&s, stag)), Some(ZoneType::Battlefield));
 }
 
+mod harms_way {
+    use super::*;
+    use crate::support::inspect::permanent;
+    use crate::support::play::{cast, select_card};
+
+    const HARMS_WAY: &str = "Harm's Way";
+
+    /// Player 0 bolts player 1 (Hill Giant is player 0's); player 1 answers
+    /// with Harm's Way aimed at the Giant (`at_giant`) or player 0, naming
+    /// the bolt as the source.
+    fn bolted(
+        at_giant: bool,
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+    ) {
+        bolted_then(at_giant, false)
+    }
+
+    /// As `bolted`; with `giant_leaves` the Giant returns to its owner's hand
+    /// after Harm's Way resolves and before the bolt does.
+    fn bolted_then(
+        at_giant: bool,
+        giant_leaves: bool,
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+    ) {
+        let mut s = five_color_setup(&["Lightning Bolt", "Hill Giant", HARMS_WAY]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let bolt = cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        s.advance_until(
+            |s| {
+                s.action_space().kind == ActionSpaceKind::Priority
+                    && s.action_space().player == Some(PlayerId(1))
+            },
+            "no priority".into(),
+        );
+        let card = force_new_card_in_hand(&mut s, 1, HARMS_WAY);
+        s.set_player_mana_pool(1, "W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, card);
+        let aim = if at_giant {
+            Target::Permanent(giant)
+        } else {
+            Target::Player(PlayerId(0))
+        };
+        assert!(s.choose_target(aim));
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+            "no source choice".into(),
+        );
+        select_card(&mut s, bolt);
+        if giant_leaves {
+            let giant_card = crate::support::inspect::card_of(&s, giant);
+            crate::support::game::move_card(
+                &mut s,
+                giant_card,
+                managym::state::zone::ZoneType::Hand,
+            );
+        }
+        settle(&mut s);
+        (s, giant)
+    }
+
+    /// CR 614.9: two of the bolt's three damage go to the chosen player.
+    #[test]
+    fn redirects_two_of_three_damage_to_any_player() {
+        let (s, _) = bolted(false);
+        s.assert_life(0, 18);
+        s.assert_life(1, 19);
+    }
+
+    /// The destination may be a creature; the unredirected point stays.
+    #[test]
+    fn redirects_damage_to_a_creature() {
+        let (s, giant) = bolted(true);
+        assert_eq!(permanent(&s, giant).damage, 2);
+        s.assert_life(0, 20);
+        s.assert_life(1, 19);
+    }
+
+    /// Oracle: "you and/or permanents you control" — a bolt aimed at the
+    /// caster's own creature has two of its damage redirected to a player.
+    #[test]
+    fn redirects_damage_dealt_to_a_permanent_you_control() {
+        let mut s = five_color_setup(&["Lightning Bolt", "Hill Giant", HARMS_WAY]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let bolt = cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        s.advance_until(
+            |s| {
+                s.action_space().kind == ActionSpaceKind::Priority
+                    && s.action_space().player == Some(PlayerId(1))
+            },
+            "no priority".into(),
+        );
+        let card = force_new_card_in_hand(&mut s, 1, HARMS_WAY);
+        s.set_player_mana_pool(1, "W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+            "no source choice".into(),
+        );
+        select_card(&mut s, bolt);
+        settle(&mut s);
+        assert_eq!(permanent(&s, giant).damage, 1);
+        s.assert_life(0, 18);
+        s.assert_life(1, 20);
+    }
+
+    /// Ruling 2009-10-01: it can't redirect damage that's already been dealt.
+    #[test]
+    fn does_not_affect_damage_already_dealt() {
+        let mut s = five_color_setup(&["Lightning Bolt", "Hill Giant", HARMS_WAY]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s.assert_life(1, 17);
+        s.advance_until(
+            |s| {
+                s.action_space().kind == ActionSpaceKind::Priority
+                    && s.action_space().player == Some(PlayerId(1))
+            },
+            "no priority".into(),
+        );
+        let card = force_new_card_in_hand(&mut s, 1, HARMS_WAY);
+        s.set_player_mana_pool(1, "W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+            "no source choice".into(),
+        );
+        let giant_card = crate::support::inspect::card_of(&s, giant);
+        select_card(&mut s, giant_card);
+        settle(&mut s);
+        s.assert_life(1, 17);
+        assert_eq!(permanent(&s, giant).damage, 0);
+    }
+
+    /// Ruling 2009-10-01: the target isn't rechecked, but a destination that
+    /// can't be dealt damage any more leaves the damage with its recipient.
+    #[test]
+    fn damage_goes_to_the_original_recipient_when_the_destination_left() {
+        let (s, _) = bolted_then(true, true);
+        s.assert_life(1, 17);
+        s.assert_life(0, 20);
+    }
+
+    /// Player 0 casts Pyroclasm (2 damage to each creature) over `ogres` Gray
+    /// Ogres player 1 controls; player 1 answers with Harm's Way naming it,
+    /// redirecting to player 0. Stops at the first prompt after the source choice.
+    fn pyroclasm_over(
+        ogres: usize,
+    ) -> (
+        crate::support::game::Scenario,
+        Vec<managym::state::game_object::PermanentId>,
+    ) {
+        let mut s = five_color_setup(&["Pyroclasm", "Gray Ogre", HARMS_WAY]);
+        let ogres = (0..ogres)
+            .map(|_| s.force_permanent_on_battlefield(1, "Gray Ogre"))
+            .collect();
+        let pyroclasm = cast(&mut s, "Pyroclasm");
+        shield_against(&mut s, pyroclasm, Target::Player(PlayerId(0)));
+        (s, ogres)
+    }
+
+    fn shield_against(
+        s: &mut crate::support::game::Scenario,
+        pyroclasm: managym::state::game_object::ObjectId,
+        destination: Target,
+    ) {
+        s.advance_until(
+            |s| {
+                s.action_space().kind == ActionSpaceKind::Priority
+                    && s.action_space().player == Some(PlayerId(1))
+            },
+            "no priority".into(),
+        );
+        let card = force_new_card_in_hand(s, 1, HARMS_WAY);
+        s.set_player_mana_pool(1, "W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(s, card);
+        assert!(s.choose_target(destination));
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+            "no source choice".into(),
+        );
+        select_card(s, pyroclasm);
+    }
+
+    /// CR 616.1 then 614.9. Choose between distinct destinations, divide
+    /// the first shield, then divide only the damage still bound for Ogres.
+    #[test]
+    fn second_shield_uses_the_remaining_damage_in_recipient_order() {
+        use crate::support::play::choose_mode;
+        let mut s = five_color_setup(&["Pyroclasm", "Gray Ogre", "Hill Giant", HARMS_WAY]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let ogres = [(); 3].map(|_| s.force_permanent_on_battlefield(1, "Gray Ogre"));
+        let pyroclasm = cast(&mut s, "Pyroclasm");
+        shield_against(&mut s, pyroclasm, Target::Player(PlayerId(0)));
+        shield_against(&mut s, pyroclasm, Target::Permanent(giant));
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::Modal,
+            "no replacement order".into(),
+        );
+        assert_eq!(modes(&s), vec![0, 1]);
+        choose_mode(&mut s, 0);
+        assert_eq!(modes(&s), vec![0, 1, 2]);
+        choose_mode(&mut s, 1);
+        choose_mode(&mut s, 1);
+        // Remaining damage is 1, 1, 2. Protect the first and third Ogres.
+        assert_eq!(modes(&s), vec![0, 1]);
+        choose_mode(&mut s, 1);
+        assert_eq!(modes(&s), vec![0, 1]);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(ogres.map(|id| permanent(&s, id).damage), [0, 1, 1]);
+        s.assert_life(0, 18);
+        assert!(s.game().state.permanents[giant].is_none());
+    }
+
+    fn modes(s: &crate::support::game::Scenario) -> Vec<usize> {
+        use managym::agent::action::Action;
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        s.action_space()
+            .actions
+            .iter()
+            .map(|a| match a {
+                Action::ChooseMode { mode, .. } => *mode,
+                other => panic!("unexpected {other:?}"),
+            })
+            .collect()
+    }
+
+    /// CR 614.9, 616.1: Pyroclasm deals 2 to each of two Ogres at once; the
+    /// shield's 2 points are divided as its controller chooses, here 1 + 1.
+    #[test]
+    fn splits_the_shield_across_simultaneous_noncombat_damage() {
+        use crate::support::play::choose_mode;
+        let (mut s, ogres) = pyroclasm_over(2);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::Modal,
+            "no allocation".into(),
+        );
+        assert_eq!(modes(&s), vec![0, 1, 2]);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(permanent(&s, ogres[0]).damage, 1);
+        assert_eq!(permanent(&s, ogres[1]).damage, 1);
+        s.assert_life(0, 18);
+        s.assert_life(1, 20);
+    }
+
+    /// All of the shield may go to one recipient; the other takes full damage.
+    #[test]
+    fn the_shield_may_cover_one_recipient_entirely() {
+        use crate::support::play::choose_mode;
+        for (first, survivor) in [(2, 0), (0, 1)] {
+            let (mut s, ogres) = pyroclasm_over(2);
+            s.advance_until(
+                |s| s.action_space().kind == ActionSpaceKind::Modal,
+                "no allocation".into(),
+            );
+            choose_mode(&mut s, first);
+            settle(&mut s);
+            assert_eq!(permanent(&s, ogres[survivor]).damage, 0);
+            assert!(s.game().state.permanents[ogres[1 - survivor]].is_none());
+            s.assert_life(0, 18);
+        }
+    }
+
+    /// With three recipients the division takes two steps; the last
+    /// recipient's amount is forced, so it is never offered.
+    #[test]
+    fn a_forced_tail_is_not_offered() {
+        use crate::support::play::choose_mode;
+        let (mut s, ogres) = pyroclasm_over(3);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::Modal,
+            "no allocation".into(),
+        );
+        assert_eq!(modes(&s), vec![0, 1, 2]);
+        choose_mode(&mut s, 1);
+        assert_eq!(modes(&s), vec![0, 1]);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(permanent(&s, ogres[0]).damage, 1);
+        assert!(s.game().state.permanents[ogres[1]].is_none());
+        assert_eq!(permanent(&s, ogres[2]).damage, 1);
+        s.assert_life(0, 18);
+    }
+
+    /// One affected recipient has nothing to divide: the shield applies
+    /// without a prompt.
+    #[test]
+    fn a_lone_recipient_is_redirected_without_a_prompt() {
+        let (mut s, ogres) = pyroclasm_over(1);
+        settle(&mut s);
+        assert_eq!(permanent(&s, ogres[0]).damage, 0);
+        s.assert_life(0, 18);
+    }
+
+    /// Ruling 2009-10-01: redirecting 1 of the shield's 2 points from a
+    /// 1-damage source leaves the remaining point for that source's next
+    /// damage this turn.
+    #[test]
+    fn one_damage_redirect_leaves_the_rest_of_the_shield() {
+        use crate::support::inspect::card_of;
+        use crate::support::play::activate;
+
+        let mut s = five_color_setup(&["Goblin Bombardment", "Gray Ogre", "Hill Giant", HARMS_WAY]);
+        let bombardment = s.force_permanent_on_battlefield(0, "Goblin Bombardment");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let source = card_of(&s, bombardment);
+        activate(&mut s, bombardment, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        let fodder = card_of(&s, ogre);
+        select_card(&mut s, fodder);
+        s.advance_until(
+            |s| {
+                s.action_space().kind == ActionSpaceKind::Priority
+                    && s.action_space().player == Some(PlayerId(1))
+            },
+            "no priority".into(),
+        );
+        let card = force_new_card_in_hand(&mut s, 1, HARMS_WAY);
+        s.set_player_mana_pool(1, "W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+            "no source choice".into(),
+        );
+        select_card(&mut s, source);
+        settle(&mut s);
+        s.assert_life(1, 20);
+        s.assert_life(0, 19);
+
+        activate(&mut s, bombardment, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        let fodder = card_of(&s, giant);
+        select_card(&mut s, fodder);
+        settle(&mut s);
+        s.assert_life(1, 20);
+        s.assert_life(0, 18);
+    }
+
+    /// Player 0 attacks with `attackers`, blocked per `block_map`
+    /// (blocker index, attacker index); player 1 casts Harm's Way naming the
+    /// first attacker once blockers are declared. Stops after the source choice.
+    fn combat_shield(
+        attackers: &[&str],
+        blockers: &[&str],
+        block_map: &[(usize, usize)],
+    ) -> (
+        crate::support::game::Scenario,
+        Vec<managym::state::game_object::PermanentId>,
+        Vec<managym::state::game_object::PermanentId>,
+    ) {
+        use crate::support::play::{attack_with_group, choose};
+        use crate::support::{game::clear_summoning_sickness, inspect::card_of};
+        use managym::agent::action::Action;
+        let mut names = vec![HARMS_WAY];
+        names.extend(attackers);
+        names.extend(blockers);
+        let mut s = five_color_setup(&names);
+        let atk: Vec<_> = attackers
+            .iter()
+            .map(|n| {
+                let id = s.force_permanent_on_battlefield(0, n);
+                clear_summoning_sickness(&mut s, id);
+                id
+            })
+            .collect();
+        let blk: Vec<_> = blockers
+            .iter()
+            .map(|n| s.force_permanent_on_battlefield(1, n))
+            .collect();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &atk);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+            "blockers".into(),
+        );
+        while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            choose(&mut s, |a| match a {
+                Action::DeclareBlocker {
+                    blocker,
+                    attacker: Some(chosen),
+                    ..
+                } => block_map
+                    .iter()
+                    .any(|&(b, a)| blk[b] == *blocker && atk[a] == *chosen),
+                Action::DeclareBlocker { attacker: None, .. } => true,
+                _ => false,
+            });
+        }
+        s.advance_until(
+            |s| {
+                s.action_space().kind == ActionSpaceKind::Priority
+                    && s.action_space().player == Some(PlayerId(1))
+            },
+            "no priority".into(),
+        );
+        let card = force_new_card_in_hand(&mut s, 1, HARMS_WAY);
+        s.set_player_mana_pool(1, "W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+            "no source choice".into(),
+        );
+        let source = card_of(&s, atk[0]);
+        select_card(&mut s, source);
+        (s, atk, blk)
+    }
+
+    /// CR 614.9, 510.1c: a trampler's combat damage to its blocker and to the
+    /// defending player is dealt at once, so Harm's Way's controller divides
+    /// the shield's 2 points between them.
+    #[test]
+    fn splits_the_shield_between_a_blocker_and_the_player_under_trample() {
+        use crate::support::play::choose_mode;
+        let (mut s, _, blk) = combat_shield(&["War Mammoth"], &["Llanowar Elves"], &[(0, 0)]);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::Modal,
+            "no assignment".into(),
+        );
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        choose_mode(&mut s, 1); // 1 to the Elf, 2 to the player
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::Modal,
+            "no allocation".into(),
+        );
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        // The Elf absorbs at most 1 point, so the player's share is forced.
+        assert_eq!(modes(&s), vec![0, 1]);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert!(
+            s.game().state.permanents[blk[0]].is_some(),
+            "the Elf survives"
+        );
+        s.assert_life(1, 19);
+        s.assert_life(0, 18);
+    }
+
+    /// CR 614.9: one attacker blocked by two creatures deals combat damage to
+    /// both at once, so the shield is divided between the two blockers.
+    #[test]
+    fn splits_the_shield_between_two_blockers_of_one_attacker() {
+        use crate::support::play::choose_mode;
+        let (mut s, _, blk) = combat_shield(
+            &["Hill Giant"],
+            &["Gray Ogre", "Gray Ogre"],
+            &[(0, 0), (1, 0)],
+        );
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::Modal,
+            "no prompt".into(),
+        );
+        while s.action_space().player == Some(PlayerId(0)) {
+            // Lethal 2 to the first Ogre; the remaining 1 goes to the second.
+            let most = modes(&s).into_iter().min_by_key(|m| m.abs_diff(2)).unwrap();
+            choose_mode(&mut s, most);
+            s.advance_until(
+                |s| s.action_space().kind == ActionSpaceKind::Modal,
+                "no allocation".into(),
+            );
+        }
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        // 2 + 1 damage against a 2-point shield: the second Ogre can absorb at
+        // most 1, so the first Ogre takes at least 1 of the shield.
+        assert_eq!(modes(&s), vec![1, 2]);
+        choose_mode(&mut s, 2);
+        settle(&mut s);
+        let mut damage = [permanent(&s, blk[0]).damage, permanent(&s, blk[1]).damage];
+        damage.sort();
+        assert_eq!(damage, [0, 1], "the shield covered one Ogre entirely");
+        s.assert_life(0, 18);
+    }
+}
+
 #[test]
 fn doom_blade_destroys_only_a_nonblack_creature() {
     use crate::support::{

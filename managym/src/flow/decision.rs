@@ -32,7 +32,8 @@ use crate::{
         payment::{CostComponent, LifeCost, LifePayment, Payment, PaymentProgress},
         proposed_event::{
             BatchProgress, DiscardCause, EntryFace, EventBatch, EventBinding, EventResult,
-            LibraryDeparture, ProposedEvent, ReplacementCandidate, ZoneEntry,
+            LibraryDeparture, ProposedEvent, RedirectionAllocation, ReplacementCandidate,
+            ZoneEntry,
         },
         retarget::Retargeted,
         sba::SbaProgress,
@@ -1561,6 +1562,9 @@ pub enum Decision {
         player: PlayerId,
         candidates: Vec<ReplacementCandidate>,
     },
+    /// CR 614.9: divide a depleting redirection shield among simultaneous
+    /// damage to several recipients. Boxed to keep `Decision` small.
+    AllocateRedirection(Box<RedirectionAllocation>),
     /// "You may have this creature enter as a copy of [a creature]" (CR
     /// 707.5): the entering card's controller chooses one of `candidates`
     /// or declines before its move commits; the copy's own entry
@@ -1791,10 +1795,13 @@ pub enum Decision {
         predicate: CardPredicate,
         optional: bool,
     },
-    /// The next unanswered card is looked[next]. The owner splits private
-    /// piles, and the owner's opponent splits public piles.
+    /// The next unanswered card is looked[next]. The owner splits unless the
+    /// separation is public and the card does not name its controller as the
+    /// splitter (`controller_splits`), in which case the owner's opponent splits.
     PartitionPiles {
         player: PlayerId,
+        /// Whose cards (or permanents) are being separated.
+        owner: PlayerId,
         /// Who then chooses a pile.
         chooser: PlayerId,
         looked: Vec<ObjectId>,
@@ -2018,6 +2025,7 @@ impl Decision {
     pub fn player(&self) -> PlayerId {
         match self {
             Decision::Payment(payment) | Decision::Behold(payment) => payment.player,
+            Decision::AllocateRedirection(allocation) => allocation.player,
             Decision::OrderMeldedCards { player, .. }
             | Decision::AssignCombatDamage { player, .. }
             | Decision::Proliferate { player, .. }
@@ -2091,12 +2099,10 @@ impl Decision {
                 ..
             } => None,
             Self::PartitionPiles {
-                player,
+                owner: player,
                 looked,
-                public: true,
                 ..
-            } => Some((PlayerId(1 - player.0), looked)),
-            Self::PartitionPiles { player, looked, .. }
+            }
             | Self::ChoosePile {
                 owner: player,
                 looked,
@@ -2143,6 +2149,7 @@ impl Decision {
             | Self::OrderSpellCopies { .. }
             | Self::AssignCombatDamage { .. }
             | Self::OrderReplacement { .. }
+            | Self::AllocateRedirection(_)
             | Self::EnterAttacking { .. }
             | Self::OrderEntryChoices { .. }
             | Self::ChooseEntryValue { .. }
@@ -3962,6 +3969,18 @@ impl Game {
                     .collect(),
                 focus: source_focus(),
             },
+            Decision::AllocateRedirection(allocation) => ActionSpace {
+                player: Some(allocation.player),
+                kind: ActionSpaceKind::Modal,
+                actions: allocation
+                    .range()
+                    .map(|amount| Action::ChooseMode {
+                        player: allocation.player,
+                        mode: amount as usize,
+                    })
+                    .collect(),
+                focus: source_focus(),
+            },
             Decision::EnterAttacking {
                 player,
                 object,
@@ -4815,14 +4834,17 @@ impl Game {
             *self.state.suspended_decision_mut() = Some(suspended);
             return Err(AgentError("illegal replacement".into()));
         };
-        self.choose_replacement(
-            suspended
-                .frame
-                .batch
-                .as_mut()
-                .expect("retained event batch"),
-            candidate,
-        );
+        let batch = suspended
+            .frame
+            .batch
+            .as_mut()
+            .expect("retained event batch");
+        if let Some(allocation) = self.redirection_allocation(batch, batch.cursor, candidate) {
+            suspended.decision = Decision::AllocateRedirection(Box::new(allocation));
+            *self.state.suspended_decision_mut() = Some(suspended);
+            return Ok(());
+        }
+        self.choose_replacement(batch, candidate);
         self.run_payment_frame(suspended.frame)
     }
 
@@ -5182,6 +5204,23 @@ impl Game {
             }
             (Decision::OrderReplacement { .. }, Action::ChooseMode { mode, .. }) => {
                 self.apply_replacement_order(suspended, *mode)
+            }
+            (Decision::AllocateRedirection(allocation), Action::ChooseMode { mode, .. }) => {
+                if !u32::try_from(*mode).is_ok_and(|amount| allocation.assign(amount)) {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Err(AgentError("illegal redirection amount".into()));
+                }
+                if allocation.is_complete() {
+                    let batch = suspended
+                        .frame
+                        .batch
+                        .as_mut()
+                        .expect("retained event batch");
+                    self.commit_redirection(batch, allocation);
+                    return self.run_payment_frame(suspended.frame);
+                }
+                *self.state.suspended_decision_mut() = Some(suspended);
+                Ok(())
             }
             (
                 Decision::ChoosePaymentX {
@@ -6170,7 +6209,8 @@ impl Game {
             }
             (
                 Decision::PartitionPiles {
-                    player,
+                    player: _,
+                    owner,
                     chooser,
                     looked,
                     next,
@@ -6186,7 +6226,7 @@ impl Game {
                 *next += 1;
                 if *next == looked.len() {
                     let chooser = *chooser;
-                    let owner = if *public { chooser } else { *player };
+                    let owner = *owner;
                     if *outcome == PileOutcome::HandOrGraveyard {
                         // A private split reveals membership without revealing library order.
                         face_up.sort_unstable_by_key(|id| (self.state[*id].definition_id, *id));
