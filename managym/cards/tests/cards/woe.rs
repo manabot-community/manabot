@@ -5293,36 +5293,28 @@ fn an_untransformed_irencrag_coexists_with_everflame_and_keeps_its_mana() {
         game::five_color_unfunded_setup, inspect::observed, play::settle_answering_may,
     };
     let mut s = five_color_unfunded_setup(&["The Irencrag", "Thalia, Heretic Cathar"]);
-    let first = s.force_permanent_on_battlefield(0, "The Irencrag");
+    let everflame = s.force_permanent_on_battlefield(0, "The Irencrag");
     let legend = crate::support::inspect::library_card(&s, 0, "Thalia, Heretic Cathar");
     crate::support::game::move_card(&mut s, legend, ZoneType::Battlefield);
     s.game_mut().scenario_refresh_priority().unwrap();
     settle_answering_may(&mut s, true);
-    let second = s.force_permanent_on_battlefield(0, "The Irencrag");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert_ne!(first, second);
-    let name = |s: &crate::support::game::Scenario, p| observed(s, p).characteristics.name;
-    let mut names = [name(&s, first), name(&s, second)];
-    names.sort();
-    assert_eq!(names, ["Everflame, Heroes' Legacy", "The Irencrag"]);
-    let (crag, everflame) = if name(&s, first) == "The Irencrag" {
-        (first, second)
-    } else {
-        (second, first)
-    };
+    let crag = s.force_permanent_on_battlefield(0, "The Irencrag");
+    assert_ne!(everflame, crag);
+    assert_eq!(
+        observed(&s, everflame).characteristics.name,
+        "Everflame, Heroes' Legacy"
+    );
+    assert_eq!(observed(&s, crag).characteristics.name, "The Irencrag");
     s.allow_priority_floats();
     s.game_mut().scenario_refresh_priority().unwrap();
-    let offered = |s: &crate::support::game::Scenario, p| {
-        s.action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == p))
+    let offered = |p| {
+        has_action(
+            &s,
+            |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == p),
+        )
     };
-    assert!(
-        offered(&s, crag),
-        "the untransformed Irencrag taps for {{C}}"
-    );
-    assert!(!offered(&s, everflame), "Everflame lost the mana ability");
+    assert!(offered(crag), "the untransformed Irencrag taps for {{C}}");
+    assert!(!offered(everflame), "Everflame lost the mana ability");
 }
 
 /// Three Bowls of Porridge offers each mode once; a chosen mode is gone.
@@ -7624,21 +7616,13 @@ mod sagas {
     };
     use managym::state::{permanent::CounterKind, player::ManaPayment};
 
-    fn start(names: &[&str], saga: &str, mana: &str) -> crate::support::game::Scenario {
+    fn start(names: &[&str], saga: &str, mana: &str) -> Scenario {
         let mut all = vec![saga];
         all.extend_from_slice(names);
         let mut s = five_color_setup(&all);
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         s.set_player_mana_pool(0, mana);
         s
-    }
-
-    fn pt(
-        s: &crate::support::game::Scenario,
-        p: managym::state::game_object::PermanentId,
-    ) -> (i32, i32) {
-        let c = s.game().characteristics(p);
-        (c.power, c.toughness)
     }
 
     /// Chapter I's Cursed Role makes a creature 1/1 (Layer 7b); chapter III
@@ -7721,47 +7705,6 @@ mod sagas {
     /// Chapters I and II make Treasure; III exiles three of the opponent's cards to play this turn.
     #[test]
     fn korvold_makes_two_treasures_then_exiles_three_cards_to_play() {
-        let mut s = start(&[], "Korvold and the Noble Thief", "3R");
-        cast(&mut s, "Korvold and the Noble Thief");
-        resolve_top(&mut s);
-        settle(&mut s);
-        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
-        next_precombat_main_of(&mut s, 0);
-        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
-        let theirs = library(&s, 1).len();
-        next_precombat_main_of(&mut s, 0);
-        settle(&mut s);
-        // Three exiled by chapter III plus the opponent's own draw step.
-        assert_eq!(library(&s, 1).len(), theirs - 4);
-
-        assert!(s
-            .battlefield_permanents_named(0, "Korvold and the Noble Thief")
-            .is_empty());
-    }
-
-    /// Chapter III exiles exactly three of the opponent's top cards.
-    #[test]
-    fn korvold_chapter_three_exiles_three_of_the_opponents_cards() {
-        use crate::support::inspect::{now, zone_of};
-        let mut s = start(&[], "Korvold and the Noble Thief", "3R");
-        cast(&mut s, "Korvold and the Noble Thief");
-        resolve_top(&mut s);
-        settle(&mut s);
-        next_precombat_main_of(&mut s, 0);
-        let before = library(&s, 1);
-        next_precombat_main_of(&mut s, 0);
-        settle(&mut s);
-        let exiled: Vec<_> = before
-            .iter()
-            .map(|&c| now(&s, c))
-            .filter(|&c| zone_of(&s, c) == Some(ZoneType::Exile))
-            .collect();
-        assert_eq!(exiled.len(), 3, "chapter III exiles three of their cards");
-    }
-
-    /// Chapter III's exiled opponent cards may be cast this turn by the Saga's controller.
-    #[test]
-    fn korvold_chapter_three_lets_you_cast_an_exiled_opponent_card() {
         use crate::support::{
             game::pin_library_top,
             inspect::{now, zone_of},
@@ -7776,10 +7719,20 @@ mod sagas {
         cast(&mut s, "Korvold and the Noble Thief");
         resolve_top(&mut s);
         settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
         next_precombat_main_of(&mut s, 0);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
         let before = library(&s, 1);
         next_precombat_main_of(&mut s, 0);
         settle(&mut s);
+        assert_eq!(
+            library(&s, 1).len(),
+            before.len() - 4,
+            "one draw and three exiled"
+        );
+        assert!(s
+            .battlefield_permanents_named(0, "Korvold and the Noble Thief")
+            .is_empty());
         let exiled: Vec<_> = before
             .iter()
             .map(|&c| now(&s, c))
@@ -7789,13 +7742,12 @@ mod sagas {
         s.set_player_mana_pool(0, "2R");
         s.game_mut().scenario_refresh_priority().unwrap();
         let ogre = exiled
-            .iter()
-            .copied()
-            .find(|&c| {
-                s.action_space()
-                    .actions
-                    .iter()
-                    .any(|a| matches!(a, Action::CastSpell { object, .. } if *object == c))
+            .into_iter()
+            .find(|&card| {
+                has_action(
+                    &s,
+                    |a| matches!(a, Action::CastSpell { object, .. } if *object == card),
+                )
             })
             .expect("an exiled Gray Ogre is castable");
         cast_card(&mut s, ogre);
@@ -7824,7 +7776,7 @@ mod sagas {
         // Runeclaw Bear is the only creature you control, so it is targeted at once.
         settle(&mut s);
         assert_eq!(pt(&s, bear), (4, 4));
-        assert!(crate::support::inspect::keywords(&s, bear).has(Keyword::Flying));
+        assert!(keywords(&s, bear).has(Keyword::Flying));
         next_precombat_main_of(&mut s, 0);
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
@@ -7955,7 +7907,7 @@ mod sagas {
         let token = *reflection.iter().find(|&&p| p != bear).unwrap();
         let view = s.game().characteristics(token);
         assert!(view.subtypes.iter().any(|t| t == "Reflection"));
-        assert!(crate::support::inspect::keywords(&s, token).has(Keyword::Haste));
+        assert!(keywords(&s, token).has(Keyword::Haste));
         next_precombat_main_of(&mut s, 0);
         // The Bear shares its name with a token you control and the token is
         // no legal target, so the Giant is the only target and is chosen at once.
@@ -8070,7 +8022,7 @@ mod sagas {
         settle(&mut s);
         for mouse in s.battlefield_permanents_named(0, "Mouse Token") {
             assert_eq!(pt(&s, mouse), (2, 2));
-            assert!(crate::support::inspect::keywords(&s, mouse).has(Keyword::Vigilance));
+            assert!(keywords(&s, mouse).has(Keyword::Vigilance));
         }
         assert!(s
             .battlefield_permanents_named(0, "Three Blind Mice")
@@ -8133,7 +8085,7 @@ mod sagas {
         settle(&mut s);
         let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
         assert_eq!(pt(&s, late), (2, 2));
-        assert!(!crate::support::inspect::keywords(&s, late).has(Keyword::Vigilance));
+        assert!(!keywords(&s, late).has(Keyword::Vigilance));
     }
 
     /// Ruling 2023-09-01: Sanctuary ignores taps an opponent performs on
@@ -8229,7 +8181,7 @@ mod sagas {
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         enter_and_settle(&mut s, "Night of the Sweets' Revenge");
         let base = pt(&s, ogre);
-        let night = crate::support::inspect::permanent_named(&s, "Night of the Sweets' Revenge");
+        let night = permanent_named(&s, "Night of the Sweets' Revenge");
         activate(&mut s, night, 0);
         spend_colorless(&mut s);
         settle(&mut s);
@@ -8238,15 +8190,9 @@ mod sagas {
         let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
         assert_eq!(pt(&s, ogre), (base.0 + 1, base.1 + 1));
         assert_eq!(pt(&s, giant), (3, 3));
-        let _ = permanent_named;
     }
 
-    fn folly_reflection_of_thalia(
-        extra: &[&str],
-    ) -> (
-        crate::support::game::Scenario,
-        managym::state::game_object::PermanentId,
-    ) {
+    fn folly_reflection_of_thalia(extra: &[&str]) -> (Scenario, PermanentId) {
         let mut names = vec!["Thalia, Heretic Cathar"];
         names.extend_from_slice(extra);
         let mut s = start(&names, "The Apprentice's Folly", "2UR");
@@ -8263,10 +8209,7 @@ mod sagas {
         (s, token)
     }
 
-    fn clone_copies(
-        s: &mut crate::support::game::Scenario,
-        target: managym::state::game_object::PermanentId,
-    ) -> managym::state::game_object::PermanentId {
+    fn clone_copies(s: &mut Scenario, target: PermanentId) -> PermanentId {
         s.set_player_mana_pool(0, "3U");
         let clone = cast(s, "Clone");
         resolve_top(s);
@@ -8275,10 +8218,7 @@ mod sagas {
         crate::support::inspect::permanent_of(s, clone).expect("Clone entered")
     }
 
-    fn is_reflection(
-        s: &crate::support::game::Scenario,
-        p: managym::state::game_object::PermanentId,
-    ) -> bool {
+    fn is_reflection(s: &Scenario, p: PermanentId) -> bool {
         s.game()
             .characteristics(p)
             .subtypes
@@ -8297,7 +8237,7 @@ mod sagas {
             "Thalia, Heretic Cathar"
         );
         assert!(is_reflection(&s, copy));
-        assert!(crate::support::inspect::keywords(&s, copy).has(Keyword::Haste));
+        assert!(keywords(&s, copy).has(Keyword::Haste));
         // Nonlegendary: the legend rule leaves the original, token, and Clone.
         assert_eq!(
             s.battlefield_permanents_named(0, "Thalia, Heretic Cathar")
@@ -8325,7 +8265,7 @@ mod sagas {
             .filter(|&p| is_reflection(&s, p))
             .collect();
         assert_eq!(reflections.len(), 1);
-        assert!(crate::support::inspect::keywords(&s, reflections[0]).has(Keyword::Haste));
+        assert!(keywords(&s, reflections[0]).has(Keyword::Haste));
     }
 
     /// Ruling 2023-09-01: copying a creature that is itself a copy enters as
@@ -8340,7 +8280,7 @@ mod sagas {
             "Thalia, Heretic Cathar"
         );
         assert!(is_reflection(&s, second));
-        assert!(crate::support::inspect::keywords(&s, second).has(Keyword::Haste));
+        assert!(keywords(&s, second).has(Keyword::Haste));
         assert_eq!(
             s.battlefield_permanents_named(0, "Thalia, Heretic Cathar")
                 .len(),
@@ -8365,7 +8305,7 @@ mod sagas {
             .collect();
         assert_eq!(reflections.len(), 2, "the token and its token copy");
         for p in reflections {
-            assert!(crate::support::inspect::keywords(&s, p).has(Keyword::Haste));
+            assert!(keywords(&s, p).has(Keyword::Haste));
         }
     }
 
