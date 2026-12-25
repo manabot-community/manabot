@@ -13575,3 +13575,85 @@ fn sharae_of_numbing_depths_draws_when_it_taps_an_opponents_creature() {
     assert_eq!(counters_of(&s, foe, Stun), 1);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before + 1);
 }
+
+// --- WOE part 3 ruling witnesses ---
+
+/// Old Flitterfang's end-step trigger checks for a death and never triggers
+/// when none happened.
+#[test]
+fn old_flitterfang_does_not_trigger_when_no_creature_died() {
+    let mut s = five_color_setup(&["Old Flitterfang"]);
+    s.force_permanent_on_battlefield(0, "Old Flitterfang");
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    let before = count_named(&s, 0, "Food Token");
+    pass_until_end_step(&mut s);
+    assert_eq!(count_named(&s, 0, "Food Token"), before);
+}
+
+/// Declining the optional target of Protective Parents' death trigger makes
+/// no Young Hero Role.
+#[test]
+fn protective_parents_with_no_target_creates_no_role() {
+    use crate::support::play::bolt;
+    let mut s = five_color_setup(&["Protective Parents", "Gray Ogre", "Lightning Bolt"]);
+    let parents = s.force_permanent_on_battlefield(0, "Protective Parents");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    bolt(&mut s, parents);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    decline_action(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Young Hero").is_empty());
+}
+
+/// Declining the optional target of Splashy Spellcaster's trigger makes no
+/// Sorcerer Role.
+#[test]
+fn splashy_spellcaster_with_no_target_creates_no_role() {
+    let mut s = five_color_setup(&["Splashy Spellcaster", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Splashy Spellcaster");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "R");
+    let card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(foe)));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    decline_action(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Sorcerer").is_empty());
+}
+
+/// Sharae may target an already-tapped creature: it still gets the stun
+/// counter, but it was not tapped so Sharae draws nothing.
+#[test]
+fn sharae_of_numbing_depths_stuns_an_already_tapped_creature_without_drawing() {
+    use crate::support::{inspect::counters_of, play::enter_until_target};
+    use managym::state::permanent::CounterKind::Stun;
+    let mut s = five_color_setup(&["Sharae of Numbing Depths", "Gray Ogre"]);
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[foe].as_mut().unwrap().tapped = true;
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+    enter_until_target(&mut s, "Sharae of Numbing Depths");
+    assert!(s.choose_target(Target::Permanent(foe)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, foe, Stun), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before);
+}
+
+/// Snaremaster Sprite's reflexive trigger may target a tapped creature and
+/// still stuns it.
+#[test]
+fn snaremaster_sprite_stuns_an_already_tapped_creature() {
+    use crate::support::inspect::counters_of;
+    use managym::state::permanent::CounterKind::Stun;
+    let mut s = five_color_setup(&["Snaremaster Sprite", "Gray Ogre"]);
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[foe].as_mut().unwrap().tapped = true;
+    enter_until(&mut s, "Snaremaster Sprite", ActionSpaceKind::PayOrNot);
+    assert!(s.take_action_by_type(managym::agent::action::ActionType::PayCost));
+    spend_colorless(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(foe)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, foe, Stun), 1);
+}
