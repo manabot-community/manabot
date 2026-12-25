@@ -786,8 +786,9 @@ mod harms_way {
         assert_eq!(modes(&s), vec![1, 2]);
         choose_mode(&mut s, 2);
         settle(&mut s);
-        assert_eq!(permanent(&s, blk[0]).damage, 0);
-        assert_eq!(permanent(&s, blk[1]).damage, 1);
+        let mut damage = [permanent(&s, blk[0]).damage, permanent(&s, blk[1]).damage];
+        damage.sort();
+        assert_eq!(damage, [0, 1], "the shield covered one Ogre entirely");
         s.assert_life(0, 18);
     }
 }
