@@ -7732,6 +7732,24 @@ mod icewrought_sentry {
         assert_eq!(crate::support::inspect::counters(&s, hylda), 0);
     }
 
+    /// One mass tap counts every creature tapped: two opposing Ogres give +4/+2.
+    #[test]
+    fn tapping_two_creatures_with_one_spell_pumps_for_each() {
+        let mut s = five_color_setup(&["Icewrought Sentry", "Succumb to the Cold", "Gray Ogre"]);
+        let sentry = s.force_permanent_on_battlefield(0, "Icewrought Sentry");
+        let a = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let b = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = force_new_card_in_hand(&mut s, 0, "Succumb to the Cold");
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Permanent(a)));
+        assert!(s.choose_target(Target::Permanent(b)));
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(crate::support::inspect::tapped(&s, a));
+        assert!(crate::support::inspect::tapped(&s, b));
+        assert_eq!(pt(&s, sentry), (6, 5));
+    }
+
     #[test]
     fn attacking_and_paying_taps_an_opposing_creature_and_pumps_itself() {
         let mut s = five_color_setup(&["Icewrought Sentry", "Gray Ogre"]);
@@ -7920,6 +7938,53 @@ mod imodane_the_pyrohammer {
         settle(&mut s);
         assert_eq!(pt(&s, giant), (3, 3));
         assert_eq!(s.life(1), 20, "Pyroclasm damaged creatures only");
+    }
+
+    /// One creature targeted twice by one spell is a single target (CR 115.9c).
+    #[test]
+    fn a_spell_targeting_the_same_creature_twice_still_triggers() {
+        let (mut s, _) = setup(&["Cut In"]);
+        let own = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let cut_in = move_to_hand(&mut s, "Cut In");
+        cast_card(&mut s, cut_in);
+        assert!(s.choose_target(Target::Permanent(own)));
+        assert!(s.choose_target(Target::Permanent(own)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(1), 16, "Cut In deals 4 to its single target");
+    }
+
+    /// An activated ability's damage is not a spell's.
+    #[test]
+    fn a_non_spell_damage_source_does_not_trigger() {
+        let (mut s, giant) = setup(&["Fanatical Firebrand"]);
+        let firebrand = s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
+        crate::support::game::clear_summoning_sickness(&mut s, firebrand);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        activate(&mut s, firebrand, 0);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        pay_and_settle(&mut s);
+        assert_eq!(s.life(1), 20);
+    }
+
+    /// Arc Trail cast with two targets never had "only one target", even
+    /// after one of them dies in response.
+    #[test]
+    fn a_two_target_spell_stays_two_target_after_one_dies_in_response() {
+        let (mut s, giant) = setup(&["Arc Trail", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let trail = move_to_hand(&mut s, "Arc Trail");
+        cast_card(&mut s, trail);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+        assert_eq!(s.life(1), 17, "only the Bolt's own Imodane trigger");
     }
 
     #[test]
@@ -10158,11 +10223,42 @@ fn knight_of_doves_and_neva_ignore_a_role_that_falls_off_after_they_die() {
         let host = s.force_permanent_on_battlefield(0, name);
         resolve_adventure(&mut s, "Conceited Witch", Some(Target::Permanent(host)));
         assert_eq!(roles_on(&s, 0, host), ["Wicked"]);
-        die(&mut s, host);
+        let host_card = card_of(&s, host);
+        move_card(&mut s, host_card, ZoneType::Graveyard);
+        crate::support::play::stack_departures(&mut s);
         assert!(s.battlefield_permanents_named(0, name).is_empty(), "{name}");
-        let birds = s.battlefield_permanents_named(0, "Bird Token").len();
-        assert_eq!(birds, 0, "{name}");
+        assert!(
+            s.game().state.stack_objects.is_empty() && s.game().state.pending_triggers.is_empty(),
+            "{name}: the Role fell off by state-based action, not with the host"
+        );
+        settle(&mut s);
+        assert!(
+            s.battlefield_permanents_named(0, "Bird Token").is_empty(),
+            "{name}"
+        );
     }
+}
+
+/// Destroyed by one effect together with its Role, Neva sees the Role go
+/// (CR 603.10a) and scries (CR 609.3 makes the whole effect one event).
+#[test]
+fn neva_sees_a_role_destroyed_by_the_same_effect() {
+    let mut s = five_color_setup(&[
+        "Neva, Stalked by Nightmares",
+        "Conceited Witch",
+        "Death Begets Life",
+    ]);
+    let host = s.force_permanent_on_battlefield(0, "Neva, Stalked by Nightmares");
+    resolve_adventure(&mut s, "Conceited Witch", Some(Target::Permanent(host)));
+    assert_eq!(roles_on(&s, 0, host), ["Wicked"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Death Begets Life");
+    cast_card(&mut s, card);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Scry);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Neva, Stalked by Nightmares")
+        .is_empty());
 }
 
 /// Destroyed by one effect together with its Role, Knight of Doves sees the Role
