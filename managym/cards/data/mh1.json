@@ -1159,11 +1159,11 @@
     "key": "mh1.soulherder",
     "scryfall_id": "ea23111b-ccc1-4d5c-a9d2-9db14c728820",
     "name": "Soulherder",
-    "mana_cost": "{1}{W}{G}",
+    "mana_cost": "{1}{W}{U}",
     "types": ["Creature"],
-    "subtypes": ["Elf", "Cleric"],
-    "power": 2,
-    "toughness": 2,
+    "subtypes": ["Spirit"],
+    "power": 1,
+    "toughness": 1,
     "abilities": [
       {
         "Triggered": {

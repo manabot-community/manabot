@@ -279,6 +279,11 @@ impl HistoryFold {
                 history[owner.0].permanents_returned_to_hand +=
                     u16::from(left && to == ZoneType::Hand);
                 if to == ZoneType::Graveyard {
+                    history[owner.0].descended += u16::from(
+                        card.is_card()
+                            && from.is_some_and(|zone| zone != to)
+                            && game.state.objects[object_id.slot()].types.is_permanent(),
+                    );
                     self.graveyard.push((
                         object_id,
                         GraveyardArrival::from_move(from, discarded || madness_fallback),

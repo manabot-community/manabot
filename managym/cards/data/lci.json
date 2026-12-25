@@ -1746,12 +1746,12 @@
     "key": "lci.stalactite_stalker",
     "scryfall_id": "5319c0b1-de54-492a-bdea-85a5a75d693e",
     "name": "Stalactite Stalker",
-    "mana_cost": "{1}{B}",
+    "mana_cost": "{B}",
     "types": ["Creature"],
     "subtypes": ["Goblin", "Rogue"],
     "power": 1,
     "toughness": 1,
-    "keywords": ["first_strike"],
+    "keywords": ["menace"],
     "abilities": [
       {
         "Triggered": {
@@ -1807,7 +1807,7 @@
         ]
       }
     ],
-    "text_box": "First strike\nAt the beginning of your end step, if you descended this turn, put a +1/+1 counter on Stalactite Stalker. (You descended if a permanent card was put into your graveyard from anywhere.)\n{2}{B}, Sacrifice Stalactite Stalker: Target creature gets -X/-X until end of turn, where X is Stalactite Stalker's power."
+    "text_box": "Menace\nAt the beginning of your end step, if you descended this turn, put a +1/+1 counter on this creature. (You descended if a permanent card was put into your graveyard from anywhere.)\n{2}{B}, Sacrifice this creature: Target creature gets -X/-X until end of turn, where X is this creature's power."
   },
   {
     "key": "lci.sunken_citadel",
