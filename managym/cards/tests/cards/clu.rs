@@ -249,6 +249,32 @@ fn unruly_krasis_sets_another_creatures_base_pt_to_its_power() {
     assert_eq!((c.power, c.toughness), (4, 4));
 }
 
+/// X is fixed as the ability resolves, and +1/+1 counters still apply on top of the new base.
+#[test]
+fn unruly_krasis_fixes_x_once_and_keeps_counters_on_the_new_base() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, set_counters},
+        play::{attack_with, settle},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+    let mut s = combat_priority_setup(&["Unruly Krasis", "Gray Ogre"]);
+    let krasis = s.force_permanent_on_battlefield(0, "Unruly Krasis");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    clear_summoning_sickness(&mut s, krasis);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, krasis);
+    settle(&mut s);
+    let pt = |s: &crate::support::game::Scenario, id| {
+        let c = s.game().characteristics(id);
+        (c.power, c.toughness)
+    };
+    assert_eq!(pt(&s, ogre), (5, 5), "base 4/4 plus one counter");
+    set_counters(&mut s, krasis, CounterKind::PlusOnePlusOne, 2);
+    assert_eq!(pt(&s, krasis), (6, 6));
+    assert_eq!(pt(&s, ogre), (5, 5), "X was not re-evaluated");
+}
+
 /// Adapt 3 (CR 701.46a): counters only while it has none, again once they are gone.
 #[test]
 fn unruly_krasis_adapts_only_without_counters() {

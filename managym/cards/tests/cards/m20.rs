@@ -2638,6 +2638,19 @@ fn voracious_hydra_doubles_its_counters() {
     assert_eq!(counters_of(&s, hydra, CounterKind::PlusOnePlusOne), 4);
 }
 
+/// Fighting is not combat damage, so trample sends nothing to the player.
+#[test]
+fn voracious_hydra_fight_tramples_nothing_over() {
+    use managym::state::game_object::Target;
+
+    let mut s = hydra_enters(3, 1);
+    let ogre = s.battlefield_permanents_named(1, "Gray Ogre")[0];
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
+    assert_eq!(s.game().state.players[1].life, 20);
+}
+
 #[test]
 fn voracious_hydra_fights_a_creature_you_dont_control() {
     use crate::support::inspect::{counters_of, permanent_named};
