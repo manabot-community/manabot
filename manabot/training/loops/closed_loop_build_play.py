@@ -1022,6 +1022,7 @@ def _play_paired_arena(
     completed = 0
     decisions = 0
     capped = 0
+    errored = 0
 
     def _game_setup(d0: managym.Deck, d1: managym.Deck) -> managym.GameSetup:
         return managym.GameSetup([d0.player(), d1.player()], decklists="closed")
@@ -1059,34 +1060,43 @@ def _play_paired_arena(
     inference = Inference(pilot, compiled=False)
     try:
         while any(g is not None for g in slot_game):
-            refills: list[managym.SlotLoad] = []
-            winners = vec.winner_indices()
-            for s in range(slots):
-                item = slot_game[s]
-                if item is None:
-                    continue
-                term = bool(buffers["terminated"][s]) or bool(buffers["truncated"][s])
-                over = slot_steps[s] >= max_steps
-                if term or over:
-                    if over and not term:
-                        capped += 1
-                        winner = -1
-                    else:
-                        winner = int(winners[s])
-                    _record(item, winner)
-                    slot_steps[s] = 0
-                    if next_game < len(games):
-                        nxt = games[next_game]
-                        next_game += 1
-                        slot_game[s] = nxt
-                        refills.append(
-                            managym.SlotLoad.fresh(
-                                s, _game_setup(nxt[0], nxt[1]), seed=nxt[2]
+            while True:
+                refills: list[managym.SlotLoad] = []
+                winners = vec.winner_indices()
+                infos = vec.get_last_info()
+                for s in range(slots):
+                    item = slot_game[s]
+                    if item is None:
+                        continue
+                    err = bool(infos[s].get("game_error"))
+                    term = bool(buffers["terminated"][s]) or bool(
+                        buffers["truncated"][s]
+                    )
+                    over = slot_steps[s] >= max_steps
+                    if err or term or over:
+                        if err:
+                            errored += 1
+                            winner = -1
+                        elif over and not term:
+                            capped += 1
+                            winner = -1
+                        else:
+                            winner = int(winners[s])
+                        _record(item, winner)
+                        slot_steps[s] = 0
+                        if next_game < len(games):
+                            nxt = games[next_game]
+                            next_game += 1
+                            slot_game[s] = nxt
+                            refills.append(
+                                managym.SlotLoad.fresh(
+                                    s, _game_setup(nxt[0], nxt[1]), seed=nxt[2]
+                                )
                             )
-                        )
-                    else:
-                        slot_game[s] = None
-            if refills:
+                        else:
+                            slot_game[s] = None
+                if not refills:
+                    break
                 vec.load_slots_into_buffers(refills, isolated=True)
 
             live = [s for s, g in enumerate(slot_game) if g is not None]
@@ -1144,6 +1154,7 @@ def _play_paired_arena(
             "arena/games": float(completed),
             "arena/decisions": float(decisions),
             "arena/capped": float(capped),
+            "arena/errored": float(errored),
         },
     )
 
