@@ -379,3 +379,7 @@ For `ship-review` / separate follow-ups (do not block `c793e9`):
 ## Review-fix pass 1 (done)
 Targets 1, 5 and most of 2 landed: duplicate gruff_triplets removed (rulings gates pass), cn2.tsv restored, StepKind import dropped, damage_received sorted order, badges.ts/test, DAMAGE_RECEIVED_AMOUNT catalog witness.
 Remaining: target 2 e2e projection witness (Observation/PolicyInput both card_frames/text_observation); target 3 (close Troyan f73a066fd4bf + Yenna 61d0d0fa470f needs rulings, replace 5 hollow witnesses); target 4 (edge-case tests in managym/cards/tests/cards/woe.rs). Then rebuild extension and rerun handoff checks.
+
+## Pass 19 result
+- (a) done in 56c74ef3e: `input_projects_damage_received_this_turn_when_the_roster_reads_it` (managym/src/policy_input/tests.rs) passes; Observation field already covered by observability.rs. Run engine lib tests with `cargo test -p managym-engine --lib <name>` from `managym/` (~4 min build).
+- Still open: (b) Troyan two-spell witness (needs manual-pay harness: tap_for_mana then cast two X/MV>=5 spells, spend G on one and U on the other; `play::tap_for_mana`, `pay_rest` in managym/tests/support/play.rs), Yenna copy-of-copy witness (needs an enchantment that copies); hollow witnesses (Talion's Messenger reflexive trigger, Warehouse Tabby, Wicked Visitor, Syr Armont, Twisted Sewer-Witch); (c) target-4 edge tests; (d) coverage.py / rulings_census / managym-cards cargo test / fmt / ruff.
