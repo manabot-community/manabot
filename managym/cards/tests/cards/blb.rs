@@ -5030,6 +5030,70 @@ fn beza_the_bounding_spring_rewards_each_deficit_independently() {
     }
 }
 
+/// Might of the Meek: trample, +1/+0 with a Mouse, and a card.
+mod might_of_the_meek {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{keywords, pt_modifications},
+        play::{cast_card, pay_rest, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+
+    #[test]
+    fn grants_trample_and_draws_without_a_mouse() {
+        let mut s = five_color_setup(&["Might of the Meek", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let before = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+        let spell = force_new_card_in_hand(&mut s, 0, "Might of the Meek");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Trample));
+        assert_eq!(pt_modifications(&s, ogre), (0, 0));
+        assert_eq!(
+            s.zone_size(0, managym::state::zone::ZoneType::Hand),
+            before + 1
+        );
+    }
+    /// Ruling 2024-07-26: if the target is illegal on resolution nothing
+    /// happens, and you don't draw (CR 608.2b).
+    #[test]
+    fn draws_nothing_when_the_target_is_illegal() {
+        use crate::support::{game::move_card, inspect::card_of, play::resolve_top};
+        let mut s = five_color_setup(&["Might of the Meek", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let before = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+        let spell = force_new_card_in_hand(&mut s, 0, "Might of the Meek");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        move_card(&mut s, ogre_card, managym::state::zone::ZoneType::Hand);
+        resolve_top(&mut s);
+        // The Ogre's own card is in hand now; the spell drew nothing.
+        assert_eq!(
+            s.zone_size(0, managym::state::zone::ZoneType::Hand),
+            before + 1
+        );
+    }
+
+    /// Controlling a Mouse adds +1/+0 to the target as well.
+    #[test]
+    fn a_mouse_adds_plus_one_power() {
+        let mut s = five_color_setup(&["Might of the Meek", "Gray Ogre", "Heartfire Hero"]);
+        s.force_permanent_on_battlefield(0, "Heartfire Hero");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Might of the Meek");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Trample));
+        assert_eq!(pt_modifications(&s, ogre), (1, 0));
+    }
+}
+
 /// Fell is a sorcery that destroys any creature, black or not.
 #[test]
 fn fell_destroys_a_black_creature_at_sorcery_speed() {

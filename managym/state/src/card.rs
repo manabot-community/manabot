@@ -1262,6 +1262,9 @@ pub enum RedirectTarget {
     Selected,
     #[author(runtime)]
     Exact(#[serde(serialize_with = "crate::game_object::exact")] crate::game_object::ObjectId),
+    /// A player the effect's target pinned as the destination (CR 614.9, 120.3).
+    #[author(runtime)]
+    ExactPlayer(PlayerId),
 }
 
 impl DamageTransform {
@@ -1315,16 +1318,17 @@ impl DamageTransform {
 }
 
 impl ReplacementEffect {
-    pub fn redirection(&self) -> Option<(ObjectId, u32)> {
+    /// CR 614.9: where a resolved redirection shield sends damage, once pinned.
+    pub fn redirection(&self) -> Option<(RedirectTarget, u32)> {
         match self {
             Self::ModifyDamage {
                 transform:
                     DamageTransform::RedirectNext {
                         amount,
-                        to: RedirectTarget::Exact(dest),
+                        to: to @ (RedirectTarget::Exact(_) | RedirectTarget::ExactPlayer(_)),
                     },
                 ..
-            } => Some((*dest, *amount)),
+            } => Some((*to, *amount)),
             _ => None,
         }
     }
@@ -4445,6 +4449,10 @@ pub enum StaticAbility {
     FlashWithCleanupSacrifice,
     /// Plot this card from hand for this cost (CR 702.170a).
     Plot(ManaCost),
+    /// Dredge N (CR 702.52a): while in its owner's graveyard, if that player has
+    /// at least N cards in their library, a draw may instead mill N and return
+    /// this card to hand.
+    Dredge(u8),
     /// CR 702.139a: a restriction on the starting deck for pregame reveal.
     Companion(CompanionCondition),
     /// Fading N (CR 702.32a) supplies entry counters and an upkeep trigger.
@@ -4715,6 +4723,7 @@ impl StaticAbility {
             | Self::Morph(_)
             | Self::FlashWithCleanupSacrifice
             | Self::Plot(_)
+            | Self::Dredge(_)
             | Self::OffBattlefieldCharacteristics { .. }
             | Self::Companion(_) => AbilityRating::Listed,
         }

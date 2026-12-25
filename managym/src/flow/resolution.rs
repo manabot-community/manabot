@@ -3852,15 +3852,19 @@ impl Game {
                                 .into_iter()
                                 .find(|(offered, _)| *offered == chosen)?;
                             *source = DamageSource::Exact(pinned);
-                        } else if let DamageTransform::RedirectNext {
+                        }
+                        if let DamageTransform::RedirectNext {
                             to: to @ RedirectTarget::Selected,
                             ..
                         } = transform
                         {
-                            let Target::Permanent(id) = frame.primary_target()? else {
-                                return None;
+                            *to = match frame.primary_target()? {
+                                Target::Permanent(id) => {
+                                    RedirectTarget::Exact(self.permanent_object(id)?)
+                                }
+                                Target::Player(player) => RedirectTarget::ExactPlayer(player),
+                                _ => return None,
                             };
-                            *to = RedirectTarget::Exact(self.permanent_object(id)?);
                         }
                     }
                 }
@@ -5590,8 +5594,26 @@ impl Game {
                 frame.moved.clear();
                 frame.moved_from = Default::default();
                 let player = self.selected_player(player, frame)?;
+                let permanents = self.selected_permanents(what, frame);
+                if permanents.is_empty() {
+                    // CR 108.4a: a spell's controller on the stack changes
+                    // for as long as it stays there, whatever the duration.
+                    for target in self.select_stack_targets(what, frame) {
+                        let Target::StackSpell(spell) = target else {
+                            continue;
+                        };
+                        let index = self.stack_index_of(target)?;
+                        if let StackObject::Spell(on_stack) =
+                            &mut self.state.stack_objects_mut()[index]
+                        {
+                            on_stack.controller = player;
+                            frame.moved.push(spell);
+                        }
+                    }
+                    return None;
+                }
                 let mut affected = Vec::new();
-                for id in self.selected_permanents(what, frame) {
+                for id in permanents {
                     let permanent = self.live_permanent(id);
                     affected.push(Affected::Object(permanent.object));
                     if permanent.controller != player {
@@ -7602,6 +7624,7 @@ impl Game {
                     .collect();
                 (!looked.is_empty()).then_some(Decision::PartitionPiles {
                     player: splitter,
+                    owner: chooser,
                     chooser,
                     looked,
                     next: 0,
@@ -7613,11 +7636,19 @@ impl Game {
             Effect::SeparatePiles {
                 look,
                 public,
+                controller_splits,
                 permanents_of: None,
             } => {
                 let owner = frame.controller;
                 let looked = self.library_top_objects(owner, *look);
                 let opponent = self.next_player(owner);
+                // CR 700.3: the controller separates and an opponent chooses
+                // for a public split only when the card says so.
+                let (splitter, chooser) = if *public && !*controller_splits {
+                    (opponent, owner)
+                } else {
+                    (owner, opponent)
+                };
                 if *public {
                     self.reveal_cards(&looked);
                     self.reveal_library_objects(owner, &looked);
@@ -7626,7 +7657,7 @@ impl Game {
                 }
                 Some(if looked.is_empty() {
                     Decision::ChoosePile {
-                        player: if *public { owner } else { opponent },
+                        player: chooser,
                         owner,
                         looked,
                         face_up: Vec::new(),
@@ -7635,8 +7666,9 @@ impl Game {
                     }
                 } else {
                     Decision::PartitionPiles {
-                        player: if *public { opponent } else { owner },
-                        chooser: if *public { owner } else { opponent },
+                        player: splitter,
+                        owner,
+                        chooser,
                         looked,
                         next: 0,
                         face_up: Vec::new(),

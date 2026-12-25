@@ -1255,6 +1255,10 @@ impl Game {
                         "Choose the next replacement to apply to the proposed event, or decline the optional one.",
                     )
                 }
+                Decision::AllocateRedirection(_) => (
+                    "allocate_redirection",
+                    "Choose how much of the redirected damage to move away from this recipient.",
+                ),
                 Decision::OrderReplacement { .. } => (
                     "order_replacement",
                     "Choose the next replacement to apply to the proposed event.",
@@ -1513,7 +1517,7 @@ impl Game {
                 ),
                 Decision::PartitionPiles { public: true, .. } => (
                     "partition_piles",
-                    "Put the indicated card into one of the two revealed piles. The library's owner chooses which pile to put into their hand.",
+                    "Put the indicated card into one of the two revealed piles. The pile chosen by the other player goes to the library owner's hand.",
                 ),
                 Decision::PartitionPiles { .. } => (
                     "partition_piles",

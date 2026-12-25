@@ -1889,6 +1889,22 @@ impl EffectRecords {
         }
     }
 
+    /// Whether any depleting redirection shield is live (CR 614.9).
+    pub fn has_redirection(&self) -> bool {
+        self.iter().any(|record| {
+            matches!(
+                &record.modification,
+                Modification::Replacement(effect) if matches!(
+                    &**effect,
+                    ReplacementEffect::ModifyDamage {
+                        transform: DamageTransform::RedirectNext { .. },
+                        ..
+                    }
+                )
+            )
+        })
+    }
+
     /// Spend `moved` of the redirection `timestamp` names (CR 615.7), dropping
     /// the record once nothing is left.
     pub fn deplete_redirection(

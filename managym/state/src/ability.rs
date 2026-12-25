@@ -4932,6 +4932,9 @@ pub enum WhenKicked {
     /// first bullet and a kicked cast only the second. The pair is a
     /// conditional that reuses per-mode targets, not a CR 700.2 mode choice.
     Instead,
+    /// CR 702.33a: "If this spell was kicked, choose any number instead": a
+    /// kicked cast chooses none through every bullet, each at most once.
+    ChooseAnyNumber,
 }
 
 impl Modes {
@@ -4964,6 +4967,7 @@ impl Modes {
         match (self.when_kicked?, kicked) {
             (WhenKicked::ChooseAll, true) => Some((0..self.modes.len()).collect()),
             (WhenKicked::ChooseAll, false) => None,
+            (WhenKicked::ChooseAnyNumber, _) => None,
             (WhenKicked::Instead, kicked) => Some(vec![usize::from(kicked)]),
         }
     }
@@ -6281,6 +6285,10 @@ pub enum Effect {
         look: usize,
         #[serde(default, skip_serializing_if = "crate::is_zero")]
         public: bool,
+        /// The controller separates the revealed cards (CR 700.3) and an
+        /// opponent chooses the pile, rather than the other way around.
+        #[serde(default, skip_serializing_if = "crate::is_zero")]
+        controller_splits: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         permanents_of: Option<PlayerSelector>,
     },
