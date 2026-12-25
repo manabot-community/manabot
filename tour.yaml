@@ -1,0 +1,17 @@
+at: b6d7a4931937c295771011b51c4b71dfefd6a2e5
+first:
+  - path: experiments/reports/card_jepa.md
+    why: Results and verdict
+  - path: experiments/card_jepa.py
+    why: Experiment train/eval/report
+  - path: manabot/belief/card_features.py
+    why: Card feature inputs
+  - path: manabot/backends/torch/card_jepa.py
+    why: JEPA model and training
+  - path: manabot/backends/torch/card_jepa_probes.py
+    why: Probe implementations
+  - path: tests/belief/test_card_jepa.py
+    why: Tests
+hide:
+  - path: experiments/ledger.tsv
+    why: Ledger rows mirroring the report
