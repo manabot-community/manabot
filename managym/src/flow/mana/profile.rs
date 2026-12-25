@@ -271,6 +271,7 @@ impl BoardArithmeticProfile {
             | Miracle(_)
             | Companion(_)
             | Plot(_)
+            | Dredge(_)
             | Morph(_)
             | Suspend { .. }
             | Ward(_)

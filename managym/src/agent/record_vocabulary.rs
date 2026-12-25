@@ -733,7 +733,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ReplaceWithCounters(counter),
         RedirectNext { amount: 1, to: RedirectTarget::Selected },
     );
-    witnesses!(out, RedirectTarget; Selected, ; omit Exact);
+    witnesses!(out, RedirectTarget; Selected, ; omit Exact, ExactPlayer);
     witnesses!(out, PlayDuration;
         ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, UntilYourNextTurn, WhileInZone, UntilAnotherExiledWithSource,
         WhileControllingSource, WhileSourceOnBattlefield, WhileSourceFunctions, WhileInExileAfterThisTurn,
@@ -750,6 +750,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &CandidateEffect::ReboundExile);
     register_rules(out, &CandidateEffect::BuybackHand);
     register_rules(out, &CandidateEffect::MadnessExile);
+    register_rules(out, &CandidateEffect::Dredge(3));
     witnesses!(out, ManaSpending; AnyColor, AnyType);
     witnesses!(out, CreatureTypes;
         Listed(vec!["Wizard".into()]),

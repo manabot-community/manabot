@@ -181,6 +181,7 @@ _STAGES = frozenset(
         "entry_choice",
         "order_entry_choices",
         "order_replacement",
+        "allocate_redirection",
         "order_melded_cards",
         "manifest_dread",
         "assign_combat_damage",
@@ -322,6 +323,7 @@ _OBLIGATIONS = (
     "vote",
     "order graveyard",
     "choose room door",
+    "divide redirected damage",
 )
 _TRIGGER_CLASSES = ("none", "ordinary trigger", "ability-triggered trigger")
 _PLACEMENT_GROUPS = (

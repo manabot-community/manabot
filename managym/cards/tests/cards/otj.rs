@@ -2512,6 +2512,181 @@ fn gisa_the_hellraiser_has_ward_and_gives_zombies_menace() {
     assert!(crate::support::inspect::keywords(&s, zombie).has(Keyword::Menace));
 }
 
+mod highway_robbery {
+    use super::*;
+    use crate::support::{
+        game::clear_hand,
+        inspect::hand,
+        play::{pass_until, pay_rest, select_cost_cards},
+    };
+
+    #[test]
+    fn sacrificing_a_land_draws_two() {
+        let mut s = five_color_setup(&["Highway Robbery", "Forest"]);
+        clear_hand(&mut s, 0);
+        let spell = in_hand(&mut s, 0, "Highway Robbery");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        s.force_permanent_on_battlefield(0, "Forest");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 2);
+        assert!(s.battlefield_permanents_named(0, "Forest").is_empty());
+    }
+
+    fn resolve(pay: bool) -> usize {
+        let mut s = five_color_setup(&["Highway Robbery", "Bear Cub"]);
+        clear_hand(&mut s, 0);
+        in_hand(&mut s, 0, "Bear Cub");
+        let spell = in_hand(&mut s, 0, "Highway Robbery");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose(&mut s, |a| {
+            if pay {
+                matches!(a, Action::ChooseMode { mode: 0, .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        hand(&s, 0).len()
+    }
+
+    #[test]
+    fn discarding_a_card_draws_two() {
+        assert_eq!(resolve(true), 2);
+    }
+
+    #[test]
+    fn declining_the_payment_draws_nothing() {
+        assert_eq!(resolve(false), 1);
+    }
+
+    /// Plot {1}{R}: exiled on the turn it is plotted, then cast free on a
+    /// later turn, where its optional payment still draws two.
+    #[test]
+    fn plotted_copy_casts_free_later_and_still_draws_two() {
+        let mut s = five_color_unfunded_setup(&["Highway Robbery", "Bear Cub"]);
+        clear_hand(&mut s, 0);
+        in_hand(&mut s, 0, "Bear Cub");
+        let card = in_hand(&mut s, 0, "Highway Robbery");
+        s.set_player_mana_pool(0, "1R");
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::choose(
+            &mut s,
+            |a| matches!(a, Action::Plot { object, .. } if *object == card),
+        );
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        assert_eq!(pool(&s, 0), 0);
+        next_main(&mut s);
+        let before = hand(&s, 0).len();
+        cast_card(&mut s, card);
+        assert_eq!(pool(&s, 0), 0);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1, "discard one, draw two");
+    }
+
+    /// Ruling 2024-04-12: with no cards in hand or no lands, the payment is
+    /// not offered.
+    #[test]
+    fn offers_no_payment_without_a_card_or_land_to_give_up() {
+        let mut s = five_color_unfunded_setup(&["Highway Robbery"]);
+        clear_hand(&mut s, 0);
+        s.set_player_mana_pool(0, "1R");
+        let spell = in_hand(&mut s, 0, "Highway Robbery");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        crate::support::play::resolve_top(&mut s);
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseMode { .. })));
+        assert_eq!(hand(&s, 0).len(), 0);
+    }
+}
+
+mod phantom_interference {
+    use super::*;
+
+    #[test]
+    fn token_mode_costs_three_more_and_creates_a_flying_spirit() {
+        let mut s = five_color_unfunded_setup(&["Phantom Interference"]);
+        s.set_player_mana_pool(0, "3U");
+        let spell = in_hand(&mut s, 0, "Phantom Interference");
+        cast_card(&mut s, spell);
+        assert_eq!(
+            offered_modes(&s),
+            [0],
+            "the counter mode needs a spell to target"
+        );
+        choose_modes(&mut s, &[0]);
+        settle(&mut s);
+        let spirits = s.battlefield_permanents_named(0, "Spirit Token");
+        assert_eq!(spirits.len(), 1);
+        assert_eq!(pool(&s, 0), 0);
+    }
+
+    /// The counter mode alone (+{1}) counters unless its controller pays {2};
+    /// choosing both modes also creates the Spirit before any payment.
+    #[test]
+    fn counter_mode_counters_unless_two_paid_and_pairs_with_the_spirit() {
+        let setup = |modes: &[usize], pool: &str| {
+            let mut s = five_color_unfunded_setup(&["Phantom Interference", "Craw Wurm"]);
+            s.set_player_mana_pool(0, "4GG");
+            let wurm = cast(&mut s, "Craw Wurm");
+            spend_colorless(&mut s);
+            s.set_player_mana_pool(0, pool);
+            let spell = in_hand(&mut s, 0, "Phantom Interference");
+            cast_card(&mut s, spell);
+            choose_modes(&mut s, modes);
+            assert!(s.choose_target(Target::StackSpell(wurm)));
+            s.set_player_mana_pool(0, "2");
+            s.pass_priority();
+            s.pass_priority();
+            (s, wurm)
+        };
+        let (mut s, wurm) = setup(&[1], "1U");
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, wurm), Some(ZoneType::Graveyard));
+
+        let (mut s, wurm) = setup(&[1], "1U");
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, wurm), Some(ZoneType::Battlefield));
+
+        let (mut s, wurm) = setup(&[0, 1], "4U1");
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Spirit Token").len(),
+            1,
+            "the Spirit is created before the payment is asked"
+        );
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, wurm), Some(ZoneType::Graveyard));
+        assert_eq!(s.battlefield_permanents_named(0, "Spirit Token").len(), 1);
+    }
+
+    #[test]
+    fn needs_one_affordable_mode() {
+        let mut s = five_color_unfunded_setup(&["Phantom Interference"]);
+        let spell = in_hand(&mut s, 0, "Phantom Interference");
+        s.set_player_mana_pool(0, "U");
+        assert!(!castable(&mut s, spell));
+    }
+}
+
 mod tinybones_the_pickpocket {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard},

@@ -2229,6 +2229,229 @@ fn cryptic_coat_stays_attached_when_its_cloak_turns_up_after_ward_payment() {
     assert_eq!(play(&mut s), digest);
 }
 
+/// Ill-Timed Explosion: draw two, then you may discard two; when you do, X damage
+/// to each creature, X the greatest mana value among the discarded cards.
+mod ill_timed_explosion {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand},
+        inspect::hand,
+        play::{cast_card, pay_rest, select_cost_cards, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    fn run(pay: bool) -> (bool, bool, usize) {
+        run_with(pay, ["Gray Ogre", "Llanowar Elves"])
+    }
+
+    fn run_with(pay: bool, top: [&str; 2]) -> (bool, bool, usize) {
+        let mut deck = vec![
+            "Ill-Timed Explosion",
+            "Gray Ogre",
+            "Bear Cub",
+            "Llanowar Elves",
+        ];
+        let extra: Vec<&str> = top
+            .into_iter()
+            .filter(|name| !deck.contains(name))
+            .collect();
+        deck.extend(extra);
+        let mut s = five_color_setup(&deck);
+        clear_hand(&mut s, 0);
+        crate::support::game::pin_library_top(&mut s, 0, &top);
+        let foe = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Ill-Timed Explosion");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        while s.action_space().kind == ActionSpaceKind::Priority {
+            s.pass_priority();
+        }
+        if pay {
+            select_cost_cards(&mut s);
+        } else {
+            crate::support::play::choose(&mut s, |a| {
+                matches!(a, managym::agent::action::Action::Decline { .. })
+            });
+        }
+        settle(&mut s);
+        (
+            s.game().state.permanents[foe].is_none(),
+            s.game().state.permanents[own].is_none(),
+            hand(&s, 0).len(),
+        )
+    }
+
+    #[test]
+    fn discarding_two_deals_the_greatest_mana_value_to_each_creature() {
+        // Discarded Gray Ogre (MV 3) and Llanowar Elves (MV 1): X = 3 kills both 2/2s.
+        assert_eq!(run(true), (true, true, 0));
+    }
+
+    #[test]
+    fn declining_keeps_the_drawn_cards_and_deals_no_damage() {
+        assert_eq!(run(false), (false, false, 2));
+    }
+
+    /// Ruling 2024-02-02: a discarded card with {X} in its cost has X = 0, so
+    /// two Walking Ballistas deal no damage.
+    #[test]
+    fn a_discarded_x_card_counts_x_as_zero() {
+        assert_eq!(
+            run_with(true, ["Walking Ballista", "Walking Ballista"]),
+            (false, false, 0)
+        );
+    }
+}
+
+/// Intrude on the Mind: the controller separates the revealed top five and an
+/// opponent chooses the pile (CR 700.3); the Thopter grows by the graveyard pile.
+mod intrude_on_the_mind {
+    use super::*;
+    use crate::support::{
+        game::pin_library_top,
+        inspect::{hand, library},
+        play::{cast, choose_mode},
+    };
+
+    /// Split the top five `face_up` / rest, let the opponent take the first
+    /// pile when `take_first`, and return (hand size, graveyard cards, counters).
+    fn run(face_up: usize, take_first: bool) -> (usize, usize, i32) {
+        const TOP: [&str; 5] = ["Gray Ogre", "Bear Cub", "Llanowar Elves", "Opt", "Shock"];
+        let mut s = five_color_setup(&[
+            "Intrude on the Mind",
+            "Gray Ogre",
+            "Bear Cub",
+            "Llanowar Elves",
+            "Opt",
+            "Shock",
+        ]);
+        s.set_player_mana_pool(0, "3UU");
+        pin_library_top(&mut s, 0, &TOP);
+        let top: Vec<_> = library(&s, 0).into_iter().rev().take(5).collect();
+        let hand_before = hand(&s, 0).len();
+        cast(&mut s, "Intrude on the Mind");
+        resolve_top(&mut s);
+        // The controller splits; the opponent then chooses.
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        for i in 0..5 {
+            choose_mode(&mut s, usize::from(i >= face_up));
+        }
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        choose_mode(&mut s, usize::from(!take_first));
+        settle(&mut s);
+        let grave = top
+            .iter()
+            .filter(|&&c| zone_of(&s, c) == Some(ZoneType::Graveyard))
+            .count();
+        let thopter = s.battlefield_permanents_named(0, "Thopter Token");
+        let counters = thopter.first().map_or(0, |&t| counters(&s, t));
+        (hand(&s, 0).len() - hand_before, grave, counters)
+    }
+
+    #[test]
+    fn opponent_takes_one_pile_and_the_other_grows_the_thopter() {
+        assert_eq!(run(3, true), (3, 2, 2));
+        assert_eq!(run(3, false), (2, 3, 3));
+    }
+
+    #[test]
+    fn an_empty_pile_is_a_legal_split() {
+        // Taking all five leaves a 0/0 Thopter that dies; taking none grows it to 5/5.
+        assert_eq!(run(5, true), (5, 0, 0));
+        assert_eq!(run(5, false), (0, 5, 5));
+    }
+
+    /// CR 700.3 / 701.20a: once the controller has separated the piles, the
+    /// whole top five is public to both viewers, on the live game and a clone.
+    #[test]
+    fn the_separated_piles_are_visible_to_both_viewers() {
+        use managym::agent::observation::Observation;
+        let mut s = five_color_setup(&["Intrude on the Mind"]);
+        s.set_player_mana_pool(0, "3UU");
+        let top: Vec<_> = library(&s, 0).into_iter().rev().take(5).collect();
+        cast(&mut s, "Intrude on the Mind");
+        resolve_top(&mut s);
+        for i in 0..5 {
+            choose_mode(&mut s, usize::from(i >= 3));
+        }
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        let mut sampled = s.game().clone();
+        sampled.determinize(PlayerId(1), 4013).unwrap();
+        for game in [s.game(), &sampled] {
+            let revealed = game
+                .state
+                .suspended_decision
+                .as_ref()
+                .unwrap()
+                .decision
+                .publicly_revealed();
+            assert_eq!(revealed.len(), 5);
+            assert!(top.iter().all(|c| revealed.contains(c)));
+            for viewer in [PlayerId(0), PlayerId(1)] {
+                let seen = Observation::for_player(game, viewer);
+                let library_cards = seen
+                    .agent_cards
+                    .iter()
+                    .chain(seen.opponent_cards.iter())
+                    .filter(|c| c.zone == ZoneType::Library)
+                    .count();
+                assert_eq!(library_cards, 5, "viewer {viewer:?}");
+            }
+        }
+    }
+
+    /// Rest in Peace: the face-down pile's graveyard cards are exiled instead.
+    #[test]
+    fn rest_in_peace_exiles_the_piles_that_would_go_to_the_graveyard() {
+        let mut s = five_color_setup(&["Intrude on the Mind", "Rest in Peace"]);
+        s.force_permanent_on_battlefield(1, "Rest in Peace");
+        s.set_player_mana_pool(0, "3UU");
+        let top: Vec<_> = library(&s, 0).into_iter().rev().take(5).collect();
+        cast(&mut s, "Intrude on the Mind");
+        resolve_top(&mut s);
+        for i in 0..5 {
+            choose_mode(&mut s, usize::from(i >= 3));
+        }
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        let exiled = top
+            .iter()
+            .filter(|&&c| zone_of(&s, c) == Some(ZoneType::Exile))
+            .count();
+        let grave = top
+            .iter()
+            .filter(|&&c| zone_of(&s, c) == Some(ZoneType::Graveyard))
+            .count();
+        assert_eq!((exiled, grave), (2, 0));
+        // CR 614.6: exiled cards add no +1/+1 counters, so the 0/0 Thopter dies.
+        assert!(s
+            .battlefield_permanents_named(0, "Thopter Token")
+            .is_empty());
+    }
+
+    /// CR 701.20 (look at fewer cards than asked): a short library splits
+    /// whatever is there.
+    #[test]
+    fn a_short_library_splits_the_cards_that_remain() {
+        let mut s = five_color_setup(&["Intrude on the Mind"]);
+        let all = library(&s, 0);
+        for &c in all.iter().skip(3) {
+            s.game_mut().move_object(c, ZoneType::Exile);
+        }
+        s.set_player_mana_pool(0, "3UU");
+        let hand_before = hand(&s, 0).len();
+        cast(&mut s, "Intrude on the Mind");
+        assert_eq!(library(&s, 0).len(), 2);
+        resolve_top(&mut s);
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 1);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len() - hand_before, 1);
+        assert!(library(&s, 0).is_empty());
+    }
+}
+
 /// Worldsoul's Rage deals X damage and puts up to X lands from hand and
 /// graveyard onto the battlefield tapped.
 #[test]

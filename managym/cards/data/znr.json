@@ -302,6 +302,96 @@
     "toughness": 3
   },
   {
+    "key": "znr.inscription_of_abundance",
+    "scryfall_id": "fcd2e01e-a143-4b62-8b01-d253fb35c590",
+    "name": "Inscription of Abundance",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "additional_costs": [{"Kicker": {"Mana": "{2}{G}"}}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 2}
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [
+                    {
+                      "effect": "GainLife",
+                      "amount": {
+                        "value": "Arithmetic",
+                        "op": "Max",
+                        "left": {
+                          "value": "Property",
+                          "of": {
+                            "select": "Each",
+                            "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                            "controller": "TargetPlayer"
+                          },
+                          "property": "Power",
+                          "aggregate": "Max"
+                        },
+                        "right": 0
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              }
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Fight", "first": {"ClauseTarget": 0}, "second": {"ClauseTarget": 1}}
+              ]
+            }
+          ]
+        ],
+        "when_kicked": "ChooseAnyNumber"
+      }
+    },
+    "text_box": "Kicker {2}{G} (You may pay an additional {2}{G} as you cast this spell.)\nChoose one. If this spell was kicked, choose any number instead.\n• Put two +1/+1 counters on target creature.\n• Target player gains X life, where X is the greatest power among creatures they control.\n• Target creature you control fights target creature you don't control."
+  },
+  {
     "key": "znr.luminarch_aspirant",
     "scryfall_id": "fe964e7e-e2c5-4263-889d-0a531eb51442",
     "name": "Luminarch Aspirant",

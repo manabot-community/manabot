@@ -1279,6 +1279,137 @@ fn altar_of_dementia_uses_last_known_power_and_a_short_library_survives() {
     );
 }
 
+/// Perish: destroy all green creatures; they can't be regenerated.
+mod perish {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{cast_card, pay_rest, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn destroys_green_creatures_and_spares_others() {
+        let mut s = five_color_setup(&["Perish", "Craw Wurm", "Gray Ogre"]);
+        let wurm_p = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let wurm = card_of(&s, wurm_p);
+        let ogre_p = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre = card_of(&s, ogre_p);
+        let spell = force_new_card_in_hand(&mut s, 0, "Perish");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, wurm), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+    }
+
+    /// "They can't be regenerated": a regeneration shield does not save a green creature.
+    #[test]
+    fn a_regeneration_shield_does_not_save_a_green_creature() {
+        use crate::support::game::until_end_of_turn;
+        use managym::state::{card::ReplacementEffect, effect::Modification};
+        let mut s = five_color_setup(&["Perish", "Craw Wurm"]);
+        let wurm_p = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let wurm = card_of(&s, wurm_p);
+        until_end_of_turn(
+            &mut s,
+            wurm_p,
+            Modification::Replacement(Box::new(ReplacementEffect::Regenerate)),
+        );
+        let spell = force_new_card_in_hand(&mut s, 0, "Perish");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, wurm), Some(ZoneType::Graveyard));
+    }
+}
+
+/// Living Death: both players swap graveyard creatures onto the battlefield.
+mod living_death {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{card_of, zone_of},
+        play::{cast_card, pay_rest, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn graveyard_creatures_return_and_battlefield_creatures_die() {
+        let mut s = five_color_setup(&["Living Death", "Gray Ogre", "Craw Wurm"]);
+        let alive_p = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let alive = card_of(&s, alive_p);
+        let dead = plant_in_graveyard(&mut s, 1, "Craw Wurm");
+        let spell = force_new_card_in_hand(&mut s, 0, "Living Death");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, alive), Some(ZoneType::Graveyard));
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, dead)),
+            Some(ZoneType::Battlefield)
+        );
+    }
+
+    /// Ruling 2018-03-16: a sacrificed creature that Rest in Peace exiles was
+    /// not exiled by the first instruction, so it does not come back.
+    #[test]
+    fn sacrificed_creatures_a_replacement_exiles_stay_exiled() {
+        let mut s = five_color_setup(&["Living Death", "Rest in Peace", "Gray Ogre", "Craw Wurm"]);
+        s.force_permanent_on_battlefield(1, "Rest in Peace");
+        let alive_p = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let alive = card_of(&s, alive_p);
+        let dead = plant_in_graveyard(&mut s, 1, "Craw Wurm");
+        let spell = force_new_card_in_hand(&mut s, 0, "Living Death");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, alive), Some(ZoneType::Exile));
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, dead)),
+            Some(ZoneType::Battlefield)
+        );
+    }
+}
+
+/// Cranial Insertion 3870#q10: Clone returning with the graveyard creatures
+/// cannot copy any of them (they enter simultaneously); the only creature
+/// it can copy is the Bear Cub that Banisher Priest's leaving returned
+/// mid-resolution. Thragtusk's token does not exist yet.
+#[test]
+fn clone_returning_with_living_death_copies_only_the_returned_bear_cub() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{now, permanent_of},
+        play::{cast_card, enter_until_target, pay_rest, resolve_everything, settle},
+    };
+    use managym::state::target::Target;
+
+    let mut s = five_color_setup(&[
+        "Living Death",
+        "Banisher Priest",
+        "Bear Cub",
+        "Thragtusk",
+        "Clone",
+        "Shivan Dragon",
+        "Serra Angel",
+    ]);
+    let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+    s.force_permanent_on_battlefield(0, "Thragtusk");
+    let _ = enter_until_target(&mut s, "Banisher Priest");
+    assert!(s.choose_target(Target::Permanent(cub)));
+    settle(&mut s);
+    let clone = plant_in_graveyard(&mut s, 0, "Clone");
+    plant_in_graveyard(&mut s, 0, "Shivan Dragon");
+    plant_in_graveyard(&mut s, 1, "Serra Angel");
+    let spell = force_new_card_in_hand(&mut s, 0, "Living Death");
+    cast_card(&mut s, spell);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    let permanent = permanent_of(&s, now(&s, clone)).expect("Clone returned");
+    let c = s.game().characteristics(permanent);
+    assert_eq!((c.power, c.toughness), (2, 2), "copied Bear Cub");
+}
+
 /// Dismiss counters the target spell and draws a card, even when the spell can't be countered.
 #[test]
 fn dismiss_counters_the_spell_and_draws() {

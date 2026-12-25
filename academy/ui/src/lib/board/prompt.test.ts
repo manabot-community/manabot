@@ -121,6 +121,7 @@ describe('promptLine', () => {
     expect(line(modal('each_player_may'))).toBe('Take the optional effect, or decline (Appeal to Eirdu)');
     expect(line(modal('mana_color'))).toBe('Choose the mana to add');
     expect(line(modal('assign_combat_damage'))).toBe('Assign combat damage');
+    expect(line(modal('allocate_redirection'))).toBe('Divide redirected damage');
     expect(line(modal('choose_creature_type'))).toBe('Choose a creature type');
     expect(line(modal('name_card'))).toBe('Name a card for Appeal to Eirdu');
     expect(line(modal('order_replacement'))).toBe('Choose which replacement applies next');
