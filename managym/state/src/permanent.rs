@@ -181,6 +181,8 @@ pub enum CounterKind {
     Nest,
     /// CR 122.1: no rules meaning of its own; Sauron, Dino Devotee tracks it.
     Saurian,
+    /// No rules meaning of its own; Rotisserie Elemental exiles that many cards.
+    Skewer,
 }
 
 impl CounterKind {
@@ -266,6 +268,7 @@ impl CounterKind {
             CounterKind::Experience => "experience",
             CounterKind::Nest => "nest",
             CounterKind::Saurian => "saurian",
+            CounterKind::Skewer => "skewer",
         }
     }
 
@@ -304,7 +307,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 79] = [
+    pub const ALL: [CounterKind; 80] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -384,6 +387,7 @@ impl CounterKind {
         CounterKind::Experience,
         CounterKind::Nest,
         CounterKind::Saurian,
+        CounterKind::Skewer,
     ];
 }
 

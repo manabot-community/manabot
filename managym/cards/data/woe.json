@@ -7130,6 +7130,99 @@
     "text_box": "{T}: Add {G}.\n{1}, {T}: Add one mana of any color."
   },
   {
+    "key": "woe.rotisserie_elemental",
+    "scryfall_id": "8d787045-3918-4ed6-85ea-843d1f2356f2",
+    "name": "Rotisserie Elemental",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "skewer", "amount": 1},
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": {
+                    "LibraryTop": {
+                      "value": "Property",
+                      "of": "This",
+                      "property": {"Counters": "skewer"}
+                    }
+                  },
+                  "to": "Exile"
+                },
+                {
+                  "effect": "GrantPlay",
+                  "what": "Moved",
+                  "until": "ThisTurn",
+                  "terms": {"play_lands": true}
+                },
+                {"effect": "Sacrifice", "what": "This"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace\nWhenever this creature deals combat damage to a player, put a skewer counter on this creature. Then you may sacrifice it. If you do, exile the top X cards of your library, where X is the number of skewer counters on this creature. You may play those cards this turn."
+  },
+  {
+    "key": "woe.rowan_scion_of_war",
+    "scryfall_id": "4ee179ab-a15b-4bd6-b7f8-1e1abeeb31b7",
+    "name": "Rowan, Scion of War",
+    "mana_cost": "{1}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["menace"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"Players": "You"},
+            "modification": {
+              "SpellCost": {
+                "subject": {
+                  "subject": "Spells",
+                  "predicate": {"colors_any": ["Black", "Red"]},
+                  "origin": "Any"
+                },
+                "change": {
+                  "Reduce": {
+                    "amount": {
+                      "Generic": {"value": "TurnHistory", "who": "You", "count": "LifeLost"}
+                    }
+                  }
+                }
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Menace\n{T}: Spells you cast this turn that are black and/or red cost {X} less to cast, where X is the amount of life you lost this turn. Activate only as a sorcery."
+  },
+  {
     "key": "woe.rowans_grim_search",
     "scryfall_id": "1be6786e-0569-42dd-b03c-82da7b32a14f",
     "name": "Rowan's Grim Search",
@@ -7479,6 +7572,62 @@
       }
     ],
     "text_box": "When this creature enters, choose one or more —\n• Return target card you own in exile that has an Adventure to your hand.\n• Put target card you don't own in exile that has an Adventure on the bottom of its owner's library.\n• Exile target player's graveyard."
+  },
+  {
+    "key": "woe.sharae_of_numbing_depths",
+    "scryfall_id": "600bc36a-3ef0-459c-9a93-94ec45b8c3d9",
+    "name": "Sharae of Numbing Depths",
+    "mana_cost": "{2}{W}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Wizard"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Tap", "what": {"ClauseTarget": 0}},
+                {"effect": "PutCounters", "on": {"ClauseTarget": 0}, "kind": "stun", "amount": 1}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {
+              "when": "BecomesTapped",
+              "subject": {
+                "Matching": {
+                  "whose": {"controlled_by": "Opponent"},
+                  "predicate": {"card_type": "Creature"}
+                }
+              },
+              "per": "Batch",
+              "by": "You"
+            }
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When Sharae enters, tap target creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nWhenever you tap one or more untapped creatures your opponents control, draw a card. This ability triggers only once each turn."
   },
   {
     "key": "woe.shatter_the_oath",

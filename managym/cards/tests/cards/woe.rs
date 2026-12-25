@@ -13487,3 +13487,91 @@ fn splashy_spellcaster_enchants_another_creature_when_you_cast_an_instant() {
     assert_eq!(s.battlefield_permanents_named(0, "Sorcerer").len(), 1);
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
 }
+
+// --- WOE creatures part 3: local primitives (skewer counters, spell-cost lock-in, tap draws) ---
+
+/// Rotisserie Elemental puts a skewer counter on itself when it connects; if
+/// its controller sacrifices it, they exile that many cards and may play them
+/// this turn. Declining keeps the creature and its counter.
+#[test]
+fn rotisserie_elemental_sacrifices_for_cards_equal_to_its_skewer_counters() {
+    use crate::support::{game::clear_summoning_sickness, inspect::counters_of, play::attack_with};
+    use managym::state::permanent::CounterKind::Skewer;
+    for accept in [false, true] {
+        let mut s = five_color_setup(&["Rotisserie Elemental"]);
+        let elemental = s.force_permanent_on_battlefield(0, "Rotisserie Elemental");
+        clear_summoning_sickness(&mut s, elemental);
+        let library_before = s.zone_size(0, ZoneType::Library);
+        let exile_before = s.zone_size(0, ZoneType::Exile);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, elemental);
+        for _ in 0..12 {
+            if s.life(1) < 20 {
+                break;
+            }
+            s.pass_priority();
+        }
+        settle_answering_may(&mut s, accept);
+        s.assert_life(1, 19);
+        if accept {
+            assert!(zone_named(&s, 0, "Rotisserie Elemental", ZoneType::Graveyard));
+            assert_eq!(s.zone_size(0, ZoneType::Exile), exile_before + 1);
+            assert_eq!(s.zone_size(0, ZoneType::Library), library_before - 1);
+        } else {
+            assert_eq!(counters_of(&s, elemental, Skewer), 1);
+            assert_eq!(s.zone_size(0, ZoneType::Exile), exile_before);
+        }
+    }
+}
+
+/// Rowan, Scion of War fixes X when the ability resolves (CR 608.2h): life
+/// lost before it makes black and red spells cheaper, life lost after does not.
+#[test]
+fn rowan_scion_of_war_locks_in_life_lost_when_the_ability_resolves() {
+    use crate::support::{game::clear_summoning_sickness, play::castable_with_pool};
+    for lose_first in [true, false] {
+        let mut s = five_color_unfunded_setup(&["Rowan, Scion of War", "Gray Ogre", "Lightning Bolt"]);
+        let rowan = s.force_permanent_on_battlefield(0, "Rowan, Scion of War");
+        clear_summoning_sickness(&mut s, rowan);
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let lose_three = |s: &mut Scenario| {
+            s.set_player_mana_pool(0, "R");
+            let bolt = force_new_card_in_hand(s, 0, "Lightning Bolt");
+            cast_card(s, bolt);
+            assert!(s.choose_target(Target::Player(PlayerId(0))));
+            s.pass_priority();
+            s.pass_priority();
+            s.assert_life(0, 17);
+        };
+        if lose_first {
+            lose_three(&mut s);
+        }
+        activate(&mut s, rowan, 0);
+        settle(&mut s);
+        if !lose_first {
+            lose_three(&mut s);
+        }
+        assert_eq!(
+            castable_with_pool(&mut s, "R", ogre),
+            lose_first,
+            "{{2}}{{R}} Gray Ogre for {{R}} only when the life was already lost"
+        );
+    }
+}
+
+/// Sharae of Numbing Depths draws when its own enters trigger taps an
+/// opponent's creature, and that creature gets a stun counter.
+#[test]
+fn sharae_of_numbing_depths_draws_when_it_taps_an_opponents_creature() {
+    use crate::support::{inspect::counters_of, play::enter_until_target};
+    use managym::state::permanent::CounterKind::Stun;
+    let mut s = five_color_setup(&["Sharae of Numbing Depths", "Gray Ogre"]);
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+    enter_until_target(&mut s, "Sharae of Numbing Depths");
+    assert!(s.choose_target(Target::Permanent(foe)));
+    settle(&mut s);
+    assert!(crate::support::inspect::tapped(&s, foe));
+    assert_eq!(counters_of(&s, foe, Stun), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before + 1);
+}

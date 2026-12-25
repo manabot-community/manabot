@@ -3868,6 +3868,35 @@ impl Game {
                         }
                     }
                 }
+                // CR 608.2h: a spell-cost amount ("cost {X} less, where X is
+                // the life you lost this turn") is fixed as the effect
+                // resolves, not re-read at each cast.
+                if let Modification::SpellCost(modifier) = &mut modification {
+                    if let crate::state::cost_modification::CostChange::Reduce {
+                        amount: crate::state::cost_modification::ManaAmount::Generic(value),
+                        ..
+                    }
+                    | crate::state::cost_modification::CostChange::Increase(
+                        crate::state::cost_modification::ManaAmount::Generic(value),
+                    ) = &modifier.change
+                    {
+                        if !matches!(value, EffectValue::Fixed(_)) {
+                            let locked = EffectValue::Fixed(self.effect_value(value, frame));
+                            let mut fixed = (**modifier).clone();
+                            match &mut fixed.change {
+                                crate::state::cost_modification::CostChange::Reduce {
+                                    amount: crate::state::cost_modification::ManaAmount::Generic(v),
+                                    ..
+                                }
+                                | crate::state::cost_modification::CostChange::Increase(
+                                    crate::state::cost_modification::ManaAmount::Generic(v),
+                                ) => *v = locked,
+                                _ => {}
+                            }
+                            *modifier = Arc::new(fixed);
+                        }
+                    }
+                }
                 if let Modification::GrantStatic(ability) = &mut modification {
                     match ability.as_mut() {
                         StaticAbility::Protection(quality @ SourceQuality::ChosenColor) => {
