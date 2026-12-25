@@ -184,6 +184,7 @@ fn cr_603_2e_entering_tapped_is_not_becoming_tapped() {
             toward: None,
             per: managym::state::ability::Per::Object,
             first_this_turn: false,
+            by: managym::state::ability::Actor::AnyPlayer,
         },
     );
     let land = play_land(&mut s, "Scoured Barrens");

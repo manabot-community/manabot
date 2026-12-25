@@ -4632,7 +4632,13 @@ impl Game {
             Effect::Tap { what } => {
                 self.break_simultaneous_batch();
                 for id in self.selected_permanents(what, frame) {
-                    self.tap_in_batch(id, false);
+                    let by = match (frame.selected_by_each, *what == ObjectSelector::Selected) {
+                        (true, true) => self.state.permanents[id]
+                            .as_ref()
+                            .map_or(frame.controller, |permanent| permanent.controller),
+                        _ => frame.controller,
+                    };
+                    self.tap_in_batch(id, false, Some(by));
                 }
                 None
             }
@@ -9314,19 +9320,25 @@ impl Game {
     ) -> impl Iterator<Item = Target> + 'a {
         let requirement = requirement.into();
         let linked = source.map(|source| self.linked_with(source.object(), linked_set));
+        let mut fits = self.target_clause_filter(
+            requirement,
+            targeting,
+            source,
+            x,
+            spent,
+            follows_departure,
+            trigger_context,
+            triggering_player,
+            &[],
+        );
+        let token_names = std::cell::OnceCell::new();
         self.target_candidates(requirement.spec, targeting.controller, linked)
-            .filter(self.target_clause_filter(
-                requirement,
-                targeting,
-                linked.map_or(Asker::Rules, Asker::Linked),
-                source,
-                x,
-                spent,
-                follows_departure,
-                trigger_context,
-                triggering_player,
-                &[],
-            ))
+            .filter(move |target| {
+                let asker = linked.as_ref().map_or(Asker::Rules, |source| {
+                    Asker::TargetList(source, &token_names)
+                });
+                fits(target, asker)
+            })
     }
 
     /// Check a single target against the current board, including at resolution (CR 608.2b).
@@ -9344,12 +9356,12 @@ impl Game {
         triggering_player: Option<PlayerId>,
         remembered: &[crate::state::binding::ObjectBinding],
     ) -> bool {
+        let asker = source.map_or(Asker::Rules, |source| {
+            Asker::Linked(self.linked_with(source.object(), linked_set))
+        });
         self.target_clause_filter(
             requirement.into(),
             *targeting,
-            source.map_or(Asker::Rules, |source| {
-                Asker::Linked(self.linked_with(source.object(), linked_set))
-            }),
             source,
             x,
             spent,
@@ -9357,7 +9369,7 @@ impl Game {
             trigger_context,
             triggering_player,
             remembered,
-        )(&target)
+        )(&target, asker)
     }
 
     pub(super) fn target_fits_pending_spell_clause<'a>(
@@ -9371,7 +9383,6 @@ impl Game {
         self.target_clause_filter(
             requirement.into(),
             *targeting,
-            Asker::PendingSpell(face),
             None,
             x,
             PaymentReceipt::none(),
@@ -9379,14 +9390,13 @@ impl Game {
             None,
             None,
             &[],
-        )(&target)
+        )(&target, Asker::PendingSpell(face))
     }
 
     fn target_clause_filter<'a>(
         &'a self,
         requirement: TargetClauseRef<'a>,
         targeting: TargetingSource,
-        asker: Asker<'a>,
         source: Option<AbilitySource>,
         x: i32,
         spent: &'a PaymentReceipt,
@@ -9394,7 +9404,7 @@ impl Game {
         trigger_context: Option<Target>,
         triggering_player: Option<PlayerId>,
         remembered: &'a [crate::state::binding::ObjectBinding],
-    ) -> impl FnMut(&Target) -> bool + 'a {
+    ) -> impl FnMut(&Target, Asker<'_>) -> bool + 'a {
         // Every candidate sees the same board. A later target choice or resolution
         // creates its own filter and reads the limit from that position.
         let mut mana_value_limit = None;
@@ -9409,7 +9419,7 @@ impl Game {
             frame.targets.reserve(1);
             (condition, frame)
         });
-        move |&target| {
+        move |&target, asker| {
             if !self.target_is_legal(target, requirement.spec, &targeting, asker)
                 || (requirement.another()
                     && source.is_some_and(|source| {

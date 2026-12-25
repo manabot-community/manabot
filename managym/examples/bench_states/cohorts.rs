@@ -87,5 +87,6 @@ cohorts! {
     woe => "woe.rs",
     big => "big.rs",
     woe_instants => "woe_instants.rs",
+    woe_permanents => "woe_permanents.rs",
     cube_spell_events => "cube_spell_events.rs",
 }

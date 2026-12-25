@@ -23,3 +23,11 @@ woe.spell_stutter
 woe.sugar_rush
 woe.taken_by_nightmares
 woe.the_huntsmans_redemption
+woe.a_tale_for_the_ages
+woe.bestial_bloodline
+woe.candy_trail
+woe.collectors_vault
+woe.eriettes_tempting_apple
+woe.hopeful_vigil
+woe.hyldas_crown_of_winter
+woe.three_bowls_of_porridge

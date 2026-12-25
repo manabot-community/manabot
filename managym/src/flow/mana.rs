@@ -9133,14 +9133,14 @@ impl Game {
         let tap_payers = self
             .upfront_tap_payers(player, permanent, &activation)
             .expect("a payable activation has eligible tap payers");
-        self.commit_cost_taps(tap_payers, None);
+        self.commit_cost_taps(tap_payers, None, player);
         // Tapping the source for mana (CR 106.12) records what the source
         // was, so a sacrifice cost leaves its last known information; the
         // triggered mana abilities it triggers are read from the board once
         // the output is produced (CR 106.12a).
         let mut tapped = None;
         if activation.tap_source {
-            self.tap_permanent(permanent, true);
+            self.tap_permanent(permanent, true, Some(player));
             tapped = Some(self.tapped_for_mana(player, permanent));
         }
         if activation.exert_source {
@@ -9390,7 +9390,7 @@ impl Game {
                 }
             }
         }
-        self.tap_permanent(permanent, true);
+        self.tap_permanent(permanent, true, Some(player));
         self.emit_ability_activated(player, source, None, |game| {
             game.mana_ability_is_exhaust(permanent, ability_index)
         });

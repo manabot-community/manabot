@@ -5769,6 +5769,7 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
             toward: None,
             per: managym_state::ability::Per::Object,
             first_this_turn: false,
+            by: managym_state::ability::Actor::AnyPlayer,
         },
         program: vec![Effect::gain_life(9)].into(),
         intervening_if: None,

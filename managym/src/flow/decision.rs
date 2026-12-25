@@ -581,6 +581,11 @@ pub struct EffectFrame {
     /// card's position. A nested selection names its own pool, never this.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub selected_library_top: bool,
+    /// CR 101.4: each player chose among the objects they control, so the
+    /// object's controller (not the resolving player) performed what is done to
+    /// it, e.g. tapping it (CR 701.26a).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub selected_by_each: bool,
     /// Coins that came up heads in the scope's latest flip (CR 705.1).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub heads: i32,
@@ -785,6 +790,7 @@ impl EffectFrame {
             unselected: Vec::new(),
             selected_revealed: false,
             selected_library_top: false,
+            selected_by_each: false,
             heads: 0,
             die_result: 0,
             counters_put: false,
@@ -832,6 +838,7 @@ impl EffectFrame {
             unselected: self.unselected.clone(),
             selected_revealed: self.selected_revealed,
             selected_library_top: self.selected_library_top,
+            selected_by_each: self.selected_by_each,
             selected_from: self.selected_from.clone(),
             chosen_value: self.chosen_value.clone(),
             accepting: self.accepting,
@@ -932,6 +939,7 @@ impl EffectFrame {
         child.unselected = unselected;
         child.selected_revealed = false;
         child.selected_library_top = false;
+        child.selected_by_each = false;
         child.selected_from = from;
         child.iterating_colors = self.iterating_colors;
         child.counters_put = self.counters_put;
@@ -2681,6 +2689,7 @@ impl Game {
             ));
             return None;
         }
+        let by_each = !walk.by_you && walk.own;
         let SelectionWalk {
             mut chosen,
             mut unchosen,
@@ -2696,6 +2705,7 @@ impl Game {
         unchosen.retain(|object| !chosen.contains(object));
         unchosen.retain(|object| seen.insert(*object));
         frame.select_scope(chosen, unchosen, None, effects);
+        frame.selected_by_each = by_each;
         None
     }
 
@@ -5542,7 +5552,7 @@ impl Game {
                             *self.state.suspended_decision_mut() = Some(suspended);
                             return Err(AgentError("cannot tap the source".into()));
                         };
-                        self.tap_permanent(permanent, false);
+                        self.tap_permanent(permanent, false, Some(payment.player));
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
@@ -8663,7 +8673,7 @@ mod payment_tests {
             }
 
             game.state.players[0].life = 1;
-            game.tap_permanent(island, false);
+            game.tap_permanent(island, false, None);
             game.tick().unwrap();
             assert_eq!(game.action_space().unwrap().actions, [decline.clone()]);
             let hash = game.state.deterministic_hash();

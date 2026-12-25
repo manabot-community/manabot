@@ -960,6 +960,7 @@ impl ReadSet {
                 | SourceRelation::PowerAtMostSource,
             ) => POWER,
             Some(SourceRelation::NamesakeOfLegendaryYouControl) => NAME | SUPERTYPES,
+            Some(SourceRelation::NamesakeOfTokenYouControl) => NAME,
             Some(SourceRelation::Other | SourceRelation::This) => 0,
         };
         if p.named.is_some() {
@@ -4434,6 +4435,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 exiled_name: None,
                 exiled_card_types: None,
                 legendary_name_you_control: None,
+                token_name_you_control: None,
                 power: None,
                 controller: Some(self.controller(id)),
                 object: source.map(|source| source.object),

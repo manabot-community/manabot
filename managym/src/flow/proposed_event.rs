@@ -3203,7 +3203,7 @@ impl Game {
         });
         self.state.clear_damage(id);
         // The rest of a mass destruction stays one simultaneous event.
-        self.tap_in_batch(id, false);
+        self.tap_in_batch(id, false, None);
         self.remove_permanent_from_combat(id);
     }
 
