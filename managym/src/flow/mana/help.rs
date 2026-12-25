@@ -298,23 +298,16 @@ impl Game {
                 ..PaymentQuery::new(pool, &obligations)
             })
         };
-        let name_of = |id: PermanentId| self.characteristics(id).name.to_string();
         match sacrifice {
-            Some((candidates, count, distinct)) if help.delve.is_some() => {
-                Self::sacrifices_payable(
-                    &model,
-                    candidates,
-                    count,
-                    distinct.then_some(&name_of as &dyn Fn(PermanentId) -> String),
-                    Some(&self.sacrifice_feeds_graveyard(player)),
-                    payable,
-                )
-            }
-            Some((candidates, count, distinct)) => model.sacrifice_choice_exists(
-                candidates.iter().copied(),
+            Some((candidates, count, distinct)) => self.sacrifices_payable(
+                &model,
+                candidates,
                 count,
-                distinct.then_some(&name_of as &dyn Fn(PermanentId) -> String),
-                |model| payable(model, 0),
+                distinct,
+                help.delve
+                    .map(|_| self.sacrifice_feeds_graveyard(player))
+                    .as_ref(),
+                payable,
             ),
             None => payable(&model, 0),
         }

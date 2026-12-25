@@ -2397,22 +2397,10 @@ impl PaymentModel<'_> {
 
     /// Reserve enough distinct candidates while keeping the other costs
     /// payable. A chosen permanent may still tap for mana or another cost.
+    /// Carry names between delve and other sacrifices (CR 201.2a).
     fn sacrifice_choice_exists(
         &self,
-        candidates: impl Iterator<Item = PermanentId>,
-        count: usize,
-        names: Option<&dyn Fn(PermanentId) -> String>,
-        payable: impl Fn(&Self) -> bool,
-    ) -> bool {
-        self.sacrifice_choice_exists_after(candidates, count, names, &[], |model, _| payable(model))
-    }
-
-    /// As [`Self::sacrifice_choice_exists`], with `taken` names already
-    /// sacrificed by an earlier group (CR 201.2a), and `payable` told every
-    /// name this group took so a later group can avoid them.
-    fn sacrifice_choice_exists_after(
-        &self,
-        candidates: impl Iterator<Item = PermanentId>,
+        candidates: &[PermanentId],
         count: usize,
         names: Option<&dyn Fn(PermanentId) -> String>,
         taken: &[String],
@@ -2424,37 +2412,24 @@ impl PaymentModel<'_> {
         let competes = self.competing_sacrifices();
         let mut needed = count;
         let mut competing = Vec::new();
-        // CR 201.2a: a distinct-names cost takes one object per nonempty name.
-        // A name with a noncompeting member is a free slot; the rest of its
-        // members are redundant. Empty names never share a name.
-        let mut free_names: std::collections::BTreeSet<String> = taken.iter().cloned().collect();
-        let mut competing_named = Vec::new();
-        for id in candidates {
+        let mut used = taken.to_vec();
+        for &id in candidates {
             let name = names.map(|name| name(id));
-            // An unnamed object never supplies a distinct name.
-            if name.as_ref().is_some_and(|name| name.is_empty()) {
+            if name
+                .as_ref()
+                .is_some_and(|name| name.is_empty() || used.contains(name))
+            {
                 continue;
             }
             if competes(id) {
-                competing_named.push((id, name));
-            } else if let Some(name) = name {
-                if taken.contains(&name) {
-                    continue;
-                }
-                if free_names.insert(name) {
-                    needed -= 1;
-                }
-            } else {
-                needed -= 1;
+                competing.push((id, name));
+                continue;
             }
+            // Prefer a sacrifice that leaves all mana sources available.
+            used.extend(name);
+            needed -= 1;
             if needed == 0 {
-                let used: Vec<String> = free_names.iter().cloned().collect();
                 return payable(self, &used);
-            }
-        }
-        for (id, name) in competing_named {
-            if name.is_none_or(|name| !free_names.contains(&name)) {
-                competing.push((id, names.map(|names| names(id))));
             }
         }
 
@@ -2473,20 +2448,18 @@ impl PaymentModel<'_> {
             }
             (0..=from.len() - needed).any(|index| {
                 let (id, name) = &from[index];
-                let named = name.as_ref().filter(|name| !name.is_empty());
-                if named.is_some_and(|name| used.contains(name)) {
+                if name.as_ref().is_some_and(|name| used.contains(name)) {
                     return false;
                 }
-                used.extend(named.cloned());
+                used.extend(name.iter().cloned());
                 let model = model.reserving_sacrifice(*id);
                 let found = choose(&model, &from[index + 1..], needed - 1, used, payable);
-                if named.is_some() {
+                if name.is_some() {
                     used.pop();
                 }
                 found
             })
         }
-        let mut used: Vec<String> = free_names.into_iter().collect();
         choose(self, &competing, needed, &mut used, &payable)
     }
 
@@ -7279,11 +7252,7 @@ impl Game {
     ) -> Result<(), AgentError> {
         if self.activations_prohibited(permanent)
             || self.activation_lock(player, None) == super::effects::ActivationLock::All
-            || {
-                let board = self.layer_board();
-                self.has_activation_bars(&board, player)
-                    && self.activation_barred_for(&board, player, permanent)
-            }
+            || self.activation_barred_for(&self.layer_board(), player, permanent)
         {
             return Err(AgentError("illegal mana activation".into()));
         }
@@ -7427,38 +7396,28 @@ impl Game {
     /// more (CR 601.2h, 702.66a): `payable` gets how many the choice puts
     /// there.
     fn sacrifices_payable(
+        &self,
         model: &PaymentModel<'_>,
         candidates: &[PermanentId],
         count: usize,
-        names: Option<&dyn Fn(PermanentId) -> String>,
+        distinct_names: bool,
         feeds: Option<&impl Fn(PermanentId) -> bool>,
         payable: impl Fn(&PaymentModel<'_>, usize) -> bool,
     ) -> bool {
+        let name_of = |id| self.characteristics(id).name.clone();
+        let names = distinct_names.then_some(&name_of as &dyn Fn(PermanentId) -> String);
         let Some(feeds) = feeds else {
-            return model.sacrifice_choice_exists(
-                candidates.iter().copied(),
-                count,
-                names,
-                |model| payable(model, 0),
-            );
+            return model.sacrifice_choice_exists(candidates, count, names, &[], |model, _| {
+                payable(model, 0)
+            });
         };
         let (feeding, other): (Vec<_>, Vec<_>) = candidates.iter().partition(|&&id| feeds(id));
         (0..=count.min(feeding.len())).rev().any(|fed| {
-            model.sacrifice_choice_exists_after(
-                feeding.iter().copied(),
-                fed,
-                names,
-                &[],
-                |model, taken| {
-                    model.sacrifice_choice_exists_after(
-                        other.iter().copied(),
-                        count - fed,
-                        names,
-                        taken,
-                        |model, _| payable(model, fed),
-                    )
-                },
-            )
+            model.sacrifice_choice_exists(&feeding, fed, names, &[], |model, taken| {
+                model.sacrifice_choice_exists(&other, count - fed, names, taken, |model, _| {
+                    payable(model, fed)
+                })
+            })
         })
     }
 
@@ -7590,13 +7549,11 @@ impl Game {
         let candidates: Vec<_> = self
             .sacrifice_payment_candidates(player, payment, how, cost, toward, None)
             .collect();
-        let name_of = |id: PermanentId| self.characteristics(id).name.to_string();
-        Self::sacrifices_payable(
+        self.sacrifices_payable(
             &model,
             &candidates,
             cost.count,
-            cost.distinct_names
-                .then_some(&name_of as &dyn Fn(PermanentId) -> String),
+            cost.distinct_names,
             self.payment_help(player, payment)
                 .delve
                 .map(|_| self.sacrifice_feeds_graveyard(player))
@@ -7833,13 +7790,11 @@ impl Game {
                     .copied()
                     .filter(|&id| !cost.distinct_names || self.characteristics(id).name != *name)
                     .collect();
-                let name_of = |id: PermanentId| self.characteristics(id).name.clone();
-                Self::sacrifices_payable(
+                self.sacrifices_payable(
                     model,
                     &rest,
                     cost.count - 1,
-                    cost.distinct_names
-                        .then_some(&name_of as &dyn Fn(PermanentId) -> String),
+                    cost.distinct_names,
                     feeds.as_ref(),
                     payable,
                 )
@@ -10191,8 +10146,7 @@ impl Game {
             };
             if self.source_activation_lock_on(&board, permanent.object)
                 != super::effects::ActivationLock::None
-                || (self.has_activation_bars(&board, player)
-                    && self.activation_barred_for(&board, player, source.permanent))
+                || self.activation_barred_for(&board, player, source.permanent)
             {
                 continue;
             }
@@ -10506,8 +10460,7 @@ impl Game {
             };
             if !self.permanent_can_pay_tap_cost(permanent_id)
                 || self.activations_prohibited_on(&board, permanent_id)
-                || (self.has_activation_bars(&board, player)
-                    && self.activation_barred_for(&board, player, permanent_id))
+                || self.activation_barred_for(&board, player, permanent_id)
             {
                 continue;
             }

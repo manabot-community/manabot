@@ -1008,11 +1008,10 @@ impl Game {
         ability: &ActivatedAbilityDefinition,
     ) -> bool {
         let board = self.layer_board();
-        let barred = self.has_activation_bars(&board, player)
-            && self
-                .state
-                .permanent_of(object)
-                .is_some_and(|id| self.activation_barred_for(&board, player, id));
+        let barred = self
+            .state
+            .permanent_of(object)
+            .is_some_and(|id| self.activation_barred_for(&board, player, id));
         barred
             || self
                 .priority_activation_lock(player, Some(&board))
@@ -1168,7 +1167,7 @@ impl Game {
         let routes = self.play_routes(player, object, profile, zone, rules);
         let card = &self.state[object];
         let spell = (!routes.is_empty()
-            && !(zone == Some(ZoneType::Hand) && self.cant_play_from_hand(player)))
+            && (zone != Some(ZoneType::Hand) || !self.cant_play_from_hand(player)))
         .then(|| crate::cards::content_pack::spell_face(card, profile))
         .flatten()
         .filter(|face| {
