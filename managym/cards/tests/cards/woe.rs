@@ -5519,6 +5519,35 @@ fn merry_bards_pays_one_for_a_young_hero_role_on_a_target_creature() {
     assert_eq!(roles_on(&s, 0, ogre), ["Young Hero"]);
 }
 
+/// The target is chosen only after {1} is paid, when the reflexive trigger goes
+/// on the stack, so it can be answered before the Role exists.
+#[test]
+fn merry_bards_chooses_no_target_before_paying_and_the_trigger_can_be_answered() {
+    let mut s = five_color_setup(&["Merry Bards", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Merry Bards");
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    for _ in 0..8 {
+        assert_ne!(
+            s.action_space().kind,
+            ActionSpaceKind::ChooseTarget,
+            "no target before {{1}} is paid"
+        );
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pay_rest(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(roles_on(&s, 0, ogre).is_empty(), "trigger still on the stack");
+    settle(&mut s);
+    assert_eq!(roles_on(&s, 0, ogre), ["Young Hero"]);
+}
+
 #[test]
 fn moonshaker_cavalry_gives_your_creatures_flying_and_plus_x() {
     let mut s = five_color_setup(&["Moonshaker Cavalry", "Gray Ogre"]);
