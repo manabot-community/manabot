@@ -6527,6 +6527,25 @@ fn living_lectern_with_no_other_creature_still_draws_and_makes_no_role() {
         .is_empty());
 }
 
+/// An illegal chosen target stops the whole ability: no draw, no Role.
+#[test]
+fn living_lectern_fizzles_whole_ability_when_its_target_becomes_illegal() {
+    let mut s = five_color_setup(&["Living Lectern", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let lectern = s.force_permanent_on_battlefield(0, "Living Lectern");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, lectern, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    die(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "ability fizzled: no draw");
+    assert!(s
+        .battlefield_permanents_named(0, "Living Lectern")
+        .is_empty());
+}
+
 mod instants_part_one {
     use crate::support::{
         game::five_color_setup,
