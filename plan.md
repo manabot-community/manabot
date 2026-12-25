@@ -324,3 +324,8 @@ Boards that can grow copies, choices, or per-step work (for `card-perf`):
 ## Pass 13 result
 - `cargo fmt --all` leaves no diff; `--check` passes. `cargo clippy --workspace --all-targets --all-features` compiles all targets (warnings only, none in woe-touched code checked). Locks add ~5 min wait per command.
 - Next: TrackedState size check, conformance_tests + rules_tests, coverage.py report --batch, test_check_scryfall, academy/ui check+test, bounded QA/perf; then Troyan f73a06 / Yenna 61d0d0 witnesses.
+
+## Pass 14 result
+- coverage report --batch: 0 problems. test_check_scryfall: 36 pass after fixing Talion cost ({2}{U}{B}, was hybrid); extension rebuilt; woe:: 295 pass.
+- academy/ui: node_modules missing (svelte-kit not found) -> deferred to CI.
+- Remaining: TrackedState size check, conformance_tests + rules_tests, QA/perf, Troyan f73a06 / Yenna 61d0d0 witnesses (still needs rows).
