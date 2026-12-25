@@ -148,6 +148,73 @@
     "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nTarget creature gets +2/+2 until end of turn. If this spell was bargained, that creature also gains flying and lifelink until end of turn."
   },
   {
+    "key": "woe.asinine_antics",
+    "scryfall_id": "50b96a97-0d7d-4e05-9e2f-0b99a039b655",
+    "name": "Asinine Antics",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"FlashSurcharge": {"Mana": "{2}"}}],
+    "spell_effects": [
+      {
+        "effect": "CreateToken",
+        "token": "token.cursed_role",
+        "count": 1,
+        "attach_to": {
+          "Permanent": {
+            "select": "Each",
+            "clause": {
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "Opponent"},
+              "card_type": "Creature"
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "You may cast this spell as though it had flash if you pay {2} more to cast it.\nFor each creature your opponents control, create a Cursed Role token attached to that creature. (If you control another Role on it, put that one into the graveyard. Enchanted creature is 1/1.)"
+  },
+  {
+    "key": "woe.back_for_seconds",
+    "scryfall_id": "660845b5-96fa-4484-822b-aa0508801306",
+    "name": "Back for Seconds",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "additional_costs": ["Bargain"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Creature"},
+          "max": 2
+        }
+      },
+      {
+        "effect": "If",
+        "condition": {"AdditionalCostPaid": "Bargain"},
+        "then": [
+          {
+            "effect": "SelectCards",
+            "from": "Targets",
+            "predicate": {"max_mana_value": 4},
+            "max": 1,
+            "effects": [
+              {
+                "effect": "Simultaneously",
+                "effects": [
+                  {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                  {"effect": "Move", "what": "Unselected", "to": "Hand"}
+                ]
+              }
+            ],
+            "if_declined": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
+          }
+        ],
+        "otherwise": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
+      }
+    ],
+    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nReturn up to two target creature cards from your graveyard to your hand. If this spell was bargained, you may put one of those cards with mana value 4 or less onto the battlefield instead of putting it into your hand."
+  },
+  {
     "key": "woe.beanstalk_wurm",
     "scryfall_id": "19f20c0a-22be-4a9c-96ce-4047f7a2d424",
     "name": "Beanstalk Wurm",
@@ -175,6 +242,36 @@
       }
     },
     "text_box": "Reach"
+  },
+  {
+    "key": "woe.become_brutes",
+    "scryfall_id": "a154dadc-be5b-4ad6-9946-bdc54c251bff",
+    "name": "Become Brutes",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 2
+        }
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"ClauseTarget": 0},
+        "modification": {"AddKeywords": ["haste"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "CreateToken",
+        "token": "token.monster_role",
+        "count": 1,
+        "attach_to": {"Permanent": {"ClauseTarget": 0}}
+      }
+    ],
+    "text_box": "One or two target creatures each gain haste until end of turn. For each of those creatures, create a Monster Role token attached to it. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1 and has trample.)"
   },
   {
     "key": "woe.bellowing_bruiser",
@@ -414,6 +511,68 @@
       }
     },
     "text_box": "{T}: Add {G}.\n{1}{G}, {T}, Discard a card: Return this creature to its owner's hand."
+  },
+  {
+    "key": "woe.brave_the_wilds",
+    "scryfall_id": "821b9e86-d108-42e5-b642-c5e07ab16c37",
+    "name": "Brave the Wilds",
+    "mana_cost": "{G}",
+    "types": ["Sorcery"],
+    "additional_costs": ["Bargain"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Land"
+          },
+          "min": 1,
+          "max": 1,
+          "only_if_paid": "Bargain"
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": "BecomeCreature",
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"SetBasePt": {"power": 3, "toughness": 3}},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddSubtypes": ["Elemental"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "Indefinite"
+          }
+        ]
+      },
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"supertype": "basic", "card_type": "Land"},
+        "max": 1,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {"effect": "Move", "what": "Selected", "to": "Hand"},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nIf this spell was bargained, target land you control becomes a 3/3 Elemental creature with haste that's still a land.\nSearch your library for a basic land card, reveal it, put it into your hand, then shuffle."
   },
   {
     "key": "woe.break_the_spell",
@@ -681,6 +840,99 @@
     "text_box": "Cruel Somnophage's power and toughness are each equal to the number of creature cards in all graveyards."
   },
   {
+    "key": "woe.curse_of_the_werefox",
+    "scryfall_id": "89148458-1fd6-48ef-a2d9-7b434c9723ec",
+    "name": "Curse of the Werefox",
+    "mana_cost": "{2}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {"effect": "Remember", "what": {"ClauseTarget": 0}},
+      {
+        "effect": "CreateToken",
+        "token": "token.monster_role",
+        "count": 1,
+        "attach_to": {"Permanent": {"ClauseTarget": 0}}
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Objects", "of": "CreatedThisWay"},
+          "op": "Ge",
+          "right": 1
+        },
+        "then": [
+          {
+            "effect": "WhenYouDo",
+            "program": [
+              {
+                "effect": "TargetClause",
+                "requirement": {
+                  "spec": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "Opponent"},
+                    "card_type": "Creature"
+                  },
+                  "max": 1
+                },
+                "effects": [{"effect": "Fight", "first": "Remembered", "second": "Target"}]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Create a Monster Role token attached to target creature you control. When you do, that creature fights up to one target creature you don't control. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1 and has trample. Creatures that fight each deal damage equal to their power to the other.)"
+  },
+  {
+    "key": "woe.cut_in",
+    "scryfall_id": "8ea4d40a-7657-4ff8-9fc2-915b99432275",
+    "name": "Cut In",
+    "mana_cost": "{3}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [{"effect": "DealDamage", "amount": 4, "what": "Target"}]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "max": 1
+        }
+      },
+      {
+        "effect": "CreateToken",
+        "token": "token.young_hero_role",
+        "count": 1,
+        "attach_to": {"Permanent": {"ClauseTarget": 1}}
+      }
+    ],
+    "text_box": "Cut In deals 4 damage to target creature.\nCreate a Young Hero Role token attached to up to one target creature you control. (If you control another Role on it, put that one into the graveyard. Enchanted creature has \"Whenever this creature attacks, if its toughness is 3 or less, put a +1/+1 counter on it.\")"
+  },
+  {
     "key": "woe.decadent_dragon",
     "scryfall_id": "315cbbf7-a2ad-4565-9877-1e903d7fd797",
     "name": "Decadent Dragon",
@@ -851,6 +1103,51 @@
     "text_box": "Prevent all damage that would be dealt to you and creatures you control this turn by creatures."
   },
   {
+    "key": "woe.ego_drain",
+    "scryfall_id": "8faf36da-bbad-4d6e-a530-502d47a2dd23",
+    "name": "Ego Drain",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "RevealHandDiscardChosen",
+        "player": {"Target": {"players": "Opponent"}},
+        "predicate": {"none_of": [{"card_type": "Land"}]}
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "Not": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Faerie"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        },
+        "then": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Hand"},
+            "min": 1,
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Target opponent reveals their hand. You choose a nonland card from it. That player discards that card. If you don't control a Faerie, exile a card from your hand."
+  },
+  {
     "key": "woe.elusive_otter",
     "scryfall_id": "bc9bdf96-3e3b-4dca-aae2-e81d4cbeafe8",
     "name": "Elusive Otter",
@@ -915,6 +1212,62 @@
     "text_box": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nCreatures with power less than this creature's power can't block it."
   },
   {
+    "key": "woe.eriettes_whisper",
+    "scryfall_id": "dfed2acf-9ac8-447b-94f5-7db3a713c991",
+    "name": "Eriette's Whisper",
+    "mana_cost": "{3}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+        "effects": [{"effect": "Discard", "who": "Target", "count": 2}]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "max": 1
+        }
+      },
+      {
+        "effect": "CreateToken",
+        "token": "token.wicked_role",
+        "count": 1,
+        "attach_to": {"Permanent": {"ClauseTarget": 1}}
+      }
+    ],
+    "text_box": "Target opponent discards two cards. Create a Wicked Role token attached to up to one target creature you control. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1. When this token is put into a graveyard, each opponent loses 1 life.)"
+  },
+  {
+    "key": "woe.expel_the_interlopers",
+    "scryfall_id": "1094eef0-6c57-4bfa-a584-f708b87354fb",
+    "name": "Expel the Interlopers",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ChooseValue",
+        "kind": {"Number": {"max": 10}},
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min_power": "ChosenNumber"
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Choose a number between 0 and 10. Destroy all creatures with power greater than or equal to the chosen number."
+  },
+  {
     "key": "woe.faerie_fencing",
     "scryfall_id": "6bdcaf24-4352-47cf-a043-899be47ab1bb",
     "name": "Faerie Fencing",
@@ -963,6 +1316,36 @@
       }
     ],
     "text_box": "Target creature gets -X/-X until end of turn. That creature gets an additional -3/-3 until end of turn if you controlled a Faerie as you cast this spell."
+  },
+  {
+    "key": "woe.faerie_slumber_party",
+    "scryfall_id": "f4d1945f-6462-4ec3-a966-3a8dafc0f5d8",
+    "name": "Faerie Slumber Party",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "to": "Hand"
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "MovedMatching",
+          "whose": {"controlled_by": "Opponent"},
+          "predicate": {"card_type": "Creature"}
+        },
+        "then": [
+          {
+            "effect": "CreateToken",
+            "token": "token.faerie_1_1_u_flying_blocks_only_flying",
+            "count": 2
+          }
+        ]
+      }
+    ],
+    "text_box": "Return all creatures to their owners' hands. For each opponent who controlled a creature returned this way, you create two 1/1 blue Faerie creature tokens with flying and \"This token can block only creatures with flying.\""
   },
   {
     "key": "woe.farsight_ritual",
@@ -1246,6 +1629,33 @@
     "text_box": "Frantic Firebolt deals X damage to target creature, where X is 2 plus the number of cards in your graveyard that are instant cards, sorcery cards, and/or have an Adventure."
   },
   {
+    "key": "woe.freeze_in_place",
+    "scryfall_id": "1a8bb9c7-2c4b-48a1-806e-742addb72b4b",
+    "name": "Freeze in Place",
+    "mana_cost": "{1}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Tap", "what": "Target"},
+          {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 3},
+          {"effect": "Scry", "count": 2}
+        ]
+      }
+    ],
+    "text_box": "Tap target creature an opponent controls and put three stun counters on it. Scry 2. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
+  },
+  {
     "key": "woe.frolicking_familiar",
     "scryfall_id": "64c432d5-4f5b-44ac-9d61-891e78460d58",
     "name": "Frolicking Familiar",
@@ -1454,6 +1864,60 @@
       }
     },
     "text_box": "Reach\n{2}{R}, Sacrifice an artifact or land: Draw a card."
+  },
+  {
+    "key": "woe.graceful_takedown",
+    "scryfall_id": "83edf626-ed34-417f-818d-597ecf439167",
+    "name": "Graceful Takedown",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature",
+            "enchanted": true
+          },
+          "max": 2147483647
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "max": 1,
+          "relation": "DistinctFromEarlier"
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": {"value": "Property", "of": "Affected", "property": "Power"},
+            "what": {"ClauseTarget": 2},
+            "by": {"Union": [{"ClauseTarget": 0}, {"ClauseTarget": 1}]}
+          }
+        ]
+      }
+    ],
+    "text_box": "Any number of target enchanted creatures you control and up to one other target creature you control each deal damage equal to their power to target creature you don't control."
   },
   {
     "key": "woe.gruff_triplets",
@@ -1796,6 +2260,22 @@
     "text_box": "When this creature enters, creatures you control get +1/+0 and gain haste until end of turn."
   },
   {
+    "key": "woe.into_the_fae_court",
+    "scryfall_id": "969b13bb-6411-41f9-b6b4-af4ffca62e17",
+    "name": "Into the Fae Court",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 3},
+      {
+        "effect": "CreateToken",
+        "token": "token.faerie_1_1_u_flying_blocks_only_flying",
+        "count": 1
+      }
+    ],
+    "text_box": "Draw three cards. Create a 1/1 blue Faerie creature token with flying and \"This token can block only creatures with flying.\""
+  },
+  {
     "key": "woe.intrepid_trufflesnout",
     "scryfall_id": "4224747e-1dbc-4a29-b5da-5916d8ca2768",
     "name": "Intrepid Trufflesnout",
@@ -1835,6 +2315,31 @@
       }
     },
     "text_box": "Whenever this creature attacks alone, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")"
+  },
+  {
+    "key": "woe.johanns_stopgap",
+    "scryfall_id": "31408397-36f5-479f-b822-fa97411b7872",
+    "name": "Johann's Stopgap",
+    "mana_cost": "{3}{U}",
+    "types": ["Sorcery"],
+    "additional_costs": ["Bargain"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+        "to": "Hand"
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {"AdditionalCostPaid": "Bargain"},
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nThis spell costs {2} less to cast if it's bargained.\nReturn target nonland permanent to its owner's hand. Draw a card."
   },
   {
     "key": "woe.kellan_the_fae_blooded",
@@ -1971,6 +2476,39 @@
       {"effect": "Untap", "what": "Target"}
     ],
     "text_box": "Target creature gets +1/+3 and gains reach until end of turn. Untap it."
+  },
+  {
+    "key": "woe.lich_knights_conquest",
+    "scryfall_id": "59cd67d3-3327-42ad-9db1-50e2f591818c",
+    "name": "Lich-Knights' Conquest",
+    "mana_cost": "{4}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "any_of": [{"card_type": "Artifact"}, {"card_type": "Enchantment"}, {"token": true}]
+          }
+        },
+        "max": 2147483647,
+        "effects": [
+          {"effect": "Sacrifice", "what": "Selected"},
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Graveyard"},
+            "predicate": {"card_type": "Creature"},
+            "min": 99,
+            "max": {"value": "Objects", "of": "Moved"},
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Sacrifice any number of artifacts, enchantments, and/or tokens. Return that many creature cards from your graveyard to the battlefield."
   },
   {
     "key": "woe.lord_skitter_sewer_king",
@@ -2621,6 +3159,48 @@
     "text_box": "The second spell you cast each turn costs {1} less to cast.\nCelebration — At the beginning of combat on your turn, if two or more nonland permanents entered the battlefield under your control this turn, target creature you control gets +1/+1 until end of turn."
   },
   {
+    "key": "woe.rankles_prank",
+    "scryfall_id": "c342061c-6992-47d2-b862-db310d389b3d",
+    "name": "Rankle's Prank",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {"Zone": "Hand"},
+              "own": true,
+              "chooser": "EachPlayer",
+              "min": 2,
+              "max": 2,
+              "effects": [{"effect": "DiscardCards", "what": "Selected"}]
+            }
+          ],
+          [{"effect": "LoseLife", "player": "EachPlayer", "amount": 4}],
+          [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+              },
+              "own": true,
+              "chooser": "EachPlayer",
+              "min": 2,
+              "max": 2,
+              "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Selected"}]
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 3
+      }
+    },
+    "text_box": "Choose one or more —\n• Each player discards two cards.\n• Each player loses 4 life.\n• Each player sacrifices two creatures of their choice."
+  },
+  {
     "key": "woe.rat_out",
     "scryfall_id": "f2c42755-bf91-4c75-95c6-d2a60ba3492a",
     "name": "Rat Out",
@@ -3081,6 +3661,69 @@
     "text_box": "This land enters tapped.\n{T}: Add {G} or {U}.\n{3}{G}{U}: Until end of turn, this land becomes a 5/5 green and blue Plant creature with trample. It's still a land.\nWhenever this land attacks, up to one other target creature has base power and toughness 3/3 until end of turn."
   },
   {
+    "key": "woe.return_from_the_wilds",
+    "scryfall_id": "9597d9ea-d9b2-4009-8e7c-02caa3585bc5",
+    "name": "Return from the Wilds",
+    "mana_cost": "{2}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"supertype": "basic", "card_type": "Land"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ],
+          [{"effect": "CreateToken", "token": "token.human", "count": 1}],
+          [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    },
+    "text_box": "Choose two —\n• Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\n• Create a 1/1 white Human creature token.\n• Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")"
+  },
+  {
+    "key": "woe.return_triumphant",
+    "scryfall_id": "f5209c13-9591-48eb-8d6c-112b3bdd429a",
+    "name": "Return Triumphant",
+    "mana_cost": "{1}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Graveyard"],
+            "whose": {"owned_by": "You"},
+            "card_type": "Creature",
+            "max_mana_value": 3
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Battlefield"},
+          {
+            "effect": "CreateToken",
+            "token": "token.young_hero_role",
+            "count": 1,
+            "attach_to": {"Permanent": "Moved"}
+          }
+        ]
+      }
+    ],
+    "text_box": "Return target creature card with mana value 3 or less from your graveyard to the battlefield. Create a Young Hero Role token attached to it. (Enchanted creature has \"Whenever this creature attacks, if its toughness is 3 or less, put a +1/+1 counter on it.\" If you put another Role on the creature later, put this one into the graveyard.)"
+  },
+  {
     "key": "woe.rowans_grim_search",
     "scryfall_id": "1be6786e-0569-42dd-b03c-82da7b32a14f",
     "name": "Rowan's Grim Search",
@@ -3299,6 +3942,42 @@
     "text_box": "Reach\n{1}: Add one mana of any color. Activate only once each turn."
   },
   {
+    "key": "woe.shatter_the_oath",
+    "scryfall_id": "cc79f0f7-0a09-4a74-b2b9-cc1ce608d89f",
+    "name": "Shatter the Oath",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_types_any": ["Creature", "Enchantment"]},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [{"effect": "Destroy", "what": "Target"}]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "max": 1
+        }
+      },
+      {
+        "effect": "CreateToken",
+        "token": "token.wicked_role",
+        "count": 1,
+        "attach_to": {"Permanent": {"ClauseTarget": 1}}
+      }
+    ],
+    "text_box": "Destroy target creature or enchantment. Create a Wicked Role token attached to up to one target creature you control. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1. When this token is put into a graveyard, each opponent loses 1 life.)"
+  },
+  {
     "key": "woe.shrouded_shepherd",
     "scryfall_id": "ab03c342-2bf4-41bf-8bb8-472d978d238a",
     "name": "Shrouded Shepherd",
@@ -3443,6 +4122,32 @@
       }
     },
     "text_box": "Flying\nWhen this creature enters, each opponent discards a card."
+  },
+  {
+    "key": "woe.spider_food",
+    "scryfall_id": "b9fd720b-e9c2-4e82-917e-bab6c544afb0",
+    "name": "Spider Food",
+    "mana_cost": "{2}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "any_of": [
+              {"card_type": "Artifact"},
+              {"card_type": "Enchantment"},
+              {"keyword": "flying", "card_type": "Creature"}
+            ]
+          },
+          "max": 1
+        },
+        "effects": [{"effect": "Destroy", "what": "Target"}]
+      },
+      {"effect": "CreateToken", "token": "token.food", "count": 1}
+    ],
+    "text_box": "Destroy up to one target artifact, enchantment, or creature with flying. Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")"
   },
   {
     "key": "woe.stonesplitter_bolt",
@@ -3917,6 +4622,34 @@
     "text_box": "Flying"
   },
   {
+    "key": "woe.thunderous_debut",
+    "scryfall_id": "b742aa20-4b18-4296-9693-c2c5a8ba6c04",
+    "name": "Thunderous Debut",
+    "mana_cost": "{6}{G}{G}",
+    "types": ["Sorcery"],
+    "additional_costs": ["Bargain"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 20},
+        "predicate": {"card_type": "Creature"},
+        "max": 2,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {
+            "effect": "If",
+            "condition": {"AdditionalCostPaid": "Bargain"},
+            "then": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}],
+            "otherwise": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+          },
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nLook at the top twenty cards of your library. You may reveal up to two creature cards from among them. If this spell was bargained, put the revealed cards onto the battlefield. Otherwise, put the revealed cards into your hand. Then shuffle."
+  },
+  {
     "key": "woe.torch_the_tower",
     "scryfall_id": "b3d6027c-813f-46df-95b4-e2e305a67620",
     "name": "Torch the Tower",
@@ -4056,6 +4789,44 @@
       }
     },
     "text_box": "Flying, vigilance, ward {1}"
+  },
+  {
+    "key": "woe.twisted_fealty",
+    "scryfall_id": "382d6085-79b9-48f7-8949-9f44dde2c753",
+    "name": "Twisted Fealty",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "GainControl", "player": "You", "what": "Target", "duration": "EndOfTurn"},
+          {"effect": "Untap", "what": "Target"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 1}
+      },
+      {
+        "effect": "CreateToken",
+        "token": "token.wicked_role",
+        "count": 1,
+        "attach_to": {"Permanent": {"ClauseTarget": 1}}
+      }
+    ],
+    "text_box": "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn.\nCreate a Wicked Role token attached to up to one target creature. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1. When this token is put into a graveyard, each opponent loses 1 life.)"
   },
   {
     "key": "woe.two_headed_hunter",
@@ -4366,6 +5137,40 @@
     "text_box": "If you tap a basic land for mana, it produces three times as much of that mana instead."
   },
   {
+    "key": "woe.water_wings",
+    "scryfall_id": "4ea4993c-d1ba-4b33-955b-e0874fd2132f",
+    "name": "Water Wings",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"ClauseTarget": 0},
+        "modification": {"SetBasePt": {"power": 4, "toughness": 4}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"ClauseTarget": 0},
+        "modification": {"AddKeywords": ["flying", "hexproof"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Until end of turn, target creature you control has base power and toughness 4/4 and gains flying and hexproof. (It can't be the target of spells or abilities your opponents control.)"
+  },
+  {
     "key": "woe.werefox_bodyguard",
     "scryfall_id": "572eff52-c141-4587-857b-e71050899bdb",
     "name": "Werefox Bodyguard",
@@ -4407,6 +5212,68 @@
       }
     ],
     "text_box": "Flash\nWhen this creature enters, exile up to one other target non-Fox creature until this creature leaves the battlefield.\n{1}{W}, Sacrifice this creature: You gain 2 life."
+  },
+  {
+    "key": "woe.witchs_mark",
+    "scryfall_id": "0685afcb-06f6-4d18-b8c2-510764558dc1",
+    "name": "Witch's Mark",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "max": 1
+        }
+      },
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Hand"},
+        "max": 1,
+        "effects": [
+          {"effect": "DiscardCards", "what": "Selected"},
+          {"effect": "DrawCards", "count": 2}
+        ]
+      },
+      {
+        "effect": "CreateToken",
+        "token": "token.wicked_role",
+        "count": 1,
+        "attach_to": {"Permanent": {"ClauseTarget": 0}}
+      }
+    ],
+    "text_box": "You may discard a card. If you do, draw two cards.\nCreate a Wicked Role token attached to up to one target creature you control. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1. When this token is put into a graveyard, each opponent loses 1 life.)"
+  },
+  {
+    "key": "woe.witchstalker_frenzy",
+    "scryfall_id": "649025a7-79d1-4d7c-b1db-d46bcf5a1ae2",
+    "name": "Witchstalker Frenzy",
+    "mana_cost": "{3}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [{"effect": "DealDamage", "amount": 5, "what": "Target"}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {"Reduce": {"amount": {"Generic": {"value": "AttackedThisTurnBy"}}}}
+      }
+    ],
+    "text_box": "This spell costs {1} less to cast for each creature that attacked this turn.\nWitchstalker Frenzy deals 5 damage to target creature."
   },
   {
     "key": "woe.woodland_acolyte",

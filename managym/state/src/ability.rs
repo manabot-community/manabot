@@ -1,5 +1,5 @@
 use crate::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
-use crate::stack_object::AdditionalCostKind;
+use crate::stack_object::{AdditionalCostKind, AnnouncedCosts};
 use std::{borrow::Cow, sync::LazyLock};
 
 use super::card::{CardType, Keyword, Keywords};
@@ -4432,22 +4432,9 @@ pub enum ObjectSelector {
         except: Option<Except>,
     },
     /// Every matching permanent, graveyard or exile card, or spell (CR 112.1).
-    /// A bound controller narrows battlefield and stack matches.
-    Each {
-        clause: Box<ObjectClause>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        controller: Option<BoundController>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        except: Option<Except>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        max_mana_value: Option<Box<EffectValue>>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        exact_mana_value: Option<Box<EffectValue>>,
-        /// "with toughness N or less", N read as the instruction resolves
-        /// (CR 608.2h), checked against effective toughness.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        max_toughness: Option<Box<EffectValue>>,
-    },
+    /// A bound controller narrows battlefield and stack matches. Boxed so the
+    /// bounds do not size every `Effect`.
+    Each(Box<EachSelector>),
     /// The object a continuous effect is modifying.
     Affected,
     /// Players named by a player-accepting verb. Use `Target` or
@@ -4463,6 +4450,52 @@ pub enum ObjectSelector {
         owner: PlayerSelector,
         predicate: Box<CardPredicate>,
     },
+}
+
+/// The clause and bounds of [`ObjectSelector::Each`].
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
+pub struct EachSelector {
+    pub clause: Box<ObjectClause>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub controller: Option<BoundController>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub except: Option<Except>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_mana_value: Option<Box<EffectValue>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exact_mana_value: Option<Box<EffectValue>>,
+    /// "with toughness N or less", N read as the instruction resolves
+    /// (CR 608.2h), checked against effective toughness.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_toughness: Option<Box<EffectValue>>,
+    /// "with power N or greater", N read as the instruction resolves
+    /// (CR 608.2h), checked against effective power (CR 613.1g).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_power: Option<Box<EffectValue>>,
+}
+
+impl EachSelector {
+    pub fn new(clause: ObjectClause) -> Self {
+        Self {
+            clause: Box::new(clause),
+            controller: None,
+            except: None,
+            max_mana_value: None,
+            exact_mana_value: None,
+            max_toughness: None,
+            min_power: None,
+        }
+    }
 }
 
 /// A player binding that further restricts the controller of an `Each` match.
@@ -4599,51 +4632,40 @@ impl ObjectSelector {
 
     fn unrestricted_each_clause(&self) -> Option<&ObjectClause> {
         match self {
-            Self::Each {
-                clause,
-                controller: None,
-                except: None,
-                max_mana_value: None,
-                exact_mana_value: None,
-                max_toughness: None,
-            } => Some(clause),
+            Self::Each(each) => match &**each {
+                EachSelector {
+                    clause,
+                    controller: None,
+                    except: None,
+                    max_mana_value: None,
+                    exact_mana_value: None,
+                    max_toughness: None,
+                    min_power: None,
+                } => Some(clause),
+                _ => None,
+            },
             _ => None,
         }
     }
 
     /// Every card object admitted by a battlefield or public card zone clause.
     pub fn each(clause: ObjectClause) -> Self {
-        Self::Each {
-            clause: Box::new(clause),
-            controller: None,
-            except: None,
-            max_mana_value: None,
-            exact_mana_value: None,
-            max_toughness: None,
-        }
+        Self::Each(Box::new(EachSelector::new(clause)))
     }
 
     pub fn each_controlled_by(controller: BoundController, predicate: CardPredicate) -> Self {
-        Self::Each {
-            clause: Box::new(ObjectClause::permanent(predicate)),
+        Self::Each(Box::new(EachSelector {
             controller: Some(controller),
-            except: None,
-            max_mana_value: None,
-            exact_mana_value: None,
-            max_toughness: None,
-        }
+            ..EachSelector::new(ObjectClause::permanent(predicate))
+        }))
     }
 
     /// "Each other [predicate] you control".
     pub fn each_other_you_control(predicate: CardPredicate) -> Self {
-        Self::Each {
-            clause: Box::new(ObjectClause::permanent_you_control(predicate)),
-            controller: None,
+        Self::Each(Box::new(EachSelector {
             except: Some(Except::This),
-            max_mana_value: None,
-            exact_mana_value: None,
-            max_toughness: None,
-        }
+            ..EachSelector::new(ObjectClause::permanent_you_control(predicate))
+        }))
     }
 
     /// "A [predicate] you control", chosen as the instruction resolves.
@@ -4701,11 +4723,8 @@ impl ObjectSelector {
             | Self::Targets
             | Self::TargetAndSameName(_)
             | Self::ClauseTarget(_)
-            | Self::AllTargets
-            | Self::Each {
-                controller: Some(BoundController::TargetPlayer),
-                ..
-            } => true,
+            | Self::AllTargets => true,
+            Self::Each(each) => each.controller == Some(BoundController::TargetPlayer),
             Self::Players(who) => who.reads_target(),
             Self::Matching { of, .. } | Self::AttachedTo(of) => of.reads_target(),
             Self::Union(members) => members.iter().any(Self::reads_target),
@@ -4729,10 +4748,9 @@ impl ObjectSelector {
             Self::GraveyardTopMatching { owner: player, .. }
             | Self::LibraryTopOf { player, .. }
             | Self::ZoneOf { player, .. } => player.declared_target(),
-            Self::Each {
-                controller: Some(BoundController::TargetPlayer),
-                ..
-            } => Some(&TARGET_PLAYER),
+            Self::Each(each) if each.controller == Some(BoundController::TargetPlayer) => {
+                Some(&TARGET_PLAYER)
+            }
             Self::This
             | Self::Targets
             | Self::Affected
@@ -4767,7 +4785,7 @@ impl ObjectSelector {
             | Self::NextSpellYouCast
             | Self::Players(_)
             | Self::Chosen { .. }
-            | Self::Each { .. } => None,
+            | Self::Each(_) => None,
         }
     }
 
@@ -7389,6 +7407,10 @@ pub struct TargetRequirement {
     pub max_mana_value: Option<Box<EffectValue>>,
     /// "With mana value X" (exactly), read like `max_mana_value`.
     pub exact_mana_value: Option<Box<EffectValue>>,
+    /// CR 601.2c, 702.166a: the clause names targets only when this optional
+    /// additional cost was paid (Brave the Wilds); unpaid, it has none and
+    /// its effects are skipped.
+    pub only_if_paid: Option<AdditionalCostKind>,
 }
 
 // The token encoder needs a named struct. Serde flatten would emit a map
@@ -7412,6 +7434,7 @@ impl serde::Serialize for TargetRequirement {
             relation,
             max_mana_value,
             exact_mana_value,
+            only_if_paid,
         } = self;
         macro_rules! fields {
             ($($name:literal => $value:expr),+ $(,)?) => {{
@@ -7438,6 +7461,7 @@ impl serde::Serialize for TargetRequirement {
             "relation" => relation.as_ref(),
             "max_mana_value" => max_mana_value.as_ref(),
             "exact_mana_value" => exact_mana_value.as_ref(),
+            "only_if_paid" => only_if_paid.as_ref(),
         }
     }
 }
@@ -7534,14 +7558,16 @@ impl ObjectSelector {
             Self::CanEquip { equipment, hosts } => {
                 Needs::FRAME.union(equipment.needs()).union(hosts.needs())
             }
-            Self::Each {
-                clause,
-                controller,
-                except,
-                exact_mana_value,
-                max_mana_value,
-                max_toughness,
-            } => {
+            Self::Each(each) => {
+                let EachSelector {
+                    clause,
+                    controller,
+                    except,
+                    exact_mana_value,
+                    max_mana_value,
+                    max_toughness,
+                    min_power,
+                } = &**each;
                 let binding = match controller {
                     None | Some(BoundController::ChosenPlayer) => Needs::default(),
                     Some(BoundController::AffectedPlayer) => Needs::AFFECTED,
@@ -7553,7 +7579,7 @@ impl ObjectSelector {
                         Needs::FRAME.union(Needs::SOURCE)
                     }
                 };
-                [exact_mana_value, max_mana_value, max_toughness]
+                [exact_mana_value, max_mana_value, max_toughness, min_power]
                     .into_iter()
                     .flatten()
                     .map(|value| value.needs())
@@ -7622,17 +7648,19 @@ impl ObjectSelector {
             Self::GraveyardTopMatching { owner, .. } => owner.reads(read),
             Self::LibraryTop(count) => count.reads(read),
             Self::LibraryTopOf { player, count } => player.reads(read) || count.reads(read),
-            Self::Each {
-                clause: _,
-                controller,
-                except,
-                exact_mana_value,
-                max_mana_value,
-                max_toughness,
-            } => {
+            Self::Each(each) => {
+                let EachSelector {
+                    clause: _,
+                    controller,
+                    except,
+                    exact_mana_value,
+                    max_mana_value,
+                    max_toughness,
+                    min_power,
+                } = &**each;
                 controller.is_some_and(|controller| controller.reads(read))
                     || except.as_ref().is_some_and(|except| except.reads(read))
-                    || [exact_mana_value, max_mana_value, max_toughness]
+                    || [exact_mana_value, max_mana_value, max_toughness, min_power]
                         .into_iter()
                         .flatten()
                         .any(|value| value.reads(read))
@@ -7846,13 +7874,15 @@ impl TargetRequirement {
             relation,
             max_mana_value,
             exact_mana_value,
+            only_if_paid,
         } = self;
         (*chooser == TargetChooser::TriggeringPlayer && read == ContextRead::TriggeringEventValue)
             || condition.as_ref().is_some_and(|c| c.reads(read))
             || (read == ContextRead::SourceRecordedState && spec.exiled_with_source)
             || (read == ContextRead::AnnouncedX && *max_x)
             || (read == ContextRead::SourceObject && *another)
-            || (read == ContextRead::SourceCastPayment && up_to_if_kicked.is_some())
+            || (read == ContextRead::SourceCastPayment
+                && (up_to_if_kicked.is_some() || only_if_paid.is_some()))
             || relation.as_ref().is_some_and(|r| r.reads(read))
             || division.as_ref().is_some_and(|v| v.reads(read))
             || total_mana_value_at_most
@@ -7889,6 +7919,7 @@ impl TargetRequirement {
             relation: None,
             max_mana_value: None,
             exact_mana_value: None,
+            only_if_paid: None,
         }
     }
 
@@ -7911,9 +7942,17 @@ impl TargetRequirement {
         self.max_x && self.min > 0
     }
 
+    /// Whether this clause's gating additional cost went unpaid (CR 601.2c).
+    pub fn unpaid(&self, costs: &AnnouncedCosts) -> bool {
+        self.only_if_paid
+            .is_some_and(|kind| costs.paid_count(kind) == 0)
+    }
+
     /// The fewest targets this requirement allows with X announced as `x`.
-    pub fn min_for(&self, x: i32, kicked: bool) -> usize {
-        if kicked && self.up_to_if_kicked.is_some() {
+    pub fn min_for(&self, x: i32, costs: &AnnouncedCosts) -> usize {
+        if self.unpaid(costs)
+            || (costs.has_optional_additional_cost() && self.up_to_if_kicked.is_some())
+        {
             0
         } else if self.exact_x() {
             usize::try_from(x).unwrap_or(0)
@@ -7923,7 +7962,11 @@ impl TargetRequirement {
     }
 
     /// The most targets this requirement allows with X announced as `x`.
-    pub fn max_for(&self, x: i32, kicked: bool) -> usize {
+    pub fn max_for(&self, x: i32, costs: &AnnouncedCosts) -> usize {
+        if self.unpaid(costs) {
+            return 0;
+        }
+        let kicked = costs.has_optional_additional_cost();
         let max = if let Some(max) = self.up_to_if_kicked.filter(|_| kicked) {
             max as usize
         } else if self.max_x {
@@ -10417,11 +10460,11 @@ impl<'a> TargetClauseRef<'a> {
     pub fn needs_partner(self) -> bool {
         self.bounds.needs_partner()
     }
-    pub fn min_for(self, x: i32, kicked: bool) -> usize {
-        self.bounds.min_for(x, kicked)
+    pub fn min_for(self, x: i32, costs: &AnnouncedCosts) -> usize {
+        self.bounds.min_for(x, costs)
     }
-    pub fn max_for(self, x: i32, kicked: bool) -> usize {
-        self.bounds.max_for(x, kicked)
+    pub fn max_for(self, x: i32, costs: &AnnouncedCosts) -> usize {
+        self.bounds.max_for(x, costs)
     }
 }
 
@@ -11268,11 +11311,12 @@ mod tests {
             panic!("one inferred clause");
         };
         let one = TargetRequirement::one(TargetSpec::any_target());
+        let kicked = crate::stack_object::AnnouncedCosts::from_legacy_kicked(None);
         assert!(clause.explicit().is_none());
         assert_eq!(*clause.spec, one.spec);
         assert_eq!(
-            (clause.min_for(3, true), clause.max_for(3, true)),
-            (one.min_for(3, true), one.max_for(3, true))
+            (clause.min_for(3, &kicked), clause.max_for(3, &kicked)),
+            (one.min_for(3, &kicked), one.max_for(3, &kicked))
         );
         assert_eq!(
             (clause.another(), clause.chooser(), clause.relation()),
@@ -11369,14 +11413,11 @@ mod tests {
         assert!(chosen(Except::Remembered).reads(R::Remembered));
         assert!(chosen(Except::This).reads(R::SourceObject));
         assert!(!chosen(Except::Moved).reads(R::SourceObject));
-        let each = ObjectSelector::Each {
-            clause: Box::new(ObjectClause::default()),
+        let each = ObjectSelector::Each(Box::new(super::EachSelector {
             controller: Some(BoundController::ChosenPlayer),
             except: Some(Except::This),
-            max_mana_value: None,
-            exact_mana_value: None,
-            max_toughness: None,
-        };
+            ..super::EachSelector::new(ObjectClause::default())
+        }));
         assert!(each.reads(R::SourceObject) && each.reads(R::SourceRecordedState));
         assert!(PlayerSelector::SourceOwner.reads(R::SourceObject));
 
