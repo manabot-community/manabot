@@ -226,3 +226,6 @@ Instrumented `payment_shortfall` on auto seed 5 step 131 (four.py). `color_short
 
 ## Pass 16 (premise check, nothing kept; tree clean at b940633b1)
 Pass 15's proposed fix already exists: `choose_object` (coupled.rs ~1868) filters candidates with `SourceClassCache::first_transition`, which merges sources via `sources_equivalent` + `interchangeable_permanents` + empty printed statics + same entry turn. So the hang is not a missing per-class dedupe; some equivalence check must fail for the sacrificed lands on auto seed 5 step 131 (candidate-set membership, `chosen`, `Game::interchangeable`, or the Blood Moon/Calix/counter-reading static boards), or the blow-up is in a different search (the `cost_consumed` Mutator roles / `spend_inner`). Next: instrument which clause rejects merging (and which search frame dominates, e.g. sample the hung process) before writing code.
+
+## Pass 17 (decision: blocked)
+Passes 14-16 made no code progress on the Auto seed 5 step 131 hang (`CoupledSearch::visit_board` with Squandered Resources + Blood Moon/Calix/Fires boards). Needs instrumentation of which `sources_equivalent`/`interchangeable_permanents` clause rejects merging sacrificed lands in `choose_object` (coupled.rs ~1868), or a sample of the hung `four.py` process, before any edit. Tree clean; everything else in handoff is green (see Pass 13).
