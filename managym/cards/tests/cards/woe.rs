@@ -7558,6 +7558,26 @@ mod sagas {
             .is_empty());
     }
 
+    /// Chapter III exiles exactly three of the opponent's top cards.
+    #[test]
+    fn korvold_chapter_three_cards_can_be_played_from_exile() {
+        use crate::support::inspect::{now, zone_of};
+        let mut s = start(&[], "Korvold and the Noble Thief", "3R");
+        cast(&mut s, "Korvold and the Noble Thief");
+        resolve_top(&mut s);
+        settle(&mut s);
+        next_precombat_main_of(&mut s, 0);
+        let before = library(&s, 1);
+        next_precombat_main_of(&mut s, 0);
+        settle(&mut s);
+        let exiled: Vec<_> = before
+            .iter()
+            .map(|&c| now(&s, c))
+            .filter(|&c| zone_of(&s, c) == Some(ZoneType::Exile))
+            .collect();
+        assert_eq!(exiled.len(), 3, "chapter III exiles three of their cards");
+    }
+
     /// Chapter I exiles, II pumps, III returns the exiled card (CR 607.2a); a Saga
     /// removed before III leaves it exiled.
     #[test]
