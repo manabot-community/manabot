@@ -442,3 +442,7 @@ Below-bar items for `ship-review` (not blocking this review pass):
 
 - Pass 19 (commit): target 2 (m21 half) done: 4 Terror/Rime Chill tests green (`--test m -- terror`). Owed: lci descended MDFC/Adventure test, rna Tithe Taker + clu Krasis rulings witnesses, Simian CoupledPayment window (target 1; large), .so rebuild + fixture refresh + handoff checks.
 - Pass 13 (decision pass; lci witnesses commit): added `stalactite_stalker_ignores_a_back_face_land_that_dies` and `..._counts_a_countered_adventure_spell` (`--test h_l -- stalactite`, 11 pass, under lockf). Krasis 896932e206db already `tested` in clu.jsonl; Tithe Taker b9392f938187 stays out-of-scope (informational). Still owed: Simian hand-exile mana in payment windows (PaymentStep/PaymentCandidate::HandExileMana, mana.rs ~6254 PayLifeToAddMana pattern, action.rs ~2896, remove definitions.rs ~768 carve-out, plc.rs tests), then .so rebuild, refresh_card_fixture --bulk, full handoff checks (clippy, conformance_tests, differential, catalog, observability, oracle_rulings). Native cargo runs: `cd managym && /usr/bin/lockf -k /tmp/manabot-native-build.lock cargo ...`.
+
+## Pass 4 (implement)
+- Done: hand-exile mana now calls resume_after_mana_production (play.rs). Committed.
+- Remaining: Simian CoupledPayment window wiring (mana.rs/coupled.rs/decision.rs/action.rs, mirror PayLifeToAddMana) + definitions.rs:768 carve-out removal + plc.rs tests; unruly_krasis (clu.rs) and tithe_taker (rna.rs) ruling witnesses; native rebuild, refresh_card_fixture.py (no --bulk), final handoff checks.
