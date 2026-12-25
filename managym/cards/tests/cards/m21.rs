@@ -1571,3 +1571,63 @@ fn terror_of_the_peaks_uses_last_known_power_of_the_creature_that_died() {
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     assert_eq!(s.life(1), 18);
 }
+
+fn rime_chill_setup(life: i32) -> (crate::support::game::Scenario, Vec<PermanentId>) {
+    let mut s = five_color_setup(&["Terror of the Peaks", "Rime Chill"]);
+    let terrors = vec![
+        s.force_permanent_on_battlefield(1, "Terror of the Peaks"),
+        s.force_permanent_on_battlefield(1, "Terror of the Peaks"),
+    ];
+    s.game_mut().scenario_set_life(PlayerId(0), life);
+    (s, terrors)
+}
+
+/// A clause with minimum 0 stays castable when every offered target is
+/// untargetable for lack of life to pay the tax.
+#[test]
+fn terror_of_the_peaks_tax_does_not_block_an_optional_target_clause() {
+    let (mut s, terrors) = rime_chill_setup(2);
+    let _ = &terrors;
+    let rime_chill = cast(&mut s, "Rime Chill");
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].life, 2);
+    assert_eq!(zone_of(&s, rime_chill), Some(ZoneType::Graveyard));
+}
+
+/// Each targeted Terror adds its own 3 life: two targets cost 6.
+#[test]
+fn two_terrors_targeted_by_one_spell_cost_six_life() {
+    let (mut s, terrors) = rime_chill_setup(6);
+    cast(&mut s, "Rime Chill");
+    assert!(s.choose_target(Target::Permanent(terrors[0])));
+    assert!(s.choose_target(Target::Permanent(terrors[1])));
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].life, 0);
+}
+
+/// At 5 life the second Terror's tax is unpayable, so only one is offered.
+#[test]
+fn two_terror_tax_is_unpayable_at_five_life() {
+    let (mut s, terrors) = rime_chill_setup(5);
+    cast(&mut s, "Rime Chill");
+    assert!(s.choose_target(Target::Permanent(terrors[0])));
+    let targets = offered_targets(&s);
+    assert!(!targets.contains(&Target::Permanent(terrors[1])), "{targets:?}");
+}
+
+/// Life that can't change can't be paid, so Terror can't be targeted.
+#[test]
+fn terror_of_the_peaks_untargetable_while_life_total_cannot_change() {
+    use crate::support::game::player_effect;
+    use managym::state::effect::{EffectDuration, Modification};
+    let (mut s, terrors) = rime_chill_setup(20);
+    player_effect(
+        &mut s,
+        0,
+        Modification::LifeTotalCantChange,
+        EffectDuration::Indefinite,
+    );
+    cast(&mut s, "Rime Chill");
+    let targets = offered_targets(&s);
+    assert!(!targets.contains(&Target::Permanent(terrors[0])), "{targets:?}");
+}
