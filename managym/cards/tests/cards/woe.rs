@@ -13021,8 +13021,6 @@ fn brave_the_wilds_copy_keeps_bargain_and_its_land_target() {
     );
 }
 
-// --- WOE creatures part 3: composing creatures ---
-
 fn count_named(s: &Scenario, player: usize, name: &str) -> usize {
     s.battlefield_permanents_named(player, name).len()
 }
@@ -13075,32 +13073,15 @@ fn old_flitterfang_makes_food_only_if_a_creature_died() {
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     bolt(&mut s, ogre);
     settle(&mut s);
-    pass_until_end_step(&mut s);
+    s.advance_to_step(managym::flow::turn::StepKind::End);
+    settle(&mut s);
     assert_eq!(count_named(&s, 0, "Food Token"), before + 1);
-}
-
-fn pass_until_end_step(s: &mut Scenario) {
-    use managym::flow::turn::StepKind;
-    for _ in 0..200 {
-        if s.current_step() == StepKind::End && s.game().state.stack_objects.is_empty() {
-            return;
-        }
-        settle(s);
-        let index = s
-            .action_space()
-            .actions
-            .iter()
-            .position(|a| matches!(a, Action::PassPriority { .. } | Action::Decline { .. }))
-            .unwrap_or(0);
-        s.step_action(index);
-    }
-    panic!("never reached the end step");
 }
 
 #[test]
 fn simple_enter_triggers_make_tokens() {
     use crate::support::play::enter_and_settle;
-    let mut s = five_color_setup(&["Redcap Thief", "Provisions Merchant", "Scream Puff"]);
+    let mut s = five_color_setup(&["Redcap Thief", "Provisions Merchant"]);
     enter_and_settle(&mut s, "Redcap Thief");
     assert_eq!(count_named(&s, 0, "Treasure Token"), 1);
     enter_and_settle(&mut s, "Provisions Merchant");
@@ -13194,26 +13175,24 @@ fn redtooth_vanguard_returns_from_graveyard_when_an_enchantment_enters_and_two_i
 /// The Faun's `{1}, {T}` filter is the only source of white here.
 #[test]
 fn rootrider_faun_filters_red_mana_into_white() {
-    for (faun, expected) in [(false, false), (true, true)] {
+    for has_faun in [false, true] {
         let mut s =
             five_color_unfunded_setup(&["Savior of the Sleeping", "Mountain", "Rootrider Faun"]);
         crate::support::game::force_lands(&mut s, 0, "Mountain", 3);
-        if faun {
+        if has_faun {
             let faun = s.force_permanent_on_battlefield(0, "Rootrider Faun");
             crate::support::game::clear_summoning_sickness(&mut s, faun);
         }
         let savior = force_new_card_in_hand(&mut s, 0, "Savior of the Sleeping");
         s.game_mut().scenario_refresh_priority().unwrap();
-        assert_eq!(castable(&mut s, savior), expected);
+        assert_eq!(castable(&mut s, savior), has_faun);
     }
 }
 
-/// Scream Puff feeds only when it connects with a player; Pests of Honor and
-/// Skewer Slinger are covered by their definitions' catalog validation.
 #[test]
 fn scream_puff_makes_food_on_combat_damage_to_a_player() {
     use crate::support::{game::clear_summoning_sickness, play::attack_with};
-    let mut s = five_color_setup(&["Scream Puff", "Skewer Slinger", "Pests of Honor"]);
+    let mut s = five_color_setup(&["Scream Puff"]);
     let puff = s.force_permanent_on_battlefield(0, "Scream Puff");
     clear_summoning_sickness(&mut s, puff);
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
@@ -13228,8 +13207,6 @@ fn scream_puff_makes_food_on_combat_damage_to_a_player() {
     assert_eq!(count_named(&s, 0, "Food Token"), 1);
     s.assert_life(1, 16);
 }
-
-// --- WOE creatures part 3: exile, reflexive and conditional enters ---
 
 fn zone_named(s: &Scenario, player: usize, name: &str, zone: ZoneType) -> bool {
     s.game().state.latest_objects().any(|(id, object)| {
@@ -13313,7 +13290,7 @@ fn specter_of_mortality_shrinks_others_by_the_cards_exiled() {
         let mut s = five_color_setup(&["Specter of Mortality", "Gray Ogre", "Redcap Thief"]);
         let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
         let thief = plant_in_graveyard(&mut s, 0, "Redcap Thief");
-        let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
         enter_until(
             &mut s,
             "Specter of Mortality",
@@ -13339,7 +13316,6 @@ fn specter_of_mortality_shrinks_others_by_the_cards_exiled() {
             exile == 2,
             "exiled from the graveyard"
         );
-        let _ = foe;
         let specter = crate::support::inspect::permanent_named(&s, "Specter of Mortality");
         assert_eq!(s.game().characteristics(specter).pt(), (3, 3));
     }
@@ -13359,19 +13335,10 @@ fn stockpiling_celebrant_scries_only_after_bouncing() {
         assert!(!s.choose_target(Target::Permanent(celebrant)), "another");
         assert!(s.choose_target(Target::Permanent(ogre)));
         pass_until(&mut s, ActionSpaceKind::Modal);
-        choose_mode_for(&mut s, if bounce { 0 } else { 1 });
-        if bounce {
-            assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
-        } else {
-            assert_ne!(s.action_space().kind, ActionSpaceKind::Scry);
-        }
-        s.game_mut().scenario_refresh_priority().ok();
+        crate::support::play::choose_mode(&mut s, if bounce { 0 } else { 1 });
+        assert_eq!(s.action_space().kind == ActionSpaceKind::Scry, bounce);
         assert_eq!(zone_named(&s, 0, "Gray Ogre", ZoneType::Hand), bounce);
     }
-}
-
-fn choose_mode_for(s: &mut Scenario, mode: usize) {
-    crate::support::play::choose_mode(s, mode);
 }
 
 /// Slumbering Keepguard scries for each enchantment entering under its
@@ -13414,25 +13381,13 @@ fn sentinel_of_lost_lore_returns_an_adventure_card_and_exiles_a_graveyard() {
     let beluna = move_card(&mut s, beluna, ZoneType::Exile);
     plant_in_graveyard(&mut s, 1, "Gray Ogre");
     enter_until(&mut s, "Sentinel of Lost Lore", ActionSpaceKind::Modal);
-    choose_mode_for(&mut s, 0);
-    choose_mode_for(&mut s, 2);
-    for _ in 0..4 {
-        match s.action_space().kind {
-            ActionSpaceKind::ChooseTarget => {
-                let _ = s.choose_target(Target::ExiledCard(now(&s, beluna)))
-                    || s.choose_target(Target::Player(PlayerId(1)));
-            }
-            _ => break,
-        }
-    }
+    crate::support::play::choose_mode(&mut s, 0);
+    crate::support::play::choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::ExiledCard(now(&s, beluna))));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, beluna)), Some(ZoneType::Hand));
     assert!(zone_named(&s, 1, "Gray Ogre", ZoneType::Exile));
-}
-
-fn pt_of(s: &Scenario, name: &str) -> (i32, i32) {
-    let id = crate::support::inspect::permanent_named(s, name);
-    s.game().characteristics(id).pt()
 }
 
 /// Spiteful Hexmage's Cursed Role may land on itself (no "another"); the
@@ -13447,17 +13402,16 @@ fn spiteful_hexmage_curses_a_creature_and_redtooth_royal_replaces_it() {
     assert!(s.choose_target(Target::Permanent(hexmage)));
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Cursed").len(), 1);
-    assert_eq!(pt_of(&s, "Spiteful Hexmage"), (1, 1));
+    assert_eq!(s.game().characteristics(hexmage).pt(), (1, 1));
 
     enter_until_target(&mut s, "Redtooth Genealogist");
     let genealogist = crate::support::inspect::permanent_named(&s, "Redtooth Genealogist");
     assert!(!s.choose_target(Target::Permanent(genealogist)), "another");
-    let hexmage = crate::support::inspect::permanent_named(&s, "Spiteful Hexmage");
     assert!(s.choose_target(Target::Permanent(hexmage)));
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Cursed").len(), 0);
     assert_eq!(s.battlefield_permanents_named(0, "Royal").len(), 1);
-    assert_eq!(pt_of(&s, "Spiteful Hexmage"), (4, 3));
+    assert_eq!(s.game().characteristics(hexmage).pt(), (4, 3));
 }
 
 /// Protective Parents' death trigger enchants up to one creature you control
@@ -13498,7 +13452,12 @@ fn splashy_spellcaster_enchants_another_creature_when_you_cast_an_instant() {
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
 }
 
-// --- WOE creatures part 3: local primitives (skewer counters, spell-cost lock-in, tap draws) ---
+fn connect_with_elemental(s: &mut Scenario, elemental: PermanentId) {
+    pass_until(s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with(s, elemental);
+    s.advance_until(|s| s.life(1) < 20, "expected combat damage".into());
+    s.assert_life(1, 19);
+}
 
 /// Rotisserie Elemental puts a skewer counter on itself when it connects; if
 /// its controller sacrifices it, they exile that many cards and may play them
@@ -13508,7 +13467,6 @@ fn rotisserie_elemental_sacrifices_for_cards_equal_to_its_skewer_counters() {
     use crate::support::{
         game::{clear_summoning_sickness, set_counters},
         inspect::counters_of,
-        play::attack_with,
     };
     use managym::state::permanent::CounterKind::Skewer;
     // (counters before connecting, accept): the trigger adds one, then X
@@ -13521,16 +13479,8 @@ fn rotisserie_elemental_sacrifices_for_cards_equal_to_its_skewer_counters() {
         set_counters(&mut s, elemental, Skewer, preset);
         let library_before = s.zone_size(0, ZoneType::Library);
         let exile_before = s.zone_size(0, ZoneType::Exile);
-        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
-        attack_with(&mut s, elemental);
-        for _ in 0..12 {
-            if s.life(1) < 20 {
-                break;
-            }
-            s.pass_priority();
-        }
+        connect_with_elemental(&mut s, elemental);
         settle_answering_may(&mut s, accept);
-        s.assert_life(1, 19);
         if accept {
             let exiled = (preset + 1) as usize;
             assert!(zone_named(
@@ -13555,7 +13505,7 @@ fn rotisserie_elemental_sacrifices_for_cards_equal_to_its_skewer_counters() {
 fn rotisserie_elemental_exiled_cards_follow_normal_costs_and_timing() {
     use crate::support::{
         game::{clear_summoning_sickness, pin_library_top, set_counters},
-        play::{attack_with, castable_with_pool},
+        play::castable_with_pool,
     };
     use managym::{flow::turn::StepKind, state::permanent::CounterKind::Skewer};
     let mut s = five_color_unfunded_setup(&["Rotisserie Elemental", "Forest", "Gray Ogre"]);
@@ -13563,14 +13513,7 @@ fn rotisserie_elemental_exiled_cards_follow_normal_costs_and_timing() {
     clear_summoning_sickness(&mut s, elemental);
     set_counters(&mut s, elemental, Skewer, 1);
     let top = pin_library_top(&mut s, 0, &["Forest", "Gray Ogre"]);
-    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
-    attack_with(&mut s, elemental);
-    for _ in 0..12 {
-        if s.life(1) < 20 {
-            break;
-        }
-        s.pass_priority();
-    }
+    connect_with_elemental(&mut s, elemental);
     settle_answering_may(&mut s, true);
     let (forest, ogre) = (now(&s, top[0]), now(&s, top[1]));
     assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
@@ -13599,22 +13542,12 @@ fn rotisserie_elemental_exiled_cards_follow_normal_costs_and_timing() {
 /// sacrificed on resolution, so nothing is exiled.
 #[test]
 fn rotisserie_elemental_killed_in_response_exiles_nothing() {
-    use crate::support::{
-        game::clear_summoning_sickness,
-        play::{attack_with, bolt},
-    };
+    use crate::support::{game::clear_summoning_sickness, play::bolt};
     let mut s = five_color_setup(&["Rotisserie Elemental", "Lightning Bolt"]);
     let elemental = s.force_permanent_on_battlefield(0, "Rotisserie Elemental");
     clear_summoning_sickness(&mut s, elemental);
     let exile_before = s.zone_size(0, ZoneType::Exile);
-    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
-    attack_with(&mut s, elemental);
-    for _ in 0..12 {
-        if s.life(1) < 20 {
-            break;
-        }
-        s.pass_priority();
-    }
+    connect_with_elemental(&mut s, elemental);
     bolt(&mut s, elemental);
     settle_answering_may(&mut s, true);
     assert!(zone_named(
@@ -13662,43 +13595,35 @@ fn rowan_scion_of_war_locks_in_life_lost_when_the_ability_resolves() {
     }
 }
 
-/// Advance to player 0's beginning of combat, letting the Celebration check run.
-fn celebration_counters_after_combat_begins(s: &mut Scenario, pests: PermanentId) -> i32 {
-    use managym::flow::turn::StepKind;
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    settle(s);
-    crate::support::inspect::counters_of(
-        s,
-        pests,
-        managym::state::permanent::CounterKind::PlusOnePlusOne,
-    )
-}
-
 /// Pests of Honor's Celebration needs two nonland permanents entering under
 /// its controller this turn, even if one has since left; lands do not count.
 #[test]
 fn pests_of_honor_celebrates_with_two_nonland_permanents_entering() {
     use crate::support::play::{bolt, enter_and_settle};
     // (nonland entering, lands entering, nonland then killed, expected counters)
-    for (nonland, lands, killed, expected) in
-        [(0, 0, 0, 0), (1, 1, 0, 0), (2, 0, 0, 1), (2, 0, 1, 1)]
-    {
+    for (nonland, lands, killed, expected) in [
+        (0, 0, false, 0),
+        (1, 1, false, 0),
+        (2, 0, false, 1),
+        (2, 0, true, 1),
+    ] {
         let mut s = five_color_setup(&["Pests of Honor", "Gray Ogre", "Forest", "Lightning Bolt"]);
         let pests = s.force_permanent_on_battlefield(0, "Pests of Honor");
-        let mut entered = Vec::new();
         for _ in 0..nonland {
             enter_and_settle(&mut s, "Gray Ogre");
-            entered.push(crate::support::inspect::permanent_named(&s, "Gray Ogre"));
         }
         for _ in 0..lands {
             enter_and_settle(&mut s, "Forest");
         }
-        for _ in 0..killed {
-            bolt(&mut s, entered[0]);
+        if killed {
+            let ogre = crate::support::inspect::permanent_named(&s, "Gray Ogre");
+            bolt(&mut s, ogre);
             settle(&mut s);
         }
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        settle(&mut s);
         assert_eq!(
-            celebration_counters_after_combat_begins(&mut s, pests),
+            crate::support::inspect::counters(&s, pests),
             expected,
             "{nonland} nonland, {lands} land, {killed} killed"
         );
@@ -13793,32 +13718,14 @@ fn sentinel_of_lost_lore_sends_an_opponents_adventure_card_to_the_bottom() {
     let theirs = crate::support::inspect::library_card(&s, 1, "Beluna Grandsquall");
     let theirs = move_card(&mut s, theirs, ZoneType::Exile);
     enter_until(&mut s, "Sentinel of Lost Lore", ActionSpaceKind::Modal);
-    choose_mode_for(&mut s, 1);
+    crate::support::play::choose_mode(&mut s, 1);
     decline_action(&mut s);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::ExiledCard(now(&s, theirs))));
     settle(&mut s);
     let theirs = now(&s, theirs);
     assert_eq!(zone_of(&s, theirs), Some(ZoneType::Library));
-    let library: Vec<_> = s
-        .game()
-        .state
-        .zones
-        .zone_objects(ZoneType::Library, PlayerId(1))
-        .iter()
-        .copied()
-        .collect();
-    let top = s.game().state.zones.top(ZoneType::Library, PlayerId(1));
-    let bottom = if top == library.last().copied() {
-        library.first()
-    } else {
-        library.last()
-    };
-    assert_eq!(
-        bottom.copied(),
-        Some(theirs),
-        "bottom of the owner's library"
-    );
+    assert_eq!(library(&s, 1).first(), Some(&theirs));
 }
 
 /// Sharae's draw triggers only once each turn: a second tap draws nothing.
@@ -13877,25 +13784,25 @@ fn rowan_scion_of_war_discounts_black_and_red_spells_only() {
     s.assert_life(0, 17);
     activate(&mut s, rowan, 0);
     settle(&mut s);
-    let doom = force_new_card_in_hand(&mut s, 0, "Vampire Nighthawk");
-    let command = force_new_card_in_hand(&mut s, 0, "Bloodbraid Elf");
+    let nighthawk = force_new_card_in_hand(&mut s, 0, "Vampire Nighthawk");
+    let elf = force_new_card_in_hand(&mut s, 0, "Bloodbraid Elf");
     let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
     let merchant = force_new_card_in_hand(&mut s, 0, "Provisions Merchant");
     // CR 107.1b + 601.2f: generic mana only, never below zero.
     assert!(
-        castable_with_pool(&mut s, "BB", doom),
+        castable_with_pool(&mut s, "BB", nighthawk),
         "{{1}}{{B}}{{B}} black"
     );
     assert!(
-        !castable_with_pool(&mut s, "B", doom),
+        !castable_with_pool(&mut s, "B", nighthawk),
         "colors are not reduced"
     );
     assert!(
-        castable_with_pool(&mut s, "RG", command),
+        castable_with_pool(&mut s, "RG", elf),
         "red, capped by its {{2}}"
     );
     assert!(
-        !castable_with_pool(&mut s, "R", command),
+        !castable_with_pool(&mut s, "R", elf),
         "colors are not reduced"
     );
     assert!(!castable_with_pool(&mut s, "", ring), "colorless");
@@ -13910,7 +13817,10 @@ fn rowan_scion_of_war_discounts_black_and_red_spells_only() {
         "Rowan, Scion of War",
         ZoneType::Graveyard
     ));
-    assert!(castable_with_pool(&mut s, "BB", doom), "outlives Rowan");
+    assert!(
+        castable_with_pool(&mut s, "BB", nighthawk),
+        "outlives Rowan"
+    );
     // Consumers see the resolved amount, not the "life lost" formula.
     let shared = managym::agent::shared_effects::project(s.game());
     assert!(
@@ -13919,12 +13829,10 @@ fn rowan_scion_of_war_discounts_black_and_red_spells_only() {
             .any(|data| data.effect.modification == "SpellCost"),
         "shared effects project the discount"
     );
-    // It ends with the turn: the next turn's Doom Blade costs full price.
     s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
-    assert!(
-        !castable_with_pool(&mut s, "BB", doom),
-        "expired at end of turn"
-    );
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    assert!(!castable_with_pool(&mut s, "BB", nighthawk));
+    assert!(castable_with_pool(&mut s, "1BB", nighthawk));
 }
 
 /// Sharae of Numbing Depths draws when its own enters trigger taps an
@@ -13944,8 +13852,6 @@ fn sharae_of_numbing_depths_draws_when_it_taps_an_opponents_creature() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before + 1);
 }
 
-// --- WOE part 3 ruling witnesses ---
-
 /// Old Flitterfang's end-step trigger checks for a death and never triggers
 /// when none happened.
 #[test]
@@ -13954,7 +13860,8 @@ fn old_flitterfang_does_not_trigger_when_no_creature_died() {
     s.force_permanent_on_battlefield(0, "Old Flitterfang");
     pass_until(&mut s, ActionSpaceKind::Priority);
     let before = count_named(&s, 0, "Food Token");
-    pass_until_end_step(&mut s);
+    s.advance_to_step(managym::flow::turn::StepKind::End);
+    settle(&mut s);
     assert_eq!(count_named(&s, 0, "Food Token"), before);
 }
 
@@ -14072,8 +13979,6 @@ fn rowan_scion_of_war_reduces_only_generic_mana_and_ignores_life_gained() {
     );
 }
 
-// --- WOE part 3 ruling witnesses (batch 2) ---
-
 /// An enchantment token you control that is destroyed goes to the graveyard
 /// first, so Savior of the Sleeping grows (Role tokens included).
 #[test]
@@ -14117,11 +14022,7 @@ fn sentinel_of_lost_lore_must_choose_the_graveyard_mode_without_other_targets() 
             _ => None,
         })
         .collect();
-    assert!(offered.contains(&2), "graveyard mode offered: {offered:?}");
-    assert!(
-        !offered.contains(&0) && !offered.contains(&1),
-        "no exile target for modes 1-2: {offered:?}"
-    );
+    assert_eq!(offered, [2]);
 }
 
 /// Skewer Slinger triggers once per blocker; each trigger resolves in the
@@ -14147,9 +14048,7 @@ fn skewer_slinger_pings_each_of_two_blockers_and_stays_blocked() {
         0,
         "one ping per blocker kills both 1/1s"
     );
-    for _ in 0..10 {
-        s.pass_priority();
-    }
+    s.advance_to_step(managym::flow::turn::StepKind::PostcombatMain);
     s.assert_life(1, 20);
 }
 
