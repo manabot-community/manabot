@@ -867,8 +867,9 @@ pub enum TriggerCondition {
         /// of the turn (entering tapped is no tap).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         first_this_turn: bool,
-        /// Who tapped it (CR 701.21a): "whenever you tap an untapped creature
-        /// an opponent controls".
+        /// "Whenever you tap an untapped creature an opponent controls":
+        /// only a tap this player performed (CR 701.26a). A regeneration
+        /// tap (CR 701.19a) has no performer, so it matches only `AnyPlayer`.
         #[author(default = Actor::AnyPlayer)]
         #[serde(default, skip_serializing_if = "Actor::is_any")]
         by: Actor,

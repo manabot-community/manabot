@@ -4236,7 +4236,7 @@ impl Game {
                 for_mana: true,
                 toward: None,
                 first_this_turn: !self.state.tapped_this_turn(permanent),
-                by: self.controller_taps(permanent),
+                by: Some(player),
             };
             let fires = |event: &GameEvent| {
                 !self

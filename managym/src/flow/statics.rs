@@ -50,6 +50,7 @@ use crate::{
     },
 };
 use std::{
+    cell::OnceCell,
     collections::{BTreeMap, BTreeSet},
     ops::Deref,
     sync::{Arc, OnceLock},
@@ -62,6 +63,8 @@ pub(crate) enum Asker<'a> {
     Source(ObjectId),
     /// The exact object and set that own a linked ability.
     Linked(LinkedAbilitySource),
+    /// One linked source and immutable board for a single target enumeration.
+    TargetList(&'a LinkedAbilitySource, &'a OnceCell<BTreeSet<String>>),
     /// An ability of an entering object with its prospective entry choice.
     Entering(ObjectId, &'a ValueChoice),
     /// A spell copy choosing targets before it has an appearance.
@@ -87,6 +90,7 @@ impl Asker<'_> {
     pub(super) fn linked_source(self, game: &Game) -> Option<LinkedAbilitySource> {
         match self {
             Self::Linked(linked) => Some(linked),
+            Self::TargetList(linked, _) => Some(*linked),
             Self::Frame(frame) => game.linked_ability_source(frame),
             other => other.object().map(|object| game.linked_to_printed(object)),
         }
@@ -97,6 +101,7 @@ impl Asker<'_> {
             Self::Source(object) | Self::Entering(object, _) => Some(object),
             Self::Frame(frame) => frame.source(),
             Self::Linked(linked) => Some(linked.creator),
+            Self::TargetList(linked, _) => Some(linked.creator),
             Self::PendingSpell(_) | Self::SourceNotKept | Self::Rules => None,
         }
     }
@@ -859,7 +864,11 @@ impl LayerBoard {
         let source = game.object_predicate_source(asker, predicate, |id| Some(self.view(id)));
         game.iter_battlefield_permanents(player)
             .filter_map(|id| self.get(id).map(|view| (id, view)))
-            .filter(move |&(id, view)| matches_view(game, id, predicate, view, source))
+            .filter(move |&(id, view)| {
+                game.with_namesakes(Some(self), None, source, |source| {
+                    matches_view(game, id, predicate, view, source)
+                })
+            })
     }
 
     pub(super) fn most_permanents_sharing_name(
@@ -2121,6 +2130,7 @@ impl Game {
                 exiled_name: None,
                 exiled_card_types: None,
                 legendary_name_you_control: None,
+                token_name_you_control: None,
                 power: None,
                 controller: None,
                 object: None,
@@ -2161,6 +2171,7 @@ impl Game {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            token_name_you_control: None,
             power: matches!(
                 predicate.source_relation,
                 Some(
@@ -2235,26 +2246,9 @@ impl Game {
         let source = self.object_predicate_source(asker, predicate, |id| {
             Some(view.insert(self.layer_view(id)))
         });
-        let legendary_name = |name: &str| {
-            let Some(id) = asker
-                .object()
-                .and_then(|object| self.state.permanent_of(object))
-            else {
-                return false;
-            };
-            let controller = self.live_permanent(id).controller;
-            self.with_layer_board(|board| {
-                self.iter_battlefield_permanents(controller).any(|id| {
-                    let view = board.view(id);
-                    view.is_legendary && view.name == name
-                })
-            })
-        };
-        let source = source.map(|source| PredicateSource {
-            legendary_name_you_control: Some(&legendary_name),
-            ..source
-        });
-        self.with_linked_predicate_source(asker, source, matches)
+        self.with_namesakes(None, None, source, |source| {
+            self.with_linked_predicate_source(asker, source, matches)
+        })
     }
 
     fn with_linked_predicate_source(
@@ -2268,6 +2262,7 @@ impl Game {
         };
         let linked = match asker {
             Asker::Linked(linked) => Some(linked),
+            Asker::TargetList(linked, _) => Some(*linked),
             Asker::Frame(frame) => self.linked_ability_source(frame),
             _ => None,
         };
@@ -3959,6 +3954,53 @@ impl Game {
         })
     }
 
+    /// Use the asking source's controller even after it leaves (CR 608.2b).
+    /// During layer evaluation, read names from the supplied partial board.
+    fn with_namesakes(
+        &self,
+        board: Option<&LayerBoard>,
+        token_names: Option<&OnceCell<BTreeSet<String>>>,
+        source: Option<PredicateSource<'_>>,
+        matches: impl FnOnce(Option<PredicateSource<'_>>) -> bool,
+    ) -> bool {
+        let Some(controller) = source.and_then(|s| s.controller) else {
+            return matches(source);
+        };
+        let token_name = |name: &str| {
+            let lookup = |board: &LayerBoard| {
+                let mut names = self
+                    .iter_battlefield_permanents(controller)
+                    .filter(|&id| {
+                        self.state[self.live_permanent(id).object].kind()
+                            == crate::state::game_object::ObjectKind::Token
+                    })
+                    .map(|id| board.view(id).name.as_str())
+                    .filter(|name| !name.is_empty());
+                if let Some(set) = token_names {
+                    set.get_or_init(|| names.map(str::to_owned).collect())
+                        .contains(name)
+                } else {
+                    names.any(|candidate| candidate == name)
+                }
+            };
+            board.map_or_else(|| self.with_layer_board(lookup), lookup)
+        };
+        let legendary_name = |name: &str| {
+            let lookup = |board: &LayerBoard| {
+                self.iter_battlefield_permanents(controller).any(|id| {
+                    let view = board.view(id);
+                    view.is_legendary && view.name == name
+                })
+            };
+            board.map_or_else(|| self.with_layer_board(lookup), lookup)
+        };
+        matches(source.map(|source| PredicateSource {
+            token_name_you_control: Some(&token_name),
+            legendary_name_you_control: Some(&legendary_name),
+            ..source
+        }))
+    }
+
     pub(super) fn permanent_matches_predicate_on_board(
         &self,
         id: PermanentId,
@@ -3969,8 +4011,14 @@ impl Game {
         // A battlefield candidate reads the asking ability's linked exiles
         // too (a played land "shares a card type with the exiled card").
         let source = self.object_predicate_source(asker, predicate, |id| Some(board.view(id)));
-        self.with_linked_predicate_source(asker, source, |source| {
-            matches_view(self, id, predicate, board.view(id), source)
+        let token_names = match asker {
+            Asker::TargetList(_, names) => Some(names),
+            _ => None,
+        };
+        self.with_namesakes(Some(board), token_names, source, |source| {
+            self.with_linked_predicate_source(asker, source, |source| {
+                matches_view(self, id, predicate, board.view(id), source)
+            })
         })
     }
 
@@ -4487,7 +4535,7 @@ mod cache_tests {
         let mut game = scan_fixture();
         let player = PlayerId(0);
         let soldier = game.create_token("token.soldier", player).unwrap();
-        game.tap_permanent(soldier, false);
+        game.tap_permanent(soldier, false, None);
         assert!(game.ask_next_may_not_untap(player).is_none());
 
         let affected = game.affected_permanent(soldier).unwrap();
@@ -4508,7 +4556,7 @@ mod cache_tests {
         let soldier = game.create_token("token.soldier", player).unwrap();
         let object = game.permanent_object(soldier).unwrap();
         game.state[object].statics = vec![StaticAbility::MayNotUntap];
-        game.tap_permanent(soldier, false);
+        game.tap_permanent(soldier, false, None);
         let affected = game.affected_permanent(soldier).unwrap();
         game.apply_continuous(
             None,
@@ -4535,7 +4583,7 @@ mod cache_tests {
         let phased = game.create_token("token.soldier", player).unwrap();
         let object = game.permanent_object(guard).unwrap();
         game.state[object].statics = vec![StaticAbility::MayNotUntap];
-        game.tap_permanent(guard, false);
+        game.tap_permanent(guard, false, None);
         let affected = game.affected_permanent(guard).unwrap();
         game.record_continuous(
             Some(object),
@@ -5449,7 +5497,7 @@ mod cache_tests {
         };
         assert_eq!(answers(&game), [true, false]);
         assert!(!game.check_static_condition(&condition(true), first));
-        game.tap_permanent(ring, false);
+        game.tap_permanent(ring, false, None);
         assert!(game.check_static_condition(&condition(true), first));
         assert_eq!(answers(&game), [true, false]);
 
@@ -5497,7 +5545,7 @@ mod cache_tests {
             game.colors_among_permanents(first, &tapped, Asker::Rules),
             0
         );
-        game.tap_permanent(ogre, false);
+        game.tap_permanent(ogre, false, None);
         assert_eq!(
             game.colors_among_permanents(first, &tapped, Asker::Rules),
             red

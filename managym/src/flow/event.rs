@@ -256,9 +256,8 @@ pub enum GameEvent {
         /// It had not become tapped yet this turn.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         first_this_turn: bool,
-        /// The player who tapped it (CR 701.21a): the controller for costs,
-        /// attacks, and mana; the instructed player when an effect has a
-        /// player tap their own permanent.
+        /// The player who tapped it (CR 701.26a); `None` when no player did,
+        /// as in a regeneration replacement (CR 701.19a).
         #[serde(skip)]
         by: Option<PlayerId>,
     },

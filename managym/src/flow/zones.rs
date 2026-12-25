@@ -897,29 +897,19 @@ impl Game {
     /// Returns whether the permanent transitioned. Tapping for mana triggers
     /// nothing here: triggered mana abilities wait for the mana ability to
     /// produce mana (CR 106.12a; `flow/mana.rs`).
-    pub(crate) fn tap_permanent(&mut self, permanent_id: PermanentId, for_mana: bool) -> bool {
+    pub(crate) fn tap_permanent(
+        &mut self,
+        permanent_id: PermanentId,
+        for_mana: bool,
+        by: Option<PlayerId>,
+    ) -> bool {
         self.break_simultaneous_batch();
-        self.tap_in_batch(permanent_id, for_mana)
-    }
-
-    /// The player a cost, attack, or mana ability taps for: the permanent's
-    /// own controller (CR 701.21a). Only an instruction naming another
-    /// performer, `Effect::Tap` under `ForPlayer`, uses [`Self::tap_in_batch_by`].
-    pub(super) fn controller_taps(&self, permanent_id: PermanentId) -> Option<PlayerId> {
-        self.state.permanents[permanent_id]
-            .as_ref()
-            .map(|permanent| permanent.controller)
+        self.tap_in_batch(permanent_id, for_mana, by)
     }
 
     /// Tap a permanent as part of the open simultaneous batch: a declaration or
     /// one multi-permanent instruction taps everything at once (CR 603.2c).
-    pub(crate) fn tap_in_batch(&mut self, permanent_id: PermanentId, for_mana: bool) -> bool {
-        let by = self.controller_taps(permanent_id);
-        self.tap_in_batch_by(permanent_id, for_mana, by)
-    }
-
-    /// [`Self::tap_in_batch`] performed by `by` (CR 701.21a: "you tap").
-    pub(crate) fn tap_in_batch_by(
+    pub(crate) fn tap_in_batch(
         &mut self,
         permanent_id: PermanentId,
         for_mana: bool,

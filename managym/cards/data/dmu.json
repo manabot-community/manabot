@@ -130,6 +130,40 @@
     "text_box": "Target creature you control deals damage equal to its power to target creature or planeswalker you don't control."
   },
   {
+    "key": "dmu.crystal_grotto",
+    "scryfall_id": "bd250c9d-c65f-4293-a6b0-007fac634d3d",
+    "name": "Crystal Grotto",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Scry", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "When this land enters, scry 1.\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color."
+  },
+  {
     "key": "dmu.cut_down",
     "scryfall_id": "753db072-5d6a-4f37-8f7d-255572ecd3bd",
     "name": "Cut Down",

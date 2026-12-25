@@ -4548,6 +4548,49 @@ fn once_upon_a_time_can_pay_or_cast_free_and_take_a_creature() {
     }
 }
 
+/// Glass Casket exiles an opposing creature with mana value 3 or less (not a
+/// larger one) until it leaves the battlefield.
+#[test]
+fn glass_casket_exiles_small_creatures_until_it_leaves() {
+    use crate::support::{
+        inspect::card_of,
+        play::{move_and_settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Glass Casket", "Gray Ogre", "Shivan Dragon"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+    cast(&mut s, "Glass Casket");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(!s.choose_target(Target::Permanent(dragon)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
+    assert_eq!(s.battlefield_permanents_named(1, "Shivan Dragon").len(), 1);
+    let casket = card_of(&s, permanent_named(&s, "Glass Casket"));
+    move_and_settle(&mut s, casket, ZoneType::Graveyard);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// Ruling 2019-10-04: if Glass Casket leaves before its trigger resolves, the
+/// target is not exiled.
+#[test]
+fn glass_casket_exiles_nothing_when_it_leaves_before_its_trigger_resolves() {
+    use crate::support::{game::move_card, inspect::card_of, play::spend_colorless};
+    let mut s = five_color_setup(&["Glass Casket", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Glass Casket");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let casket = card_of(&s, permanent_named(&s, "Glass Casket"));
+    move_card(&mut s, casket, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
 /// Mystical Dispute: needs a spell to target.
 mod mystical_dispute {
     use super::{settle, zone_of, ActionSpaceKind, ZoneType};
