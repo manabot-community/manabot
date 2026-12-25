@@ -333,3 +333,45 @@ Boards that can grow copies, choices, or per-step work (for `card-perf`):
 ## Pass 15 result
 - refresh_card_fixture: no diff. conformance_tests found Talion text_box used full name vs Oracle "Talion"; fixed, 6/6 pass.
 - rules_tests needs `--features fixtures` (not run). Still open: Troyan f73a06 (needs restricted-pool two-spell manual payment), Yenna 61d0d0 (needs copy-of-copy enchantment setup) stay `needs`; TrackedState size check, QA/perf, academy npm -> CI.
+
+---
+
+## Review targets
+
+Concrete blocking items from `card-review` (pass 1) to fix in the next `implement` pass:
+
+1. **Fix failing Oracle rulings gate (`woe.none.txt`):**
+   - Remove the duplicate `woe.gruff_triplets` line at `managym/tests/fixtures/oracle_rulings/woe.none.txt:15`.
+   - Verify both `uv run --no-project python scripts/rulings_census.py --set woe` and `cd managym && cargo test --test rules_tests -- --test-threads 2 oracle_rulings mechanic_rulings cr_citations` (workspace defaults, without `-p managym`) exit 0.
+2. **Maintain sorted canonical order on `TurnState::damage_received_this_turn` & complete outward projection:**
+   - In `managym/src/flow/turn.rs`, change `add_damage_received` and `damage_received_by` to maintain sorted `ObjectId` order via `binary_search_by_key` + `insert` (matching `record_attack` / `attack_count`) so `CanonicalTurn` hashing (`managym/src/state/hash.rs:121`) is order-independent and matches the field doc comment.
+   - Render `p.damage_received_this_turn` in `academy/ui/src/lib/board/badges.ts` (alongside `has_dealt_damage_this_turn`) and add a unit test in `academy/ui/src/lib/board/badges.test.ts`.
+   - Add `(HistoryReads::DAMAGE_RECEIVED_AMOUNT, "woe.tangled_colony")` to `catalog_history_readers` in `managym/src/flow/history_reads.rs`.
+   - Add an end-to-end projection test confirming `damage_received_this_turn` reaches `Observation`, `PolicyInput` (both `card_frames` layouts), and `text_observation` when > 0 and is omitted when 0.
+3. **Close scriptable `needs` rulings & replace hollow Oracle ruling witnesses (`woe.jsonl` + `woe.rs`):**
+   - `woe.troyan_gutsy_explorer` (`f73a066fd4bf`, currently `needs`): add witness spending `{G}` and `{U}` from one Troyan activation across two different qualifying spells, and mark `tested`.
+   - `woe.yenna_redtooth_regent` (`61d0d0fa470f`, currently `needs`): add witness copying an enchantment that is itself copying another enchantment (e.g. `c18.estrids_invocation` copying an enchantment whose original then leaves), and mark `tested`.
+   - `woe.troyan_gutsy_explorer` (`362b7e5bc9dd`): extend `troyan_mana_pays_only_for_big_or_x_spells` (or add a dedicated test) to actually cast an `{X}` spell with MV < 5 using Troyan's `{G}{U}` mana (including paying colored/non-X pips).
+   - `woe.warehouse_tabby` (`343c0fddc345`) & `woe.wicked_visitor` (`af4957c3bb0b`): witness an **enchantment token** (e.g. a Role token) going to the graveyard and triggering both cards before ceasing to exist (current test only destroys nontoken `Pacifism`).
+   - `woe.talions_messenger` (`f0bd7aab15ff`): assert that no target is chosen at attack-trigger time, that the reflexive trigger goes on the stack after discard with a priority response window, and that discarding 0 cards (empty hand / no discard) creates no reflexive trigger. Remove the stray `eprintln!`.
+   - `woe.yenna_redtooth_regent` (`966b25132cb9`): assert the token copy ignores tapped state, counters, and non-copy continuous modifications on the original enchantment.
+   - `woe.syr_armont_the_redeemer` & `woe.twisted_sewer_witch` (`0698bf585d51`): point both rows to a genuine hexproof/shroud Role attachment witness (`cards::woe::not_dead_after_all_role_ignores_hexproof` and/or a new Twisted Sewer-Witch shroud-Rat test) instead of `monstrous_rage_and_royal_treatment_replace_the_same_players_role`.
+4. **Add missing upstream-engine & CR mechanism edge-case tests (`woe.rs`):**
+   - **Tangled Colony (XMage `TangledColony.java`, CR 120.3d / 701.19a):** wither/infect `-1/-1` counter damage (`ecl.spinerock_tyrant` or `mbs.blightsteel_colossus`) creates matching Rats; regenerating (`tsp.swarmyard` or `plc.dawn_charm`) clears marked damage yet killing it later that turn still creates Rats for the earlier damage.
+   - **Will, Scion of Peace (XMage `RowanScionOfWarTest`):** multicolor W+U spell reduced only once; untapping and activating a second time after gaining more life stacks `{X1} + {X2}` (not `2 * X2`); cannot activate at instant speed / on opponent's turn; discount persists after Will leaves the battlefield.
+   - **Talion, the Kindly Lord (Forge / CR 208.3 / 604.3):** Vehicle spell on the stack matches its printed P/T; CDA creature spell on the stack matches its CDA P/T; asymmetric P/T creature (e.g. 2/4) verifies power-only and toughness-only matching independently; controller's own spells do not trigger Talion.
+   - **Yenna, Redtooth Regent (Forge / CR 201.2 / 608.2b / 303.4f–g):** a non-enchantment permanent sharing the enchantment's name makes it illegal; CR 608.2b target recheck fizzles if a same-named permanent enters under your control in response; CR 303.4f Aura token copy attaches to a shroud creature (`mrd.lightning_greaves`); CR 303.4g Aura token copy with no legal host is not created and Yenna neither untaps nor scries.
+   - **Twisted Sewer-Witch (CR 303.4f / 704.5y):** shroud Rat receives a Wicked Role; replacing an existing Wicked Role on a Rat triggers the 1-life drain; Wicked Role dying when its Rat dies triggers the 1-life drain (and Doubling Season excess Wicked Roles drain opponent).
+   - **Totentanz, Swarm Piper:** actually kill a token creature in `totentanz_makes_a_rat_when_a_nontoken_creature_dies_but_not_a_token` and assert no Rat token is created.
+5. **Clean unrelated diff & compiler warnings:**
+   - Restore `managym/cards/src/printings/cn2.tsv` to `origin/main` (removes unrelated drop of `sld` on `cn2.palace_jailer`).
+   - Remove the unused `flow::turn::StepKind` import warning at `managym/cards/tests/cards/woe.rs:3469`.
+   - Rebuild the native extension after Rust edits and re-run `cargo fmt --all -- --check`, `rules_tests`, `conformance_tests`, `managym-cards` (`printings::`, `catalog`, `observability`, `s_z woe::`, `tmt::don_and_raph`), `coverage.py report --batch .lf/scratch/batch.tsv`, `rulings_census.py --set woe`, and `judge_qa_census.py check`.
+
+## Deferred findings
+
+For `ship-review` / separate follow-ups (do not block `c793e9`):
+- `interchangeable.rs:647` conservatively marks every object in `damage_received_this_turn` in `ReferenceCensus` instead of folding twins with equal damage totals in `same_permanent_state_cheap` (sound today; revisit only if search folding shows a hot spot).
+- `layers.rs:4436` leaves `other_permanent_named: None` in `Eval` (matching `legendary_name_you_control: None`); wire when a static ability needs board-name comparisons.
+- `AttachHost::Player` in `resolution.rs:8770` still uses `selected_player` (singular); broaden when a multi-player Aura-token batch card arrives.
+- `npm --prefix academy/ui run check && npm --prefix academy/ui test` cannot run locally while `academy/ui/node_modules` is absent; verify in CI after landing the `badges.ts` / `badges.test.ts` update.
