@@ -1,5 +1,5 @@
 <header>
-  <h1>Card Review: WOE 8 — WOE creatures part 4 of 4 (26 cards)</h1>
+  <h1>Card Review (Pass 2): WOE 8 — WOE creatures part 4 of 4 (26 cards)</h1>
   <p>
     <strong>Area &amp; setup:</strong> Wilds of Eldraine creatures batch 4 of 4 (26 cards +
     <code>token.sorcerer_role</code>) and its five shared engine mechanisms across
@@ -8,14 +8,56 @@
     (<code>text_observation</code>), and <code>academy/ui</code> (local play/replay on macOS + CI).
   </p>
   <p>
-    <strong>Verdict:</strong> <code>iterate</code> — the five shared mechanisms land cleanly on the
-    right CR owners and all 26 card definitions match Oracle text, but the rulings ledger gate fails on
-    a duplicate zero-ruling entry, <code>TurnState::damage_received_this_turn</code> breaks its own
-    sorted canonical-hash invariant, Academy never renders <code>damage_received_this_turn</code>,
-    <code>cn2.tsv</code> carries an unrelated snapshot regression, and several Oracle rulings and
-    upstream-engine edge cases are still untested or cited to hollow witnesses.
+    <strong>Verdict:</strong> <code>iterate</code> — pass 1's structural and gate blockers landed
+    cleanly (the Oracle rulings gate now passes 6/6, <code>damage_received_this_turn</code> is
+    sorted and projected through Academy badges and both <code>PolicyInput</code> layouts, and
+    <code>cn2.tsv</code> / compiler warnings are clean). However, Review Targets 3 and 4 remain
+    unmet: 2 scriptable Oracle rulings are still <code>needs</code>, 6 cited witnesses do not
+    actually exercise their ruling, all 6 upstream-engine / CR edge-case suites are still missing,
+    <code>text_observation</code> lacks a live render assertion, and the native extension is stale
+    relative to <code>e6ae707e1</code>.
   </p>
 </header>
+
+<section>
+  <h2>Review targets (Pass 1 &rarr; Pass 2)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Pass 1 target</th>
+        <th>Status</th>
+        <th>Evidence at <code>56c74ef3e</code></th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>1. Fix Oracle rulings gate (<code>woe.none.txt</code>)</td>
+        <td><strong>Met</strong></td>
+        <td>Duplicate <code>woe.gruff_triplets</code> removed (<code>e6ae707e1</code>); <code>rulings_census.py --set woe</code> (0 missing/stale) and <code>rules_tests</code> (6/6) pass.</td>
+      </tr>
+      <tr>
+        <td>2. Sort <code>damage_received_this_turn</code> &amp; outward projection</td>
+        <td><strong>Mostly met</strong></td>
+        <td><code>turn.rs</code> uses <code>binary_search_by_key</code> + <code>insert</code>; <code>badges.ts</code> + <code>badges.test.ts</code> render it; <code>catalog_history_readers</code> and both <code>PolicyInput</code> layouts (<code>56c74ef3e</code>) pass. Missing only a <code>render_decision</code> assertion in <code>test_text_observation.py</code>.</td>
+      </tr>
+      <tr>
+        <td>3. Close scriptable <code>needs</code> &amp; hollow Oracle witnesses</td>
+        <td><strong>Unmet</strong></td>
+        <td>Only the stray <code>eprintln!</code> was removed (<code>8a35bdfa5</code>). Troyan <code data-no-check>f73a066fd4bf</code> and Yenna <code data-no-check>61d0d0fa470f</code> remain <code>needs</code>; Troyan <code data-no-check>362b7e5bc9dd</code>, Warehouse Tabby/Wicked Visitor, Talion's Messenger, Yenna <code data-no-check>966b25132cb9</code>, and Syr Armont/Twisted Sewer-Witch <code data-no-check>0698bf585d51</code> still cite hollow witnesses.</td>
+      </tr>
+      <tr>
+        <td>4. Add upstream-engine &amp; CR mechanism edge-case tests</td>
+        <td><strong>Unmet</strong></td>
+        <td>Zero of the 6 scenario groups (Tangled Colony wither/regen, Will XMage <code>RowanScionOfWarTest</code>, Talion Vehicle/CDA/asymmetric P&amp;T, Yenna CR 201.2/608.2b/303.4f&ndash;g, Twisted Sewer-Witch shroud/Role drain, Totentanz token death) were added.</td>
+      </tr>
+      <tr>
+        <td>5. Clean unrelated diff, warnings, rebuild extension</td>
+        <td><strong>Partially met</strong></td>
+        <td><code>cn2.tsv</code> restored and <code>StepKind</code>/<code>eprintln!</code> cleaned, but <code>managym/_managym*.so</code> (15:58) predates <code>turn.rs</code> (16:32) and needs a rebuild after the next pass.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
 
 <section>
   <h2>Domain vs. code concepts</h2>
@@ -29,93 +71,80 @@
     </thead>
     <tbody>
       <tr>
-        <td>CR 303.4f–g, 303.7, 704.5y, 616.1: create one Role token per matching host in one batch</td>
+        <td>CR 303.4f&ndash;g, 303.7, 704.5y, 616.1: create one Role token per matching host in one batch</td>
         <td><code>Game::attach_hosts</code> + <code>Effect::CreateToken</code> (<code>managym/src/flow/resolution.rs</code>)</td>
-        <td><strong>Aligned</strong> (shares <code>SmallVec</code> batching with meld-return Roles). Missing shroud-Rat, Role-replacement drain, and Role-dies drain tests.</td>
+        <td><strong>Aligned</strong> in code; missing shroud-Rat, Role-replacement drain, and Role-dies drain tests.</td>
       </tr>
       <tr>
         <td>CR 608.2h, 601.2f: resolution-locked generic spell-cost discount</td>
         <td><code>Modification&lt;EffectValue&gt;::resolve</code> &rarr; <code>CostModification::with_resolved_generic</code> (<code>managym/state/src/effect.rs</code>)</td>
-        <td><strong>Aligned</strong> (keeps <code>NextSpellCost</code> dynamic; <code>tmt::don_and_raph</code> 4/4 pass). Missing XMage <code>RowanScionOfWarTest</code> cases (W+U once, stacked X1+X2, sorcery timing, persists after departure).</td>
+        <td><strong>Aligned</strong> in code; missing XMage <code>RowanScionOfWarTest</code> cases (W+U once, stacked X1+X2, sorcery timing, persists after departure).</td>
       </tr>
       <tr>
         <td>CR 208.3, 607.2d, 604.3: chosen-number match on MV, power, or toughness (only objects with P/T)</td>
         <td><code>SourceRelation::{PowerEqualsChosenNumber, ToughnessEqualsChosenNumber}</code> (<code>managym/state/src/predicate.rs</code>)</td>
-        <td><strong>Aligned</strong> (gates battlefield on Creature and off-battlefield on Creature or printed P/T). Missing Vehicle-on-stack, CDA-on-stack, distinct power-only vs toughness-only, and own-spell-ignored tests.</td>
+        <td><strong>Aligned</strong> in code; missing Vehicle-on-stack, CDA-on-stack, distinct power-only vs toughness-only, and own-spell-ignored tests.</td>
       </tr>
       <tr>
         <td>CR 201.2, 201.2a, 608.2b, 707.9b: unique permanent name among permanents you control</td>
         <td><code>SourceRelation::SharesNameWithAnotherPermanentYouControl</code> + <code>Game::other_permanent_named</code> (<code>managym/src/flow/statics.rs</code>)</td>
-        <td><strong>Aligned</strong> (wired in both <code>with_predicate_source</code> and <code>permanent_matches_predicate_on_board</code>; empty name returns false). Missing non-enchantment namesake, CR 608.2b fizzle, CR 303.4f shroud Aura host, CR 303.4g no-host Aura, and copy-of-copy tests.</td>
+        <td><strong>Aligned</strong> in code; missing non-enchantment namesake, CR 608.2b fizzle, CR 303.4f shroud Aura host, CR 303.4g no-host Aura, and copy-of-copy tests.</td>
       </tr>
       <tr>
         <td>CR 120.3, 701.19a, 608.2h: per-object turn damage received (survives regen &amp; LKI), pool-gated &amp; projected</td>
         <td><code>ObjectProperty::DamageDealtThisTurn</code> + <code>TurnState::damage_received_this_turn</code> + active consumers</td>
-        <td><strong>Mismatch:</strong> unsorted insertion into hashed <code>CanonicalTurn</code> slice; Academy adds type field without rendering in <code>badges.ts</code>; missing <code>catalog_history_readers</code> witness; missing wither/infect, regeneration, and PolicyInput/text-obs projection tests.</td>
+        <td><strong>Aligned</strong> in code (sorted invariant, Academy badge, and both <code>PolicyInput</code> layouts landed); missing wither/infect &amp; regeneration witnesses and a live <code>text_observation</code> render assertion.</td>
       </tr>
       <tr>
-        <td>Oracle rulings ledger &amp; handoff hygiene</td>
-        <td><code>managym/tests/fixtures/oracle_rulings/woe.{jsonl,none.txt}</code>, <code>cn2.tsv</code>, <code>woe.rs</code></td>
-        <td><strong>Mismatch:</strong> duplicate <code>woe.gruff_triplets</code> fails both <code>rulings_census.py</code> and <code>oracle_rulings_ledger_is_valid</code>; 2 scriptable <code>needs</code> rows left open; 5 cited witnesses do not test their ruling; unrelated <code>cn2.tsv</code> diff.</td>
+        <td>Oracle rulings ledger &amp; test fidelity</td>
+        <td><code>managym/tests/fixtures/oracle_rulings/woe.jsonl</code> &amp; <code>managym/cards/tests/cards/woe.rs</code></td>
+        <td><strong>Mismatch:</strong> 2 scriptable <code>needs</code> rows left open after a harness snag (<code>ManaFloats::All</code> omitted); 6 <code>tested</code> rows cite tests that do not exercise the stated ruling.</td>
       </tr>
     </tbody>
   </table>
 </section>
 
 <section>
-  <h2>Handoff check results</h2>
+  <h2>Handoff check results (Pass 2)</h2>
   <ul>
-    <li><strong>FAIL:</strong> <code>uv run --no-project python scripts/rulings_census.py --set woe</code> &mdash; <code>woe.none.txt:15: duplicate zero-ruling card woe.gruff_triplets</code>.</li>
-    <li><strong>FAIL:</strong> <code>cargo test --test rules_tests oracle_rulings mechanic_rulings cr_citations</code> &mdash; <code>oracle_rulings_ledger_is_valid</code> panics on duplicate <code>woe.gruff_triplets</code> (<code>cr_citations</code> and <code>mechanic_rulings</code> pass).</li>
-    <li><strong>PASS:</strong> <code>coverage.py report --batch .lf/scratch/batch.tsv</code> (26/26 Ready, 0 problems), <code>judge_qa_census.py check</code> (0 missing/stale), <code>public_api.py check</code>, <code>test_pinned_pilot.py</code> (2/2), Python handoff pytest (398/398), <code>managym-engine --lib</code> (<code>state_edit</code> + <code>catalog_history_readers</code>, 30/30), <code>managym-cards --lib printings::</code> (4/4), <code>catalog</code> (67/67), <code>observability</code> (119/119), <code>tmt::don_and_raph</code> (4/4).</li>
+    <li><strong>PASS:</strong> <code>cargo test --test rules_tests oracle_rulings mechanic_rulings cr_citations</code> (6/6), <code>rulings_census.py --set woe</code> (0 missing/stale), <code>coverage.py report --batch .lf/scratch/batch.tsv</code> (26/26 Ready, 0 problems), <code>judge_qa_census.py check</code> (0 missing/stale), <code>public_api.py check</code>, <code>test_text_observation.py -k "label or every_observed_field or damage_received"</code> (20/20), <code>test_pinned_pilot.py</code> + <code>test_input_readings.py</code> + <code>test_game_state_edits.py</code> (38/38).</li>
+    <li><strong>STALE:</strong> <code>managym/_managym.cpython-313-darwin.so</code> (15:58) predates <code>e6ae707e1</code>'s <code>turn.rs</code> edit (16:32); rebuild under ordered locks after the next pass.</li>
     <li><strong>Deferred to CI:</strong> <code>npm --prefix academy/ui run check &amp;&amp; test</code> (<code>node_modules</code> absent in checkout).</li>
   </ul>
 </section>
 
 <section>
-  <h2>Biggest mismatch &amp; recommendation</h2>
+  <h2>Biggest remaining mismatch &amp; recommendation</h2>
   <p>
-    <code>TurnState::damage_received_this_turn</code> promises a sorted canonical map keyed by
-    <code>ObjectId</code> and is hashed verbatim by <code>CanonicalTurn</code>, yet
-    <code>add_damage_received</code> appends in arrival order with <code>push</code>. Alongside
-    that, the outward projection stops at <code>academy/ui/src/lib/types.ts</code> and never
-    reaches <code>academy/ui/src/lib/board/badges.ts</code>.
+    All five engine mechanisms now align with the Comprehensive Rules, so the remaining gap is
+    verification honesty: two scriptable Oracle rulings stayed <code>needs</code> because the
+    manual-payment probe forgot <code>ManaFloats::All</code> (compare <code>fem.rs:197-200</code>),
+    six <code>tested</code> rows still point at witnesses that do not test their ruling, and the
+    upstream-engine edge-case tests (XMage <code>TangledColony</code> / <code>RowanScionOfWarTest</code>,
+    Forge <code>Talion</code> / <code>Yenna</code>, CR 303.4f&ndash;g / 704.5y) have not been written yet.
   </p>
 
   <lf-component name="before-after">
     <div slot="before">
-      <h4>Current: unsorted insertion &amp; unrendered Academy state</h4>
-      <lf-diff path="managym/src/flow/turn.rs" lines="1240-1263">
-        <lf-note line="1249">Linear scan; doc at line 753 says sorted, but insertion below appends unsorted.</lf-note>
-        <lf-note line="1260">Order-dependent push leaks damage event order into CanonicalTurn hashing (state/hash.rs:121).</lf-note>
-      </lf-diff>
-      <lf-file path="academy/ui/src/lib/board/badges.ts" lines="252-268"></lf-file>
+      <h4>Current: hollow Troyan &amp; Talion's Messenger witnesses + open <code>needs</code></h4>
+      <lf-file path="managym/cards/tests/cards/woe.rs" lines="5737-5776"></lf-file>
+      <lf-file path="managym/tests/fixtures/oracle_rulings/woe.jsonl" lines="843-855"></lf-file>
     </div>
     <div slot="after">
-      <h4>Recommended: sorted binary-search invariant + Academy badge</h4>
-      <pre><code>// managym/src/flow/turn.rs (matching record_attack / attack_count)
-pub(crate) fn damage_received_by(&amp;self, object: ObjectId) -&gt; u32 {
-    self.damage_received_this_turn
-        .as_deref()
-        .and_then(|rows| rows.binary_search_by_key(&amp;object, |&amp;(id, _)| id)
-            .ok().map(|i| rows[i].1))
-        .unwrap_or(0)
-}
+      <h4>Recommended: float Troyan with <code>ManaFloats::All</code> &amp; copy <code>Estrid's Invocation</code></h4>
+      <pre><code data-no-check>// Troyan: float {G}{U} at priority (fem.rs:197-200 pattern), then cast two {X} spells:
+s.game_mut().mana_payment[0] = ManaPayment::Manual;
+s.game_mut().mana_floats[0] = ManaFloats::All;
+s.game_mut().scenario_refresh_priority().unwrap();
+tap_for_mana(&amp;mut s, troyan);
+// Cast Mockingbird ({X}{U}, X=0 -&gt; {U}) using {U} from Troyan,
+// then cast Pest Infestation ({X}{X}{G}, X=0 -&gt; {G}) using {G} from Troyan.
 
-pub(crate) fn add_damage_received(&amp;mut self, object: ObjectId, amount: u32) {
-    let rows = Arc::make_mut(
-        self.damage_received_this_turn.get_or_insert_with(|| Arc::new(Vec::new())),
-    );
-    match rows.binary_search_by_key(&amp;object, |&amp;(id, _)| id) {
-        Ok(i) =&gt; rows[i].1 += amount,
-        Err(i) =&gt; rows.insert(i, (object, amount)),
-    }
-}
-
-// academy/ui/src/lib/board/badges.ts (states array)
-p.damage_received_this_turn
-  ? `was dealt ${p.damage_received_this_turn} damage this turn`
-  : null,</code></pre>
+// Yenna copy-of-copy (61d0d0fa470f):
+// 1. Honor of the Pure on battlefield; cast c18.estrids_invocation copying it.
+// 2. Disenchant original Honor of the Pure (leaving only the copy).
+// 3. Activate Yenna targeting Estrid's Invocation -&gt; token copies Honor of the Pure
+//    and retains Estrid's upkeep blink trigger (CR 707.9b).</code></pre>
     </div>
   </lf-component>
 </section>
@@ -123,80 +152,44 @@ p.damage_received_this_turn
 <section>
   <h2>Findings</h2>
 
-  <lf-component name="decision" id="f1" title="Duplicate woe.gruff_triplets breaks Oracle rulings gate (this work)" recommendation="Fix here">
-    <p>
-      Syncing <code>main</code> left a second <code>woe.gruff_triplets</code> line in
-      <code>woe.none.txt</code>, failing both <code>scripts/rulings_census.py --set woe</code> and
-      <code>rules_tests::oracle_rulings_ledger_is_valid</code>. Remove the duplicate line and re-run both gates.
-    </p>
-    <lf-diff path="managym/tests/fixtures/oracle_rulings/woe.none.txt" lines="12-23">
-      <lf-note line="15">Duplicate of line 3; causes immediate failure in rulings_census.py and oracle_rulings_ledger_is_valid.</lf-note>
-    </lf-diff>
-  </lf-component>
-
-  <lf-component name="decision" id="f2" title="Sort damage_received_this_turn, wire Academy badges, add history_reads witness (this work)" recommendation="Fix here">
-    <p>
-      Switch <code>add_damage_received</code> / <code>damage_received_by</code> in
-      <code>managym/src/flow/turn.rs</code> to <code>binary_search_by_key</code> + <code>insert</code>
-      so <code>CanonicalTurn</code> is order-independent. Render <code>p.damage_received_this_turn</code>
-      in <code>academy/ui/src/lib/board/badges.ts</code> with a unit test in <code>badges.test.ts</code>.
-      Add <code>(HistoryReads::DAMAGE_RECEIVED_AMOUNT, "woe.tangled_colony")</code> to
-      <code>catalog_history_readers</code> in <code>managym/src/flow/history_reads.rs</code>, and add a
-      projection witness checking <code>PolicyInput</code> (both <code>card_frames</code> layouts) and
-      <code>text_observation</code>.
-    </p>
-  </lf-component>
-
-  <lf-component name="decision" id="f3" title="Close 2 scriptable Oracle rulings needs rows &amp; fix 5 hollow witnesses (this work)" recommendation="Fix here">
-    <p>
-      Two batch rulings remain <code>needs</code> despite catalog support, and five <code>tested</code>
-      rows point to tests that do not exercise the ruling:
-    </p>
+  <lf-component name="decision" id="f1" title="Close 2 scriptable Oracle rulings needs rows &amp; fix 6 hollow witnesses (this work)" recommendation="Fix here">
     <ul>
-      <li><code>woe.troyan_gutsy_explorer</code> <code data-no-check>f73a066fd4bf</code> (<code>needs</code>): spend <code>{G}</code> and <code>{U}</code> on two different qualifying spells.</li>
-      <li><code>woe.yenna_redtooth_regent</code> <code data-no-check>61d0d0fa470f</code> (<code>needs</code>): copy an enchantment that is itself copying something else (<code>c18.estrids_invocation</code> is in the catalog).</li>
-      <li><code>woe.troyan_gutsy_explorer</code> <code data-no-check>362b7e5bc9dd</code>: <code>troyan_mana_pays_only_for_big_or_x_spells</code> never tests an <code>{X}</code> spell.</li>
-      <li><code>woe.warehouse_tabby</code> <code data-no-check>343c0fddc345</code> &amp; <code>woe.wicked_visitor</code> <code data-no-check>af4957c3bb0b</code>: witness destroys nontoken <code>Pacifism</code>, never an enchantment token (Role).</li>
-      <li><code>woe.talions_messenger</code> <code data-no-check>f0bd7aab15ff</code>: witness never asserts reflexive target timing, response window, or 0-card no-discard case (and leaves a stray <code>eprintln!</code>).</li>
-      <li><code>woe.yenna_redtooth_regent</code> <code data-no-check>966b25132cb9</code>: witness copies untouched <code>Honor of the Pure</code>, never testing ignored tapped/counter/non-copy state.</li>
-      <li><code>woe.syr_armont_the_redeemer</code> &amp; <code>woe.twisted_sewer_witch</code> <code data-no-check>0698bf585d51</code>: cite <code>monstrous_rage_and_royal_treatment_replace_the_same_players_role</code> instead of a real hexproof/shroud witness (<code>not_dead_after_all_role_ignores_hexproof</code> or Twisted Sewer-Witch attaching to a shroud Rat).</li>
-    </ul>
-    <lf-diff path="managym/cards/tests/cards/woe.rs" lines="5484-5525">
-      <lf-note line="5488">Tests MV 6 and MV 2 only — never an {X} spell.</lf-note>
-      <lf-note line="5517">Stray debug eprintln!; also never inspects the reflexive trigger window.</lf-note>
-    </lf-diff>
-  </lf-component>
-
-  <lf-component name="decision" id="f4" title="Add missing upstream-engine &amp; CR mechanism scenarios (this work)" recommendation="Fix here">
-    <ul>
-      <li><strong>Tangled Colony (XMage / CR 120.3d, 701.19a):</strong> wither/infect damage as <code>-1/-1</code> counters (<code>ecl.spinerock_tyrant</code> or <code>mbs.blightsteel_colossus</code>) and regeneration clearing marked damage (<code>tsp.swarmyard</code> or <code>plc.dawn_charm</code>) before dying the same turn.</li>
-      <li><strong>Will, Scion of Peace (XMage <code>RowanScionOfWarTest</code>):</strong> multicolor W+U spell reduced only once; untapping and activating twice after gaining more life stacks <code>{X1} + {X2}</code> (not <code>2 * X2</code>); sorcery-only timing; persists after Will leaves the battlefield.</li>
-      <li><strong>Talion, the Kindly Lord (Forge / CR 208.3, 604.3):</strong> Vehicle spell printed P/T on stack; CDA creature spell on stack; distinct power-only vs toughness-only match (e.g. a 2/4); controller's own spells do not trigger Talion.</li>
-      <li><strong>Yenna, Redtooth Regent (Forge / CR 201.2, 608.2b, 303.4f–g):</strong> non-enchantment permanent sharing the enchantment's name blocks targeting; CR 608.2b fizzle when a namesake enters in response; CR 303.4f Aura copy attaches to a shroud host (<code>mrd.lightning_greaves</code>); CR 303.4g Aura copy with no legal host neither untaps nor scries.</li>
-      <li><strong>Twisted Sewer-Witch (CR 303.4f, 704.5y):</strong> shroud Rat receives Wicked Role; replacing an existing Wicked Role drains opponent for 1; Wicked Role dying with its Rat drains opponent for 1 (and Doubling Season excess Wicked Role drains).</li>
-      <li><strong>Totentanz, Swarm Piper:</strong> actually kill a token creature in <code>totentanz_makes_a_rat_when_a_nontoken_creature_dies_but_not_a_token</code> to assert no Rat is created.</li>
+      <li><code>woe.troyan_gutsy_explorer</code> <code data-no-check>f73a066fd4bf</code> (<code>needs</code>) &amp; <code data-no-check>362b7e5bc9dd</code>: float <code>{G}{U}</code> with <code>ManaPayment::Manual</code> + <code>ManaFloats::All</code> + <code>tap_for_mana</code>, then cast <code>Mockingbird</code> (X=0, <code>{U}</code>) and <code>Pest Infestation</code> (X=0, <code>{G}</code>) — proves both <code>{X}</code>-spell non-X pip payment and splitting <code>{G}</code>/<code>{U}</code> across two spells.</li>
+      <li><code>woe.yenna_redtooth_regent</code> <code data-no-check>61d0d0fa470f</code> (<code>needs</code>): copy <code>c18.estrids_invocation</code> copying <code>Honor of the Pure</code> after destroying the original, and mark <code>tested</code>.</li>
+      <li><code>woe.warehouse_tabby</code> <code data-no-check>343c0fddc345</code> &amp; <code>woe.wicked_visitor</code> <code data-no-check>af4957c3bb0b</code>: send an <strong>enchantment token</strong> (Role token) to the graveyard and verify both trigger.</li>
+      <li><code>woe.talions_messenger</code> <code data-no-check>f0bd7aab15ff</code>: assert no target before discard, priority window on the reflexive trigger after discard, and no trigger when hand is empty / nothing is discarded.</li>
+      <li><code>woe.yenna_redtooth_regent</code> <code data-no-check>966b25132cb9</code>: verify token copy ignores tapped state, counters, and non-copy continuous modifications.</li>
+      <li><code>woe.syr_armont_the_redeemer</code> &amp; <code>woe.twisted_sewer_witch</code> <code data-no-check>0698bf585d51</code>: point to a real hexproof/shroud Role attachment witness (<code>asinine_antics_attaches_a_role_to_a_hexproof_creature</code> or Twisted Sewer-Witch shroud-Rat test) instead of <code>monstrous_rage_and_royal_treatment_replace_the_same_players_role</code>.</li>
     </ul>
   </lf-component>
 
-  <lf-component name="decision" id="f5" title="Revert unrelated cn2.tsv regression &amp; clean warnings (this work)" recommendation="Fix here">
-    <p>
-      <code>managym/cards/src/printings/cn2.tsv</code> dropped <code>sld</code> from
-      <code>cn2.palace_jailer</code> because <code>refresh_printings.py</code> ran with an older bulk
-      snapshot than <code>main</code>. Restore <code>cn2.tsv</code> to <code>origin/main</code>, and
-      remove the unused <code>flow::turn::StepKind</code> import warning at <code>woe.rs:3469</code>
-      plus the debug <code>eprintln!</code> in <code>woe.rs</code>.
-    </p>
-    <lf-diff path="managym/cards/src/printings/cn2.tsv" lines="1-5">
-      <lf-note old-line="3">Unrelated cn2 printing dropped by older local bulk snapshot.</lf-note>
-    </lf-diff>
+  <lf-component name="decision" id="f2" title="Add missing upstream-engine &amp; CR mechanism edge-case tests (this work)" recommendation="Fix here">
+    <ul>
+      <li><strong>Tangled Colony (XMage / CR 120.3d, 701.19a):</strong> wither/infect damage (<code>ecl.spinerock_tyrant</code> or <code>som.skithiryx_the_blight_dragon</code>) and regeneration clearing marked damage (<code>tsp.swarmyard</code> or <code>plc.dawn_charm</code>) before death the same turn.</li>
+      <li><strong>Will, Scion of Peace (XMage <code>RowanScionOfWarTest</code>):</strong> multicolor W+U spell (<code>c16.ishai_ojutai_dragonspeaker</code>) reduced once; untap (<code>fin.magic_damper</code>) + second activation stacks <code>{X1} + {X2}</code>; sorcery-only timing; persists after Will leaves.</li>
+      <li><strong>Talion, the Kindly Lord (Forge / CR 208.3, 604.3):</strong> Vehicle spell printed P/T on stack (<code>dft.apocalypse_runner</code> 6/5, MV 4 — also checks power-only vs toughness-only independently); CDA creature on stack (<code>woe.regal_bunnicorn</code>); controller's own spells ignored.</li>
+      <li><strong>Yenna, Redtooth Regent (Forge / CR 201.2, 608.2b, 303.4f&ndash;g):</strong> non-enchantment namesake blocks targeting; CR 608.2b fizzle with flash namesake (<code>dsk.nowhere_to_run</code>); CR 303.4f shroud Aura host; CR 303.4g no-host Aura neither untaps nor scries.</li>
+      <li><strong>Twisted Sewer-Witch (CR 303.4f, 704.5y):</strong> shroud Rat receives Wicked Role; replacing an existing Wicked Role drains 1; Wicked Role dying with its Rat (and Doubling Season excess) drains 1.</li>
+      <li><strong>Totentanz, Swarm Piper:</strong> kill a token creature in <code>totentanz_makes_a_rat_when_a_nontoken_creature_dies_but_not_a_token</code> and assert no Rat is created.</li>
+    </ul>
   </lf-component>
 
-  <lf-component name="decision" id="f6" title="Deferred polish &amp; notes (separate outcome / ship-review)" recommendation="Drop">
+  <lf-component name="decision" id="f3" title="Add text_observation render assertion &amp; rebuild stale native extension (this work)" recommendation="Fix here">
+    <p>
+      Add a <code>render_decision</code> assertion for <code>damage_received_this_turn</code> in
+      <code>tests/semantic/test_text_observation.py</code> (next to line 2869), rebuild
+      <code>managym/_managym*.so</code> after the Rust edits from <code>e6ae707e1</code>, and
+      re-run the handoff gates.
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f4" title="Deferred polish &amp; notes (separate outcome / ship-review)" recommendation="Drop">
     <ul>
-      <li><em>Note (cost: small, safe today):</em> <code>interchangeable.rs:647</code> marks every object in <code>damage_received_this_turn</code> in <code>ReferenceCensus</code> rather than folding equal-damage twins in <code>same_permanent_state_cheap</code> like <code>attacks_this_turn</code>. Conservative and sound; defer unless search folding needs it.</li>
-      <li><em>Note (cost: small):</em> <code>layers.rs:4436</code> leaves <code>other_permanent_named: None</code> in <code>Eval</code> (same as <code>legendary_name_you_control</code>); no static ability uses either relation yet.</li>
+      <li><em>Note (cost: small, safe today):</em> <code>TurnState::damage_received_this_turn</code> (<code>turn.rs:754</code>) uses default slot-only <code>ObjectId</code> serialization on debug dumps while <code>CanonicalTurn</code> (<code>hash.rs:118</code>) already uses <code>exact</code>; add <code>ExactIds for Arc&lt;T&gt;</code> when convenient.</li>
+      <li><em>Note (cost: small, safe today):</em> <code>interchangeable.rs:647</code> conservatively marks objects in <code>damage_received_this_turn</code> in <code>ReferenceCensus</code> rather than folding equal-damage twins.</li>
+      <li><em>Note (cost: small):</em> <code>layers.rs:4436</code> leaves <code>other_permanent_named: None</code> in <code>Eval</code> (matching <code>legendary_name_you_control</code>); no static ability uses either relation yet.</li>
       <li><em>Note (cost: small):</em> <code>AttachHost::Player</code> in <code>resolution.rs:8770</code> still selects one player; no multi-player Aura-token card exists yet.</li>
-      <li><em>CI-only:</em> <code>npm --prefix academy/ui run check &amp;&amp; npm --prefix academy/ui test</code> has no <code>node_modules</code> in this checkout and will verify the new <code>badges.ts</code> / <code>badges.test.ts</code> changes in CI.</li>
+      <li><em>CI-only:</em> <code>npm --prefix academy/ui run check &amp;&amp; npm --prefix academy/ui test</code> has no <code>node_modules</code> in this checkout and will verify <code>badges.ts</code> / <code>badges.test.ts</code> in CI.</li>
     </ul>
   </lf-component>
 </section>

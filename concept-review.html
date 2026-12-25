@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Card Review: WOE 8 — WOE creatures part 4 of 4 (26 cards)</title>
+<title>Card Review (Pass 2): WOE 8 — WOE creatures part 4 of 4 (26 cards)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -1078,7 +1078,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <body>
 <main class="lf-page">
 <header>
-  <h1>Card Review: WOE 8 — WOE creatures part 4 of 4 (26 cards)</h1>
+  <h1>Card Review (Pass 2): WOE 8 — WOE creatures part 4 of 4 (26 cards)</h1>
   <p>
     <strong>Area &amp; setup:</strong> Wilds of Eldraine creatures batch 4 of 4 (26 cards +
     <code>token.sorcerer_role</code>) and its five shared engine mechanisms across
@@ -1087,14 +1087,56 @@ button.lf-btn-quiet[aria-pressed="true"] {
     (<code>text_observation</code>), and <code>academy/ui</code> (local play/replay on macOS + CI).
   </p>
   <p>
-    <strong>Verdict:</strong> <code>iterate</code> — the five shared mechanisms land cleanly on the
-    right CR owners and all 26 card definitions match Oracle text, but the rulings ledger gate fails on
-    a duplicate zero-ruling entry, <code>TurnState::damage_received_this_turn</code> breaks its own
-    sorted canonical-hash invariant, Academy never renders <code>damage_received_this_turn</code>,
-    <code>cn2.tsv</code> carries an unrelated snapshot regression, and several Oracle rulings and
-    upstream-engine edge cases are still untested or cited to hollow witnesses.
+    <strong>Verdict:</strong> <code>iterate</code> — pass 1's structural and gate blockers landed
+    cleanly (the Oracle rulings gate now passes 6/6, <code>damage_received_this_turn</code> is
+    sorted and projected through Academy badges and both <code>PolicyInput</code> layouts, and
+    <code>cn2.tsv</code> / compiler warnings are clean). However, Review Targets 3 and 4 remain
+    unmet: 2 scriptable Oracle rulings are still <code>needs</code>, 6 cited witnesses do not
+    actually exercise their ruling, all 6 upstream-engine / CR edge-case suites are still missing,
+    <code>text_observation</code> lacks a live render assertion, and the native extension is stale
+    relative to <code>e6ae707e1</code>.
   </p>
 </header>
+
+<section>
+  <h2>Review targets (Pass 1 &rarr; Pass 2)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Pass 1 target</th>
+        <th>Status</th>
+        <th>Evidence at <code>56c74ef3e</code></th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>1. Fix Oracle rulings gate (<code>woe.none.txt</code>)</td>
+        <td><strong>Met</strong></td>
+        <td>Duplicate <code>woe.gruff_triplets</code> removed (<code>e6ae707e1</code>); <code>rulings_census.py --set woe</code> (0 missing/stale) and <code>rules_tests</code> (6/6) pass.</td>
+      </tr>
+      <tr>
+        <td>2. Sort <code>damage_received_this_turn</code> &amp; outward projection</td>
+        <td><strong>Mostly met</strong></td>
+        <td><code>turn.rs</code> uses <code>binary_search_by_key</code> + <code>insert</code>; <code>badges.ts</code> + <code>badges.test.ts</code> render it; <code>catalog_history_readers</code> and both <code>PolicyInput</code> layouts (<code>56c74ef3e</code>) pass. Missing only a <code>render_decision</code> assertion in <code>test_text_observation.py</code>.</td>
+      </tr>
+      <tr>
+        <td>3. Close scriptable <code>needs</code> &amp; hollow Oracle witnesses</td>
+        <td><strong>Unmet</strong></td>
+        <td>Only the stray <code>eprintln!</code> was removed (<code>8a35bdfa5</code>). Troyan <code data-no-check>f73a066fd4bf</code> and Yenna <code data-no-check>61d0d0fa470f</code> remain <code>needs</code>; Troyan <code data-no-check>362b7e5bc9dd</code>, Warehouse Tabby/Wicked Visitor, Talion's Messenger, Yenna <code data-no-check>966b25132cb9</code>, and Syr Armont/Twisted Sewer-Witch <code data-no-check>0698bf585d51</code> still cite hollow witnesses.</td>
+      </tr>
+      <tr>
+        <td>4. Add upstream-engine &amp; CR mechanism edge-case tests</td>
+        <td><strong>Unmet</strong></td>
+        <td>Zero of the 6 scenario groups (Tangled Colony wither/regen, Will XMage <code>RowanScionOfWarTest</code>, Talion Vehicle/CDA/asymmetric P&amp;T, Yenna CR 201.2/608.2b/303.4f&ndash;g, Twisted Sewer-Witch shroud/Role drain, Totentanz token death) were added.</td>
+      </tr>
+      <tr>
+        <td>5. Clean unrelated diff, warnings, rebuild extension</td>
+        <td><strong>Partially met</strong></td>
+        <td><code>cn2.tsv</code> restored and <code>StepKind</code>/<code>eprintln!</code> cleaned, but <code>managym/_managym*.so</code> (15:58) predates <code>turn.rs</code> (16:32) and needs a rebuild after the next pass.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
 
 <section>
   <h2>Domain vs. code concepts</h2>
@@ -1108,141 +1150,140 @@ button.lf-btn-quiet[aria-pressed="true"] {
     </thead>
     <tbody>
       <tr>
-        <td>CR 303.4f–g, 303.7, 704.5y, 616.1: create one Role token per matching host in one batch</td>
+        <td>CR 303.4f&ndash;g, 303.7, 704.5y, 616.1: create one Role token per matching host in one batch</td>
         <td><code>Game::attach_hosts</code> + <code>Effect::CreateToken</code> (<code>managym/src/flow/resolution.rs</code>)</td>
-        <td><strong>Aligned</strong> (shares <code>SmallVec</code> batching with meld-return Roles). Missing shroud-Rat, Role-replacement drain, and Role-dies drain tests.</td>
+        <td><strong>Aligned</strong> in code; missing shroud-Rat, Role-replacement drain, and Role-dies drain tests.</td>
       </tr>
       <tr>
         <td>CR 608.2h, 601.2f: resolution-locked generic spell-cost discount</td>
         <td><code>Modification&lt;EffectValue&gt;::resolve</code> &rarr; <code>CostModification::with_resolved_generic</code> (<code>managym/state/src/effect.rs</code>)</td>
-        <td><strong>Aligned</strong> (keeps <code>NextSpellCost</code> dynamic; <code>tmt::don_and_raph</code> 4/4 pass). Missing XMage <code>RowanScionOfWarTest</code> cases (W+U once, stacked X1+X2, sorcery timing, persists after departure).</td>
+        <td><strong>Aligned</strong> in code; missing XMage <code>RowanScionOfWarTest</code> cases (W+U once, stacked X1+X2, sorcery timing, persists after departure).</td>
       </tr>
       <tr>
         <td>CR 208.3, 607.2d, 604.3: chosen-number match on MV, power, or toughness (only objects with P/T)</td>
         <td><code>SourceRelation::{PowerEqualsChosenNumber, ToughnessEqualsChosenNumber}</code> (<code>managym/state/src/predicate.rs</code>)</td>
-        <td><strong>Aligned</strong> (gates battlefield on Creature and off-battlefield on Creature or printed P/T). Missing Vehicle-on-stack, CDA-on-stack, distinct power-only vs toughness-only, and own-spell-ignored tests.</td>
+        <td><strong>Aligned</strong> in code; missing Vehicle-on-stack, CDA-on-stack, distinct power-only vs toughness-only, and own-spell-ignored tests.</td>
       </tr>
       <tr>
         <td>CR 201.2, 201.2a, 608.2b, 707.9b: unique permanent name among permanents you control</td>
         <td><code>SourceRelation::SharesNameWithAnotherPermanentYouControl</code> + <code>Game::other_permanent_named</code> (<code>managym/src/flow/statics.rs</code>)</td>
-        <td><strong>Aligned</strong> (wired in both <code>with_predicate_source</code> and <code>permanent_matches_predicate_on_board</code>; empty name returns false). Missing non-enchantment namesake, CR 608.2b fizzle, CR 303.4f shroud Aura host, CR 303.4g no-host Aura, and copy-of-copy tests.</td>
+        <td><strong>Aligned</strong> in code; missing non-enchantment namesake, CR 608.2b fizzle, CR 303.4f shroud Aura host, CR 303.4g no-host Aura, and copy-of-copy tests.</td>
       </tr>
       <tr>
         <td>CR 120.3, 701.19a, 608.2h: per-object turn damage received (survives regen &amp; LKI), pool-gated &amp; projected</td>
         <td><code>ObjectProperty::DamageDealtThisTurn</code> + <code>TurnState::damage_received_this_turn</code> + active consumers</td>
-        <td><strong>Mismatch:</strong> unsorted insertion into hashed <code>CanonicalTurn</code> slice; Academy adds type field without rendering in <code>badges.ts</code>; missing <code>catalog_history_readers</code> witness; missing wither/infect, regeneration, and PolicyInput/text-obs projection tests.</td>
+        <td><strong>Aligned</strong> in code (sorted invariant, Academy badge, and both <code>PolicyInput</code> layouts landed); missing wither/infect &amp; regeneration witnesses and a live <code>text_observation</code> render assertion.</td>
       </tr>
       <tr>
-        <td>Oracle rulings ledger &amp; handoff hygiene</td>
-        <td><code>managym/tests/fixtures/oracle_rulings/woe.{jsonl,none.txt}</code>, <code>cn2.tsv</code>, <code>woe.rs</code></td>
-        <td><strong>Mismatch:</strong> duplicate <code>woe.gruff_triplets</code> fails both <code>rulings_census.py</code> and <code>oracle_rulings_ledger_is_valid</code>; 2 scriptable <code>needs</code> rows left open; 5 cited witnesses do not test their ruling; unrelated <code>cn2.tsv</code> diff.</td>
+        <td>Oracle rulings ledger &amp; test fidelity</td>
+        <td><code>managym/tests/fixtures/oracle_rulings/woe.jsonl</code> &amp; <code>managym/cards/tests/cards/woe.rs</code></td>
+        <td><strong>Mismatch:</strong> 2 scriptable <code>needs</code> rows left open after a harness snag (<code>ManaFloats::All</code> omitted); 6 <code>tested</code> rows cite tests that do not exercise the stated ruling.</td>
       </tr>
     </tbody>
   </table>
 </section>
 
 <section>
-  <h2>Handoff check results</h2>
+  <h2>Handoff check results (Pass 2)</h2>
   <ul>
-    <li><strong>FAIL:</strong> <code>uv run --no-project python scripts/rulings_census.py --set woe</code> &mdash; <code>woe.none.txt:15: duplicate zero-ruling card woe.gruff_triplets</code>.</li>
-    <li><strong>FAIL:</strong> <code>cargo test --test rules_tests oracle_rulings mechanic_rulings cr_citations</code> &mdash; <code>oracle_rulings_ledger_is_valid</code> panics on duplicate <code>woe.gruff_triplets</code> (<code>cr_citations</code> and <code>mechanic_rulings</code> pass).</li>
-    <li><strong>PASS:</strong> <code>coverage.py report --batch .lf/scratch/batch.tsv</code> (26/26 Ready, 0 problems), <code>judge_qa_census.py check</code> (0 missing/stale), <code>public_api.py check</code>, <code>test_pinned_pilot.py</code> (2/2), Python handoff pytest (398/398), <code>managym-engine --lib</code> (<code>state_edit</code> + <code>catalog_history_readers</code>, 30/30), <code>managym-cards --lib printings::</code> (4/4), <code>catalog</code> (67/67), <code>observability</code> (119/119), <code>tmt::don_and_raph</code> (4/4).</li>
+    <li><strong>PASS:</strong> <code>cargo test --test rules_tests oracle_rulings mechanic_rulings cr_citations</code> (6/6), <code>rulings_census.py --set woe</code> (0 missing/stale), <code>coverage.py report --batch .lf/scratch/batch.tsv</code> (26/26 Ready, 0 problems), <code>judge_qa_census.py check</code> (0 missing/stale), <code>public_api.py check</code>, <code>test_text_observation.py -k "label or every_observed_field or damage_received"</code> (20/20), <code>test_pinned_pilot.py</code> + <code>test_input_readings.py</code> + <code>test_game_state_edits.py</code> (38/38).</li>
+    <li><strong>STALE:</strong> <code>managym/_managym.cpython-313-darwin.so</code> (15:58) predates <code>e6ae707e1</code>'s <code>turn.rs</code> edit (16:32); rebuild under ordered locks after the next pass.</li>
     <li><strong>Deferred to CI:</strong> <code>npm --prefix academy/ui run check &amp;&amp; test</code> (<code>node_modules</code> absent in checkout).</li>
   </ul>
 </section>
 
 <section>
-  <h2>Biggest mismatch &amp; recommendation</h2>
+  <h2>Biggest remaining mismatch &amp; recommendation</h2>
   <p>
-    <code>TurnState::damage_received_this_turn</code> promises a sorted canonical map keyed by
-    <code>ObjectId</code> and is hashed verbatim by <code>CanonicalTurn</code>, yet
-    <code>add_damage_received</code> appends in arrival order with <code>push</code>. Alongside
-    that, the outward projection stops at <code>academy/ui/src/lib/types.ts</code> and never
-    reaches <code>academy/ui/src/lib/board/badges.ts</code>.
+    All five engine mechanisms now align with the Comprehensive Rules, so the remaining gap is
+    verification honesty: two scriptable Oracle rulings stayed <code>needs</code> because the
+    manual-payment probe forgot <code>ManaFloats::All</code> (compare <code>fem.rs:197-200</code>),
+    six <code>tested</code> rows still point at witnesses that do not test their ruling, and the
+    upstream-engine edge-case tests (XMage <code>TangledColony</code> / <code>RowanScionOfWarTest</code>,
+    Forge <code>Talion</code> / <code>Yenna</code>, CR 303.4f&ndash;g / 704.5y) have not been written yet.
   </p>
 
   <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-      <h4>Current: unsorted insertion &amp; unrendered Academy state</h4>
-      <div class="lf-codeblock" data-path="managym/src/flow/turn.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/turn.rs</span><span class="lf-codeblock-range">:1240-1263</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1230,6 +1237,30 @@ impl TurnState {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1240"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1240</td><td class="lf-sign">+</td><td>    pub(crate) fn damage_received_this_turn(&amp;self) -&gt; &amp;[(ObjectId, u32)] {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1241"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1241</td><td class="lf-sign">+</td><td>        self.damage_received_this_turn</td></tr>
-<tr class="lf-add lf-code-row" data-line="1242"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1242</td><td class="lf-sign">+</td><td>            .as_deref()</td></tr>
-<tr class="lf-add lf-code-row" data-line="1243"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1243</td><td class="lf-sign">+</td><td>            .map_or(&amp;[], Vec::as_slice)</td></tr>
-<tr class="lf-add lf-code-row" data-line="1244"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1244</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1245"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1245</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1246"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1246</td><td class="lf-sign">+</td><td>    pub(crate) fn damage_received_by(&amp;self, object: ObjectId) -&gt; u32 {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1247"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1247</td><td class="lf-sign">+</td><td>        self.damage_received_this_turn</td></tr>
-<tr class="lf-add lf-code-row" data-line="1248"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1248</td><td class="lf-sign">+</td><td>            .as_deref()</td></tr>
-<tr class="lf-add lf-code-row" data-line="1249"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1249</td><td class="lf-sign">+</td><td>            .and_then(|rows| rows.iter().find(|(id, _)| *id == object))</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Linear scan; doc at line 753 says sorted, but insertion below appends unsorted.</td></tr>
-<tr class="lf-add lf-code-row" data-line="1250"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1250</td><td class="lf-sign">+</td><td>            .map_or(0, |(_, amount)| *amount)</td></tr>
-<tr class="lf-add lf-code-row" data-line="1251"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1251</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1252"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1252</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1253"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1253</td><td class="lf-sign">+</td><td>    pub(crate) fn add_damage_received(&amp;mut self, object: ObjectId, amount: u32) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1254"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1254</td><td class="lf-sign">+</td><td>        let rows = Arc::make_mut(</td></tr>
-<tr class="lf-add lf-code-row" data-line="1255"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1255</td><td class="lf-sign">+</td><td>            self.damage_received_this_turn</td></tr>
-<tr class="lf-add lf-code-row" data-line="1256"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1256</td><td class="lf-sign">+</td><td>                .get_or_insert_with(|| Arc::new(Vec::new())),</td></tr>
-<tr class="lf-add lf-code-row" data-line="1257"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1257</td><td class="lf-sign">+</td><td>        );</td></tr>
-<tr class="lf-add lf-code-row" data-line="1258"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1258</td><td class="lf-sign">+</td><td>        match rows.iter_mut().find(|(id, _)| *id == object) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1259"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1259</td><td class="lf-sign">+</td><td>            Some((_, total)) =&gt; *total += amount,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1260"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1260</td><td class="lf-sign">+</td><td>            None =&gt; rows.push((object, amount)),</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Order-dependent push leaks damage event order into CanonicalTurn hashing (state/hash.rs:121).</td></tr>
-<tr class="lf-add lf-code-row" data-line="1261"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1261</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1262"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1262</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1263"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1263</td><td class="lf-sign">+</td><td></td></tr>
+      <h4>Current: hollow Troyan &amp; Talion's Messenger witnesses + open <code>needs</code></h4>
+      <div class="lf-codeblock" data-path="managym/cards/tests/cards/woe.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/woe.rs</span><span class="lf-codeblock-range">:5737-5776</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="5737"><td class="lf-ln lf-ln-single">5737</td><td>#[test]</td></tr>
+<tr class="lf-code-row" data-line="5738"><td class="lf-ln lf-ln-single">5738</td><td>fn troyan_mana_pays_only_for_big_or_x_spells() {</td></tr>
+<tr class="lf-code-row" data-line="5739"><td class="lf-ln lf-ln-single">5739</td><td>    use crate::support::game::five_color_unfunded_setup;</td></tr>
+<tr class="lf-code-row" data-line="5740"><td class="lf-ln lf-ln-single">5740</td><td></td></tr>
+<tr class="lf-code-row" data-line="5741"><td class="lf-ln lf-ln-single">5741</td><td>    // {G}{U} may pay for a mana value 6 spell, but not for a {1}{G} one.</td></tr>
+<tr class="lf-code-row" data-line="5742"><td class="lf-ln lf-ln-single">5742</td><td>    for (spell, pool, castable) in [</td></tr>
+<tr class="lf-code-row" data-line="5743"><td class="lf-ln lf-ln-single">5743</td><td>        (&quot;Stormkeld Vanguard&quot;, &quot;CCCCG&quot;, true),</td></tr>
+<tr class="lf-code-row" data-line="5744"><td class="lf-ln lf-ln-single">5744</td><td>        (&quot;Bear Cub&quot;, &quot;C&quot;, false),</td></tr>
+<tr class="lf-code-row" data-line="5745"><td class="lf-ln lf-ln-single">5745</td><td>    ] {</td></tr>
+<tr class="lf-code-row" data-line="5746"><td class="lf-ln lf-ln-single">5746</td><td>        let mut s = five_color_unfunded_setup(&amp;[&quot;Troyan, Gutsy Explorer&quot;, spell]);</td></tr>
+<tr class="lf-code-row" data-line="5747"><td class="lf-ln lf-ln-single">5747</td><td>        let troyan = s.force_permanent_on_battlefield(0, &quot;Troyan, Gutsy Explorer&quot;);</td></tr>
+<tr class="lf-code-row" data-line="5748"><td class="lf-ln lf-ln-single">5748</td><td>        crate::support::game::clear_summoning_sickness(&amp;mut s, troyan);</td></tr>
+<tr class="lf-code-row" data-line="5749"><td class="lf-ln lf-ln-single">5749</td><td>        let card = force_new_card_in_hand(&amp;mut s, 0, spell);</td></tr>
+<tr class="lf-code-row" data-line="5750"><td class="lf-ln lf-ln-single">5750</td><td>        s.set_player_mana_pool(0, pool);</td></tr>
+<tr class="lf-code-row" data-line="5751"><td class="lf-ln lf-ln-single">5751</td><td>        assert_eq!(</td></tr>
+<tr class="lf-code-row" data-line="5752"><td class="lf-ln lf-ln-single">5752</td><td>            crate::support::play::castable(&amp;mut s, card),</td></tr>
+<tr class="lf-code-row" data-line="5753"><td class="lf-ln lf-ln-single">5753</td><td>            castable,</td></tr>
+<tr class="lf-code-row" data-line="5754"><td class="lf-ln lf-ln-single">5754</td><td>            &quot;{spell}&quot;</td></tr>
+<tr class="lf-code-row" data-line="5755"><td class="lf-ln lf-ln-single">5755</td><td>        );</td></tr>
+<tr class="lf-code-row" data-line="5756"><td class="lf-ln lf-ln-single">5756</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="5757"><td class="lf-ln lf-ln-single">5757</td><td>}</td></tr>
+<tr class="lf-code-row" data-line="5758"><td class="lf-ln lf-ln-single">5758</td><td></td></tr>
+<tr class="lf-code-row" data-line="5759"><td class="lf-ln lf-ln-single">5759</td><td>#[test]</td></tr>
+<tr class="lf-code-row" data-line="5760"><td class="lf-ln lf-ln-single">5760</td><td>fn talions_messenger_loots_then_counters_a_faerie_only_after_a_discard() {</td></tr>
+<tr class="lf-code-row" data-line="5761"><td class="lf-ln lf-ln-single">5761</td><td>    use crate::support::{</td></tr>
+<tr class="lf-code-row" data-line="5762"><td class="lf-ln lf-ln-single">5762</td><td>        game::{clear_summoning_sickness, combat_priority_setup},</td></tr>
+<tr class="lf-code-row" data-line="5763"><td class="lf-ln lf-ln-single">5763</td><td>        inspect::counters,</td></tr>
+<tr class="lf-code-row" data-line="5764"><td class="lf-ln lf-ln-single">5764</td><td>    };</td></tr>
+<tr class="lf-code-row" data-line="5765"><td class="lf-ln lf-ln-single">5765</td><td></td></tr>
+<tr class="lf-code-row" data-line="5766"><td class="lf-ln lf-ln-single">5766</td><td>    let mut s = combat_priority_setup(&amp;[&quot;Talion&#39;s Messenger&quot;, &quot;Gray Ogre&quot;]);</td></tr>
+<tr class="lf-code-row" data-line="5767"><td class="lf-ln lf-ln-single">5767</td><td>    let messenger = s.force_permanent_on_battlefield(0, &quot;Talion&#39;s Messenger&quot;);</td></tr>
+<tr class="lf-code-row" data-line="5768"><td class="lf-ln lf-ln-single">5768</td><td>    clear_summoning_sickness(&amp;mut s, messenger);</td></tr>
+<tr class="lf-code-row" data-line="5769"><td class="lf-ln lf-ln-single">5769</td><td>    pass_until(&amp;mut s, ActionSpaceKind::DeclareAttacker);</td></tr>
+<tr class="lf-code-row" data-line="5770"><td class="lf-ln lf-ln-single">5770</td><td>    crate::support::play::attack_with(&amp;mut s, messenger);</td></tr>
+<tr class="lf-code-row" data-line="5771"><td class="lf-ln lf-ln-single">5771</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="5772"><td class="lf-ln lf-ln-single">5772</td><td>    assert_eq!(counters(&amp;s, messenger), 1);</td></tr>
+<tr class="lf-code-row" data-line="5773"><td class="lf-ln lf-ln-single">5773</td><td>}</td></tr>
+<tr class="lf-code-row" data-line="5774"><td class="lf-ln lf-ln-single">5774</td><td></td></tr>
+<tr class="lf-code-row" data-line="5775"><td class="lf-ln lf-ln-single">5775</td><td>/// Cast Twisted Sewer-Witch and let its enters trigger resolve.</td></tr>
+<tr class="lf-code-row" data-line="5776"><td class="lf-ln lf-ln-single">5776</td><td>fn cast_sewer_witch(s: &amp;mut Scenario) {</td></tr>
 </tbody></table></div></div>
-      <div class="lf-codeblock" data-path="academy/ui/src/lib/board/badges.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">academy/ui/src/lib/board/badges.ts</span><span class="lf-codeblock-range">:252-268</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="252"><td class="lf-ln lf-ln-single">252</td><td>    p.attacking &amp;&amp; &#39;attacking&#39;,</td></tr>
-<tr class="lf-code-row" data-line="253"><td class="lf-ln lf-ln-single">253</td><td>    p.blocking !== undefined &amp;&amp; `blocking ${blocks ?? &#39;an attacker&#39;}`,</td></tr>
-<tr class="lf-code-row" data-line="254"><td class="lf-ln lf-ln-single">254</td><td>    p.has_dealt_damage &amp;&amp; &#39;has dealt damage&#39;,</td></tr>
-<tr class="lf-code-row" data-line="255"><td class="lf-ln lf-ln-single">255</td><td>    p.has_dealt_damage_this_turn &amp;&amp; &#39;has dealt damage this turn&#39;,</td></tr>
-<tr class="lf-code-row" data-line="256"><td class="lf-ln lf-ln-single">256</td><td>    p.tapped_this_turn &amp;&amp; &#39;tapped this turn&#39;,</td></tr>
-<tr class="lf-code-row" data-line="257"><td class="lf-ln lf-ln-single">257</td><td>    p.counters_put_this_turn?.length &amp;&amp; `controller put counters on it this turn: ${p.counters_put_this_turn.map(tellCounter).join(&#39;, &#39;)}`,</td></tr>
-<tr class="lf-code-row" data-line="258"><td class="lf-ln lf-ln-single">258</td><td>    p.opponent_counters_put_this_turn?.length &amp;&amp; `opponent put counters on it this turn: ${p.opponent_counters_put_this_turn.map(tellCounter).join(&#39;, &#39;)}`,</td></tr>
-<tr class="lf-code-row" data-line="259"><td class="lf-ln lf-ln-single">259</td><td>    p.targeted_this_turn &amp;&amp; &#39;targeted by its controller this turn&#39;,</td></tr>
-<tr class="lf-code-row" data-line="260"><td class="lf-ln lf-ln-single">260</td><td>    p.opponent_targeted_this_turn &amp;&amp; &#39;targeted by an opponent this turn&#39;,</td></tr>
-<tr class="lf-code-row" data-line="261"><td class="lf-ln lf-ln-single">261</td><td>    p.entered_this_turn &amp;&amp; &#39;entered this turn&#39;,</td></tr>
-<tr class="lf-code-row" data-line="262"><td class="lf-ln lf-ln-single">262</td><td>    p.attacked_this_turn &amp;&amp; &#39;attacked this turn&#39;,</td></tr>
-<tr class="lf-code-row" data-line="263"><td class="lf-ln lf-ln-single">263</td><td>    p.kicked &amp;&amp; &#39;kicked&#39;,</td></tr>
-<tr class="lf-code-row" data-line="264"><td class="lf-ln lf-ln-single">264</td><td>    p.loyalty_activated_this_turn &amp;&amp; &#39;loyalty ability activated this turn&#39;,</td></tr>
-<tr class="lf-code-row" data-line="265"><td class="lf-ln lf-ln-single">265</td><td>    p.further_loyalty_activations_this_turn ? `${p.further_loyalty_activations_this_turn} further loyalty ${p.further_loyalty_activations_this_turn === 1 ? &#39;ability&#39; : &#39;abilities&#39;} activated this turn` : null,</td></tr>
-<tr class="lf-code-row" data-line="266"><td class="lf-ln lf-ln-single">266</td><td>    p.is_token &amp;&amp; &#39;token&#39;,</td></tr>
-<tr class="lf-code-row" data-line="267"><td class="lf-ln lf-ln-single">267</td><td>    ...(p.combat_damage_to_players ?? []).map(seat =&gt; `dealt combat damage to seat ${seat} this turn`),</td></tr>
-<tr class="lf-code-row" data-line="268"><td class="lf-ln lf-ln-single">268</td><td>  ];</td></tr>
+      <div class="lf-codeblock" data-path="managym/tests/fixtures/oracle_rulings/woe.jsonl"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/tests/fixtures/oracle_rulings/woe.jsonl</span><span class="lf-codeblock-range">:843-855</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="843"><td class="lf-ln lf-ln-single">843</td><td>{&quot;card&quot;:&quot;woe.totentanz_swarm_piper&quot;,&quot;published_at&quot;:&quot;2023-09-01&quot;,&quot;ruling_hash&quot;:&quot;c7d3f57d0920&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;Totentanz triggers for itself and each other nontoken creature that dies at the same time.&quot;,&quot;test&quot;:&quot;cards::woe::totentanz_triggers_for_each_nontoken_creature_dying_with_it&quot;}</td></tr>
+<tr class="lf-code-row" data-line="844"><td class="lf-ln lf-ln-single">844</td><td>{&quot;card&quot;:&quot;woe.troyan_gutsy_explorer&quot;,&quot;needs&quot;:[&quot;restricted-mana-two-spells-witness&quot;],&quot;published_at&quot;:&quot;2023-09-01&quot;,&quot;ruling_hash&quot;:&quot;f73a066fd4bf&quot;,&quot;status&quot;:&quot;needs&quot;,&quot;summary&quot;:&quot;The two mana from Troyan need not be spent on the same spell.&quot;}</td></tr>
+<tr class="lf-code-row" data-line="845"><td class="lf-ln lf-ln-single">845</td><td>{&quot;card&quot;:&quot;woe.unruly_catapult&quot;,&quot;published_at&quot;:&quot;2023-09-01&quot;,&quot;ruling_hash&quot;:&quot;c509160b6f2a&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;Players may act after the Catapult trigger resolves and before the spell that caused it resolves.&quot;,&quot;test&quot;:&quot;cards::woe::unruly_catapult_untaps_before_the_spell_resolves_and_can_activate_in_between&quot;}</td></tr>
+<tr class="lf-code-row" data-line="846"><td class="lf-ln lf-ln-single">846</td><td>{&quot;card&quot;:&quot;woe.unruly_catapult&quot;,&quot;published_at&quot;:&quot;2023-09-01&quot;,&quot;ruling_hash&quot;:&quot;d83fbc345de6&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;The Catapult trigger resolves before its spell, even if that spell is countered.&quot;,&quot;test&quot;:&quot;cards::woe::unruly_catapult_untaps_even_if_the_spell_is_countered&quot;}</td></tr>
+<tr class="lf-code-row" data-line="847"><td class="lf-ln lf-ln-single">847</td><td>{&quot;card&quot;:&quot;woe.verdant_outrider&quot;,&quot;published_at&quot;:&quot;2023-09-01&quot;,&quot;ruling_hash&quot;:&quot;853eacaccfeb&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;Activating the Outrider after it is blocked by a creature with power 2 or less does not unblock it.&quot;,&quot;test&quot;:&quot;cards::woe::verdant_outrider_stays_blocked_when_activated_after_the_block&quot;}</td></tr>
+<tr class="lf-code-row" data-line="848"><td class="lf-ln lf-ln-single">848</td><td>{&quot;card&quot;:&quot;woe.warehouse_tabby&quot;,&quot;published_at&quot;:&quot;2023-09-01&quot;,&quot;ruling_hash&quot;:&quot;8b5d3b3b6a6a&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;An Aura attached to Warehouse Tabby when it leaves does not trigger its ability.&quot;,&quot;test&quot;:&quot;cards::woe::warehouse_tabby_ignores_an_aura_that_leaves_with_it&quot;}</td></tr>
+<tr class="lf-code-row" data-line="849"><td class="lf-ln lf-ln-single">849</td><td>{&quot;card&quot;:&quot;woe.wicked_visitor&quot;,&quot;published_at&quot;:&quot;2023-09-01&quot;,&quot;ruling_hash&quot;:&quot;5e2fc9a579b4&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;An Aura attached to Wicked Visitor when it leaves does not trigger its ability.&quot;,&quot;test&quot;:&quot;cards::woe::wicked_visitor_ignores_an_aura_that_leaves_with_it&quot;}</td></tr>
+<tr class="lf-code-row" data-line="850"><td class="lf-ln lf-ln-single">850</td><td>{&quot;card&quot;:&quot;woe.will_scion_of_peace&quot;,&quot;published_at&quot;:&quot;2023-09-01&quot;,&quot;ruling_hash&quot;:&quot;cc23264f3800&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;Will counts life gained without subtracting life lost that turn.&quot;,&quot;test&quot;:&quot;cards::woe::will_scion_of_peace_ignores_life_lost_this_turn&quot;}</td></tr>
+<tr class="lf-code-row" data-line="851"><td class="lf-ln lf-ln-single">851</td><td>{&quot;card&quot;:&quot;woe.will_scion_of_peace&quot;,&quot;published_at&quot;:&quot;2023-09-01&quot;,&quot;ruling_hash&quot;:&quot;e4163fec1ad5&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;Will reduces only the total cost paid, not a spell&#39;s mana cost or mana value.&quot;,&quot;test&quot;:&quot;cards::woe::will_scion_of_peace_leaves_mana_value_unchanged&quot;}</td></tr>
+<tr class="lf-code-row" data-line="852"><td class="lf-ln lf-ln-single">852</td><td>{&quot;card&quot;:&quot;woe.yenna_redtooth_regent&quot;,&quot;needs&quot;:[&quot;copy-of-copy-enchantment-witness&quot;],&quot;published_at&quot;:&quot;2023-09-01&quot;,&quot;ruling_hash&quot;:&quot;61d0d0fa470f&quot;,&quot;status&quot;:&quot;needs&quot;,&quot;summary&quot;:&quot;A copied enchantment that is itself a copy of something else enters as what that creature copied, with the stated exceptions.&quot;}</td></tr>
+<tr class="lf-code-row" data-line="853"><td class="lf-ln lf-ln-single">853</td><td>{&quot;card&quot;:&quot;woe.yenna_redtooth_regent&quot;,&quot;published_at&quot;:&quot;2023-09-01&quot;,&quot;ruling_hash&quot;:&quot;9300c42c0688&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;Enters-the-battlefield abilities of the copied enchantment trigger when the token enters.&quot;,&quot;test&quot;:&quot;cards::woe::yenna_redtooth_regent_copy_triggers_the_enchantments_enters_ability&quot;}</td></tr>
+<tr class="lf-code-row" data-line="854"><td class="lf-ln lf-ln-single">854</td><td>{&quot;card&quot;:&quot;woe.asinine_antics&quot;,&quot;published_at&quot;:&quot;2023-09-01&quot;,&quot;ruling_hash&quot;:&quot;0698bf585d51&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;A hexproof creature can have a Role attached.&quot;,&quot;test&quot;:&quot;cards::woe::asinine_antics_attaches_a_role_to_a_hexproof_creature&quot;}</td></tr>
+<tr class="lf-code-row" data-line="855"><td class="lf-ln lf-ln-single">855</td><td>{&quot;card&quot;:&quot;woe.asinine_antics&quot;,&quot;published_at&quot;:&quot;2023-09-01&quot;,&quot;ruling_hash&quot;:&quot;119382161808&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;Lists the Role tokens.&quot;,&quot;reason&quot;:&quot;informational&quot;}</td></tr>
 </tbody></table></div></div>
     
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-      <h4>Recommended: sorted binary-search invariant + Academy badge</h4>
-      <pre><code>// managym/src/flow/turn.rs (matching record_attack / attack_count)
-pub(crate) fn damage_received_by(&amp;self, object: ObjectId) -&gt; u32 {
-    self.damage_received_this_turn
-        .as_deref()
-        .and_then(|rows| rows.binary_search_by_key(&amp;object, |&amp;(id, _)| id)
-            .ok().map(|i| rows[i].1))
-        .unwrap_or(0)
-}
+      <h4>Recommended: float Troyan with <code>ManaFloats::All</code> &amp; copy <code>Estrid's Invocation</code></h4>
+      <pre><code data-no-check>// Troyan: float {G}{U} at priority (fem.rs:197-200 pattern), then cast two {X} spells:
+s.game_mut().mana_payment[0] = ManaPayment::Manual;
+s.game_mut().mana_floats[0] = ManaFloats::All;
+s.game_mut().scenario_refresh_priority().unwrap();
+tap_for_mana(&amp;mut s, troyan);
+// Cast Mockingbird ({X}{U}, X=0 -&gt; {U}) using {U} from Troyan,
+// then cast Pest Infestation ({X}{X}{G}, X=0 -&gt; {G}) using {G} from Troyan.
 
-pub(crate) fn add_damage_received(&amp;mut self, object: ObjectId, amount: u32) {
-    let rows = Arc::make_mut(
-        self.damage_received_this_turn.get_or_insert_with(|| Arc::new(Vec::new())),
-    );
-    match rows.binary_search_by_key(&amp;object, |&amp;(id, _)| id) {
-        Ok(i) =&gt; rows[i].1 += amount,
-        Err(i) =&gt; rows.insert(i, (object, amount)),
-    }
-}
-
-// academy/ui/src/lib/board/badges.ts (states array)
-p.damage_received_this_turn
-  ? `was dealt ${p.damage_received_this_turn} damage this turn`
-  : null,</code></pre>
+// Yenna copy-of-copy (61d0d0fa470f):
+// 1. Honor of the Pure on battlefield; cast c18.estrids_invocation copying it.
+// 2. Disenchant original Honor of the Pure (leaving only the copy).
+// 3. Activate Yenna targeting Estrid's Invocation -&gt; token copies Honor of the Pure
+//    and retains Estrid's upkeep blink trigger (CR 707.9b).</code></pre>
     
   </div>
 </div>
@@ -1254,33 +1295,20 @@ p.damage_received_this_turn
 
   <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Duplicate woe.gruff_triplets breaks Oracle rulings gate (this work)</span>
+    <span class="lf-decision-title">Close 2 scriptable Oracle rulings needs rows &amp; fix 6 hollow witnesses (this work)</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-    <p>
-      Syncing <code>main</code> left a second <code>woe.gruff_triplets</code> line in
-      <code>woe.none.txt</code>, failing both <code>scripts/rulings_census.py --set woe</code> and
-      <code>rules_tests::oracle_rulings_ledger_is_valid</code>. Remove the duplicate line and re-run both gates.
-    </p>
-    <div class="lf-codeblock" data-path="managym/tests/fixtures/oracle_rulings/woe.none.txt"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/tests/fixtures/oracle_rulings/woe.none.txt</span><span class="lf-codeblock-range">:12-23</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -12,3 +12,12 @@ woe.spell_stutter</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="12" data-line="12"><td class="lf-ln lf-ln-old">12</td><td class="lf-ln lf-ln-new">12</td><td class="lf-sign"> </td><td>woe.sugar_rush</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="13" data-line="13"><td class="lf-ln lf-ln-old">13</td><td class="lf-ln lf-ln-new">13</td><td class="lf-sign"> </td><td>woe.taken_by_nightmares</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="14" data-line="14"><td class="lf-ln lf-ln-old">14</td><td class="lf-ln lf-ln-new">14</td><td class="lf-sign"> </td><td>woe.the_huntsmans_redemption</td></tr>
-<tr class="lf-add lf-code-row" data-line="15"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">15</td><td class="lf-sign">+</td><td>woe.gruff_triplets</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Duplicate of line 3; causes immediate failure in rulings_census.py and oracle_rulings_ledger_is_valid.</td></tr>
-<tr class="lf-add lf-code-row" data-line="16"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">16</td><td class="lf-sign">+</td><td>woe.tangled_colony</td></tr>
-<tr class="lf-add lf-code-row" data-line="17"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">17</td><td class="lf-sign">+</td><td>woe.tanglespan_lookout</td></tr>
-<tr class="lf-add lf-code-row" data-line="18"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">18</td><td class="lf-sign">+</td><td>woe.tattered_ratter</td></tr>
-<tr class="lf-add lf-code-row" data-line="19"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">19</td><td class="lf-sign">+</td><td>woe.territorial_witchstalker</td></tr>
-<tr class="lf-add lf-code-row" data-line="20"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">20</td><td class="lf-sign">+</td><td>woe.toadstool_admirer</td></tr>
-<tr class="lf-add lf-code-row" data-line="21"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">21</td><td class="lf-sign">+</td><td>woe.unassuming_sage</td></tr>
-<tr class="lf-add lf-code-row" data-line="22"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">22</td><td class="lf-sign">+</td><td>woe.voracious_vermin</td></tr>
-<tr class="lf-add lf-code-row" data-line="23"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">23</td><td class="lf-sign">+</td><td>woe.wildwood_mentor</td></tr>
-</tbody></table></div></div>
+    <ul>
+      <li><code>woe.troyan_gutsy_explorer</code> <code data-no-check>f73a066fd4bf</code> (<code>needs</code>) &amp; <code data-no-check>362b7e5bc9dd</code>: float <code>{G}{U}</code> with <code>ManaPayment::Manual</code> + <code>ManaFloats::All</code> + <code>tap_for_mana</code>, then cast <code>Mockingbird</code> (X=0, <code>{U}</code>) and <code>Pest Infestation</code> (X=0, <code>{G}</code>) — proves both <code>{X}</code>-spell non-X pip payment and splitting <code>{G}</code>/<code>{U}</code> across two spells.</li>
+      <li><code>woe.yenna_redtooth_regent</code> <code data-no-check>61d0d0fa470f</code> (<code>needs</code>): copy <code>c18.estrids_invocation</code> copying <code>Honor of the Pure</code> after destroying the original, and mark <code>tested</code>.</li>
+      <li><code>woe.warehouse_tabby</code> <code data-no-check>343c0fddc345</code> &amp; <code>woe.wicked_visitor</code> <code data-no-check>af4957c3bb0b</code>: send an <strong>enchantment token</strong> (Role token) to the graveyard and verify both trigger.</li>
+      <li><code>woe.talions_messenger</code> <code data-no-check>f0bd7aab15ff</code>: assert no target before discard, priority window on the reflexive trigger after discard, and no trigger when hand is empty / nothing is discarded.</li>
+      <li><code>woe.yenna_redtooth_regent</code> <code data-no-check>966b25132cb9</code>: verify token copy ignores tapped state, counters, and non-copy continuous modifications.</li>
+      <li><code>woe.syr_armont_the_redeemer</code> &amp; <code>woe.twisted_sewer_witch</code> <code data-no-check>0698bf585d51</code>: point to a real hexproof/shroud Role attachment witness (<code>asinine_antics_attaches_a_role_to_a_hexproof_creature</code> or Twisted Sewer-Witch shroud-Rat test) instead of <code>monstrous_rage_and_royal_treatment_replace_the_same_players_role</code>.</li>
+    </ul>
   </div>
-  <div data-choice="f1" data-label="Duplicate woe.gruff_triplets breaks Oracle rulings gate (this work)">
+  <div data-choice="f1" data-label="Close 2 scriptable Oracle rulings needs rows &amp; fix 6 hollow witnesses (this work)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1290,22 +1318,20 @@ p.damage_received_this_turn
 
   <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Sort damage_received_this_turn, wire Academy badges, add history_reads witness (this work)</span>
+    <span class="lf-decision-title">Add missing upstream-engine &amp; CR mechanism edge-case tests (this work)</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-    <p>
-      Switch <code>add_damage_received</code> / <code>damage_received_by</code> in
-      <code>managym/src/flow/turn.rs</code> to <code>binary_search_by_key</code> + <code>insert</code>
-      so <code>CanonicalTurn</code> is order-independent. Render <code>p.damage_received_this_turn</code>
-      in <code>academy/ui/src/lib/board/badges.ts</code> with a unit test in <code>badges.test.ts</code>.
-      Add <code>(HistoryReads::DAMAGE_RECEIVED_AMOUNT, "woe.tangled_colony")</code> to
-      <code>catalog_history_readers</code> in <code>managym/src/flow/history_reads.rs</code>, and add a
-      projection witness checking <code>PolicyInput</code> (both <code>card_frames</code> layouts) and
-      <code>text_observation</code>.
-    </p>
+    <ul>
+      <li><strong>Tangled Colony (XMage / CR 120.3d, 701.19a):</strong> wither/infect damage (<code>ecl.spinerock_tyrant</code> or <code>som.skithiryx_the_blight_dragon</code>) and regeneration clearing marked damage (<code>tsp.swarmyard</code> or <code>plc.dawn_charm</code>) before death the same turn.</li>
+      <li><strong>Will, Scion of Peace (XMage <code>RowanScionOfWarTest</code>):</strong> multicolor W+U spell (<code>c16.ishai_ojutai_dragonspeaker</code>) reduced once; untap (<code>fin.magic_damper</code>) + second activation stacks <code>{X1} + {X2}</code>; sorcery-only timing; persists after Will leaves.</li>
+      <li><strong>Talion, the Kindly Lord (Forge / CR 208.3, 604.3):</strong> Vehicle spell printed P/T on stack (<code>dft.apocalypse_runner</code> 6/5, MV 4 — also checks power-only vs toughness-only independently); CDA creature on stack (<code>woe.regal_bunnicorn</code>); controller's own spells ignored.</li>
+      <li><strong>Yenna, Redtooth Regent (Forge / CR 201.2, 608.2b, 303.4f&ndash;g):</strong> non-enchantment namesake blocks targeting; CR 608.2b fizzle with flash namesake (<code>dsk.nowhere_to_run</code>); CR 303.4f shroud Aura host; CR 303.4g no-host Aura neither untaps nor scries.</li>
+      <li><strong>Twisted Sewer-Witch (CR 303.4f, 704.5y):</strong> shroud Rat receives Wicked Role; replacing an existing Wicked Role drains 1; Wicked Role dying with its Rat (and Doubling Season excess) drains 1.</li>
+      <li><strong>Totentanz, Swarm Piper:</strong> kill a token creature in <code>totentanz_makes_a_rat_when_a_nontoken_creature_dies_but_not_a_token</code> and assert no Rat is created.</li>
+    </ul>
   </div>
-  <div data-choice="f2" data-label="Sort damage_received_this_turn, wire Academy badges, add history_reads witness (this work)">
+  <div data-choice="f2" data-label="Add missing upstream-engine &amp; CR mechanism edge-case tests (this work)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1315,72 +1341,18 @@ p.damage_received_this_turn
 
   <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Close 2 scriptable Oracle rulings needs rows &amp; fix 5 hollow witnesses (this work)</span>
+    <span class="lf-decision-title">Add text_observation render assertion &amp; rebuild stale native extension (this work)</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
     <p>
-      Two batch rulings remain <code>needs</code> despite catalog support, and five <code>tested</code>
-      rows point to tests that do not exercise the ruling:
+      Add a <code>render_decision</code> assertion for <code>damage_received_this_turn</code> in
+      <code>tests/semantic/test_text_observation.py</code> (next to line 2869), rebuild
+      <code>managym/_managym*.so</code> after the Rust edits from <code>e6ae707e1</code>, and
+      re-run the handoff gates.
     </p>
-    <ul>
-      <li><code>woe.troyan_gutsy_explorer</code> <code data-no-check>f73a066fd4bf</code> (<code>needs</code>): spend <code>{G}</code> and <code>{U}</code> on two different qualifying spells.</li>
-      <li><code>woe.yenna_redtooth_regent</code> <code data-no-check>61d0d0fa470f</code> (<code>needs</code>): copy an enchantment that is itself copying something else (<code>c18.estrids_invocation</code> is in the catalog).</li>
-      <li><code>woe.troyan_gutsy_explorer</code> <code data-no-check>362b7e5bc9dd</code>: <code>troyan_mana_pays_only_for_big_or_x_spells</code> never tests an <code>{X}</code> spell.</li>
-      <li><code>woe.warehouse_tabby</code> <code data-no-check>343c0fddc345</code> &amp; <code>woe.wicked_visitor</code> <code data-no-check>af4957c3bb0b</code>: witness destroys nontoken <code>Pacifism</code>, never an enchantment token (Role).</li>
-      <li><code>woe.talions_messenger</code> <code data-no-check>f0bd7aab15ff</code>: witness never asserts reflexive target timing, response window, or 0-card no-discard case (and leaves a stray <code>eprintln!</code>).</li>
-      <li><code>woe.yenna_redtooth_regent</code> <code data-no-check>966b25132cb9</code>: witness copies untouched <code>Honor of the Pure</code>, never testing ignored tapped/counter/non-copy state.</li>
-      <li><code>woe.syr_armont_the_redeemer</code> &amp; <code>woe.twisted_sewer_witch</code> <code data-no-check>0698bf585d51</code>: cite <code>monstrous_rage_and_royal_treatment_replace_the_same_players_role</code> instead of a real hexproof/shroud witness (<code>not_dead_after_all_role_ignores_hexproof</code> or Twisted Sewer-Witch attaching to a shroud Rat).</li>
-    </ul>
-    <div class="lf-codeblock" data-path="managym/cards/tests/cards/woe.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/woe.rs</span><span class="lf-codeblock-range">:5484-5525</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -5140,6 +5140,986 @@ fn birthright_boon_searches_then_kellan_casts_from_exile() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5484"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5484</td><td class="lf-sign">+</td><td>fn troyan_mana_pays_only_for_big_or_x_spells() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5485"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5485</td><td class="lf-sign">+</td><td>    use crate::support::game::five_color_unfunded_setup;</td></tr>
-<tr class="lf-add lf-code-row" data-line="5486"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5486</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="5487"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5487</td><td class="lf-sign">+</td><td>    // {G}{U} may pay for a mana value 6 spell, but not for a {1}{G} one.</td></tr>
-<tr class="lf-add lf-code-row" data-line="5488"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5488</td><td class="lf-sign">+</td><td>    for (spell, pool, castable) in [</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Tests MV 6 and MV 2 only — never an {X} spell.</td></tr>
-<tr class="lf-add lf-code-row" data-line="5489"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5489</td><td class="lf-sign">+</td><td>        (&quot;Stormkeld Vanguard&quot;, &quot;CCCCG&quot;, true),</td></tr>
-<tr class="lf-add lf-code-row" data-line="5490"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5490</td><td class="lf-sign">+</td><td>        (&quot;Bear Cub&quot;, &quot;C&quot;, false),</td></tr>
-<tr class="lf-add lf-code-row" data-line="5491"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5491</td><td class="lf-sign">+</td><td>    ] {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5492"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5492</td><td class="lf-sign">+</td><td>        let mut s = five_color_unfunded_setup(&amp;[&quot;Troyan, Gutsy Explorer&quot;, spell]);</td></tr>
-<tr class="lf-add lf-code-row" data-line="5493"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5493</td><td class="lf-sign">+</td><td>        let troyan = s.force_permanent_on_battlefield(0, &quot;Troyan, Gutsy Explorer&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="5494"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5494</td><td class="lf-sign">+</td><td>        crate::support::game::clear_summoning_sickness(&amp;mut s, troyan);</td></tr>
-<tr class="lf-add lf-code-row" data-line="5495"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5495</td><td class="lf-sign">+</td><td>        let card = force_new_card_in_hand(&amp;mut s, 0, spell);</td></tr>
-<tr class="lf-add lf-code-row" data-line="5496"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5496</td><td class="lf-sign">+</td><td>        s.set_player_mana_pool(0, pool);</td></tr>
-<tr class="lf-add lf-code-row" data-line="5497"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5497</td><td class="lf-sign">+</td><td>        assert_eq!(</td></tr>
-<tr class="lf-add lf-code-row" data-line="5498"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5498</td><td class="lf-sign">+</td><td>            crate::support::play::castable(&amp;mut s, card),</td></tr>
-<tr class="lf-add lf-code-row" data-line="5499"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5499</td><td class="lf-sign">+</td><td>            castable,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5500"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5500</td><td class="lf-sign">+</td><td>            &quot;{spell}&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="5501"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5501</td><td class="lf-sign">+</td><td>        );</td></tr>
-<tr class="lf-add lf-code-row" data-line="5502"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5502</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="5503"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5503</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="5504"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5504</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="5505"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5505</td><td class="lf-sign">+</td><td>#[test]</td></tr>
-<tr class="lf-add lf-code-row" data-line="5506"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5506</td><td class="lf-sign">+</td><td>fn talions_messenger_loots_then_counters_a_faerie_only_after_a_discard() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5507"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5507</td><td class="lf-sign">+</td><td>    use crate::support::{</td></tr>
-<tr class="lf-add lf-code-row" data-line="5508"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5508</td><td class="lf-sign">+</td><td>        game::{clear_summoning_sickness, combat_priority_setup},</td></tr>
-<tr class="lf-add lf-code-row" data-line="5509"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5509</td><td class="lf-sign">+</td><td>        inspect::counters,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5510"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5510</td><td class="lf-sign">+</td><td>    };</td></tr>
-<tr class="lf-add lf-code-row" data-line="5511"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5511</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="5512"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5512</td><td class="lf-sign">+</td><td>    let mut s = combat_priority_setup(&amp;[&quot;Talion&#39;s Messenger&quot;, &quot;Gray Ogre&quot;]);</td></tr>
-<tr class="lf-add lf-code-row" data-line="5513"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5513</td><td class="lf-sign">+</td><td>    let messenger = s.force_permanent_on_battlefield(0, &quot;Talion&#39;s Messenger&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="5514"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5514</td><td class="lf-sign">+</td><td>    clear_summoning_sickness(&amp;mut s, messenger);</td></tr>
-<tr class="lf-add lf-code-row" data-line="5515"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5515</td><td class="lf-sign">+</td><td>    pass_until(&amp;mut s, ActionSpaceKind::DeclareAttacker);</td></tr>
-<tr class="lf-add lf-code-row" data-line="5516"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5516</td><td class="lf-sign">+</td><td>    crate::support::play::attack_with(&amp;mut s, messenger);</td></tr>
-<tr class="lf-add lf-code-row" data-line="5517"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5517</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Stray debug eprintln!; also never inspects the reflexive trigger window.</td></tr>
-<tr class="lf-add lf-code-row" data-line="5518"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5518</td><td class="lf-sign">+</td><td>    eprintln!(</td></tr>
-<tr class="lf-add lf-code-row" data-line="5519"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5519</td><td class="lf-sign">+</td><td>        &quot;hand {} gy {} ev {:?}&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5520"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5520</td><td class="lf-sign">+</td><td>        s.zone_size(0, ZoneType::Hand),</td></tr>
-<tr class="lf-add lf-code-row" data-line="5521"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5521</td><td class="lf-sign">+</td><td>        s.zone_size(0, ZoneType::Graveyard),</td></tr>
-<tr class="lf-add lf-code-row" data-line="5522"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5522</td><td class="lf-sign">+</td><td>        s.drain_events()</td></tr>
-<tr class="lf-add lf-code-row" data-line="5523"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5523</td><td class="lf-sign">+</td><td>    );</td></tr>
-<tr class="lf-add lf-code-row" data-line="5524"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5524</td><td class="lf-sign">+</td><td>    assert_eq!(counters(&amp;s, messenger), 1);</td></tr>
-<tr class="lf-add lf-code-row" data-line="5525"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5525</td><td class="lf-sign">+</td><td>}</td></tr>
-</tbody></table></div></div>
   </div>
-  <div data-choice="f3" data-label="Close 2 scriptable Oracle rulings needs rows &amp; fix 5 hollow witnesses (this work)">
+  <div data-choice="f3" data-label="Add text_observation render assertion &amp; rebuild stale native extension (this work)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1390,73 +1362,19 @@ p.damage_received_this_turn
 
   <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Add missing upstream-engine &amp; CR mechanism scenarios (this work)</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-    <ul>
-      <li><strong>Tangled Colony (XMage / CR 120.3d, 701.19a):</strong> wither/infect damage as <code>-1/-1</code> counters (<code>ecl.spinerock_tyrant</code> or <code>mbs.blightsteel_colossus</code>) and regeneration clearing marked damage (<code>tsp.swarmyard</code> or <code>plc.dawn_charm</code>) before dying the same turn.</li>
-      <li><strong>Will, Scion of Peace (XMage <code>RowanScionOfWarTest</code>):</strong> multicolor W+U spell reduced only once; untapping and activating twice after gaining more life stacks <code>{X1} + {X2}</code> (not <code>2 * X2</code>); sorcery-only timing; persists after Will leaves the battlefield.</li>
-      <li><strong>Talion, the Kindly Lord (Forge / CR 208.3, 604.3):</strong> Vehicle spell printed P/T on stack; CDA creature spell on stack; distinct power-only vs toughness-only match (e.g. a 2/4); controller's own spells do not trigger Talion.</li>
-      <li><strong>Yenna, Redtooth Regent (Forge / CR 201.2, 608.2b, 303.4f–g):</strong> non-enchantment permanent sharing the enchantment's name blocks targeting; CR 608.2b fizzle when a namesake enters in response; CR 303.4f Aura copy attaches to a shroud host (<code>mrd.lightning_greaves</code>); CR 303.4g Aura copy with no legal host neither untaps nor scries.</li>
-      <li><strong>Twisted Sewer-Witch (CR 303.4f, 704.5y):</strong> shroud Rat receives Wicked Role; replacing an existing Wicked Role drains opponent for 1; Wicked Role dying with its Rat drains opponent for 1 (and Doubling Season excess Wicked Role drains).</li>
-      <li><strong>Totentanz, Swarm Piper:</strong> actually kill a token creature in <code>totentanz_makes_a_rat_when_a_nontoken_creature_dies_but_not_a_token</code> to assert no Rat is created.</li>
-    </ul>
-  </div>
-  <div data-choice="f4" data-label="Add missing upstream-engine &amp; CR mechanism scenarios (this work)">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-  <div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Revert unrelated cn2.tsv regression &amp; clean warnings (this work)</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-    <p>
-      <code>managym/cards/src/printings/cn2.tsv</code> dropped <code>sld</code> from
-      <code>cn2.palace_jailer</code> because <code>refresh_printings.py</code> ran with an older bulk
-      snapshot than <code>main</code>. Restore <code>cn2.tsv</code> to <code>origin/main</code>, and
-      remove the unused <code>flow::turn::StepKind</code> import warning at <code>woe.rs:3469</code>
-      plus the debug <code>eprintln!</code> in <code>woe.rs</code>.
-    </p>
-    <div class="lf-codeblock" data-path="managym/cards/src/printings/cn2.tsv"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/src/printings/cn2.tsv</span><span class="lf-codeblock-range">:1-5</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1,5 +1,5 @@</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1" data-line="1"><td class="lf-ln lf-ln-old">1</td><td class="lf-ln lf-ln-new">1</td><td class="lf-sign"> </td><td>cn2.subterranean_tremors	f0881756-de74-43b1-a9fe-c2fde93faf5a	plst pz2 soa	cn2</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2" data-line="2"><td class="lf-ln lf-ln-old">2</td><td class="lf-ln lf-ln-new">2</td><td class="lf-sign"> </td><td>cn2.leovold_emissary_of_trest	d5d91377-fd66-4dbe-a092-07f2ea379ca7	plst puma pz2 uma	cn2 uma</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3"><td class="lf-ln lf-ln-old">3</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>cn2.palace_jailer	180eda7c-fca2-403b-85cd-8ffebaf9f408	cmm fic ltc msc plst pz2 sld tsr	cmm cn2 tsr</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Unrelated cn2 printing dropped by older local bulk snapshot.</td></tr>
-<tr class="lf-add lf-code-row" data-line="3"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3</td><td class="lf-sign">+</td><td>cn2.palace_jailer	180eda7c-fca2-403b-85cd-8ffebaf9f408	cmm fic ltc msc plst pz2 tsr	cmm cn2 tsr</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4" data-line="4"><td class="lf-ln lf-ln-old">4</td><td class="lf-ln lf-ln-new">4</td><td class="lf-sign"> </td><td>cn2.recruiter_of_the_guard	d521a329-a53a-4962-810a-2abed80df260	mh3 plst pz2	cn2 mh3</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5" data-line="5"><td class="lf-ln lf-ln-old">5</td><td class="lf-ln lf-ln-new">5</td><td class="lf-sign"> </td><td>cn2.selvala_heart_of_the_wilds	1d725121-e50c-42f0-9128-56802f07c89e	cmm ecc jmp m3c plst pz2	cmm cn2 jmp</td></tr>
-</tbody></table></div></div>
-  </div>
-  <div data-choice="f5" data-label="Revert unrelated cn2.tsv regression &amp; clean warnings (this work)">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-  <div class="lf-decision" data-decision-id="f6">
-  <div class="lf-decision-head">
     <span class="lf-decision-title">Deferred polish &amp; notes (separate outcome / ship-review)</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
     <ul>
-      <li><em>Note (cost: small, safe today):</em> <code>interchangeable.rs:647</code> marks every object in <code>damage_received_this_turn</code> in <code>ReferenceCensus</code> rather than folding equal-damage twins in <code>same_permanent_state_cheap</code> like <code>attacks_this_turn</code>. Conservative and sound; defer unless search folding needs it.</li>
-      <li><em>Note (cost: small):</em> <code>layers.rs:4436</code> leaves <code>other_permanent_named: None</code> in <code>Eval</code> (same as <code>legendary_name_you_control</code>); no static ability uses either relation yet.</li>
+      <li><em>Note (cost: small, safe today):</em> <code>TurnState::damage_received_this_turn</code> (<code>turn.rs:754</code>) uses default slot-only <code>ObjectId</code> serialization on debug dumps while <code>CanonicalTurn</code> (<code>hash.rs:118</code>) already uses <code>exact</code>; add <code>ExactIds for Arc&lt;T&gt;</code> when convenient.</li>
+      <li><em>Note (cost: small, safe today):</em> <code>interchangeable.rs:647</code> conservatively marks objects in <code>damage_received_this_turn</code> in <code>ReferenceCensus</code> rather than folding equal-damage twins.</li>
+      <li><em>Note (cost: small):</em> <code>layers.rs:4436</code> leaves <code>other_permanent_named: None</code> in <code>Eval</code> (matching <code>legendary_name_you_control</code>); no static ability uses either relation yet.</li>
       <li><em>Note (cost: small):</em> <code>AttachHost::Player</code> in <code>resolution.rs:8770</code> still selects one player; no multi-player Aura-token card exists yet.</li>
-      <li><em>CI-only:</em> <code>npm --prefix academy/ui run check &amp;&amp; npm --prefix academy/ui test</code> has no <code>node_modules</code> in this checkout and will verify the new <code>badges.ts</code> / <code>badges.test.ts</code> changes in CI.</li>
+      <li><em>CI-only:</em> <code>npm --prefix academy/ui run check &amp;&amp; npm --prefix academy/ui test</code> has no <code>node_modules</code> in this checkout and will verify <code>badges.ts</code> / <code>badges.test.ts</code> in CI.</li>
     </ul>
   </div>
-  <div data-choice="f6" data-label="Deferred polish &amp; notes (separate outcome / ship-review)">
+  <div data-choice="f4" data-label="Deferred polish &amp; notes (separate outcome / ship-review)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1465,7 +1383,7 @@ p.damage_received_this_turn
 
 </section>
 </main>
-<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/c793e9-woe-8-woe","work":{"kind":"task","issue":"c793e9"},"steer":{"kind":"work","work_id":"c793e995-68a0-89e8-81f2-d41d6c667700"},"operations":[],"base":"origin/main","head":"0a78ab7cf","path":".lf/scratch/concept-review.html","build_id":"15529c7632a835c5","controls":[{"kind":"choice","id":"f1","label":"Duplicate woe.gruff_triplets breaks Oracle rulings gate (this work)","reference":"`.lf/scratch/concept-review.html` § Duplicate woe.gruff_triplets breaks Oracle rulings gate (this work): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"Sort damage_received_this_turn, wire Academy badges, add history_reads witness (this work)","reference":"`.lf/scratch/concept-review.html` § Sort damage_received_this_turn, wire Academy badges, add history_reads witness (this work): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"Close 2 scriptable Oracle rulings needs rows & fix 5 hollow witnesses (this work)","reference":"`.lf/scratch/concept-review.html` § Close 2 scriptable Oracle rulings needs rows & fix 5 hollow witnesses (this work): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"Add missing upstream-engine & CR mechanism scenarios (this work)","reference":"`.lf/scratch/concept-review.html` § Add missing upstream-engine & CR mechanism scenarios (this work): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f5","label":"Revert unrelated cn2.tsv regression & clean warnings (this work)","reference":"`.lf/scratch/concept-review.html` § Revert unrelated cn2.tsv regression & clean warnings (this work): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f6","label":"Deferred polish & notes (separate outcome / ship-review)","reference":"`.lf/scratch/concept-review.html` § Deferred polish & notes (separate outcome / ship-review): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":36,"min_revision":36}}</script>
+<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/c793e9-woe-8-woe","work":{"kind":"task","issue":"c793e9"},"steer":{"kind":"work","work_id":"c793e995-68a0-89e8-81f2-d41d6c667700"},"operations":[],"base":"bb3373198e3ec1d168ac5067977f12854a09c4e7","head":"56c74ef3e","path":".lf/scratch/concept-review.html","build_id":"b596cb0eb3cedebb","controls":[{"kind":"choice","id":"f1","label":"Close 2 scriptable Oracle rulings needs rows & fix 6 hollow witnesses (this work)","reference":"`.lf/scratch/concept-review.html` § Close 2 scriptable Oracle rulings needs rows & fix 6 hollow witnesses (this work): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"Add missing upstream-engine & CR mechanism edge-case tests (this work)","reference":"`.lf/scratch/concept-review.html` § Add missing upstream-engine & CR mechanism edge-case tests (this work): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"Add text_observation render assertion & rebuild stale native extension (this work)","reference":"`.lf/scratch/concept-review.html` § Add text_observation render assertion & rebuild stale native extension (this work): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"Deferred polish & notes (separate outcome / ship-review)","reference":"`.lf/scratch/concept-review.html` § Deferred polish & notes (separate outcome / ship-review): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":36,"min_revision":36}}</script>
 <script>
 (function () {
   "use strict";
