@@ -459,6 +459,61 @@ impl Game {
         self.has_restriction(permanent_id, Restriction::CantActivateAbilities)
     }
 
+    /// Whether a functioning static bars `player` from activating abilities,
+    /// mana abilities included (CR 605.3a), of some battlefield permanents
+    /// ("can't activate abilities of artifacts, creatures, or enchantments").
+    pub(super) fn has_activation_bars(
+        &self,
+        board: &super::statics::LayerBoard,
+        player: PlayerId,
+    ) -> bool {
+        board.player_modifications[player.0]
+            .iter()
+            .any(|rule| matches!(rule.modification, Modification::CantActivate(_)))
+            || self
+                .player_effects(player)
+                .any(|effect| matches!(effect.modification, Modification::CantActivate(_)))
+    }
+
+    /// Whether such a static bars `player` from activating `permanent_id`'s
+    /// abilities. Cards in other zones are never barred (CR 109.2).
+    pub(super) fn activation_barred_for(
+        &self,
+        board: &super::statics::LayerBoard,
+        player: PlayerId,
+        permanent_id: PermanentId,
+    ) -> bool {
+        board.player_modifications[player.0]
+            .iter()
+            .any(|rule| match &rule.modification {
+                Modification::CantActivate(permanents) => {
+                    rule.applies(self)
+                        && self.permanent_matches_predicate_on_board(
+                            permanent_id,
+                            permanents,
+                            super::statics::Asker::Source(rule.source),
+                            board,
+                        )
+                }
+                _ => false,
+            })
+            || self
+                .player_effects(player)
+                .any(|effect| match &effect.modification {
+                    Modification::CantActivate(permanents) => self
+                        .permanent_matches_predicate_on_board(
+                            permanent_id,
+                            permanents,
+                            effect.source_object.map_or(
+                                super::statics::Asker::Rules,
+                                super::statics::Asker::Source,
+                            ),
+                            board,
+                        ),
+                    _ => false,
+                })
+    }
+
     pub(super) fn activations_prohibited_on(
         &self,
         board: &super::statics::LayerBoard,
@@ -1143,6 +1198,7 @@ impl Game {
         self.end_effects(|effect| {
             effect.duration == EffectDuration::UntilYourNextTurn && effect.controller == player
         });
+        self.expire_next_turn_cast_grants(player);
         self.begin_controllers_next_turn(player);
         if self.state.effects.has_end_of_your_next_turn(player) {
             self.state.effects.begin_end_of_your_next_turn(player);

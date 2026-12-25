@@ -4752,8 +4752,10 @@ mod cache_tests {
         let holder = game.create_token("token.soldier", controller).unwrap();
         let object = game.permanent_object(holder).unwrap();
         let blocked_life_gain = |game: &Game, player| !game.can_gain_life(player);
-        let rules: [(Modification, fn(&Game, PlayerId) -> bool); 7] = [
+        type PlayerCheck = fn(&Game, PlayerId) -> bool;
+        let rules: [(Modification, PlayerCheck); 9] = [
             (Modification::CantGainLife, blocked_life_gain),
+            (Modification::CantPlayFromHand, Game::cant_play_from_hand),
             (Modification::CastOnlyFromHand, Game::casts_only_from_hand),
             (
                 Modification::CantCastOrActivateNonmana,
@@ -4770,6 +4772,13 @@ mod cache_tests {
             (
                 Modification::CantCastOrActivate,
                 Game::nonmana_priority_locked,
+            ),
+            (
+                Modification::CantActivate(Box::default()),
+                |game, player| {
+                    let board = game.layer_board();
+                    game.has_activation_bars(&board, player)
+                },
             ),
             (Modification::HandRevealed, |game, player| {
                 game.reveals_opponent_hand(game.next_player(player))
@@ -6641,6 +6650,7 @@ mod cache_tests {
             object,
             crate::state::card::SpellProfile::Front,
             &board.play_rules[player.0],
+            game.cant_play_from_hand_on(&board, player),
         );
         assert!(matches!(
             casts.next().and_then(|cast| cast.route),

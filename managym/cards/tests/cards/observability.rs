@@ -424,6 +424,8 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::CantLoseAndOpponentsCantWin),
         (true, Modification::DamageLifeFloor),
         (true, Modification::CantActivatePowerUp),
+        (true, Modification::CantActivate(Box::default())),
+        (true, Modification::CantPlayFromHand),
         (true, Modification::CantCast(Box::default())),
         (
             true,
@@ -3367,6 +3369,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             predicate: CardPredicate::creature(),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         })),
         AdditionalCost::kicker(ManaCost::parse("{4}")),
         AdditionalCost::Entwine(PaymentCost::Mana(ManaCost::parse("{1}{R}"))),

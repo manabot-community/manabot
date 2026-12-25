@@ -109,6 +109,7 @@ impl CasualtyInstance {
             },
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         }
     }
 }
@@ -805,6 +806,23 @@ impl Game {
         self.player_has(player, &Modification::CastOnlyFromHand)
     }
 
+    /// Whether `player` can't play lands or cast spells from their hand.
+    pub(crate) fn cant_play_from_hand(&self, player: PlayerId) -> bool {
+        self.cant_play_from_hand_on(&self.layer_board(), player)
+    }
+
+    pub(super) fn cant_play_from_hand_on(
+        &self,
+        board: &super::statics::LayerBoard,
+        player: PlayerId,
+    ) -> bool {
+        self.player_effects(player)
+            .any(|effect| effect.modification == Modification::CantPlayFromHand)
+            || board.player_modifications[player.0].iter().any(|rule| {
+                rule.modification == Modification::CantPlayFromHand && rule.applies(self)
+            })
+    }
+
     /// CR 116.2g, 702.139a: the revealed outside-game card may be put into hand
     /// as a special action during the owner's main phase with an empty stack.
     pub(super) fn take_companion_offer(&self, player: PlayerId) -> Option<ObjectId> {
@@ -1005,6 +1023,11 @@ impl Game {
         self.priority_activation_lock(player, Some(&board))
             .max(self.source_activation_lock_on(&board, object))
             .prohibits(ability)
+            || (self.has_activation_bars(&board, player)
+                && self
+                    .state
+                    .permanent_of(object)
+                    .is_some_and(|id| self.activation_barred_for(&board, player, id)))
     }
 
     pub(super) fn split_second_on_stack(&self) -> bool {
@@ -1150,11 +1173,12 @@ impl Game {
         object: ObjectId,
         profile: SpellProfile,
         rules: &PlayerPlayRules,
+        hand_barred: bool,
     ) -> impl Iterator<Item = CastChoices> + '_ {
         let zone = self.state.zones.zone_of(object);
         let routes = self.play_routes(player, object, profile, zone, rules);
         let card = &self.state[object];
-        let spell = (!routes.is_empty())
+        let spell = (!routes.is_empty() && (zone != Some(ZoneType::Hand) || !hand_barred))
             .then(|| crate::cards::content_pack::spell_face(card, profile))
             .flatten()
             .filter(|face| {
@@ -1267,7 +1291,13 @@ impl Game {
     ) -> Result<CastChoices, AgentError> {
         let board = self.layer_board();
         let mut casts = self
-            .permitted_priority_casts(player, object, profile, &board.play_rules[player.0])
+            .permitted_priority_casts(
+                player,
+                object,
+                profile,
+                &board.play_rules[player.0],
+                self.cant_play_from_hand_on(&board, player),
+            )
             .filter(|cast| cast.flash_cleanup_sacrifice == flash_cleanup_sacrifice);
         match selected {
             Some(route) => casts.find(|cast| cast.route.unwrap_or(PlayRoute::Hand) == route),
@@ -2676,7 +2706,9 @@ impl Game {
         // order, so each card a discard or sacrifice puts into the graveyard
         // is one more card delve may exile (CR 702.66a): it pays {1} of the
         // generic part and nothing else.
-        let payable = |game: &Game, arrivals: usize, sacrifice: Option<(&[PermanentId], usize)>| {
+        let payable = |game: &Game,
+                       arrivals: usize,
+                       sacrifice: Option<(&[PermanentId], usize, bool)>| {
             let cost = help.cost_after_arrivals(cost, arrivals);
             game.payable_with_help_and_life(
                 player,
@@ -2701,7 +2733,7 @@ impl Game {
             )
         };
         if let SpellPaymentProbe::Sacrifices(ids, count) = probe {
-            return count <= ids.len() && payable(self, 0, Some((ids, count)));
+            return count <= ids.len() && payable(self, 0, Some((ids, count, false)));
         }
         let discards = extra
             .iter()
@@ -2792,12 +2824,20 @@ impl Game {
             let Some(first) = candidates.next() else {
                 return false;
             };
-            if payable(self, discarded, Some((&[first], 1))) {
+            if payable(
+                self,
+                discarded,
+                Some((&[first], 1, sacrifice.distinct_names)),
+            ) {
                 return true;
             }
         }
         let candidates: Vec<_> = candidates.collect();
-        payable(self, discarded, Some((&candidates, owed)))
+        payable(
+            self,
+            discarded,
+            Some((&candidates, owed, sacrifice.distinct_names)),
+        )
     }
 
     /// Whether `player` can forage for `spell` by exiling three graveyard
@@ -2811,7 +2851,7 @@ impl Game {
         spell: ObjectId,
         discarded: usize,
         delve: bool,
-        payable: &dyn Fn(&Game, usize, Option<(&[PermanentId], usize)>) -> bool,
+        payable: &dyn Fn(&Game, usize, Option<(&[PermanentId], usize, bool)>) -> bool,
     ) -> bool {
         let graveyard = self.graveyard_payers(player, spell);
         let needed = usize::from(FORAGE_CARDS);

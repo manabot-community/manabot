@@ -3932,6 +3932,7 @@ impl PaymentCost {
             },
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         })
     }
 
@@ -11446,6 +11447,7 @@ mod tests {
                 predicate: CardPredicate::default(),
                 another,
                 attached_to_source: false,
+                distinct_names: false,
             })
         };
         assert!(sacrifice(true).reads(R::SourceObject));
