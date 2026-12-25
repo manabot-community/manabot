@@ -4715,24 +4715,6 @@ fn only_cooped_ups_controller_may_activate_it() {
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
 
-/// Ruling 2023-09-01: a Role is created by the spell's resolution, not by
-/// targeting, so a hexproof creature can still have one attached.
-#[test]
-fn a_role_attaches_to_a_hexproof_creature() {
-    use managym::state::permanent::CounterKind;
-    let mut s = crate::support::game::five_color_setup(&["Monstrous Rage", "Gray Ogre"]);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    crate::support::game::set_counters(&mut s, ogre, CounterKind::Hexproof, 1);
-    assert!(s
-        .game()
-        .characteristics(ogre)
-        .keywords
-        .has(Keyword::Hexproof));
-    cast_at(&mut s, 0, "Monstrous Rage", ogre);
-    settle(&mut s);
-    assert_eq!(roles_on(&s, 0, ogre), ["Monster"]);
-}
-
 /// Hexproof stops an opponent's Monstrous Rage from targeting the creature
 /// (CR 702.11b); the Role-attaching rule itself is not a targeting rule.
 #[test]

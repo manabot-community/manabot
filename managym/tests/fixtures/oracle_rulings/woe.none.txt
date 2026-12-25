@@ -23,7 +23,6 @@ woe.spell_stutter
 woe.sugar_rush
 woe.taken_by_nightmares
 woe.the_huntsmans_redemption
-woe.gruff_triplets
 woe.a_tale_for_the_ages
 woe.bestial_bloodline
 woe.candy_trail
