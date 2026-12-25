@@ -2760,14 +2760,15 @@ def summarize_gate1(source: str | Path) -> dict[str, Any]:
 
 def report() -> Report:
     return Report(
-        title="Stage 0 ($0 M4 Max gates): unseen-set & purged-Standard zero-shot audit, swap oracle, and 4-way search decomposition",
+        title="Stage 0: zero-shot transfer, one-card-swap deck oracle, and where search lift comes from",
         summary=(
-            "Pre-spend $0 M4 Max MLX diagnostic gates gating the Direction 1 + "
-            "Card-JEPA roadmap: unseen Limited (DFT, EOE, TDM, ECL) and purged-"
-            "Standard zero-shot audits with max_actions=64 overflow checks, a "
-            "128-swap Limited.build deck oracle and V_deck baseline suite, a "
-            "4-way flat32 (beta=0.02) search-lift decomposition, and 91-position "
-            "tactics + local Forge external anchors."
+            "Exploratory $0 M4 Max audit. 9-set champions transfer zero-shot to unseen "
+            "Limited (66-67% macro vs native-v4) and deduplicated Standard (~66%). A "
+            "32-game one-card-swap oracle is noise (split-half rho +0.04), so it cannot "
+            "gate Card-JEPA. Closed-deck flat32 search with the deck hypothesizer gets "
+            "63.3% vs raw against 64.8% with the oracle hand; the learned hand predictor "
+            "hurts search. Neural policies beat local Forge (59-65%); 9-set generalists "
+            "trail the heuristic on TLA tactics."
         ),
         tier="experiment",
         verdict="inconclusive",
@@ -2777,13 +2778,15 @@ def report() -> Report:
             "standard",
             "deck-oracle",
             "search-decomposition",
+            "beliefs",
             "tactics",
             "forge",
         ),
         revisit=(
-            "Card-JEPA MTG-792 completion",
-            "PRs #1160/#1163/#1164 Standard merge",
-            "MSH defect 4aa838 fix",
+            "Standard coverage PRs #1160/#1163/#1164 merged",
+            "NameScope defect 80651a or MSH defect 4aa838 fixed",
+            "swap oracle reaches split-half rho >= 0.5",
+            "calibrated OpponentHandPredictor or cross-set deck belief",
         ),
         body=markdown_file("reports/stage0_m4_gates.md"),
     )

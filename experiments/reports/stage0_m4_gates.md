@@ -1,164 +1,172 @@
-# Stage 0 ($0 M4 Max Gates): Unseen-Set & Purged-Standard Zero-Shot Audit, One-Card-Swap Deck Oracle, and 4-Way Search-Lift Decomposition
+# Stage 0: zero-shot transfer, a one-card-swap deck oracle, and where search lift comes from
 
-All four pre-spend Stage 0 diagnostic gates ran sequentially on local Apple M4 Max (128 GiB RAM, MLX `bf16`, `ETUDE_EVAL_WORKERS=1`) at **USD 0.00** cloud GPU spend. Every gate produced a clear operational decision for Direction 1 (multi-format / Constructed scaling) and Card-JEPA (`MTG-792`):
+Before spending GPU money on multi-format scaling (Direction 1) and Card-JEPA (`MTG-792`), we asked four cheap questions on the local M4 Max, at USD 0:
 
-- **Gate 1 (Zero-shot unseen Limited & purged Standard — GREEN, plus one engine defect caught):** Frozen 9-set champions (`geo-fast-u2500` and `flat-9set-u2500`) transfer zero-shot to four never-trained Limited sets (`DFT`, `EOE`, `TDM`, `ECL`) at **66.4% / 67.0%** macro-mean vs `native-v4` and to purged Standard (23 unique `<=4`-swap components) at **65.6% / 66.4%** vs `native-v4` with **0/32** `max_actions=64` overflows (`max_offers = 62`, leaving only 2 slots of headroom). On `ECL`, `geo-vs-flat` caught a real `managym` vocabulary omission — `TokenKind::Structure` `"NameScope"` (`(1, 1473493978)`) from chosen-type behold is absent from `managym.runtime_tokens()` (filed as defect Task `80651a`).
-- **Gate 2 (One-card-swap deck oracle — NOISE-FLOOR WARNING for `MTG-792`):** Across 128 `Limited.build`-verified swaps (`8,192` paired MLX games, `K=16` shared opponents × `2` seats = `32` games/variant, zero failures), split-half rank correlation does **not** clear `0` overall (`ρ = +0.036 [-0.143, +0.216]`) or on the 96 matched nonbasic swaps (`ρ = -0.032 [-0.234, +0.175]`), because a single swapped card in a 40-card deck is drawn in only ~1/3 of games and its true `~0.5–2 pp` effect is buried under `~7.3 pp` 32-game sampling noise. Only gross controls clear signal (`basic_land mean_delta = -7.03 pp`, `off_color ρ = +0.296`; turn-0 `V(s_0)` detects controls at `AUC = 0.611`, `ρ = +0.374`; `deck_stats + colored_sources` gets `AUC = 0.642` on controls; 384D linear probes on frozen RL `encode_card_rules` overfit noisy `N=128` labels at `AUC = 0.398`). **Recommendation:** Do **not** gate `MTG-792` on a 32-game single-card-swap oracle — either condition on games where the swapped card is drawn / forced into the opening hand, increase games/swap by ~16–64×, or use 4-card package / 4-of Constructed swaps.
-- **Gate 3 (4-way `flat32` search-lift decomposition — PURE LOOKAHEAD DOMINATES):** Across 128 held-out TLA deals (`2,048` replay-verified search games under `tla-pure-rl-s91002`, `beta=0.02`, zero failures), closed-deck `OpponentDeckHypothesizer` (`63.28% [60.35, 66.41]`) recovers **89.5%** of the exact oracle-hand search lift (`64.84% [61.52, 67.97]`; `oracle - closed = +1.56 pp [-2.73, +5.86]`). Known decklists add **~0 pp** over `OpponentDeckHypothesizer` (`open-uniform = 62.70%`, `delta = -0.59 pp [-4.30, +3.12]`), while plugging the current `OpponentHandPredictor` into `flat32` slightly **hurts** (`60.35%`, `-2.34 pp [-5.66, +0.98]` vs `open-uniform`, leaving `+4.49 pp [+1.37, +7.81]` headroom to `oracle-hand`) despite beating physical uniform held-out NLL (`1.972` vs `2.188`, `-0.216 nats`). **Recommendation:** Prioritize search speed/rollout quality and cross-set deck generalization over TLA single-set deck-belief refinement, and diagnose hand-predictor sampling calibration before shipping it in search.
-- **Gate 4 (External anchors — 91-position TLA tactics & local Forge 2.0.16):** Single-set TLA policies (`tla-u1500-ema` **56.0%** [51/91], `tla-pure-rl-s91002` **53.8%** [49/91]) beat `heuristic` (**51.6%** [47/91]) on TLA tactics, while 9-set generalists trail on TLA-specific tactics (`flat-9set-u2500` **42.9%** [39/91], `geo-fast-u2500` **38.5%** [35/91]); every neural model scores **0/3** on `holding_up` except `tla-u1500-ema` (1/3). Against local Forge 2.0.16 (50 mirrored pairs/arm, closed decklists), every neural champion beats Forge decisively: `tla-pure-rl-s91002` **65.0%** `[57.0, 73.0]` (zero-fallback **75.0%**), `tla-geo-fast-u2500` **61.0%** `[54.0, 68.0]`, and `fdn-geo-fast-u2500` **59.0%** `[48.0, 69.0]` (zero-fallback **63.6%**, only 7 translation errors), vs `tla-heuristic` **44.0%** `[37.0, 51.0]`.
+1. **Do the 9-set champions play sets and formats they never trained on?** Yes. Against `native-v4` they score 62–76% on four unseen Limited sets and about 66% on a deduplicated Standard sample, with no retraining.
+2. **Can paired games rank one-card deck swaps well enough to grade Card-JEPA?** Not at 32 games per swap. Two halves of the opponents do not agree on the ranking (split-half ρ = +0.04 [−0.14, +0.22]). Only the obvious controls, such as cutting a basic land, show up.
+3. **How much of the ~61% `flat32` search lift comes from hidden information?** Very little. Closed-deck search with the learned deck hypothesizer wins 63.3% against the raw policy. Oracle knowledge of the opponent's hand reaches 64.8%, so perfect information adds +1.6 pp [−2.7, +5.9]. The learned hand predictor makes search slightly worse.
+4. **How do the champions score against anchors other than `native-v4`?** All three neural arms beat local Forge 2.0.16 (59–65%), while the heuristic does not (44%). On the 91 TLA tactics positions, the 9-set generalists score below the heuristic (38–43% vs 52%). The TLA specialists score at or above it (54–56%).
 
----
+| Question | Headline number | What to change |
+| --- | --- | --- |
+| Zero-shot transfer | 66.4% / 67.0% macro-mean on DFT, EOE, TDM, ECL; 65.6% / 66.4% on Standard | Start Constructed work from the 9-set checkpoint. Fix the `NameScope` token gap first (`80651a`). |
+| Swap oracle | split-half ρ +0.04; matched swaps −0.03 | Do not gate `MTG-792` on single-card swaps at this game count. |
+| Search decomposition | closed-hypothesizer 63.3%, oracle-hand 64.8% | Spend search effort on speed and rollouts, not on TLA belief refinement. Keep the hand predictor out of search. |
+| External anchors | Forge 59–65% (neural) vs 44% (heuristic) | The 9-set generalists are weaker tacticians on TLA than the TLA specialists. |
 
-## Gate 1: Unseen Limited & Purged Standard Zero-Shot Audit
-
-### Standard Near-Duplicate & `max_actions=64` Overflow Pre-Audit
-
-On `experiments/data/stage0_m4_gates/standard_sample_v1.json` (88 tournament lists across 6 events: early `{93781, 93995, 94246}` vs late `{95253, 95255, 95486}`):
-
-- **Near-duplicate leakage (`<=4` card swaps):** `53/88` entries overall (`52` components, `18` cross-event, `6` cross-split overlapping components) sit within `<=4` swaps across events. At HEAD (`307c9b3341`, prior to PRs #1160/#1163/#1164), **41/88** maindecks are playable (`25/41` within `<=4` swaps across events), collapsing into **23 canonical `<=4`-swap components** (`12` early-only, `9` late-only, `2` cross-split overlapping).
-- **`max_actions=64` capacity check (`standard-audit`, 16 purged deals = 32 games under `geo-fast-u2500`):**
-  - `DecisionSettings(max_actions=64, action_overflow="error")`: **32/32 complete, 0 capacity failures (0.0%)**.
-  - `DecisionSettings(max_actions=512, action_overflow="error")`: **32/32 complete**, `7,932` decisions, `p95 = 8`, `p99 = 13`, **`max_offers = 62`**, `0` decisions `> 64`. Zero overflows occur on the 41-deck playable subset, but a peak of `62` leaves almost no margin once the remaining 47 combo/midrange Standard lists land.
-
-### Zero-Shot Evaluation Scores (32 Disjoint Deals = 128 Games per Tournament)
-
-| Population | `geo-fast-u2500` vs `native-v4` | `flat-9set-u2500` vs `native-v4` | Direct H2H `geo-fast` vs `flat-9set` | Complete Deals |
-| --- | --- | --- | --- | --- |
-| **DFT** (unseen Limited) | **66.4%** `[57.8, 74.2]` | **65.6%** `[57.0, 73.4]` | 43.0% `[35.2, 50.8]` | 32 / 32 / 32 |
-| **EOE** (unseen Limited) | **62.5%** `[54.7, 70.3]` | **66.4%** `[59.4, 73.4]` | 46.9% `[41.4, 52.3]` | 32 / 32 / 32 |
-| **TDM** (unseen Limited) | **65.6%** `[57.0, 74.2]` | **60.2%** `[52.3, 67.2]` | 50.0% `[41.4, 58.6]` | 32 / 32 / 32 |
-| **ECL** (unseen Limited) | **71.1%** `[64.1, 78.1]` | **75.8%** `[69.5, 82.0]` | 51.9% `[40.4, 61.5]`* | 32 / 32 / 13* |
-| **Unseen Limited macro-mean** | **66.4%** | **67.0%** | 48.0% | — |
-| **Purged Standard** (23 components) | **65.6%** `[57.8, 73.4]` | **66.4%** `[58.6, 74.2]` | 54.7% `[47.7, 60.9]` | 32 / 32 / 32 |
-
-*\*`stage0-ecl-geo-vs-flat-agents-v1`: 13/32 deals completed (`52` games) and 19/32 failed when a `VectorEnv` batch hit `PyAgentError: unadmitted policy input program word (1, 1473493978)` (`TokenKind::Structure` `"NameScope"`, emitted by ECL chosen-type behold via `managym/src/flow/payment.rs:behold_type_scope` and omitted from `managym.runtime_tokens()`). Kept intact (not retried/censored) and filed as defect Task `80651a`.*
-
-**Takeaway:** Both 9-set policies transfer cleanly to four never-trained Limited sets and 60-card Constructed Standard (`62.5–75.8%` vs `native-v4`) with zero retraining. `geo-fast-u2500` and `flat-9set-u2500` perform very similarly zero-shot (`flat-9set` edges out `geo-fast` slightly on `DFT`/`EOE` H2H; `geo-fast` edges out `flat-9set` on Standard H2H `54.7%`), confirming single-seed variance is modest relative to the huge zero-shot generalization signal.
+This study is **exploratory**. It has one seed per checkpoint, 32 deals per Gate 1 cell, and one pilot for the swap oracle. Read the numbers as directions, not as settled effect sizes.
 
 ---
 
-## Gate 2: One-Card-Swap Deck Oracle & `V_deck` Signal Gate
+## 1. Zero-shot transfer to unseen Limited and to Standard
 
-128 `managym.format.Limited.build`-verified one-card swaps (`48 TLA + 48 FDN + 32 unseen DFT`: `96` color+MV-matched nonbasic + `16` off-color negative controls + `16` basic-land controls) × `16` shared opponents × `2` seats × `2` variants = **8,192 paired MLX `bf16` games** under frozen `geo-fast-u2500` on both seats (`0` failures).
+We scored the two frozen 9-set checkpoints (`geo-fast-u2500` = geometric-expansion-fast at u2500 EMA, and `flat-9set-u2500`) against `native-v4` on four playable Limited sets absent from training. `MSH` was skipped because of defect `4aa838`. We also scored them on a Standard tournament sample. Each cell has 32 disjoint deals, which is 128 games with seats averaged.
 
-### Split-Half Reliability (`8` vs `8` Disjoint Opponents)
-
-| Stratum / Set | Swaps (`n`) | Split-Half Spearman `ρ` | 95% Bootstrap CI | Spearman-Brown | Mean `|ΔWR|` | Mean `ΔWR` |
-| --- | --- | --- | --- | --- | --- | --- |
-| **All swaps** | 128 | `+0.036` | `[-0.143, +0.216]` | `+0.070` | `7.30 pp` | `-1.59 pp` |
-| **Matched nonbasic** | 96 | `-0.032` | `[-0.234, +0.175]` | `-0.065` | `6.93 pp` | `-0.94 pp` |
-| **Off-color control** | 16 | `+0.296` | `[-0.305, +0.768]` | `+0.457` | `7.81 pp` | `0.00 pp` |
-| **Basic-land control** | 16 | `+0.003` | `[-0.478, +0.523]` | `+0.006` | `8.98 pp` | `-7.03 pp` |
-| TLA (`36/6/6`) | 48 | `+0.120` | `[-0.178, +0.406]` | `+0.214` | `7.55 pp` | `-0.78 pp` |
-| FDN (`36/6/6`) | 48 | `-0.006` | `[-0.285, +0.277]` | `-0.012` | `7.16 pp` | `-1.43 pp` |
-| DFT (`24/4/4`, unseen) | 32 | `-0.065` | `[-0.446, +0.316]` | `-0.138` | `7.13 pp` | `-3.03 pp` |
-
-### Baseline Probe Comparison (108 Non-Zero Swaps: 80 Matched, 28 Controls)
-
-| Baseline | All Sign Acc / AUC / `ρ` | Matched Sign Acc / AUC / `ρ` | Controls Sign Acc / AUC / `ρ` | Unseen DFT Sign Acc / AUC / `ρ` |
-| --- | --- | --- | --- | --- |
-| **Turn-0 `V(s_0)`** (zero-shot) | **56.5%** / **0.572** / **+0.131** | **56.2%** / **0.562** / **+0.081** | **57.1%** / 0.611 / **+0.374** | **62.5%** / 0.519 / -0.021 |
-| **`deck_stats + colored_sources`** (5-fold L2 logistic) | 53.7% / 0.471 / -0.082 | 53.8% / 0.384 / -0.195 | 53.6% / **0.642** / +0.175 | 58.3% / **0.570** / +0.019 |
-| **`deck_stats + colored_sources`** (5-fold ridge) | 56.5% / 0.492 / -0.077 | 53.8% / 0.415 / -0.175 | — | 58.3% / 0.563 / +0.009 |
-| **Frozen RL `encode_card_rules`** (384D 5-fold L2 logistic) | 46.3% / 0.398 / -0.189 | 45.0% / 0.350 / -0.260 | 50.0% / 0.517 / -0.034 | 33.3% / 0.370 / -0.256 |
-| **Frozen RL `encode_card_rules`** (zero-shot cosine synergy) | 52.8% / 0.547 / +0.020 | 47.5% / 0.488 / -0.054 | — | — |
-
-**Why the oracle failed to clear `ρ > 0`:** In a 40-card deck, a single swapped card is seen in only ~25–35% of games. Even with CRN pairing, the per-swap 32-game `mean |ΔWR|` is `7.30 pp`, which swamps true matched single-card deltas (`~0.5–2 pp`). Turn-0 `V(s_0)` still beats chance on the 32 controls (`ρ = +0.374`) because it observes the exact opening 7 and immediately penalizes uncastable spells or mana-ratio shifts when the swapped card is drawn. High-dimensional linear probes (`384D`) on `N=128` noise-dominated labels fail via overfitting (`AUC = 0.398`). For `MTG-792`, swap-ranking evaluation needs higher per-swap SNR (conditioning on opening-hand presence, multi-card swaps, or `>=512` games/swap).
-
----
-
-## Gate 3: 4-Way `flat32` Search-Lift Decomposition
-
-### Strictly Train-Split Belief Model Verification (`prepare-beliefs`)
-
-Both TLA belief models were trained strictly on TLA `train` (`fit`) pools (`2,400` closed games for deck belief / `3,000` steps; `1,200` games for hand belief / `2,000` steps) with zero held-out leakage:
-
-- **`OpponentDeckHypothesizer` (held-out TLA pools, 8 reveals):** `3.703` vs `5.849` Uniform (`-2.146 nats/draw`).
-- **`OpponentHandPredictor` (held-out TLA games, `982/982` roots materialized):** `1.972` vs `2.188` Physical (`-0.216 nats`).
-
-### 4-Way `flat32` (`beta=0.02`) vs Raw `tla-pure-rl-s91002` (128 Held-Out TLA Deals `208..335`, 512 Games/Arm)
-
-| World Model Arm | Disclosure | Win Rate vs Raw | Paired 95% CI | Mean / p95 Decision | Search Roots |
-| --- | --- | --- | --- | --- | --- |
-| **(a) `closed-hypothesizer`** | `closed` | **63.28%** | `[60.35%, 66.41%]` | `0.209s` / `0.971s` | `13,816` (`442,112` worlds, 0 infeasible) |
-| **(b) `open-uniform`** | `open` | **62.70%** | `[59.77%, 65.62%]` | `0.194s` / `0.820s` | `14,065` |
-| **(c) `open-hand-predictor`** | `open` | **60.35%** | `[57.42%, 63.48%]` | `0.114s` / `0.465s` | `11,886` (+ `2,259` zero-hidden/skipped) |
-| **(d) `oracle-hand`** | `open` | **64.84%** | `[61.52%, 67.97%]` | `0.170s` / `0.716s` | `14,289` |
-
-### Paired Decomposition Contrasts (128 Common Deals)
-
-| Contrast | Delta | Paired 95% CI | Interpretation |
+| Population | `geo-fast` vs `native-v4` | `flat-9set` vs `native-v4` | `geo-fast` vs `flat-9set` |
 | --- | --- | --- | --- |
-| **Decklist in search** (`open-uniform` − `closed-hypothesizer`) | `-0.59 pp` | `[-4.30, +3.12]` | `OpponentDeckHypothesizer` already closes the decklist gap in closed-deck `flat32`. |
-| **Learned hand belief** (`open-hand-predictor` − `open-uniform`) | `-2.34 pp` | `[-5.66, +0.98]` | Lower NLL did not translate to search strength; current hand sampling slightly hurts. |
-| **Remaining hand headroom** (`oracle-hand` − `open-hand-predictor`) | **`+4.49 pp`** | `[+1.37, +7.81]` | Statistically significant gap from current hand predictor to oracle hand. |
-| **Total hidden-hand gap** (`oracle-hand` − `open-uniform`) | `+2.15 pp` | `[-1.37, +5.66]` | Modest (~2 pp) true hidden-hand ceiling on top of open-uniform `flat32`. |
-| **Total info gap** (`oracle-hand` − `closed-hypothesizer`) | `+1.56 pp` | `[-2.73, +5.86]` | **~89.5%** of oracle `flat32` search lift (`+13.28` of `+14.84 pp`) is pure lookahead + existing deck hypothesizer. |
+| DFT | 66.4% [57.8, 74.2] | 65.6% [57.0, 73.4] | 43.0% [35.2, 50.8] |
+| EOE | 62.5% [54.7, 70.3] | 66.4% [59.4, 73.4] | 46.9% [41.4, 52.3] |
+| TDM | 65.6% [57.0, 74.2] | 60.2% [52.3, 67.2] | 50.0% [41.4, 58.6] |
+| ECL | 71.1% [64.1, 78.1] | 75.8% [69.5, 82.0] | 51.9% [40.4, 61.5] (13/32 deals) |
+| Unseen Limited, macro-mean | **66.4%** | **67.0%** | 48.0% |
+| Standard (23 deduplicated components) | **65.6%** [57.8, 73.4] | **66.4%** [58.6, 74.2] | 54.7% [47.7, 60.9] |
 
-**Raw disclosure confound control (256 paired games on deals `208..335`):** `decklists="open"` vs `"closed"` shifts raw policy seat-0 win rate by `-0.39 pp` (`64.5%` identical winners), confirming decklist disclosure does not materially bias the raw opponent.
+**What it shows.** Card-text encoding carries both policies onto new cards, and onto 60-card Constructed, with no visible cliff. The two curricula are indistinguishable here: head-to-head they average 48% on unseen Limited and 55% on Standard, and every interval except DFT covers 50%. The ordering flips from set to set, which is what single-seed noise looks like.
 
----
+**Leakage and truncation checks.**
+- *Near-duplicates.* 53 of the 88 Standard lists sit within four card swaps of a list from another event. Only 41 of the 88 are playable at this commit. We collapsed those 41 into 23 components of lists within four swaps of each other and scored one deck per component. This keeps the score from counting near-copies of the same list.
+- *Action capacity.* We replayed 32 Standard games under `action_overflow="error"`. None hit the `max_actions=64` limit, but the widest decision offered **62 actions**. The 47 combo and midrange lists still unplayable are the likeliest to cross 64.
 
-## Gate 4: External Anchors (91-Position TLA Tactics & Local Forge 2.0.16)
+**Engine defect caught.** Of the 32 ECL `geo-vs-flat` deals, 19 failed on `unadmitted policy input program word (1, 1473493978)`. That word is the `NameScope` structure token emitted by ECL's chosen-type behold, and it is missing from `managym.runtime_tokens()`. The failures stay in the denominator; nothing was censored or retried. The fix is filed as Task `80651a`. It only bit in the H2H cell, because both seats are neural there and both encoders must admit the token.
 
-### 91-Position TLA Tactics Suite (`subset="tla"`, MLX, 0 Failures)
-
-| Policy | Overall | Solved | `lethal` (14) | `sequencing` (10) | `mana` (10) | `combat_tricks` (8) | `blocking` (8) | `alpha_strike` (10) | `race` (9) | `holding_up` (3) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `random` | 5.3% | 153/2912 | 5.4% | 2.2% | 5.6% | 5.9% | 5.1% | 2.2% | 5.6% | 2.1% |
-| `heuristic` | 51.6% | 47/91 | 57.1% | 40.0% | 50.0% | 50.0% | 62.5% | 60.0% | 55.6% | 33.3% |
-| `geo-fast-u2500` | 38.5% | 35/91 | 50.0% | 60.0% | 50.0% | 25.0% | 50.0% | 20.0% | 33.3% | 0.0% |
-| `flat-9set-u2500` | 42.9% | 39/91 | 50.0% | 60.0% | 50.0% | 37.5% | 50.0% | 40.0% | 33.3% | 0.0% |
-| `tla-u1500-ema` | **56.0%** | **51/91** | 71.4% | 80.0% | 40.0% | 50.0% | 62.5% | 40.0% | 66.7% | 33.3% |
-| `tla-pure-rl-s91001` | 49.5% | 45/91 | 71.4% | 70.0% | 70.0% | 50.0% | 37.5% | 50.0% | 33.3% | 0.0% |
-| `tla-pure-rl-s91002` | **53.8%** | **49/91** | 64.3% | 70.0% | 60.0% | 62.5% | 50.0% | 50.0% | 55.6% | 0.0% |
-
-### Local Forge 2.0.16 (`50` Mirrored Pairs = `100` Games/Arm, Closed Decklists)
-
-| Arm | Deck Suite | Win Rate | Paired 50-Deal 95% CI | Wilson 95% CI | Zero-Fallback WR | Fallback Rate | Translation Errors |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `tla-heuristic` | `tla-trophies` | 44.0% | `[37.0%, 51.0%]` | `[34.7%, 53.8%]` | 36.8% | 3.65% | 54 |
-| `tla-geo-fast-u2500` | `tla-trophies` | **61.0%** | `[54.0%, 68.0%]` | `[51.2%, 70.0%]` | 50.0% | 8.68% | 252 |
-| `tla-pure-rl-s91002` | `tla-trophies` | **65.0%** | `[57.0%, 73.0%]` | `[55.3%, 73.6%]` | **75.0%** | 8.53% | 317 |
-| `fdn-geo-fast-u2500` | `fdn-trophies` | **59.0%** | `[48.0%, 69.0%]` | `[49.2%, 68.1%]` | **63.6%** | 2.65% | 7 |
+**Strongest confound.** `native-v4` is a heuristic whose strength also varies by set. "66% on unseen sets" does not show that the policy generalizes as well as it plays in distribution. It shows that the policy stays well above a fixed rules-based anchor. A held-out-set ceiling would need a policy trained on that set.
 
 ---
 
-## Revisit Triggers & Next Steps
+## 2. One-card-swap deck oracle
 
-1. **Re-run Gate 1B on full Standard** after PRs #1160/#1163/#1164 merge (covering the remaining 47/88 decks) and monitor whether `max_offers` crosses `64` (already `62` on the 41-deck subset).
-2. **Fix defect Task `80651a`** (`NameScope` missing from `managym.runtime_tokens()`) and re-run `stage0-ecl-geo-vs-flat-agents-v1` (and `MSH` once defect `4aa838` lands).
-3. **Redesign `MTG-792` swap-ranking oracle** before spending GPU budget scoring Card-JEPA on single-card swaps: require opening-hand conditioning, multi-card package swaps, or `>=512` games/swap so split-half `ρ` clears `0.5` before training probes.
-4. **Audit `OpponentHandPredictor` calibration in `flat32`**: `open-hand-predictor` dropped `-2.34 pp` vs `open-uniform` despite `-0.216 nats` NLL gain (leaving `+4.49 pp` to `oracle-hand`); test temperature/mixture smoothing before investing further in hand-belief scaling.
+**Question.** Card-JEPA is supposed to judge cards. One way to grade it: build a real deck, swap one card for another, and check whether the model predicts which version wins more. That needs an oracle whose swap rankings repeat.
+
+**Method.** We built 128 legal one-card swaps with `Limited.build`: 48 TLA, 48 FDN and 32 from unseen DFT. Of these, 96 were matched on color and mana value, 16 were off-color controls and 16 replaced a spell with a basic land. Each swap played 16 shared opponents × 2 seats × 2 variants with common random numbers under frozen `geo-fast-u2500` on both seats. That came to 8,192 games with zero failures. Reliability is the Spearman ρ between swap rankings from two disjoint halves of 8 opponents each.
+
+| Stratum | n | Split-half ρ [95% CI] | Mean \|ΔWR\| | Mean ΔWR |
+| --- | --- | --- | --- | --- |
+| All swaps | 128 | +0.036 [−0.143, +0.216] | 7.3 pp | −1.6 pp |
+| Matched nonbasic | 96 | −0.032 [−0.234, +0.175] | 6.9 pp | −0.9 pp |
+| Off-color control | 16 | +0.296 [−0.305, +0.768] | 7.8 pp | 0.0 pp |
+| Basic-land control | 16 | +0.003 [−0.478, +0.523] | 9.0 pp | **−7.0 pp** |
+
+**Why it failed.** A single card in a 40-card deck is drawn in roughly a third of games. In the rest, both variants play the same game. The typical measured swap effect (|ΔWR| ≈ 7 pp) is about what 32-game binomial noise alone produces. Our guess, not a measurement, is that true matched-swap effects are 0.5–2 pp. If that is right, a stable ranking needs hundreds of games per swap, or games conditioned on the swapped card being drawn. The basic-land control does show a real −7 pp shift in the mean. Its ranking is still unreliable, because the size of that loss varies from swap to swap less than the noise does.
+
+**Baselines on the noisy labels** (108 swaps with a nonzero delta):
+
+| Predictor | AUC (all) | ρ (all) | AUC (controls) |
+| --- | --- | --- | --- |
+| Turn-0 value `V(s_0)`, zero-shot | **0.572** | **+0.131** | 0.611 |
+| `deck_stats + colored_sources`, 5-fold logistic | 0.471 | −0.082 | **0.642** |
+| Frozen RL `encode_card_rules`, 384-d 5-fold logistic | 0.398 | −0.189 | 0.517 |
+| `encode_card_rules` cosine synergy, zero-shot | 0.547 | +0.020 | — |
+
+The value head notices the controls, an uncastable off-color card or a missing spell, from the opening hand alone. On matched swaps, nothing beats chance, and the 384-dimensional probe overfits its 128 noisy labels. **This is a statement about the oracle, not about the encoders.** The labels are too noisy to tell good card representations from bad.
+
+**Recommendation.** Do not use a 32-game single-card swap as the Card-JEPA gate. Choose the cheapest of three fixes, in this order: (1) score only games where the swapped card was drawn, ideally forced into the opening hand; (2) swap 4-card packages or Constructed 4-ofs; (3) play 16–64× more games per swap. Before scoring any model, require split-half ρ ≥ 0.5 on the matched stratum.
+
+---
+
+## 3. Where `flat32` search lift comes from
+
+**Question.** Earlier, `flat32` search (32 sampled worlds, β = 0.02) beat its raw policy about 61% of the time on TLA. Is that lift lookahead, or is it knowledge of hidden cards? We held the policy fixed (`tla-pure-rl-s91002`, the TLA pure-RL continuation champion at 79.5% vs `native-v4`) and changed only how search samples the opponent's hidden cards. Each arm played 128 held-out TLA deals, or 512 games, against the same raw policy.
+
+| How search samples worlds | Win rate vs raw [paired 95% CI] | Mean / p95 decision time |
+| --- | --- | --- |
+| (a) Closed deck, `OpponentDeckHypothesizer` | 63.3% [60.4, 66.4] | 0.21 s / 0.97 s |
+| (b) Open decklist, uniform hand | 62.7% [59.8, 65.6] | 0.19 s / 0.82 s |
+| (c) Open decklist, `OpponentHandPredictor` | 60.4% [57.4, 63.5] | 0.11 s / 0.47 s |
+| (d) Oracle hand (true opponent hand) | **64.8%** [61.5, 68.0] | 0.17 s / 0.72 s |
+
+| Contrast (paired over 128 deals) | Δ [95% CI] |
+| --- | --- |
+| Knowing the decklist: (b) − (a) | −0.6 pp [−4.3, +3.1] |
+| Learned hand belief: (c) − (b) | −2.3 pp [−5.7, +1.0] |
+| Hand predictor vs truth: (d) − (c) | **+4.5 pp [+1.4, +7.8]** |
+| Perfect hand information: (d) − (b) | +2.1 pp [−1.4, +5.7] |
+| Everything hidden: (d) − (a) | +1.6 pp [−2.7, +5.9] |
+
+**What it shows.** Of the oracle's 14.8-point lift over raw, 13.3 points survive with no hidden information beyond what the deck hypothesizer infers. Search here mostly wins by looking ahead. We did not run closed-deck search with *uniform* deck worlds, so the hypothesizer's own share inside that 13.3 is untested. Knowing the decklist adds nothing over the hypothesizer.
+
+**The hand predictor.** It beats the physical prior on held-out NLL (1.972 vs 2.188 nats), yet search plays worse with it than with uniform hands, and clearly worse than with the truth. Better likelihood did not yield better worlds. The likeliest cause is overconfidence: sampled hands may concentrate on a few cards, which shrinks the world diversity that a 32-world average needs. On 2,259 of its 14,145 roots, the opponent had no hidden cards and the arm fell back to uniform worlds. So the deficit comes from the roots where the predictor actually sampled.
+
+**Controls.** Both belief models were trained only on the TLA training split, and their receipts verify held-out NLL above. Opening the decklists to the raw opponent moves its seat-0 score by −0.4 pp over 256 paired games, so disclosure does not bias the baseline.
+
+**Recommendation.** For test-time compute, the upside is in cheaper, deeper or better rollouts, and in deck belief that transfers across sets, rather than in sharper single-set TLA beliefs. Keep `OpponentHandPredictor` out of search until a calibration check, such as temperature or a mixture with the physical prior, closes part of the 4.5 pp gap to the oracle.
+
+---
+
+## 4. External anchors
+
+### 91-position TLA tactics suite
+
+| Policy | Solved | lethal (14) | sequencing (10) | mana (10) | tricks (8) | blocking (8) | alpha (10) | race (9) | holding up (3) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| random | 5.3% | 5.4% | 2.2% | 5.6% | 5.9% | 5.1% | 2.2% | 5.6% | 2.1% |
+| heuristic | 47/91 | 57% | 40% | 50% | 50% | 62% | 60% | 56% | 33% |
+| `geo-fast-u2500` (9-set) | 35/91 | 50% | 60% | 50% | 25% | 50% | 20% | 33% | 0% |
+| `flat-9set-u2500` (9-set) | 39/91 | 50% | 60% | 50% | 38% | 50% | 40% | 33% | 0% |
+| `tla-u1500-ema` | **51/91** | 71% | 80% | 40% | 50% | 62% | 40% | 67% | 33% |
+| `tla-pure-rl-s91001` | 45/91 | 71% | 70% | 70% | 50% | 38% | 50% | 33% | 0% |
+| `tla-pure-rl-s91002` | 49/91 | 64% | 70% | 60% | 62% | 50% | 50% | 56% | 0% |
+
+All neural policies sequence better than the heuristic. The 9-set generalists give the most back on alpha strikes, races and combat tricks, which are the TLA-specific aggressive spots. Only one neural policy solves even one "hold up" position. Seven-to-fourteen positions per category means each cell moves 7–14 points per puzzle, so read rows, not cells.
+
+### Local Forge 2.0.16 (50 mirrored pairs = 100 games per arm, closed decklists)
+
+| Arm | Suite | Win rate [Wilson 95%] | Decisions on fallback | Win rate in games with no fallback |
+| --- | --- | --- | --- | --- |
+| heuristic | TLA trophies | 44.0% [34.7, 53.8] | 3.6% | 36.8% |
+| `geo-fast-u2500` | TLA trophies | **61.0%** [51.2, 70.0] | 8.7% | 50.0% |
+| `tla-pure-rl-s91002` | TLA trophies | **65.0%** [55.3, 73.6] | 8.5% | 75.0% |
+| `geo-fast-u2500` | FDN trophies | **59.0%** [49.2, 68.1] | 2.6% | 63.6% |
+
+Forge sits between the heuristic and our policies. **Confound:** on TLA, 8.5–8.7% of neural decisions could not be translated into managym actions and fell back to a default play. That is two to three times the heuristic's rate (252–317 translation errors vs 54). The no-fallback column covers only the games that had no fallback, a small subset, so it is suggestive at best. FDN translates cleanly (7 errors), so FDN is the cleaner Forge anchor until the TLA translation gaps are fixed.
+
+---
+
+## What to change
+
+- **Direction 1 (multi-format):** go ahead from the 9-set checkpoint, with either curriculum. Before Constructed training, land `80651a` (`NameScope`) and the Standard coverage PRs (#1160, #1163, #1164), and raise `max_actions` or log overflow, since there are only two slots of headroom.
+- **Card-JEPA (`MTG-792`):** redesign the swap oracle as above before it becomes a gate. Turn-0 `V(s_0)`, with AUC 0.57, is the baseline to report next to any Card-JEPA probe.
+- **Search:** fund speed and rollout quality. Hold off on hand-belief scaling until calibration is fixed.
+- **Anchors:** use FDN Forge as a second external anchor, and add the tactics suite to generalist evals. The suite shows specialist-vs-generalist differences that `native-v4` win rate hides.
+
+## When to revisit
+
+- When Standard coverage passes about 80 of 88 lists: rerun Gate 1B and check whether any decision exceeds 64 actions.
+- After `80651a` and `4aa838` land: rerun ECL head-to-head and add MSH.
+- When a swap oracle reaches split-half ρ ≥ 0.5: score `V(s_0)`, `encode_card_rules` and Card-JEPA on it.
+- If a calibrated hand predictor appears: rerun arm (c). If deck belief goes cross-set: rerun arm (a) on a non-TLA set.
 
 ---
 
 <details>
-<summary>Execution Receipts, Etude Run IDs, Operational Log & Published Artifacts</summary>
+<summary>Appendix: receipts, run IDs, operational log, artifacts</summary>
 
-- **Design freeze commit:** `e1bc56f813` (`Design Stage 0 ($0 M4 Max) diagnostic gates for Direction 1 + Card-JEPA`)
-- **Cloud GPU launcher spend:** **USD 0.00** (zero rentals; verified via `etude machines` at completion). All computation ran locally on Apple M4 Max (128 GiB RAM, `ETUDE_EVAL_WORKERS=1`, `MANABOT_EVAL_DEVICE=mlx`).
-- **Operational fixes (same questions and metrics; no protocol change):**
-  - `2026-12-23` (`7b6e2ce7e7`): Fixed `S3Storage.read` → `S3Storage.get` in `ensure_checkpoint` before launching `standard-audit` and Gate 1 `etude eval`.
-  - `2026-12-23` (`8e2ad37015`): Updated `summarize_gate1` to aggregate `plays.parquet` and `block.json` failure counts via DuckDB after `etude.eval.records.assemble` signature mismatch.
-  - `2026-12-23` (`f84a577226`): Fixed `load_policy(ckpt)` / `policy.encode_card_rules(...)` and `load_deck_hypothesizer(ckpt, fmt)` signatures; added `swap_oracle_games.npz` persistence before Gate 2 re-run.
-  - `2026-12-24` (`13faed5797`): Fixed `Match(...)`, `PublicEventLog(name_to_idx, num_cards)`, and `leg.setup.hero_deck`/`villain_deck` access in `search-decomp` verified via 1-deal probe before launching full 128-deal Gate 3b.
-- **Defect filed:** `80651a` (*Admit NameScope in managym runtime_tokens / record_vocabulary for ECL behold-type prompts*), caught on `stage0-ecl-geo-vs-flat-agents-v1-dac309feac4e` (19/32 matches failed with `PyAgentError: unadmitted policy input program word (1, 1473493978)`).
-- **Gate 1 local Etude run IDs (`7b6e2ce7e7`):**
+- **Design commit:** `e1bc56f813`. **Cloud spend:** USD 0.00. Everything ran on an Apple M4 Max (128 GiB, MLX bf16, `ETUDE_EVAL_WORKERS=1`), one process at a time.
+- **Assumptions (reversible):** we used `tla-pure-rl-s91002` for Gate 3 because the 61% lift was measured on its parent and it runs about 2× faster than `geo-fast`. Gate 2 used `geo-fast-u2500` on both seats rather than `native-v4`, to avoid exploiting the heuristic. The belief models were trained locally because no compatible checkpoints existed. The Standard corpus is the 88-list `eded45` sample.
+- **Belief receipts:** `OpponentDeckHypothesizer` scored 3.703 vs 5.849 nats/draw for uniform (8 reveals, held-out TLA pools; 2,400 games, 3,000 steps). `OpponentHandPredictor` scored 1.972 vs 2.188 for physical (982/982 held-out roots; 1,200 games, 2,000 steps).
+- **Gate 3 search volume:** 13,816 closed-hypothesizer roots (442,112 worlds, 0 infeasible), 14,065 open-uniform, 11,886 + 2,259 hand-predictor, and 14,289 oracle-hand.
+- **Gate 2 extra baselines:** `deck_stats` ridge AUC 0.492. On unseen DFT, `V(s_0)` reached AUC 0.519, `deck_stats` logistic 0.570 and `encode_card_rules` 0.370.
+- **Operational fixes. These changed no question or metric:**
+  - 2026-12-23 `7b6e2ce7e7`: called `S3Storage.get` in the checkpoint downloader.
+  - 2026-12-23 `8e2ad37015`: Gate 1 summary now reads `plays.parquet` and block failures through DuckDB.
+  - 2026-12-23 `f84a577226`: fixed the `load_policy`, `encode_card_rules` and `load_deck_hypothesizer` signatures, and cached the swap-oracle grid.
+  - 2026-12-24 `13faed5797`: fixed access to `Match`, `PublicEventLog` and the hero/villain decks in search-decomp, checked on a one-deal probe before the full run.
+- **Gate 1 Etude run IDs:**
   - `stage0-dft-geo-fast-native-agents-v1-6fadd9947c75`, `stage0-dft-flat-9set-native-agents-v1-9550c0eeafc4`, `stage0-dft-geo-vs-flat-agents-v1-2905aff941a2`
   - `stage0-eoe-geo-fast-native-agents-v1-4ebdc44a08e6`, `stage0-eoe-flat-9set-native-agents-v1-da8800390025`, `stage0-eoe-geo-vs-flat-agents-v1-cf0b8c082ebd`
   - `stage0-tdm-geo-fast-native-agents-v1-11a6b7b33232`, `stage0-tdm-flat-9set-native-agents-v1-833897e55658`, `stage0-tdm-geo-vs-flat-agents-v1-78b3fc39f83b`
   - `stage0-ecl-geo-fast-native-agents-v1-0b4a4a919c11`, `stage0-ecl-flat-9set-native-agents-v1-b002f5dbb36b`, `stage0-ecl-geo-vs-flat-agents-v1-dac309feac4e`
   - `stage0-standard-geo-fast-native-agents-v1-3989a890dbe1`, `stage0-standard-flat-9set-native-agents-v1-5beb8be85b9d`, `stage0-standard-geo-vs-flat-agents-v1-900938f36e85`
-- **Published evidence (`manabot.data publish experiments/data/stage0_m4_gates`, recorded in `experiments/data.manifest.json`):**
-  - `experiments/data/stage0_m4_gates/standard_sample_v1.json`
-  - `experiments/data/stage0_m4_gates/standard_audit.json`
-  - `experiments/data/stage0_m4_gates/gate1_summary.json`
-  - `experiments/data/stage0_m4_gates/swap_oracle.json`
-  - `experiments/data/stage0_m4_gates/belief_receipt.json`
-  - `experiments/data/stage0_m4_gates/search_decomp.json`
-  - `experiments/data/stage0_m4_gates/search_decomp_deals.jsonl`
-  - `experiments/data/stage0_m4_gates/anchors.json`
-  - `experiments/data/stage0_m4_gates/tactics_matrix/results.json`
+- **Published evidence** (`manabot.data publish experiments/data/stage0_m4_gates`, recorded in `experiments/data.manifest.json`): `standard_sample_v1.json`, `standard_audit.json`, `gate1_summary.json`, `swap_oracle.json`, `belief_receipt.json`, `search_decomp.json`, `search_decomp_deals.jsonl`, `anchors.json`, `tactics_matrix/results.json`.
+- **Forge CIs:** `anchors.json` records no paired-deal CI, so the table uses Wilson intervals over 100 games.
 
 </details>
