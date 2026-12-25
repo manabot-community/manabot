@@ -7630,6 +7630,20 @@ mod hylda_of_the_icy_crown {
         let before = s.zone_size(0, ZoneType::Battlefield);
         rapier_wit_and_answer(&mut s, Target::Permanent(theirs), true, 0);
         assert_eq!(s.zone_size(0, ZoneType::Battlefield), before + 1);
+        let token = s.battlefield_permanents_named(0, "Elemental Token");
+        assert_eq!(token.len(), 1);
+        let view = s.game().characteristics(token[0]);
+        assert_eq!((view.power, view.toughness), (4, 4));
+        assert_eq!(
+            view.colors,
+            [
+                managym::state::mana::Color::White,
+                managym::state::mana::Color::Blue
+            ]
+            .into_iter()
+            .collect()
+        );
+        assert!(view.has_subtype("Elemental"));
     }
 
     #[test]
@@ -7699,6 +7713,24 @@ mod tangle_wire_ruling {
 mod icewrought_sentry {
     use super::*;
     use crate::support::{game::five_color_setup, play::attack_with};
+
+    /// "Whenever you tap an untapped creature an opponent controls": an
+    /// opponent's attack taps nothing of theirs on your behalf (CR 701.21a).
+    #[test]
+    fn an_opponents_attack_neither_triggers_sentry_nor_hylda() {
+        let mut s = five_color_setup(&["Icewrought Sentry", "Hylda of the Icy Crown", "Gray Ogre"]);
+        let sentry = s.force_permanent_on_battlefield(0, "Icewrought Sentry");
+        let hylda = s.force_permanent_on_battlefield(0, "Hylda of the Icy Crown");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        crate::support::game::clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        settle(&mut s);
+        assert!(crate::support::inspect::tapped(&s, ogre));
+        assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        assert_eq!(pt(&s, sentry), (2, 3));
+        assert_eq!(crate::support::inspect::counters(&s, hylda), 0);
+    }
 
     #[test]
     fn attacking_and_paying_taps_an_opposing_creature_and_pumps_itself() {
