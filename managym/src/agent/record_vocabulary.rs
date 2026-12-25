@@ -504,6 +504,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     register_rules(out, &StaticAbility::Landwalk(CardPredicate::default()));
     register_rules(out, &StaticAbility::Toxic(1));
+    register_rules(out, &StaticAbility::Enlist);
     register_rules(out, &StaticAbility::FlashWithCleanupSacrifice);
     register_rules(out, &StaticAbility::GraveyardCardsHaveScavenge);
     register_rules(
@@ -569,6 +570,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             what: ObjectSelector::Selected,
         },
     );
+    register_rules(out, &Effect::Enlist);
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, TurnCount;
         LifeGained, LifeLost, LoyaltyActivations, EquipActivations, CardsDiscarded,
@@ -643,7 +645,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         This,
         Matching { players: Some(Actor::You), whose, permanents: Some(predicate()), another: true },
     );
-    witnesses!(out, BoundController; TargetPlayer, ChosenPlayer, DamagedBySourceInCombat, TriggeringPlayer);
+    witnesses!(out, BoundController; TargetPlayer, ChosenPlayer, DamagedBySourceInCombat, TriggeringPlayer, AffectedPlayer);
     witnesses!(out, StackAbilityKind; Activated, Triggered);
     register_rules(
         out,
@@ -710,6 +712,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, DamageTransform;
         Double,
         Triple,
+        AtLeast(Box::new(EffectValue::Fixed(1))),
         Add(Box::new(EffectValue::Fixed(1))),
         Prevent(1),
         PreventAll,
@@ -925,6 +928,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         AddKeywords(Keywords::of(&[Keyword::Haste])),
         SetBasePt { power: Some(1), toughness: Some(1) },
         SetLoyalty(3),
+        AddColors(Default::default()),
     );
     witnesses!(out, Modification;
         SetName("Mountain".into()),
@@ -1010,7 +1014,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             linked: true,
             gain_life: 2,
         },
-        GraveyardInstead { what: GraveyardMover::This, to: ReplacementZone::Exile, counter: None },
+        GraveyardInstead { what: GraveyardMover::This, to: ReplacementZone::Exile, counter: None, linked: false },
         ExileInstead,
         EnterZoneInstead { on: EntryScope::This, unless_cast: true, to: ZoneType::Exile },
         ExileOnResolve { counter: Some(CounterKind::Dream), yours: false, returns: false },
@@ -1047,7 +1051,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         AsTransforms(TransformAction::CreateEmblem { emblem: "emblem.sephiroth".into() }),
         ModifyCounters {
             controlled_by: managym_state::ability::Actor::You,
-            effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1, who: Actor::AnyPlayer, players: false
+            effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1, divisor: 1, who: Actor::AnyPlayer, players: false
         },
         MultiplyTokens { controlled_by: Actor::You, multiplier: 2 },
         Regenerate,

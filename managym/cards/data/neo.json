@@ -1564,6 +1564,177 @@
     "text_box": "Target permanent you control gains hexproof and indestructible until end of turn. You gain 2 life."
   },
   {
+    "key": "neo.tatsunari_toad_rider",
+    "scryfall_id": "abf42833-43d0-4b05-b499-d13b2c577ee8",
+    "name": "Tatsunari, Toad Rider",
+    "mana_cost": "{2}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Ninja"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"card_type": "Enchantment"}},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "named": "Keimi",
+                  "card_type": "Creature"
+                }
+              }
+            },
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [{"effect": "CreateToken", "token": "token.keimi", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{G/U}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtype": "Frog"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": {"Union": ["This", {"ClauseTarget": 0}]},
+                "modification": {
+                  "BlockRestriction": {
+                    "CantBeBlockedBy": {"none_of": [{"keyword": "flying"}, {"keyword": "reach"}]}
+                  }
+                },
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever you cast an enchantment spell, if you don't control a creature named Keimi, create Keimi, a legendary 3/3 black and green Frog creature token with \"Whenever you cast an enchantment spell, each opponent loses 1 life and you gain 1 life.\"\n{1}{G/U}: Tatsunari and target Frog you control can't be blocked this turn except by creatures with flying or reach."
+  },
+  {
+    "key": "neo.the_restoration_of_eiganjo",
+    "scryfall_id": "070d6344-ee01-4e27-a513-467d8775a853",
+    "name": "The Restoration of Eiganjo",
+    "mana_cost": "{2}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"supertype": "basic", "subtype": "Plains"},
+              "max": 1,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "Discard"},
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {
+                        "spec": {
+                          "zones": ["Graveyard"],
+                          "whose": {"owned_by": "You"},
+                          "card_types_any": [
+                            "Artifact",
+                            "Battle",
+                            "Creature",
+                            "Enchantment",
+                            "Land",
+                            "Planeswalker"
+                          ],
+                          "max_mana_value": 2
+                        },
+                        "min": 1,
+                        "max": 1
+                      },
+                      "effects": [
+                        {"effect": "Move", "what": "Target", "to": "Battlefield", "tapped": true}
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {"effect": "Move", "what": "This", "to": "Exile"},
+            {"effect": "Move", "what": "Moved", "to": "Battlefield", "transformed": true}
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter.)\nI — Search your library for a basic Plains card, reveal it, put it into your hand, then shuffle.\nII — You may discard a card. When you do, return target permanent card with mana value 2 or less from your graveyard to the battlefield tapped.\nIII — Exile this Saga, then return it to the battlefield transformed under your control.",
+    "back_face": {
+      "name": "Architect of Restoration",
+      "color_override": ["White"],
+      "types": ["Creature", "Enchantment"],
+      "subtypes": ["Fox", "Monk"],
+      "power": 3,
+      "toughness": 4,
+      "keywords": ["vigilance"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "AnyOf": [
+                {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+                {"when": "Blocks", "subject": "This"}
+              ]
+            },
+            "program": [{"effect": "CreateToken", "token": "token.plain_spirit", "count": 1}]
+          }
+        }
+      ],
+      "text_box": "Vigilance\nWhenever this creature attacks or blocks, create a 1/1 colorless Spirit creature token."
+    }
+  },
+  {
     "key": "neo.the_wandering_emperor",
     "scryfall_id": "fab2d8a9-ab4c-4225-a570-22636293c17d",
     "name": "The Wandering Emperor",

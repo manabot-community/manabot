@@ -7,4 +7,5 @@ neo.oni_cult_anvil
 neo.reckoner_bankbuster
 neo.spirited_companion
 neo.virus_beetle
+neo.tatsunari_toad_rider
 neo.tamiyos_safekeeping

@@ -1199,6 +1199,10 @@ impl Game {
                         "Choose which remaining card to draw next. Earlier choices stay above later choices; the last card is placed automatically.",
                     ),
                 },
+                Decision::ChooseRoomDoor { .. } => (
+                    "choose_room_door",
+                    "Choose which locked door of the Room to unlock.",
+                ),
                 Decision::OrderGraveyard {..} => ("order_graveyard","Order the cards in your graveyard, top card first."),
                 Decision::OrderSpellCopies {
                     recipients, next, ..
@@ -1230,6 +1234,12 @@ impl Game {
                 Decision::OrderMeldedCards { .. } => (
                     "order_melded_cards",
                     "Choose the relative order of the two cards leaving the battlefield.",
+                ),
+                Decision::AssignCombatDamage {
+                    blocker: None, ..
+                } => (
+                    "assign_combat_damage",
+                    "Choose whether the attacker assigns all its combat damage to the defender as though it weren't blocked, or among its blockers.",
                 ),
                 Decision::AssignCombatDamage { .. } => (
                     "assign_combat_damage",
