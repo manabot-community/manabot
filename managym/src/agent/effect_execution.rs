@@ -2833,6 +2833,9 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 ProposedDamageTarget::Object(object) => out.object(field::TARGET, object),
             }
             out.field(field::REMAINING, &(allocation.remaining as i32));
+            if !allocation.allocated.is_empty() {
+                out.field(field::CHOSEN_SO_FAR, &allocation.allocated);
+            }
         }
         Decision::OrderEntryChoices { questions, .. } => {
             for q in questions {

@@ -713,6 +713,7 @@ impl Projection<'_> {
     /// stack by now, so recipients and destination carry the choice.
     pub(super) fn redirection_allocation(
         &mut self,
+        frame: &EffectFrame,
         allocation: &crate::flow::proposed_event::RedirectionAllocation,
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
@@ -723,6 +724,24 @@ impl Projection<'_> {
         self.ask_term = Some(AskTerm::Replacements);
         self.remaining = Some(allocation.remaining as i32);
         let destination = recipient_of(self, allocation.destination)?;
+        let batch = frame
+            .batch
+            .as_ref()
+            .ok_or_else(|| PolicyInputError::projection("missing replacement batch"))?;
+        let damage_source = |member: usize| match batch.events.get(member).map(|e| &e.event) {
+            Some(ProposedEvent::Damage { source, .. }) => *source,
+            _ => None,
+        };
+        for recipient in &allocation.recipients {
+            let incoming = recipient_of(self, recipient.target)?;
+            if let Some(from) =
+                damage_source(recipient.member).and_then(|object| self.replacement_object(object))
+            {
+                self.edge(from, incoming, answer(AnswerLabel::Damage))
+                    .literal
+                    .extend(number(recipient.amount as i32));
+            }
+        }
         for (recipient, &moved) in allocation.recipients.iter().zip(&allocation.allocated) {
             let settled = recipient_of(self, recipient.target)?;
             self.edge(settled, destination, answer(AnswerLabel::Damage))
@@ -734,6 +753,13 @@ impl Projection<'_> {
             .ok_or_else(|| PolicyInputError::projection("redirection already allocated"))?;
         let recipient = recipient_of(self, current.target)?;
         self.ask_on(recipient);
+        self.ask_text.push(EventWord::Damage.word());
+        self.ask_text.extend(number(current.amount as i32));
+        if let Some(node) =
+            damage_source(current.member).and_then(|object| self.replacement_object(object))
+        {
+            self.context.push(((EdgeKind::Source, None), node));
+        }
         self.context
             .push((answer(AnswerLabel::Recipient), recipient));
         self.context

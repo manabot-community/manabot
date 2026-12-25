@@ -1325,8 +1325,9 @@ impl Game {
                     }
                 };
                 Some(format!(
-                    "{}: Redirect {mode} damage dealt to {} to {}",
+                    "{}: Redirect {mode} of {} damage dealt to {} to {}",
                     self.observed_object_name(allocation.source),
+                    allocation.current()?.amount,
                     name_of(allocation.current()?.target),
                     name_of(allocation.destination),
                 ))

@@ -13952,6 +13952,19 @@ fn harms_way_allocation_projects_to_its_controller_only() {
             .admit()
             .unwrap();
         assert_eq!(offers(&input).count(), 3, "frames={card_frames}");
+        let ask = ask_text(&input);
+        assert!(
+            ask.contains(&EventWord::Damage.word())
+                && ask.contains(&(TokenKind::Integer as u16, 2)),
+            "the prompt names the damage and its amount: {ask:?}, frames={card_frames}"
+        );
+        let incoming = answers(&input, "damage")
+            .filter(|edge| edge.literal == [(TokenKind::Integer as u16, 2)])
+            .count();
+        assert_eq!(
+            incoming, 2,
+            "one incoming damage edge per Ogre, frames={card_frames}"
+        );
         let rows = input
             .nodes
             .iter()
