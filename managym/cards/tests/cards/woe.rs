@@ -7237,6 +7237,27 @@ fn faunsbane_troll_makes_a_monster_role_and_fights_by_sacrificing_it() {
     assert_eq!(pt(&s, troll), (4, 4));
 }
 
+/// The Sorcerer Role grants "Whenever this creature attacks, scry 1."
+#[test]
+fn a_creature_with_a_sorcerer_role_scries_one_when_it_attacks() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, pass_until},
+    };
+    let mut s = five_color_setup(&["Living Lectern", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let lectern = s.force_permanent_on_battlefield(0, "Living Lectern");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    activate(&mut s, lectern, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_and_settle(&mut s);
+    assert_eq!(roles_on(&s, 0, ogre), ["Sorcerer"]);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::Scry);
+}
+
 #[test]
 fn living_lectern_draws_and_gives_another_creature_a_sorcerer_role() {
     let mut s = five_color_setup(&["Living Lectern", "Gray Ogre"]);
