@@ -595,3 +595,24 @@ fn simian_spirit_guide_activation_is_a_mana_ability_and_the_hand_stays_private()
     let theirs = Observation::for_player(s.game(), PlayerId(1));
     assert!(theirs.to_json().contains("Simian Spirit Guide"));
 }
+
+/// CR 605.1a: a lock on nonmana activations leaves the hand mana ability, a
+/// lock on every activation removes it.
+#[test]
+fn simian_spirit_guide_hand_mana_obeys_activation_locks() {
+    use managym::agent::action::Action;
+    use managym::state::effect::EffectDuration;
+    for (lock, offered) in [
+        (Modification::CantCastOrActivateNonmana, true),
+        (Modification::CantCastOrActivate, false),
+    ] {
+        let mut s = five_color_setup(&["Simian Spirit Guide"]);
+        let guide = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
+        crate::support::game::player_effect(&mut s, 0, lock.clone(), EffectDuration::EndOfTurn);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let listed = s.action_space().actions.iter().any(
+            |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == guide),
+        );
+        assert_eq!(listed, offered, "{lock:?}");
+    }
+}
