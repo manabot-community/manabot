@@ -666,6 +666,7 @@ pub(super) fn life_budget(life: i32) -> super::CostBudget {
         life,
         cant_change: false,
         graveyard: 0,
+        library_for_life: None,
     }
 }
 
@@ -3710,4 +3711,26 @@ fn convoke_hybrid_with_and_without_mana() {
     assert!(!path
         .iter()
         .any(|step| matches!(step, PaymentStep::Fixed(_))));
+}
+
+/// Ashiok never lets a payment exceed the life total (CR 119.4), but exiled
+/// payments leave life intact, so sequential ones outlast it (CR 118.11).
+#[test]
+fn library_for_life_budget_offers_by_life_and_spends_library() {
+    let budget = super::CostBudget {
+        library_for_life: Some(10),
+        ..life_budget(3)
+    };
+    assert!(!budget.can_pay(5), "5 life is not offered at 3 life");
+    assert!(budget.can_pay(3));
+    let paid = budget.pay(3).unwrap();
+    assert_eq!((paid.life, paid.library_for_life), (3, Some(7)));
+    let thin = super::CostBudget {
+        library_for_life: Some(1),
+        ..life_budget(3)
+    };
+    assert_eq!(
+        thin.pay(3).map(|b| (b.life, b.library_for_life)),
+        Some((0, Some(1)))
+    );
 }

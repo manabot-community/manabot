@@ -661,6 +661,11 @@ pub(super) struct CostBudget {
     pub(super) life: i32,
     pub(super) cant_change: bool,
     pub(super) graveyard: u32,
+    /// Library size while "if you would pay life while your library has at
+    /// least that many cards, exile that many cards instead" applies
+    /// (CR 614.1a, 118.11). A payment of `n` still needs `n` life to be offered
+    /// but exiles `n` cards instead of spending it when `library >= n`.
+    pub(super) library_for_life: Option<u32>,
 }
 
 impl CostBudget {
@@ -668,7 +673,8 @@ impl CostBudget {
         amount <= self.most_payable()
     }
 
-    /// The most life this budget can pay (CR 119.4, 119.8).
+    /// The largest single payment this budget can offer: never more than the
+    /// life total (CR 119.4), even when exile pays it.
     pub(super) fn most_payable(self) -> u32 {
         if self.cant_change {
             0
@@ -728,9 +734,18 @@ impl CostBudget {
     }
 
     fn pay(self, amount: u32) -> Option<Self> {
-        self.can_pay(amount).then(|| Self {
-            life: self.life - amount as i32,
-            ..self
+        if !self.can_pay(amount) {
+            return None;
+        }
+        Some(match self.library_for_life {
+            Some(library) if library >= amount => Self {
+                library_for_life: Some(library - amount),
+                ..self
+            },
+            _ => Self {
+                life: self.life - amount as i32,
+                ..self
+            },
         })
     }
 
@@ -6250,7 +6265,7 @@ impl Game {
         self.life_budget(player)
             .pay(1)
             .ok_or_else(|| AgentError("cannot pay 1 life".into()))?;
-        self.change_life(player, -1);
+        self.pay_life(player, 1);
         self.state
             .mana_pool_mut(player)
             .add(&Mana::single(Color::Colorless), origin);
@@ -9091,9 +9106,7 @@ impl Game {
                 self.exert_permanent(object, player);
             }
         }
-        if activation.life.amount > 0 {
-            self.change_life(player, -(activation.life.amount as i32));
-        }
+        self.pay_life(player, activation.life.amount);
         let mut events: Vec<_> = activation
             .sacrificed()
             .filter(|&target| self.state.permanent_of(target).is_some())

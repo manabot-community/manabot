@@ -698,6 +698,9 @@ pub struct StackObjectData {
     /// Evidence was collected as an additional cost (CR 701.59a).
     #[serde(default)]
     pub evidence_collected: bool,
+    /// The "as you cast this spell" condition held as the spell was cast (CR 601.2i).
+    #[serde(default)]
+    pub cast_condition_met: bool,
     /// This spell used its own flash permission (CR 603.7a).
     #[serde(default)]
     pub flash_cleanup_sacrifice: bool,
@@ -875,7 +878,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 122] = [
+pub const MODIFICATION_NAMES: [&str; 124] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -998,6 +1001,8 @@ pub const MODIFICATION_NAMES: [&str; 122] = [
     "CreaturesAttackEachCombat",
     "AttackTax",
     "ExtraLoyaltyActivations",
+    Restriction::CantAttackYouOrPlaneswalkers.name(),
+    "ExileLibraryInsteadOfPayLife",
 ];
 
 impl ContinuousEffectData {
@@ -1221,6 +1226,7 @@ impl ContinuousEffectData {
             | Modification::CreatureRule(_)
             | Modification::BlockRestriction(_)
             | Modification::PayLifeToAddMana
+            | Modification::ExileLibraryInsteadOfPayLife
             | Modification::LifeTotalCantChange
             | Modification::CantGainLife
             | Modification::CantDraw
@@ -3041,6 +3047,7 @@ impl Observation {
             kicked: stack_object.kicked(),
             buyback: matches!(stack_object, StackObject::Spell(spell) if spell.announced_costs.was_buyback_paid()),
             evidence_collected: matches!(stack_object, StackObject::Spell(spell) if spell.announced_costs.was_evidence_collected()),
+            cast_condition_met: matches!(stack_object, StackObject::Spell(spell) if spell.cast_condition_met),
             additional_cost_count: game
                 .stack_additional_count(stack_object)
                 .map_or(0, |(_, n)| n),

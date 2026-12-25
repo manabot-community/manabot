@@ -1080,6 +1080,10 @@ pub enum Restriction {
     /// "Can't be turned face up" (CR 101.2, 708.8): neither the special
     /// action nor an effect turns it face up.
     CantTurnFaceUp,
+    /// "Can't attack you or planeswalkers you control" (CR 508.1c, 506.3): the
+    /// source's controller and their planeswalkers are not legal defenders,
+    /// though battles they protect still are.
+    CantAttackYouOrPlaneswalkers,
 }
 
 impl Restriction {
@@ -1109,6 +1113,7 @@ impl Restriction {
         Self::CantPhaseIn,
         Self::CantBlockAlone,
         Self::CantTurnFaceUp,
+        Self::CantAttackYouOrPlaneswalkers,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -6332,6 +6337,29 @@ impl PrintedCharacteristics {
     #[inline]
     pub fn is_instant_speed(&self) -> bool {
         self.types.is_instant() || self.keywords.has(Keyword::Flash)
+    }
+
+    /// The "as you cast this spell" condition the spell's effects read
+    /// (CR 601.2i), judged once as it finishes being cast.
+    pub fn as_cast_condition(&self) -> Option<crate::ability::Condition> {
+        use crate::ability::Condition;
+        use crate::walk::{Visitor, Walk};
+        struct Inner(Option<Condition>);
+        impl Visitor for Inner {
+            fn node(&mut self, node: &dyn std::any::Any) {
+                if self.0.is_none() {
+                    if let Some(Condition::AsCast(inner)) = node.downcast_ref() {
+                        self.0 = Some((**inner).clone());
+                    }
+                }
+            }
+        }
+        if self.spell_effects.is_empty() {
+            return None;
+        }
+        let mut found = Inner(None);
+        self.spell_effects.walk(&mut found);
+        found.0
     }
 
     /// Modes are announced before targets (CR 601.2b-c).

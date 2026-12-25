@@ -9,7 +9,7 @@ use std::borrow::Cow;
 
 use crate::cards::content_pack::default_content_pack;
 use crate::flow::{game::Game, trigger::PendingTrigger};
-use crate::state::ability::{Modes, WhenKicked, SELECT_EXACTLY_MAX};
+use crate::state::ability::{EachSelector, Modes, WhenKicked, SELECT_EXACTLY_MAX};
 use crate::state::payment::Toward;
 use crate::state::stack_object::{TriggerOccurrence, TriggeredAbilityOnStack};
 use crate::state::{
@@ -1897,6 +1897,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                 condition_text_in(triggering, condition)
             ),
         },
+        Condition::AsCast(inner) => {
+            format!("{} as it was cast", condition_text_in(triggering, inner))
+        }
         Condition::Kicked => "it was kicked".into(),
         Condition::GiftPromised => "its gift was promised".into(),
         Condition::AdditionalCostPaid(AdditionalCostKind::Bargain) => "it was bargained".into(),
@@ -2133,6 +2136,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         crewed_source_this_turn,
         equipped,
         enchanted,
+        enchanted_by_you,
         power_greater_than_base_power,
         modified,
         min_mana_value,
@@ -2153,6 +2157,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *enchanted {
         terms.push("enchanted".into());
+    }
+    if *enchanted_by_you {
+        terms.push("enchanted by an Aura you control".into());
     }
     if *power_greater_than_base_power {
         terms.push("with power greater than its base power".into());
@@ -2522,6 +2529,7 @@ fn bounded_return_description(
         max_x: false,
         max_value: None,
         up_to_if_kicked: None,
+        only_if_paid: None,
         total_mana_value_at_most: None,
         chooser: TargetChooser::Controller,
         condition: None,
@@ -2972,14 +2980,22 @@ fn describe_selector(
             let article = if except.is_some() { "another" } else { "a" };
             format!("{article} {choices}")
         }
-        ObjectSelector::Each {
-            clause,
-            controller,
-            except,
-            max_mana_value,
-            exact_mana_value,
-            max_toughness,
-        } => {
+        ObjectSelector::Each(selected) => {
+            let EachSelector {
+                clause,
+                controller,
+                except,
+                max_mana_value,
+                exact_mana_value,
+                max_toughness,
+                min_power,
+            } = &**selected;
+            let power = min_power.as_ref().map_or_else(String::new, |value| {
+                format!(
+                    " with power {} or greater",
+                    value_description(triggering, value)
+                )
+            });
             let toughness = max_toughness.as_ref().map_or_else(String::new, |value| {
                 format!(
                     " with toughness {} or less",
@@ -3028,7 +3044,9 @@ fn describe_selector(
                             },
                         );
                         let whose = whose_description(branch.whose, true);
-                        choices.push(format!("{other}{noun}{mana}{toughness}{whose}{bound}"));
+                        choices.push(format!(
+                            "{other}{noun}{mana}{toughness}{power}{whose}{bound}"
+                        ));
                         continue;
                     }
                     let zone = zone_word(zone);
@@ -3229,6 +3247,15 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         EffectValue::AttackedThisTurn(predicate) => format!(
             "the number of {} you attacked with this turn",
             predicate_description(predicate, "creatures"),
+        ),
+        EffectValue::AttackedThisTurnBy { predicate, who } => format!(
+            "the number of {} {} this turn",
+            predicate_description(predicate, "creatures"),
+            match who {
+                Actor::You => "you attacked with",
+                Actor::Opponent => "an opponent attacked with",
+                Actor::AnyPlayer => "that attacked",
+            },
         ),
         EffectValue::TimesAdditionalCostPaid(kind) => {
             format!(
@@ -4683,6 +4710,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 max_x,
                 max_value,
                 up_to_if_kicked: _,
+                only_if_paid,
                 total_mana_value_at_most: _,
                 chooser, condition,
                 division,
@@ -4715,6 +4743,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             if let Some(condition) = condition {
                 text.push_str(" where ");
                 text.push_str(&condition_text_in(triggering, condition));
+            }
+            if let Some(kind) = only_if_paid {
+                text.push_str(" only if ");
+                text.push_str(&condition_text_in(triggering, &Condition::AdditionalCostPaid(*kind)));
             }
             if let Some(bound) = max_mana_value {
                 text.push_str(" with mana value at most ");
@@ -4750,7 +4782,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         DiscardCards { what: ObjectSelector::Selected } => "Discard the chosen cards".into(),
         DiscardCards { what } => format!("Discard {}", selector_description(triggering, what)),
         Destroy { what, cant_regenerate } => format!("Destroy {}{}",selector_description(triggering, what), if *cant_regenerate { ". It can't be regenerated" } else { "" }),
-        Airbend { what: what @ ObjectSelector::Each { clause, .. } } if clause.accepts_zone(ZoneType::Battlefield) => format!("Airbend {}. Their owners may cast them from exile for {{2}}", selector_description(triggering, what)),
+        Airbend { what: what @ ObjectSelector::Each(each) } if each.clause.accepts_zone(ZoneType::Battlefield) => format!("Airbend {}. Their owners may cast them from exile for {{2}}", selector_description(triggering, what)),
         Airbend { what } => format!("Airbend {}. Its owner may cast it from exile for {{2}}",selector_description(triggering, what)),
         BecomePlotted { what } => format!("{} becomes plotted", selector_description(triggering, what)),
         GrantPlay { what, until, terms, to_owner, keyword } => {
@@ -5259,7 +5291,7 @@ fn copy_description(
         )
     };
     let mut text = match of {
-        ObjectSelector::Each { clause, .. } if clause.accepts_zone(ZoneType::Battlefield) => {
+        ObjectSelector::Each(each) if each.clause.accepts_zone(ZoneType::Battlefield) => {
             format!(
                 "For {}, create {tokens} of it",
                 selector_description(triggering, of)
@@ -5968,6 +6000,9 @@ fn modification_sentence(
             Restriction::CantAttackAlone => format!("{subject} can't attack alone{until}"),
             Restriction::CantAttack => format!("{subject} can't attack{until}"),
             Restriction::CantAttackYou => format!("{subject} can't attack you{until}"),
+            Restriction::CantAttackYouOrPlaneswalkers => {
+                format!("{subject} can't attack you or planeswalkers you control{until}")
+            }
             Restriction::CantBlockYourCreatures => {
                 format!("{subject} can't block creatures you control{until}")
             }
@@ -6049,6 +6084,9 @@ fn modification_sentence(
         Modification::PayLifeToAddMana => {
             format!("{subject} may pay 1 life to add {{C}} at mana ability timing{until}")
         }
+        Modification::ExileLibraryInsteadOfPayLife => format!(
+            "{subject}: if it would pay life while its library has at least that many cards, it exiles that many cards from the top of its library instead{until}"
+        ),
         Modification::LifeTotalCantChange => {
             format!("{subject}: life total can't change{until}")
         }

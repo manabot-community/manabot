@@ -478,6 +478,9 @@ pub struct EffectFrame {
         serialize_with = "crate::state::stack_object::AnnouncedCosts::serialize_choices"
     )]
     pub announced_costs: crate::state::stack_object::AnnouncedCosts,
+    /// CR 601.2i: the spell's "as you cast" condition held as it was cast.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cast_condition_met: bool,
     /// The resolving spell's or ability's announced X; 0 without one.
     pub x: i32,
     /// Payments made by the resolving repeatable `OptionalPayment` (CR 118.12).
@@ -763,6 +766,7 @@ impl EffectFrame {
             triggering_amount: 0,
             triggering_modes: 0,
             announced_costs: Default::default(),
+            cast_condition_met: false,
             x: 0,
             times_paid: 0,
             spent: Default::default(),
@@ -846,6 +850,7 @@ impl EffectFrame {
             triggering_amount: self.triggering_amount,
             triggering_modes: self.triggering_modes,
             announced_costs: self.announced_costs.clone(),
+            cast_condition_met: self.cast_condition_met,
             x: self.x,
             spent: self.spent.clone(),
             targets,
@@ -2430,9 +2435,7 @@ impl Game {
                 if !self.can_pay_life(player, life) {
                     return Err(AgentError("unpayable life".into()));
                 }
-                if life > 0 {
-                    self.change_life(player, -(life as i32));
-                }
+                self.pay_life(player, life);
                 ValueChoice::Number(life)
             }
             kind @ (ValueChoiceKind::NoncreatureCardType | ValueChoiceKind::CardType) => {
@@ -5109,7 +5112,7 @@ impl Game {
                         }
                         let bid = bid.as_mut().expect("guarded");
                         if life > 0 {
-                            self.change_life(*player, -(life as i32));
+                            self.pay_life(*player, life);
                             bid.totals[player.0] += life;
                             bid.passes = 0;
                         } else {

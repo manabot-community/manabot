@@ -876,6 +876,7 @@ def stack_entries(
             else None,
             "buyback": entry.buyback,
             "evidence_collected": entry.evidence_collected,
+            "cast_condition_met": entry.cast_condition_met,
             "from_prepared": entry.from_prepared,
             "flash_cleanup_sacrifice": entry.flash_cleanup_sacrifice,
             "flashback": entry.flashback and entry.cast_with != "BeamMeUp",

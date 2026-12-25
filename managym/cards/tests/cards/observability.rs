@@ -399,6 +399,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         ),
         (true, Modification::LifeTotalCantChange),
         (true, Modification::PayLifeToAddMana),
+        (true, Modification::ExileLibraryInsteadOfPayLife),
         (true, Modification::CantGainLife),
         (true, Modification::CantDraw),
         (true, Modification::CantDrawMoreThan(1)),
@@ -611,14 +612,10 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::NextSpellOfType(CardType::Creature),
         ObjectSelector::CounteredAbilitySources,
         ObjectSelector::another_chosen(CardPredicate::creature()),
-        ObjectSelector::Each {
-            clause: Box::new(ObjectClause::creature_you_control()),
-            controller: None,
-            except: None,
+        ObjectSelector::Each(Box::new(managym_state::ability::EachSelector {
             max_mana_value: Some(Box::new(EffectValue::X)),
-            exact_mana_value: None,
-            max_toughness: None,
-        },
+            ..managym_state::ability::EachSelector::new(ObjectClause::creature_you_control())
+        })),
         ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::creature()),
     ]
 }
@@ -1226,14 +1223,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Train,
         Effect::ShareAbilities {
-            among: ObjectSelector::Each {
-                clause: Box::new(ObjectClause::creature_you_control()),
-                controller: None,
-                except: None,
-                max_mana_value: None,
-                exact_mana_value: None,
-                max_toughness: None,
-            },
+            among: ObjectSelector::each(ObjectClause::creature_you_control()),
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Fear]),
             protection: true,
             landwalk: true,
@@ -1534,14 +1524,10 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::ForEachTarget { effects: draw() },
         Effect::Simultaneously { effects: draw() },
         Effect::Airbend {
-            what: ObjectSelector::Each {
-                clause: Box::new(ObjectClause::creature()),
-                controller: None,
+            what: ObjectSelector::Each(Box::new(managym_state::ability::EachSelector {
                 except: Some(Except::Target),
-                max_mana_value: None,
-                exact_mana_value: None,
-                max_toughness: None,
-            },
+                ..managym_state::ability::EachSelector::new(ObjectClause::creature())
+            })),
         },
         Effect::BecomePlotted {
             what: ObjectSelector::Moved,
@@ -2313,6 +2299,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::AnyOf(_) => "Condition::AnyOf",
         Condition::CastFrom { .. } => "Condition::CastFrom",
         Condition::Not(_) => "Condition::Not",
+        Condition::AsCast(_) => "Condition::AsCast",
         Condition::Kicked => "Condition::Kicked",
         Condition::AdditionalCostPaid(_) => "Condition::AdditionalCostPaid",
         Condition::GiftPromised => "Condition::GiftPromised",
@@ -2405,6 +2392,7 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::BentAllFourThisTurn,
         Condition::AllOf(vec![Condition::YourTurn]),
+        Condition::AsCast(Box::new(Condition::YourTurn)),
         Condition::Compare {
             left: Box::new(EffectValue::player(
                 PlayerSelector::You,
@@ -4031,14 +4019,12 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         },
     ] {
         let name = except_token(&except);
-        let tokens = tokens_for(ObjectSelector::Each {
-            clause: Box::new(ObjectClause::creature()),
-            controller: None,
-            except: Some(except),
-            max_mana_value: None,
-            exact_mana_value: None,
-            max_toughness: None,
-        });
+        let tokens = tokens_for(ObjectSelector::Each(Box::new(
+            managym_state::ability::EachSelector {
+                except: Some(except),
+                ..managym_state::ability::EachSelector::new(ObjectClause::creature())
+            },
+        )));
         assert!(
             tokens.contains(&(TokenKind::Variant, name_value(name))),
             "{name}"
@@ -8098,4 +8084,44 @@ fn a_color_sharing_alternative_cost_reaches_the_learning_tokens() {
         TokenKind::Variant as u16,
         name_value("SourceRelation::SharesColorWithSource")
     )));
+}
+
+/// WOE 4's three shapes reach the learning tokens through their own fields:
+/// an `Each` power floor, a target gated on a paid additional cost, and an
+/// attacker count any player's attacks feed (CR 508.1a).
+#[test]
+fn woe_selector_target_and_attack_shapes_reach_the_learning_tokens() {
+    use managym::cards::{content_pack::default_content_pack, tokens::rules_tokens};
+    use managym_state::stack_object::AdditionalCostKind;
+    let each = rules_tokens(
+        &ObjectSelector::Each(Box::new(managym_state::ability::EachSelector {
+            min_power: Some(Box::new(EffectValue::Fixed(4))),
+            ..managym_state::ability::EachSelector::new(ObjectClause::creature())
+        })),
+        default_content_pack(),
+    )
+    .unwrap();
+    assert!(each.contains(&(TokenKind::Field as u16, name_value("min_power"))));
+
+    let gated = Effect::TargetClause {
+        requirement: Box::new(TargetRequirement {
+            only_if_paid: Some(AdditionalCostKind::Bargain),
+            ..TargetRequirement::one(TargetSpec::creature())
+        }),
+        effects: vec![Effect::gain_life(1)],
+    };
+    assert!(
+        tokens_of(&spell(vec![gated])).contains(&(TokenKind::Field, name_value("only_if_paid")))
+    );
+
+    let anyone = EffectValue::AttackedThisTurnBy {
+        who: Actor::AnyPlayer,
+        predicate: Box::new(CardPredicate::creature()),
+    };
+    let you = EffectValue::AttackedThisTurn(Box::new(CardPredicate::creature()));
+    let anyone = rules_tokens(&anyone, default_content_pack()).unwrap();
+    assert!(anyone.contains(&(TokenKind::Field as u16, name_value("who"))));
+    assert!(!rules_tokens(&you, default_content_pack())
+        .unwrap()
+        .contains(&(TokenKind::Field as u16, name_value("who"))));
 }

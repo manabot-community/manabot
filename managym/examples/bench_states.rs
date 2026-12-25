@@ -3311,7 +3311,9 @@ fn run(
         let private = matches!(
             (recipe.state.as_str(), checkpoint),
             ("taste-exile" | "jar-hands", "settled")
+                | ("debut-library", "first")
                 | ("courier-return", "priority")
+                | ("woe-end" | "woe-farsight" | "woe-rowan", "pick" | "order")
                 | ("alpha-library", "result")
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
@@ -3376,7 +3378,10 @@ fn run(
                 .iter()
                 .position(|a| matches!(a, Action::SelectCard { .. })),
             (
-                "photon-barrage-copies" | "photon-barrage-targets" | "heroic-feast-targets",
+                "photon-barrage-copies"
+                | "photon-barrage-targets"
+                | "heroic-feast-targets"
+                | "graceful-targets",
                 _,
                 "step:choice",
             ) => actions(&mut probe)
@@ -3416,7 +3421,8 @@ fn run(
             ("esper-terra-saga-copies", "extra-lore", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::ChooseMode { mode: 2, .. })),
-            ("clive-red-devotion", "discard-and-draw", "step:choice") => actions(&mut probe)
+            ("stopgap-treasures" | "torch-treasures", "bargain", "step:choice")
+            | ("clive-red-devotion", "discard-and-draw", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::PayCost { .. })),
             ("image-chain" | "image-control", "copy" | "target", "step:choice") => {

@@ -10,6 +10,7 @@ use crate::state::permission::{PlayDuration, PlayTerms};
 // Resolving stack objects. Effects execute through an EffectFrame so a
 // resolution can suspend on a mid-resolution decision (see decision.rs).
 
+use crate::state::stack_object::AnnouncedCosts;
 use rand::{seq::SliceRandom, Rng};
 use std::{borrow::Cow, collections::BTreeSet, sync::Arc};
 
@@ -75,7 +76,13 @@ impl EffectFrame {
         Self {
             remembered: trigger.remembered.clone().into(),
             source_identity: Some(trigger.source_identity),
-            ..Self::for_stack(trigger.controller, Vec::new(), Vec::new(), None)
+            ..Self::for_stack(
+                trigger.controller,
+                Vec::new(),
+                Vec::new(),
+                None,
+                &AnnouncedCosts::NONE,
+            )
         }
     }
 
@@ -87,7 +94,13 @@ impl EffectFrame {
     ) -> Self {
         Self {
             remembered: remembered.to_vec().into(),
-            ..Self::for_stack(controller, Vec::new(), Vec::new(), None)
+            ..Self::for_stack(
+                controller,
+                Vec::new(),
+                Vec::new(),
+                None,
+                &AnnouncedCosts::NONE,
+            )
         }
     }
 
@@ -100,6 +113,7 @@ impl EffectFrame {
         effects: Vec<Effect>,
         targets: Vec<ResolutionTarget>,
         requirement_bases: Option<Box<[usize]>>,
+        costs: &AnnouncedCosts,
     ) -> Self {
         // Clause-free programs run as passed, without a second vector.
         let program = if effects
@@ -110,7 +124,10 @@ impl EffectFrame {
             let mut index = 0;
             for effect in effects {
                 match effect {
-                    Effect::TargetClause { effects, .. } => {
+                    Effect::TargetClause {
+                        requirement,
+                        effects,
+                    } => {
                         // A bullet's first clause moves the cursor even when
                         // empty, so its trailing effects read bullet-local clauses.
                         let starts_bullet = requirement_bases
@@ -120,7 +137,11 @@ impl EffectFrame {
                             bound.push(Effect::SelectTargetRequirement { index });
                         }
                         index += 1;
-                        bound.extend(effects);
+                        // CR 601.2c: a clause gated on an unpaid additional
+                        // cost names no targets, so its effects do not run.
+                        if !requirement.unpaid(costs) {
+                            bound.extend(effects);
+                        }
                     }
                     effect => bound.push(effect),
                 }
@@ -562,14 +583,16 @@ impl<'a> GameValueEnv<'a> {
                     .into_iter()
                     .for_each(|object| visit(object, None));
             }
-            ObjectSelector::Each {
-                clause,
-                controller: bound,
-                except,
-                max_mana_value,
-                exact_mana_value,
-                max_toughness,
-            } => {
+            ObjectSelector::Each(each) => {
+                let crate::state::ability::EachSelector {
+                    clause,
+                    controller: bound,
+                    except,
+                    max_mana_value,
+                    exact_mana_value,
+                    max_toughness,
+                    min_power,
+                } = &**each;
                 debug_assert!(clause.only_batch_zones());
                 let controller = self.controller;
                 let seats = match bound {
@@ -628,6 +651,7 @@ impl<'a> GameValueEnv<'a> {
                 let toughness = max_toughness
                     .as_ref()
                     .map(|value| evaluate_value(self, value));
+                let power = min_power.as_ref().map(|value| evaluate_value(self, value));
                 let is_excluded = |object| {
                     excluded_triggering == Some(object)
                         || (matches!(except, Some(Except::This)) && self.source == Some(object))
@@ -657,6 +681,7 @@ impl<'a> GameValueEnv<'a> {
                         ) && super::value::matches_mana_value(exact, max, || {
                             game.permanent_mana_value(id)
                         }) && toughness.is_none_or(|limit| view.toughness <= limit)
+                            && power.is_none_or(|limit| view.power >= limit)
                         {
                             visit(object, Some((id, view)));
                         }
@@ -676,6 +701,11 @@ impl<'a> GameValueEnv<'a> {
                         matches!(
                             game.card_property(object, ObjectProperty::Toughness),
                             Some(PropertyValue::Number(value)) if value <= limit
+                        )
+                    }) && power.is_none_or(|limit| {
+                        matches!(
+                            game.card_property(object, ObjectProperty::Power),
+                            Some(PropertyValue::Number(value)) if value >= limit
                         )
                     }) {
                         visit(object, None);
@@ -697,6 +727,12 @@ impl<'a> GameValueEnv<'a> {
                                     matches!(
                                         game.card_property(object, ObjectProperty::Toughness),
                                         Some(PropertyValue::Number(value)) if value <= limit
+                                    )
+                                })
+                                && power.is_none_or(|limit| {
+                                    matches!(
+                                        game.card_property(object, ObjectProperty::Power),
+                                        Some(PropertyValue::Number(value)) if value >= limit
                                     )
                                 })
                             {
@@ -1028,9 +1064,9 @@ impl ValueEnv for GameValueEnv<'_> {
             })
     }
 
-    fn attacked_creatures(&self, predicate: &CardPredicate) -> usize {
+    fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize {
         let turn = &self.game.state.turn;
-        if turn.active_player != self.controller {
+        if !who.includes(self.controller, turn.active_player) {
             return 0;
         }
         // The default predicate counts every declared attacker, including one
@@ -2163,9 +2199,11 @@ impl Game {
                 },
             );
         }
+        let announced_costs = spell.announced_costs.for_copy();
         let mut frame = EffectFrame {
             source_identity: source,
-            announced_costs: spell.announced_costs.for_copy(),
+            announced_costs: announced_costs.clone(),
+            cast_condition_met: spell.cast_condition_met,
             x: i32::from(spell.x),
             chosen_value: spell
                 .spent
@@ -2181,6 +2219,7 @@ impl Game {
                 effects,
                 targets,
                 program.requirement_bases(),
+                &announced_costs,
             )
         };
         // CR 702.47: legality was checked for the entire spell. Execute
@@ -2197,11 +2236,18 @@ impl Game {
             let next = EffectFrame {
                 source_identity: source,
                 announced_costs: frame.announced_costs.clone(),
+                cast_condition_met: frame.cast_condition_met,
                 x: frame.x,
                 spent: frame.spent.clone(),
                 chosen_value: frame.chosen_value.clone(),
                 completion: frame.completion,
-                ..EffectFrame::for_stack(spell.controller, effects, local, None)
+                ..EffectFrame::for_stack(
+                    spell.controller,
+                    effects,
+                    local,
+                    None,
+                    &frame.announced_costs,
+                )
             };
             frame.completion = FrameCompletion::Frame(Box::new(next));
         }
@@ -2506,6 +2552,7 @@ impl Game {
                 effects,
                 targets,
                 ability.requirement_bases,
+                &AnnouncedCosts::NONE,
             )
         };
         self.run_frame(frame);
@@ -2576,7 +2623,7 @@ impl Game {
             follows_departure: occurrence.follows_departure,
             inherited_from: occurrence.inherited_from,
             source_transforms: triggered.source_transforms,
-            announced_costs: occurrence.announced_costs,
+            announced_costs: occurrence.announced_costs.clone(),
             triggering_amount: occurrence.triggering_amount,
             triggering_modes: occurrence.triggering_modes,
             x: occurrence.x,
@@ -2588,7 +2635,13 @@ impl Game {
             ability_face: ability_key.and(triggered.source_definition_id),
             acquired: occurrence.acquired,
             completion: FrameCompletion::Ability(triggered.id),
-            ..EffectFrame::for_stack(occurrence.controller, effects, targets, requirement_bases)
+            ..EffectFrame::for_stack(
+                occurrence.controller,
+                effects,
+                targets,
+                requirement_bases,
+                &occurrence.announced_costs,
+            )
         };
         // CR 603.4: recheck before counting a resolution. The frame keeps
         // the spell's kicker choice even if its permanent has since left.
@@ -4258,7 +4311,7 @@ impl Game {
                 // nothing to attach to once that target is no longer legal.
                 let attached_to = match attach_to {
                     None => None,
-                    Some(host) => Some(self.attach_host(host, frame)?),
+                    Some(host) => Some(self.attach_hosts(host, frame).into_iter().next()?),
                 };
                 let mut counters = Counters::default();
                 for entry in with_counters {
@@ -6701,14 +6754,17 @@ impl Game {
                 let count = self.effect_value(count, frame).max(0);
                 // Nothing to attach to once the named object or player is
                 // gone, so the token isn't created (CR 303.4g).
-                let attached_to = match attach_to {
-                    None => None,
+                // One token per host: a melded permanent returns as two
+                // cards, each getting its own Role (CR 713.6, 303.4f).
+                let hosts: smallvec::SmallVec<[Option<AttachmentTarget>; 2]> = match attach_to {
+                    None => smallvec::smallvec![None],
                     Some(host) => {
-                        let Some(host) = self.attach_host(host, frame) else {
+                        let hosts = self.attach_hosts(host, frame);
+                        if hosts.is_empty() {
                             frame.created.clear();
                             return None;
-                        };
-                        Some(host)
+                        }
+                        hosts.into_iter().map(Some).collect()
                     }
                 };
                 let base_pt = base_pt.as_deref().map(|(power, toughness)| {
@@ -6726,27 +6782,31 @@ impl Game {
                         self.lookup_current_permanent(attacker)
                             .is_ok_and(|id| self.live_permanent(id).attacking)
                     });
-                frame.batch = Some(self.event_batch(
-                    EventBinding::Created {
-                        attacking: *tapped_and_attacking || *attacking,
-                    },
-                    [ProposedEvent::CreateTokens {
-                        definition: Box::new(TokenSource::Registered {
-                            key: token.clone(),
-                            base_pt,
-                        }),
-                        controller: frame.controller,
-                        count,
-                        added: None,
-                        entry: ZoneEntry {
-                            tapped: *tapped || *tapped_and_attacking,
-                            enters_attacking: *attacking,
-                            blocked_attacker,
-                            attached_to,
-                            ..Default::default()
+                frame.batch = Some(
+                    self.event_batch(
+                        EventBinding::Created {
+                            attacking: *tapped_and_attacking || *attacking,
                         },
-                    }],
-                ));
+                        hosts
+                            .into_iter()
+                            .map(|attached_to| ProposedEvent::CreateTokens {
+                                definition: Box::new(TokenSource::Registered {
+                                    key: token.clone(),
+                                    base_pt,
+                                }),
+                                controller: frame.controller,
+                                count,
+                                added: None,
+                                entry: ZoneEntry {
+                                    tapped: *tapped || *tapped_and_attacking,
+                                    enters_attacking: *attacking,
+                                    blocked_attacker,
+                                    attached_to,
+                                    ..Default::default()
+                                },
+                            }),
+                    ),
+                );
                 None
             }
             Effect::Endure { what, count, token } => {
@@ -8498,7 +8558,7 @@ impl Game {
                     .into_iter()
                     .collect()
             }
-            ObjectSelector::Each { .. } => {
+            ObjectSelector::Each(_) => {
                 let mut objects = Vec::new();
                 let answered = GameValueEnv::resolving(self, frame)
                     .for_each_object(what, |object, _| objects.push(object));
@@ -8744,15 +8804,22 @@ impl Game {
     }
 
     /// What an "attached to" instruction names, while it is still there.
-    fn attach_host(&self, host: &AttachHost, frame: &EffectFrame) -> Option<AttachmentTarget> {
+    fn attach_hosts(
+        &self,
+        host: &AttachHost,
+        frame: &EffectFrame,
+    ) -> smallvec::SmallVec<[AttachmentTarget; 2]> {
         match host {
-            AttachHost::Player(selector) => Some(AttachmentTarget::of_player(
-                self.selected_player(selector, frame)?,
-            )),
-            AttachHost::Permanent(selector) => {
-                let host = *self.selected_permanents(selector, frame).first()?;
-                Some(AttachmentTarget::Permanent(self.permanent_object(host)?))
-            }
+            AttachHost::Player(selector) => self
+                .selected_player(selector, frame)
+                .map(AttachmentTarget::of_player)
+                .into_iter()
+                .collect(),
+            AttachHost::Permanent(selector) => self
+                .selected_permanents(selector, frame)
+                .into_iter()
+                .filter_map(|host| self.permanent_object(host).map(AttachmentTarget::Permanent))
+                .collect(),
         }
     }
 
