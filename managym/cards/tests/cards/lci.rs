@@ -2602,6 +2602,78 @@ fn stalactite_stalker_sacrifice_shrinks_by_its_last_known_power() {
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
 }
 
+/// Several descents in one turn still trigger the end-step ability once.
+#[test]
+fn stalactite_stalker_triggers_once_however_many_times_you_descended() {
+    use crate::support::game::move_from_library;
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Stalactite Stalker", "Gray Ogre"]);
+    let stalker = s.force_permanent_on_battlefield(0, "Stalactite Stalker");
+    s.advance_to_active_step(0, StepKind::Main);
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, stalker, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// The Stalker need not have been in play when you descended: a Stalker that
+/// enters after the permanent card reached the graveyard still triggers.
+#[test]
+fn stalactite_stalker_counts_a_descent_from_before_it_entered() {
+    use crate::support::game::move_from_library;
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Stalactite Stalker", "Gray Ogre"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    let stalker = s.force_permanent_on_battlefield(0, "Stalactite Stalker");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, stalker, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// The descent is a fact about the turn: the card leaving the graveyard
+/// afterwards does not undo it.
+#[test]
+fn stalactite_stalker_counts_a_descent_even_if_the_card_leaves_the_graveyard() {
+    use crate::support::game::{move_card, move_from_library};
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Stalactite Stalker", "Gray Ogre"]);
+    let stalker = s.force_permanent_on_battlefield(0, "Stalactite Stalker");
+    s.advance_to_active_step(0, StepKind::Main);
+    let milled = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    move_card(&mut s, milled, ZoneType::Exile);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, stalker, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// A token dying is not a descent: tokens are not cards.
+#[test]
+fn stalactite_stalker_ignores_a_token_put_into_the_graveyard() {
+    use crate::support::game::move_card;
+    use crate::support::inspect::card_of;
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::PlayerId;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Stalactite Stalker"]);
+    let stalker = s.force_permanent_on_battlefield(0, "Stalactite Stalker");
+    s.advance_to_active_step(0, StepKind::Main);
+    let token = s
+        .game_mut()
+        .create_token("token.ally", PlayerId(0))
+        .unwrap();
+    settle(&mut s);
+    let object = card_of(&s, token);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, stalker, CounterKind::PlusOnePlusOne), 0);
+}
+
 /// Greedy Freebooter's death trigger scries 1 (keep or bottom) and makes one
 /// untapped Treasure.
 #[test]
