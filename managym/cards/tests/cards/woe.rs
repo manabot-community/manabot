@@ -8033,6 +8033,7 @@ mod ruling_witnesses {
             (5, 4),
             "still a 4/4 Dragon plus the pump"
         );
+        assert!(view.has_subtype("Dragon"));
     }
 
     /// Moonshaker's X and its recipients are fixed on resolution.
@@ -10126,6 +10127,7 @@ fn knight_of_doves_and_neva_ignore_a_role_that_falls_off_after_they_die() {
         resolve_adventure(&mut s, "Conceited Witch", Some(Target::Permanent(host)));
         assert_eq!(roles_on(&s, 0, host), ["Wicked"]);
         die(&mut s, host);
+        assert!(s.battlefield_permanents_named(0, name).is_empty(), "{name}");
         let birds = s.battlefield_permanents_named(0, "Bird Token").len();
         assert_eq!(birds, 0, "{name}");
     }
