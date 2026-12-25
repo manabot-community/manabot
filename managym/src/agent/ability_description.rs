@@ -700,17 +700,25 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             } else {
                 paying
             };
-            let paying = match by {
-                Actor::You => format!("{paying} by you"),
-                Actor::Opponent => format!("{paying} by an opponent"),
-                Actor::AnyPlayer => paying,
+            let tapper = match by {
+                Actor::You => Some(("you", "tap")),
+                Actor::Opponent => Some(("an opponent", "taps")),
+                Actor::AnyPlayer => None,
             };
-            match per {
-                Per::Object => format!(
+            match (per, tapper) {
+                (Per::Object, Some((who, verb))) => format!(
+                    "When {who} {verb} {}{paying}",
+                    subject_description(subject, attached)
+                ),
+                (Per::Object, None) => format!(
                     "When {} becomes tapped{paying}",
                     subject_description(subject, attached)
                 ),
-                Per::Batch => format!(
+                (Per::Batch, Some((who, verb))) => format!(
+                    "Whenever {who} {verb} {}{paying}",
+                    one_or_more(subject, "permanents", attached)
+                ),
+                (Per::Batch, None) => format!(
                     "Whenever {} become tapped{paying}",
                     one_or_more(subject, "permanents", attached)
                 ),
@@ -1068,6 +1076,10 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 DamageRecipientFilter::Permanent(recipient) => {
                     subject_description(recipient, attached)
                 }
+                DamageRecipientFilter::OnlyTargetPermanent(recipient) => format!(
+                    "{} (the only target of the spell)",
+                    subject_description(recipient, attached)
+                ),
             };
             let kind = match (min_amount, max_amount) {
                 (Some(n), Some(m)) if n == m => format!("exactly {n} {kind}"),
@@ -7248,9 +7260,26 @@ mod tests {
             toward: Some(Toward::Teamwork),
             per: managym_state::ability::Per::Object,
             first_this_turn: false,
-            by: Actor::AnyPlayer,
+            by: managym_state::ability::Actor::AnyPlayer,
         };
         assert!(condition_description(&tapped, "it").ends_with("to pay a teamwork cost"));
+        let by_you = TriggerCondition::BecomesTapped {
+            subject: TriggerSubject::This,
+            toward: None,
+            per: managym_state::ability::Per::Object,
+            first_this_turn: false,
+            by: managym_state::ability::Actor::You,
+        };
+        assert_eq!(condition_description(&by_you, "it"), "When you tap this");
+        let by_opponent_batch = TriggerCondition::BecomesTapped {
+            subject: TriggerSubject::This,
+            toward: None,
+            per: managym_state::ability::Per::Batch,
+            first_this_turn: false,
+            by: managym_state::ability::Actor::Opponent,
+        };
+        assert!(condition_description(&by_opponent_batch, "it")
+            .starts_with("Whenever an opponent taps "));
     }
 
     #[test]

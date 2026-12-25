@@ -1182,6 +1182,7 @@ impl<'a> ReferenceCensus<'a> {
                 target,
                 amount: _,
                 combat: _,
+                only_target: _,
             } => {
                 self.mark_opt_object(*source);
                 match target {

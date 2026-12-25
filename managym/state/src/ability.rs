@@ -2470,6 +2470,10 @@ pub enum DamageRecipientFilter {
     /// "a player or planeswalker" (CR 120.2): a player `Actor` names, or a
     /// planeswalker that player controls.
     PlayerOrPlaneswalker(Actor),
+    /// A permanent the subject names that was the damaging spell's only
+    /// target (CR 115.1, 115.9c, 120.2): "that targets only a single creature deals
+    /// damage to that creature".
+    OnlyTargetPermanent(Box<TriggerSubject>),
 }
 
 /// A step whose beginning triggers abilities (CR 503.1a, 504.2, 505.4,

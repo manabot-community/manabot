@@ -489,6 +489,7 @@ mod tests {
             target: DamageTarget::Player(PlayerId(1)),
             amount: 2,
             combat: false,
+            only_target: false,
         });
         game.emit(GameEvent::AbilityCountered {
             ability: PublicId(0),
@@ -593,6 +594,7 @@ mod tests {
             target: DamageTarget::Player(PlayerId(1)),
             amount: 2,
             combat: false,
+            only_target: false,
         });
         game.move_object(manifest, ZoneType::Hand);
         let rows: Vec<_> = game

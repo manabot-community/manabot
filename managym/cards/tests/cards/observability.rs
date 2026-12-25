@@ -2094,6 +2094,16 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             min_amount: Some(4),
             max_amount: None,
         },
+        TriggerCondition::DealsDamage {
+            kind: DamageKind::Noncombat,
+            source: TriggerSubject::you_control(CardPredicate::creature()),
+            to: DamageRecipientFilter::OnlyTargetPermanent(Box::new(TriggerSubject::any(
+                CardPredicate::creature(),
+            ))),
+            per: managym_state::ability::Per::Object,
+            min_amount: None,
+            max_amount: None,
+        },
         TriggerCondition::PlaysExiledWithThis { who: Actor::You },
         TriggerCondition::plays_land(
             Actor::AnyPlayer,
@@ -2152,6 +2162,13 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
                 false,
             ),
             attacker: None,
+        },
+        TriggerCondition::BecomesTapped {
+            subject: this(),
+            toward: None,
+            per: managym_state::ability::Per::Object,
+            first_this_turn: false,
+            by: Actor::AnyPlayer,
         },
         TriggerCondition::BecomesTapped {
             subject: this(),

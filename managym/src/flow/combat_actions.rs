@@ -1586,6 +1586,10 @@ impl Game {
         if attacker_keywords.has(Keyword::Shadow) != blocker_keywords.has(Keyword::Shadow) {
             return false;
         }
+        // CR 702.118b: skulk can't be blocked by creatures with greater power.
+        if attacker_keywords.has(Keyword::Skulk) && blocker_view.power > attacker_view.power {
+            return false;
+        }
         // CR 702.36b.
         if attacker_keywords.has(Keyword::Fear)
             && !(blocker_view.types.is_artifact()

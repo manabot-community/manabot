@@ -2129,6 +2129,65 @@ fn type_threshold(condition: &Condition) -> Option<(CardType, usize)> {
 /// Source-independent "each you control" counts on one immutable layer board.
 type ControlledCounts = [RefCell<BTreeMap<Box<CardPredicate>, i32>>; 2];
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct EffectOrder {
+    prefix: (bool, EffectTimestamp, usize),
+    slot: usize,
+}
+
+fn sort_independent_effects<'a>(
+    selected: &mut [usize],
+    order: &mut Vec<EffectOrder>,
+    timestamp_order: impl Fn(&usize) -> (bool, EffectTimestamp, &'a [usize]),
+) {
+    if selected.len() < 32 {
+        selected.sort_by_key(timestamp_order);
+        return;
+    }
+    // Targets of one resolved effect share a timestamp. Cache the first
+    // key component alongside it so only prefix ties revisit the nodes.
+    order.clear();
+    order.extend(selected.iter().map(|&slot| {
+        let (ordinary, stamp, key) = timestamp_order(&slot);
+        EffectOrder {
+            prefix: (ordinary, stamp, key.first().copied().unwrap_or(0)),
+            slot,
+        }
+    }));
+    order.sort_unstable();
+    for tied in order.chunk_by_mut(|a, b| a.prefix == b.prefix) {
+        if tied.len() > 1 {
+            // Selected slots arrive in ascending order, including for animations.
+            tied.sort_unstable_by_key(|entry| (timestamp_order(&entry.slot).2, entry.slot));
+        }
+    }
+    #[cfg(debug_assertions)]
+    let mut reference = selected.to_vec();
+    for (slot, entry) in selected.iter_mut().zip(order) {
+        *slot = entry.slot;
+    }
+    #[cfg(debug_assertions)]
+    {
+        reference.sort_by_key(timestamp_order);
+        debug_assert_eq!(selected, reference);
+    }
+}
+
+#[test]
+fn large_timestamp_batch_orders_suffixes_and_preserves_equal_slots() {
+    let stamp = EffectTimestamp::new(Timestamp(1), Timestamp(1));
+    let keys: [&[usize]; 8] = [&[0, 2], &[0, 1], &[], &[0], &[2, 2], &[1], &[2, 1], &[3]];
+    let mut slots: Vec<_> = (0..64).step_by(2).collect();
+    sort_independent_effects(&mut slots, &mut Vec::new(), |&slot| {
+        (true, stamp, keys[slot / 2 % keys.len()])
+    });
+    let expected: Vec<_> = [4, 6, 2, 0, 10, 12, 8, 14]
+        .into_iter()
+        .flat_map(|start| (start..64).step_by(16))
+        .collect();
+    assert_eq!(slots, expected);
+}
+
 /// Reused scratch buffers across all layer passes in one `evaluate_board`.
 #[derive(Default)]
 struct PassScratch {
@@ -2138,6 +2197,7 @@ struct PassScratch {
     instructions: Vec<Instruction>,
     ranges: Vec<Range<usize>>,
     selected: Vec<usize>,
+    order: Vec<EffectOrder>,
     writes: Vec<u16>,
     probe: Vec<Instruction>,
     probe_objects: Vec<Option<LayerObject>>,
@@ -3643,6 +3703,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             instructions,
             ranges,
             selected,
+            order,
             writes,
             probe,
             probe_objects,
@@ -3741,7 +3802,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             });
         if independent || animations {
             selected.extend((0..n).filter(|&slot| independent || !ranges[slot].is_empty()));
-            selected.sort_by_key(timestamp_order);
+            sort_independent_effects(selected, order, timestamp_order);
             // In debug, check the whole batch against the pairwise oracle below.
             if !cfg!(debug_assertions) {
                 return;

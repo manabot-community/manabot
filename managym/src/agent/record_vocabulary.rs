@@ -707,6 +707,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Any,
         Permanent(Box::new(TriggerSubject::This)),
         EnchantedPlayer,
+        OnlyTargetPermanent(Box::new(TriggerSubject::This)),
     );
     witnesses!(out, PreventionCounterRecipient; DamagedPermanent, PreventionSource);
     witnesses!(out, PreventionCounterAmount; PreventedDamage, Fixed(1));

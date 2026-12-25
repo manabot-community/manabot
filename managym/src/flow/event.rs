@@ -148,6 +148,10 @@ pub enum GameEvent {
         /// Combat damage (CR 510.2); everything else is noncombat damage.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         combat: bool,
+        /// A spell dealt it to the one permanent all its targets name
+        /// (CR 115.1, 115.9c), read while the spell is still on the stack.
+        #[serde(skip)]
+        only_target: bool,
     },
     LifeChanged {
         player: PlayerId,

@@ -294,6 +294,7 @@ impl HistoryFold {
                 ref target,
                 amount,
                 combat,
+                only_target: _,
             } => {
                 if amount == 0 {
                     return Err("zero DamageDealt".into());
@@ -985,6 +986,7 @@ mod tests {
                     target: DamageTarget::Player(player),
                     amount: 0,
                     combat: false,
+                    only_target: false,
                 },
                 "zero DamageDealt",
             ),

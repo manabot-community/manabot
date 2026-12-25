@@ -718,7 +718,7 @@ fn coarse_filter_admits_trigger_occurrences() {
         for_mana: true,
         toward: None,
         first_this_turn: true,
-        by: None,
+        by: Some(player),
     };
     check(C::TappedForMana { subject: This }, tap.clone());
     check(
@@ -817,6 +817,7 @@ fn coarse_filter_admits_trigger_occurrences() {
                 target: DamageTarget::Player(opponent),
                 amount: 2,
                 combat: false,
+                only_target: false,
             }),
         );
     }
