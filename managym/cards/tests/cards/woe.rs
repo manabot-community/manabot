@@ -7560,7 +7560,7 @@ mod sagas {
 
     /// Chapter III exiles exactly three of the opponent's top cards.
     #[test]
-    fn korvold_chapter_three_cards_can_be_played_from_exile() {
+    fn korvold_chapter_three_exiles_three_of_the_opponents_cards() {
         use crate::support::inspect::{now, zone_of};
         let mut s = start(&[], "Korvold and the Noble Thief", "3R");
         cast(&mut s, "Korvold and the Noble Thief");
