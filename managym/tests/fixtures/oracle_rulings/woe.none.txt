@@ -15,7 +15,6 @@ woe.elvish_archivist
 woe.faerie_dreamthief
 woe.ego_drain
 woe.faerie_slumber_party
-woe.gruff_triplets
 woe.into_the_fae_court
 woe.kindled_heroism
 woe.leaping_ambush
