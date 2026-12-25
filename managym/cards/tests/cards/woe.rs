@@ -7949,6 +7949,64 @@ fn tangled_colony_counts_damage_cumulatively_across_events() {
     assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 5);
 }
 
+/// Regeneration clears the marked damage, but the Colony still counts every
+/// damage event of the turn when it is later destroyed (CR 120.3, 701.19a).
+#[test]
+fn tangled_colony_regenerated_then_destroyed_still_counts_earlier_damage() {
+    use crate::support::{
+        game::{five_color_setup, until_end_of_turn},
+        play::cast,
+    };
+    use managym::state::{card::ReplacementEffect, effect::Modification};
+
+    let mut s = five_color_setup(&[
+        "Tangled Colony",
+        "Lightning Bolt",
+        "Go for the Throat",
+        "Go for the Throat",
+    ]);
+    let colony = s.force_permanent_on_battlefield(0, "Tangled Colony");
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Swamp");
+    }
+    until_end_of_turn(
+        &mut s,
+        colony,
+        Modification::SetBasePt {
+            power: Some(3),
+            toughness: Some(7),
+        },
+    );
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(colony)));
+    pay_and_settle(&mut s);
+    until_end_of_turn(
+        &mut s,
+        colony,
+        Modification::Replacement(Box::new(ReplacementEffect::Regenerate)),
+    );
+    cast(&mut s, "Go for the Throat");
+    assert!(s.choose_target(Target::Permanent(colony)));
+    pay_and_settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Tangled Colony").len(),
+        1,
+        "regeneration replaces the destruction"
+    );
+    assert!(s.battlefield_permanents_named(0, "Rat Token").is_empty());
+    cast(&mut s, "Go for the Throat");
+    assert!(s.choose_target(Target::Permanent(colony)));
+    pay_and_settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Tangled Colony")
+        .is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Rat Token").len(),
+        3,
+        "the regenerated damage still counts"
+    );
+}
+
 #[test]
 fn tangled_colony_total_is_visible_then_forgotten_at_cleanup() {
     use crate::support::{
