@@ -504,10 +504,19 @@ mod harms_way {
         Vec<managym::state::game_object::PermanentId>,
     ) {
         let mut s = five_color_setup(&["Pyroclasm", "Gray Ogre", HARMS_WAY]);
-        let ogres: Vec<_> = (0..ogres)
+        let ogres = (0..ogres)
             .map(|_| s.force_permanent_on_battlefield(1, "Gray Ogre"))
             .collect();
         let pyroclasm = cast(&mut s, "Pyroclasm");
+        shield_against(&mut s, pyroclasm, Target::Player(PlayerId(0)));
+        (s, ogres)
+    }
+
+    fn shield_against(
+        s: &mut crate::support::game::Scenario,
+        pyroclasm: managym::state::game_object::ObjectId,
+        destination: Target,
+    ) {
         s.advance_until(
             |s| {
                 s.action_space().kind == ActionSpaceKind::Priority
@@ -515,17 +524,47 @@ mod harms_way {
             },
             "no priority".into(),
         );
-        let card = force_new_card_in_hand(&mut s, 1, HARMS_WAY);
+        let card = force_new_card_in_hand(s, 1, HARMS_WAY);
         s.set_player_mana_pool(1, "W");
         s.game_mut().scenario_refresh_priority().unwrap();
-        cast_card(&mut s, card);
-        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        cast_card(s, card);
+        assert!(s.choose_target(destination));
         s.advance_until(
             |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
             "no source choice".into(),
         );
-        select_card(&mut s, pyroclasm);
-        (s, ogres)
+        select_card(s, pyroclasm);
+    }
+
+    /// CR 616.1 then 614.9. Choose between distinct destinations, divide
+    /// the first shield, then divide only the damage still bound for Ogres.
+    #[test]
+    fn second_shield_uses_the_remaining_damage_in_recipient_order() {
+        use crate::support::play::choose_mode;
+        let mut s = five_color_setup(&["Pyroclasm", "Gray Ogre", "Hill Giant", HARMS_WAY]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let ogres = [(); 3].map(|_| s.force_permanent_on_battlefield(1, "Gray Ogre"));
+        let pyroclasm = cast(&mut s, "Pyroclasm");
+        shield_against(&mut s, pyroclasm, Target::Player(PlayerId(0)));
+        shield_against(&mut s, pyroclasm, Target::Permanent(giant));
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::Modal,
+            "no replacement order".into(),
+        );
+        assert_eq!(modes(&s), vec![0, 1]);
+        choose_mode(&mut s, 0);
+        assert_eq!(modes(&s), vec![0, 1, 2]);
+        choose_mode(&mut s, 1);
+        choose_mode(&mut s, 1);
+        // Remaining damage is 1, 1, 2. Protect the first and third Ogres.
+        assert_eq!(modes(&s), vec![0, 1]);
+        choose_mode(&mut s, 1);
+        assert_eq!(modes(&s), vec![0, 1]);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(ogres.map(|id| permanent(&s, id).damage), [0, 1, 1]);
+        s.assert_life(0, 18);
+        assert!(s.game().state.permanents[giant].is_none());
     }
 
     fn modes(s: &crate::support::game::Scenario) -> Vec<usize> {

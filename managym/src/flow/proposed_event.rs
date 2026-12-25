@@ -2680,18 +2680,34 @@ impl Game {
             .collect();
         loop {
             let mut questions = Vec::new();
+            let mut last_division = None;
             while batch.cursor < batch.events.len() {
                 let member = batch.cursor;
-                if let Some(allocation) = self.sole_redirection_allocation(batch, member) {
-                    questions.push(MemberQuestion {
-                        member,
-                        object: None,
-                        decision: Decision::AllocateRedirection(Box::new(allocation)),
-                        look_at_opponent_hand: false,
-                    });
-                    batch.cursor += 1;
-                    continue;
+                if let Some(candidate) = self.sole_redirection(batch, member) {
+                    let player = candidate
+                        .effect_controller
+                        .unwrap_or_else(|| self.affected_player(&batch.events[member].event));
+                    // The first question already covers every eligible member.
+                    // Only reuse it across consecutive, unchanged proposals.
+                    if last_division == Some((candidate.identity, player)) {
+                        batch.cursor += 1;
+                        continue;
+                    }
+                    if let Some(allocation) = self.redirection_allocation(batch, member, &candidate)
+                    {
+                        last_division = Some((allocation.identity, allocation.player));
+                        questions.push(MemberQuestion {
+                            member,
+                            object: None,
+                            decision: Decision::AllocateRedirection(Box::new(allocation)),
+                            look_at_opponent_hand: false,
+                        });
+                        batch.cursor += 1;
+                        continue;
+                    }
                 }
+                // Member processing can change proposals or spend a shield.
+                last_division = None;
                 let pending = &mut batch.events[member];
                 if let Some(question) = self.member_question::<false>(
                     member,
@@ -2749,13 +2765,7 @@ impl Game {
         }
     }
 
-    /// A depleting redirection that is the only replacement left for this
-    /// damage and has more damage to move than it can take.
-    fn sole_redirection_allocation(
-        &self,
-        batch: &EventBatch,
-        member: usize,
-    ) -> Option<RedirectionAllocation> {
+    fn sole_redirection(&self, batch: &EventBatch, member: usize) -> Option<ReplacementCandidate> {
         let pending = &batch.events[member];
         if pending.suppressed
             || !matches!(pending.event, ProposedEvent::Damage { amount, .. } if amount > 0)
@@ -2764,8 +2774,8 @@ impl Game {
                 .events
                 .iter()
                 .filter(|p| matches!(p.event, ProposedEvent::Damage { .. }))
-                .count()
-                < 2
+                .nth(1)
+                .is_none()
         {
             return None;
         }
@@ -2774,8 +2784,10 @@ impl Game {
         candidates.retain(|candidate| !pending.applied.contains(&candidate.identity));
         fold_duplicate_candidates(&pending.event, &mut candidates);
         match candidates.as_slice() {
-            [candidate] if !candidate.is_optional() => {
-                self.redirection_allocation(batch, member, candidate)
+            [candidate]
+                if !candidate.is_optional() && candidate.redirect_destination().is_some() =>
+            {
+                candidates.pop()
             }
             _ => None,
         }
