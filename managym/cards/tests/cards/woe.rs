@@ -7015,6 +7015,39 @@ fn warehouse_tabby_and_wicked_visitor_react_to_your_enchantments_dying() {
     s.assert_life(1, 19);
 }
 
+/// Enchantment tokens such as Roles go to the graveyard before ceasing to exist, so
+/// Warehouse Tabby and Wicked Visitor see a Role die (they ignore it leaving nothing).
+#[test]
+fn warehouse_tabby_and_wicked_visitor_react_to_a_role_token_dying() {
+    use crate::support::game::five_color_setup;
+
+    let mut s = five_color_setup(&[
+        "Warehouse Tabby",
+        "Wicked Visitor",
+        "Syr Armont, the Redeemer",
+        "Gray Ogre",
+        "Disenchant",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::play::cast(&mut s, "Syr Armont, the Redeemer");
+    pay_and_settle(&mut s);
+    s.force_permanent_on_battlefield(0, "Warehouse Tabby");
+    s.force_permanent_on_battlefield(0, "Wicked Visitor");
+    assert_eq!(roles_on(&s, 0, ogre), ["Monster"]);
+    assert!(s.battlefield_permanents_named(0, "Rat Token").is_empty());
+    s.assert_life(1, 20);
+    let role = s.battlefield_permanents_named(0, "Monster")[0];
+    force_new_card_in_hand(&mut s, 0, "Disenchant");
+    s.set_player_mana_pool(0, "1W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(role)));
+    pay_and_settle(&mut s);
+    assert!(roles_on(&s, 0, ogre).is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    s.assert_life(1, 19);
+}
+
 #[test]
 fn unruly_catapult_untaps_on_instants_and_sorceries() {
     use crate::support::{game::five_color_setup, inspect::tapped};
@@ -7451,6 +7484,34 @@ fn twisted_sewer_witch_gives_every_rat_you_control_a_wicked_role() {
     assert_eq!(roles_on(&s, 0, ratter), ["Wicked"]);
     let token = s.battlefield_permanents_named(0, "Rat Token")[0];
     assert_eq!(roles_on(&s, 0, token), ["Wicked"]);
+}
+
+/// Shroud stops targeting, not a Role's attachment: Twisted Sewer-Witch's Role (and
+/// Syr Armont's) still enchant the creature.
+#[test]
+fn twisted_sewer_witch_gives_a_wicked_role_to_a_shroud_rat() {
+    use managym::state::effect::Modification;
+
+    let mut s = crate::support::game::five_color_setup(&["Twisted Sewer-Witch", "Burglar Rat"]);
+    let ratter = s.force_permanent_on_battlefield(0, "Burglar Rat");
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        ratter,
+        Modification::AddKeywords(managym::state::card::Keywords::of(&[Keyword::Shroud])),
+    );
+    cast_sewer_witch(&mut s);
+    assert_eq!(roles_on(&s, 0, ratter), ["Wicked"]);
+}
+
+#[test]
+fn syr_armont_roles_a_hexproof_creature_you_control() {
+    use crate::support::game::five_color_setup;
+
+    let mut s = five_color_setup(&["Syr Armont, the Redeemer", "Slippery Bogle"]);
+    let bogle = s.force_permanent_on_battlefield(0, "Slippery Bogle");
+    crate::support::play::cast(&mut s, "Syr Armont, the Redeemer");
+    pay_and_settle(&mut s);
+    assert_eq!(roles_on(&s, 0, bogle), ["Monster"]);
 }
 
 #[test]
