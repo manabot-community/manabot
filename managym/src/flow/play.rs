@@ -5665,7 +5665,8 @@ impl Game {
             return Err(AgentError("cannot pay activation costs".into()));
         }
         if let Some(mana) = ability.hand_exile_mana().cloned() {
-            return self.exile_for_hand_mana(player, object, &mana);
+            self.exile_for_hand_mana(player, object, &mana)?;
+            return self.resume_after_mana_production(player);
         }
         let copiable_ability = ability
             .effects
