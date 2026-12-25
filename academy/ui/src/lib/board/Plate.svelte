@@ -13,6 +13,7 @@
     CantActivatePowerUp: "Can't power up",
     NextCreatureCastFlash: 'Next creature has flash',
     PayLifeToAddMana: 'May pay 1 life to add {C} this turn',
+    ExileLibraryInsteadOfPayLife: 'Exiles library cards instead of paying life',
     EachCreatureAttacksAndAvoidsController: 'Creatures must attack other players',
     NothingCanBeCountered: "Spells and abilities can't be countered",
     CantGainLife: "Can't gain life",

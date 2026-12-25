@@ -710,6 +710,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "Skip": "skips part of a turn",
         "LifeTotalCantChange": "life total can't change",
         "PayLifeToAddMana": "may pay 1 life to add {C} at mana ability timing",
+        "ExileLibraryInsteadOfPayLife": "exiles that many cards from its library instead of paying life",
         "CantPhaseIn": "can't phase in",
         "CantGainLife": "can't gain life",
         "DamageCantBePrevented": "damage can't be prevented",
@@ -748,6 +749,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "ProtectionFromOpponents": "protection from opponents",
         "DoubleDamageReceived": "damage it would be dealt is doubled",
         "CantAttackYou": "can't attack the effect's controller",
+        "CantAttackYouOrPlaneswalkers": "can't attack the effect's controller or planeswalkers they control",
         "CantBlockYourCreatures": (
             "can't block creatures the effect's controller controls"
         ),

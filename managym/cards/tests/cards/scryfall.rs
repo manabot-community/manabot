@@ -34,11 +34,30 @@ fn printed_ids() -> impl Iterator<Item = (&'static str, &'static str)> {
 
 #[test]
 fn every_printed_definition_has_a_well_formed_unique_scryfall_id() {
-    let mut seen = BTreeSet::new();
+    // One flip-token printing can name two tokens (Cursed and Wicked Roles),
+    // so a token may share an id with a differently named token; a card never
+    // shares an id with another card or any token.
+    let tokens = token_catalog();
+    let mut cards = BTreeSet::new();
+    let mut token_ids = BTreeSet::new();
     for (key, id) in printed_ids() {
         assert!(well_formed(id), "{key}: malformed Scryfall id {id:?}");
-        assert!(seen.insert(id), "{key}: duplicate Scryfall id");
+        match tokens.iter().find(|token| token.key == key) {
+            Some(token) => assert!(
+                token_ids.insert((id, token.name.as_str())),
+                "{key}: duplicate Scryfall id"
+            ),
+            None => assert!(cards.insert(id), "{key}: duplicate Scryfall id"),
+        }
     }
+    let collisions: Vec<_> = token_ids
+        .iter()
+        .filter(|(id, _)| cards.contains(id))
+        .collect();
+    assert!(
+        collisions.is_empty(),
+        "card and token share Scryfall ids: {collisions:?}"
+    );
 }
 
 #[test]

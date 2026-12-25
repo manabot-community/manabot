@@ -1293,25 +1293,11 @@ mod sentinel_and_map {
     /// rewriting a Bolt, with `top` pinned on the library.
     fn explore_each_creature(s: &mut Scenario, top: &[&str]) {
         use crate::support::{game::force_new_card_in_hand, play::cast_card};
-        use managym::state::{
-            ability::{Effect, ObjectClause, ObjectSelector},
-            predicate::CardPredicate,
-            zone::ZoneSet,
-        };
+        use managym::state::ability::{Effect, ObjectClause, ObjectSelector};
         pin_library_top(s, 0, top);
         let card = force_new_card_in_hand(s, 0, "Lightning Bolt");
         s.game_mut().state[card].spell_effects = vec![Effect::Explore {
-            what: ObjectSelector::Each {
-                clause: Box::new(ObjectClause::new(
-                    ZoneSet::of(&[ZoneType::Battlefield]),
-                    CardPredicate::creature(),
-                )),
-                controller: None,
-                except: None,
-                max_mana_value: None,
-                exact_mana_value: None,
-                max_toughness: None,
-            },
+            what: ObjectSelector::each(ObjectClause::creature()),
         }]
         .into();
         s.set_player_mana_pool(0, "R");

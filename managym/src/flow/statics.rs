@@ -2879,6 +2879,16 @@ impl Game {
             .any(|id| self.with_layer_view(id, |view| view.has_subtype("Aura")))
     }
 
+    /// "Enchanted by an Aura you control" (CR 303.4, 109.5).
+    pub(crate) fn permanent_enchanted_by(&self, host: PermanentId, you: PlayerId) -> bool {
+        self.attachments(host).any(|id| {
+            self.with_layer_view(id, |view| view.has_subtype("Aura"))
+                && self.state.permanents[id]
+                    .as_ref()
+                    .is_some_and(|aura| aura.controller == you)
+        })
+    }
+
     /// "Modified" (CR 700.9): a counter, an Equipment, or an Aura controlled
     /// by the host's controller. Phased-out attachments do not count.
     pub(crate) fn permanent_modified(&self, host: PermanentId) -> bool {
