@@ -13514,7 +13514,12 @@ fn rotisserie_elemental_sacrifices_for_cards_equal_to_its_skewer_counters() {
         settle_answering_may(&mut s, accept);
         s.assert_life(1, 19);
         if accept {
-            assert!(zone_named(&s, 0, "Rotisserie Elemental", ZoneType::Graveyard));
+            assert!(zone_named(
+                &s,
+                0,
+                "Rotisserie Elemental",
+                ZoneType::Graveyard
+            ));
             assert_eq!(s.zone_size(0, ZoneType::Exile), exile_before + 1);
             assert_eq!(s.zone_size(0, ZoneType::Library), library_before - 1);
         } else {
@@ -13530,7 +13535,8 @@ fn rotisserie_elemental_sacrifices_for_cards_equal_to_its_skewer_counters() {
 fn rowan_scion_of_war_locks_in_life_lost_when_the_ability_resolves() {
     use crate::support::{game::clear_summoning_sickness, play::castable_with_pool};
     for lose_first in [true, false] {
-        let mut s = five_color_unfunded_setup(&["Rowan, Scion of War", "Gray Ogre", "Lightning Bolt"]);
+        let mut s =
+            five_color_unfunded_setup(&["Rowan, Scion of War", "Gray Ogre", "Lightning Bolt"]);
         let rowan = s.force_permanent_on_battlefield(0, "Rowan, Scion of War");
         clear_summoning_sickness(&mut s, rowan);
         let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
@@ -13656,4 +13662,50 @@ fn snaremaster_sprite_stuns_an_already_tapped_creature() {
     assert!(s.choose_target(Target::Permanent(foe)));
     settle(&mut s);
     assert_eq!(counters_of(&s, foe, Stun), 1);
+}
+
+/// Rowan's reduction (CR 601.2f) takes only generic mana off a cost, leaves
+/// the spell's mana value alone, and counts life lost without netting off life
+/// gained earlier in the turn.
+#[test]
+fn rowan_scion_of_war_reduces_only_generic_mana_and_ignores_life_gained() {
+    use crate::support::{game::clear_summoning_sickness, play::castable_with_pool};
+    let mut s = five_color_unfunded_setup(&[
+        "Rowan, Scion of War",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Lightning Helix",
+    ]);
+    let rowan = s.force_permanent_on_battlefield(0, "Rowan, Scion of War");
+    clear_summoning_sickness(&mut s, rowan);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    let lose = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, lose);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    s.pass_priority();
+    s.pass_priority();
+    s.assert_life(0, 17);
+    s.set_player_mana_pool(0, "RW");
+    let helix = force_new_card_in_hand(&mut s, 0, "Lightning Helix");
+    cast_card(&mut s, helix);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.pass_priority();
+    s.pass_priority();
+    s.assert_life(0, 20);
+    activate(&mut s, rowan, 0);
+    settle(&mut s);
+    assert!(
+        castable_with_pool(&mut s, "R", ogre),
+        "3 lost despite 3 gained"
+    );
+    assert!(
+        !castable_with_pool(&mut s, "", bolt),
+        "{{R}} is not generic"
+    );
+    assert_eq!(
+        s.game().state[ogre].mana_value_cost().unwrap().mana_value,
+        3
+    );
 }
