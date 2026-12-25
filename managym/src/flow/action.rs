@@ -553,6 +553,13 @@ impl Game {
             Action::UnlockDoor { object, door, .. } => {
                 let (left, right) = self.state[*object].copiable_face().split_halves()?;
                 let half = if *door == RoomDoor::Left { left } else { right };
+                // An unlock instruction opens the door without paying its cost.
+                if matches!(
+                    self.state.suspended_decision.as_ref().map(|s| &s.decision),
+                    Some(Decision::ChooseRoomDoor { .. })
+                ) {
+                    return Some(format!("Unlock {}", half.name));
+                }
                 Some(format!(
                     "Unlock {} for {}",
                     half.name,
@@ -1166,6 +1173,14 @@ impl Game {
                 last,
                 ..
             }) => {
+                let Some(blocker) = blocker else {
+                    let name = self.observed_object_name(*attacker);
+                    return Some(if mode == 0 {
+                        format!("{name} assigns combat damage among its blockers")
+                    } else {
+                        format!("{name} assigns combat damage as though it weren't blocked")
+                    });
+                };
                 let rest = remaining - mode as i32;
                 let recipient = if *last {
                     let id = self.state.permanent_of(*attacker)?;
@@ -1992,7 +2007,7 @@ impl Game {
             if !self.state[object].copiable_face().is_room_card() {
                 continue;
             }
-            for door in [RoomDoor::Left, RoomDoor::Right] {
+            for door in RoomDoor::ALL {
                 if self
                     .locked_door_cost(object, door)
                     .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
@@ -2934,6 +2949,9 @@ impl Game {
                     FrameCompletion::TurnFaceUp(*object),
                 )
             }
+            Action::UnlockDoor { .. } if self.state.suspended_decision.is_some() => {
+                self.execute_decision_action(action)
+            }
             Action::UnlockDoor {
                 player,
                 object,
@@ -3265,10 +3283,13 @@ fn choice_verb(effect: &Effect) -> &'static str {
         Effect::ChooseRingBearer { .. } => "ChooseRingBearer",
         Effect::Harness { .. } => "Harness",
         Effect::Solve { .. } => "Solve",
+        Effect::UnlockDoor { .. } => "UnlockDoor",
         Effect::Suspect { .. } => "Suspect",
         Effect::Monstrosity { .. } => "Monstrosity",
         Effect::Connive { .. } => "Connive",
+        Effect::Explore { .. } => "Explore",
         Effect::Tap { .. } => "Tap",
+        Effect::Enlist => "Enlist",
         Effect::Untap { .. } => "Untap",
         Effect::Unattach { .. } => "Unattach",
         Effect::Destroy { .. } => "Destroy",

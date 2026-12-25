@@ -24,6 +24,39 @@ fn waterbend(cost: &ManaCost, split: u8) -> Vec<Obligation> {
 }
 
 #[test]
+fn mana_outputs_keep_first_witness_and_distinct_spending_classes() {
+    let blue = [0, 1, 0, 0, 0, 0];
+    let ordinary = Mana::parse("U");
+    let restricted = Mana::restricted_to(ManaRestriction::CannotPayGeneric, blue);
+    let effect = Mana::of_class(
+        SpendEffect::CreatureEntersWithPlusOneCounter {
+            without_subtype: "Human".into(),
+        }
+        .into(),
+        blue,
+    );
+    for width in [0, 70] {
+        let mut expected = vec![restricted.clone(), ordinary.clone(), effect.clone()];
+        expected.extend((1..=width).map(|amount| {
+            let mut mana = Mana::parse("R");
+            mana.scale(amount);
+            mana
+        }));
+        let mut saturated = Mana::parse("RR");
+        saturated.scale(128);
+        expected.push(saturated);
+        let mut outputs = expected.clone();
+        let mut maximum = Mana::parse("R");
+        maximum.scale(u8::MAX);
+        outputs.push(maximum);
+        outputs.insert(2, restricted.clone());
+        outputs.extend(expected.iter().rev().cloned());
+        super::deduplicate_mana(&mut outputs);
+        assert_eq!(outputs, expected);
+    }
+}
+
+#[test]
 fn nongeneric_mana_payment_search_keeps_pip_restrictions() {
     let mut model = forests(0);
     let mana = Mana::restricted_to(ManaRestriction::CannotPayGeneric, [1, 1, 1, 1, 1, 0]);
@@ -2607,6 +2640,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
         [
             "Ancient Tomb",
             "Codie, Vociferous Codex",
+            "Elves of Deep Shadow",
             "Ether",
             "Foraging Wickermaw",
             "Foreboding Statue",

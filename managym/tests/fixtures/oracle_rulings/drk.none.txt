@@ -1,1 +1,2 @@
 drk.tormods_crypt
+drk.elves_of_deep_shadow

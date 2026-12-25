@@ -515,6 +515,7 @@ fn cr_122_5_and_609_3_move_counters() {
             predicate: CardPredicate::creature(),
             multiplier: 2,
             additional: 0,
+            divisor: 1,
             effects_only: true,
             who: Actor::AnyPlayer,
             players: false,

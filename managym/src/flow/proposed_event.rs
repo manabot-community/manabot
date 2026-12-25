@@ -1228,6 +1228,7 @@ impl ReplacementCandidate {
                 DamageTransform::Prevent(amount) => format!("Prevent {amount} damage"),
                 DamageTransform::Double => "Double the damage".into(),
                 DamageTransform::Triple => "Triple the damage".into(),
+                DamageTransform::AtLeast(_) => "Raise the damage to the minimum".into(),
                 DamageTransform::RedirectToSource => "Redirect the damage to this".into(),
                 DamageTransform::RedirectToAttached => {
                     "Redirect the damage to the enchanted creature".into()
@@ -1328,10 +1329,17 @@ impl ReplacementCandidate {
                 }
             }
             ReplacementEffect::ModifyCounters {
+                multiplier: 1,
+                additional: 0,
+                divisor,
+                ..
+            } if *divisor > 1 => {
+                format!("Place 1/{divisor} as many counters, rounded down")
+            }
+            ReplacementEffect::ModifyCounters {
                 multiplier,
                 additional,
-                ..
-            } => {
+                .. } => {
                 if *multiplier == 1 && *additional < 0 {
                     format!("Place {} fewer counters", additional.unsigned_abs())
                 } else {
@@ -2087,6 +2095,7 @@ enum DuplicateFoldKey {
         kind: Option<CounterKind>,
         multiplier: i32,
         additional: i32,
+        divisor: i32,
     },
 }
 
@@ -2126,6 +2135,7 @@ fn duplicate_fold_key(
                 RedirectNext { .. }
                 | RedirectToSource
                 | RedirectToAttached
+                | AtLeast(_)
                 | HealPriorDamage
                 | ReplaceWithCounters(_)
                 | PreventAndAddCounters { .. }
@@ -2162,37 +2172,32 @@ fn duplicate_fold_key(
             ReplacementEffect::MultiplyTokens { multiplier, .. },
         ) => Some(DuplicateFoldKey::Tokens((*multiplier).max(0))),
         (
-            ProposedEvent::CounterChange { .. } | ProposedEvent::PlayerCounterChange { .. },
-            ReplacementEffect::ModifyCounters {
-                multiplier,
-                additional,
-                ..
-            },
-        ) => Some(DuplicateFoldKey::Counters {
-            kind: None,
-            multiplier: *multiplier,
-            additional: *additional,
-        }),
-        (
-            ProposedEvent::ZoneMove {
-                to: ZoneType::Battlefield,
-                entry,
-                ..
-            },
+            event,
             ReplacementEffect::ModifyCounters {
                 kind,
                 multiplier,
                 additional,
+                divisor,
                 ..
             },
         ) => {
-            // A wildcard and a single-kind modifier touch different subsets
-            // once several kinds are being placed.
-            let several = entry.counters.iter().filter(|(_, n)| *n > 0).count() > 1;
+            // A kind filter only distinguishes modifiers on a multi-kind entry.
+            let kind = match event {
+                ProposedEvent::CounterChange { .. } | ProposedEvent::PlayerCounterChange { .. } => {
+                    None
+                }
+                ProposedEvent::ZoneMove {
+                    to: ZoneType::Battlefield,
+                    entry,
+                    ..
+                } => kind.filter(|_| entry.counters.iter().nth(1).is_some()),
+                _ => return None,
+            };
             Some(DuplicateFoldKey::Counters {
-                kind: if several { *kind } else { None },
+                kind,
                 multiplier: *multiplier,
                 additional: *additional,
+                divisor: *divisor,
             })
         }
         _ => None,
@@ -2216,6 +2221,7 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<Replace
                 Some(
                     Double
                     | Triple
+                    | AtLeast(_)
                     | Add(_)
                     | Prevent(_)
                     | PreventAll
@@ -5240,7 +5246,14 @@ impl Game {
                 combat,
                 amount,
                 cant_be_prevented,
-            } if *amount > 0 => self.damage_replacements(*source, *target, *combat, *cant_be_prevented, applied),
+            } if *amount > 0 => self.damage_replacements(
+                *source,
+                *target,
+                *combat,
+                *cant_be_prevented,
+                *amount,
+                applied,
+            ),
             ProposedEvent::CounterChange {
                 target,
                 kind,
@@ -5434,10 +5447,11 @@ impl Game {
         target: ProposedDamageTarget,
         combat: bool,
         cant_be_prevented: bool,
+        amount: i32,
         applied: Option<&[ReplacementId]>,
     ) -> Vec<ReplacementCandidate> {
         let mut candidates =
-            self.damage_replacement_candidates(damage_source, target, combat, applied);
+            self.damage_replacement_candidates(damage_source, target, combat, amount, applied);
         if candidates.iter().any(|candidate| {
             candidate
                 .effect
@@ -5464,6 +5478,7 @@ impl Game {
         damage_source: Option<ObjectId>,
         target: ProposedDamageTarget,
         combat: bool,
+        amount: i32,
         applied: Option<&[ReplacementId]>,
     ) -> Vec<ReplacementCandidate> {
         let Some(affected_controller) = self.damage_target_controller(target) else {
@@ -5482,7 +5497,7 @@ impl Game {
                 return false;
             };
             kind.includes(combat)
-                && self.damage_transform_applies(transform, source, target)
+                && self.damage_transform_applies(transform, source, controller, target, amount)
                 && self.damage_source_matches(dealer, controller, source, damage_source)
                 && (self.damage_recipient_matches(
                     recipient,
@@ -5763,9 +5778,16 @@ impl Game {
         &self,
         transform: &DamageTransform,
         replacement_source: ObjectId,
+        controller: PlayerId,
         target: ProposedDamageTarget,
+        amount: i32,
     ) -> bool {
         let kind = match transform {
+            DamageTransform::AtLeast(floor) => {
+                return amount > 0
+                    && amount
+                        < self.bound_value(floor, controller, Some(replacement_source), None);
+            }
             DamageTransform::PreventAndRemoveCounters { kind, .. } => kind,
             DamageTransform::RedirectToSource => {
                 return self.state.permanent_of(replacement_source).is_some();
@@ -5905,6 +5927,7 @@ impl Game {
                             predicate: CardPredicate::default(),
                             multiplier: 1,
                             additional: -2 * paid,
+                            divisor: 1,
                             who: Actor::AnyPlayer,
                             players: false,
                         },
@@ -6291,6 +6314,7 @@ impl Game {
                 ReplacementEffect::GraveyardInstead {
                     to: redirect,
                     counter,
+                    linked,
                     ..
                 },
             ) => {
@@ -6307,6 +6331,17 @@ impl Game {
                 *entry = entry.for_zone(*to);
                 if let Some(counter) = counter {
                     entry.counters.change(*counter, 1);
+                }
+                let source = candidate.identity.source;
+                if *linked && *to == ZoneType::Exile {
+                    if let Some(controller) = self.source_controller(source) {
+                        pending.exile_link = Some(Box::new(ExileLinkGain {
+                            source,
+                            controller,
+                            linked: true,
+                            gain_life: 0,
+                        }));
+                    }
                 }
             }
             (
@@ -6559,19 +6594,22 @@ impl Game {
                 }
                 DamageTransform::Double => *amount = amount.saturating_mul(2),
                 DamageTransform::Triple => *amount = amount.saturating_mul(3),
-                // Damage reduced to zero is no longer dealt (release notes).
-                DamageTransform::Add(additional) if *amount > 0 => {
-                    let source = candidate.identity.source;
-                    let controller = candidate
-                        .effect_controller
-                        .or_else(|| self.source_controller(source))
-                        .unwrap_or(PlayerId(0));
-                    let added = self
-                        .bound_value(additional, controller, Some(source), None)
-                        .max(0);
-                    *amount = amount.saturating_add(added);
+                // CR 120.8: damage reduced to zero is no longer dealt.
+                DamageTransform::AtLeast(value) | DamageTransform::Add(value) => {
+                    if *amount > 0 {
+                        let source = candidate.identity.source;
+                        let controller = candidate
+                            .effect_controller
+                            .or_else(|| self.source_controller(source))
+                            .unwrap_or(PlayerId(0));
+                        let value = self.bound_value(value, controller, Some(source), None);
+                        *amount = if matches!(transform, DamageTransform::AtLeast(_)) {
+                            (*amount).max(value)
+                        } else {
+                            amount.saturating_add(value.max(0))
+                        };
+                    }
                 }
-                DamageTransform::Add(_) => {}
                 DamageTransform::HealPriorDamage => {
                     if let ProposedDamageTarget::Object(object) = *target {
                         pending.heal_prior = Some(object);
@@ -6590,6 +6628,7 @@ impl Game {
                         amount: match kind {
                             CounterKind::Shield if unpreventable => 1,
                             CounterKind::Shield => std::mem::take(amount).min(1),
+                            _ if unpreventable => *amount,
                             _ => std::mem::take(amount),
                         },
                         then: then.clone(),
@@ -6724,54 +6763,38 @@ impl Game {
                 ));
             }
             (
-                ProposedEvent::CounterChange {
-                    delta, provenance, ..
-                },
-                ReplacementEffect::ModifyCounters {
-                    multiplier,
-                    additional,
-                    ..
-                },
-            ) => {
-                provenance.replaced = true;
-                *delta = delta
-                    .saturating_mul(*multiplier)
-                    .saturating_add(*additional)
-                    .max(0);
-            }
-            (
-                ProposedEvent::PlayerCounterChange { delta, .. },
-                ReplacementEffect::ModifyCounters {
-                    multiplier,
-                    additional,
-                    ..
-                },
-            ) => {
-                *delta = delta
-                    .saturating_mul(*multiplier)
-                    .saturating_add(*additional)
-                    .max(0);
-            }
-            (
-                ProposedEvent::ZoneMove { entry, .. },
+                event,
                 ReplacementEffect::ModifyCounters {
                     kind,
                     multiplier,
                     additional,
+                    divisor,
                     ..
                 },
             ) => {
-                let kinds: Vec<_> = entry
-                    .counters
-                    .iter()
-                    .filter(|(placed, count)| *count > 0 && kind.is_none_or(|kind| kind == *placed))
-                    .collect();
-                for (kind, count) in kinds {
-                    let replaced = count
+                let replace = |count: i32| {
+                    count
                         .saturating_mul(*multiplier)
                         .saturating_add(*additional)
-                        .max(0);
-                    entry.counters.change(kind, replaced - count);
+                        .max(0)
+                        / (*divisor).max(1)
+                };
+                match event {
+                    ProposedEvent::CounterChange {
+                        delta, provenance, ..
+                    } => {
+                        provenance.replaced = true;
+                        *delta = replace(*delta);
+                    }
+                    ProposedEvent::PlayerCounterChange { delta, .. } => *delta = replace(*delta),
+                    ProposedEvent::ZoneMove { entry, .. } => {
+                        for (placed, count) in entry.counters.clone().iter() {
+                            if kind.is_none_or(|kind| kind == placed) {
+                                entry.counters.change(placed, replace(count) - count);
+                            }
+                        }
+                    }
+                    _ => {}
                 }
             }
             (ProposedEvent::ZoneMove { entry, .. }, ReplacementEffect::EntersPrepared) => {
@@ -7562,6 +7585,7 @@ mod tests {
                             multiplier,
                             additional,
                             who: crate::state::ability::Actor::AnyPlayer,
+                            divisor: 1,
                             players: false,
                         }];
                 }
@@ -7643,6 +7667,7 @@ mod tests {
                 multiplier: 1,
                 additional: 1,
                 who: Actor::You,
+                divisor: 1,
                 players: false,
             }];
             let mut batch = game.event_batch(
@@ -8791,6 +8816,7 @@ mod tests {
                     controlled_by: Actor::You,
                     effects_only: true,
                     who: Actor::You,
+                    divisor: 1,
                     players: false,
                     kind: Some(kind),
                     predicate: Default::default(),
@@ -9205,6 +9231,7 @@ mod tests {
                     multiplier,
                     additional,
                     who: Actor::AnyPlayer,
+                    divisor: 1,
                     players: false,
                 },
             )
@@ -9288,6 +9315,7 @@ mod tests {
             multiplier: 1,
             additional: 1,
             who: Actor::AnyPlayer,
+            divisor: 1,
             players: false,
         };
         let entering = |kinds: &[CounterKind]| {
@@ -9825,6 +9853,7 @@ mod tests {
             what: GraveyardMover::all_cards(CardPredicate::creature()),
             to: ReplacementZone::Exile,
             counter: None,
+            linked: false,
         }];
         assert_eq!(arrivals(&game), [false, true]);
         game.state.permanents[mountain]
@@ -10081,6 +10110,7 @@ mod tests {
                 what: GraveyardMover::cards(Whose::owned_by(Actor::You), Default::default()),
                 to: ReplacementZone::Exile,
                 counter: None,
+                linked: false,
             }),
             EffectDuration::EndOfTurn,
         );
@@ -10126,6 +10156,7 @@ mod tests {
                     what: GraveyardMover::cards(Whose::owned_by(Actor::You), predicate),
                     to: ReplacementZone::Exile,
                     counter: None,
+                    linked: false,
                 }),
                 EffectDuration::EndOfTurn,
             );
@@ -10183,6 +10214,7 @@ mod tests {
                 what: GraveyardMover::cards(Whose::controlled_by(actor), Default::default()),
                 to: ReplacementZone::Exile,
                 counter: None,
+                linked: false,
             }
         });
         game.state[source].replacement_effects = effects.to_vec();
@@ -10280,6 +10312,7 @@ mod tests {
             what: GraveyardMover::all_cards(CardPredicate::default()),
             to: ReplacementZone::Exile,
             counter: None,
+            linked: false,
         }];
         assert_eq!(
             game.collect_replacements(
@@ -10306,6 +10339,7 @@ mod tests {
             what: GraveyardMover::cards_or_tokens_owned_by(Actor::You),
             to: ReplacementZone::Exile,
             counter: None,
+            linked: false,
         }];
         assert_eq!(
             game.collect_replacements(

@@ -1085,14 +1085,16 @@ impl ReadSet {
                 self.value(amount);
                 false
             }
-            ObjectSelector::Each {
-                clause,
-                controller,
-                except,
-                exact_mana_value,
-                max_mana_value,
-                max_toughness,
-            } => {
+            ObjectSelector::Each(each) => {
+                let crate::state::ability::EachSelector {
+                    clause,
+                    controller,
+                    except,
+                    exact_mana_value,
+                    max_mana_value,
+                    max_toughness,
+                    min_power,
+                } = &**each;
                 let mut changes_on_delve = false;
                 for branch in clause.branches_in(ZoneType::Battlefield) {
                     if controller.is_some() || !branch.whose.controlled_by.is_any() {
@@ -1118,10 +1120,10 @@ impl ReadSet {
                     }
                     self.predicate(predicate);
                 }
-                if max_toughness.is_some() {
+                if max_toughness.is_some() || min_power.is_some() {
                     self.fields |= POWER;
                 }
-                for bound in [exact_mana_value, max_mana_value, max_toughness]
+                for bound in [exact_mana_value, max_mana_value, max_toughness, min_power]
                     .into_iter()
                     .flatten()
                 {
@@ -1192,9 +1194,13 @@ impl ReadSet {
                 self.state.history.include(HistoryReads::ENTERED_PERMANENTS);
                 self.predicate(predicate);
             }
-            EffectValue::AttackedThisTurn(predicate) => {
+            EffectValue::AttackedThisTurn(predicate)
+            | EffectValue::AttackedThisTurnBy { predicate, .. } => {
                 self.state.history.include(HistoryReads::ATTACKS);
                 self.predicate(predicate);
+            }
+            EffectValue::DamageDealtThisTurn { .. } => {
+                self.state.history.include(HistoryReads::DAMAGE_DEALT_LOG);
             }
             EffectValue::Devotion { .. } => self.fields |= CONTROL,
             EffectValue::Player { quantity, .. } => match quantity {
@@ -1367,6 +1373,7 @@ impl ReadSet {
             | Condition::HasEnduringStory { .. }
             | Condition::HasCitysBlessing
             | Condition::Monarch { .. }
+            | Condition::AsCast(_)
             | Condition::Kicked { .. }
             | Condition::OffspringPaid
             | Condition::GiftPromised
@@ -3251,15 +3258,18 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                     }
                 }
             }
-            ObjectSelector::Each {
-                clause,
-                controller: bound,
-                except,
-                exact_mana_value,
-                max_mana_value,
-                // Only instructions bound toughness; they read the board.
-                max_toughness: None,
-            } => {
+            // Only instructions bound toughness and power; they read the board.
+            ObjectSelector::Each(each)
+                if each.max_toughness.is_none() && each.min_power.is_none() =>
+            {
+                let crate::state::ability::EachSelector {
+                    clause,
+                    controller: bound,
+                    except,
+                    exact_mana_value,
+                    max_mana_value,
+                    ..
+                } = &**each;
                 debug_assert!(clause.only_batch_zones());
                 let chosen = match bound {
                     None => None,
@@ -3523,9 +3533,9 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
         history + usize::from(arriving)
     }
 
-    fn attacked_creatures(&self, predicate: &CardPredicate) -> usize {
+    fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize {
         let turn = &self.eval.input.game().state.turn;
-        if turn.active_player != self.controller {
+        if !who.includes(self.controller, turn.active_player) {
             return 0;
         }
         // Every declared attacker counts, with no source or history read.
@@ -5256,6 +5266,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::Suspend { .. }
         | StaticAbility::Ward(_)
         | StaticAbility::Toxic(_)
+        | StaticAbility::Enlist
         | StaticAbility::Vanishing(_)
         | StaticAbility::Fading(_)
         | StaticAbility::Reconfigure
@@ -6267,6 +6278,59 @@ fn stack_spell_count_invalidates_the_layer_board() {
     assert_eq!(game.characteristics(ogre).pt(), (2, 2));
     game.push_to_stack(spell);
     assert_eq!(game.characteristics(ogre).pt(), (3, 2));
+}
+
+#[cfg(test)]
+#[test]
+fn damage_dealt_log_invalidates_the_layer_board() {
+    use crate::state::{
+        ability::DamageKind,
+        effect::{Affected, EffectDuration},
+        player::PlayerConfig,
+    };
+    use std::collections::BTreeMap;
+
+    let player = PlayerId(0);
+    let deck = BTreeMap::from([("Gray Ogre".into(), 40)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        711,
+        true,
+    );
+    game.keep_opening_hands();
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    game.apply_continuous(
+        None,
+        player,
+        [Affected::Object(game.permanent_object(ogre).unwrap())],
+        Modification::GrantStatic(Box::new(StaticAbility::continuous(
+            StaticScope::This,
+            None,
+            vec![Modification::ModifyPt {
+                power: EffectValue::DamageDealtThisTurn {
+                    who: PlayerSelector::You,
+                    kind: DamageKind::Noncombat,
+                    color: Color::Red,
+                },
+                toughness: EffectValue::Fixed(0),
+            }],
+        ))),
+        EffectDuration::EndOfTurn,
+    );
+    assert_eq!(game.characteristics(ogre).pt(), (2, 2));
+    game.state
+        .record_damage_dealt_log(crate::flow::turn::RecordedDamageDealt {
+            controller: player,
+            combat: false,
+            amount: 3,
+            colors: Color::Red.bit(),
+        });
+    assert_eq!(game.characteristics(ogre).pt(), (5, 2));
 }
 
 #[cfg(test)]

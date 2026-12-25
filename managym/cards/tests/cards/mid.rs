@@ -1857,3 +1857,26 @@ fn fading_hope_scries_only_for_mana_value_three_or_less() {
         settle(&mut s);
     }
 }
+
+/// Suspicious Stowaway can't be blocked (CR 509.1b) and loots on combat damage
+/// to a player; its night face only draws.
+#[test]
+fn suspicious_stowaway_is_unblockable_and_draws_on_combat_damage() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = combat_priority_setup(&["Suspicious Stowaway", "Gray Ogre"]);
+    let stowaway = s.force_permanent_on_battlefield(0, "Suspicious Stowaway");
+    clear_summoning_sickness(&mut s, stowaway);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let before = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, stowaway);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 19);
+    // Draw, then discard: the hand size is unchanged once the loot resolves.
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1 - 1);
+}

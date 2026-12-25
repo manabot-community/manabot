@@ -2143,6 +2143,50 @@ fn lazav_wearer_of_faces_may_decline_to_become_a_copy() {
     assert_eq!(s.game().characteristics(lazav).pt(), before);
 }
 
+mod teysa_opulent_oligarch {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, cast, settle, settle_targeting_opponent},
+    };
+    use managym::flow::turn::StepKind;
+
+    fn end_step_with(life_lost: bool) -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&["Teysa, Opulent Oligarch", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Teysa, Opulent Oligarch");
+        if life_lost {
+            s.set_player_mana_pool(0, "R");
+            cast(&mut s, "Lightning Bolt");
+            settle_targeting_opponent(&mut s);
+            assert_eq!(s.life(1), 17);
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        s
+    }
+
+    #[test]
+    fn investigates_at_end_step_when_an_opponent_lost_life() {
+        let s = end_step_with(true);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    #[test]
+    fn does_not_investigate_when_no_opponent_lost_life() {
+        let s = end_step_with(false);
+        assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
+    }
+
+    #[test]
+    fn a_sacrificed_clue_makes_one_spirit_each_turn() {
+        let mut s = end_step_with(true);
+        let clue = s.battlefield_permanents_named(0, "Clue Token")[0];
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, clue, 0);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Spirit Token").len(), 1);
+    }
+}
+
 #[test]
 fn cryptic_coat_stays_attached_when_its_cloak_turns_up_after_ward_payment() {
     use crate::support::{
@@ -2438,4 +2482,490 @@ fn worldsouls_rage_deals_x_and_drops_lands_from_hand_and_graveyard() {
     s.assert_life(1, 18);
     let plains = s.battlefield_permanents_named(0, "Plains");
     assert!(tapped(&s, *plains.last().unwrap()));
+}
+
+/// Hard-Hitting Question: the chosen creature deals damage equal to its power
+/// (CR 120.3); if that creature is gone on resolution no damage is dealt
+/// (CR 608.2b), and the other target is untouched.
+#[test]
+fn hard_hitting_question_uses_the_creatures_power_and_needs_it_on_resolution() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::cast_card;
+    for removed in [false, true] {
+        let mut s = five_color_setup(&["Hard-Hitting Question", "Hill Giant", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let spell = force_new_card_in_hand(&mut s, 0, "Hard-Hitting Question");
+        cast_card(&mut s, spell);
+        s.choose_target_named("Hill Giant");
+        s.choose_target_named("Gray Ogre");
+        if removed {
+            let giant_card = card_of(&s, giant);
+            move_card(&mut s, giant_card, ZoneType::Exile);
+        }
+        settle(&mut s);
+        let expected = if removed {
+            ZoneType::Battlefield
+        } else {
+            ZoneType::Graveyard
+        };
+        assert_eq!(
+            zone_of(&s, ogre_card),
+            Some(expected),
+            "removed = {removed}"
+        );
+    }
+}
+
+const FEAST: &str = "Case of the Uneaten Feast";
+
+/// Put `count` creatures onto the battlefield, resolving each Case trigger.
+fn enter_creatures(s: &mut Scenario, count: usize) {
+    use crate::support::play::enter_and_settle;
+    for i in 0..count {
+        enter_and_settle(
+            s,
+            if i % 2 == 0 {
+                "Gray Ogre"
+            } else {
+                "Hill Giant"
+            },
+        );
+    }
+}
+
+fn mark_solved(s: &mut Scenario, case: PermanentId) {
+    s.game_mut().state.permanents[case]
+        .as_mut()
+        .unwrap()
+        .set_designation(managym::state::permanent::Designation::Solved, true);
+}
+
+/// CR 720.3a: "To solve" is checked at the beginning of your end step, and
+/// the Case solves only when five life was gained this turn; the solved
+/// Case then stays solved on later turns (CR 720.3b).
+#[test]
+fn case_of_the_uneaten_feast_solves_at_the_end_step_after_five_life() {
+    for (creatures, solves) in [(4, false), (5, true)] {
+        let mut s = five_color_setup(&[FEAST, "Gray Ogre", "Hill Giant"]);
+        let case = s.force_permanent_on_battlefield(0, FEAST);
+        enter_creatures(&mut s, creatures);
+        assert_eq!(s.life(0), 20 + creatures as i32);
+        assert!(!solved(&s, case));
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(solved(&s, case), solves, "{creatures} creatures");
+        if solves {
+            s.advance_to_active_step(0, StepKind::Upkeep);
+            s.advance_to_active_step(0, StepKind::End);
+            settle(&mut s);
+            assert!(solved(&s, case), "stays solved with no life gained");
+        }
+    }
+}
+
+/// CR 720.3a: the opponent's end step does not solve the Case.
+#[test]
+fn case_of_the_uneaten_feast_does_not_solve_on_the_opponents_turn() {
+    let mut s = five_color_setup(&[FEAST, "Gray Ogre", "Hill Giant"]);
+    let case = s.force_permanent_on_battlefield(0, FEAST);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    enter_creatures(&mut s, 5);
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    assert!(!solved(&s, case));
+}
+
+/// CR 702.169: the Solved ability is offered only once solved, and gives
+/// creature cards already in the graveyard a cast permission until end of
+/// turn (CR 611.2c): one that arrives afterwards gets none.
+#[test]
+fn case_of_the_uneaten_feast_grants_casting_to_the_creature_cards_present() {
+    use crate::support::play::{castable, offers_ability};
+    let mut s = five_color_setup(&[FEAST, "Gray Ogre", "Hill Giant"]);
+    let case = s.force_permanent_on_battlefield(0, FEAST);
+    s.force_permanent_on_battlefield(0, "Plains");
+    let early = crate::support::game::plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    assert!(!offers_ability(&mut s, case, 0), "unsolved Case");
+    mark_solved(&mut s, case);
+    assert!(offers_ability(&mut s, case, 0), "solved Case");
+    assert!(!castable(&mut s, early), "no permission before activation");
+    activate(&mut s, case, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, early), Some(ZoneType::Graveyard));
+    assert!(castable(&mut s, early), "present creature card");
+    let late = crate::support::game::plant_in_graveyard(&mut s, 0, "Hill Giant");
+    assert!(!castable(&mut s, late), "arrived after resolution");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!castable(&mut s, early), "expires at end of turn");
+}
+
+/// A solved Case keeps its other abilities, and a permanent that becomes a
+/// copy of a solved Case is not solved (CR 720.3).
+#[test]
+fn case_of_the_uneaten_feast_keeps_its_abilities_and_solved_is_not_copiable() {
+    use crate::support::play::{cast, spend_colorless};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[FEAST, "Gray Ogre", "Clever Impersonator"]);
+    let case = s.force_permanent_on_battlefield(0, FEAST);
+    mark_solved(&mut s, case);
+    let life = s.life(0);
+    enter_creatures(&mut s, 1);
+    assert_eq!(s.life(0), life + 1, "the lifegain trigger survives solving");
+    let copier = cast(&mut s, "Clever Impersonator");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(case)));
+    settle(&mut s);
+    let copy = permanent_of(&s, copier).unwrap();
+    assert_eq!(s.game().characteristics(copy).name, FEAST);
+    assert!(solved(&s, case));
+    assert!(!solved(&s, copy));
+}
+
+/// CR 720.3: a static ability conditioned on the Case being solved applies
+/// once it is solved, and stops applying when the Case is not.
+#[test]
+fn a_static_gated_on_a_solved_case_applies_only_while_solved() {
+    use managym::state::{
+        ability::Condition,
+        card::{StaticAbility, StaticScope},
+        predicate::CardPredicate,
+    };
+    let mut s = five_color_setup(&[FEAST, "Gray Ogre", "Hill Giant"]);
+    let case = s.force_permanent_on_battlefield(0, FEAST);
+    let case_object = card_of(&s, case);
+    s.game_mut().state[case_object]
+        .statics
+        .push(StaticAbility::continuous(
+            StaticScope::you_control(CardPredicate::creature()),
+            Some(Condition::SourceMatches(CardPredicate {
+                designation: Some(managym::state::permanent::Designation::Solved),
+                ..CardPredicate::default()
+            })),
+            vec![Modification::pump(1, 1)],
+        ));
+    enter_creatures(&mut s, 5);
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert_eq!(s.game().characteristics(ogre).power, 2, "unsolved");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(solved(&s, case), "the real Solve effect ran");
+    assert_eq!(s.game().characteristics(ogre).power, 3, "solved");
+}
+
+/// CR 720.3b + CR 400.7: the Solved designation is a permanent's status, so
+/// a Case that leaves the battlefield returns unsolved.
+#[test]
+fn a_solved_case_that_leaves_the_battlefield_returns_unsolved() {
+    let mut s = five_color_setup(&[FEAST]);
+    let case = s.force_permanent_on_battlefield(0, FEAST);
+    mark_solved(&mut s, case);
+    let case_object = card_of(&s, case);
+    let in_hand = move_card(&mut s, case_object, ZoneType::Hand);
+    assert_eq!(zone_of(&s, in_hand), Some(ZoneType::Hand));
+    let back = move_card(&mut s, in_hand, ZoneType::Battlefield);
+    let again = permanent_of(&s, back).expect("the Case returned");
+    assert!(!solved(&s, again));
+}
+
+/// Deadly Cover-Up: collect evidence 6 (CR 701.59), then any-number named
+/// search with a draw per card exiled from the searched hand (CR 701.23b).
+mod deadly_cover_up {
+    use crate::support::{
+        game::{move_from_library, plant_in_graveyard, Scenario},
+        inspect::{card_of, offered_cards, zone_of},
+        play::{choose, pay_rest, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    /// Casts Deadly Cover-Up from a funded hand; the caster's graveyard and the
+    /// opponent's cards are set by the caller beforehand.
+    fn cast_deadly_cover_up(s: &mut Scenario) {
+        use crate::support::{game::force_new_card_in_hand, play::cast_card};
+        s.set_player_mana_pool(0, "3BB");
+        let spell = force_new_card_in_hand(s, 0, "Deadly Cover-Up");
+        cast_card(s, spell);
+    }
+
+    fn cast_cover_up_with_evidence(s: &mut Scenario) {
+        let ogre = plant_in_graveyard(s, 0, "Gray Ogre");
+        let giant = plant_in_graveyard(s, 0, "Hill Giant");
+        cast_deadly_cover_up(s);
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+        select_card(s, ogre);
+        select_card(s, giant);
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+        pay_rest(s);
+    }
+
+    fn evidence_setup() -> Scenario {
+        crate::support::game::five_color_unfunded_setup(&[
+            "Deadly Cover-Up",
+            "Hill Giant",
+            "Gray Ogre",
+            "Forest",
+            "Savannah Lions",
+        ])
+    }
+
+    /// CR 701.59b: evidence 6 cannot be collected from a graveyard worth less, so
+    /// the cast offers no choice and the spell still destroys every creature.
+    #[test]
+    fn deadly_cover_up_offers_no_evidence_below_the_total() {
+        use crate::support::inspect::top_spell;
+        let mut s = evidence_setup();
+        plant_in_graveyard(&mut s, 0, "Gray Ogre"); // mana value 3
+        plant_in_graveyard(&mut s, 0, "Forest"); // mana value 0
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let giant_card = card_of(&s, giant);
+        cast_deadly_cover_up(&mut s);
+        assert!(!top_spell(&s).announced_costs.was_evidence_collected());
+        settle(&mut s);
+        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
+    }
+
+    /// CR 701.59a: cards are chosen until their total mana value reaches 6, the
+    /// choice may overshoot, and finishing early is refused. Declining the
+    /// optional cost leaves the graveyard alone and skips the exile and search.
+    #[test]
+    fn deadly_cover_up_collects_evidence_with_overshoot_or_not_at_all() {
+        use crate::support::inspect::has_action;
+        let mut s = evidence_setup();
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre"); // 3
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant"); // 4
+        let forest = plant_in_graveyard(&mut s, 0, "Forest"); // 0
+        cast_deadly_cover_up(&mut s);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        assert!(!has_action(&s, |a| matches!(a, Action::PayCost { .. })));
+        select_card(&mut s, giant); // 4 so far: still short of 6
+        assert!(!has_action(&s, |a| matches!(a, Action::PayCost { .. })));
+        select_card(&mut s, ogre); // 7: overshoot is legal
+        assert!(has_action(&s, |a| matches!(a, Action::PayCost { .. })));
+        assert_eq!(
+            offered_cards(&s),
+            [forest],
+            "the 0-value Forest may be added"
+        );
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        pay_rest(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile));
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+
+        let mut s = evidence_setup();
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        plant_in_graveyard(&mut s, 0, "Hill Giant");
+        cast_deadly_cover_up(&mut s);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3); // the spell joins the two
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
+    }
+
+    /// Evidence collected: destroy all creatures, exile a card from an opponent's
+    /// graveyard, then the owner's hand, library and graveyard copies are exiled
+    /// as the caster chooses, and the owner draws one card per hand copy exiled.
+    #[test]
+    fn deadly_cover_up_exiles_a_named_card_and_draws_for_the_hand_exiled() {
+        use managym::cards::tokens::{name_value, TokenKind};
+
+        let mut s = evidence_setup();
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre_ally = s.force_permanent_on_battlefield(0, "Savannah Lions");
+        let giant_card = card_of(&s, giant);
+        let ally_card = card_of(&s, ogre_ally);
+        let in_hand_a = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
+        let in_hand_b = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
+        let in_library = crate::support::inspect::library_card(&s, 1, "Hill Giant");
+        let hand_before = s.zone_size(1, ZoneType::Hand);
+        cast_cover_up_with_evidence(&mut s);
+        resolve_top(&mut s);
+        // Every creature died; the opponent's graveyard holds the only card.
+        assert_eq!(zone_of(&s, ally_card), Some(ZoneType::Graveyard));
+        select_card(&mut s, giant_card);
+        // The pending draw count changes only for copies taken from hand.
+        for (count, card) in [(0, in_hand_a), (1, in_library), (1, in_hand_b)] {
+            let field = (TokenKind::Text as u16, name_value("exiled from hand"));
+            for viewer in [PlayerId(0), PlayerId(1)] {
+                let projected = s
+                    .game()
+                    .continuation_frames(viewer)
+                    .iter()
+                    .find_map(|frame| {
+                        frame
+                            .effect_execution
+                            .windows(2)
+                            .find(|pair| pair[0] == field)
+                            .map(|pair| pair[1])
+                    });
+                assert_eq!(
+                    projected,
+                    (viewer == PlayerId(0)).then_some((TokenKind::Integer as u16, count))
+                );
+            }
+            select_card(&mut s, card);
+        }
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        for card in [in_hand_a, in_hand_b, in_library, giant_card] {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+        // Two hand copies left the hand; two cards were drawn.
+        assert_eq!(s.zone_size(1, ZoneType::Hand), hand_before);
+    }
+
+    /// The owner draws one card per card exiled from hand: exiling only the
+    /// library copy draws none.
+    #[test]
+    fn deadly_cover_up_library_only_exile_draws_nothing() {
+        let mut s = evidence_setup();
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let giant_card = card_of(&s, giant);
+        let in_library = crate::support::inspect::library_card(&s, 1, "Hill Giant");
+        let hand_before = s.zone_size(1, ZoneType::Hand);
+        cast_cover_up_with_evidence(&mut s);
+        resolve_top(&mut s);
+        select_card(&mut s, giant_card);
+        select_card(&mut s, in_library);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, in_library), Some(ZoneType::Exile));
+        assert_eq!(s.zone_size(1, ZoneType::Hand), hand_before);
+    }
+
+    /// An opponent with no graveyard card after the board wipe has nothing to
+    /// name: the exile, search, shuffle and draw are all skipped.
+    #[test]
+    fn deadly_cover_up_with_an_empty_opponent_graveyard_does_nothing_more() {
+        let mut s = evidence_setup();
+        move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
+        let hand_before = s.zone_size(1, ZoneType::Hand);
+        let library_before = s.zone_size(1, ZoneType::Library);
+        cast_cover_up_with_evidence(&mut s);
+        settle(&mut s);
+        assert!(!s.game().is_game_over());
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), hand_before);
+        assert_eq!(s.zone_size(1, ZoneType::Library), library_before);
+    }
+
+    /// The hand-exile draws happen inside resolution: an owner with an empty
+    /// library who loses a hand copy draws from it and loses (CR 704.5b).
+    #[test]
+    fn deadly_cover_up_draw_from_an_empty_library_loses() {
+        use crate::support::game::shorten_library;
+        let mut s = evidence_setup();
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let giant_card = card_of(&s, giant);
+        let in_hand = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
+        shorten_library(&mut s, 1, 0);
+        cast_cover_up_with_evidence(&mut s);
+        resolve_top(&mut s);
+        select_card(&mut s, giant_card);
+        select_card(&mut s, in_hand);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, in_hand), Some(ZoneType::Exile));
+        s.assert_winner(0);
+    }
+
+    /// Exiling two cards from your graveyard to collect evidence is one batch:
+    /// Kheru Goldkeeper makes a single Treasure during your turn.
+    #[test]
+    fn deadly_cover_up_evidence_is_one_leave_graveyard_batch() {
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            "Deadly Cover-Up",
+            "Hill Giant",
+            "Gray Ogre",
+            "Kheru Goldkeeper",
+        ]);
+        s.force_permanent_on_battlefield(0, "Kheru Goldkeeper");
+        cast_cover_up_with_evidence(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    }
+
+    /// CR 707.10 + 701.59: a Forked Deadly Cover-Up is a copy of a spell whose
+    /// evidence was collected, so the copy exiles a card from its own controller's
+    /// opponent's graveyard without anyone collecting evidence again.
+    #[test]
+    fn deadly_cover_up_copy_keeps_the_collected_evidence() {
+        use crate::support::{
+            game::force_new_card_in_hand,
+            inspect::{top_spell, zone_of},
+            play::cast_card,
+        };
+        use managym::state::target::Target;
+
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            "Deadly Cover-Up",
+            "Hill Giant",
+            "Gray Ogre",
+            "Forest",
+            "Fork",
+        ]);
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        cast_cover_up_with_evidence(&mut s);
+        let cover_up = top_spell(&s).object;
+        let fork = force_new_card_in_hand(&mut s, 1, "Fork");
+        s.set_player_mana_pool(1, "RR");
+        s.pass_priority();
+        cast_card(&mut s, fork);
+        assert!(s.choose_target(Target::StackSpell(cover_up)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert!(top_spell(&s).announced_costs.was_evidence_collected());
+        // The copy resolves first: the Fork's caster exiles from the opponent's
+        // graveyard while the original is still on the stack.
+        resolve_top(&mut s);
+        select_card(&mut s, forest);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
+    }
+
+    /// CR 601.2a: a Cover-Up cast from the graveyard is already on the stack, so
+    /// it cannot be exiled to pay for its own evidence.
+    #[test]
+    fn deadly_cover_up_cast_from_the_graveyard_cannot_exile_itself() {
+        use crate::support::{game::force_new_card_in_hand, inspect::top_spell, play::cast_card};
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            "Deadly Cover-Up",
+            "Gray Ogre",
+            "Snapcaster Mage",
+        ]);
+        plant_in_graveyard(&mut s, 0, "Gray Ogre"); // 3, below evidence 6 alone
+        let cover_up = plant_in_graveyard(&mut s, 0, "Deadly Cover-Up"); // 5
+        let snap = force_new_card_in_hand(&mut s, 0, "Snapcaster Mage");
+        s.set_player_mana_pool(0, "1U");
+        cast_card(&mut s, snap);
+        settle(&mut s);
+        s.set_player_mana_pool(0, "3BB");
+        cast_card(&mut s, cover_up);
+        assert!(
+            !top_spell(&s).announced_costs.was_evidence_collected(),
+            "Ogre (3) is all the graveyard holds; the spell itself is not a candidate"
+        );
+    }
+
+    /// Deadly Cover-Up lets its controller exile a basic land, unlike effects
+    /// that name a nonland card.
+    #[test]
+    fn deadly_cover_up_may_name_a_basic_land() {
+        let mut s = evidence_setup();
+        let forest = plant_in_graveyard(&mut s, 1, "Forest");
+        cast_cover_up_with_evidence(&mut s);
+        resolve_top(&mut s);
+        select_card(&mut s, forest);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
+    }
 }

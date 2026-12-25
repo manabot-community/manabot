@@ -63,7 +63,11 @@ fn conjured_cards_have_deck_origin_on_their_first_move() {
         .map(|name| PlayerConfig::new(name, BTreeMap::from([("Mountain".into(), 20)])))
         .collect();
     let mut game = Game::new_capturing(configs, 17, true);
-    game.conjure_into_library(PlayerId(0), &["Black Lotus".into(), "Time Walk".into()]);
+    game.conjure_into(
+        PlayerId(0),
+        &["Black Lotus".into(), "Time Walk".into()],
+        ZoneType::Library,
+    );
     let moves = &game.card_capture.as_ref().unwrap().moves;
     assert_eq!(moves.len(), 2);
     for (movement, name) in moves.iter().zip(["Black Lotus", "Time Walk"]) {
@@ -1572,14 +1576,10 @@ fn except_target_excludes_the_whole_active_legal_clause_only() {
                 requirement: Box::new(TargetRequirement::up_to(3, spec)),
                 effects: vec![Effect::deal_damage(
                     1,
-                    ObjectSelector::Each {
-                        clause: Box::new(ObjectClause::creature()),
-                        controller: None,
+                    ObjectSelector::Each(Box::new(managym_state::ability::EachSelector {
                         except: Some(Except::Target),
-                        max_mana_value: None,
-                        exact_mana_value: None,
-                        max_toughness: None,
-                    },
+                        ..managym_state::ability::EachSelector::new(ObjectClause::creature())
+                    })),
                 )],
             },
         ],
@@ -3170,6 +3170,7 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
                     }),
                     to: ReplacementZone::Exile,
                     counter: None,
+                    linked: false,
                 });
         }
         game.run_frame(EffectFrame::new(
@@ -3674,6 +3675,7 @@ fn retained_search_permission_preserves_decision_membership_until_caller_finishe
                 name: Some("Mountain".into()),
                 remaining: Some(1),
                 any_number: false,
+                hand_exiles: None,
             },
         };
         game.run_before_decision(EffectFrame::new(opponent, vec![pause()]), caller);
@@ -3954,6 +3956,7 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
                 what: GraveyardMover::all_cards(CardPredicate::creature()),
                 to,
                 counter: None,
+                linked: false,
             });
         if to == ReplacementZone::Exile {
             source.state[object]
@@ -3965,6 +3968,7 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
                     }),
                     to,
                     counter: None,
+                    linked: false,
                 });
         }
     }
@@ -4730,6 +4734,7 @@ fn manifest_dread_suspended_replacement_guards_sampling_and_clears_public_prefix
                     what: GraveyardMover::all_cards(CardPredicate::default()),
                     to,
                     counter: None,
+                    linked: false,
                 });
         }
         let objects = game.library_top_objects(you, 6);
@@ -4975,6 +4980,7 @@ fn mill_batch_with_a_shuffle_replacement_shifts_below_the_staying_card() {
                 reveal: true,
             },
             counter: None,
+            linked: false,
         });
     game.run_frame(EffectFrame::new(you, vec![Effect::mill(3)]));
     assert!(game.state.suspended_decision.is_none());
@@ -5010,6 +5016,7 @@ fn exile_redirected_mill_shifts_known_library_and_keeps_viewer_privacy() {
             what: GraveyardMover::all_cards(CardPredicate::default()),
             to: ReplacementZone::Exile,
             counter: None,
+            linked: false,
         });
     game.run_frame(EffectFrame::new(you, vec![Effect::mill(2)]));
     for object in &objects[..2] {
@@ -5134,6 +5141,7 @@ fn suspended_each_player_mill_samples_only_before_the_unseen_mover() {
                     what: GraveyardMover::all_cards(CardPredicate::default()),
                     to,
                     counter: None,
+                    linked: false,
                 });
         }
         // Forcing the sources onto the battlefield took cards from the library.
@@ -5502,6 +5510,7 @@ fn counter_replacement_drivers(game: &mut Game, player: PlayerId) {
             multiplier,
             additional,
             who: crate::state::ability::Actor::AnyPlayer,
+            divisor: 1,
             players: false,
         }];
     }
@@ -5519,19 +5528,7 @@ fn retained_batch_counter_order_is_affected_players_choice_and_commits_once() {
             caster,
             vec![
                 Effect::put_counters(
-                    ObjectSelector::Each {
-                        clause: Box::new(ObjectClause::permanent_opponent_controls(
-                            CardPredicate {
-                                card_type: Some(CardType::Creature),
-                                ..Default::default()
-                            },
-                        )),
-                        controller: None,
-                        except: None,
-                        max_mana_value: None,
-                        exact_mana_value: None,
-                        max_toughness: None,
-                    },
+                    ObjectSelector::each(ObjectClause::creature_opponent_controls()),
                     CounterKind::PlusOnePlusOne,
                     1,
                 ),
@@ -11128,7 +11125,7 @@ fn effect_value_respects_resolution_and_static_bindings() {
     let ravenous = crate::state::ability::Condition::at_least(EffectValue::X, 5);
     for x in [0, 4, 5] {
         assert_eq!(
-            game.check_intervening_if(&ravenous, controller, source, None, Some(x)),
+            game.check_intervening_if(&ravenous, controller, source, None, Some(x), &[]),
             x >= 5
         );
     }
@@ -11696,6 +11693,7 @@ fn a_replacement_shuffle_retires_a_card_revealed_earlier_in_the_instruction() {
                 reveal: true,
             },
             counter: None,
+            linked: false,
         });
     game.run_frame(EffectFrame::new(
         owner,
@@ -12071,6 +12069,7 @@ fn mill_modifiers_on_opponents_ogre(
                 what: GraveyardMover::all_cards(CardPredicate::default()),
                 to: ReplacementZone::Exile,
                 counter: None,
+                linked: false,
             });
     }
     game.process_game_events();
@@ -12299,10 +12298,10 @@ fn cast_target_exclusion_survives_redirecting_the_spell() {
         .unwrap();
     let source_object = game.permanent_object(source).unwrap();
     let mut recipients = ObjectSelector::each(ObjectClause::creature());
-    let ObjectSelector::Each { except, .. } = &mut recipients else {
+    let ObjectSelector::Each(each) = &mut recipients else {
         unreachable!()
     };
-    *except = Some(Except::Remembered);
+    each.except = Some(Except::Remembered);
     game.state[source_object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::Casts {
             who: Actor::AnyPlayer,
@@ -13527,6 +13526,63 @@ fn pitch_evoke_single_card_preserves_the_pending_cost_wire_shape() {
     );
 }
 
+/// CR 601.2c: a clause gated on an unpaid additional cost names no targets,
+/// so its effects are skipped, while later clauses keep their numbering.
+#[test]
+fn unpaid_only_if_paid_clause_skips_its_effects_but_keeps_numbering() {
+    use crate::state::ability::{TargetRequirement, TargetSpec};
+    use crate::state::stack_object::{
+        AdditionalCostKind, AnnouncedCost, AnnouncedCosts, AnnouncedPrintedCost,
+    };
+    let clause = |only_if_paid, effects| {
+        let mut requirement = TargetRequirement::one(TargetSpec::creature());
+        requirement.only_if_paid = only_if_paid;
+        Effect::TargetClause {
+            requirement: Box::new(requirement),
+            effects,
+        }
+    };
+    let program = || {
+        vec![
+            clause(
+                Some(AdditionalCostKind::Bargain),
+                vec![Effect::deal_damage(1, ObjectSelector::ClauseTarget(0))],
+            ),
+            clause(
+                None,
+                vec![Effect::deal_damage(2, ObjectSelector::ClauseTarget(1))],
+            ),
+        ]
+    };
+    let queue = |costs: &AnnouncedCosts| {
+        crate::flow::decision::EffectFrame::for_stack(
+            PlayerId(0),
+            program(),
+            Vec::new(),
+            None,
+            costs,
+        )
+        .queue
+        .iter()
+        .map(|effect| match effect {
+            Effect::SelectTargetRequirement { index } => format!("select {index}"),
+            _ => "effect".to_owned(),
+        })
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        queue(&AnnouncedCosts::NONE),
+        ["select 0", "select 1", "effect"]
+    );
+    let mut paid = AnnouncedCosts::NONE;
+    paid.record(AnnouncedCost::Printed {
+        slot: 0,
+        kind: AnnouncedPrintedCost::Bargain,
+        count: 1,
+    });
+    assert_eq!(queue(&paid), ["select 0", "effect", "select 1", "effect"]);
+}
+
 /// CR 700.2: a later bullet's leading empty clause still moves the cursor to
 /// that bullet, so its trailing effects read bullet-local clauses.
 #[test]
@@ -13550,6 +13606,7 @@ fn bullet_start_clause_moves_the_cursor_even_when_empty() {
         program,
         Vec::new(),
         Some(vec![0, 1, 1].into()),
+        &crate::state::stack_object::AnnouncedCosts::NONE,
     );
     let selects: Vec<_> = frame
         .queue

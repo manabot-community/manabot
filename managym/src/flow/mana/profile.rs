@@ -276,6 +276,7 @@ impl BoardArithmeticProfile {
             | Suspend { .. }
             | Ward(_)
             | Toxic(_)
+            | Enlist
             | Vanishing(_)
             | Fading(_)
             | Reconfigure

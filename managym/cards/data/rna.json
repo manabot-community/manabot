@@ -121,6 +121,32 @@
     "text_box": "Distribute three +1/+1 counters among one, two, or three target creatures, then double the number of +1/+1 counters on each of those creatures."
   },
   {
+    "key": "rna.frilled_mystic",
+    "scryfall_id": "50595d02-edad-48a6-b10c-6fa859cc88bb",
+    "name": "Frilled Mystic",
+    "mana_cost": "{U}{U}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Lizard", "Wizard"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Stack"]}, "min": 1, "max": 1},
+              "effects": [{"effect": "May", "effects": [{"effect": "Counter", "what": "Target"}]}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen this creature enters, you may counter target spell."
+  },
+  {
     "key": "rna.gate_colossus",
     "scryfall_id": "99767e2f-a558-4d63-b9b6-923d15b433e1",
     "name": "Gate Colossus",
@@ -297,6 +323,38 @@
       }
     ],
     "text_box": "Draw a card. You may put a land card from your hand onto the battlefield."
+  },
+  {
+    "key": "rna.hydroid_krasis",
+    "scryfall_id": "801dd9c6-b159-4e1c-af2c-214c1f573633",
+    "name": "Hydroid Krasis",
+    "mana_cost": "{X}{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Jellyfish", "Hydra", "Beast"],
+    "power": 0,
+    "toughness": 0,
+    "keywords": ["flying", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [
+            {
+              "effect": "GainLife",
+              "amount": {"value": "Arithmetic", "op": "DivDown", "left": "X", "right": 2}
+            },
+            {
+              "effect": "DrawCards",
+              "count": {"value": "Arithmetic", "op": "DivDown", "left": "X", "right": 2}
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
+    ],
+    "text_box": "When you cast this spell, you gain half X life and draw half X cards. Round down each time.\nFlying, trample\nThis creature enters with X +1/+1 counters on it."
   },
   {
     "key": "rna.judith_the_scourge_diva",

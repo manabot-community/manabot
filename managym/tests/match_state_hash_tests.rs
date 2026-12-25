@@ -370,6 +370,7 @@ fn card_names_are_compatibility_data_not_state_identity() {
 #[test]
 fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
     let mut spell = SpellOnStack {
+        cast_condition_met: false,
         profile: Default::default(),
         leave_stack: managym::state::permission::LeaveStack::Normal,
         cast_from: Some(managym::state::zone::ZoneType::Hand),

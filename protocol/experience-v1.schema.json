@@ -1484,6 +1484,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "once_triggers_used": {
+          "description": "\"Triggers only once\" abilities already put on the stack (CR 603.2h).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "opponent_counters_put_this_turn": {
           "description": "Counter kinds its controller's opponent put on it this turn (CR 122.6).",
           "type": "array",
@@ -1717,6 +1723,31 @@
           "additionalProperties": {
             "type": "integer",
             "format": "int32"
+          }
+        },
+        "damage_dealt_this_turn": {
+          "description": "Damage this player's sources dealt this turn, summed by whether it was\ncombat damage and the source's color bits when it dealt it\n(`(combat, colors, amount)`, CR 120.2, 608.2h). Present only while a\ncard in the game reads it.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer",
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0
+              },
+              {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              }
+            ]
           }
         },
         "effects": {
@@ -4064,6 +4095,10 @@
           "minimum": 0
         },
         "buyback": {
+          "type": "boolean"
+        },
+        "cast_condition_met": {
+          "description": "The \"as you cast this spell\" condition held as it was cast (CR 601.2i).",
           "type": "boolean"
         },
         "cast_with": {

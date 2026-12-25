@@ -2579,6 +2579,23 @@ impl Game {
         )
     }
 
+    /// All five color tests of spell_matches_predicate in one lookup (CR 608.2h).
+    pub(super) fn source_color_bits(&self, object: ObjectId) -> u8 {
+        let colors = if let Some(id) = self.state.permanent_of(object) {
+            self.with_layer_board(|board| Color::bits(&board.view(id).colors))
+        } else if self.state.live(object).is_some() {
+            self.state[object].color_bits() | self.global_added_colors()
+        } else if let Some(lki) = self.object_lki(object) {
+            Color::bits(&lki.battlefield.colors)
+        } else if let Some(spell) = self.state.spell_lki.get(&object) {
+            let face = self.state.recorded_spell_printing(object, spell.profile);
+            face.color_bits() | Color::bits(&spell.colors)
+        } else {
+            self.state.source_base(object).1.color_bits() | self.global_added_colors()
+        };
+        colors & ((1 << Color::COLORS.len()) - 1)
+    }
+
     /// A departed spell uses the profile of that exact stack incarnation.
     pub(super) fn spell_matches_predicate(
         &self,
@@ -2622,37 +2639,59 @@ impl Game {
     }
 
     pub(crate) fn spell_keywords(&self, object: ObjectId, controller: PlayerId) -> Keywords {
-        let mut keywords = self.state[object].keywords;
-        // Mana spent on the spell can give it a keyword (CR 106.6).
+        let mut keywords = Keywords::default();
+        self.for_each_spell_keyword_source(object, controller, |source| {
+            keywords = keywords.union(source);
+        });
+        keywords
+    }
+
+    /// CR 702.40b: each instance triggers separately, even when the keyword
+    /// is already present on the spell.
+    pub(super) fn spell_storm_instances(&self, object: ObjectId, controller: PlayerId) -> u8 {
+        let mut instances = 0u8;
+        self.for_each_spell_keyword_source(object, controller, |source| {
+            if source.has(Keyword::Storm) {
+                instances = instances.saturating_add(1);
+            }
+        });
+        instances
+    }
+
+    fn for_each_spell_keyword_source(
+        &self,
+        object: ObjectId,
+        controller: PlayerId,
+        mut visit: impl FnMut(Keywords),
+    ) {
+        visit(self.state[object].keywords);
         if let Some(spell) = self.spell_on_stack(object) {
-            keywords = keywords.union(spell.spent.keywords_gained());
+            visit(spell.spent.keywords_gained());
         }
         for record in self.state.effects.on(object) {
             if let Modification::AddKeywords(gained) = record.modification {
-                keywords = keywords.union(gained);
+                visit(gained);
             }
         }
         if !self.may_have_board_feature(BoardFeature::SpellKeywordGrant) {
-            return keywords;
+            return;
         }
         self.for_each_functioning_static(Some(controller), |source, ability| {
-            if let StaticAbility::KeywordGrant(grant) = ability {
-                if let StaticScope::SpellsYouControl(predicate) = &grant.scope {
-                    if self.object_matches_predicate(
-                        object,
-                        predicate,
-                        Asker::Source(source.object),
-                    ) && grant
-                        .condition
-                        .as_ref()
-                        .is_none_or(|c| self.check_static_condition(c, controller))
-                    {
-                        keywords = keywords.union(grant.keywords);
-                    }
-                }
+            let StaticAbility::KeywordGrant(grant) = ability else {
+                return;
+            };
+            let StaticScope::SpellsYouControl(predicate) = &grant.scope else {
+                return;
+            };
+            if self.object_matches_predicate(object, predicate, Asker::Source(source.object))
+                && grant
+                    .condition
+                    .as_ref()
+                    .is_none_or(|c| self.check_static_condition(c, controller))
+            {
+                visit(grant.keywords);
             }
         });
-        keywords
     }
 
     pub(super) fn matches_static_scope(
@@ -3249,17 +3288,27 @@ impl Game {
 
     /// Answer a condition asked by the exact source, such as a spell discount
     /// or a trigger gated by the source's current state.
+    pub(crate) fn check_source_condition_announced(
+        &self,
+        condition: &Condition,
+        controller: PlayerId,
+        source: ObjectId,
+        announced: Option<&crate::state::stack_object::AnnouncedCosts>,
+    ) -> bool {
+        debug_assert!(
+            condition.needs().fits(ValueNeeds::SOURCE),
+            "condition needs more than its source: {condition:?}"
+        );
+        self.condition_holds_announced(condition, controller, None, Some(source), None, announced)
+    }
+
     pub(crate) fn check_source_condition(
         &self,
         condition: &Condition,
         controller: PlayerId,
         source: ObjectId,
     ) -> bool {
-        debug_assert!(
-            condition.needs().fits(ValueNeeds::SOURCE),
-            "condition needs more than its source: {condition:?}"
-        );
-        self.condition_holds(condition, controller, None, Some(source), None)
+        self.check_source_condition_announced(condition, controller, source, None)
     }
 
     /// Answer an intervening "if" (CR 603.4) of the ability of the exact
@@ -3272,18 +3321,23 @@ impl Game {
         source: ObjectId,
         triggering: Option<Target>,
         announced_x: Option<i32>,
+        remembered: &[crate::state::binding::ObjectBinding],
     ) -> bool {
         debug_assert!(
             condition.needs().fits(ValueNeeds {
                 announced_x: announced_x.is_some(),
+                remembered: !remembered.is_empty(),
                 ..ValueNeeds::SOURCE.union(ValueNeeds::TRIGGERING)
             }),
             "intervening-if condition needs more than its source and event: {condition:?}"
         );
+        // CR 603.4: the batch members are "those creatures" the condition reads.
+        let frame =
+            (!remembered.is_empty()).then(|| EffectFrame::for_remembered(controller, remembered));
         self.condition_holds(
             condition,
             controller,
-            None,
+            frame.as_ref(),
             Some(source),
             Some(super::value::TriggeringContext {
                 target: triggering,
@@ -3323,10 +3377,25 @@ impl Game {
         source: Option<ObjectId>,
         triggering: Option<super::value::TriggeringContext>,
     ) -> bool {
+        self.condition_holds_announced(condition, controller, frame, source, triggering, None)
+    }
+
+    /// As `condition_holds`, reading `announced` as the costs chosen so far
+    /// while a spell is still being priced (CR 601.2b, 601.2f).
+    fn condition_holds_announced(
+        &self,
+        condition: &Condition,
+        controller: PlayerId,
+        frame: Option<&EffectFrame>,
+        source: Option<ObjectId>,
+        triggering: Option<super::value::TriggeringContext>,
+        announced: Option<&crate::state::stack_object::AnnouncedCosts>,
+    ) -> bool {
         let triggering_target = triggering.and_then(|context| context.target);
         let source_id = || source.and_then(|source| self.lookup_current_permanent(source).ok());
         let source_permanent = || source_id().and_then(|id| self.state.permanents[id].as_ref());
         let announced_costs = || match frame {
+            _ if announced.is_some() => announced,
             Some(frame) => Some(&frame.announced_costs),
             None => source.and_then(|object| {
                 self.spell_on_stack(object)
@@ -3342,6 +3411,9 @@ impl Game {
         let asker = frame
             .filter(|frame| frame.source().is_some())
             .map_or_else(|| Asker::if_present(source), Asker::Frame);
+        let holds = |inner: &Condition| {
+            self.condition_holds_announced(inner, controller, frame, source, triggering, announced)
+        };
         match condition {
             Condition::OwnsMeldPair { partner } => source.is_some_and(|object| {
                 self.meld_partners(controller, object, partner)
@@ -3543,15 +3615,9 @@ impl Game {
             Condition::SourceDealtDamage => {
                 source_permanent().is_some_and(|permanent| permanent.history.dealt_damage())
             }
-            Condition::AllOf(conditions) => conditions.iter().all(|condition| {
-                self.condition_holds(condition, controller, frame, source, triggering)
-            }),
-            Condition::AnyOf(conditions) => conditions.iter().any(|condition| {
-                self.condition_holds(condition, controller, frame, source, triggering)
-            }),
-            Condition::Not(condition) => {
-                !self.condition_holds(condition, controller, frame, source, triggering)
-            }
+            Condition::AllOf(conditions) => conditions.iter().all(holds),
+            Condition::AnyOf(conditions) => conditions.iter().any(holds),
+            Condition::Not(condition) => !holds(condition),
             Condition::CastFrom { zone, owner } => {
                 source.is_some_and(|object| match self.spell_on_stack(object) {
                     Some(spell) => {
@@ -3573,6 +3639,7 @@ impl Game {
                         }),
                 })
             }
+            Condition::AsCast(_) => frame.is_some_and(|frame| frame.cast_condition_met),
             Condition::Kicked => announced_costs().is_some_and(|costs| costs.has_optional_additional_cost()),
             Condition::GiftPromised => paid(AdditionalCostKind::Gift),
             Condition::OffspringPaid => paid(AdditionalCostKind::Offspring),
@@ -4486,6 +4553,57 @@ mod cache_tests {
         assert!(!game.state.permanents[guard].as_ref().unwrap().tapped);
         assert!(game.has_restriction(guard, Restriction::CantAttack));
         assert!(game.state.permanents[phased].as_ref().unwrap().phased_out);
+    }
+
+    #[test]
+    fn damage_dealt_colors_follow_layers_then_freeze_at_departure() {
+        let mut game = scan_fixture();
+        let player = PlayerId(0);
+        let soldier = game.create_token("token.soldier", player).unwrap();
+        let object = game.permanent_object(soldier).unwrap();
+        game.apply_continuous(
+            None,
+            player,
+            [game.affected_permanent(soldier).unwrap()],
+            Modification::AddColors([Color::Blue].into()),
+            EffectDuration::EndOfTurn,
+        );
+        let colors = Color::Red.bit() | Color::Blue.bit();
+        assert_eq!(game.source_color_bits(object), colors);
+        game.move_object(object, ZoneType::Graveyard);
+        assert_eq!(game.source_color_bits(object), colors);
+    }
+
+    #[test]
+    fn damage_dealt_colors_keep_the_adventure_and_its_stack_colors() {
+        use crate::flow::game::CastChoices;
+        let player = PlayerId(0);
+        let players =
+            ["a", "b"].map(|name| PlayerConfig::new(name, [("Questing Druid".into(), 20)].into()));
+        let mut game = Game::new(Vec::from(players), 708, false);
+        game.keep_opening_hands();
+        let holder = game.create_token("token.soldier", player).unwrap();
+        let object = game.permanent_object(holder).unwrap();
+        game.state[object].statics = vec![StaticAbility::continuous(
+            StaticScope::AllObjects,
+            None,
+            vec![Modification::AddColors([Color::Blue].into())],
+        )];
+        let hand = game.state.zones.top(ZoneType::Hand, player).unwrap();
+        assert_eq!(
+            game.source_color_bits(hand),
+            Color::Green.bit() | Color::Blue.bit()
+        );
+        let cast = CastChoices::default()
+            .with_profile(SpellProfile::Adventure)
+            .unwrap();
+        let (spell, _) = game.announce_spell_on_stack(player, hand, cast).unwrap();
+        let colors = Color::Red.bit() | Color::Blue.bit();
+        assert_eq!(game.source_color_bits(spell), colors);
+        game.move_object(spell, ZoneType::Graveyard);
+        game.phase_out([holder]);
+        assert_eq!(game.global_added_colors(), 0);
+        assert_eq!(game.source_color_bits(spell), colors);
     }
 
     #[test]

@@ -4,7 +4,7 @@ use crate::support::{
         clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, move_to_hand,
         pin_top, set_counters, until_end_of_turn, Scenario,
     },
-    inspect::{counters_of, keywords, permanent, permanent_named, permanent_of},
+    inspect::{counters_of, keywords, permanent, permanent_named, permanent_of, tapped},
     play::{
         attack_with_group, cast_card, castable, choose, pass_until, pay_rest, resolve_top, settle,
     },
@@ -4316,6 +4316,176 @@ fn unidentified_hovership_still_exiles_the_target_after_leaving_first() {
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
 }
 
+/// Ghostly Dancers — enters: return an enchantment card from your graveyard to
+/// your hand or unlock a locked door of a Room you control (CR 709.5e); Eerie
+/// makes a 3/1 flying Spirit. Entity Tracker draws on the same Eerie events.
+mod ghostly_dancers {
+    use super::*;
+    use crate::support::{
+        inspect::{library_card, now, zone_of},
+        play::{cast_profile, enter_and_settle},
+    };
+    use managym::state::{
+        card::SpellProfile,
+        permanent::{Designation, RoomDoor},
+    };
+
+    const ANNEX: &str = "Unholy Annex // Ritual Chamber";
+    const DECK: [&str; 4] = [
+        "Ghostly Dancers",
+        "Entity Tracker",
+        ANNEX,
+        "Phyrexian Arena",
+    ];
+
+    fn spirits(s: &Scenario) -> usize {
+        s.battlefield_permanents_named(0, "Spirit Token").len()
+    }
+
+    /// A Room cast as its left door: the right door stays locked.
+    fn half_unlocked_room(s: &mut Scenario) -> PermanentId {
+        let card = move_to_hand(s, ANNEX);
+        cast_profile(s, card, SpellProfile::SplitLeft);
+        settle(s);
+        permanent_of(s, card).unwrap()
+    }
+
+    fn arena_in_graveyard(s: &mut Scenario) -> managym::state::game_object::ObjectId {
+        let arena = library_card(s, 0, "Phyrexian Arena");
+        s.game_mut().move_object(arena, ZoneType::Graveyard);
+        now(s, arena)
+    }
+
+    fn hand_has(s: &Scenario, name: &str) -> bool {
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, PlayerId(0))
+            .any(|o| s.game().state[o].name == name)
+    }
+
+    #[test]
+    fn a_lone_locked_door_is_unlocked_and_fully_unlocking_makes_a_spirit() {
+        let mut s = five_color_setup(&DECK);
+        let room = half_unlocked_room(&mut s);
+        enter_and_settle(&mut s, "Ghostly Dancers");
+        let permanent = s.game().state.permanents[room].as_ref().unwrap();
+        assert!(permanent.has_designation(Designation::RightDoorUnlocked));
+        assert!(permanent.has_designation(Designation::LeftDoorUnlocked));
+        assert_eq!(spirits(&s), 1, "fully unlocking a Room triggers Eerie");
+    }
+
+    #[test]
+    fn with_only_a_graveyard_enchantment_it_returns_to_hand() {
+        let mut s = five_color_setup(&DECK);
+        let arena = arena_in_graveyard(&mut s);
+        enter_and_settle(&mut s, "Ghostly Dancers");
+        assert!(hand_has(&s, "Phyrexian Arena"));
+        assert_ne!(zone_of(&s, arena), Some(ZoneType::Graveyard));
+        assert_eq!(spirits(&s), 0);
+    }
+
+    #[test]
+    fn with_neither_option_it_does_nothing() {
+        let mut s = five_color_setup(&DECK);
+        enter_and_settle(&mut s, "Ghostly Dancers");
+        assert_eq!(spirits(&s), 0);
+        assert!(!hand_has(&s, "Phyrexian Arena"));
+    }
+
+    #[test]
+    fn a_fully_unlocked_room_is_not_a_choice() {
+        let mut s = five_color_setup(&DECK);
+        let card = move_to_hand(&mut s, ANNEX);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        choose(&mut s, |a| matches!(a, Action::UnlockDoor { .. }));
+        pay_rest(&mut s);
+        settle(&mut s);
+        enter_and_settle(&mut s, "Ghostly Dancers");
+        // The Room's own unlock made no Spirit (Dancers was not out yet).
+        assert_eq!(spirits(&s), 0);
+    }
+
+    #[test]
+    fn with_both_options_the_controller_chooses() {
+        let mut s = five_color_setup(&DECK);
+        let room = half_unlocked_room(&mut s);
+        arena_in_graveyard(&mut s);
+        let dancers = library_card(&s, 0, "Ghostly Dancers");
+        s.game_mut().move_object(dancers, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        let modes = s
+            .action_space()
+            .actions
+            .iter()
+            .filter(|a| matches!(a, Action::ChooseMode { .. }))
+            .count();
+        assert_eq!(
+            modes, 2,
+            "graveyard return and door unlock are both offered"
+        );
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+        settle(&mut s);
+        let permanent = s.game().state.permanents[room].as_ref().unwrap();
+        assert!(permanent.has_designation(Designation::RightDoorUnlocked));
+        assert!(
+            !hand_has(&s, "Phyrexian Arena"),
+            "only the chosen branch ran"
+        );
+    }
+
+    #[test]
+    fn two_locked_doors_of_an_uncast_room_offer_the_controller_either() {
+        for chosen in RoomDoor::ALL {
+            let mut s = five_color_setup(&DECK);
+            let card = move_to_hand(&mut s, ANNEX);
+            s.game_mut().move_object(card, ZoneType::Battlefield);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let room = permanent_of(&s, card).unwrap();
+            let dancers = library_card(&s, 0, "Ghostly Dancers");
+            s.game_mut().move_object(dancers, ZoneType::Battlefield);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            s.pass_priority();
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            // The branch, the Room, then the door within it.
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            choose(
+                &mut s,
+                |a| matches!(a, Action::UnlockDoor { door, .. } if *door == chosen),
+            );
+            settle(&mut s);
+            let permanent = s.game().state.permanents[room].as_ref().unwrap();
+            for door in RoomDoor::ALL {
+                assert_eq!(
+                    permanent.has_designation(door.designation()),
+                    door == chosen
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn entity_tracker_draws_for_enchantments_and_full_unlocks_and_has_flash() {
+        let mut s = five_color_setup(&DECK);
+        let tracker = s.force_permanent_on_battlefield(0, "Entity Tracker");
+        assert!(keywords(&s, tracker).has(Keyword::Flash));
+        let hand = |s: &Scenario| s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
+        let before = hand(&s);
+        enter_and_settle(&mut s, "Phyrexian Arena");
+        assert_eq!(hand(&s), before + 1);
+        half_unlocked_room(&mut s);
+        let after_cast = hand(&s);
+        choose(&mut s, |a| matches!(a, Action::UnlockDoor { .. }));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s), after_cast + 1, "fully unlocking draws");
+    }
+}
+
 /// CR 700.2, 509.1b: Silent Hallcreeper can't be blocked and, on combat
 /// damage to a player, offers only the modes it can use (no copy target).
 #[test]
@@ -4703,6 +4873,347 @@ fn patchwork_beastie_stays_in_combat_when_delirium_ends() {
     assert!(combat.attackers().any(|a| a == beastie));
 }
 
+mod tyvar_the_pummeler {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::{keywords, tapped},
+        play::{activate, resolve_everything},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    /// Tapping another creature makes Tyvar indestructible and taps him
+    /// (ruling 2024-09-20: he may already be tapped).
+    #[test]
+    fn tapping_another_creature_makes_tyvar_indestructible_and_taps_him() {
+        let mut s = five_color_unfunded_setup(&["Tyvar, the Pummeler", "Gray Ogre"]);
+        let tyvar = s.force_permanent_on_battlefield(0, "Tyvar, the Pummeler");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, tyvar);
+        clear_summoning_sickness(&mut s, ogre);
+        activate(&mut s, tyvar, 0);
+        for _ in 0..6 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                break;
+            }
+            s.step_action(0);
+        }
+        resolve_everything(&mut s);
+        assert!(tapped(&s, ogre));
+        assert!(tapped(&s, tyvar));
+        assert!(keywords(&s, tyvar).has(managym::state::card::Keyword::Indestructible));
+    }
+
+    /// Tyvar's first ability taps another creature, so it works while Tyvar is
+    /// already tapped (ruling 2024-09-20).
+    #[test]
+    fn the_first_ability_works_while_tyvar_is_already_tapped() {
+        let mut s = five_color_unfunded_setup(&["Tyvar, the Pummeler", "Gray Ogre"]);
+        let tyvar = s.force_permanent_on_battlefield(0, "Tyvar, the Pummeler");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, tyvar);
+        clear_summoning_sickness(&mut s, ogre);
+        s.game_mut().state.permanents[tyvar]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        activate(&mut s, tyvar, 0);
+        for _ in 0..6 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                break;
+            }
+            s.step_action(0);
+        }
+        resolve_everything(&mut s);
+        assert!(tapped(&s, ogre));
+        assert!(keywords(&s, tyvar).has(managym::state::card::Keyword::Indestructible));
+    }
+}
+
+fn exiled_by_valgavoth(s: &Scenario, owner: usize) -> Vec<managym::state::game_object::ObjectId> {
+    s.game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(owner))
+        .to_vec()
+}
+
+fn graveyard_len(s: &Scenario, owner: usize) -> usize {
+    s.game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PlayerId(owner))
+        .len()
+}
+
+/// An opponent's creature that dies is exiled linked to Valgavoth (CR 614.6,
+/// 607.2a); a card Valgavoth's controller owns, and a token, are not.
+#[test]
+fn valgavoth_exiles_opponent_cards_but_not_own_cards_or_tokens() {
+    let mut s = five_color_setup(&[
+        "Valgavoth, Terror Eater",
+        "Gray Ogre",
+        "Bear Cub",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Valgavoth, Terror Eater");
+    let mine = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().create_token("token.bear_2_2_g", PlayerId(1));
+    let token = s.battlefield_permanents_named(1, "Bear Token")[0];
+    crate::support::play::bolt(&mut s, mine);
+    settle(&mut s);
+    assert_eq!(graveyard_len(&s, 0), 2, "own card and the Bolt");
+    crate::support::play::bolt(&mut s, token);
+    settle(&mut s);
+    assert!(exiled_by_valgavoth(&s, 1).is_empty(), "tokens just die");
+    crate::support::play::bolt(&mut s, theirs);
+    settle(&mut s);
+    let exiled = exiled_by_valgavoth(&s, 1);
+    assert_eq!(exiled.len(), 1);
+    assert_eq!(graveyard_len(&s, 1), 0);
+    assert_eq!(s.game().state.exile_links.len(), 1);
+    assert_eq!(s.game().state.exile_links[0].exiled_object, exiled[0]);
+}
+
+/// XMage ValgavothTerrorEaterTest: a creature Valgavoth's controller stole with
+/// Control Magic is a card they control, so it dies into its owner's graveyard
+/// unexiled (CR 614.6, 108.3).
+#[test]
+fn valgavoth_does_not_exile_a_creature_its_controller_stole() {
+    use crate::support::{game::force_new_card_in_hand, play::cast_card};
+    let mut s = five_color_setup(&[
+        "Valgavoth, Terror Eater",
+        "Gray Ogre",
+        "Control Magic",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Valgavoth, Terror Eater");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let magic = force_new_card_in_hand(&mut s, 0, "Control Magic");
+    s.set_player_mana_pool(0, "2UU");
+    cast_card(&mut s, magic);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    crate::support::play::bolt(&mut s, ogre);
+    settle(&mut s);
+    assert!(exiled_by_valgavoth(&s, 1).is_empty());
+    assert_eq!(graveyard_len(&s, 1), 1, "the stolen Ogre goes home");
+}
+
+/// The exiled card is played during Valgavoth's controller's turn only, for
+/// life equal to its mana value rather than mana (CR 118.9, 119.4).
+#[test]
+fn valgavoth_plays_an_exiled_card_on_your_turn_by_paying_life() {
+    let mut s =
+        five_color_unfunded_setup(&["Valgavoth, Terror Eater", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Valgavoth, Terror Eater");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::bolt(&mut s, theirs);
+    settle(&mut s);
+    let exiled = exiled_by_valgavoth(&s, 1)[0];
+    assert!(s.game().state.players[0].mana_pool.total() == 0);
+    let life = s.life(0);
+    assert!(castable(&mut s, exiled));
+    cast_card(&mut s, exiled);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert_eq!(s.life(0), life - 3);
+
+    // Only during your turn.
+    let mut s = five_color_setup(&["Valgavoth, Terror Eater", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Valgavoth, Terror Eater");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::bolt(&mut s, theirs);
+    settle(&mut s);
+    let exiled = exiled_by_valgavoth(&s, 1)[0];
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!castable(&mut s, exiled), "not on the opponent's turn");
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(castable(&mut s, exiled), "on your next turn");
+}
+
+/// A flickered Valgavoth is a new object: the old link is broken (CR 400.7).
+#[test]
+fn valgavoth_flickered_forgets_the_cards_it_exiled() {
+    let mut s = five_color_setup(&[
+        "Valgavoth, Terror Eater",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Unsummon",
+    ]);
+    let valgavoth = s.force_permanent_on_battlefield(0, "Valgavoth, Terror Eater");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::bolt(&mut s, theirs);
+    settle(&mut s);
+    let exiled = exiled_by_valgavoth(&s, 1)[0];
+    assert!(castable(&mut s, exiled));
+    crate::support::play::flicker_permanent(&mut s, valgavoth);
+    settle(&mut s);
+    assert!(!castable(&mut s, exiled));
+}
+
+/// Ward—Sacrifice three nonland permanents (CR 702.21a): a Bolt at Valgavoth
+/// is countered unless its caster sacrifices three nonland permanents (lands
+/// are not offered).
+#[test]
+fn valgavoth_ward_is_paid_with_three_nonland_permanents_or_counters_the_spell() {
+    use crate::support::{inspect::zone_of, play::cast};
+    let mut s = five_color_setup(&["Valgavoth, Terror Eater", "Gray Ogre", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = false;
+    let valgavoth = s.force_permanent_on_battlefield(1, "Valgavoth, Terror Eater");
+    let ogres: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+        .collect();
+    let ogre_cards: Vec<_> = ogres
+        .iter()
+        .map(|o| crate::support::inspect::card_of(&s, *o))
+        .collect();
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(valgavoth)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    let mut declined = s.clone();
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut declined);
+    let damage = |s: &Scenario| {
+        s.game().state.permanents[valgavoth]
+            .as_ref()
+            .unwrap()
+            .damage
+    };
+    assert_eq!(damage(&declined), 0, "the Bolt was countered");
+    for _ in 0..3 {
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    }
+    settle(&mut s);
+    for card in ogre_cards {
+        assert_ne!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    }
+    assert_eq!(damage(&s), 3, "the Bolt resolved after the ward was paid");
+}
+
+/// Copy `target` with The Jolly Balloon Man's ability and return the token.
+fn jolly_balloon_copy(
+    s: &mut Scenario,
+    jolly: PermanentId,
+    name: &str,
+    target: PermanentId,
+) -> PermanentId {
+    use crate::support::play::activate;
+    use managym::state::game_object::Target;
+    let before = s.battlefield_permanents_named(0, name);
+    activate(s, jolly, 0);
+    assert!(s.choose_target(Target::Permanent(target)));
+    pay_rest(s);
+    settle(s);
+    let after = s.battlefield_permanents_named(0, name);
+    assert_eq!(after.len(), before.len() + 1, "one token copy of {name}");
+    *after.iter().find(|id| !before.contains(id)).unwrap()
+}
+
+/// CR 707.9b: the copy is 1/1, red in addition to its other colors, a Balloon
+/// in addition to its other types, with flying and haste; sacrificed at the
+/// next end step.
+#[test]
+fn jolly_balloon_man_copies_with_extra_red_and_a_balloon_that_is_sacrificed() {
+    use crate::support::{
+        inspect::{card_of, current_object, observed},
+        play::resolve_top,
+    };
+    let mut s = five_color_setup(&["The Jolly Balloon Man", "Wind Drake", "Juggernaut"]);
+    let jolly = s.force_permanent_on_battlefield(0, "The Jolly Balloon Man");
+    clear_summoning_sickness(&mut s, jolly);
+    let drake = s.force_permanent_on_battlefield(0, "Wind Drake");
+    let token = jolly_balloon_copy(&mut s, jolly, "Wind Drake", drake);
+    let object = current_object(&s, card_of(&s, token));
+    assert!(object.colors().contains(&Color::Blue));
+    assert!(object.colors().contains(&Color::Red));
+    assert!(object.subtypes.iter().any(|t| t == "Balloon"));
+    assert!(object.subtypes.iter().any(|t| t == "Drake"));
+    let data = observed(&s, token);
+    assert_eq!(
+        (data.characteristics.power, data.characteristics.toughness),
+        (1, 1)
+    );
+    let held = keywords(&s, token);
+    assert!(held.has(Keyword::Flying) && held.has(Keyword::Haste));
+    assert!(tapped(&s, jolly));
+
+    // The original is untouched.
+    assert!(!current_object(&s, card_of(&s, drake))
+        .colors()
+        .contains(&Color::Red));
+
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Wind Drake").len(), 1);
+
+    // A colorless artifact creature becomes a red Balloon artifact creature.
+    let mut s = five_color_setup(&["The Jolly Balloon Man", "Juggernaut"]);
+    let jolly = s.force_permanent_on_battlefield(0, "The Jolly Balloon Man");
+    clear_summoning_sickness(&mut s, jolly);
+    let ju = s.force_permanent_on_battlefield(0, "Juggernaut");
+    let token = jolly_balloon_copy(&mut s, jolly, "Juggernaut", ju);
+    let object = current_object(&s, card_of(&s, token));
+    assert_eq!(
+        object.colors().into_iter().collect::<Vec<_>>(),
+        vec![Color::Red]
+    );
+    assert!(object
+        .types
+        .types
+        .contains(&managym::state::card::CardType::Artifact));
+}
+
+/// Another creature only; sorcery speed only; the copy of a Balloon keeps the
+/// exceptions (CR 707.9b, 707.2); an enters trigger fires on the copy.
+#[test]
+fn jolly_balloon_man_is_sorcery_speed_cannot_target_itself_and_chains() {
+    use crate::support::{
+        inspect::{card_of, current_object, offered_targets},
+        play::activate,
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["The Jolly Balloon Man", "Wall of Omens", "Wind Drake"]);
+    let jolly = s.force_permanent_on_battlefield(0, "The Jolly Balloon Man");
+    clear_summoning_sickness(&mut s, jolly);
+    let wall = s.force_permanent_on_battlefield(0, "Wall of Omens");
+    s.force_permanent_on_battlefield(1, "Wind Drake");
+
+    activate(&mut s, jolly, 0);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(wall)));
+    assert!(!offered.contains(&Target::Permanent(jolly)), "another");
+    assert_eq!(offered.len(), 1, "opponent's creature is not offered");
+    assert!(s.choose_target(Target::Permanent(wall)));
+    pay_rest(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    // Wall of Omens' enters trigger draws a card for the copy.
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+
+    // A copy of a copy keeps the Balloon exceptions.
+    let balloon = s
+        .battlefield_permanents_named(0, "Wall of Omens")
+        .into_iter()
+        .find(|&id| id != wall)
+        .unwrap();
+    s.game_mut().state.permanents[jolly]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    let again = jolly_balloon_copy(&mut s, jolly, "Wall of Omens", balloon);
+    let object = current_object(&s, card_of(&s, again));
+    assert!(object.colors().contains(&Color::Red));
+    assert!(object.colors().contains(&Color::White));
+    assert!(keywords(&s, again).has(Keyword::Flying));
+
+    // Not at instant speed: on the opponent's turn it is not offered.
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!crate::support::inspect::can_activate(&s, jolly));
+}
+
 #[test]
 fn ghost_vacuum_spirit_draws_for_welcoming_vampire_and_blink_restores_printed_stats() {
     use crate::support::{
@@ -4743,6 +5254,76 @@ fn ghost_vacuum_spirit_draws_for_welcoming_vampire_and_blink_restores_printed_st
     assert_eq!(s.game().characteristics(fresh).pt(), (6, 4));
     assert!(!s.game().characteristics(fresh).has_subtype("Spirit"));
     assert_eq!(counters_of(&s, fresh, CounterKind::Flying), 0);
+}
+
+/// Tyvar's second ability computes X once as it resolves: a creature that is
+/// bigger afterwards does not raise the bonus for the others (ruling
+/// 2024-09-20).
+#[test]
+fn tyvar_the_pummeler_computes_x_only_once() {
+    use crate::support::play::activate;
+    let mut s = five_color_setup(&["Tyvar, the Pummeler", "Gray Ogre"]);
+    let tyvar = s.force_permanent_on_battlefield(0, "Tyvar, the Pummeler");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, tyvar, 1);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(tyvar).pt(), (6, 6));
+    assert_eq!(
+        s.game().characteristics(ogre).pt(),
+        (5, 5),
+        "2 + 3, not 2 + 6"
+    );
+}
+
+/// The Jolly Balloon Man's token copies printed characteristics only: not
+/// tapped status, counters or non-copy effects (ruling 2024-09-20).
+#[test]
+fn jolly_balloon_man_copy_ignores_tapped_counters_and_pt_effects() {
+    let mut s = five_color_setup(&["The Jolly Balloon Man", "Wind Drake"]);
+    let jolly = s.force_permanent_on_battlefield(0, "The Jolly Balloon Man");
+    clear_summoning_sickness(&mut s, jolly);
+    let drake = s.force_permanent_on_battlefield(0, "Wind Drake");
+    set_counters(&mut s, drake, CounterKind::PlusOnePlusOne, 2);
+    s.game_mut().state.permanents[drake]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    let token = jolly_balloon_copy(&mut s, jolly, "Wind Drake", drake);
+    assert!(!tapped(&s, token));
+    assert_eq!(counters_of(&s, token, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(s.game().characteristics(token).pt(), (1, 1));
+}
+
+/// Copying a token copies the characteristics its creating effect stated.
+#[test]
+fn jolly_balloon_man_copies_a_token_as_its_stated_characteristics() {
+    let mut s = five_color_setup(&["The Jolly Balloon Man"]);
+    let jolly = s.force_permanent_on_battlefield(0, "The Jolly Balloon Man");
+    clear_summoning_sickness(&mut s, jolly);
+    let bear = s
+        .game_mut()
+        .create_token("token.bear_2_2_g", PlayerId(0))
+        .unwrap();
+    let copy = jolly_balloon_copy(&mut s, jolly, "Bear Token", bear);
+    assert!(s.game().characteristics(copy).has_subtype("Bear"));
+    assert!(s.game().characteristics(copy).has_subtype("Balloon"));
+    assert_eq!(s.game().characteristics(copy).pt(), (1, 1));
+}
+
+/// A creature copying something else is copied as what it copied, not as the
+/// copying card (ruling 2024-09-20).
+#[test]
+fn jolly_balloon_man_copies_what_a_clone_copied() {
+    use crate::support::play::cast_clone_as;
+    let mut s = five_color_setup(&["The Jolly Balloon Man", "Wind Drake", "Clone"]);
+    let jolly = s.force_permanent_on_battlefield(0, "The Jolly Balloon Man");
+    clear_summoning_sickness(&mut s, jolly);
+    let drake = s.force_permanent_on_battlefield(0, "Wind Drake");
+    let clone = cast_clone_as(&mut s, drake);
+    let clone = permanent_of(&s, clone).unwrap();
+    let token = jolly_balloon_copy(&mut s, jolly, "Wind Drake", clone);
+    assert!(s.game().characteristics(token).has_subtype("Drake"));
+    assert!(s.battlefield_permanents_named(0, "Clone").is_empty());
 }
 
 /// Violent Urge gives +1/+0 and first strike, and double strike with delirium.
@@ -5004,4 +5585,433 @@ fn betrayers_bargain_exiles_a_survivor_that_dies_later_this_turn() {
     bolt(&mut s, perm);
     settle(&mut s);
     assert_eq!(zone_of(&s, target), Some(ZoneType::Exile));
+}
+
+mod standard_staples {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, observed, zone_of},
+        play::{cast, choose_mode, pay_rest, resolve_everything, settle},
+    };
+    use managym::{
+        agent::observation::Observation,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    /// Mode 2 returns two creatures you own to hand.
+    #[test]
+    fn get_out_returns_up_to_two_owned_creatures() {
+        let mut s = five_color_setup(&["Get Out", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "Get Out");
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    }
+
+    /// Ruling `02d968c68667`: the creature mode reaches creatures you own
+    /// that another player controls.
+    #[test]
+    fn get_out_returns_an_owned_creature_an_opponent_controls() {
+        let mut s = five_color_setup(&["Get Out", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().state.permanents[ogre]
+            .as_mut()
+            .unwrap()
+            .controller = PlayerId(1);
+        let ogre_card = card_of(&s, ogre);
+        cast(&mut s, "Get Out");
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
+    }
+
+    /// Mode 1 counters a creature spell.
+    #[test]
+    fn get_out_counters_a_creature_spell() {
+        let mut s = five_color_setup(&["Get Out", "Gray Ogre"]);
+        let ogre = cast(&mut s, "Gray Ogre");
+        pay_rest(&mut s);
+        cast(&mut s, "Get Out");
+        choose_mode(&mut s, 0);
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    }
+
+    /// Turn Inside Out pumps +3/+0 and manifests dread when the creature dies this turn.
+    #[test]
+    fn turn_inside_out_manifests_dread_when_the_creature_dies() {
+        let mut s = five_color_setup(&["Turn Inside Out", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Turn Inside Out");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        let power = observed(&s, ogre).characteristics.power;
+        assert_eq!(power, 5);
+        let object = card_of(&s, ogre);
+        move_card(&mut s, object, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        let view = Observation::for_player(s.game(), PlayerId(1));
+        assert_eq!(view.opponent_permanents.len(), 1);
+        assert!(view.opponent_permanents[0].face_down);
+    }
+
+    /// The original triggers prowess once. The copy is never cast.
+    #[test]
+    fn leyline_of_resonance_copies_only_single_creature_spells_you_control() {
+        for (controller, power) in [(0, 8), (1, 5)] {
+            let mut s = five_color_setup(&[
+                "Leyline of Resonance",
+                "Turn Inside Out",
+                "Gray Ogre",
+                "Emberheart Challenger",
+            ]);
+            s.force_permanent_on_battlefield(0, "Leyline of Resonance");
+            let challenger = s.force_permanent_on_battlefield(0, "Emberheart Challenger");
+            let ogre = s.force_permanent_on_battlefield(controller, "Gray Ogre");
+            cast(&mut s, "Turn Inside Out");
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            pay_rest(&mut s);
+            settle(&mut s);
+            assert_eq!(observed(&s, ogre).power, power);
+            assert_eq!(observed(&s, challenger).power, 3);
+        }
+    }
+
+    /// Rulings `5a00b6d74647`: the copy may keep the original target or take a
+    /// new legal one (CR 707.10c); here each choice leaves a different power.
+    #[test]
+    fn leyline_of_resonance_copy_keeps_or_changes_its_target() {
+        use crate::support::play::choose;
+        use managym::agent::action::Action;
+        for retarget in [false, true] {
+            let mut s = five_color_setup(&[
+                "Leyline of Resonance",
+                "Giant Growth",
+                "Gray Ogre",
+                "Hill Giant",
+            ]);
+            s.force_permanent_on_battlefield(0, "Leyline of Resonance");
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+            cast(&mut s, "Giant Growth");
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            crate::support::play::resolve_top(&mut s);
+            if retarget {
+                assert!(s.choose_target(Target::Permanent(giant)));
+            } else {
+                choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            }
+            resolve_everything(&mut s);
+            let (ogre_power, giant_power) = (
+                observed(&s, ogre).characteristics.power,
+                observed(&s, giant).characteristics.power,
+            );
+            if retarget {
+                assert_eq!((ogre_power, giant_power), (5, 6), "one pump each");
+            } else {
+                assert_eq!((ogre_power, giant_power), (8, 3), "both pumps on the ogre");
+            }
+        }
+    }
+
+    /// CR 707.10: Leyline copies only a spell whose every target is one creature
+    /// you control. Two distinct creatures or a player target never copy.
+    #[test]
+    fn leyline_of_resonance_ignores_two_creature_and_player_targets() {
+        let mut s = five_color_setup(&[
+            "Leyline of Resonance",
+            "Fancy Footwork",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        s.force_permanent_on_battlefield(0, "Leyline of Resonance");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "Fancy Footwork");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            observed(&s, ogre).characteristics.power,
+            4,
+            "one pump, no copy"
+        );
+        assert_eq!(observed(&s, giant).characteristics.power, 5);
+
+        let mut s = five_color_setup(&["Leyline of Resonance", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Leyline of Resonance");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[1].life, 17, "one Bolt, no copy");
+    }
+}
+
+mod cube_rooms {
+    use super::*;
+    use crate::support::play::cast_profile;
+    use managym::state::{card::SpellProfile, game_object::Target, permanent::Designation};
+
+    const FURNACE: &str = "Roaring Furnace // Steaming Sauna";
+    const CLOSET: &str = "Walk-In Closet // Forgotten Cellar";
+
+    fn hand(s: &Scenario) -> usize {
+        s.zone_size(0, ZoneType::Hand)
+    }
+
+    /// Unlocking Roaring Furnace deals damage equal to the cards in hand to
+    /// the chosen opponent creature.
+    #[test]
+    fn roaring_furnace_deals_damage_equal_to_cards_in_hand() {
+        let mut s = five_color_setup(&[FURNACE, "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let card = move_to_hand(&mut s, FURNACE);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        let cards = hand(&s) as i32;
+        settle(&mut s);
+        assert_eq!(permanent(&s, giant).damage, cards.min(3));
+        let room = permanent_of(&s, card).unwrap();
+        let door = s.game().state.permanents[room].as_ref().unwrap();
+        assert!(door.has_designation(Designation::LeftDoorUnlocked));
+    }
+
+    /// CR 702.? ruling: with no creature an opponent controls the door still
+    /// unlocks and the trigger leaves no stack object.
+    #[test]
+    fn roaring_furnace_without_a_target_unlocks_and_puts_nothing_on_the_stack() {
+        let mut s = five_color_setup(&[FURNACE]);
+        let card = move_to_hand(&mut s, FURNACE);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        settle(&mut s);
+        let room = permanent_of(&s, card).unwrap();
+        let door = s.game().state.permanents[room].as_ref().unwrap();
+        assert!(door.has_designation(Designation::LeftDoorUnlocked));
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+
+    /// Ruling 2024-09-20: Steaming Sauna's "no maximum hand size" and another
+    /// hand-size effect apply in timestamp order; the later one wins.
+    #[test]
+    fn steaming_sauna_and_a_fixed_hand_size_apply_in_timestamp_order() {
+        use crate::support::game::player_effect;
+        use managym::state::effect::{EffectDuration, MaxHandSize, Modification};
+
+        let set_maximum = |s: &mut Scenario| {
+            player_effect(
+                s,
+                0,
+                Modification::MaxHandSize(MaxHandSize::Set(2)),
+                EffectDuration::Indefinite,
+            );
+        };
+        for (set_first, maximum) in [(true, None), (false, Some(2))] {
+            let mut s = five_color_setup(&[FURNACE]);
+            if set_first {
+                set_maximum(&mut s);
+            }
+            let card = move_to_hand(&mut s, FURNACE);
+            cast_profile(&mut s, card, SpellProfile::SplitRight);
+            pay_rest(&mut s);
+            settle(&mut s);
+            if !set_first {
+                set_maximum(&mut s);
+            }
+            assert_eq!(s.game().maximum_hand_size(PlayerId(0)), maximum);
+        }
+    }
+
+    /// Ruling 2024-09-20: the maximum hand size is checked only during the
+    /// cleanup step, so an oversized hand survives to your cleanup.
+    #[test]
+    fn maximum_hand_size_is_checked_only_during_cleanup() {
+        use crate::support::game::player_effect;
+        use managym::state::effect::{EffectDuration, MaxHandSize, Modification};
+
+        let mut s = five_color_setup(&["Gray Ogre"]);
+        player_effect(
+            &mut s,
+            0,
+            Modification::MaxHandSize(MaxHandSize::Set(2)),
+            EffectDuration::Indefinite,
+        );
+        for _ in 0..4 {
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        assert_eq!(hand(&s), 4);
+        s.advance_to_active_step(0, StepKind::End);
+        assert_eq!(hand(&s), 4, "no discard before cleanup");
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert_eq!(hand(&s), 2);
+    }
+
+    /// Steaming Sauna draws at the beginning of its controller's end step.
+    #[test]
+    fn steaming_sauna_draws_at_the_beginning_of_your_end_step() {
+        let mut s = five_color_setup(&[FURNACE]);
+        let card = move_to_hand(&mut s, FURNACE);
+        cast_profile(&mut s, card, SpellProfile::SplitRight);
+        pay_rest(&mut s);
+        settle(&mut s);
+        let before = hand(&s);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(hand(&s), before + 1);
+    }
+
+    /// Walk-In Closet lets its controller play lands from the graveyard.
+    #[test]
+    fn walk_in_closet_plays_lands_from_the_graveyard() {
+        use crate::support::{game::plant_in_graveyard, inspect::can_play_land};
+        let mut s = five_color_setup(&[CLOSET, "Forest"]);
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_play_land(&s, forest), "no permission before the Room");
+        let card = move_to_hand(&mut s, CLOSET);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, forest));
+    }
+
+    /// Forgotten Cellar permits casting spells (not lands) from the graveyard
+    /// this turn and exiles cards that would be put into the graveyard.
+    #[test]
+    fn forgotten_cellar_casts_from_graveyard_and_exiles_cards_headed_there() {
+        let mut s = five_color_setup(&[CLOSET, "Forest", "Gray Ogre", "Lightning Bolt"]);
+        let forest = move_to_hand(&mut s, "Forest");
+        s.game_mut().move_object(forest, ZoneType::Graveyard);
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        s.game_mut().move_object(ogre, ZoneType::Graveyard);
+        let card = move_to_hand(&mut s, CLOSET);
+        cast_profile(&mut s, card, SpellProfile::SplitRight);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(castable(&mut s, ogre), "spells castable from the graveyard");
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == forest)));
+        let bolt = move_to_hand(&mut s, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of_card(&s, bolt), Some(ZoneType::Exile));
+    }
+
+    fn open_cellar(s: &mut Scenario) {
+        let card = move_to_hand(s, CLOSET);
+        cast_profile(s, card, SpellProfile::SplitRight);
+        pay_rest(s);
+        settle(s);
+    }
+
+    /// Ruling 2024-09-20: Walk-In Closet doesn't change when a land may be
+    /// played, so a graveyard land waits for an empty stack like any land.
+    #[test]
+    fn walk_in_closet_land_play_keeps_its_timing() {
+        use crate::support::{game::plant_in_graveyard, inspect::can_play_land};
+        let mut s = five_color_setup(&[CLOSET, "Forest", "Lightning Bolt"]);
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        let card = move_to_hand(&mut s, CLOSET);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, forest));
+        let bolt = move_to_hand(&mut s, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!s.game().state.stack_objects.is_empty());
+        assert!(
+            !can_play_land(&s, forest),
+            "no land play with a spell on the stack"
+        );
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, forest));
+        s.advance_to_step(StepKind::BeginningOfCombat);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            !can_play_land(&s, forest),
+            "no land play outside a main phase"
+        );
+    }
+
+    /// Ruling 2024-09-20: Walk-In Closet allows playing graveyard lands, not
+    /// activating their abilities.
+    #[test]
+    fn walk_in_closet_gives_graveyard_lands_no_activated_abilities() {
+        use crate::support::game::plant_in_graveyard;
+        let mut s = five_color_setup(&[CLOSET, "Indatha Triome"]);
+        let triome = plant_in_graveyard(&mut s, 0, "Indatha Triome");
+        let card = move_to_hand(&mut s, CLOSET);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let triome = crate::support::inspect::now(&s, triome);
+        let offered =
+            s.action_space().actions.iter().any(
+                |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == triome),
+            );
+        assert!(!offered, "cycling is not offered from the graveyard");
+    }
+
+    /// Ruling 2024-09-20: Forgotten Cellar pays full costs for graveyard
+    /// casts and leaves tokens going to the graveyard as usual.
+    #[test]
+    fn forgotten_cellar_graveyard_casts_cost_mana_and_tokens_still_cease() {
+        let mut s = five_color_setup(&[CLOSET, "Gray Ogre", "Dragon Fodder", "Lightning Bolt"]);
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        s.game_mut().move_object(ogre, ZoneType::Graveyard);
+        open_cellar(&mut s);
+        assert!(!crate::support::play::castable_with_pool(&mut s, "", ogre));
+        assert!(crate::support::play::castable_with_pool(&mut s, "2R", ogre));
+        let fodder = move_to_hand(&mut s, "Dragon Fodder");
+        s.set_player_mana_pool(0, "1R");
+        assert!(crate::support::play::castable(&mut s, fodder));
+        cast_card(&mut s, fodder);
+        settle(&mut s);
+        let tokens = s.battlefield_permanents_named(0, "Goblin Token");
+        assert_eq!(tokens.len(), 2);
+        let exiled = s.zone_size(0, ZoneType::Exile);
+        let token = s.game().permanent_object(tokens[0]).unwrap();
+        s.game_mut().move_object(token, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 1);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Exile),
+            exiled,
+            "a token is not exiled"
+        );
+    }
+
+    fn zone_of_card(s: &Scenario, id: managym::state::game_object::ObjectId) -> Option<ZoneType> {
+        crate::support::inspect::zone_of(s, id)
+    }
 }

@@ -1,6 +1,6 @@
 //! Tests for cards filed in `data/trk.json`.
 
-use crate::support::cards::{lifelink_combat, offers_tap_for_mana};
+use crate::support::cards::{answer_explore, lifelink_combat, offers_tap_for_mana};
 use crate::support::{
     game::{
         clear_summoning_sickness, enter_battlefield, five_color_setup, five_color_unfunded_setup,
@@ -9131,8 +9131,7 @@ fn janeway_explores_each_creature_that_enters_and_may_bin_a_nonland() {
         s.force_permanent_on_battlefield(0, JANEWAY);
         let top = pin_library_top(&mut s, 0, &["Craw Wurm"])[0];
         let ogre = enter_from_library(&mut s, "Gray Ogre");
-        pass_until(&mut s, ActionSpaceKind::Modal);
-        choose_mode(&mut s, if bin { 0 } else { 1 });
+        answer_explore(&mut s, bin);
         settle(&mut s);
         assert_eq!(s.game().characteristics(ogre).power, 3, "a +1/+1 counter");
         let expected = if bin {
@@ -9175,8 +9174,7 @@ fn janeway_explores_with_a_creature_turned_into_a_land() {
     spend_colorless(&mut s);
     resolve_top(&mut s);
     assert!(!s.game().characteristics(ogre).is_creature());
-    pass_until(&mut s, ActionSpaceKind::Modal);
-    choose_mode(&mut s, 0);
+    answer_explore(&mut s, true);
     settle(&mut s);
     assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
     assert_eq!(zone_of(&s, top), Some(ZoneType::Graveyard));
@@ -9203,8 +9201,7 @@ fn janeway_explores_after_the_creature_leaves() {
         resolve_top(&mut s);
         assert_eq!(zone_of(&s, explorer), Some(ZoneType::Graveyard));
         if reveal == "Craw Wurm" {
-            pass_until(&mut s, ActionSpaceKind::Modal);
-            choose_mode(&mut s, usize::from(expected == ZoneType::Library));
+            answer_explore(&mut s, expected == ZoneType::Graveyard);
         }
         settle(&mut s);
         assert_eq!(zone_of(&s, top), Some(expected));
@@ -9237,6 +9234,11 @@ fn janeway_explore_with_an_empty_library_still_adds_the_counter() {
         }
     }
     let ogre = enter_from_library(&mut s, "Gray Ogre");
+    assert_eq!(
+        s.action_space().kind,
+        ActionSpaceKind::Priority,
+        "no card is revealed, so nothing is offered (CR 701.44b)"
+    );
     settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).power, 3);
 }

@@ -250,6 +250,7 @@ object_history_bits! {
     TARGETED_THIS_TURN = 18,
     GRAVEYARD_ORDER = 19,
     DAMAGE_CONTROLLERS = 20,
+    DAMAGE_DEALT_LOG = 21,
 }
 
 impl HistoryReads {
@@ -403,12 +404,20 @@ impl HistoryReads {
 
     /// Every producer predicate a catalog rule can ask of the mana that paid
     /// for a spell (CR 601.2h). Producers that agree on all of them leave the
-    /// same future, so a payment has no reason to tell them apart.
+    /// same future, so a payment has no reason to tell them apart. A
+    /// `TriggeringSpellManaFrom` reading `SourceRelation::This` only
+    /// distinguishes its own live permanent, which `mana_sources_in_use()`
+    /// already preserves while that permanent is on the battlefield.
     pub(super) fn mana_source_predicates() -> &'static [CardPredicate] {
         static PREDICATES: LazyLock<Vec<CardPredicate>> = LazyLock::new(|| {
             HistoryReads::catalog_predicates(|node| match node.downcast_ref::<Condition>()? {
-                Condition::SpellManaFrom(predicate)
-                | Condition::TriggeringSpellManaFrom(predicate) => Some(predicate),
+                Condition::SpellManaFrom(predicate) => Some(predicate),
+                Condition::TriggeringSpellManaFrom(predicate)
+                    if predicate.source_relation
+                        != Some(crate::state::predicate::SourceRelation::This) =>
+                {
+                    Some(predicate)
+                }
                 _ => None,
             })
         });
@@ -462,6 +471,13 @@ impl HistoryReads {
                 facts = facts.union(Self::program(&trigger.ability).intersection(Self::DRAWN));
             }
         }
+        // CR 601.2h: which source asks where the spell's mana came from.
+        if possible.reads(Self::MANA_SOURCES) {
+            for trigger in &view.triggered_abilities {
+                facts =
+                    facts.union(Self::program(&trigger.ability).intersection(Self::MANA_SOURCES));
+            }
+        }
         if possible.reads(Self::SOURCE_FACTS) {
             for trigger in &view.triggered_abilities {
                 facts =
@@ -503,7 +519,7 @@ pub(crate) fn spent_mana_read(program: &impl Walk) -> Option<SpentManaRead> {
             match name {
                 "ColorsSpentToCast" | "ColorsSpent" | "NoteManaTypeSpent" => self.colors = true,
                 "ManaSpentToCast" => self.amount = true,
-                "SpellManaFrom" => self.sources = true,
+                "SpellManaFrom" | "TriggeringSpellManaFrom" => self.sources = true,
                 _ => {}
             }
         }
@@ -569,7 +585,10 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
             match value {
                 EffectValue::PermanentsEnteredThisTurn { .. } => HistoryReads::ENTERED_PERMANENTS,
                 EffectValue::TurnHistory { count, turn, .. } => Player::count_reads(*count, *turn),
-                EffectValue::AttackedThisTurn(_) => HistoryReads::ATTACKS,
+                EffectValue::AttackedThisTurn(_) | EffectValue::AttackedThisTurnBy { .. } => {
+                    HistoryReads::ATTACKS
+                }
+                EffectValue::DamageDealtThisTurn { .. } => HistoryReads::DAMAGE_DEALT_LOG,
                 _ => return,
             }
         } else if let Some(condition) = node.downcast_ref::<Condition>() {
@@ -786,15 +805,46 @@ mod tests {
                 );
             }
         }
+        let (smithy_id, _) = pack
+            .definition_entries()
+            .find(|(_, row)| row.key == "lci.thousand_moons_smithy")
+            .expect("missing catalog witness lci.thousand_moons_smithy");
+        assert!(
+            HistoryReads::definition(smithy_id).reads(HistoryReads::MANA_SOURCES),
+            "lci.thousand_moons_smithy should inherit MANA_SOURCES from Barracks of the Thousand"
+        );
+        let (_, barracks) = pack
+            .back_face_row(smithy_id)
+            .expect("missing Barracks of the Thousand back face");
+        assert!(
+            HistoryReads::program(barracks).reads(HistoryReads::MANA_SOURCES),
+            "Barracks of the Thousand should read MANA_SOURCES"
+        );
         for (id, definition) in pack.definition_entries() {
-            if crate::cards::content_pack::spent_mana_read(id).is_some() {
-                assert!(
-                    HistoryReads::program(definition).reads(HistoryReads::MANA_SPENT),
-                    "{}'s payment receipt read is missing from HistoryReads",
-                    definition.key
-                );
+            if let Some(read) = crate::cards::content_pack::spent_mana_read(id) {
+                let history = HistoryReads::program(definition);
+                if read.colors || !read.sources {
+                    assert!(
+                        history.reads(HistoryReads::MANA_SPENT),
+                        "{}'s payment receipt read is missing MANA_SPENT from HistoryReads",
+                        definition.key
+                    );
+                }
+                if read.sources {
+                    assert!(
+                        history.reads(HistoryReads::MANA_SOURCES),
+                        "{}'s payment receipt read is missing MANA_SOURCES from HistoryReads",
+                        definition.key
+                    );
+                }
             }
         }
+        assert!(
+            HistoryReads::mana_source_predicates()
+                .iter()
+                .all(|predicate| !predicate.reads_source()),
+            "mana_source_predicates() is evaluated without a source in same_mana_source_reads"
+        );
 
         // Scan the printed definition too, so a linked definition cannot
         // supply a bit when this card's own reader stops being recognized.

@@ -291,6 +291,7 @@ execution_fields! {
     MOVED, "moved", 1_318_186_577;
     MOVING_OBJECT, "moving object", 1_339_559_140;
     NAMED_SEARCH, "named search", 1_482_568_625;
+    EXILED_FROM_HAND, "exiled from hand", 1_606_657_088;
     INHERITED_TARGET, "inherited target", 1_626_979_872;
     NEW_TARGET, "new target", 936_106_148;
     NORMAL_COMBAT_DAMAGE, "normal combat damage", 1_348_895_604;
@@ -2793,7 +2794,9 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             ..
         } => {
             out.object(field::COMBAT_DAMAGE_SOURCE, *attacker);
-            out.object(field::TARGET, *blocker);
+            if let Some(blocker) = blocker {
+                out.object(field::TARGET, *blocker);
+            }
             out.field(
                 field::ANOTHER_DAMAGE_STEP,
                 &matches!(pass, crate::flow::game::CombatDamagePass::FirstStrike),
@@ -2805,9 +2808,11 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                     }
                 }
             }
-            out.field(field::MINIMUM_ASSIGNMENT, minimum);
+            if blocker.is_some() {
+                out.field(field::MINIMUM_ASSIGNMENT, minimum);
+                out.field(field::LAST_BLOCKER, last);
+            }
             out.field(field::REMAINING, remaining);
-            out.field(field::LAST_BLOCKER, last);
             out.field(field::ASSIGNED_COMBAT_DAMAGE, assigned);
         }
         Decision::OrderEntryChoices { questions, .. } => {
@@ -2887,6 +2892,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             out.field(field::ORDERED_PREFIX, next);
             out.field(field::LIBRARY_END, end);
         }
+        Decision::ChooseRoomDoor { room, .. } => out.object_ids(field::UNLOCK_DOOR, &[*room]),
         Decision::OrderGraveyard {
             object_ids,
             next,
@@ -3015,6 +3021,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             name,
             remaining,
             any_number,
+            hand_exiles,
             ..
         } => {
             let known = name
@@ -3022,6 +3029,11 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 .and_then(|name| default_content_pack().catalog_name(name));
             let name = name.as_deref().unwrap_or("undefined name");
             out.field_tokens(field::NAMED_SEARCH, &(owner, known, remaining));
+            if let Some(exiled) = hand_exiles {
+                out.field_with_note(field::EXILED_FROM_HAND, exiled, || {
+                    format!("draws {exiled} after the shuffle")
+                });
+            }
             out.note(|| match remaining {
                 Some(limit) => {
                     format!("named search: {name} (seat {}, up to {limit})", owner.0 + 1)
