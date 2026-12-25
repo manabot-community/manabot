@@ -3466,7 +3466,7 @@ fn feral_encounter_has_a_creature_deal_damage_at_the_next_combat() {
         inspect::now,
         play::{cast, cast_card, resolve_top, select_card, settle},
     };
-    use managym::{flow::turn::StepKind, state::game_object::Target};
+    use managym::state::game_object::Target;
     let mut s = five_color_setup(&["Feral Encounter", "Gray Ogre", "Hill Giant", "Divination"]);
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     let top = pin_top(

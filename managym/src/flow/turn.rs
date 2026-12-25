@@ -1246,8 +1246,12 @@ impl TurnState {
     pub(crate) fn damage_received_by(&self, object: ObjectId) -> u32 {
         self.damage_received_this_turn
             .as_deref()
-            .and_then(|rows| rows.iter().find(|(id, _)| *id == object))
-            .map_or(0, |(_, amount)| *amount)
+            .and_then(|rows| {
+                rows.binary_search_by_key(&object, |row| row.0)
+                    .ok()
+                    .map(|index| rows[index].1)
+            })
+            .unwrap_or(0)
     }
 
     pub(crate) fn add_damage_received(&mut self, object: ObjectId, amount: u32) {
@@ -1255,9 +1259,9 @@ impl TurnState {
             self.damage_received_this_turn
                 .get_or_insert_with(|| Arc::new(Vec::new())),
         );
-        match rows.iter_mut().find(|(id, _)| *id == object) {
-            Some((_, total)) => *total += amount,
-            None => rows.push((object, amount)),
+        match rows.binary_search_by_key(&object, |row| row.0) {
+            Ok(index) => rows[index].1 += amount,
+            Err(index) => rows.insert(index, (object, amount)),
         }
     }
 

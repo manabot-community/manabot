@@ -755,6 +755,7 @@ mod tests {
             (HistoryReads::FIRST_TAP, "msh.captain_america_living_legend"),
             (HistoryReads::DAMAGE_TAKEN, "fin.qutrub_forayer"),
             (HistoryReads::DAMAGE_DEALT, "msh.red_guardian_super_soldier"),
+            (HistoryReads::DAMAGE_RECEIVED_AMOUNT, "woe.tangled_colony"),
             (HistoryReads::COUNTERS_PUT, "msh.kid_loki"),
             (HistoryReads::COUNTERS_PUT, "tdm.stalwart_successor"),
             (

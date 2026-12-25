@@ -12,7 +12,6 @@ woe.spell_stutter
 woe.sugar_rush
 woe.taken_by_nightmares
 woe.the_huntsmans_redemption
-woe.gruff_triplets
 woe.tangled_colony
 woe.tanglespan_lookout
 woe.tattered_ratter

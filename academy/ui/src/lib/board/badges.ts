@@ -253,6 +253,7 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
     p.blocking !== undefined && `blocking ${blocks ?? 'an attacker'}`,
     p.has_dealt_damage && 'has dealt damage',
     p.has_dealt_damage_this_turn && 'has dealt damage this turn',
+    p.damage_received_this_turn ? `was dealt ${p.damage_received_this_turn} damage this turn` : false,
     p.tapped_this_turn && 'tapped this turn',
     p.counters_put_this_turn?.length && `controller put counters on it this turn: ${p.counters_put_this_turn.map(tellCounter).join(', ')}`,
     p.opponent_counters_put_this_turn?.length && `opponent put counters on it this turn: ${p.opponent_counters_put_this_turn.map(tellCounter).join(', ')}`,
