@@ -1401,18 +1401,20 @@ def eval_jobs(state: ExperimentState | None = None) -> list[EvalJob]:
 def report() -> Report:
     return Report(
         title="Card-JEPA vs frozen RL Scene and deck_stats across belief, swap ranking, and role coherence",
-        verdict="inconclusive",
+        verdict="rejected",
         summary=(
-            "Four-way zero-card-ID representation bake-off comparing deck_stats+colored_sources, "
-            "frozen 9-set RL Scene encode_card_rules, Deck-JEPA, and Deck+Play-Dynamics JEPA "
-            "on E0 cross-set deck belief (dot vs legal card-file cross-attention), held-out "
-            "one-card-swap deck ranking (TLA/FDN/DFT real games), and unseen Standard/Cube role coherence."
+            "Offline Card-JEPA (deck-jepa and deck+dynamics-jepa) failed all three downstream probes "
+            "despite non-collapsed 256D representations (eff_rank ~235). Compact 21D deck_stats+colored_sources "
+            "closed 64.3% of the 4-fold E0 zero-shot gap vs 44.7% for scratch color-bridge (-0.131 to -0.191 nats/draw "
+            "on every fold, improving basic-land IWAE) and led 72-swap real-game ranking (66.7%/68.3% ens, 70.6% unseen DFT), "
+            "while frozen 9-set RL Scene encode_card_rules dominated unseen Standard/Cube role coherence (94.4% kNN-1, 88.2% Macro-F1). "
+            "Card-file cross-attention tied dot-product across all representations and folds (~$4.24 total)."
         ),
         tier="experiment",
         tags=("belief", "card-jepa", "scene", "deck-ranking", "e0", "tla", "fdn", "dft"),
         revisit=(
-            "Card-JEPA closes >15% of the remaining E0 pooled gap without basic-land regression and beats frozen-rl-scene on unseen DFT swaps -> wire into closed-decklist search",
-            "Play-Dynamics JEPA adds a clear lift over Deck-JEPA on unseen role clustering or swap sign accuracy -> scale dynamics to neural self-play trajectories",
+            "Follow up with 21D deck_stats+colored_sources as the structured card encoder in OpponentDeckHypothesizer and test a low-rank/regularized hybrid with frozen-rl-scene",
+            "Revisit JEPA only with millions of neural self-play trajectories and explicit functional/action-effect targets rather than deck co-occurrence",
         ),
         body=markdown_file("reports/card_jepa.md"),
         clock="fit_steps",
