@@ -2660,6 +2660,61 @@ fn stalactite_stalker_ignores_a_token_put_into_the_graveyard() {
     assert_eq!(counters_of(&s, stalker, CounterKind::PlusOnePlusOne), 0);
 }
 
+/// A modal double-faced card in the graveyard has only its front face's
+/// characteristics, so Fell Mire (back face) dying is not a permanent card.
+#[test]
+fn stalactite_stalker_ignores_a_back_face_land_that_dies() {
+    use crate::support::game::{move_card, move_to_hand};
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Stalactite Stalker", "Fell the Profane"]);
+    let stalker = s.force_permanent_on_battlefield(0, "Stalactite Stalker");
+    let card = move_to_hand(&mut s, "Fell the Profane");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, profile: managym::state::card::SpellProfile::BackFace, .. } if *object == card),
+    );
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, stalker, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// A countered Adventure spell goes to the graveyard as its creature card, a
+/// permanent card, so countering Stomp descends.
+#[test]
+fn stalactite_stalker_counts_a_countered_adventure_spell() {
+    use crate::support::game::{move_from_library, move_to_hand};
+    use crate::support::inspect::top_spell;
+    use crate::support::play::{cast_card, cast_profile, pay_rest, target_opponent};
+    use managym::flow::turn::StepKind;
+    use managym::state::{card::SpellProfile, zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "Stalactite Stalker",
+        "Bonecrusher Giant",
+        "Thranduil's Decree",
+    ]);
+    let stalker = s.force_permanent_on_battlefield(0, "Stalactite Stalker");
+    let decree = move_from_library(&mut s, 1, "Thranduil's Decree", ZoneType::Hand);
+    let giant = move_to_hand(&mut s, "Bonecrusher Giant");
+    s.advance_to_active_step(0, StepKind::Main);
+    cast_profile(&mut s, giant, SpellProfile::Adventure);
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    let stomp = top_spell(&s).object;
+    s.pass_priority();
+    cast_card(&mut s, decree);
+    assert!(s.choose_target(Target::StackSpell(stomp)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, stalker, CounterKind::PlusOnePlusOne), 1);
+}
+
 /// Greedy Freebooter's death trigger scries 1 (keep or bottom) and makes one
 /// untapped Treasure.
 #[test]
