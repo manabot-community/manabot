@@ -10131,6 +10131,19 @@ fn knight_of_doves_and_neva_ignore_a_role_that_falls_off_after_they_die() {
     }
 }
 
+/// Destroyed by one effect together with its Role, Knight of Doves sees the Role
+/// go (leaves-the-battlefield triggers look back, CR 603.10a) and makes a Bird.
+#[test]
+fn knight_of_doves_sees_a_role_destroyed_by_the_same_effect() {
+    let mut s = five_color_setup(&["Knight of Doves", "Conceited Witch", "Death Begets Life"]);
+    let host = s.force_permanent_on_battlefield(0, "Knight of Doves");
+    resolve_adventure(&mut s, "Conceited Witch", Some(Target::Permanent(host)));
+    assert_eq!(roles_on(&s, 0, host), ["Wicked"]);
+    cast_clauses(&mut s, "Death Begets Life", &[]);
+    assert!(s.battlefield_permanents_named(0, "Knight of Doves").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
+}
+
 fn faeries(s: &Scenario, player: usize) -> Vec<PermanentId> {
     s.battlefield_permanents_named(player, "Faerie Token")
 }
