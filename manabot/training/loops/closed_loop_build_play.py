@@ -802,6 +802,8 @@ def run_closed_loop(
                     aux_losses.append(a_val)
 
             build_learn_s = perf_counter() - learn_t0
+            if config.device == "cuda":
+                torch.cuda.empty_cache()
 
             # --- Phase D (Arms 2 & 3 only): Closed-loop Play RL with BuiltDecks (eps=0.25) ---
             play_row: dict[str, Any] = {}
@@ -832,6 +834,8 @@ def run_closed_loop(
                         out=run.out,
                     )
                 play_s = perf_counter() - play_t0
+                if config.device == "cuda":
+                    torch.cuda.empty_cache()
             else:
                 # For sequential / yardstick, advance shared clocks cleanly.
                 counts.updates += 1

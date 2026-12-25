@@ -523,6 +523,10 @@ def training_jobs() -> list[TrainingJob[JobConfig]]:
                 environment=(
                     Variable(name="OMP_NUM_THREADS", value="2"),
                     Variable(name="MKL_NUM_THREADS", value="2"),
+                    Variable(
+                        name="PYTORCH_CUDA_ALLOC_CONF",
+                        value="expandable_segments:True",
+                    ),
                 ),
                 seeds=(PRIMARY_SEEDS[0],),
                 repo=str(ROOT),
@@ -588,6 +592,10 @@ def training_jobs() -> list[TrainingJob[JobConfig]]:
                 environment=(
                     Variable(name="OMP_NUM_THREADS", value="2"),
                     Variable(name="MKL_NUM_THREADS", value="2"),
+                    Variable(
+                        name="PYTORCH_CUDA_ALLOC_CONF",
+                        value="expandable_segments:True",
+                    ),
                 ),
                 seeds=seeds,
                 repo=str(ROOT),
