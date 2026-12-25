@@ -51,6 +51,7 @@ struct PriorityWindow<'a> {
     // Nonmana locks prohibit casts but leave land plays available.
     locked: bool,
     sorcery_timing: bool,
+    hand_barred: bool,
     can_sneak: bool,
     land_available: std::cell::OnceCell<bool>,
     hand_cast: CastChoices,
@@ -1707,6 +1708,7 @@ impl Game {
             rules,
             locked,
             sorcery_timing,
+            hand_barred: self.cant_play_from_hand(player),
             can_sneak: self.can_sneak(player),
             land_available: Default::default(),
             hand_cast: CastChoices::default(),
@@ -2291,7 +2293,7 @@ impl Game {
         };
         let hand_front = own_hand
             && !window.can_sneak
-            && !self.cant_play_from_hand(player)
+            && !window.hand_barred
             && rules.hand_route_only(player, card)
             && (window.sorcery_timing
                 || (card.flash_surcharge().is_none()

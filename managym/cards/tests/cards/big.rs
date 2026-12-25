@@ -2217,7 +2217,9 @@ mod memory_vessel {
     fn memory_vessel_exiled_cards_follow_normal_costs_and_timing() {
         let (mut s, mine, theirs) = activated();
         let ogre = hand(&s, 0)[0];
+        let forest = crate::support::game::move_to_hand(&mut s, "Forest");
         assert!(!can_cast(&s, ogre));
+        assert!(!can_play_land(&s, forest));
         assert!(can_play_land(&s, mine[0]));
         assert!(can_cast(&s, mine[2]));
         assert!(!can_play_land(&s, theirs[0]));
@@ -2236,6 +2238,7 @@ mod memory_vessel {
         s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
         s.game_mut().scenario_refresh_priority().unwrap();
         assert!(can_cast(&s, ogre));
+        assert!(can_play_land(&s, forest));
     }
 
     /// Ruling: the bar covers only the hand. Flashback from the graveyard
