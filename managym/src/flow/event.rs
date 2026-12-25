@@ -150,7 +150,7 @@ pub enum GameEvent {
         combat: bool,
         /// A spell dealt it to the one permanent all its targets name
         /// (CR 115.1, 115.9c), read while the spell is still on the stack.
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        #[serde(skip)]
         only_target: bool,
     },
     LifeChanged {
@@ -259,7 +259,7 @@ pub enum GameEvent {
         /// The player who tapped it (CR 701.21a): the controller for costs,
         /// attacks, and mana; the instructed player when an effect has a
         /// player tap their own permanent.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(skip)]
         by: Option<PlayerId>,
     },
     /// A permanent transitioned from tapped to untapped.

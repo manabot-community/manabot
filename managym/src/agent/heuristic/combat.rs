@@ -859,6 +859,15 @@ mod tests {
         artifact.colors = Some(vec![]);
         artifact.card_types.is_artifact = true;
         assert!(Fighter::new(&artifact).can_block(Fighter::new(&fear)));
+
+        let mut skulk = creature(7, 10, 2, 2);
+        skulk.characteristics.keywords.0.insert(Keyword::Skulk);
+        let greater = creature(8, 20, 3, 3);
+        let equal = creature(9, 20, 2, 2);
+        let lesser = creature(10, 20, 1, 1);
+        assert!(!Fighter::new(&greater).can_block(Fighter::new(&skulk)));
+        assert!(Fighter::new(&equal).can_block(Fighter::new(&skulk)));
+        assert!(Fighter::new(&lesser).can_block(Fighter::new(&skulk)));
     }
 
     #[test]
