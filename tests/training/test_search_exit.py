@@ -2,6 +2,8 @@
 
 from contextlib import closing, nullcontext
 from copy import deepcopy
+from dataclasses import replace
+from functools import partial
 from itertools import islice
 from math import ceil
 from pathlib import Path
@@ -15,7 +17,7 @@ import torch
 
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import load_policy
-from manabot.backends.torch.policy import Policy
+from manabot.backends.torch.policy import Policy, fixed_inference
 from manabot.backends.torch.rl import NumericalError
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
@@ -52,10 +54,10 @@ from manabot.training.state.game_errors import (
 )
 from manabot.training.state.training_setup import admitted_setup
 from manabot.training.updates.search_target import (
-    AnchorTarget,
     SearchScores,
+    SearchTarget,
     SearchTargetLearning,
-    cross_fitted_value,
+    assess_target,
     distillation_policy,
     held_out_q_gain,
     search_policy,
@@ -63,6 +65,7 @@ from manabot.training.updates.search_target import (
     search_target_quality,
     update_search_target_iteration,
 )
+from manabot.verify.text_observation import keep_opening_hands
 import managym
 from managym.decision import DecisionFrame
 from managym.search import Root, physical_search_worlds
@@ -180,9 +183,82 @@ def test_mana_payment_is_gated_before_world_sampling() -> None:
     )
     assert len(drawn.root.worlds) == 3
     tracked.decision_observations.assert_called_once_with([True, True])
-    [(slot, _, _, _)] = tracked._sample_closed_deck_worlds.call_args.args[0]
+    [(slot, _, _)] = tracked._sample_closed_deck_worlds.call_args.args[0]
     assert slot == 1
     tracked.snapshot_slots.assert_not_called()
+
+
+def test_default_teacher_sees_the_reply_without_seeing_the_hidden_deck() -> None:
+    teacher = exit_loop.SearchTeacher()
+    assert teacher.turn_horizon == 2 and teacher.depth == 96
+    ex = settings().model_copy(update={"teacher": teacher})
+    roster = [
+        managym.Deck({land: 40}).player() for land in ("Forest", "Mountain", "Swamp")
+    ]
+    vector = managym.VectorEnv(2, threads=2)
+    vector.set_step_outcomes(step_buffers(2))
+    vector.set_training_decks(roster, distinct=True)
+    # Seed 3 deals Forest to seat zero. Hold that draw and the shuffle fixed
+    # while substituting the other possible opponent in the second slot.
+    vector.reset_each_into_buffers(
+        [managym.GameSetup(roster[:2], decklists="closed")] * 2, seeds=[3, 3]
+    )
+    assert vector.current_player_configs()[0][0].deck == roster[0].deck
+    games = []
+    for opponent in roster[1:]:
+        game = managym.Env(seed=3)
+        opening, _ = game.reset(
+            managym.GameSetup([roster[0], opponent], decklists="closed")
+        )
+        keep_opening_hands(game, opening)
+        games.append(game)
+    left, right = games
+    assert left.hand_snapshot(1).cards != right.hand_snapshot(1).cards
+    assert left.semantic_observation_json(0) == right.semantic_observation_json(0)
+    vector.load_slots_into_buffers(
+        [managym.SlotLoad.snapshot(i, game.snapshot()) for i, game in enumerate(games)]
+    )
+    profiler = Profiler()
+    with device_settings(ex.self_play):
+        learner, _ = create(ex.self_play, seed=17)
+        space = learner.agent.observation_space
+        with closing(
+            fixed_inference(learner.agent, learner.device, learner.precision)
+        ) as inference:
+            evaluate = partial(
+                exit_loop.evaluate_search_batch, learner, inference, profiler
+            )
+            selected = exit_loop.select_search_roots(
+                ex,
+                vector,
+                [True, True],
+                space,
+                evaluate,
+                np.random.default_rng(17),
+                profiler,
+            )
+            first, second = selected.roots
+            assert first.bucket is not None and first.bucket.turn_number == 1
+            roots = exit_loop.determinize_search_roots(
+                vector,
+                [],
+                [first, replace(second, seed=first.seed)],
+                teacher.world_count,
+                profiler,
+                lambda: None,
+            )
+            a, b = roots
+            assert [w.state_digest for w in a.root.worlds] == [
+                w.state_digest for w in b.root.worlds
+            ]
+            scores = exit_loop.score_search_roots(
+                ex.self_play, teacher, roots, evaluate, space, profiler, lambda: None
+            )
+    np.testing.assert_array_equal(scores[0].values, scores[1].values)
+    for score in scores:
+        assert not score.terminal.any()
+        assert (score.leaf_turns == 3).all()
+        assert (score.commands < teacher.depth).all()
 
 
 def test_native_sampling_matches_python_on_overflow_and_fallback() -> None:
@@ -207,23 +283,23 @@ def test_native_sampling_matches_python_on_overflow_and_fallback() -> None:
     space = PolicySpace(DecisionSettings(max_actions=2, action_overflow="first-legal"))
     vector = managym.VectorEnv(6, threads=2)
     vector.set_step_outcomes(step_buffers(6))
-    vector.reset_all_into_buffers(setup)
+    # Slot 4's configured fixed matchup cannot explain the loaded snapshot.
+    setups = [setup] * 6
+    setups[4] = managym.GameSetup(
+        [managym.PlayerConfig(name, {"Forest": 40}) for name in ("a", "b")],
+        decklists="closed",
+    )
+    vector.reset_each_into_buffers(setups)
     vector.load_slots_into_buffers(
         [
             managym.SlotLoad.snapshot(slot, root)
-            for slot, root in ((5, rich), (1, opening))
+            for slot, root in ((5, rich), (4, opening), (1, opening))
         ]
     )
     digests = vector.state_digests()
     assert engine.action_count() > 2
     batch = space.read(vector, [True] * 6, "first-legal")
     assert batch.action_counts[5] == 2
-    traces = [exit_loop.GameTrace(setup, 42) for _ in range(6)]
-    impossible = managym.GameSetup(
-        [managym.PlayerConfig(name, {"Forest": 1}) for name in ("a", "b")],
-        decklists="closed",
-    )
-    traces[4] = exit_loop.GameTrace(impossible, 42)
     selected = [
         exit_loop.SelectedRoot(
             slot,
@@ -239,7 +315,7 @@ def test_native_sampling_matches_python_on_overflow_and_fallback() -> None:
     ]
 
     drawn = exit_loop.determinize_search_roots(
-        vector, traces, selected, lambda count: 3, Profiler(), lambda: None
+        vector, [], selected, lambda count: 3, Profiler(), lambda: None
     )
     assert [sample.decision.slot for sample in drawn] == [5, 1]
     for sample, snapshot in zip(drawn, (rich, opening), strict=True):
@@ -267,9 +343,9 @@ def test_native_sampling_matches_python_on_overflow_and_fallback() -> None:
         ]
     assert vector.state_digests() == digests
     with pytest.raises(managym.AgentError, match="invalid or duplicate slot"):
-        vector._sample_closed_deck_worlds([(6, setup[0].deck, 0, [1, 2])])
+        vector._sample_closed_deck_worlds([(6, 0, [1, 2])])
     with pytest.raises(managym.AgentError, match="reset"):
-        managym.VectorEnv(1)._sample_closed_deck_worlds([(0, setup[0].deck, 0, [1, 2])])
+        managym.VectorEnv(1)._sample_closed_deck_worlds([(0, 0, [1, 2])])
 
 
 def test_search_forward_validates_unclipped_scores_in_one_readback(
@@ -325,7 +401,7 @@ def test_zero_label_generation_finishes_without_adam_or_ema(
     for name in (
         "update_search_target_iteration",
         "update_ema",
-        "search_target_quality",
+        "label_quality",
     ):
         monkeypatch.setattr(exit_loop, name, Mock(side_effect=AssertionError(name)))
     check = Mock()
@@ -357,6 +433,7 @@ def test_zero_label_generation_finishes_without_adam_or_ema(
     )
     assert errors.completed == row["exit/games"] == ex.search_streams
     assert row["exit/roots"] == row["exit/searched"] == 0
+    assert row["exit/depth_capped_fraction"] == 0
     assert not any(key.startswith(("labels/", "exit/loss")) for key in row)
 
 
@@ -366,11 +443,12 @@ def test_search_exit_blends_ema_on_the_forked_ema_clock(
     base = settings()
     ex = base.model_copy(
         update={
+            "target_learning": SearchTargetLearning(epochs=1, min_q_gain=None),
             "self_play": base.self_play.model_copy(
                 update={
                     "learning": base.self_play.learning.model_copy(update={"ema": 0.99})
                 }
-            )
+            ),
         }
     )
     decays: list[float] = []
@@ -470,6 +548,7 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
         )
         assert max(calls) == 2
         assert collection.fallbacks == 1
+        assert 0 < collection.depth_capped_fraction <= 1
         assert attempted == collection.searched + 1
         assert collection.games == 2
         assert collection.game_errors.completed == 2
@@ -510,7 +589,11 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
                 assert attempt.actions[target.decision_index] == target.played_action
                 positions.append(target.decision_index / len(attempt.actions))
                 assert target.outcome == (
-                    0 if winner is None else 1 if winner == target.viewer else -1
+                    0
+                    if winner is None
+                    else 1
+                    if winner == target.observation.viewer
+                    else -1
                 )
             cursor += attempt.valid_samples
         assert cursor == len(targets)
@@ -530,36 +613,17 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
         torch.testing.assert_close(collected_logits, learned_logits)
         torch.testing.assert_close(collected_value, learned_value)
 
-        def update(learning):
-            return update_search_target_iteration(
-                learner,
-                targets,
-                learning,
-                rng,
-                alpha=ex.teacher.alpha,
-                learning_rate=5e-5,
-                max_grad_norm=0.267,
-                minibatch_rows=4,
-            )
-
-        first = update(ex.target_learning)
-        assert first["optimizer_steps"] == ceil(len(targets) / 4)
-        assert first["value_mse"] > 0
-        # Even with Adam momentum from the first update, policy-only ExIt
-        # leaves critic-specific weights and their Adam steps untouched.
-        critic = dict(agent.value.named_parameters())
-        before = {name: param.detach().clone() for name, param in critic.items()}
-        policy = tuple(agent.score.parameters())
-        policy_before = [param.detach().clone() for param in policy]
-        update(ex.target_learning.model_copy(update={"value_coef": 0.0}))
-        assert any(
-            not torch.equal(param, old)
-            for param, old in zip(policy, policy_before, strict=True)
+        metrics = update_search_target_iteration(
+            learner,
+            [assess_target(t, ex.target_learning) for t in targets],
+            ex.target_learning,
+            rng,
+            learning_rate=5e-5,
+            max_grad_norm=0.267,
+            minibatch_rows=4,
         )
-        for name, param in critic.items():
-            assert param.grad is None
-            torch.testing.assert_close(param, before[name], rtol=0, atol=0)
-
+        assert metrics["optimizer_steps"] == ceil(len(targets) / 4)
+        assert metrics["value_mse"] > 0
         path = write_milestone(
             base,
             FreshRun(tmp_path, 17),
@@ -598,7 +662,6 @@ def test_rollouts_distill_under_graph_budgets(
         for target in targets:
             row = target.observation
             assert isinstance(row, PolicyRow)
-            assert row.viewer == target.viewer
             assert row.card_frames == card_frames
             assert row.action_count == len(target.prior)
             assert target.outcome in (-1, 0, 1)
@@ -612,10 +675,9 @@ def test_rollouts_distill_under_graph_budgets(
             with patch.object(learner, "accumulate", accumulate):
                 metrics = update_search_target_iteration(
                     learner,
-                    targets,
+                    [assess_target(t, ex.target_learning) for t in targets],
                     ex.target_learning,
                     np.random.default_rng(3),
-                    alpha=ex.teacher.alpha,
                     learning_rate=5e-5,
                     max_grad_norm=0.267,
                     minibatch_rows=4,
@@ -709,6 +771,65 @@ def test_unreadable_decision_settles_its_game(
     assert failed.scene_settings is not None
     assert [attempt.outcome for attempt in completed] == ["completed"]
     assert collection.games == 1 and collection.targets
+
+
+def test_disagreement_requires_reproducible_gain_on_disjoint_worlds() -> None:
+    learning = SearchTargetLearning()
+    assert learning.min_q_gain == 0.02
+
+    def root(gaps: np.ndarray) -> SearchScores:
+        return SearchScores(
+            prior=np.array([0.50, 0.01, 0.49]),
+            actions=[2, 0],
+            values=np.column_stack((gaps, np.zeros_like(gaps))),
+            raw_value=0.0,
+        )
+
+    # Unequal halves distinguish the symmetric estimate from the pooled gain.
+    clear = root(np.array([0.01, 0.01, 0.04]))
+    threshold = root(np.full(4, 0.02))
+    unstable = root(np.array([0.2, 0.2, -0.01, -0.01]))
+    agreed = root(np.full(4, -0.5))
+    targets = [clear, threshold, unstable, agreed]
+    labels = [assess_target(t, learning) for t in targets]
+    assert [label.retained for label in labels] == [True, False, False, False]
+    assert labels[0].top_gain == pytest.approx(0.025)
+    disabled = SearchTargetLearning(min_q_gain=None)
+    assert all(assess_target(t, disabled).retained for t in targets)
+
+    # A strong prior resists this gain under mirror descent, but argmax overrides it.
+    strong = replace(clear, prior=np.array([0.9, 0.01, 0.09]))
+    assert not assess_target(strong, learning).retained
+    hard = assess_target(strong, SearchTargetLearning(target_shaping="argmax"))
+    assert hard.retained and hard.top_gain == pytest.approx(0.025)
+
+    # With 16 noisy paired gaps of sd .04 and zero true gain, the mean gap's
+    # standard error is .01. Fewer than 4% should clear the two-SE threshold.
+    rng = np.random.default_rng(23)
+    noise = rng.normal(0, 0.04, size=(512, 16))
+    passed = sum(assess_target(root(gaps), learning).retained for gaps in noise)
+    assert 0 < passed / len(noise) < 0.04
+
+
+def test_sharper_contested_targets_preserve_unscored_mass_and_ties() -> None:
+    learning = SearchTargetLearning()
+    assert learning.target_beta == 0.05 and learning.target_shaping == "mirror"
+    prior = np.array([0.5, 0.01, 0.49])
+    q = np.array([0.0, 0.1])
+    old = distillation_policy(prior, [0, 2], q, beta=0.1)
+    sharp = distillation_policy(prior, [0, 2], q, beta=learning.target_beta)
+    hard = distillation_policy(
+        prior, [0, 2], q, beta=learning.target_beta, shaping="argmax"
+    )
+    np.testing.assert_allclose(hard, [0, 0.01, 0.99])
+    tied = distillation_policy(prior, [0, 2], q * 0, beta=0.05, shaping="argmax")
+    np.testing.assert_allclose(tied, prior)
+
+    def entropy(policy):
+        p = policy[policy > 0]
+        return -p @ np.log(p)
+
+    assert entropy(hard) < entropy(sharp) < entropy(old)
 
 
 def test_label_quality_pairs_worlds_and_requires_both_halves_to_confirm() -> None:
@@ -843,10 +964,11 @@ def test_cross_fit_does_not_reward_selecting_the_luckiest_action() -> None:
     rng = np.random.default_rng(10)
     prior = np.full(4, 0.25)
     actions = list(range(4))
+    learning = SearchTargetLearning(target_alpha=0.02, target_beta=0.02)
     cross_fit, same_sample = [], []
     for scores in rng.choice([-1.0, 1.0], size=(512, 8, 4)):
         cross_fit.append(
-            cross_fitted_value(prior, actions, scores, alpha=0.02, beta=0.02)
+            assess_target(SearchScores(prior, actions, scores, 0), learning).value
         )
         q = scores.mean(axis=0)
         same_sample.append(search_policy(prior, actions, q, alpha=0.02, beta=0.02) @ q)
@@ -922,7 +1044,12 @@ def test_hybrid_resume_replays_rl_and_search_with_one_adam(
 ) -> None:
     # Five decisions span two four-row minibatches.
     base = settings(warmup_transitions=5)
-    ex = base.model_copy(update={"hybrid_rl_steps": 1})
+    ex = base.model_copy(
+        update={
+            "hybrid_rl_steps": 1,
+            "target_learning": SearchTargetLearning(epochs=1, min_q_gain=None),
+        }
+    )
     rate = 5e-5
     exit_step = exit_loop.search_exit_step
     seen = []
@@ -944,6 +1071,8 @@ def test_hybrid_resume_replays_rl_and_search_with_one_adam(
         with monkeypatch.context() as patch:
             patch.setattr(learner, "step", record_rate)
             row, errors = exit_step(settings, learner, ema, counts, rng, **kwargs)
+        assert row["exit/value_mse"] > 0
+        assert learner.agent.value[-1].weight.grad is not None
         assert rates[-1] == row["exit/learning_rate"] == rate
         if first:
             ramp = min(2, len(rates))
@@ -1084,6 +1213,198 @@ def test_distillation_defaults_to_pure_mirror_descent_without_entropy_drift() ->
     assert softened[0] < 0.40
 
 
+def _override(target: SearchTarget) -> SearchTarget:
+    scores = np.zeros_like(target.values)
+    prior_top = target.prior[target.actions].argmax()
+    scores[:, (prior_top + 1) % len(target.actions)] = 0.5
+    return replace(target, values=scores)
+
+
+def test_auxiliary_generations_refill_without_stepping_and_resume_cold(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fixture = settings(warmup_transitions=8)
+    base = fixture.self_play
+    aux = exit_loop.AuxDistillation(capacity=3)
+    with pytest.raises(ValueError, match="hybrid_rl_steps"):
+        exit_loop.SearchExit(
+            self_play=base, teacher=fixture.teacher, aux_distillation=aux
+        )
+    ex = exit_loop.SearchExit(
+        self_play=base.model_copy(
+            update={
+                "batch_closure": "exact-quota",
+                "transitions": 2,
+                "learning": base.learning.model_copy(
+                    update={
+                        "ema": 0.99,
+                        "advantage_quantile": 0,
+                        "min_advantage": 0,
+                    }
+                ),
+            }
+        ),
+        teacher=fixture.teacher,
+        search_streams=2,
+        batch_roots=6,
+        hybrid_rl_steps=2,
+        aux_distillation=aux,
+    )
+    collect = exit_loop.collect_search_targets
+
+    def scored(*args, **kwargs):
+        collection = collect(*args, **kwargs)
+        assert not collection.anchors
+        roots = collection.targets
+        return replace(
+            collection,
+            targets=[
+                _override(roots[0]),
+                _override(roots[1]),
+                replace(roots[2], values=np.zeros_like(roots[2].values)),
+            ],
+        )
+
+    monkeypatch.setattr(exit_loop, "collect_search_targets", scored)
+    monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
+    rows = []
+
+    def train(config, updates, *, resume=False):
+        with (
+            recording(
+                experiment="search_exit",
+                run="aux",
+                seed=17,
+                clocks=CLOCKS,
+                directory=tmp_path / "track",
+                resume=resume,
+                strict=True,
+            ) as run,
+            patch.object(run, "log", wraps=run.log) as log,
+        ):
+            path = exit_loop.search_exit(config, run, updates=updates)
+            rows.extend(
+                call.args[0]
+                for call in log.call_args_list
+                if call.args and "aux_buffer/size" in call.args[0]
+            )
+        assert path.is_file()
+
+    with patch.object(exit_loop, "update_ema") as search_ema:
+        train(ex, 2)
+        with pytest.raises(ValueError, match="resumed ExIt settings differ"):
+            train(
+                ex.model_copy(
+                    update={"aux_distillation": exit_loop.AuxDistillation(weight=0.2)}
+                ),
+                5,
+                resume=True,
+            )
+        train(ex, 5, resume=True)
+        search_ema.assert_not_called()
+
+    assert [r["coordinates/updates"] for r in rows if "exit/roots" in r] == [1, 4]
+    assert [r["coordinates/optimizer_updates"] for r in rows] == [0, 1, 2, 2, 3]
+    assert [r["aux_buffer/size"] for r in rows] == [2, 2, 0, 2, 2]
+    assert [r["aux_buffer/exposures"] for r in rows] == [0, 2, 0, 0, 2]
+    assert rows[0]["exit/disagreement_gated"] == 1
+    assert rows[1]["aux_buffer/weight"] == 0.05
+    assert [rows[i]["learning_rate"] for i in (1, 2, 4)] == pytest.approx(
+        [0, 2.5e-5, 5e-5]
+    )
+
+
+def test_distillation_preserves_fitted_critic_and_freeze_is_actor_only() -> None:
+    ex = settings()
+    assert ex.target_learning.value_coef == 0.5
+    with device_settings(ex.self_play):
+        learner, _ = create(ex.self_play, seed=17)
+        agent = learner.agent
+        collection = exit_loop.collect_search_targets(
+            ex, learner, np.random.default_rng(79101), seed=4, check=lambda: None
+        )
+        # Separate late-game decisions for both outcomes, with planted search
+        # improvements to put pressure on the shared features.
+        rows = [
+            t
+            for outcome in (-1, 1)
+            for t in [t for t in collection.targets if t.outcome == outcome][-16:]
+        ]
+        train = [_override(t) for t in rows[::2]]
+        held_out = rows[1::2]
+
+        def batch(targets):
+            inputs = PolicyRows(
+                tuple(t.observation for t in targets),
+                agent.observation_space.settings.max_actions,
+            )
+            return on_device(agent.prepare(inputs), learner.device), torch.tensor(
+                [t.outcome for t in targets]
+            )
+
+        fit, outcomes = batch(train)
+        test, truth = batch(held_out)
+
+        @torch.no_grad()
+        def mse():
+            return (
+                (agent.forward_distribution(test)[1][:, 0] - truth)
+                .square()
+                .mean()
+                .item()
+            )
+
+        initial = mse()
+        for _ in range(8):
+            values = agent.forward_distribution(fit)[1][:, 0]
+            learner.step((values - outcomes).square().mean(), 1.0, learning_rate=0.002)
+        fitted = mse()
+        assert fitted < initial
+
+        def distill(learning):
+            return update_search_target_iteration(
+                learner,
+                [assess_target(t, learning) for t in train],
+                learning,
+                np.random.default_rng(7),
+                learning_rate=0.001,
+                max_grad_norm=1.0,
+                minibatch_rows=len(train),
+            )
+
+        learner.optimizer.state.clear()
+        metrics = distill(SearchTargetLearning(epochs=4))
+        assert metrics["value_mse"] > 0
+        assert mse() <= fitted
+
+        # Keep Adam momentum from joint training to catch accidental zero grads.
+        before = deepcopy(agent.state_dict())
+        actions = torch.tensor([t.actions[t.values.mean(0).argmax()] for t in train])
+
+        @torch.no_grad()
+        def evaluate():
+            logits, values = agent.forward_distribution(fit)
+            ce = torch.nn.functional.cross_entropy(
+                logits.masked_fill(~fit.legal, -torch.inf), actions
+            )
+            return ce.item(), values
+
+        start_ce, start_value = evaluate()
+        distill(
+            SearchTargetLearning(
+                freeze_trunk=True, value_coef=0, target_shaping="argmax", epochs=4
+            )
+        )
+        end_ce, end_value = evaluate()
+        assert end_ce < start_ce
+        assert torch.equal(start_value, end_value)
+        for name, param in agent.named_parameters():
+            assert param.requires_grad
+            if not name.startswith("score."):
+                assert param.grad is None
+                assert torch.equal(param, before[name]), name
+
+
 def test_outcome_blend_one_trains_critic_purely_on_terminal_outcomes() -> None:
     ex = settings()
     base = ex.self_play
@@ -1094,18 +1415,17 @@ def test_outcome_blend_one_trains_critic_purely_on_terminal_outcomes() -> None:
         )
         targets = collection.targets
         assert targets
-        shifted = [
-            exit_loop.replace(target, values=target.values + 0.5) for target in targets
-        ]
+        shifted = [replace(target, values=target.values + 0.5) for target in targets]
         initial = deepcopy(learner.agent.state_dict())
 
         def run_once(rows, blend: float):
             learner.agent.load_state_dict(initial)
             learner.optimizer.state.clear()
+            learning = SearchTargetLearning(epochs=1, outcome_blend=blend)
             metrics = update_search_target_iteration(
                 learner,
-                rows,
-                SearchTargetLearning(epochs=1, outcome_blend=blend),
+                [assess_target(t, learning) for t in rows],
+                learning,
                 np.random.default_rng(5),
                 learning_rate=5e-5,
                 max_grad_norm=0.267,
@@ -1229,7 +1549,7 @@ def test_unsearched_anchors_capture_high_confidence_and_gate_skipped_without_tau
         Profiler(),
     )
     assert selected.roots == []
-    assert {anchor.slot for anchor in selected.anchors} == {0, 1}
+    assert set(selected.anchors) == {0, 1}
     assert selected.gate_skipped == 1
 
     disabled = exit_loop.select_search_roots(
@@ -1241,7 +1561,7 @@ def test_unsearched_anchors_capture_high_confidence_and_gate_skipped_without_tau
         np.random.default_rng(7),
         Profiler(),
     )
-    assert disabled.anchors == []
+    assert not disabled.anchors
 
 
 def test_anchors_match_chunk_accumulation_and_subsample_in_step(
@@ -1265,20 +1585,10 @@ def test_anchors_match_chunk_accumulation_and_subsample_in_step(
         collection = exit_loop.collect_search_targets(
             ex, learner, np.random.default_rng(79101), seed=4, check=lambda: None
         )
-        targets = collection.targets
-        assert targets
-        # Build explicit AnchorTargets so chunk accumulation tests mixed batches.
-        anchors = [
-            AnchorTarget(
-                prior=target.prior,
-                observation=target.observation,
-                viewer=target.viewer,
-                played_action=target.played_action,
-                decision_index=target.decision_index,
-                outcome=target.outcome,
-            )
-            for target in targets[:3]
-        ]
+        targets = collection.targets[:8]
+        assert len(targets) == 8
+        anchors = targets[:3]
+        labels = [assess_target(t, ex.target_learning) for t in targets]
         initial = deepcopy(learner.agent.state_dict())
 
         def run_mixed(exec_nodes: int):
@@ -1287,7 +1597,7 @@ def test_anchors_match_chunk_accumulation_and_subsample_in_step(
             learner.execution_nodes = exec_nodes
             metrics = update_search_target_iteration(
                 learner,
-                targets,
+                labels,
                 ex.target_learning,
                 np.random.default_rng(9),
                 anchors=anchors,
@@ -1309,34 +1619,12 @@ def test_anchors_match_chunk_accumulation_and_subsample_in_step(
             assert split[name] == pytest.approx(whole[name], rel=1e-5)
         torch.testing.assert_close(split_grads, whole_grads, rtol=1e-3, atol=1e-5)
 
-        # Verify search_exit_step passes target_alpha=0.0 (not teacher.alpha=0.02)
-        # and caps anchors at round(unsearched_anchor_ratio * len(targets)).
-        seen_alpha: list[float] = []
-        orig_quality = exit_loop.search_target_quality
-
-        def spy_quality(*args, **kwargs):
-            seen_alpha.append(kwargs["alpha"])
-            return orig_quality(*args, **kwargs)
-
-        orig_collect = exit_loop.collect_search_targets
-
-        def with_many_anchors(*args, **kwargs):
-            col = orig_collect(*args, **kwargs)
-            extra = [
-                AnchorTarget(
-                    prior=t.prior,
-                    observation=t.observation,
-                    viewer=t.viewer,
-                    played_action=t.played_action,
-                    decision_index=t.decision_index,
-                    outcome=t.outcome,
-                )
-                for t in col.targets
-            ] * 2
-            return exit_loop.replace(col, anchors=extra)
-
-        monkeypatch.setattr(exit_loop, "search_target_quality", spy_quality)
-        monkeypatch.setattr(exit_loop, "collect_search_targets", with_many_anchors)
+        agreed = [replace(t, values=np.zeros_like(t.values)) for t in targets]
+        mixed = [_override(targets[0]), *agreed[1:]]
+        collect = Mock(
+            return_value=replace(collection, targets=mixed, anchors=anchors * 4)
+        )
+        monkeypatch.setattr(exit_loop, "collect_search_targets", collect)
         learner.agent.load_state_dict(initial)
         learner.optimizer.state.clear()
         learner.execution_nodes = 32_768
@@ -1351,7 +1639,40 @@ def test_anchors_match_chunk_accumulation_and_subsample_in_step(
             check=lambda: None,
             game_errors=GameErrorState(),
         )
-        assert seen_alpha == [0.0]
+        expected = search_target_quality(
+            mixed, target_beta=ex.target_learning.target_beta, entropy_betas=()
+        )
+        assert row["labels/kl_search_to_raw"] == pytest.approx(
+            expected["kl_search_to_raw"]
+        )
         assert row["exit/anchors"] == round(0.5 * row["exit/roots"])
-        assert row["exit/anchor_candidates"] == 2 * row["exit/roots"]
-        assert counts.learner_transitions == row["exit/roots"] + row["exit/anchors"]
+        assert row["exit/anchor_candidates"] == 12
+        assert row["exit/disagreement_retained"] == 1
+        assert row["exit/disagreement_gated"] == 7
+        assert row["exit/disagreement_rate"] == 1 / 8
+        assert row["labels/reproducible_overrides"] == 1
+        assert counts.learner_transitions == counts.optimizer_exposures == 12
+
+        collect.return_value = replace(collection, targets=agreed, anchors=anchors)
+        steps = counts.optimizer_updates
+        ema = Mock()
+        with patch.object(exit_loop, "update_ema") as update_ema:
+            row, _ = exit_loop.search_exit_step(
+                ex,
+                learner,
+                ema,
+                counts,
+                np.random.default_rng(12),
+                seed=4,
+                check=lambda: None,
+                game_errors=GameErrorState(),
+            )
+        update_ema.assert_not_called()
+        assert counts.optimizer_updates == steps
+        assert counts.optimizer_exposures == 12
+        assert counts.updates == 2
+        assert row["exit/disagreement_retained"] == row["exit/disagreement_rate"] == 0
+        assert row["exit/disagreement_gated"] == 8
+        assert row["labels/held_out_top_q_gain"] == 0
+        assert row["throughput/retained_roots_per_second"] == 0
+        assert "exit/loss" not in row

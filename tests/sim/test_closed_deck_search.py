@@ -30,7 +30,7 @@ from manabot.belief.hand_prediction import (
 )
 from manabot.belief.state import ViewerHistory
 from manabot.env.decision_settings import DecisionSettings
-from manabot.policy.rows import PolicyRows, PolicySpace
+from manabot.policy.rows import PolicyRows, PolicySpace, step_buffers
 from manabot.sim.search.deck_worlds import (
     EmptyDeckSupport,
     closed_flat_mc_scores,
@@ -227,6 +227,44 @@ def test_different_true_decks_produce_same_evidence_and_search_after_a_reveal(
     assert left.batch == right.batch
     assert left.scores == right.scores
     assert min(left.scores) < 0.5
+
+
+def test_native_roster_conditions_on_a_revealed_land_and_rejects_empty_support() -> (
+    None
+):
+    env = _root_after_reveal({"Mountain": 40})
+    assert env.known_decklist(0).known_main == {"Mountain": 1}
+    vector = managym.VectorEnv(1, threads=1)
+    vector.set_step_outcomes(step_buffers(1))
+    roster = [
+        managym.Deck(main).player()
+        for main in (
+            {"Forest": 40},
+            {"Mountain": 40},
+            {"Mountain": 24, "Swamp": 16},
+            {"Mountain": 60},
+        )
+    ]
+    vector.set_training_decks(roster, distinct=False)
+    vector.reset_all_into_buffers(managym.GameSetup(roster[:2], decklists="closed"))
+    vector.load_slots_into_buffers([managym.SlotLoad.snapshot(0, env.snapshot())])
+    digests = vector.state_digests()
+    requests = [(0, 21, list(range(12)))]
+    [sample] = vector._sample_closed_deck_worlds(requests)
+    assert sample is not None
+    viewer, _, worlds = sample
+    assert viewer == 0 and len(worlds) == 12
+    pools = [
+        json.loads(world.restore().hidden_hand_constraints_json(viewer))["pool"]
+        for world in worlds
+    ]
+    assert {"Mountain": 39} in pools
+    assert {"Mountain": 23, "Swamp": 16} in pools
+    assert all(pool.get("Mountain", 0) and sum(pool.values()) == 39 for pool in pools)
+    # Neither a deck missing the revealed card nor a different public size fits.
+    vector.set_training_decks([roster[0], roster[3]], distinct=False)
+    assert vector._sample_closed_deck_worlds(requests) == [None]
+    assert vector.state_digests() == digests
 
 
 def test_deck_world_keeps_closed_observation_and_enables_hand_constraints() -> None:

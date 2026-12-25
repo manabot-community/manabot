@@ -13,8 +13,8 @@ use crate::{
 };
 use std::{collections::HashSet, sync::Arc};
 
-#[cfg(feature = "python")]
-use crate::{agent::env::ClosedDeckWorlds, state::deck::Deck};
+#[cfg(any(feature = "python", test))]
+use crate::agent::env::ClosedDeckWorlds;
 
 /// Loading a branch never spends a fresh seed. A fresh load uses the slot's
 /// next scheduled seed (or an explicit seed when supplied) and the vector's
@@ -154,24 +154,24 @@ impl VectorEnv {
 
     /// Sample detached worlds in request order. Invalid slots reject the call;
     /// an unsampleable decision rejects only that root.
-    #[cfg(feature = "python")]
+    #[cfg(any(feature = "python", test))]
     #[doc(hidden)]
     pub fn sample_closed_deck_worlds(
         &mut self,
-        requests: &[(usize, Deck, u64, Vec<u64>)],
+        requests: &[(usize, u64, Vec<u64>)],
     ) -> Result<Vec<Option<ClosedDeckWorlds>>, AgentError> {
         if requests.is_empty() {
             return Ok(Vec::new());
         }
         let mut available: Vec<_> = self.envs.iter_mut().map(Some).collect();
         let mut roots = Vec::with_capacity(requests.len());
-        for (slot, deck, seed, world_seeds) in requests {
+        for (slot, seed, world_seeds) in requests {
             let env = available
                 .get_mut(*slot)
                 .and_then(Option::take)
                 .ok_or_else(|| AgentError(format!("invalid or duplicate slot {slot}")))?;
             self.slots[*slot].readable()?;
-            roots.push((env, deck, *seed, world_seeds));
+            roots.push((env, self.player_configs.get(*slot), *seed, world_seeds));
         }
         // Assign disjoint environments by request count, not vector capacity.
         // Sparse selections still use all available workers.
@@ -179,7 +179,10 @@ impl VectorEnv {
         Ok(map_chunks(ranges.split(&mut roots), |chunk| {
             chunk
                 .iter_mut()
-                .map(|(env, deck, seed, worlds)| env.sample_closed_deck_worlds(deck, *seed, worlds))
+                .map(|(env, setup, seed, worlds)| {
+                    self.uniform_roster
+                        .sample_worlds(env, *setup, *seed, worlds)
+                })
                 .collect::<Vec<_>>()
         })
         .into_iter()
