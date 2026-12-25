@@ -1492,11 +1492,19 @@ fn terror_of_the_peaks_loses_its_tax_when_it_loses_all_abilities() {
     cast(&mut s, "Eaten by Piranhas");
     assert!(s.choose_target(Target::Permanent(terror)));
     settle(&mut s);
-    assert_eq!(s.game().state.players[0].life, 17, "the Aura itself pays the tax");
+    assert_eq!(
+        s.game().state.players[0].life,
+        17,
+        "the Aura itself pays the tax"
+    );
     cast(&mut s, "Lightning Bolt");
     assert!(s.choose_target(Target::Permanent(terror)));
     settle(&mut s);
-    assert_eq!(s.game().state.players[0].life, 17, "Terror has no abilities left");
+    assert_eq!(
+        s.game().state.players[0].life,
+        17,
+        "Terror has no abilities left"
+    );
 }
 
 fn terror_bolt_setup(
