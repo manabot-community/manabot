@@ -1528,3 +1528,21 @@ fn terror_of_the_peaks_second_terror_not_targeted_adds_no_tax() {
     settle(&mut s);
     assert_eq!(s.game().state.players[0].life, 17);
 }
+
+/// Oracle ruling: the damage is the entering creature's power as it last
+/// existed when it dies before the trigger resolves.
+#[test]
+fn terror_of_the_peaks_uses_last_known_power_of_the_creature_that_died() {
+    use crate::support::play::{bolt, resolve_top};
+    let mut s = five_color_setup(&["Terror of the Peaks", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Terror of the Peaks");
+    cast(&mut s, "Gray Ogre");
+    crate::support::play::spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(s.life(1), 18);
+}

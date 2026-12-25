@@ -6583,3 +6583,34 @@ mod ruling_witnesses {
         assert!(managym::state::subtype::is_creature_type("Rat"));
     }
 }
+
+/// Oracle ruling: the target is chosen only for the reflexive ability, which
+/// then waits on the stack where each player may respond.
+#[test]
+fn spellbook_vendor_chooses_its_target_for_a_reflexive_ability_on_the_stack() {
+    use crate::support::{game::five_color_setup, play::choose};
+    let mut s = five_color_setup(&["Spellbook Vendor", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Spellbook Vendor");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Plains");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    crate::support::play::pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "reflexive ability awaits responses"
+    );
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Sorcerer").len(), 1);
+}

@@ -5238,6 +5238,67 @@ fn warren_warleader_attack_mode_pumps_attackers() {
     assert!(s.battlefield_permanents_named(0, "Rabbit Token").is_empty());
 }
 
+/// Oracle ruling: the Rabbit's controller chooses its defender, which need not
+/// be what any other attacker (here the Warleader) attacks.
+#[test]
+fn warren_warleader_rabbit_chooses_its_own_attack_target() {
+    use crate::support::play::pass_until;
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, set_counters},
+        inspect::offered_targets,
+        play::attack_with,
+    };
+    use managym::flow::{combat::AttackTarget, turn::StepKind};
+    use managym::state::permanent::CounterKind;
+    let mut s = combat_priority_setup(&[WARLEADER, "Ajani Resolute"]);
+    let leader = s.force_permanent_on_battlefield(0, WARLEADER);
+    let walker = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    clear_summoning_sickness(&mut s, leader);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, leader);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let offered = offered_targets(&s);
+    assert!(
+        offered.contains(&Target::Player(PlayerId(1))),
+        "{:?} {:?}",
+        s.action_space().kind,
+        offered
+    );
+    assert!(offered.contains(&Target::Permanent(walker)));
+    assert!(s.choose_target(Target::Permanent(walker)));
+    settle(&mut s);
+    let rabbit = s.battlefield_permanents_named(0, "Rabbit Token")[0];
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert!(matches!(
+        combat.defender(leader),
+        Some(AttackTarget::Player(_))
+    ));
+    assert!(matches!(
+        combat.defender(rabbit),
+        Some(AttackTarget::Permanent(_))
+    ));
+}
+
+/// Oracle ruling: the Rabbit enters attacking without being declared, so
+/// "whenever a creature you control attacks" (Hellrider) does not trigger for it.
+#[test]
+fn warren_warleader_rabbit_raises_no_attack_trigger() {
+    use crate::support::play::pass_until;
+    let (mut s, _, _) = warleader_attack("Hellrider");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Rabbit Token").len(), 1);
+    assert_eq!(
+        s.life(1),
+        18,
+        "one ping per declared attacker, none for the Rabbit"
+    );
+}
+
 /// Rockface Village's restricted {R} pays for creature spells only; it can
 /// pay neither a noncreature spell nor an activation (including its own).
 #[test]

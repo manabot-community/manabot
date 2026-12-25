@@ -2078,3 +2078,57 @@ fn setessan_champion_triggers_on_enchantments_only() {
     assert_eq!(counters_of(&s, champion, CounterKind::PlusOnePlusOne), 1);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
+
+/// Oracle ruling: the constellation draw still happens when Setessan Champion
+/// has left the battlefield before its trigger resolves.
+#[test]
+fn setessan_champion_still_draws_after_it_leaves_with_its_trigger_on_the_stack() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{bolt, cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Setessan Champion", "Honor of the Pure", "Lightning Bolt"]);
+    let champion = s.force_permanent_on_battlefield(0, "Setessan Champion");
+    cast(&mut s, "Honor of the Pure");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    bolt(&mut s, champion);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Setessan Champion")
+        .is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Oracle ruling: an Aura spell whose target is gone is put into the graveyard
+/// without entering, so constellation does not trigger.
+#[test]
+fn setessan_champion_ignores_an_aura_with_an_illegal_target() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{bolt, cast, pay_rest, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Setessan Champion",
+        "Pacifism",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let champion = s.force_permanent_on_battlefield(0, "Setessan Champion");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Pacifism").is_empty());
+    assert_eq!(counters_of(&s, champion, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+}

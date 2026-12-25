@@ -1871,7 +1871,9 @@ fn spell_queller_leaving_before_its_enters_ability_resolves_exiles_forever() {
     bolt(&mut s, queller);
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, divination)), Some(ZoneType::Exile));
-    assert!(s.battlefield_permanents_named(1, "Spell Queller").is_empty());
+    assert!(s
+        .battlefield_permanents_named(1, "Spell Queller")
+        .is_empty());
 }
 
 /// Oracle rulings: a free cast must choose X = 0; the original spell's choices

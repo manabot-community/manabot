@@ -541,3 +541,31 @@ fn simian_spirit_guide_mana_pays_for_a_spell_without_lands() {
     assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 0);
     assert_eq!(s.game().state.stack_objects.len(), 1);
 }
+
+/// Oracle ruling: Simian Spirit Guide's mana cannot pay a cost that begins by
+/// returning the Simian (ninjutsu) to hand — hand mana is not available while
+/// costs are paid, so {2}{U}{B} stays unaffordable with only three other mana.
+#[test]
+#[ignore = "simian-ninjutsu-affordability: ninjutsu is offered as affordable by counting the returned Simian's own hand mana"]
+fn simian_spirit_guide_cannot_pay_for_the_ninjutsu_that_returns_it() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = combat_priority_setup(&["Fallen Shinobi", "Simian Spirit Guide"]);
+    let guide = s.force_permanent_on_battlefield(0, "Simian Spirit Guide");
+    clear_summoning_sickness(&mut s, guide);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, guide);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let shinobi = force_new_card_in_hand(&mut s, 0, "Fallen Shinobi");
+    s.set_player_mana_pool(0, "UBU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, managym::agent::action::Action::ActivateCardAbility { object, .. } if *object == shinobi)));
+}

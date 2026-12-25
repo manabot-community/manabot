@@ -3362,3 +3362,43 @@ fn soulherder_flickers_another_creature_at_end_step_and_counts_the_exile() {
         Some(managym::state::zone::ZoneType::Battlefield)
     );
 }
+
+/// Oracle ruling: targets for every end-step trigger are chosen as they go on
+/// the stack, so Soulherder can exile a creature that unearth would exile.
+#[test]
+fn soulherder_can_flicker_an_unearthed_creature_before_unearth_exiles_it() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{activate_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Soulherder", "Scrapwork Mutt"]);
+    s.force_permanent_on_battlefield(0, "Soulherder");
+    let mutt = plant_in_graveyard(&mut s, 0, "Scrapwork Mutt");
+    s.set_player_mana_pool(0, "1R");
+    activate_card(&mut s, mutt, 0);
+    settle(&mut s);
+    s.advance_to_step(StepKind::End);
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            break;
+        }
+        if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+            continue;
+        }
+        assert_eq!(
+            s.action_space().kind,
+            ActionSpaceKind::Priority,
+            "{:?}",
+            s.action_space().actions
+        );
+        s.pass_priority();
+    }
+    let _ = spend_colorless;
+    let offered = offered_targets(&s);
+    let target = s.battlefield_permanents_named(0, "Scrapwork Mutt")[0];
+    assert!(offered.contains(&Target::Permanent(target)), "{offered:?}");
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Scrapwork Mutt").len(), 1);
+}

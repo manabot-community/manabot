@@ -153,3 +153,17 @@ fn witch_of_the_moors_does_nothing_without_life_gain() {
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
 }
+
+/// Oracle ruling: if the chosen graveyard target is illegal as the ability
+/// resolves, the ability does not resolve and opponents sacrifice nothing.
+#[test]
+fn witch_of_the_moors_fizzles_entirely_when_its_target_is_gone() {
+    use crate::support::{game::move_card, play::settle};
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let (mut s, ogre) = witch_end_step(true);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    move_card(&mut s, ogre, ZoneType::Exile);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
