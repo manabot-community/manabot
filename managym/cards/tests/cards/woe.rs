@@ -13419,3 +13419,71 @@ fn sentinel_of_lost_lore_returns_an_adventure_card_and_exiles_a_graveyard() {
     assert_eq!(zone_of(&s, now(&s, beluna)), Some(ZoneType::Hand));
     assert!(zone_named(&s, 1, "Gray Ogre", ZoneType::Exile));
 }
+
+fn pt_of(s: &Scenario, name: &str) -> (i32, i32) {
+    let id = crate::support::inspect::permanent_named(s, name);
+    s.game().characteristics(id).pt()
+}
+
+/// Spiteful Hexmage's Cursed Role may land on itself (no "another"); the
+/// enchanted creature becomes 1/1. A later Royal Role from Redtooth
+/// Genealogist replaces it (CR 704.5z), giving +1/+1 on the printed 3/2.
+#[test]
+fn spiteful_hexmage_curses_a_creature_and_redtooth_royal_replaces_it() {
+    use crate::support::play::enter_until_target;
+    let mut s = five_color_setup(&["Spiteful Hexmage", "Redtooth Genealogist"]);
+    enter_until_target(&mut s, "Spiteful Hexmage");
+    let hexmage = crate::support::inspect::permanent_named(&s, "Spiteful Hexmage");
+    assert!(s.choose_target(Target::Permanent(hexmage)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Cursed").len(), 1);
+    assert_eq!(pt_of(&s, "Spiteful Hexmage"), (1, 1));
+
+    enter_until_target(&mut s, "Redtooth Genealogist");
+    let genealogist = crate::support::inspect::permanent_named(&s, "Redtooth Genealogist");
+    assert!(!s.choose_target(Target::Permanent(genealogist)), "another");
+    let hexmage = crate::support::inspect::permanent_named(&s, "Spiteful Hexmage");
+    assert!(s.choose_target(Target::Permanent(hexmage)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Cursed").len(), 0);
+    assert_eq!(s.battlefield_permanents_named(0, "Royal").len(), 1);
+    assert_eq!(pt_of(&s, "Spiteful Hexmage"), (4, 3));
+}
+
+/// Protective Parents' death trigger enchants up to one creature you control
+/// with a Young Hero Role; that creature then gets a counter attacking at
+/// toughness 3 or less.
+#[test]
+fn protective_parents_dying_gives_a_young_hero_role() {
+    use crate::support::play::bolt;
+    let mut s = five_color_setup(&["Protective Parents", "Gray Ogre", "Lightning Bolt"]);
+    let parents = s.force_permanent_on_battlefield(0, "Protective Parents");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    bolt(&mut s, parents);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(!s.choose_target(Target::Permanent(parents)), "gone");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Young Hero").len(), 1);
+    assert!(zone_named(&s, 0, "Protective Parents", ZoneType::Graveyard));
+}
+
+/// Splashy Spellcaster's cast trigger targets another creature, never itself,
+/// and its Sorcerer Role gives +1/+1.
+#[test]
+fn splashy_spellcaster_enchants_another_creature_when_you_cast_an_instant() {
+    let mut s = five_color_setup(&["Splashy Spellcaster", "Gray Ogre", "Lightning Bolt"]);
+    let splashy = s.force_permanent_on_battlefield(0, "Splashy Spellcaster");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "R");
+    let card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(foe)));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(!s.choose_target(Target::Permanent(splashy)), "another");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Sorcerer").len(), 1);
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+}
