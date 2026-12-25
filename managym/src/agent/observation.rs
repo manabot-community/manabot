@@ -402,6 +402,10 @@ pub struct CastPermissionData {
     /// Ends as the permitted player's next end step begins.
     #[serde(default)]
     pub until_your_next_end_step: bool,
+    /// Ends as this player's next turn begins (CR 502.1): the effect's
+    /// controller, who need not be the permitted player.
+    #[serde(default)]
+    pub until_next_turn_of: Option<i32>,
     /// Playing a card through this grant ends the rest of the group one
     /// instruction issued ("you may play one of them").
     #[serde(default)]
@@ -878,7 +882,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 124] = [
+pub const MODIFICATION_NAMES: [&str; 126] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -1003,6 +1007,8 @@ pub const MODIFICATION_NAMES: [&str; 124] = [
     "ExtraLoyaltyActivations",
     Restriction::CantAttackYouOrPlaneswalkers.name(),
     "ExileLibraryInsteadOfPayLife",
+    "CantActivate",
+    "CantPlayFromHand",
 ];
 
 impl ContinuousEffectData {
@@ -1113,6 +1119,7 @@ impl ContinuousEffectData {
             }
             Modification::LoyaltyAtInstantSpeed(_)
             | Modification::CantCast(_)
+            | Modification::CantActivate(_)
             | Modification::CantCastMoreThan { .. }
             | Modification::CantDrawMoreThan(_)
             | Modification::SourcesDamageCantBePrevented { .. }
@@ -1233,6 +1240,7 @@ impl ContinuousEffectData {
             | Modification::OpponentEffectsCantCauseDiscard
             | Modification::OpponentEffectsCantCauseSacrifice
             | Modification::CastOnlyFromHand
+            | Modification::CantPlayFromHand
             | Modification::CastOnlyAsSorcery
             | Modification::CantCastOrActivateNonmana
             | Modification::CantCastOrActivate

@@ -3441,6 +3441,11 @@ pub struct SacrificeCost {
     /// Only permanents attached to the cost's source (CR 301.5c).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub attached_to_source: bool,
+    /// "with different names" (CR 201.2): each sacrificed permanent has a
+    /// name unlike every other permanent paid toward this cost.
+    #[author(default = false)]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub distinct_names: bool,
 }
 
 fn sacrifices_one(count: &usize) -> bool {
@@ -5232,6 +5237,7 @@ impl AlternativeCost {
                 },
                 another: false,
                 attached_to_source: false,
+                distinct_names: false,
             })),
             Self::Sneak(_) => Some(Self::creature_return()),
             Self::Pay { cost, .. } => cost.without_mana(),
@@ -5249,6 +5255,7 @@ impl AlternativeCost {
             predicate: crate::predicate::CardPredicate::creature(),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         })
     }
 
