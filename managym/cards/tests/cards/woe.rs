@@ -10140,7 +10140,9 @@ fn knight_of_doves_sees_a_role_destroyed_by_the_same_effect() {
     resolve_adventure(&mut s, "Conceited Witch", Some(Target::Permanent(host)));
     assert_eq!(roles_on(&s, 0, host), ["Wicked"]);
     cast_clauses(&mut s, "Death Begets Life", &[]);
-    assert!(s.battlefield_permanents_named(0, "Knight of Doves").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Knight of Doves")
+        .is_empty());
     assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
 }
 

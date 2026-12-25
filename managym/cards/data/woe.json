@@ -4488,10 +4488,7 @@
               },
               "effects": [
                 {"effect": "Sacrifice", "what": "Selected"},
-                {
-                  "effect": "DrawCards",
-                  "count": {"value": "Objects", "of": "Moved"}
-                }
+                {"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}}
               ]
             }
           ]
