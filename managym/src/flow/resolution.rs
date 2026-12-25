@@ -10,6 +10,7 @@ use crate::state::permission::{PlayDuration, PlayTerms};
 // Resolving stack objects. Effects execute through an EffectFrame so a
 // resolution can suspend on a mid-resolution decision (see decision.rs).
 
+use crate::state::stack_object::AnnouncedCosts;
 use rand::{seq::SliceRandom, Rng};
 use std::{borrow::Cow, collections::BTreeSet, sync::Arc};
 
@@ -75,7 +76,13 @@ impl EffectFrame {
         Self {
             remembered: trigger.remembered.clone().into(),
             source_identity: Some(trigger.source_identity),
-            ..Self::for_stack(trigger.controller, Vec::new(), Vec::new(), None)
+            ..Self::for_stack(
+                trigger.controller,
+                Vec::new(),
+                Vec::new(),
+                None,
+                &AnnouncedCosts::NONE,
+            )
         }
     }
 
@@ -87,7 +94,13 @@ impl EffectFrame {
     ) -> Self {
         Self {
             remembered: remembered.to_vec().into(),
-            ..Self::for_stack(controller, Vec::new(), Vec::new(), None)
+            ..Self::for_stack(
+                controller,
+                Vec::new(),
+                Vec::new(),
+                None,
+                &AnnouncedCosts::NONE,
+            )
         }
     }
 
@@ -100,6 +113,7 @@ impl EffectFrame {
         effects: Vec<Effect>,
         targets: Vec<ResolutionTarget>,
         requirement_bases: Option<Box<[usize]>>,
+        costs: &AnnouncedCosts,
     ) -> Self {
         // Clause-free programs run as passed, without a second vector.
         let program = if effects
@@ -110,7 +124,10 @@ impl EffectFrame {
             let mut index = 0;
             for effect in effects {
                 match effect {
-                    Effect::TargetClause { effects, .. } => {
+                    Effect::TargetClause {
+                        requirement,
+                        effects,
+                    } => {
                         // A bullet's first clause moves the cursor even when
                         // empty, so its trailing effects read bullet-local clauses.
                         let starts_bullet = requirement_bases
@@ -120,7 +137,11 @@ impl EffectFrame {
                             bound.push(Effect::SelectTargetRequirement { index });
                         }
                         index += 1;
-                        bound.extend(effects);
+                        // CR 601.2c: a clause gated on an unpaid additional
+                        // cost names no targets, so its effects do not run.
+                        if !requirement.unpaid(costs) {
+                            bound.extend(effects);
+                        }
                     }
                     effect => bound.push(effect),
                 }
@@ -562,14 +583,16 @@ impl<'a> GameValueEnv<'a> {
                     .into_iter()
                     .for_each(|object| visit(object, None));
             }
-            ObjectSelector::Each {
-                clause,
-                controller: bound,
-                except,
-                max_mana_value,
-                exact_mana_value,
-                max_toughness,
-            } => {
+            ObjectSelector::Each(each) => {
+                let crate::state::ability::EachSelector {
+                    clause,
+                    controller: bound,
+                    except,
+                    max_mana_value,
+                    exact_mana_value,
+                    max_toughness,
+                    min_power,
+                } = &**each;
                 debug_assert!(clause.only_batch_zones());
                 let controller = self.controller;
                 let seats = match bound {
@@ -628,6 +651,7 @@ impl<'a> GameValueEnv<'a> {
                 let toughness = max_toughness
                     .as_ref()
                     .map(|value| evaluate_value(self, value));
+                let power = min_power.as_ref().map(|value| evaluate_value(self, value));
                 let is_excluded = |object| {
                     excluded_triggering == Some(object)
                         || (matches!(except, Some(Except::This)) && self.source == Some(object))
@@ -657,6 +681,7 @@ impl<'a> GameValueEnv<'a> {
                         ) && super::value::matches_mana_value(exact, max, || {
                             game.permanent_mana_value(id)
                         }) && toughness.is_none_or(|limit| view.toughness <= limit)
+                            && power.is_none_or(|limit| view.power >= limit)
                         {
                             visit(object, Some((id, view)));
                         }
@@ -676,6 +701,11 @@ impl<'a> GameValueEnv<'a> {
                         matches!(
                             game.card_property(object, ObjectProperty::Toughness),
                             Some(PropertyValue::Number(value)) if value <= limit
+                        )
+                    }) && power.is_none_or(|limit| {
+                        matches!(
+                            game.card_property(object, ObjectProperty::Power),
+                            Some(PropertyValue::Number(value)) if value >= limit
                         )
                     }) {
                         visit(object, None);
@@ -697,6 +727,12 @@ impl<'a> GameValueEnv<'a> {
                                     matches!(
                                         game.card_property(object, ObjectProperty::Toughness),
                                         Some(PropertyValue::Number(value)) if value <= limit
+                                    )
+                                })
+                                && power.is_none_or(|limit| {
+                                    matches!(
+                                        game.card_property(object, ObjectProperty::Power),
+                                        Some(PropertyValue::Number(value)) if value >= limit
                                     )
                                 })
                             {
@@ -2163,9 +2199,10 @@ impl Game {
                 },
             );
         }
+        let announced_costs = spell.announced_costs.for_copy();
         let mut frame = EffectFrame {
             source_identity: source,
-            announced_costs: spell.announced_costs.for_copy(),
+            announced_costs: announced_costs.clone(),
             cast_condition_met: spell.cast_condition_met,
             x: i32::from(spell.x),
             chosen_value: spell
@@ -2182,6 +2219,7 @@ impl Game {
                 effects,
                 targets,
                 program.requirement_bases(),
+                &announced_costs,
             )
         };
         // CR 702.47: legality was checked for the entire spell. Execute
@@ -2203,7 +2241,13 @@ impl Game {
                 spent: frame.spent.clone(),
                 chosen_value: frame.chosen_value.clone(),
                 completion: frame.completion,
-                ..EffectFrame::for_stack(spell.controller, effects, local, None)
+                ..EffectFrame::for_stack(
+                    spell.controller,
+                    effects,
+                    local,
+                    None,
+                    &frame.announced_costs,
+                )
             };
             frame.completion = FrameCompletion::Frame(Box::new(next));
         }
@@ -2508,6 +2552,7 @@ impl Game {
                 effects,
                 targets,
                 ability.requirement_bases,
+                &AnnouncedCosts::NONE,
             )
         };
         self.run_frame(frame);
@@ -2578,7 +2623,7 @@ impl Game {
             follows_departure: occurrence.follows_departure,
             inherited_from: occurrence.inherited_from,
             source_transforms: triggered.source_transforms,
-            announced_costs: occurrence.announced_costs,
+            announced_costs: occurrence.announced_costs.clone(),
             triggering_amount: occurrence.triggering_amount,
             triggering_modes: occurrence.triggering_modes,
             x: occurrence.x,
@@ -2590,7 +2635,13 @@ impl Game {
             ability_face: ability_key.and(triggered.source_definition_id),
             acquired: occurrence.acquired,
             completion: FrameCompletion::Ability(triggered.id),
-            ..EffectFrame::for_stack(occurrence.controller, effects, targets, requirement_bases)
+            ..EffectFrame::for_stack(
+                occurrence.controller,
+                effects,
+                targets,
+                requirement_bases,
+                &occurrence.announced_costs,
+            )
         };
         // CR 603.4: recheck before counting a resolution. The frame keeps
         // the spell's kicker choice even if its permanent has since left.
@@ -8502,7 +8553,7 @@ impl Game {
                     .into_iter()
                     .collect()
             }
-            ObjectSelector::Each { .. } => {
+            ObjectSelector::Each(_) => {
                 let mut objects = Vec::new();
                 let answered = GameValueEnv::resolving(self, frame)
                     .for_each_object(what, |object, _| objects.push(object));

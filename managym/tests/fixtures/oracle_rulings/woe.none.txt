@@ -1,3 +1,4 @@
+woe.become_brutes
 woe.edgewall_inn
 woe.frostbridge_guard
 woe.gruff_triplets
@@ -5,7 +6,10 @@ woe.harried_spearguard
 woe.imodane_the_pyrohammer
 woe.ingenious_prodigy
 woe.eerie_interference
+woe.ego_drain
+woe.faerie_slumber_party
 woe.gruff_triplets
+woe.into_the_fae_court
 woe.kindled_heroism
 woe.leaping_ambush
 woe.lord_skitter_sewer_king
