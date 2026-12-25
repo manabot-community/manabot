@@ -6683,4 +6683,30 @@ mod cache_tests {
             Some(vec![Mana::parse("W")])
         );
     }
+
+    #[test]
+    fn compound_conditions_read_the_announced_costs_of_a_spell_being_priced() {
+        use crate::state::{
+            card::AdditionalCost,
+            stack_object::{AdditionalCostKind, AnnouncedCosts},
+        };
+        let mut game = opening_game();
+        let seat = PlayerId(0);
+        let source = game.prepare_token("token.soldier", seat, None).unwrap();
+        let mut bargained = AnnouncedCosts::NONE;
+        bargained.record_additional(0, &AdditionalCost::Bargain, 1);
+        let paid = Condition::AdditionalCostPaid(AdditionalCostKind::Bargain);
+        let ask = |condition: &Condition, announced: &AnnouncedCosts| {
+            game.check_source_condition_announced(condition, seat, source, Some(announced))
+        };
+        let all = Condition::AllOf(vec![paid.clone(), Condition::Always]);
+        let any = Condition::AnyOf(vec![
+            Condition::Not(Box::new(Condition::Always)),
+            paid.clone(),
+        ]);
+        let not = Condition::Not(Box::new(paid));
+        assert!(ask(&all, &bargained) && ask(&any, &bargained) && !ask(&not, &bargained));
+        let none = AnnouncedCosts::NONE;
+        assert!(!ask(&all, &none) && !ask(&any, &none) && ask(&not, &none));
+    }
 }
