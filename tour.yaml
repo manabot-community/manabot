@@ -1,0 +1,11 @@
+at: 3aefab1878aebe83d65aba7c0f1ef6343d42dae6
+first:
+  - path: experiments/reports/stage0_m4_gates.md
+    why: Reader-first Stage 0 results and verdicts
+  - path: experiments/ledger.tsv
+    why: Ledger verdict rows
+  - path: experiments/stage0_m4_gates.py
+    why: Gate runner implementation
+hide:
+  - path: experiments/data.manifest.json
+    why: Published evidence manifest entries
