@@ -661,6 +661,11 @@ pub(super) struct CostBudget {
     pub(super) life: i32,
     pub(super) cant_change: bool,
     pub(super) graveyard: u32,
+    /// Library size while "if you would pay life while your library has at
+    /// least that many cards, exile that many cards instead" applies
+    /// (CR 614.1a, 118.11). A payment of `n` still needs `n` life to be offered
+    /// but exiles `n` cards instead of spending it when `library >= n`.
+    pub(super) library_for_life: Option<u32>,
 }
 
 impl CostBudget {
@@ -668,7 +673,8 @@ impl CostBudget {
         amount <= self.most_payable()
     }
 
-    /// The most life this budget can pay (CR 119.4, 119.8).
+    /// The largest single payment this budget can offer: never more than the
+    /// life total (CR 119.4), even when exile pays it.
     pub(super) fn most_payable(self) -> u32 {
         if self.cant_change {
             0
@@ -728,9 +734,18 @@ impl CostBudget {
     }
 
     fn pay(self, amount: u32) -> Option<Self> {
-        self.can_pay(amount).then(|| Self {
-            life: self.life - amount as i32,
-            ..self
+        if !self.can_pay(amount) {
+            return None;
+        }
+        Some(match self.library_for_life {
+            Some(library) if library >= amount => Self {
+                library_for_life: Some(library - amount),
+                ..self
+            },
+            _ => Self {
+                life: self.life - amount as i32,
+                ..self
+            },
         })
     }
 
@@ -3538,7 +3553,8 @@ impl PaymentModel<'_> {
         policy: SourcePolicy,
     ) -> Option<Option<Vec<PaymentStep>>> {
         let [Obligation::Pay {
-            taps: Taps::None, ..
+            cost,
+            taps: Taps::None,
         }, tail @ ..] = obligations
         else {
             return None;
@@ -3551,6 +3567,9 @@ impl PaymentModel<'_> {
         }
         if self.has_life_pips(obligations, policy) {
             return None;
+        }
+        if tail.is_empty() && pool.can_pay(cost) {
+            return Some(Some(vec![PaymentStep::Spend]));
         }
         let demand = Demand::new(self.life, obligations, policy, self.life_colors)?;
         if let Some(payable) = demand.without_taps(pool) {
@@ -4659,6 +4678,18 @@ impl Game {
         frame: &EffectFrame,
         chosen: Option<&ValueChoice>,
     ) -> Vec<Mana> {
+        if let Effect::AddManaCombination {
+            amount,
+            colors,
+            restriction,
+        } = effect
+        {
+            return crate::state::card::mana_combination_outputs(
+                self.effect_value(amount, frame),
+                colors,
+                restriction.as_ref(),
+            );
+        }
         let output = self.current_mana_output(effect, frame, chosen);
         mana_output_choices(output.as_ref().unwrap_or(effect))
             .expect("an announced mana ability has a mana output")
@@ -6234,7 +6265,7 @@ impl Game {
         self.life_budget(player)
             .pay(1)
             .ok_or_else(|| AgentError("cannot pay 1 life".into()))?;
-        self.change_life(player, -1);
+        self.pay_life(player, 1);
         self.state
             .mana_pool_mut(player)
             .add(&Mana::single(Color::Colorless), origin);
@@ -6396,17 +6427,40 @@ impl Game {
                     return Ok(space.actions.first().cloned());
                 }
                 let model = self.payment_model(player, None);
-                return Ok(space
-                    .actions
-                    .iter()
-                    .min_by_key(|action| {
-                        let Action::ChooseMode { mode, .. } = action else {
-                            unreachable!()
-                        };
+                let shared = self.plain_mana_choice(&model).then(|| {
+                    let obligations = self.payment_obligations(player);
+                    // Each Pay needs its own Spend, even when the pool covers it.
+                    let min_steps = obligations
+                        .iter()
+                        .filter(|o| matches!(o, Obligation::Pay { .. }))
+                        .count();
+                    (self.pooled_mana(player), obligations, min_steps)
+                });
+                let mut best = None;
+                for action in &space.actions {
+                    let Action::ChooseMode { mode, .. } = action else {
+                        unreachable!()
+                    };
+                    let plan = if let Some((pool, obligations, min_steps)) = &shared {
+                        let mut after = pool.clone();
+                        after.add(&choices[*mode]);
+                        let plan = model.plan(after, obligations.clone(), SourcePolicy::All);
+                        if let Some(remaining) = &plan {
+                            debug_assert!(remaining.len() >= *min_steps);
+                            if remaining.len() <= *min_steps {
+                                return Ok(Some(action.clone()));
+                            }
+                        }
+                        plan
+                    } else {
                         self.mana_choice_plan(player, &model, choices, *mode)
-                            .map_or(usize::MAX, |remaining| remaining.len())
-                    })
-                    .cloned());
+                    };
+                    let len = plan.map_or(usize::MAX, |remaining| remaining.len());
+                    if best.is_none_or(|(_, shortest)| len < shortest) {
+                        best = Some((action, len));
+                    }
+                }
+                return Ok(best.map(|(action, _)| action.clone()));
             }
             None => match self.paying() {
                 Some((payer, payment, CostComponent::Mana { .. })) => {
@@ -6521,7 +6575,7 @@ impl Game {
         let reads_colors = |object| {
             self.observed_source_definition(object)
                 .and_then(spent_mana_read)
-                .is_some_and(|read| read.colors)
+                .is_some_and(|read| read.colors || read.sources)
         };
         self.payment_source_object(&payment.operation)
             .is_some_and(reads_colors)
@@ -8031,6 +8085,17 @@ impl Game {
         }
     }
 
+    fn plain_mana_choice(&self, model: &PaymentModel) -> bool {
+        // Only plain outputs share obligations and supply across every mode.
+        model.coupled.is_none()
+            && matches!(
+                self.state.suspended_decision.as_ref().map(|s| &s.decision),
+                Some(Decision::ManaChoice {
+                    production: ManaProduction::Output { then, tapped, .. }, ..
+                }) if then.is_empty() && tapped.as_ref().is_none_or(|tap| tap.matched.is_empty())
+            )
+    }
+
     fn mana_choice_plan(
         &self,
         player: PlayerId,
@@ -8056,9 +8121,26 @@ impl Game {
     /// `skip_trivial` stay in lockstep.
     pub(crate) fn mana_choice_actions(&self, player: PlayerId, choices: &[Mana]) -> Vec<Action> {
         let model = self.payment_model(player, None);
-        let mut modes: Vec<usize> = (0..choices.len())
-            .filter(|&mode| self.mana_choice_payable(player, &model, choices, mode))
-            .collect();
+        let mut modes: Vec<usize> = if self.plain_mana_choice(&model) {
+            let obligations = self.payment_obligations(player);
+            if obligations.is_empty() {
+                (0..choices.len()).collect()
+            } else {
+                let pool = self.pooled_mana(player);
+                let supply = OnceLock::new();
+                (0..choices.len())
+                    .filter(|&mode| {
+                        let mut after = pool.clone();
+                        after.add(&choices[mode]);
+                        model.payable_with_supply(PaymentQuery::new(&after, &obligations), &supply)
+                    })
+                    .collect()
+            }
+        } else {
+            (0..choices.len())
+                .filter(|&mode| self.mana_choice_payable(player, &model, choices, mode))
+                .collect()
+        };
         if modes.len() > 1
             && model.coupled.is_none()
             && !self.automatic_mana_payment(player)
@@ -9024,9 +9106,7 @@ impl Game {
                 self.exert_permanent(object, player);
             }
         }
-        if activation.life.amount > 0 {
-            self.change_life(player, -(activation.life.amount as i32));
-        }
+        self.pay_life(player, activation.life.amount);
         let mut events: Vec<_> = activation
             .sacrificed()
             .filter(|&target| self.state.permanent_of(target).is_some())
@@ -10548,6 +10628,14 @@ pub(super) fn scale_mana_choices(choices: &mut [Mana], factor: u8) {
 }
 
 fn deduplicate_mana(outputs: &mut Vec<Mana>) {
+    // Keep ordinary color choices allocation-free. Wide splits need constant-time
+    // lookup, but the first payment witness still depends on vector order.
+    if outputs.len() > 16 {
+        let mut seen = FastHashSet::with_capacity_and_hasher(outputs.len(), Default::default());
+        outputs.retain(|output| seen.insert(output.clone()));
+        return;
+    }
+
     let mut index = 0;
     while index < outputs.len() {
         if outputs[..index].contains(&outputs[index]) {

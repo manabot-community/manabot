@@ -49,7 +49,7 @@ use crate::{
         knowledge::LibraryKnowledge,
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
-        permanent::{CounterKind, SpellEntry, ValueChoice},
+        permanent::{CounterKind, RoomDoor, SpellEntry, ValueChoice},
         permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms},
         predicate::CardPredicate,
         zone::ZoneType,
@@ -176,7 +176,7 @@ pub enum FrameCompletion {
     UnlockDoor {
         #[serde(serialize_with = "crate::state::game_object::exact")]
         object: ObjectId,
-        door: crate::state::permanent::RoomDoor,
+        door: RoomDoor,
     },
     /// A turn action or rule batch returns to the existing tick/priority state.
     Continue,
@@ -478,6 +478,9 @@ pub struct EffectFrame {
         serialize_with = "crate::state::stack_object::AnnouncedCosts::serialize_choices"
     )]
     pub announced_costs: crate::state::stack_object::AnnouncedCosts,
+    /// CR 601.2i: the spell's "as you cast" condition held as it was cast.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cast_condition_met: bool,
     /// The resolving spell's or ability's announced X; 0 without one.
     pub x: i32,
     /// Payments made by the resolving repeatable `OptionalPayment` (CR 118.12).
@@ -758,6 +761,7 @@ impl EffectFrame {
             triggering_amount: 0,
             triggering_modes: 0,
             announced_costs: Default::default(),
+            cast_condition_met: false,
             x: 0,
             times_paid: 0,
             spent: Default::default(),
@@ -809,7 +813,7 @@ impl EffectFrame {
         }
     }
 
-    fn child_scope(&self, effects: Vec<Effect>) -> Self {
+    pub(super) fn child_scope(&self, effects: Vec<Effect>) -> Self {
         self.child_scope_with_targets(effects, self.targets.clone(), self.active_requirement)
     }
 
@@ -839,6 +843,7 @@ impl EffectFrame {
             triggering_amount: self.triggering_amount,
             triggering_modes: self.triggering_modes,
             announced_costs: self.announced_costs.clone(),
+            cast_condition_met: self.cast_condition_met,
             x: self.x,
             spent: self.spent.clone(),
             targets,
@@ -1544,7 +1549,8 @@ pub enum Decision {
     AssignCombatDamage {
         player: PlayerId,
         attacker: ObjectId,
-        blocker: ObjectId,
+        /// None asks whether to assign all damage as though unblocked (CR 510.1c).
+        blocker: Option<ObjectId>,
         minimum: i32,
         remaining: i32,
         last: bool,
@@ -1609,6 +1615,10 @@ pub enum Decision {
         remaining: Option<usize>,
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         any_number: bool,
+        /// `Some(n)` when the searched player draws a card for each card
+        /// exiled from their hand after the shuffle; `n` so far.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        hand_exiles: Option<u16>,
     },
     Payment(PaymentProgress),
     /// Spend one exact mana unit. Every option preserves saved obligations.
@@ -1886,6 +1896,12 @@ pub enum Decision {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rest: Option<(PlayerId, Vec<ObjectId>)>,
     },
+    /// CR 709.5e. Both doors of this Room are locked.
+    ChooseRoomDoor {
+        player: PlayerId,
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        room: ObjectId,
+    },
 }
 
 /// The branch a retained instruction can run on when its choice completes.
@@ -2035,6 +2051,7 @@ impl Decision {
             | Decision::Surveil { player, .. }
             | Decision::OrderLibrary { player, .. }
             | Decision::OrderGraveyard { player, .. }
+            | Decision::ChooseRoomDoor { player, .. }
             | Decision::OrderSpellCopies { player, .. }
             | Decision::ChooseOption { player, .. }
             | Decision::Learn { player }
@@ -2122,6 +2139,7 @@ impl Decision {
             | Self::OpponentSplitsRevealed { .. }
             | Self::OrderMeldedCards { .. }
             | Self::OrderGraveyard { .. }
+            | Self::ChooseRoomDoor { .. }
             | Self::OrderSpellCopies { .. }
             | Self::AssignCombatDamage { .. }
             | Self::OrderReplacement { .. }
@@ -2409,9 +2427,7 @@ impl Game {
                 if !self.can_pay_life(player, life) {
                     return Err(AgentError("unpayable life".into()));
                 }
-                if life > 0 {
-                    self.change_life(player, -(life as i32));
-                }
+                self.pay_life(player, life);
                 ValueChoice::Number(life)
             }
             kind @ (ValueChoiceKind::NoncreatureCardType | ValueChoiceKind::CardType) => {
@@ -2718,8 +2734,35 @@ impl Game {
         let mut candidates = self.clause_permanents(clause, *player, asker);
         // CR 101.2: nobody can choose to sacrifice what can't be sacrificed.
         let sacrificing = matches!(effect.as_ref(), Effect::Sacrifice { .. });
+        // CR 702.154a: an enlisted creature is untapped, not attacking, and
+        // able to pay a {T} cost.
+        let enlisting = matches!(effect.as_ref(), Effect::Enlist);
+        // CR 508.1g–h: enlist is paid before attack costs, so tapping the
+        // enlisted creature must leave the declared attack tax payable.
+        let owed = if enlisting {
+            self.declared_attack_tax()
+        } else {
+            None
+        };
         candidates.retain(|&host| {
-            !excluded.contains(&host)
+            (!enlisting
+                || (self.permanent_can_tap(host)
+                    && self.state.permanents[host]
+                        .as_ref()
+                        .is_some_and(|permanent| !permanent.attacking)
+                    && owed.as_ref().is_none_or(|owed| {
+                        let permissions = crate::flow::payment::CostPermissionContext::from_help(
+                            Default::default(),
+                        )
+                        .with_reserved_tap(Some(host));
+                        self.payable_with_help(
+                            *player,
+                            &self.pooled_mana(*player),
+                            owed,
+                            permissions,
+                        )
+                    })))
+                && !excluded.contains(&host)
                 && (!sacrificing || self.can_be_sacrificed(host))
                 && attachments.as_ref().is_none_or(|ids| {
                     ids.iter()
@@ -2775,6 +2818,20 @@ impl Game {
                 .zone_objects(ZoneType::Graveyard, owner)
                 .iter()
                 .any(|&object| self.named_search_match(object, name))
+    }
+
+    fn finish_named_search(
+        &mut self,
+        owner: PlayerId,
+        hand_exiles: Option<u16>,
+        mut frame: EffectFrame,
+    ) {
+        self.shuffle_library(owner);
+        // Keep draw replacements on the suspended spell's frame.
+        if let Some(count) = hand_exiles.filter(|&count| count > 0) {
+            frame.batch = Some(self.draw_instruction(&frame, [(owner, usize::from(count))], false));
+        }
+        self.run_frame(frame);
     }
 
     fn named_search_match(&self, object: ObjectId, name: Option<&str>) -> bool {
@@ -2872,7 +2929,7 @@ impl Game {
             .expect("only a discard payment resumes an announced cost");
     }
 
-    fn conniver_controller(&self, object: ObjectId) -> Option<PlayerId> {
+    pub(super) fn permanent_controller_or_lki(&self, object: ObjectId) -> Option<PlayerId> {
         match self.lookup_current_permanent(object) {
             Ok(id) => self.state.permanents[id].as_ref().map(|p| p.controller),
             Err(_) => self.object_lki(object).map(|lki| lki.controller),
@@ -2933,7 +2990,7 @@ impl Game {
         let active = self.active_player();
         let (mut active_objects, mut other_objects) = (Vec::new(), Vec::new());
         for object in connivers {
-            match self.conniver_controller(object) {
+            match self.permanent_controller_or_lki(object) {
                 Some(player) if player == active => active_objects.push(object),
                 Some(_) => other_objects.push(object),
                 None => {}
@@ -3872,16 +3929,22 @@ impl Game {
             } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
-                actions: (*minimum..=*remaining)
-                    .map(|amount| Action::ChooseMode {
-                        player: *player,
-                        mode: amount as usize,
-                    })
+                // CR 510.1c: the unblocked choice is 0 (among blockers) or 1
+                // (as though unblocked); `remaining` is the damage at stake.
+                actions: (if blocker.is_none() {
+                    0..=1
+                } else {
+                    *minimum..=*remaining
+                })
+                .map(|amount| Action::ChooseMode {
+                    player: *player,
+                    mode: amount as usize,
+                })
+                .collect(),
+                focus: std::iter::once(attacker)
+                    .chain(blocker)
+                    .map(|id| self.observed_object_id(*id))
                     .collect(),
-                focus: vec![
-                    self.observed_object_id(*attacker),
-                    self.observed_object_id(*blocker),
-                ],
             },
             Decision::OrderReplacement { player, candidates } => ActionSpace {
                 player: Some(*player),
@@ -3967,6 +4030,7 @@ impl Game {
                 name,
                 remaining,
                 any_number,
+                ..
             } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::LookAndSelect,
@@ -4533,6 +4597,19 @@ impl Game {
                     .collect(),
                 focus: source_focus(),
             },
+            Decision::ChooseRoomDoor { player, room } => ActionSpace {
+                player: Some(*player),
+                kind: ActionSpaceKind::Modal,
+                actions: RoomDoor::ALL
+                    .into_iter()
+                    .map(|door| Action::UnlockDoor {
+                        player: *player,
+                        object: *room,
+                        door,
+                    })
+                    .collect(),
+                focus: self.object_focus(&[*room]),
+            },
             Decision::LegendRule { player, groups, .. } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::LegendRule,
@@ -4962,6 +5039,8 @@ impl Game {
             }
             (
                 Decision::AssignCombatDamage {
+                    attacker,
+                    blocker,
                     pass,
                     minimum,
                     remaining,
@@ -4970,16 +5049,22 @@ impl Game {
                 },
                 Action::ChooseMode { mode, .. },
             ) => {
-                let Some(amount) = i32::try_from(*mode)
-                    .ok()
-                    .filter(|v| (*minimum..=*remaining).contains(v))
-                else {
+                let valid = if blocker.is_none() {
+                    0..=1
+                } else {
+                    *minimum..=*remaining
+                };
+                let Some(amount) = i32::try_from(*mode).ok().filter(|v| valid.contains(v)) else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("illegal combat damage assignment".into()));
                 };
-                let mut amounts = assigned.clone();
-                amounts.push(amount);
-                self.assign_combat_damage(suspended.frame, *pass, amounts);
+                assigned.push(amount);
+                self.assign_combat_damage(
+                    suspended.frame,
+                    *pass,
+                    std::mem::take(assigned),
+                    blocker.is_none().then_some(*attacker),
+                );
                 Ok(())
             }
             (Decision::OrderEntryChoices { questions, .. }, Action::ChooseMode { mode, .. }) => {
@@ -5017,7 +5102,7 @@ impl Game {
                         }
                         let bid = bid.as_mut().expect("guarded");
                         if life > 0 {
-                            self.change_life(*player, -(life as i32));
+                            self.pay_life(*player, life);
                             bid.totals[player.0] += life;
                             bid.passes = 0;
                         } else {
@@ -5145,6 +5230,7 @@ impl Game {
                     owner,
                     name,
                     remaining,
+                    hand_exiles,
                     ..
                 },
                 Action::SelectCard {
@@ -5162,6 +5248,7 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("illegal named-search card".into()));
                 }
+                let from_hand = self.state.zones.zone_of(*object_id) == Some(ZoneType::Hand);
                 let moved = self
                     .latest_appearance(*object_id)
                     .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
@@ -5170,6 +5257,11 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("named-search card did not move".into()));
                 };
+                if let Some(exiled) = hand_exiles {
+                    if from_hand && self.state.zones.zone_of(moved) == Some(ZoneType::Exile) {
+                        *exiled += 1;
+                    }
+                }
                 if let Some(player) = searcher.and_then(|p| self.searched_exile_grantee(p)) {
                     self.grant_searched_exile_play(player, moved);
                 }
@@ -5177,8 +5269,7 @@ impl Game {
                     *remaining -= 1;
                 }
                 if *remaining == Some(0) {
-                    self.shuffle_library(*owner);
-                    self.run_frame(suspended.frame);
+                    self.finish_named_search(*owner, *hand_exiles, suspended.frame);
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                 }
@@ -5190,12 +5281,12 @@ impl Game {
                     name,
                     remaining,
                     any_number,
+                    hand_exiles,
                     ..
                 },
                 Action::Decline { .. },
             ) if self.can_stop_named_search(*owner, name.as_deref(), *remaining, *any_number) => {
-                self.shuffle_library(*owner);
-                self.run_frame(suspended.frame);
+                self.finish_named_search(*owner, *hand_exiles, suspended.frame);
                 Ok(())
             }
             (
@@ -6341,6 +6432,19 @@ impl Game {
                         );
                     }
                 }
+                self.run_frame(suspended.frame);
+                Ok(())
+            }
+            (Decision::ChooseRoomDoor { room, .. }, Action::UnlockDoor { object, door, .. }) => {
+                if room != object {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Err(AgentError("that door is not an offered locked door".into()));
+                }
+                let Some(id) = self.state.permanent_of(*room) else {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Err(AgentError("that Room left the battlefield".into()));
+                };
+                self.unlock_door(id, *door);
                 self.run_frame(suspended.frame);
                 Ok(())
             }
@@ -9186,5 +9290,37 @@ mod event_result_tests {
             game.place_library_arrivals(&results[0], LibraryEnd::FromTop(2));
             assert_eq!(game.library_top_objects(player, 2), [library[2], pair[1]]);
         }
+    }
+
+    #[test]
+    fn as_unblocked_combat_damage_rejects_modes_above_one() {
+        let player = PlayerId(0);
+        let deck = BTreeMap::from([("Island".into(), 40)]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", deck.clone()),
+                PlayerConfig::new("b", deck),
+            ],
+            1,
+            false,
+        );
+        let attacker = game.state.object_of(game.state.players[0].deck[0]);
+        *game.state.suspended_decision_mut() = Some(SuspendedResolution {
+            frame: EffectFrame::new(player, vec![]),
+            decision: Decision::AssignCombatDamage {
+                player,
+                attacker,
+                blocker: None,
+                minimum: 0,
+                remaining: 8,
+                last: false,
+                pass: crate::flow::game::CombatDamagePass::Normal,
+                assigned: Vec::new(),
+            },
+        });
+        assert!(game
+            .execute_decision_action(&Action::ChooseMode { player, mode: 2 })
+            .is_err());
+        assert!(game.state.suspended_decision.is_some());
     }
 }

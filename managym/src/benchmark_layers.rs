@@ -118,20 +118,8 @@ pub fn cast_targets(game: &crate::Game) -> Vec<crate::agent::action::Action> {
     let requirement = &requirements[targeting.targets.clause];
     assert_eq!(
         (
-            requirement.min_for(
-                i32::from(targeting.cast.x),
-                targeting
-                    .cast
-                    .announced_costs
-                    .has_optional_additional_cost()
-            ),
-            requirement.max_for(
-                i32::from(targeting.cast.x),
-                targeting
-                    .cast
-                    .announced_costs
-                    .has_optional_additional_cost()
-            ),
+            requirement.min_for(i32::from(targeting.cast.x), &targeting.cast.announced_costs),
+            requirement.max_for(i32::from(targeting.cast.x), &targeting.cast.announced_costs),
         ),
         (1, 1)
     );

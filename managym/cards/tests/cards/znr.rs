@@ -398,6 +398,7 @@ fn felidar_retreat_grants_vigilance_without_counters_but_not_to_a_late_creature(
             multiplier: 0,
             additional: 0,
             who: managym::state::ability::Actor::AnyPlayer,
+            divisor: 1,
             players: false,
         });
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -1339,5 +1340,172 @@ fn scourge_of_the_skyclaves_kicked_trigger_resolves_before_the_spell() {
         let scourge = permanent_of(&s, card).expect("Scourge survived entering");
         let row = observed(&s, scourge);
         assert_eq!((row.power, row.toughness), (size, size));
+    }
+}
+
+/// Spikefield Hazard pings any target; a permanent it damaged is exiled if it
+/// would die this turn, while an undamaged one goes to the graveyard.
+#[test]
+fn spikefield_hazard_exiles_only_what_it_damaged() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, zone_of},
+        play::cast_card,
+    };
+    use managym::state::zone::ZoneType;
+    for damaged in [false, true] {
+        let mut s =
+            five_color_unfunded_setup(&["Spikefield Hazard", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        if damaged {
+            s.set_player_mana_pool(0, "R");
+            let hazard =
+                crate::support::game::force_new_card_in_hand(&mut s, 0, "Spikefield Hazard");
+            cast_card(&mut s, hazard);
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            settle(&mut s);
+        }
+        s.set_player_mana_pool(0, "R");
+        let bolt = crate::support::game::force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let want = if damaged {
+            ZoneType::Exile
+        } else {
+            ZoneType::Graveyard
+        };
+        assert_eq!(zone_of(&s, card), Some(want));
+    }
+}
+
+#[test]
+fn spikefield_hazard_can_target_a_player() {
+    let mut s = five_color_setup(&["Spikefield Hazard"]);
+    cast(&mut s, "Spikefield Hazard");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 19);
+}
+
+/// CR 712.12: Riverglide Pathway offers both land faces; the back taps for {R}.
+#[test]
+fn riverglide_pathway_offers_both_faces_and_the_back_is_lavaglide() {
+    use crate::support::{game::move_to_hand, inspect::permanent_of, play::choose};
+    use managym::agent::action::Action;
+    use managym::state::card::SpellProfile;
+    for (profile, name) in [
+        (SpellProfile::Front, "Riverglide Pathway"),
+        (SpellProfile::BackFace, "Lavaglide Pathway"),
+    ] {
+        let mut s = five_color_setup(&["Riverglide Pathway"]);
+        let card = move_to_hand(&mut s, "Riverglide Pathway");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, profile: p, .. } if *object == card && *p == profile),
+        );
+        let land = permanent_of(&s, card).unwrap();
+        assert_eq!(s.game().characteristics(land).name, name);
+    }
+}
+
+/// Cast Shatterskull Smashing with `x`, targeting two Gray Ogres, then assign
+/// `first` of the divided damage to the first (CR 601.2d).
+fn shatterskull_dividing(
+    x: usize,
+    first: usize,
+) -> (
+    crate::support::game::Scenario,
+    [managym::state::game_object::PermanentId; 2],
+) {
+    use crate::support::play::{cast_owned, choose_mode};
+    let mut s = five_color_setup(&["Shatterskull Smashing", "Gray Ogre"]);
+    let ogres = [
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+    ];
+    s.set_player_mana_pool(0, &format!("{}RR", "R".repeat(x)));
+    cast_owned(&mut s, "Shatterskull Smashing");
+    choose_mode(&mut s, x);
+    for ogre in ogres {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    choose_mode(&mut s, first);
+    (s, ogres)
+}
+
+/// CR 107.3a, 601.2d: X below 6 divides X; at 6 or more it divides twice X, so
+/// the split is free (7 and 5), not a doubled even split (ruling 2020-09-25).
+#[test]
+fn shatterskull_smashing_divides_x_or_twice_x_at_six() {
+    for (x, first, total) in [(5, 3, 5), (6, 7, 12), (6, 11, 12)] {
+        let (mut s, ogres) = shatterskull_dividing(x, first);
+        settle(&mut s);
+        let left: Vec<_> = ogres
+            .iter()
+            .map(|ogre| s.game().state.permanents[*ogre].is_some())
+            .collect();
+        // Gray Ogre is 2/2: any share of 2 or more kills it.
+        let want = [first < 2, total - first < 2];
+        assert_eq!(left, want, "x={x} first={first}");
+    }
+}
+
+/// X = 0 casts with no targets at all (up to two targets, damage divided among zero).
+#[test]
+fn shatterskull_smashing_with_x_zero_needs_no_target() {
+    use crate::support::play::{cast_owned, choose_mode};
+    let mut s = five_color_setup(&["Shatterskull Smashing", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "RR");
+    cast_owned(&mut s, "Shatterskull Smashing");
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_some());
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// CR 608.2b: the announced division stands when a target becomes illegal;
+/// the other target takes only its own share.
+#[test]
+fn shatterskull_smashing_keeps_its_division_when_a_target_leaves() {
+    use crate::support::{game::move_card, inspect::card_of};
+    use managym::state::zone::ZoneType;
+    let (mut s, ogres) = shatterskull_dividing(6, 7);
+    let gone = card_of(&s, ogres[1]);
+    move_card(&mut s, gone, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogres[0]].is_none());
+}
+
+/// The back face is a land that taps for {R}; paying 3 life as it enters
+/// keeps it untapped, declining enters it tapped (CR 712.12, 614.12).
+#[test]
+fn shatterskull_the_hammer_pass_enters_untapped_only_for_three_life() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::permanent_named,
+        play::{choose, pay_or_decline},
+    };
+    use managym::agent::action::Action;
+    use managym::state::card::SpellProfile;
+    for paid in [true, false] {
+        let mut s = five_color_setup(&["Shatterskull Smashing"]);
+        let card = move_to_hand(&mut s, "Shatterskull Smashing");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, profile, .. } if *object == card && *profile == SpellProfile::BackFace),
+        );
+        pay_or_decline(&mut s, paid);
+        let land = permanent_named(&s, "Shatterskull, the Hammer Pass");
+        assert_eq!(s.life(0), if paid { 17 } else { 20 });
+        assert_eq!(
+            s.game().state.permanents[land].as_ref().unwrap().tapped,
+            !paid
+        );
     }
 }

@@ -574,7 +574,8 @@ impl<'a> ReferenceCensus<'a> {
             damage_pairs,
             damage_controllers,
             combat_hit_sources,
-            attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
+            damage_dealt_this_turn: _, // seats and colors only, no object identities
+            attacks_this_turn: _,      // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
             counters_put_this_turn: _, // per-object entries compared in `post_census_permanents_equivalent` for readers
             targeted_this_turn: _, // per-object entries compared beside `counters_put_this_turn`
@@ -692,6 +693,7 @@ impl<'a> ReferenceCensus<'a> {
             declined_blockers: _,    // vouched symmetry-breaking list for DeclareBlockers
             detached_declarers: _,   // already excluded from declaration candidates
             attack_tax_charged: _,   // the pending payment is the decision itself
+            enlist_asked: _,         // the pending enlist choice is the decision itself
         } = combat;
         for &id in first_strikers {
             self.mark_permanent(id);
@@ -866,6 +868,7 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_spell_on_stack(&mut self, spell: &SpellOnStack) {
         let SpellOnStack {
+            cast_condition_met: _,
             flash_cleanup_sacrifice: _,
             leave_stack: _,
             cast_from: _,
@@ -1245,6 +1248,10 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::ClassLevelGained { permanent, .. }
             | GameEvent::BecameMonstrous { permanent, .. }
             | GameEvent::LastCounterRemoved { permanent, .. } => self.mark_permanent(*permanent),
+            GameEvent::CreatureEnlisted { attacker, enlisted } => {
+                self.mark_permanent(*attacker);
+                self.mark_permanent(*enlisted);
+            }
             GameEvent::PermanentTargeted {
                 permanent,
                 by,
@@ -1608,6 +1615,7 @@ impl<'a> ReferenceCensus<'a> {
             triggering_amount: _,
             triggering_modes: _,
             announced_costs: _,
+            cast_condition_met: _,
             x: _,
             times_paid: _,
             spent,
@@ -2014,7 +2022,9 @@ impl<'a> ReferenceCensus<'a> {
                 assigned: _,
             } => {
                 self.mark_object(*attacker);
-                self.mark_object(*blocker);
+                if let Some(blocker) = blocker {
+                    self.mark_object(*blocker);
+                }
             }
             Decision::OrderReplacement {
                 player: _,
@@ -2276,6 +2286,7 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(object);
                 }
             }
+            Decision::ChooseRoomDoor { room, .. } => self.mark_object(*room),
             Decision::OrderGraveyard {
                 object_ids, rest, ..
             } => {
@@ -3514,6 +3525,11 @@ impl Game {
         }
         let turn = &self.state.turn;
         let own = left_view.source_history_reads;
+        // A permanent whose own abilities read which source paid for a spell
+        // is a distinct mana producer from its twin.
+        if own.reads(HistoryReads::MANA_SOURCES) {
+            return false;
+        }
         if (own.reads(HistoryReads::ENTRY)
             && left.entered_this_turn(turn.turn_number)
                 != right.entered_this_turn(turn.turn_number))
@@ -3632,6 +3648,7 @@ impl Game {
             | Decision::Surveil { .. }
             | Decision::OrderLibrary { .. }
             | Decision::OrderGraveyard { .. }
+            | Decision::ChooseRoomDoor { .. }
             | Decision::OrderSpellCopies { .. }
             | Decision::PartitionPiles { .. }
             | Decision::ChoosePile { .. }

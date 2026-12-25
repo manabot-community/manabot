@@ -61,3 +61,24 @@ fn tormods_crypt_exiles_the_targeted_graveyard() {
         .battlefield_permanents_named(0, "Tormod's Crypt")
         .is_empty());
 }
+
+/// Elves of Deep Shadow's mana ability pings its controller (CR 605.1a).
+mod elves_of_deep_shadow {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, settle, tap_for_mana},
+    };
+
+    #[test]
+    fn tapping_for_black_deals_one_damage_to_you() {
+        let mut s = five_color_unfunded_setup(&["Elves of Deep Shadow", "Dark Ritual"]);
+        let elves = s.force_permanent_on_battlefield(0, "Elves of Deep Shadow");
+        clear_summoning_sickness(&mut s, elves);
+        let ritual = force_new_card_in_hand(&mut s, 0, "Dark Ritual");
+        cast_card(&mut s, ritual);
+        tap_for_mana(&mut s, elves);
+        settle(&mut s);
+        assert_eq!(s.life(0), 19);
+        assert!(crate::support::inspect::tapped(&s, elves));
+    }
+}

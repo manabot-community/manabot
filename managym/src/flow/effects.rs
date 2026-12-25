@@ -17,7 +17,12 @@
 
 use crate::{
     experience::PresentationRule,
-    flow::{game::Game, resolution::TargetingSource, turn::NextTurn},
+    flow::{
+        game::Game,
+        proposed_event::{EventBinding, ZoneEntry},
+        resolution::TargetingSource,
+        turn::NextTurn,
+    },
     state::{
         ability::DamageKind,
         card::{
@@ -28,6 +33,7 @@ use crate::{
         game_object::{AttachmentTarget, ObjectId, PermanentId, PermanentVec, PlayerId, Timestamp},
         mana::Color,
         permanent::Permanent,
+        zone::ZoneType,
     },
 };
 
@@ -476,6 +482,7 @@ impl Game {
                 what: GraveyardMover::This | GraveyardMover::ThisPermanent,
                 to: ReplacementZone::Exile,
                 counter: None,
+                linked: false,
             }))
     }
 
@@ -888,17 +895,48 @@ impl Game {
         super::mana::CostBudget {
             life: self.state.players[player.0].life,
             cant_change: self.life_total_cant_change(player),
-            graveyard: self
-                .state
-                .zone_cards(crate::state::zone::ZoneType::Graveyard, player)
-                .count() as u32,
+            graveyard: self.state.zone_cards(ZoneType::Graveyard, player).count() as u32,
+            library_for_life: self.library_for_life(player),
         }
+    }
+
+    fn library_for_life(&self, player: PlayerId) -> Option<u32> {
+        self.player_has(player, &Modification::ExileLibraryInsteadOfPayLife)
+            .then(|| self.state.zones.size(ZoneType::Library, player) as u32)
     }
 
     /// CR 119.4: paying zero is always legal. Positive payments require life
     /// that can change (CR 119.8), at least equal to the amount.
     pub(crate) fn can_pay_life(&self, player: PlayerId, life: u32) -> bool {
         life == 0 || self.life_budget(player).can_pay(life)
+    }
+
+    /// CR 119.4, 118.11: callers have already checked the life total.
+    pub(crate) fn pay_life(&mut self, player: PlayerId, life: u32) {
+        if life == 0 {
+            return;
+        }
+        if self
+            .library_for_life(player)
+            .is_some_and(|size| size >= life)
+        {
+            self.exile_for_life(player, life);
+        } else {
+            self.change_life(player, -(life as i32));
+        }
+    }
+
+    /// CR 614.1a, 701.10: exile the top cards simultaneously.
+    pub(super) fn exile_for_life(&mut self, player: PlayerId, life: u32) {
+        let moves = self
+            .library_top_objects(player, life as usize)
+            .into_iter()
+            .map(|object| {
+                self.zone_move_proposal(object, ZoneType::Exile, ZoneEntry::library_top())
+            });
+        let batch = self.event_batch(EventBinding::None, moves);
+        self.complete_immediate_batch(batch);
+        self.refresh_visible_cards();
     }
 
     /// Whether the permanent is phased out (CR 702.26b): the one authority

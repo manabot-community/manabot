@@ -1,5 +1,5 @@
 use crate::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
-use crate::stack_object::AdditionalCostKind;
+use crate::stack_object::{AdditionalCostKind, AnnouncedCosts};
 use std::{borrow::Cow, sync::LazyLock};
 
 use super::card::{CardType, Keyword, Keywords};
@@ -850,6 +850,9 @@ pub enum TriggerCondition {
     /// "Whenever [subject] becomes monstrous" (CR 701.37); the trigger's X is
     /// the monstrosity amount (CR 701.37c).
     BecomesMonstrous { subject: TriggerSubject },
+    /// "Whenever [subject] enlists a creature" (CR 702.154c): the attacker
+    /// tapped a nonattacking creature to pay its enlist cost.
+    Enlists { subject: TriggerSubject },
     /// "Whenever [subject] becomes tapped."
     BecomesTapped {
         subject: TriggerSubject,
@@ -1211,6 +1214,10 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "AttackedKind::is_any")]
         attacked_kind: AttackedKind,
     },
+    /// "This ability triggers only once" (CR 603.2h): the source incarnation
+    /// puts it on the stack at most once (CR 400.7). A trigger that an
+    /// intervening "if" (CR 603.4) keeps off the stack does not spend it.
+    Once { condition: Box<TriggerCondition> },
 }
 
 /// The one vocabulary for "if ..." and "as long as ...": a question asked
@@ -1367,6 +1374,11 @@ pub enum Condition {
         who: Actor,
         source: CardPredicate,
     },
+    /// "As you cast this spell, if [condition]": the inner condition judged
+    /// for the caster as the spell finished being cast (CR 601.2i), kept
+    /// through resolution (CR 608.2h). A copy was not cast (CR 707.10), so
+    /// it is false. A face holds at most one distinct inner condition.
+    AsCast(Box<Condition>),
     /// The spell or the spell that became this permanent was kicked (CR 702.33).
     Kicked,
     /// The spell that became this permanent was cast with its offspring cost
@@ -2026,7 +2038,8 @@ impl Condition {
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
             | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
-            Self::Kicked
+            Self::AsCast(_)
+            | Self::Kicked
             | Self::OffspringPaid
             | Self::GiftPromised
             | Self::AdditionalCostPaid(_) => read == ContextRead::SourceCastPayment,
@@ -2121,7 +2134,8 @@ impl Condition {
             } => attachment.needs().union(Needs::predicate(predicate)),
             // The batch rides the trigger itself; declaration judged it first.
             Self::RememberedAttackersAtYou(_) => Needs::TRIGGERING,
-            Self::Kicked
+            Self::AsCast(_)
+            | Self::Kicked
             | Self::OffspringPaid
             | Self::GiftPromised
             | Self::AdditionalCostPaid(_)
@@ -2401,6 +2415,7 @@ pub enum GreatestProperty {
     PartialEq,
     Eq,
     serde::Serialize,
+    serde::Deserialize,
     crate::walk::Walk,
     Default,
 )]
@@ -3352,6 +3367,8 @@ pub struct ValueNeeds {
     pub triggering: bool,
     pub affected: bool,
     pub frame: bool,
+    /// The batch members a trigger remembers (CR 603.4), readable at trigger time.
+    pub remembered: bool,
     pub announced_x: bool,
 }
 
@@ -3363,6 +3380,7 @@ impl ValueNeeds {
         triggering: false,
         affected: false,
         frame: false,
+        remembered: false,
         announced_x: false,
     };
     pub const SOURCE: Self = Self {
@@ -3392,6 +3410,10 @@ impl ValueNeeds {
         frame: true,
         ..Self::NONE
     };
+    pub const REMEMBERED: Self = Self {
+        remembered: true,
+        ..Self::NONE
+    };
     pub const ANNOUNCED_X: Self = Self {
         announced_x: true,
         ..Self::NONE
@@ -3400,6 +3422,7 @@ impl ValueNeeds {
         .union(Self::ANNOUNCED_COSTS)
         .union(Self::TRIGGERING)
         .union(Self::FRAME)
+        .union(Self::REMEMBERED)
         .union(Self::ANNOUNCED_X);
 
     pub const fn union(self, other: Self) -> Self {
@@ -3410,6 +3433,7 @@ impl ValueNeeds {
             triggering: self.triggering || other.triggering,
             affected: self.affected || other.affected,
             frame: self.frame || other.frame,
+            remembered: self.remembered || other.remembered,
             announced_x: self.announced_x || other.announced_x,
         }
     }
@@ -3421,6 +3445,7 @@ impl ValueNeeds {
             && (!self.triggering || bindings.triggering)
             && (!self.affected || bindings.affected)
             && (!self.frame || bindings.frame)
+            && (!self.remembered || bindings.remembered)
             && (!self.announced_x || bindings.announced_x)
     }
 
@@ -3466,6 +3491,13 @@ pub enum EffectValue {
         of: Box<ObjectSelector>,
         property: ObjectProperty,
         aggregate: Aggregate,
+    },
+    /// Damage dealt this turn by sources of `color` that `who` controlled
+    /// when they dealt it (CR 120.2, 608.2h).
+    DamageDealtThisTurn {
+        who: PlayerSelector,
+        kind: DamageKind,
+        color: Color,
     },
     #[author(integer)]
     Fixed(i32),
@@ -3574,6 +3606,12 @@ pub enum EffectValue {
     TimesPaid,
     /// The announced count of the specified printed additional cost (CR 601.2b).
     TimesAdditionalCostPaid(AdditionalCostKind),
+    /// Matching creatures declared as attackers this turn by the specified actor.
+    AttackedThisTurnBy {
+        #[author(default = Box::<CardPredicate>::default())]
+        predicate: Box<CardPredicate>,
+        who: Actor,
+    },
 }
 
 /// One cost element (CR 118.1), wherever it is paid: an activation's cost,
@@ -4394,22 +4432,9 @@ pub enum ObjectSelector {
         except: Option<Except>,
     },
     /// Every matching permanent, graveyard or exile card, or spell (CR 112.1).
-    /// A bound controller narrows battlefield and stack matches.
-    Each {
-        clause: Box<ObjectClause>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        controller: Option<BoundController>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        except: Option<Except>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        max_mana_value: Option<Box<EffectValue>>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        exact_mana_value: Option<Box<EffectValue>>,
-        /// "with toughness N or less", N read as the instruction resolves
-        /// (CR 608.2h), checked against effective toughness.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        max_toughness: Option<Box<EffectValue>>,
-    },
+    /// A bound controller narrows battlefield and stack matches. Boxed so the
+    /// bounds do not size every `Effect`.
+    Each(Box<EachSelector>),
     /// The object a continuous effect is modifying.
     Affected,
     /// Players named by a player-accepting verb. Use `Target` or
@@ -4425,6 +4450,52 @@ pub enum ObjectSelector {
         owner: PlayerSelector,
         predicate: Box<CardPredicate>,
     },
+}
+
+/// The clause and bounds of [`ObjectSelector::Each`].
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
+pub struct EachSelector {
+    pub clause: Box<ObjectClause>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub controller: Option<BoundController>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub except: Option<Except>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_mana_value: Option<Box<EffectValue>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exact_mana_value: Option<Box<EffectValue>>,
+    /// "with toughness N or less", N read as the instruction resolves
+    /// (CR 608.2h), checked against effective toughness.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_toughness: Option<Box<EffectValue>>,
+    /// "with power N or greater", N read as the instruction resolves
+    /// (CR 608.2h), checked against effective power (CR 613.1g).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_power: Option<Box<EffectValue>>,
+}
+
+impl EachSelector {
+    pub fn new(clause: ObjectClause) -> Self {
+        Self {
+            clause: Box::new(clause),
+            controller: None,
+            except: None,
+            max_mana_value: None,
+            exact_mana_value: None,
+            max_toughness: None,
+            min_power: None,
+        }
+    }
 }
 
 /// A player binding that further restricts the controller of an `Each` match.
@@ -4449,6 +4520,10 @@ pub enum BoundController {
     DamagedBySourceInCombat,
     /// The event-fixed player of the trigger.
     TriggeringPlayer,
+    /// The recipient player of the instruction's current per-recipient
+    /// evaluation (CR 608.2c): "each player ... equal to the number of
+    /// nonbasic lands that player controls".
+    AffectedPlayer,
 }
 
 /// What a `Chosen` or `Each` selector leaves out.
@@ -4557,51 +4632,40 @@ impl ObjectSelector {
 
     fn unrestricted_each_clause(&self) -> Option<&ObjectClause> {
         match self {
-            Self::Each {
-                clause,
-                controller: None,
-                except: None,
-                max_mana_value: None,
-                exact_mana_value: None,
-                max_toughness: None,
-            } => Some(clause),
+            Self::Each(each) => match &**each {
+                EachSelector {
+                    clause,
+                    controller: None,
+                    except: None,
+                    max_mana_value: None,
+                    exact_mana_value: None,
+                    max_toughness: None,
+                    min_power: None,
+                } => Some(clause),
+                _ => None,
+            },
             _ => None,
         }
     }
 
     /// Every card object admitted by a battlefield or public card zone clause.
     pub fn each(clause: ObjectClause) -> Self {
-        Self::Each {
-            clause: Box::new(clause),
-            controller: None,
-            except: None,
-            max_mana_value: None,
-            exact_mana_value: None,
-            max_toughness: None,
-        }
+        Self::Each(Box::new(EachSelector::new(clause)))
     }
 
     pub fn each_controlled_by(controller: BoundController, predicate: CardPredicate) -> Self {
-        Self::Each {
-            clause: Box::new(ObjectClause::permanent(predicate)),
+        Self::Each(Box::new(EachSelector {
             controller: Some(controller),
-            except: None,
-            max_mana_value: None,
-            exact_mana_value: None,
-            max_toughness: None,
-        }
+            ..EachSelector::new(ObjectClause::permanent(predicate))
+        }))
     }
 
     /// "Each other [predicate] you control".
     pub fn each_other_you_control(predicate: CardPredicate) -> Self {
-        Self::Each {
-            clause: Box::new(ObjectClause::permanent_you_control(predicate)),
-            controller: None,
+        Self::Each(Box::new(EachSelector {
             except: Some(Except::This),
-            max_mana_value: None,
-            exact_mana_value: None,
-            max_toughness: None,
-        }
+            ..EachSelector::new(ObjectClause::permanent_you_control(predicate))
+        }))
     }
 
     /// "A [predicate] you control", chosen as the instruction resolves.
@@ -4659,11 +4723,8 @@ impl ObjectSelector {
             | Self::Targets
             | Self::TargetAndSameName(_)
             | Self::ClauseTarget(_)
-            | Self::AllTargets
-            | Self::Each {
-                controller: Some(BoundController::TargetPlayer),
-                ..
-            } => true,
+            | Self::AllTargets => true,
+            Self::Each(each) => each.controller == Some(BoundController::TargetPlayer),
             Self::Players(who) => who.reads_target(),
             Self::Matching { of, .. } | Self::AttachedTo(of) => of.reads_target(),
             Self::Union(members) => members.iter().any(Self::reads_target),
@@ -4687,10 +4748,9 @@ impl ObjectSelector {
             Self::GraveyardTopMatching { owner: player, .. }
             | Self::LibraryTopOf { player, .. }
             | Self::ZoneOf { player, .. } => player.declared_target(),
-            Self::Each {
-                controller: Some(BoundController::TargetPlayer),
-                ..
-            } => Some(&TARGET_PLAYER),
+            Self::Each(each) if each.controller == Some(BoundController::TargetPlayer) => {
+                Some(&TARGET_PLAYER)
+            }
             Self::This
             | Self::Targets
             | Self::Affected
@@ -4702,9 +4762,9 @@ impl ObjectSelector {
             | Self::AttackedDefender
             | Self::Stack { .. }
             | Self::Attached
+            | Self::Remembered
             | Self::CreatedThisWay
             | Self::Amassed
-            | Self::Remembered
             | Self::LibraryExceptBottom
             | Self::ExiledWithSource
             | Self::Grantor
@@ -4725,7 +4785,7 @@ impl ObjectSelector {
             | Self::NextSpellYouCast
             | Self::Players(_)
             | Self::Chosen { .. }
-            | Self::Each { .. } => None,
+            | Self::Each(_) => None,
         }
     }
 
@@ -5283,6 +5343,14 @@ pub enum Effect {
     Solve {
         what: ObjectSelector,
     },
+    /// Unlock a locked door of each Room `what` names (CR 709.5e), firing its
+    /// unlock triggers. A Room reaches the battlefield with a door unlocked
+    /// (CR 709.5a), so a locked Room has one locked door; one with neither
+    /// unlocked offers its controller the door to unlock. A fully unlocked Room
+    /// stays so.
+    UnlockDoor {
+        what: ObjectSelector,
+    },
     /// Suspect each permanent `what` names (CR 701.60a): it gains menace and
     /// can't block; one already suspected stays so.
     Suspect {
@@ -5624,6 +5692,16 @@ pub enum Effect {
     SearchAndExileNamed {
         player: PlayerSelector,
         named: ObjectSelector,
+        /// "Any number of cards with that name" (CR 701.23b): the searcher
+        /// may stop at any time rather than exiling every match.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        any_number: bool,
+        /// After the shuffle, the searched player draws a card for each card
+        /// exiled from their hand this way (Deadly Cover-Up).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        draw_for_hand_exiled: bool,
     },
     /// Choose X and optionally pay that much generic mana during resolution.
     /// The paid branch reads X from the frame; `WhenYouDo` retains it.
@@ -5946,6 +6024,15 @@ pub enum Effect {
         #[author(default = EffectValue::Fixed(1))]
         #[serde(skip_serializing_if = "is_fixed_one")]
         count: EffectValue,
+    },
+    /// The selected permanent explores (CR 701.44a): its controller reveals
+    /// the top card of their library, puts it into their hand if it is a land
+    /// card, and otherwise puts a +1/+1 counter on the permanent and may put
+    /// the card into their graveyard. An empty library still earns the
+    /// counter (CR 701.44b); a permanent that has left the battlefield gets
+    /// none (CR 701.44c).
+    Explore {
+        what: ObjectSelector,
     },
     /// The selected players lose `amount` life (not damage, CR 119.3).
     LoseLife {
@@ -6437,6 +6524,9 @@ pub enum Effect {
     /// owned by the resolving player and put it into their library.
     Conjure {
         cards: Vec<String>,
+        #[author(default = ZoneType::Library)]
+        #[serde(default, skip_serializing_if = "is_library_zone")]
+        zone: ZoneType,
     },
     /// CR 701.54. Advance the emblem, then choose a bearer if possible.
     RingTemptsYou,
@@ -6444,6 +6534,9 @@ pub enum Effect {
     ChooseRingBearer {
         what: ObjectSelector,
     },
+    /// CR 702.154a: the source attacker taps the chosen creature as its
+    /// enlist cost. Only an enlist choice (`Decision::ChooseObject`) carries it.
+    Enlist,
 }
 
 /// When "exile cards from the top of your library until ..." stops (CR 701.13a).
@@ -7314,6 +7407,10 @@ pub struct TargetRequirement {
     pub max_mana_value: Option<Box<EffectValue>>,
     /// "With mana value X" (exactly), read like `max_mana_value`.
     pub exact_mana_value: Option<Box<EffectValue>>,
+    /// CR 601.2c, 702.166a: the clause names targets only when this optional
+    /// additional cost was paid (Brave the Wilds); unpaid, it has none and
+    /// its effects are skipped.
+    pub only_if_paid: Option<AdditionalCostKind>,
 }
 
 // The token encoder needs a named struct. Serde flatten would emit a map
@@ -7337,6 +7434,7 @@ impl serde::Serialize for TargetRequirement {
             relation,
             max_mana_value,
             exact_mana_value,
+            only_if_paid,
         } = self;
         macro_rules! fields {
             ($($name:literal => $value:expr),+ $(,)?) => {{
@@ -7363,6 +7461,7 @@ impl serde::Serialize for TargetRequirement {
             "relation" => relation.as_ref(),
             "max_mana_value" => max_mana_value.as_ref(),
             "exact_mana_value" => exact_mana_value.as_ref(),
+            "only_if_paid" => only_if_paid.as_ref(),
         }
     }
 }
@@ -7438,12 +7537,9 @@ impl ObjectSelector {
             Some(Except::Triggering) => Needs::TRIGGERING,
             Some(Except::Matching { predicate, .. }) => Needs::predicate(predicate),
             Some(
-                Except::Moved
-                | Except::Target
-                | Except::CreatedThisWay
-                | Except::Remembered
-                | Except::SelectedAndKin,
+                Except::Moved | Except::Target | Except::CreatedThisWay | Except::SelectedAndKin,
             ) => Needs::FRAME,
+            Some(Except::Remembered) => Needs::REMEMBERED,
         };
         match self {
             Self::This | Self::Attached => Needs::SOURCE,
@@ -7451,6 +7547,7 @@ impl ObjectSelector {
             Self::Triggering | Self::TriggeringSpellTargets => Needs::TRIGGERING,
             Self::TriggeringDamageRecipient | Self::AttackedDefender => Needs::FRAME,
             Self::CountersPutThisWay => Needs::FRAME,
+            Self::Remembered => Needs::REMEMBERED,
             Self::Players(who) => Needs::FRAME.union(who.needs()),
             Self::Zone(_) => Needs::default(),
             Self::Matching { of, predicate, .. } => of.needs().union(Needs::predicate(predicate)),
@@ -7461,16 +7558,19 @@ impl ObjectSelector {
             Self::CanEquip { equipment, hosts } => {
                 Needs::FRAME.union(equipment.needs()).union(hosts.needs())
             }
-            Self::Each {
-                clause,
-                controller,
-                except,
-                exact_mana_value,
-                max_mana_value,
-                max_toughness,
-            } => {
+            Self::Each(each) => {
+                let EachSelector {
+                    clause,
+                    controller,
+                    except,
+                    exact_mana_value,
+                    max_mana_value,
+                    max_toughness,
+                    min_power,
+                } = &**each;
                 let binding = match controller {
                     None | Some(BoundController::ChosenPlayer) => Needs::default(),
+                    Some(BoundController::AffectedPlayer) => Needs::AFFECTED,
                     Some(BoundController::TargetPlayer) => Needs::FRAME,
                     Some(BoundController::TriggeringPlayer) => {
                         Needs::FRAME.union(Needs::TRIGGERING)
@@ -7479,7 +7579,7 @@ impl ObjectSelector {
                         Needs::FRAME.union(Needs::SOURCE)
                     }
                 };
-                [exact_mana_value, max_mana_value, max_toughness]
+                [exact_mana_value, max_mana_value, max_toughness, min_power]
                     .into_iter()
                     .flatten()
                     .map(|value| value.needs())
@@ -7506,7 +7606,6 @@ impl ObjectSelector {
             | Self::Targets
             | Self::AllTargets
             | Self::TargetAndSameName(_)
-            | Self::Remembered
             | Self::LibraryExceptBottom
             | Self::CreatedThisWay
             | Self::Amassed
@@ -7549,17 +7648,19 @@ impl ObjectSelector {
             Self::GraveyardTopMatching { owner, .. } => owner.reads(read),
             Self::LibraryTop(count) => count.reads(read),
             Self::LibraryTopOf { player, count } => player.reads(read) || count.reads(read),
-            Self::Each {
-                clause: _,
-                controller,
-                except,
-                exact_mana_value,
-                max_mana_value,
-                max_toughness,
-            } => {
+            Self::Each(each) => {
+                let EachSelector {
+                    clause: _,
+                    controller,
+                    except,
+                    exact_mana_value,
+                    max_mana_value,
+                    max_toughness,
+                    min_power,
+                } = &**each;
                 controller.is_some_and(|controller| controller.reads(read))
                     || except.as_ref().is_some_and(|except| except.reads(read))
-                    || [exact_mana_value, max_mana_value, max_toughness]
+                    || [exact_mana_value, max_mana_value, max_toughness, min_power]
                         .into_iter()
                         .flatten()
                         .any(|value| value.reads(read))
@@ -7598,7 +7699,7 @@ impl BoundController {
             Self::ChosenPlayer | Self::DamagedBySourceInCombat => {
                 read == ContextRead::SourceRecordedState
             }
-            Self::TargetPlayer => false,
+            Self::TargetPlayer | Self::AffectedPlayer => false,
             Self::TriggeringPlayer => read == ContextRead::TriggeringEventValue,
         }
     }
@@ -7773,13 +7874,15 @@ impl TargetRequirement {
             relation,
             max_mana_value,
             exact_mana_value,
+            only_if_paid,
         } = self;
         (*chooser == TargetChooser::TriggeringPlayer && read == ContextRead::TriggeringEventValue)
             || condition.as_ref().is_some_and(|c| c.reads(read))
             || (read == ContextRead::SourceRecordedState && spec.exiled_with_source)
             || (read == ContextRead::AnnouncedX && *max_x)
             || (read == ContextRead::SourceObject && *another)
-            || (read == ContextRead::SourceCastPayment && up_to_if_kicked.is_some())
+            || (read == ContextRead::SourceCastPayment
+                && (up_to_if_kicked.is_some() || only_if_paid.is_some()))
             || relation.as_ref().is_some_and(|r| r.reads(read))
             || division.as_ref().is_some_and(|v| v.reads(read))
             || total_mana_value_at_most
@@ -7816,6 +7919,7 @@ impl TargetRequirement {
             relation: None,
             max_mana_value: None,
             exact_mana_value: None,
+            only_if_paid: None,
         }
     }
 
@@ -7838,9 +7942,17 @@ impl TargetRequirement {
         self.max_x && self.min > 0
     }
 
+    /// Whether this clause's gating additional cost went unpaid (CR 601.2c).
+    pub fn unpaid(&self, costs: &AnnouncedCosts) -> bool {
+        self.only_if_paid
+            .is_some_and(|kind| costs.paid_count(kind) == 0)
+    }
+
     /// The fewest targets this requirement allows with X announced as `x`.
-    pub fn min_for(&self, x: i32, kicked: bool) -> usize {
-        if kicked && self.up_to_if_kicked.is_some() {
+    pub fn min_for(&self, x: i32, costs: &AnnouncedCosts) -> usize {
+        if self.unpaid(costs)
+            || (costs.has_optional_additional_cost() && self.up_to_if_kicked.is_some())
+        {
             0
         } else if self.exact_x() {
             usize::try_from(x).unwrap_or(0)
@@ -7850,7 +7962,11 @@ impl TargetRequirement {
     }
 
     /// The most targets this requirement allows with X announced as `x`.
-    pub fn max_for(&self, x: i32, kicked: bool) -> usize {
+    pub fn max_for(&self, x: i32, costs: &AnnouncedCosts) -> usize {
+        if self.unpaid(costs) {
+            return 0;
+        }
+        let kicked = costs.has_optional_additional_cost();
         let max = if let Some(max) = self.up_to_if_kicked.filter(|_| kicked) {
             max as usize
         } else if self.max_x {
@@ -8031,6 +8147,7 @@ impl Effect {
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Solve { .. }
+            | Self::UnlockDoor { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8080,9 +8197,11 @@ impl Effect {
             | Self::Counter { .. }
             | Self::DrawCards { .. }
             | Self::Connive { .. }
+            | Self::Explore { .. }
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
             | Self::RingTemptsYou
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -8225,6 +8344,7 @@ impl Effect {
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Solve { .. }
+            | Self::UnlockDoor { .. }
             | Self::Suspect { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -8283,6 +8403,8 @@ impl Effect {
             | Self::RepeatWhile { .. }
             | Self::Counter { .. }
             | Self::RingTemptsYou
+            | Self::Explore { .. }
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
@@ -8422,6 +8544,7 @@ impl Effect {
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Solve { .. }
+            | Self::UnlockDoor { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8476,9 +8599,11 @@ impl Effect {
             | Self::Counter { .. }
             | Self::DrawCards { .. }
             | Self::Connive { .. }
+            | Self::Explore { .. }
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
             | Self::RingTemptsYou
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -8568,6 +8693,7 @@ impl Effect {
                 spell: selector, ..
             }
             | Effect::Connive { what: selector, .. }
+            | Effect::Explore { what: selector }
             | Effect::Endure { what: selector, .. }
             | Effect::CreateTokenCopy { of: selector, .. }
             | Effect::OpponentChoosesRevealed { from: selector, .. }
@@ -8596,6 +8722,7 @@ impl Effect {
             | Effect::ChooseRingBearer { what: selector }
             | Effect::Harness { what: selector }
             | Effect::Solve { what: selector }
+            | Effect::UnlockDoor { what: selector, .. }
             | Effect::Suspect { what: selector }
             | Effect::Monstrosity { what: selector, .. }
             | Effect::PhaseOut { what: selector }
@@ -8679,6 +8806,7 @@ impl Effect {
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
             | Self::RingTemptsYou
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::Amass { .. }
             | Self::Incubate { .. }
@@ -8802,6 +8930,7 @@ impl Effect {
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Solve { .. }
+            | Self::UnlockDoor { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8858,6 +8987,8 @@ impl Effect {
             | Self::Counter { .. }
             | Self::Connive { .. }
             | Self::RingTemptsYou
+            | Self::Explore { .. }
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -9058,6 +9189,7 @@ impl Effect {
             Self::MillCards { .. }
             | Self::DrawCards { .. }
             | Self::Connive { .. }
+            | Self::Explore { .. }
             | Self::Learn
             | Self::ManifestDread
             | Self::Cloak
@@ -9113,6 +9245,7 @@ impl Effect {
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Solve { .. }
+            | Self::UnlockDoor { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -9175,6 +9308,7 @@ impl Effect {
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
             | Self::RingTemptsYou
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -10121,6 +10255,7 @@ impl EffectValue {
             }
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }
+            | Self::DamageDealtThisTurn { who, .. }
             | Self::Devotion { who, .. } => who.reads(read),
             Self::Arithmetic { left, right, .. } => left.reads(read) || right.reads(read),
             Self::Objects { of, .. } => of.reads(read),
@@ -10139,7 +10274,8 @@ impl EffectValue {
             | Self::DistinctPermanentNames(_)
             | Self::MostPermanentsSharingName(_)
             | Self::PermanentsEnteredThisTurn { .. }
-            | Self::AttackedThisTurn(_) => false,
+            | Self::AttackedThisTurn(_)
+            | Self::AttackedThisTurnBy { .. } => false,
         }
     }
 
@@ -10149,7 +10285,8 @@ impl EffectValue {
             Self::Fixed(_) | Self::GraveyardsAtLeast { .. } => Needs::default(),
             Self::DistinctPermanentNames(predicate)
             | Self::MostPermanentsSharingName(predicate)
-            | Self::AttackedThisTurn(predicate) => Needs::predicate(predicate),
+            | Self::AttackedThisTurn(predicate)
+            | Self::AttackedThisTurnBy { predicate, .. } => Needs::predicate(predicate),
             Self::PermanentsEnteredThisTurn { predicate, another } => {
                 let needs = Needs::predicate(predicate);
                 if *another {
@@ -10161,6 +10298,7 @@ impl EffectValue {
             Self::Arithmetic { left, right, .. } => left.needs().union(right.needs()),
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }
+            | Self::DamageDealtThisTurn { who, .. }
             | Self::Devotion { who, .. } => who.needs(),
             Self::Property { of, .. } | Self::Objects { of, .. } => of.needs(),
             Self::SpellsCastBeforeTriggering { spells, .. } => Needs::FRAME
@@ -10322,11 +10460,11 @@ impl<'a> TargetClauseRef<'a> {
     pub fn needs_partner(self) -> bool {
         self.bounds.needs_partner()
     }
-    pub fn min_for(self, x: i32, kicked: bool) -> usize {
-        self.bounds.min_for(x, kicked)
+    pub fn min_for(self, x: i32, costs: &AnnouncedCosts) -> usize {
+        self.bounds.min_for(x, costs)
     }
-    pub fn max_for(self, x: i32, kicked: bool) -> usize {
-        self.bounds.max_for(x, kicked)
+    pub fn max_for(self, x: i32, costs: &AnnouncedCosts) -> usize {
+        self.bounds.max_for(x, costs)
     }
 }
 
@@ -10625,6 +10763,7 @@ impl TriggerCondition {
             Self::WasCast { condition }
             | Self::WasCreated { condition }
             | Self::OnceEachTurn { condition, .. }
+            | Self::Once { condition }
             | Self::FromZone { condition, .. }
             | Self::EnteredOrCastFrom { condition, .. }
             | Self::Prepared { condition }
@@ -10656,6 +10795,7 @@ impl TriggerCondition {
             | Self::Blocks { .. }
             | Self::BecomesBlocked { .. }
             | Self::BecomesMonstrous { .. }
+            | Self::Enlists { .. }
             | Self::BecomesTapped { .. }
             | Self::BecomesUntapped { .. }
             | Self::TappedForMana { .. }
@@ -10735,6 +10875,15 @@ impl TriggerCondition {
     /// Whether this condition is checked against the game state (CR 603.8).
     pub fn is_state(&self) -> bool {
         matches!(self, Self::State(_))
+    }
+
+    /// Whether a `Once` wrapper (CR 603.2h) limits this condition.
+    pub fn once(&self) -> bool {
+        match self {
+            Self::Once { .. } => true,
+            Self::AnyOf(alternatives) => alternatives.iter().any(Self::once),
+            _ => self.inner().is_some_and(Self::once),
+        }
     }
 
     pub fn once_each_turn(&self) -> bool {
@@ -11162,11 +11311,12 @@ mod tests {
             panic!("one inferred clause");
         };
         let one = TargetRequirement::one(TargetSpec::any_target());
+        let kicked = crate::stack_object::AnnouncedCosts::from_legacy_kicked(None);
         assert!(clause.explicit().is_none());
         assert_eq!(*clause.spec, one.spec);
         assert_eq!(
-            (clause.min_for(3, true), clause.max_for(3, true)),
-            (one.min_for(3, true), one.max_for(3, true))
+            (clause.min_for(3, &kicked), clause.max_for(3, &kicked)),
+            (one.min_for(3, &kicked), one.max_for(3, &kicked))
         );
         assert_eq!(
             (clause.another(), clause.chooser(), clause.relation()),
@@ -11263,14 +11413,11 @@ mod tests {
         assert!(chosen(Except::Remembered).reads(R::Remembered));
         assert!(chosen(Except::This).reads(R::SourceObject));
         assert!(!chosen(Except::Moved).reads(R::SourceObject));
-        let each = ObjectSelector::Each {
-            clause: Box::new(ObjectClause::default()),
+        let each = ObjectSelector::Each(Box::new(super::EachSelector {
             controller: Some(BoundController::ChosenPlayer),
             except: Some(Except::This),
-            max_mana_value: None,
-            exact_mana_value: None,
-            max_toughness: None,
-        };
+            ..super::EachSelector::new(ObjectClause::default())
+        }));
         assert!(each.reads(R::SourceObject) && each.reads(R::SourceRecordedState));
         assert!(PlayerSelector::SourceOwner.reads(R::SourceObject));
 
@@ -11455,6 +11602,10 @@ impl crate::walk::Walk for AbilityKey {
 
 fn is_one_attacker(count: &usize) -> bool {
     *count == 1
+}
+
+fn is_library_zone(zone: &ZoneType) -> bool {
+    *zone == ZoneType::Library
 }
 
 fn is_one_trigger(max: &u8) -> bool {

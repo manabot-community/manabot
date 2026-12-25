@@ -162,6 +162,69 @@
     "text_box": "When this Case enters, choose target creature you don't control. Each creature you control deals 1 damage to that creature.\nTo solve — Three or more creatures attacked this turn. (If unsolved, solve at the beginning of your end step.)\nSolved — Creatures you control get +1/+0."
   },
   {
+    "key": "mkm.case_of_the_uneaten_feast",
+    "scryfall_id": "ac63941b-3f78-4bd3-8b05-ca12aaaa006c",
+    "name": "Case of the Uneaten Feast",
+    "mana_cost": "{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Case"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          },
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {
+                "if": "Compare",
+                "left": {"value": "TurnHistory", "who": "You", "count": "LifeGained"},
+                "op": "Ge",
+                "right": 5
+              },
+              {"Not": {"if": "SourceMatches", "designation": "solved"}}
+            ]
+          },
+          "program": [{"effect": "Solve", "what": "This"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{0}",
+        "restrictions": {"condition": {"if": "SourceMatches", "designation": "solved"}},
+        "effects": [
+          {
+            "effect": "GrantPlay",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "until": "ThisTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever a creature you control enters, you gain 1 life.\nTo solve — You've gained 5 or more life this turn. (If unsolved, solve at the beginning of your end step.)\nSolved — Sacrifice this Case: Creature cards in your graveyard gain \"You may cast this card from your graveyard\" until end of turn."
+  },
+  {
     "key": "mkm.commercial_district",
     "scryfall_id": "bf220c06-3cce-4bdd-aa58-83940c223e9c",
     "name": "Commercial District",
@@ -220,6 +283,43 @@
       {"static": "Restriction", "scope": "Attached", "kind": "CantBeBlocked"}
     ],
     "text_box": "When this Equipment enters, cloak the top card of your library, then attach this Equipment to it. (To cloak a card, put it onto the battlefield face down as a 2/2 creature with ward {2}. Turn it face up any time for its mana cost if it's a creature card.)\nEquipped creature gets +1/+0 and can't be blocked.\n{1}{U}: Return this Equipment to its owner's hand."
+  },
+  {
+    "key": "mkm.deadly_cover_up",
+    "scryfall_id": "3876aa0f-b199-43f5-8a91-c2d620b8ef84",
+    "name": "Deadly Cover-Up",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"CollectEvidence": 6}],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}
+      },
+      {
+        "effect": "If",
+        "condition": {"AdditionalCostPaid": "CollectEvidence"},
+        "then": [
+          {
+            "effect": "SelectCards",
+            "from": {"select": "ZoneOf", "player": "EachOpponent", "zone": "Graveyard"},
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Exile"},
+              {
+                "effect": "SearchAndExileNamed",
+                "player": "EachOpponent",
+                "named": "Moved",
+                "any_number": true,
+                "draw_for_hand_exiled": true
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, you may collect evidence 6. (Exile cards with total mana value 6 or greater from your graveyard.)\nDestroy all creatures. If evidence was collected, exile a card from an opponent's graveyard. Then search its owner's graveyard, hand, and library for any number of cards with that name and exile them. That player shuffles, then draws a card for each card exiled from their hand this way."
   },
   {
     "key": "mkm.deduce",
@@ -392,6 +492,46 @@
       }
     ],
     "text_box": "Whenever you cast an artifact spell, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nActivated abilities of artifacts you control cost {1} less to activate. This effect can't reduce the mana in that cost to less than one mana."
+  },
+  {
+    "key": "mkm.hard_hitting_question",
+    "scryfall_id": "8ad807c2-14a7-4464-bf57-c323fb3c0bd0",
+    "name": "Hard-Hitting Question",
+    "mana_cost": "{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_types_any": ["Creature", "Planeswalker"]
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "Property", "of": "Affected", "property": "Power"},
+        "what": {"ClauseTarget": 1},
+        "by": {"ClauseTarget": 0}
+      }
+    ],
+    "text_box": "Target creature you control deals damage equal to its power to target creature or planeswalker you don't control."
   },
   {
     "key": "mkm.hedge_maze",
@@ -1080,6 +1220,52 @@
       }
     ],
     "text_box": "Flying, vigilance\nWhen this creature enters, draw two cards. Then discard two cards unless you discard an instant or sorcery card or a creature card with flying."
+  },
+  {
+    "key": "mkm.teysa_opulent_oligarch",
+    "scryfall_id": "9b5a13dd-c2fd-432e-bc49-cc62d94d62a0",
+    "name": "Teysa, Opulent Oligarch",
+    "mana_cost": "{1}{W}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Advisor"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "TurnHistory", "who": "EachOpponent", "count": "LifeLost"},
+                "op": "Gt",
+                "right": 0
+              },
+              "then": [{"effect": "Investigate", "token": "token.clue"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {
+              "when": "Dies",
+              "subject": {
+                "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Clue"}}
+              }
+            }
+          },
+          "program": [{"effect": "CreateToken", "token": "token.spirit_1_1_wb_flying", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nAt the beginning of your end step, investigate for each opponent who lost life this turn.\nWhenever a Clue you control is put into a graveyard from the battlefield, create a 1/1 white and black Spirit creature token with flying. This ability triggers only once each turn."
   },
   {
     "key": "mkm.thundering_falls",

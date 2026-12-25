@@ -926,3 +926,75 @@ mod judith {
         assert_eq!(s.life(1), 20, "Judith's ping never happened");
     }
 }
+
+/// Frilled Mystic has flash and may counter a spell when it enters.
+mod frilled_mystic {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, resolve_everything},
+    };
+
+    #[test]
+    fn flashed_in_response_it_counters_the_spell() {
+        let mut s = five_color_setup(&["Frilled Mystic", "Lightning Bolt"]);
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        crate::support::play::target_opponent(&mut s);
+        let mystic = force_new_card_in_hand(&mut s, 0, "Frilled Mystic");
+        cast_card(&mut s, mystic);
+        resolve_everything(&mut s);
+        assert_eq!(s.life(1), 20, "Lightning Bolt was countered");
+    }
+}
+
+mod hydroid_krasis {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, hand, permanent_named},
+        play::{cast, choose_mode, settle, spend_colorless},
+    };
+
+    /// Ruling 2019-01-25: the cast trigger resolves before the spell, even
+    /// if the spell is countered.
+    #[test]
+    fn cast_trigger_resolves_when_the_spell_is_countered() {
+        use crate::support::{
+            game::force_new_card_in_hand,
+            inspect::{stack_spell_card, zone_of},
+            play::pay_rest,
+        };
+        use managym::state::{game_object::Target, zone::ZoneType};
+        let mut s = five_color_setup(&["Hydroid Krasis", "Counterspell"]);
+        let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+        let krasis = cast(&mut s, "Hydroid Krasis");
+        choose_mode(&mut s, 4);
+        spend_colorless(&mut s);
+        s.pass_priority();
+        crate::support::play::cast_card(&mut s, counter);
+        assert!(s.choose_target(Target::StackSpell(stack_spell_card(&s, "Hydroid Krasis"))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, krasis), Some(ZoneType::Graveyard));
+        s.assert_life(0, 22);
+    }
+
+    /// The cast trigger gains and draws half X rounded down, and the creature
+    /// enters with X counters.
+    #[test]
+    fn cast_trigger_halves_x_rounding_down() {
+        for (x, half) in [(4, 2), (5, 2)] {
+            let mut s = five_color_setup(&["Hydroid Krasis"]);
+            cast(&mut s, "Hydroid Krasis");
+            choose_mode(&mut s, x);
+            spend_colorless(&mut s);
+            let before = hand(&s, 0).len();
+            settle(&mut s);
+            s.assert_life(0, 20 + half);
+            assert_eq!(hand(&s, 0).len(), before + half as usize, "X={x}");
+            assert_eq!(
+                counters(&s, permanent_named(&s, "Hydroid Krasis")),
+                x as i32
+            );
+        }
+    }
+}

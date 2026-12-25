@@ -39,9 +39,10 @@ use crate::{
         zone::ZoneType,
     },
 };
+use smallvec::SmallVec;
 use std::{
     borrow::Cow,
-    cell::{Cell, LazyCell, RefCell},
+    cell::{Cell, LazyCell, OnceCell, RefCell},
     collections::BTreeMap,
     ops::Range,
     sync::Arc,
@@ -730,6 +731,8 @@ struct Eval<'b, 's, I> {
     owned_views: Vec<Option<Characteristics>>,
     live: &'b [PermanentId],
     has_attachments: bool,
+    // Dependency probes share attachment identities, never intermediate characteristics.
+    attachments_by_host: &'b OnceCell<Vec<SmallVec<[PermanentId; 1]>>>,
     reads: StateReads,
     /// Colors the layer 5 pass has added board-wide so far; layer 6 and 7
     /// statics reading off-battlefield cards see them (CR 613.1e).
@@ -972,11 +975,11 @@ impl ReadSet {
             fields |= SUPERTYPES;
         }
         // "Equipped" reads the Equipment subtype of each attachment.
-        if p.equipped || p.enchanted || p.modified {
+        if p.equipped || p.enchanted || p.enchanted_by_you || p.modified {
             fields |= SUBTYPES;
         }
         // "Modified" counts only Auras its controller controls (CR 700.9).
-        if p.modified {
+        if p.modified || p.enchanted_by_you {
             fields |= CONTROL;
         }
         if !p.colors_any.is_empty() || p.min_colors.is_some() {
@@ -1085,14 +1088,16 @@ impl ReadSet {
                 self.value(amount);
                 false
             }
-            ObjectSelector::Each {
-                clause,
-                controller,
-                except,
-                exact_mana_value,
-                max_mana_value,
-                max_toughness,
-            } => {
+            ObjectSelector::Each(each) => {
+                let crate::state::ability::EachSelector {
+                    clause,
+                    controller,
+                    except,
+                    exact_mana_value,
+                    max_mana_value,
+                    max_toughness,
+                    min_power,
+                } = &**each;
                 let mut changes_on_delve = false;
                 for branch in clause.branches_in(ZoneType::Battlefield) {
                     if controller.is_some() || !branch.whose.controlled_by.is_any() {
@@ -1118,10 +1123,10 @@ impl ReadSet {
                     }
                     self.predicate(predicate);
                 }
-                if max_toughness.is_some() {
+                if max_toughness.is_some() || min_power.is_some() {
                     self.fields |= POWER;
                 }
-                for bound in [exact_mana_value, max_mana_value, max_toughness]
+                for bound in [exact_mana_value, max_mana_value, max_toughness, min_power]
                     .into_iter()
                     .flatten()
                 {
@@ -1192,9 +1197,13 @@ impl ReadSet {
                 self.state.history.include(HistoryReads::ENTERED_PERMANENTS);
                 self.predicate(predicate);
             }
-            EffectValue::AttackedThisTurn(predicate) => {
+            EffectValue::AttackedThisTurn(predicate)
+            | EffectValue::AttackedThisTurnBy { predicate, .. } => {
                 self.state.history.include(HistoryReads::ATTACKS);
                 self.predicate(predicate);
+            }
+            EffectValue::DamageDealtThisTurn { .. } => {
+                self.state.history.include(HistoryReads::DAMAGE_DEALT_LOG);
             }
             EffectValue::Devotion { .. } => self.fields |= CONTROL,
             EffectValue::Player { quantity, .. } => match quantity {
@@ -1367,6 +1376,7 @@ impl ReadSet {
             | Condition::HasEnduringStory { .. }
             | Condition::HasCitysBlessing
             | Condition::Monarch { .. }
+            | Condition::AsCast(_)
             | Condition::Kicked { .. }
             | Condition::OffspringPaid
             | Condition::GiftPromised
@@ -2487,6 +2497,7 @@ pub(super) fn evaluate_board<T>(
         owned_views: std::mem::take(owned_views),
         live: battlefield,
         has_attachments,
+        attachments_by_host: &OnceCell::new(),
         reads,
         global_added_colors: 0,
     };
@@ -3251,15 +3262,18 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                     }
                 }
             }
-            ObjectSelector::Each {
-                clause,
-                controller: bound,
-                except,
-                exact_mana_value,
-                max_mana_value,
-                // Only instructions bound toughness; they read the board.
-                max_toughness: None,
-            } => {
+            // Only instructions bound toughness and power; they read the board.
+            ObjectSelector::Each(each)
+                if each.max_toughness.is_none() && each.min_power.is_none() =>
+            {
+                let crate::state::ability::EachSelector {
+                    clause,
+                    controller: bound,
+                    except,
+                    exact_mana_value,
+                    max_mana_value,
+                    ..
+                } = &**each;
                 debug_assert!(clause.only_batch_zones());
                 let chosen = match bound {
                     None => None,
@@ -3523,9 +3537,9 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
         history + usize::from(arriving)
     }
 
-    fn attacked_creatures(&self, predicate: &CardPredicate) -> usize {
+    fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize {
         let turn = &self.eval.input.game().state.turn;
-        if turn.active_player != self.controller {
+        if !who.includes(self.controller, turn.active_player) {
             return 0;
         }
         // Every declared attacker counts, with no source or history read.
@@ -3758,6 +3772,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 owned_views: std::mem::take(probe_views),
                 live: self.live,
                 has_attachments: self.has_attachments,
+                attachments_by_host: self.attachments_by_host,
                 targets: self.targets,
                 input: self.input,
                 reads: self.reads,
@@ -4456,6 +4471,31 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         }
     }
 
+    fn attachments_for_enchantment(&self, host: PermanentId) -> &[PermanentId] {
+        if !self.has_attachments {
+            return &[];
+        }
+        let groups = self.attachments_by_host.get_or_init(|| {
+            let game = self.input.game();
+            // Include an empty slot for a proposed entrant. Only current battlefield
+            // objects participate in Game::attachments.
+            let mut groups = vec![SmallVec::new(); self.objects.len()];
+            for (slot, permanent) in game.state.permanents.iter().enumerate() {
+                let Some(object) = permanent.as_ref().and_then(Permanent::attached_object) else {
+                    continue;
+                };
+                let id = PermanentId(slot);
+                if let Ok(host) = game.lookup_current_permanent(object) {
+                    if !game.is_phased_out(id) {
+                        groups[host.0].push(id);
+                    }
+                }
+            }
+            groups
+        });
+        &groups[host.0]
+    }
+
     fn matches_in_layer(&self, id: PermanentId, query: &LayerPredicate<'_>) -> bool {
         let view = self.view(id);
         let subject = match self.input.entry(id) {
@@ -4495,13 +4535,20 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 );
             }
             if query.reads_enchanted {
-                let game = self.input.game();
-                view.enchanted = Some(
-                    self.has_attachments
-                        && game.attachments(id).any(|attachment| {
-                            self.view(attachment).subtypes.iter().any(|s| s == "Aura")
-                        }),
-                );
+                let you = query.source.as_ref().and_then(|source| source.controller);
+                let mut enchanted = false;
+                let mut enchanted_by_you = false;
+                for &attachment in self.attachments_for_enchantment(id) {
+                    if self.view(attachment).subtypes.iter().any(|s| s == "Aura") {
+                        enchanted = true;
+                        enchanted_by_you = you == Some(self.controller(attachment));
+                        if enchanted_by_you || you.is_none() {
+                            break;
+                        }
+                    }
+                }
+                view.enchanted = Some(enchanted);
+                view.enchanted_by_you = Some(enchanted_by_you);
             }
             view.matches(query.predicate, query.source.as_ref())
         })
@@ -5255,6 +5302,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::Suspend { .. }
         | StaticAbility::Ward(_)
         | StaticAbility::Toxic(_)
+        | StaticAbility::Enlist
         | StaticAbility::Vanishing(_)
         | StaticAbility::Fading(_)
         | StaticAbility::Reconfigure
@@ -5573,6 +5621,7 @@ fn permanent_predicate_view<'a>(
         statics_present: None,
         equipped: None,
         enchanted: None,
+        enchanted_by_you: None,
         modified: None,
         power: view.power,
         base_power: view.base_power,
@@ -5604,6 +5653,8 @@ struct CharacteristicView<'a> {
     equipped: Option<bool>,
     /// At intermediate layers, attachments' subtypes live beside the view.
     enchanted: Option<bool>,
+    /// At intermediate layers, Auras the source's controller controls.
+    enchanted_by_you: Option<bool>,
     /// At intermediate layers, counters and attachments live beside the view.
     modified: Option<bool>,
     power: i32,
@@ -5703,6 +5754,13 @@ impl DerivedStatus<'_> {
     fn enchanted(&self) -> bool {
         match self {
             Self::Live { game, id, .. } => game.permanent_enchanted(*id),
+            Self::Entering { .. } | Self::Departed { .. } => false,
+        }
+    }
+
+    fn enchanted_by(&self, you: PlayerId) -> bool {
+        match self {
+            Self::Live { game, id, .. } => game.permanent_enchanted_by(*id, you),
             Self::Entering { .. } | Self::Departed { .. } => false,
         }
     }
@@ -5812,6 +5870,7 @@ pub(super) fn matches_departure(
         statics_present: None,
         equipped: None,
         enchanted: None,
+        enchanted_by_you: None,
         modified: None,
         power: lki.power,
         base_power: lki.power,
@@ -5859,6 +5918,13 @@ impl CharacteristicView<'_> {
                 && (!p.blocked || self.derived.blocked())
                 && (!p.equipped || self.equipped.unwrap_or_else(|| self.derived.equipped()))
                 && (!p.enchanted || self.enchanted.unwrap_or_else(|| self.derived.enchanted()))
+                && (!p.enchanted_by_you
+                    || source
+                        .and_then(|source| source.controller)
+                        .is_some_and(|you| {
+                            self.enchanted_by_you
+                                .unwrap_or_else(|| self.derived.enchanted_by(you))
+                        }))
                 && (!p.power_greater_than_base_power || self.power > self.base_power)
                 && (!p.modified || self.modified.unwrap_or_else(|| self.derived.modified()))
                 && p.with_counter
@@ -5990,6 +6056,7 @@ fn turn_entry_thresholds_count_arrivals_after_replacements() {
                 owned_views: board.owned_views.to_vec(),
                 live: &[entry.id],
                 has_attachments: false,
+                attachments_by_host: &OnceCell::new(),
                 reads: board.reads,
                 global_added_colors: board.global_added_colors,
             };
@@ -6036,6 +6103,7 @@ fn effect_value_respects_layer_bindings() {
         owned_views: Vec::new(),
         live: &[],
         has_attachments: false,
+        attachments_by_host: &OnceCell::new(),
         reads: StateReads::default(),
         global_added_colors: 0,
     };
@@ -6266,6 +6334,59 @@ fn stack_spell_count_invalidates_the_layer_board() {
     assert_eq!(game.characteristics(ogre).pt(), (2, 2));
     game.push_to_stack(spell);
     assert_eq!(game.characteristics(ogre).pt(), (3, 2));
+}
+
+#[cfg(test)]
+#[test]
+fn damage_dealt_log_invalidates_the_layer_board() {
+    use crate::state::{
+        ability::DamageKind,
+        effect::{Affected, EffectDuration},
+        player::PlayerConfig,
+    };
+    use std::collections::BTreeMap;
+
+    let player = PlayerId(0);
+    let deck = BTreeMap::from([("Gray Ogre".into(), 40)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        711,
+        true,
+    );
+    game.keep_opening_hands();
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    game.apply_continuous(
+        None,
+        player,
+        [Affected::Object(game.permanent_object(ogre).unwrap())],
+        Modification::GrantStatic(Box::new(StaticAbility::continuous(
+            StaticScope::This,
+            None,
+            vec![Modification::ModifyPt {
+                power: EffectValue::DamageDealtThisTurn {
+                    who: PlayerSelector::You,
+                    kind: DamageKind::Noncombat,
+                    color: Color::Red,
+                },
+                toughness: EffectValue::Fixed(0),
+            }],
+        ))),
+        EffectDuration::EndOfTurn,
+    );
+    assert_eq!(game.characteristics(ogre).pt(), (2, 2));
+    game.state
+        .record_damage_dealt_log(crate::flow::turn::RecordedDamageDealt {
+            controller: player,
+            combat: false,
+            amount: 3,
+            colors: Color::Red.bit(),
+        });
+    assert_eq!(game.characteristics(ogre).pt(), (5, 2));
 }
 
 #[cfg(test)]

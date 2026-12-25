@@ -373,6 +373,10 @@ pub enum Modification<N = i32> {
     OpponentEffectsCantCauseSacrifice,
     /// CR 116.2c, 605.3a and 119.4: pay 1 life to add {C} at mana ability timing.
     PayLifeToAddMana,
+    /// CR 614.1a, 118.8: "If you would pay life while your library has at
+    /// least that many cards in it, exile that many cards from the top of
+    /// your library instead." The payment still counts as made (CR 118.11).
+    ExileLibraryInsteadOfPayLife,
     /// Layer 6 replaces the enchant ability with one tied to this return (CR 702.5a).
     SetEnchant(Box<EnchantCreature>),
     /// CR 106.1b: mana of any color cannot substitute for {C}.
@@ -499,6 +503,7 @@ impl<N> Modification<N> {
             | Self::OpponentEffectsCantCauseDiscard
             | Self::OpponentEffectsCantCauseSacrifice
             | Self::PayLifeToAddMana
+            | Self::ExileLibraryInsteadOfPayLife
             | Self::SetEnchant(_) => AbilityRating::Listed,
         }
     }
@@ -571,6 +576,7 @@ impl<N> Modification<N> {
             | Self::BlockRestriction(_)
             | Self::SpellCost(_)
             | Self::PayLifeToAddMana
+            | Self::ExileLibraryInsteadOfPayLife
             | Self::LifeTotalCantChange
             | Self::CantActivatePowerUp
             | Self::CantCast(_)
@@ -729,6 +735,7 @@ impl<N> Modification<N> {
             Self::BlockRestriction(r) => Modification::BlockRestriction(r.clone()),
             Self::SpellCost(modifier) => Modification::SpellCost(modifier.clone()),
             Self::PayLifeToAddMana => Modification::PayLifeToAddMana,
+            Self::ExileLibraryInsteadOfPayLife => Modification::ExileLibraryInsteadOfPayLife,
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
             Self::CantActivatePowerUp => Modification::CantActivatePowerUp,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),
@@ -818,6 +825,10 @@ pub enum CopyException<N = i32> {
     /// "Except its starting loyalty is N" (CR 306.5b, 707.9b): part of the
     /// copiable values, so a copy of the copy keeps it.
     SetLoyalty(N),
+    /// "Except it's [colors] in addition to its other colors" (CR 707.9b): the
+    /// copiable values gain the colors, and color-defining abilities stay
+    /// (CR 707.9d).
+    AddColors(Colors),
 }
 
 impl<N> CopyException<N> {
@@ -833,6 +844,7 @@ impl<N> CopyException<N> {
             | Self::AddTypes(_)
             | Self::SetTypes { .. }
             | Self::SetColors(_)
+            | Self::AddColors(_)
             | Self::BecomeCreature
             | Self::GrantActivated(_)
             | Self::GrantTriggered(_)
@@ -864,6 +876,7 @@ impl<N> CopyException<N> {
                 subtypes: subtypes.clone(),
             },
             Self::SetColors(colors) => CopyException::SetColors(colors.clone()),
+            Self::AddColors(colors) => CopyException::AddColors(colors.clone()),
             Self::BecomeCreature => CopyException::BecomeCreature,
             Self::GrantActivated(ability) => CopyException::GrantActivated(ability.clone()),
             Self::GrantTriggered(ability) => CopyException::GrantTriggered(ability.clone()),
@@ -896,6 +909,7 @@ impl<N: Clone> CopyException<N> {
                 subtypes: subtypes.clone(),
             },
             Self::SetColors(colors) => Modification::SetColors(colors.clone()),
+            Self::AddColors(colors) => Modification::AddColors(colors.clone()),
             Self::BecomeCreature => Modification::BecomeCreature,
             Self::GrantActivated(ability) => Modification::GrantActivated(ability.clone()),
             Self::GrantTriggered(ability) => Modification::GrantTriggered(ability.clone()),
@@ -1003,6 +1017,10 @@ impl CopyException {
                         Modification::SetColors(_) | Modification::AddColors(_)
                     )
                 });
+            }
+            Self::AddColors(colors) => {
+                let combined = definition.colors().union(colors).copied().collect();
+                definition.color_override = Some(combined);
             }
             // "Except it has [this card's] other abilities" (CR 707.9b).
             Self::GrantActivated(ability) => {
@@ -1154,6 +1172,17 @@ mod tests {
         assert_eq!(printing.colors(), [Color::Green].into());
         assert_eq!(printing.keywords, Keywords::of(&[Keyword::Flying]));
         assert_eq!(printing.statics, [pt]);
+    }
+
+    /// CR 707.9b: "in addition to its other colors" keeps the copied colors.
+    #[test]
+    fn adding_a_copy_color_keeps_the_copied_colors() {
+        let mut printing = PrintedCharacteristics {
+            mana_cost: Some(crate::mana::ManaCost::parse("{1}{G}")),
+            ..Default::default()
+        };
+        CopyException::AddColors([Color::Black].into()).apply(&mut printing);
+        assert_eq!(printing.colors(), [Color::Green, Color::Black].into());
     }
 
     #[test]

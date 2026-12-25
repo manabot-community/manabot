@@ -1244,3 +1244,21 @@ fn garruks_horde_allows_only_the_creature_profile_of_bestow() {
     assert!(cast_profiles(&mut s, hand).contains(&SpellProfile::Swapped(TextSwap::Bestow)));
     assert_eq!(cast_profiles(&mut s, top), [SpellProfile::Front]);
 }
+
+#[test]
+fn titanic_growth_gives_plus_four_plus_four_until_end_of_turn() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::pt_modifications,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Titanic Growth", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Titanic Growth");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(pt_modifications(&s, ogre), (4, 4));
+}

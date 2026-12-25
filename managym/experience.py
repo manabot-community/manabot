@@ -541,6 +541,7 @@ class LegacyPermanentView(ProtocolModel):
         default=False, exclude_if=lambda value: not value
     )
     further_loyalty_activations_this_turn: UInt8 = Field(default=0, exclude_if=lambda value: not value)
+    once_triggers_used: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     once_each_turn_used: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     granted_firebending: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     toxic: UInt32 = Field(default=0, exclude_if=lambda value: not value)
@@ -721,6 +722,9 @@ class LegacyPlayerView(ProtocolModel):
     combat_damage_sources: list[tuple[UInt32 | None, bool]] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
+    damage_dealt_this_turn: list[tuple[bool, UInt32, UInt32]] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     hand_only_until: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -883,6 +887,8 @@ class StackEntryView(ProtocolModel):
     )
     buyback: bool = Field(default=False, exclude_if=lambda value: not value)
     evidence_collected: bool = Field(default=False, exclude_if=lambda value: not value)
+    # CR 601.2i: the "as you cast this spell" condition held.
+    cast_condition_met: bool = Field(default=False, exclude_if=lambda value: not value)
     # A prepare spell, including copies of a prepare spell.
     from_prepared: bool = Field(default=False, exclude_if=lambda value: not value)
     flash_cleanup_sacrifice: bool = Field(
