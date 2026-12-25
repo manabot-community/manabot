@@ -2541,6 +2541,11 @@ impl TrackedState {
     pub(crate) fn clear_printed_ability_uses(&mut self, source: ObjectId) {
         self.note_turn_or_stack_write();
         self.turn.ability_uses_this_turn.clear_printed(source);
+        if let Some(permanent) = self.permanent_of(source) {
+            if let Some(permanent) = self.permanent_untracked(permanent) {
+                permanent.clear_printed_spent_abilities();
+            }
+        }
     }
 
     /// Count a resolution of `key` this turn and return the new total.

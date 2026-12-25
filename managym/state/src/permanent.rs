@@ -1234,6 +1234,24 @@ impl Permanent {
             .map_or(&[], |h| &h.spent_abilities)
     }
 
+    /// CR 707.2: a permanent that becomes a copy has new printed abilities, so
+    /// the once-each-turn and exhaust uses of the old ones start over.
+    pub fn clear_printed_spent_abilities(&mut self) {
+        let Some(history) = &mut self.ability_history else {
+            return;
+        };
+        history
+            .spent_abilities
+            .retain(|(set, _)| !matches!(set, AbilitySet::Printed(_)));
+        if history.spent_abilities.is_empty()
+            && history.spent_triggers.is_empty()
+            && history.chosen_modes.is_empty()
+            && history.chosen_modes_this_turn.is_empty()
+        {
+            self.ability_history = None;
+        }
+    }
+
     /// `TriggerCondition::Once` abilities already put on the stack (CR 603.2h).
     pub fn spent_triggers(&self) -> &[(AbilitySet, AbilitySlot)] {
         self.ability_history
