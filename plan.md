@@ -393,3 +393,7 @@ Remaining: target 2 e2e projection witness (Observation/PolicyInput both card_fr
 ## Pass 21 result
 - No commit (tree clean). Handoff checks green: `coverage.py report --batch` (26/26 ready, Problems None), `rulings_census.py --set woe` (0 missing/stale; 19 `needs` set-wide), `cargo fmt --check`, ruff.
 - Troyan probe: Troyan's restricted mana is not offered at priority; `cast_card` with Troyan + 4 Forests completes payment itself (Vanguard lands on Stack), so the two-spell witness needs a manual ManaSpend walk (restricted mana pooled during payment). f73a066fd4bf and Yenna 61d0d0fa470f stay `needs` (ledger-legal); hollow witnesses and target-4 edge tests remain optional follow-ups.
+
+## Pass 6 result
+- 0835aaeae: Role-token death witness (Tabby/Visitor), shroud Rat + hexproof Syr Armont Role witnesses; rows 343c/af49/0698 (Armont, Sewer-Witch) repointed. Census 0 missing/stale.
+- Still open: Talion's Messenger reflexive (f0bd), Yenna non-copy modification (966b) + token Estrid upkeep trigger assert, six edge groups (Tangled Colony, Will, Talion, Yenna, Sewer-Witch, Totentanz token), .so rebuild + gates (s_z woe::, coverage.py, judge_qa_census, text_observation pytest). Note: settle picks target index 0; force extra creatures after the ETB resolves.
