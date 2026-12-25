@@ -5,7 +5,7 @@ Before spending GPU money on multi-format scaling (Direction 1) and Card-JEPA (`
 1. **Do the 9-set champions play sets and formats they never trained on?** Yes. Against `native-v4` they score 62–76% on four unseen Limited sets and about 66% on a deduplicated Standard sample, with no retraining.
 2. **Can paired games rank one-card deck swaps well enough to grade Card-JEPA?** Not at 32 games per swap. Two halves of the opponents do not agree on the ranking (split-half ρ = +0.04 [−0.14, +0.22]). Only the obvious controls, such as cutting a basic land, show up.
 3. **How much of the ~61% `flat32` search lift comes from hidden information?** Very little. Closed-deck search with the learned deck hypothesizer wins 63.3% against the raw policy. Oracle knowledge of the opponent's hand reaches 64.8%, so perfect information adds +1.6 pp [−2.7, +5.9]. The learned hand predictor makes search slightly worse.
-4. **How do the champions score against anchors other than `native-v4`?** All three neural arms beat local Forge 2.0.16 (59–65%), while the heuristic does not (44%). On the 91 TLA tactics positions, the 9-set generalists score below the heuristic (38–43% vs 52%). The TLA specialists score at or above it (54–56%).
+4. **How do the champions score against anchors other than `native-v4`?** All three neural arms beat local Forge 2.0.16 (59–65%), while the heuristic does not (44%). On the 91 TLA tactics positions, the 9-set generalists score below the heuristic (38–43% vs 52%). Two of the three TLA specialists score above it (54–56%); `tla-pure-rl-s91001` sits just below at 49%.
 
 | Question | Headline number | What to change |
 | --- | --- | --- |
