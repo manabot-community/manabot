@@ -655,6 +655,141 @@ mod harms_way {
         s.assert_life(1, 20);
         s.assert_life(0, 18);
     }
+
+    /// Player 0 attacks with `attackers`, blocked per `block_map`
+    /// (blocker index, attacker index); player 1 casts Harm's Way naming the
+    /// first attacker once blockers are declared. Stops after the source choice.
+    fn combat_shield(
+        attackers: &[&str],
+        blockers: &[&str],
+        block_map: &[(usize, usize)],
+    ) -> (
+        crate::support::game::Scenario,
+        Vec<managym::state::game_object::PermanentId>,
+        Vec<managym::state::game_object::PermanentId>,
+    ) {
+        use crate::support::play::{attack_with_group, choose};
+        use crate::support::{game::clear_summoning_sickness, inspect::card_of};
+        use managym::agent::action::Action;
+        let mut names = vec![HARMS_WAY];
+        names.extend(attackers);
+        names.extend(blockers);
+        let mut s = five_color_setup(&names);
+        let atk: Vec<_> = attackers
+            .iter()
+            .map(|n| {
+                let id = s.force_permanent_on_battlefield(0, n);
+                clear_summoning_sickness(&mut s, id);
+                id
+            })
+            .collect();
+        let blk: Vec<_> = blockers
+            .iter()
+            .map(|n| s.force_permanent_on_battlefield(1, n))
+            .collect();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &atk);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+            "blockers".into(),
+        );
+        while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            choose(&mut s, |a| match a {
+                Action::DeclareBlocker {
+                    blocker,
+                    attacker: Some(chosen),
+                    ..
+                } => block_map
+                    .iter()
+                    .any(|&(b, a)| blk[b] == *blocker && atk[a] == *chosen),
+                Action::DeclareBlocker { attacker: None, .. } => true,
+                _ => false,
+            });
+        }
+        s.advance_until(
+            |s| {
+                s.action_space().kind == ActionSpaceKind::Priority
+                    && s.action_space().player == Some(PlayerId(1))
+            },
+            "no priority".into(),
+        );
+        let card = force_new_card_in_hand(&mut s, 1, HARMS_WAY);
+        s.set_player_mana_pool(1, "W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+            "no source choice".into(),
+        );
+        let source = card_of(&s, atk[0]);
+        select_card(&mut s, source);
+        (s, atk, blk)
+    }
+
+    /// CR 614.9, 510.1c: a trampler's combat damage to its blocker and to the
+    /// defending player is dealt at once, so Harm's Way's controller divides
+    /// the shield's 2 points between them.
+    #[test]
+    fn splits_the_shield_between_a_blocker_and_the_player_under_trample() {
+        use crate::support::play::choose_mode;
+        let (mut s, _, blk) = combat_shield(&["War Mammoth"], &["Llanowar Elves"], &[(0, 0)]);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::Modal,
+            "no assignment".into(),
+        );
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        choose_mode(&mut s, 1); // 1 to the Elf, 2 to the player
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::Modal,
+            "no allocation".into(),
+        );
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        // The Elf absorbs at most 1 point, so the player's share is forced.
+        assert_eq!(modes(&s), vec![0, 1]);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert!(
+            s.game().state.permanents[blk[0]].is_some(),
+            "the Elf survives"
+        );
+        s.assert_life(1, 19);
+        s.assert_life(0, 18);
+    }
+
+    /// CR 614.9: one attacker blocked by two creatures deals combat damage to
+    /// both at once, so the shield is divided between the two blockers.
+    #[test]
+    fn splits_the_shield_between_two_blockers_of_one_attacker() {
+        use crate::support::play::choose_mode;
+        let (mut s, _, blk) = combat_shield(
+            &["Hill Giant"],
+            &["Gray Ogre", "Gray Ogre"],
+            &[(0, 0), (1, 0)],
+        );
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::Modal,
+            "no prompt".into(),
+        );
+        while s.action_space().player == Some(PlayerId(0)) {
+            // Lethal 2 to the first Ogre; the remaining 1 goes to the second.
+            let most = modes(&s).into_iter().min_by_key(|m| m.abs_diff(2)).unwrap();
+            choose_mode(&mut s, most);
+            s.advance_until(
+                |s| s.action_space().kind == ActionSpaceKind::Modal,
+                "no allocation".into(),
+            );
+        }
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        // 2 + 1 damage against a 2-point shield: the second Ogre can absorb at
+        // most 1, so the first Ogre takes at least 1 of the shield.
+        assert_eq!(modes(&s), vec![1, 2]);
+        choose_mode(&mut s, 2);
+        settle(&mut s);
+        assert_eq!(permanent(&s, blk[0]).damage, 0);
+        assert_eq!(permanent(&s, blk[1]).damage, 1);
+        s.assert_life(0, 18);
+    }
 }
 
 #[test]
