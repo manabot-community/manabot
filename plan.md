@@ -375,3 +375,7 @@ For `ship-review` / separate follow-ups (do not block `c793e9`):
 - `layers.rs:4436` leaves `other_permanent_named: None` in `Eval` (matching `legendary_name_you_control: None`); wire when a static ability needs board-name comparisons.
 - `AttachHost::Player` in `resolution.rs:8770` still uses `selected_player` (singular); broaden when a multi-player Aura-token batch card arrives.
 - `npm --prefix academy/ui run check && npm --prefix academy/ui test` cannot run locally while `academy/ui/node_modules` is absent; verify in CI after landing the `badges.ts` / `badges.test.ts` update.
+
+## Review-fix pass 1 (done)
+Targets 1, 5 and most of 2 landed: duplicate gruff_triplets removed (rulings gates pass), cn2.tsv restored, StepKind import dropped, damage_received sorted order, badges.ts/test, DAMAGE_RECEIVED_AMOUNT catalog witness.
+Remaining: target 2 e2e projection witness (Observation/PolicyInput both card_frames/text_observation); target 3 (close Troyan f73a066fd4bf + Yenna 61d0d0fa470f needs rulings, replace 5 hollow witnesses); target 4 (edge-case tests in managym/cards/tests/cards/woe.rs). Then rebuild extension and rerun handoff checks.
