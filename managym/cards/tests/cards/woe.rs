@@ -7646,6 +7646,46 @@ fn will_scion_of_peace_locks_x_at_resolution() {
     assert!(castable_with_pool(&mut s, "111WW", angel));
 }
 
+/// A multicolor white-and-blue spell is discounted once, from its generic mana only.
+#[test]
+fn will_scion_of_peace_discounts_a_multicolor_spell_once() {
+    let mut s =
+        five_color_unfunded_setup(&["Will, Scion of Peace", "Tough Cookie", "Fractured Identity"]);
+    let identity = force_new_card_in_hand(&mut s, 0, "Fractured Identity");
+    gain_three_life_with_food(&mut s);
+    activate_will(&mut s);
+    assert!(castable_with_pool(&mut s, "WU", identity));
+    assert!(!castable_with_pool(&mut s, "W", identity));
+    assert!(!castable_with_pool(&mut s, "U", identity));
+}
+
+/// Replacing a Wicked Role that Twisted Sewer-Witch's Rat already wears drains once.
+#[test]
+fn twisted_sewer_witch_replacing_a_wicked_role_drains_one() {
+    let mut s = crate::support::game::five_color_setup(&["Twisted Sewer-Witch", "Burglar Rat"]);
+    let ratter = s.force_permanent_on_battlefield(0, "Burglar Rat");
+    cast_sewer_witch(&mut s);
+    s.assert_life(1, 20);
+    assert_eq!(roles_on(&s, 0, ratter), ["Wicked"]);
+    cast_sewer_witch(&mut s);
+    // Both earlier Rats (Burglar Rat and the first Witch's token) lose their old Wicked Role.
+    s.assert_life(1, 18);
+    assert_eq!(roles_on(&s, 0, ratter), ["Wicked"]);
+}
+
+/// Talion only watches spells its controller's opponents cast.
+#[test]
+fn talion_ignores_its_controllers_own_spells() {
+    use managym::state::permanent::ValueChoice;
+    let mut s = five_color_setup(&["Talion, the Kindly Lord", "Gray Ogre"]);
+    let talion = s.force_permanent_on_battlefield(0, "Talion, the Kindly Lord");
+    s.game_mut().state.permanents[talion]
+        .as_mut()
+        .unwrap()
+        .chosen = Some(std::sync::Arc::new(ValueChoice::Number(3)));
+    assert_eq!(talion_cast(&mut s, "Gray Ogre"), (0, 0));
+}
+
 /// Player 1 controls Talion, who chose `number`; player 0 casts into it.
 fn talion_choosing(number: u32, extra: &[&str]) -> Scenario {
     use managym::state::permanent::ValueChoice;
