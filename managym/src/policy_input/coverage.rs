@@ -98,6 +98,7 @@ viewer_fields!(CastPermissionData {
     pay_life,
     put_lore_counter_on_source,
     until_your_next_end_step,
+    until_next_turn_of,
     one_of,
     condition,
     foretold,

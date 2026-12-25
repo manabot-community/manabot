@@ -51,6 +51,7 @@ struct PriorityWindow<'a> {
     // Nonmana locks prohibit casts but leave land plays available.
     locked: bool,
     sorcery_timing: bool,
+    hand_barred: bool,
     can_sneak: bool,
     land_available: std::cell::OnceCell<bool>,
     hand_cast: CastChoices,
@@ -1707,6 +1708,7 @@ impl Game {
             rules,
             locked,
             sorcery_timing,
+            hand_barred: self.cant_play_from_hand_on(&board, player),
             can_sneak: self.can_sneak(player),
             land_available: Default::default(),
             hand_cast: CastChoices::default(),
@@ -2059,6 +2061,7 @@ impl Game {
                 |&id| self.state[self.live_permanent(id).object].is_face_down()
                     || !board.view(id).activated_abilities.is_empty()
             )));
+        let barred = self.has_activation_bars(board, player);
         for permanent_id in controlled_sources.chain(shared) {
             let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
                 continue;
@@ -2092,7 +2095,9 @@ impl Game {
                 continue;
             }
             let lock = lock.max(self.source_activation_lock_on(board, permanent.object));
-            if lock == ActivationLock::All {
+            if lock == ActivationLock::All
+                || (barred && self.activation_barred_for(board, player, permanent_id))
+            {
                 continue;
             }
             let view = self.finalized_view(board, permanent.controller, permanent_id, raw);
@@ -2289,6 +2294,7 @@ impl Game {
         };
         let hand_front = own_hand
             && !window.can_sneak
+            && !window.hand_barred
             && rules.hand_route_only(player, card)
             && (window.sorcery_timing
                 || (card.flash_surcharge().is_none()
@@ -2313,7 +2319,7 @@ impl Game {
             }
             // Name overlapping routes before testing affordability.
             let mut casts = self
-                .permitted_priority_casts(player, object, profile, rules)
+                .permitted_priority_casts(player, object, profile, rules, window.hand_barred)
                 .peekable();
             let Some(first) = casts.next() else { continue };
             let overlapping = casts.peek().is_some();

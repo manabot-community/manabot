@@ -4969,6 +4969,7 @@ fn additional_count_can_sacrifice_lands_after_tapping_them_for_mana() {
             predicate: CardPredicate::land(),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         },
     ))];
     for _ in 0..2 {
@@ -5253,6 +5254,7 @@ fn casualty_x_menu_matches_scan_at_power_and_announcement_limits() {
         predicate: CardPredicate::creature(),
         another: false,
         attached_to_source: false,
+        distinct_names: false,
     };
     let casualty = AdditionalCost::Casualty {
         cost: PaymentCost::SacrificePowerX(sacrifice.clone()),

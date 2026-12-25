@@ -1035,3 +1035,177 @@ fn metamorph_copying_thragtusk_needs_the_leave_ability_as_it_dies() {
         );
     }
 }
+
+/// Torpor Orb stops creatures' own and other permanents' enter triggers, but
+/// a noncreature artifact entering still triggers its watchers.
+#[test]
+fn torpor_orb_stops_creature_entry_triggers_only() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&[
+        "Torpor Orb",
+        "Weftstalker Ardent",
+        "Gray Ogre",
+        "Simulacrum Synthesizer",
+        "Fireshrieker",
+    ]);
+    s.force_permanent_on_battlefield(0, "Torpor Orb");
+    s.force_permanent_on_battlefield(0, "Weftstalker Ardent");
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(1, 20);
+    s.force_permanent_on_battlefield(0, "Simulacrum Synthesizer");
+    enter_and_settle(&mut s, "Fireshrieker");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Construct Token").len(),
+        1
+    );
+}
+
+/// Ruling 2024-04-12: Torpor Orb stops a creature's own enters trigger, not
+/// only other permanents' triggers.
+#[test]
+fn torpor_orb_stops_a_creatures_own_enters_trigger() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Torpor Orb", "Ravenous Chupacabra", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Torpor Orb");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_and_settle(&mut s, "Ravenous Chupacabra");
+    assert!(s.game().state.permanents[ogre].is_some());
+}
+
+/// Ruling 2024-04-12: an entering artifact creature does not trigger an
+/// "artifact enters" watcher, because it is a creature.
+#[test]
+fn torpor_orb_artifact_creature_entry_does_not_trigger_artifact_watchers() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Torpor Orb", "Weftstalker Ardent", "Hangarback Walker"]);
+    s.force_permanent_on_battlefield(0, "Torpor Orb");
+    s.force_permanent_on_battlefield(0, "Weftstalker Ardent");
+    enter_and_settle(&mut s, "Hangarback Walker");
+    s.assert_life(1, 20);
+}
+
+/// Ruling 2024-04-12: replacement effects are unaffected, so a creature that
+/// enters with a counter still receives it under Torpor Orb.
+#[test]
+fn torpor_orb_leaves_enters_with_counters_alone() {
+    use crate::support::{
+        inspect::{counters_of, permanent_named},
+        play::enter_and_settle,
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Torpor Orb", "Monoskelion"]);
+    s.force_permanent_on_battlefield(0, "Torpor Orb");
+    enter_and_settle(&mut s, "Monoskelion");
+    let m = permanent_named(&s, "Monoskelion");
+    assert_eq!(counters_of(&s, m, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Ruling 2024-04-12: "as [this creature] enters" choices are replacement
+/// effects, so Torpor Orb leaves them alone while still stopping its trigger.
+#[test]
+fn torpor_orb_leaves_as_enters_choices_alone() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::permanent_of,
+        play::{cast_card, resolve_top, spend_colorless},
+    };
+    use managym::{
+        flow::decision::Decision,
+        state::{
+            ability::{Ability, Effect},
+            card::{ReplacementEffect, ValueChoiceKind},
+            permanent::ValueChoice,
+        },
+    };
+    let mut s = five_color_setup(&["Torpor Orb", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Torpor Orb");
+    let card = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let fixture = &mut s.game_mut().state[card];
+    fixture
+        .replacement_effects
+        .push(ReplacementEffect::AsEntersChoose {
+            kind: ValueChoiceKind::Color,
+            look_at_opponent_hand: false,
+        });
+    fixture.abilities = vec![Ability::enters(vec![Effect::draw_cards(1.into())])];
+    s.set_player_mana_pool(0, "2R");
+    let hand = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+    cast_card(&mut s, card);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(matches!(
+        s.game()
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|d| &d.decision),
+        Some(Decision::ChooseEntryValue { .. })
+    ));
+    crate::support::play::choose_entry_value(&mut s, "Red");
+    settle(&mut s);
+    let perm = permanent_of(&s, card).expect("entered");
+    assert!(matches!(
+        crate::support::inspect::permanent(&s, perm)
+            .chosen
+            .as_deref(),
+        Some(ValueChoice::Color(_))
+    ));
+    // The enters trigger never drew: hand only lost the cast card.
+    assert_eq!(
+        s.zone_size(0, managym::state::zone::ZoneType::Hand),
+        hand - 1
+    );
+}
+
+/// Ruling 2024-04-12 (CR 603.6a): Torpor Orb entering simultaneously with a
+/// creature, via Show and Tell, already stops that creature's enters trigger.
+#[test]
+fn torpor_orb_suppresses_a_creature_entering_with_it_simultaneously() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, resolve_top, select_card, settle, spend_colorless};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[
+        "Show and Tell",
+        "Torpor Orb",
+        "Ravenous Chupacabra",
+        "Gray Ogre",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let orb = force_new_card_in_hand(&mut s, 0, "Torpor Orb");
+    let chupacabra = force_new_card_in_hand(&mut s, 1, "Ravenous Chupacabra");
+    cast(&mut s, "Show and Tell");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, orb);
+    select_card(&mut s, chupacabra);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, orb), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, chupacabra), Some(ZoneType::Battlefield));
+    assert!(s.game().state.permanents[ogre].is_some());
+}
+
+/// CR 702.79a + Torpor Orb: a persist creature returns after it dies, but the
+/// returning Kitchen Finks' enters trigger (gain 2 life) is suppressed.
+#[test]
+fn torpor_orb_suppresses_the_enters_trigger_of_a_persisted_creature() {
+    use crate::support::inspect::counters_of;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Torpor Orb", "Kitchen Finks", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Torpor Orb");
+    let finks = s.force_permanent_on_battlefield(1, "Kitchen Finks");
+    let life = s.game().state.players[1].life;
+    cast_owned(&mut s, "Lightning Bolt");
+    s.choose_target_named("Kitchen Finks");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let again = s.battlefield_permanents_named(1, "Kitchen Finks");
+    assert_eq!(again.len(), 1, "persist returns it");
+    assert_ne!(again[0], finks);
+    assert_eq!(counters_of(&s, again[0], CounterKind::MinusOneMinusOne), 1);
+    assert_eq!(
+        s.game().state.players[1].life,
+        life,
+        "enters trigger stopped"
+    );
+}

@@ -52,6 +52,7 @@ fn sacrificing_ability() -> ActivatedAbilityDefinition {
         predicate: CardPredicate::card_type(CardType::Creature),
         another: true,
         attached_to_source: false,
+        distinct_names: false,
     }));
     ability
 }
@@ -315,6 +316,7 @@ fn tapped_return_cost(count: usize, another: bool) -> CostComponent {
             },
             another,
             attached_to_source: false,
+            distinct_names: false,
         },
         Toward::Printed,
     )
