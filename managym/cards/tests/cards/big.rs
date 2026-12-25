@@ -2006,18 +2006,29 @@ mod transmutation_font {
     #[test]
     fn a_needed_treasure_is_not_offered_as_the_first_sacrifice() {
         use managym::agent::action::Action;
-        let (mut s, font) = board(&["token.treasure", "token.blood", "token.clue", "token.food"]);
+        let (mut s, font) = board(&[
+            "token.treasure",
+            "token.clue",
+            "token.blood",
+            "token.clue",
+            "token.food",
+        ]);
         s.set_player_mana_pool(0, "2");
+        let clues = s.battlefield_permanents_named(0, "Clue Token");
+        // Distinguish the two legal picks even though they exclude the same name.
+        s.game_mut().state.permanents[clues[1]]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        s.game_mut().scenario_refresh_priority().unwrap();
         activate(&mut s, font, 1);
-        let treasure = s.battlefield_permanents_named(0, "Treasure Token")[0];
-        let object = s.game().state.permanents[treasure].as_ref().unwrap().object;
-        assert!(
-            !s.action_space()
-                .actions
-                .iter()
-                .any(|a| matches!(a, Action::SelectCard { object: o, .. } if *o == object)),
-            "the Treasure must pay the last {{1}}"
-        );
+        let blood = s.battlefield_permanents_named(0, "Blood Token")[0];
+        let food = s.battlefield_permanents_named(0, "Food Token")[0];
+        let expected = [clues[0], blood, clues[1], food].map(|id| Action::SelectCard {
+            player: managym::state::game_object::PlayerId(0),
+            object: s.game().state.permanents[id].as_ref().unwrap().object,
+        });
+        assert_eq!(s.action_space().actions, expected);
     }
 
     /// Ruling: the tutor ability is sorcery-speed only.
