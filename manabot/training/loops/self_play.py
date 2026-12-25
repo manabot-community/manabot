@@ -81,6 +81,7 @@ from manabot.policy.checkpoint import (
 )
 from manabot.policy.config import PolicyConfig
 from manabot.policy.rows import PolicySpace
+from manabot.policy.value_head import SCALAR_VALUE_HEAD, ValueHeadConfig
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.training.combat_probe import combat_probe
 from manabot.training.corpus import (
@@ -227,6 +228,7 @@ class SelfPlay(BaseModel):
     deck_source: UniformDecks | None = None
     deck_schedule: DeckSchedule | None = None
     policy: PolicyConfig = Field(alias="scene")
+    value_head: ValueHeadConfig = SCALAR_VALUE_HEAD
     decisions: DecisionSettings = Field(default_factory=DecisionSettings)
     learning: Learning | DampedPolicyLearning
     behavior: Behavior = "current-self"
@@ -275,6 +277,12 @@ class SelfPlay(BaseModel):
     def valid_settings(self) -> "SelfPlay":
         if isinstance(self.learning, Learning) and self.learning.horizon is None:
             raise ValueError("PPO self-play requires a learning horizon")
+        if self.value_head.kind != "scalar" and not isinstance(
+            self.learning, DampedPolicyLearning
+        ):
+            raise ValueError(
+                f"value head {self.value_head.kind!r} requires DampedPolicyLearning"
+            )
         if (self.match is None) == (self.deck_source is None):
             raise ValueError("self-play needs exactly one match or deck source")
         if self.deck_schedule is not None and (
@@ -421,7 +429,10 @@ def self_play_collector(
             raise ValueError(
                 "self-play collects no action values for action_value_spread; supply a custom scorer"
             )
-        if settings.snapshot.signal == "wdl_entropy":
+        if (
+            settings.snapshot.signal == "wdl_entropy"
+            and settings.value_head.kind != "categorical_wdl"
+        ):
             raise ValueError(
                 "wdl_entropy requires a categorical_wdl critic or a custom scorer"
             )
@@ -619,7 +630,10 @@ def create(
         if isinstance(source, Path):
             source = read_policy_checkpoint(source)
         agent = runtime.create_policy(
-            settings.policy_space, settings.policy, pretrained=source
+            settings.policy_space,
+            settings.policy,
+            pretrained=source,
+            value_head=settings.value_head,
         )
         if source is not None:
             validate_policy_decks(settings, agent)

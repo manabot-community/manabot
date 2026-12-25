@@ -239,7 +239,7 @@ def read_pretrained_learner(
         # the raw policy's catalog joins before restoring them.
         adam = tensors.adam
         checkpoint = policy_from_arrays(tensors.raw, policy_record)
-        checkpoint.require_model(settings.policy)
+        checkpoint.require_model(settings.policy, settings.value_head)
         if checkpoint.space != settings.policy_space:
             raise ValueError("policy record differs from the learner settings")
         if inputs["readings"]:

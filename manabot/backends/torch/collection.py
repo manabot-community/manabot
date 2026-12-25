@@ -26,6 +26,7 @@ from manabot.backends.torch.rl import (
     NumericalError,
     action_logs,
     expected_outcome,
+    expected_value,
     outcome_probabilities,
     policy_logs,
     require,
@@ -34,6 +35,7 @@ from manabot.backends.torch.rollout import check_packed, packing_mask
 from manabot.infra.profiler import Profiler
 from manabot.policy.prepare import Prepared
 from manabot.policy.rows import PolicyRows
+from manabot.policy.value_head import value_head_of
 from manabot.training.learning import Precision
 from manabot.training.rollout.numerics import (
     SampledRows,
@@ -133,9 +135,17 @@ class CollectionScope:
             profiler,
         )
         logits, value = logits.float(), value.float()
-        if self.agent.config.value_kind == "categorical_wdl":
+        value_head = value_head_of(self.agent)
+        if value_head.kind == "categorical_wdl":
             outcomes = outcome_probabilities(value)
             return logits, expected_outcome(outcomes), outcomes
+        if value_head.kind == "hl_gauss":
+            centers = getattr(self.agent, "_hl_gauss_centers", None)
+            if centers is None:
+                centers = torch.from_numpy(value_head.hl_gauss_centers()).to(
+                    value.device
+                )
+            return logits, expected_value(value, value_head.kind, centers=centers), None
         return logits, value, None
 
     @torch.no_grad()

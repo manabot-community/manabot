@@ -28,6 +28,7 @@ from manabot.policy.checkpoint import (
     write_safetensors,
 )
 from manabot.policy.rows import PolicySpace
+from manabot.policy.value_head import value_head_of
 import managym
 
 __all__ = ["load_policy", "save_policy"]
@@ -98,7 +99,7 @@ def policy_record(
     return {
         "policy_input": "scene",
         "source": checkpoint_source(),
-        "architecture": policy_architecture(agent.config),
+        "architecture": policy_architecture(agent.config, value_head_of(agent)),
         "world_binding": (
             {"world_digest": managym.world_identity()["card_digest"]}
             if player_configs is None
@@ -132,6 +133,8 @@ def restore_encoder(agent: BoardEncoder, checkpoint: PolicyCheckpoint) -> None:
 
 def restore_policy(checkpoint: PolicyCheckpoint) -> Policy:
     agent = Policy.from_config(checkpoint.model, space=checkpoint.space)
+    if checkpoint.value_head.kind != "scalar":
+        agent._configure_value_head(checkpoint.value_head)
     restore_encoder(agent, checkpoint)
     agent.world_binding = checkpoint.world_binding
     agent.eval()

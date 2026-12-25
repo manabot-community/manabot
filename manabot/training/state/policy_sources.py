@@ -107,26 +107,26 @@ def learner_digest(
 ) -> str:
     """Identity of the learner settings, independent of execution and recording."""
     checksums = policy_checksums(settings) if policies is None else policies.checksums()
-    return canonical_sha256(
-        settings.model_dump(
-            mode="json",
-            exclude={
-                "device",
-                "workers",
-                "threads",
-                "run_settings",
-                "checkpoint_learner",
-                "checkpoint_every_seconds",
-                "collection_rows",
-                "bootstrap_rows",
-                "learner_rows",
-                "pretrained",
-                "teacher",
-            },
-            by_alias=True,
-        )
-        | checksums
+    payload = settings.model_dump(
+        mode="json",
+        exclude={
+            "device",
+            "workers",
+            "threads",
+            "run_settings",
+            "checkpoint_learner",
+            "checkpoint_every_seconds",
+            "collection_rows",
+            "bootstrap_rows",
+            "learner_rows",
+            "pretrained",
+            "teacher",
+        },
+        by_alias=True,
     )
+    if settings.value_head.kind == "scalar":
+        payload.pop("value_head", None)
+    return canonical_sha256(payload | checksums)
 
 
 type MilestoneWeights = Literal["raw", "ema", "learner"]

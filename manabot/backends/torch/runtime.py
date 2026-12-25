@@ -19,6 +19,7 @@ from manabot.policy.checkpoint import (
 )
 from manabot.policy.config import PolicyConfig
 from manabot.policy.rows import PolicySpace
+from manabot.policy.value_head import SCALAR_VALUE_HEAD, ValueHeadConfig
 from manabot.training.learning import Precision
 from manabot.training.mps import mps_torch_error
 
@@ -52,12 +53,15 @@ def create_policy(
     config: PolicyConfig,
     *,
     pretrained: PolicyCheckpoint | None = None,
+    value_head: ValueHeadConfig = SCALAR_VALUE_HEAD,
 ) -> Policy:
     if pretrained is not None:
-        pretrained.require_model(config)
+        pretrained.require_model(config, value_head)
         if pretrained.space != space:
             raise ValueError("pretrained policy has another observation config")
     agent = Policy.from_config(config, space=space)
+    if value_head.kind != "scalar":
+        agent._configure_value_head(value_head)
     if pretrained is not None:
         state.load_policy_arrays(agent, pretrained.bound_parameters(agent.vocabulary))
         agent.world_binding = pretrained.world_binding

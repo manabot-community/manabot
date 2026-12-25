@@ -85,18 +85,25 @@ def load_forward(
     metrics: ForwardMetrics | None,
 ) -> tuple[Policy, HostForward]:
     """Place a frozen policy and return its host forward."""
-    from manabot.backends.torch import policy
+    from manabot.backends.torch import policy, rl
     from manabot.backends.torch.arrays import to_numpy, transfer
     from manabot.backends.torch.checkpoint import restore_policy
+    from manabot.policy.value_head import value_head_of
 
     device = torch.device(device_name)
     _configure_inference(precision, device)
     model = restore_policy(checkpoint).to(device)
+    value_head = value_head_of(model)
+    hl_centers = (
+        torch.from_numpy(value_head.hl_gauss_centers()).to(device)
+        if value_head.kind == "hl_gauss"
+        else None
+    )
     distributions = model.open_inference().forward_distribution
 
     def predictions(batch: Prepared[torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor]:
         logits, critic = distributions(batch)
-        return logits, critic[:, 0]
+        return logits, rl.expected_value(critic, value_head.kind, centers=hl_centers)
 
     # Frozen weights and module modes belong to this resource.
     def run(

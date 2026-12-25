@@ -300,6 +300,45 @@ def outcome_probabilities(value_logits: Tensor) -> Tensor:
     return value_logits.softmax(-1)
 
 
+def hl_gauss_expected_value(value_logits: Tensor, centers: Tensor) -> Tensor:
+    """Expected signed outcome `[...]` of HL-Gauss logits `[...,K]` over bin centers `[K]`."""
+    return (value_logits.softmax(-1) * centers.to(value_logits)).sum(-1)
+
+
+def hl_gauss_probabilities(targets: Tensor, edges: Tensor, sigma: float) -> Tensor:
+    """Truncated Gaussian histogram targets `[...,K]` for scalar returns in `[-1, +1]`."""
+    clamped = targets.float().clamp(-1.0, 1.0)
+    cdf = 0.5 * (
+        1.0
+        + torch.erf(
+            (edges.to(clamped) - clamped.unsqueeze(-1)) / (math.sqrt(2.0) * sigma)
+        )
+    )
+    normalizer = (cdf[..., -1:] - cdf[..., :1]).clamp_min(1e-12)
+    return (cdf[..., 1:] - cdf[..., :-1]) / normalizer
+
+
+def expected_value(
+    value_outputs: Tensor,
+    kind: Literal["scalar", "categorical_wdl", "hl_gauss"],
+    *,
+    centers: Tensor | None = None,
+) -> Tensor:
+    """Convert raw critic outputs (`[B,1]`/`[B]`, `[B,3]`, or `[B,K]`) to signed `[B]`."""
+    values = value_outputs.float()
+    if kind == "scalar":
+        return values.squeeze(-1) if values.ndim == 2 else values
+    if kind == "categorical_wdl":
+        if values.ndim != 2 or values.shape[-1] != 3:
+            raise ValueError("categorical_wdl critic requires [B,3] logits")
+        return expected_outcome(outcome_probabilities(values))
+    if centers is None:
+        raise ValueError("hl_gauss expected_value requires bin centers")
+    if values.ndim != 2 or values.shape[-1] != centers.shape[0]:
+        raise ValueError(f"hl_gauss critic requires [B,{centers.shape[0]}] logits")
+    return hl_gauss_expected_value(values, centers)
+
+
 def categorical_lambda_returns(
     probabilities: Tensor,
     rewards: Tensor,
@@ -390,6 +429,23 @@ def categorical_value_loss(value_logits: Tensor, targets: Tensor) -> Tensor:
     if targets.shape != value_logits.shape:
         raise ValueError("categorical targets require [B,3]")
     return -(targets * value_logits.log_softmax(-1)).sum(-1)
+
+
+def hl_gauss_value_loss(
+    value_logits: Tensor,
+    targets: Tensor,
+    *,
+    edges: Tensor,
+    sigma: float,
+) -> Tensor:
+    """Cross entropy [B] of HL-Gauss logits `[B,K]` against Gaussian-smoothed scalar targets."""
+    expected_bins = edges.shape[0] - 1
+    if value_logits.ndim != 2 or value_logits.shape[-1] != expected_bins:
+        raise ValueError(f"HL-Gauss values require [B,{expected_bins}] logits")
+    if targets.shape != value_logits.shape[:1]:
+        raise ValueError("HL-Gauss targets require [B]")
+    distribution = hl_gauss_probabilities(targets, edges, sigma)
+    return -(distribution * value_logits.log_softmax(-1)).sum(-1)
 
 
 def entropy(logs: Tensor, valid: Tensor) -> Tensor:

@@ -61,7 +61,12 @@ def _install(policy: nn.Module, parameters: ParameterArrays) -> None:
 def assemble(
     checkpoint: PolicyCheckpoint, *, precision: Precision | None = None
 ) -> MLXPolicy:
-    policy = MLXPolicy(checkpoint.model, checkpoint.space, precision=precision)
+    policy = MLXPolicy(
+        checkpoint.model,
+        checkpoint.space,
+        precision=precision,
+        value_head=checkpoint.value_head,
+    )
     _install(policy, mlx_parameters(checkpoint.bound_parameters(policy.vocabulary)))
     policy.world_binding = checkpoint.world_binding
     return policy

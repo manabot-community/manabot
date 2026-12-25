@@ -308,7 +308,7 @@ def evaluate_search_batch(
                 model_start.record(stream)
             logits, values = inference.forward_distribution(inputs)
             logits = logits.float().masked_fill(~inputs.legal, -torch.inf)
-            scores = values[:, 0].float()
+            scores = inference.policy._expected_value(values)
             if cuda_timing:
                 model_end.record(stream)
         with profiler.track("readback"):

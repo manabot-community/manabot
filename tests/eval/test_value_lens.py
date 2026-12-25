@@ -93,6 +93,12 @@ def test_pilot_selection_preserves_unbiased_split_half_gap() -> None:
         ).slices["overall"]
         assert miscalibrated.gap_mse == pytest.approx(0.25**2)
         assert miscalibrated.bias_pp == pytest.approx(-25)
+        assert miscalibrated.brier == pytest.approx(
+            miscalibrated.gap_mse + miscalibrated.irreducible_var
+        )
+        assert miscalibrated.ece_pp == pytest.approx(25.0)
+    assert slices["overall"].brier == pytest.approx(0.25 * 0.75)
+    assert slices["overall"].ece_pp == pytest.approx(0.0)
 
 
 def test_draw_is_not_censoring_and_empty_halves_are_excluded() -> None:
