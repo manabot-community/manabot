@@ -181,7 +181,7 @@ pub enum CounterKind {
     Nest,
     /// CR 122.1: no rules meaning of its own; Sauron, Dino Devotee tracks it.
     Saurian,
-    /// No rules meaning of its own; Rotisserie Elemental exiles that many cards.
+    /// CR 122.1: no rules meaning of its own; Rotisserie Elemental exiles that many cards.
     Skewer,
 }
 

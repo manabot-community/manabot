@@ -13495,12 +13495,20 @@ fn splashy_spellcaster_enchants_another_creature_when_you_cast_an_instant() {
 /// this turn. Declining keeps the creature and its counter.
 #[test]
 fn rotisserie_elemental_sacrifices_for_cards_equal_to_its_skewer_counters() {
-    use crate::support::{game::clear_summoning_sickness, inspect::counters_of, play::attack_with};
+    use crate::support::{
+        game::{clear_summoning_sickness, set_counters},
+        inspect::counters_of,
+        play::attack_with,
+    };
     use managym::state::permanent::CounterKind::Skewer;
-    for accept in [false, true] {
+    // (counters before connecting, accept): the trigger adds one, then X
+    // reads the total (CR 122.1) — also from last-known information once the
+    // creature has been sacrificed (CR 608.2h).
+    for (preset, accept) in [(0, false), (0, true), (1, true)] {
         let mut s = five_color_setup(&["Rotisserie Elemental"]);
         let elemental = s.force_permanent_on_battlefield(0, "Rotisserie Elemental");
         clear_summoning_sickness(&mut s, elemental);
+        set_counters(&mut s, elemental, Skewer, preset);
         let library_before = s.zone_size(0, ZoneType::Library);
         let exile_before = s.zone_size(0, ZoneType::Exile);
         pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
@@ -13514,19 +13522,44 @@ fn rotisserie_elemental_sacrifices_for_cards_equal_to_its_skewer_counters() {
         settle_answering_may(&mut s, accept);
         s.assert_life(1, 19);
         if accept {
+            let exiled = (preset + 1) as usize;
             assert!(zone_named(
                 &s,
                 0,
                 "Rotisserie Elemental",
                 ZoneType::Graveyard
             ));
-            assert_eq!(s.zone_size(0, ZoneType::Exile), exile_before + 1);
-            assert_eq!(s.zone_size(0, ZoneType::Library), library_before - 1);
+            assert_eq!(s.zone_size(0, ZoneType::Exile), exile_before + exiled);
+            assert_eq!(s.zone_size(0, ZoneType::Library), library_before - exiled);
         } else {
             assert_eq!(counters_of(&s, elemental, Skewer), 1);
             assert_eq!(s.zone_size(0, ZoneType::Exile), exile_before);
         }
     }
+}
+
+/// Ruling 63ab664f01f7: "If you do" needs the sacrifice to happen. A
+/// Rotisserie Elemental destroyed in response to its trigger is not
+/// sacrificed on resolution, so nothing is exiled.
+#[test]
+fn rotisserie_elemental_killed_in_response_exiles_nothing() {
+    use crate::support::{game::clear_summoning_sickness, play::{attack_with, bolt}};
+    let mut s = five_color_setup(&["Rotisserie Elemental", "Lightning Bolt"]);
+    let elemental = s.force_permanent_on_battlefield(0, "Rotisserie Elemental");
+    clear_summoning_sickness(&mut s, elemental);
+    let exile_before = s.zone_size(0, ZoneType::Exile);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, elemental);
+    for _ in 0..12 {
+        if s.life(1) < 20 {
+            break;
+        }
+        s.pass_priority();
+    }
+    bolt(&mut s, elemental);
+    settle_answering_may(&mut s, true);
+    assert!(zone_named(&s, 0, "Rotisserie Elemental", ZoneType::Graveyard));
+    assert_eq!(s.zone_size(0, ZoneType::Exile), exile_before);
 }
 
 /// Rowan, Scion of War fixes X when the ability resolves (CR 608.2h): life
@@ -13765,7 +13798,6 @@ fn sentinel_of_lost_lore_must_choose_the_graveyard_mode_without_other_targets() 
 /// Skewer Slinger triggers once per blocker; each trigger resolves in the
 /// declare blockers step, and killing every blocker leaves it blocked.
 #[test]
-#[ignore = "6a8f83: TriggerCondition::AnyOf (flow/triggers.rs collect) emits only the first occurrence, so a double block queues one trigger"]
 fn skewer_slinger_pings_each_of_two_blockers_and_stays_blocked() {
     use crate::support::{game::clear_summoning_sickness, play::attack_with};
     let mut s = five_color_setup(&["Skewer Slinger", "Llanowar Elves"]);
@@ -13790,6 +13822,33 @@ fn skewer_slinger_pings_each_of_two_blockers_and_stays_blocked() {
         s.pass_priority();
     }
     s.assert_life(1, 20);
+}
+
+/// Skewer Slinger blocking an attacker deals 1 damage to it the moment it
+/// blocks, before combat damage.
+#[test]
+fn skewer_slinger_pings_the_creature_it_blocks() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    let mut s = five_color_setup(&["Skewer Slinger", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Skewer Slinger");
+    clear_summoning_sickness(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    for _ in 0..6 {
+        if s.game().state.stack_objects.is_empty() && s.game().state.pending_triggers.is_empty() {
+            break;
+        }
+        settle(&mut s);
+        s.pass_priority();
+    }
+    assert_eq!(
+        s.game().state.permanents[ogre].as_ref().unwrap().damage,
+        1,
+        "one ping on block, before combat damage"
+    );
 }
 
 /// Sharae's draw needs its controller's effect to tap a creature: an opponent

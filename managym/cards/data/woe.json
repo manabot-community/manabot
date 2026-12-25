@@ -7153,24 +7153,30 @@
             {
               "effect": "May",
               "effects": [
+                {"effect": "Sacrifice", "what": "This"},
                 {
-                  "effect": "Move",
-                  "what": {
-                    "LibraryTop": {
-                      "value": "Property",
-                      "of": "This",
-                      "property": {"Counters": "skewer"}
+                  "effect": "If",
+                  "condition": "Moved",
+                  "then": [
+                    {
+                      "effect": "Move",
+                      "what": {
+                        "LibraryTop": {
+                          "value": "Property",
+                          "of": "This",
+                          "property": {"Counters": "skewer"}
+                        }
+                      },
+                      "to": "Exile"
+                    },
+                    {
+                      "effect": "GrantPlay",
+                      "what": "Moved",
+                      "until": "ThisTurn",
+                      "terms": {"play_lands": true}
                     }
-                  },
-                  "to": "Exile"
-                },
-                {
-                  "effect": "GrantPlay",
-                  "what": "Moved",
-                  "until": "ThisTurn",
-                  "terms": {"play_lands": true}
-                },
-                {"effect": "Sacrifice", "what": "This"}
+                  ]
+                }
               ]
             }
           ]
@@ -7187,8 +7193,8 @@
     "supertypes": ["Legendary"],
     "types": ["Creature"],
     "subtypes": ["Human", "Wizard"],
-    "power": 2,
-    "toughness": 4,
+    "power": 4,
+    "toughness": 2,
     "keywords": ["menace"],
     "activated_abilities": [
       {

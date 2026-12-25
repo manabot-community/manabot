@@ -2252,10 +2252,8 @@ impl Game {
                         },
                         training_attackers,
                         &mut |leaf, member, cause| {
-                            if !matched {
-                                matched = true;
-                                emit(leaf, member, cause);
-                            }
+                            matched = true;
+                            emit(leaf, member, cause);
                         },
                     );
                     if matched {
