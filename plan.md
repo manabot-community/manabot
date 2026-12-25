@@ -401,3 +401,4 @@ Remaining: target 2 e2e projection witness (Observation/PolicyInput both card_fr
 ## Pass 7 result
 - Talion's Messenger reflexive witness (`talions_messenger_chooses_its_counter_target_only_after_the_discard`): attack trigger has no target; target asked after loot resolves; f0bd row repointed. Census clean.
 - Still open: Yenna non-copy modification (966b) + token Estrid upkeep trigger assert; six edge groups (Tangled Colony, Will, Talion, Yenna, Sewer-Witch, Totentanz token); .so rebuild + gates (s_z woe::, coverage.py --batch, judge_qa_census, text_observation pytest).
+Pass 9 (commit above): Totentanz token death witness. Remaining: Tangled Colony, Will, Talion, Sewer-Witch, Yenna upkeep carry-over; .so rebuild; gates.
