@@ -1440,23 +1440,6 @@ def report() -> Report:
                     "role_all/knn5_acc",
                 ),
             ),
-            Series(
-                title="E0 held-out IWAE (TLA / FDN / VOW / FRA)",
-                unit="nats/draw",
-                keys=tuple(
-                    f"eval/held_out_nats/{target}/{arm}"
-                    for target in ("tla", "fdn", "vow", "fra")
-                    for arm in (
-                        "color-bridge",
-                        "rl-scene-dot",
-                        "rl-scene-xattn",
-                        "deck-jepa-dot",
-                        "deck-jepa-xattn",
-                        "deck-dyn-jepa-dot",
-                        "deck-dyn-jepa-xattn",
-                    )
-                ),
-            ),
         ),
     )
 
