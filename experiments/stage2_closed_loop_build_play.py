@@ -254,11 +254,12 @@ EVAL_DEAL_SEEDS: dict[Population, int] = {
     "ECL": 92600,
 }
 
-# Packing on one 96 GiB colab-g4-s8: 2x8 + 2x16 + 2x16 + 1x6 = 86 GiB <= 96 GiB.
+# Packing on one colab-g4-s8 (80 GiB usable VRAM, 100 GiB RAM, 16 vCPUs):
+# 2x8 + 2x14 + 2x14 + 1x6 = 78 GiB VRAM <= 80 GiB; 76 GiB RAM; 14 vCPUs.
 ARM_RESOURCES: dict[ArmKind, Resources] = {
     "sequential": Resources(vram_gb=8, ram_gb=10, vcpus=2),
-    "closed-loop-warm": Resources(vram_gb=16, ram_gb=12, vcpus=2),
-    "cold-global-loop": Resources(vram_gb=16, ram_gb=12, vcpus=2),
+    "closed-loop-warm": Resources(vram_gb=14, ram_gb=12, vcpus=2),
+    "cold-global-loop": Resources(vram_gb=14, ram_gb=12, vcpus=2),
     "yardstick-21d": Resources(vram_gb=6, ram_gb=8, vcpus=2),
 }
 
@@ -538,13 +539,13 @@ def training_jobs() -> list[TrainingJob[JobConfig]]:
     # Full Stage 2 Test 1: 3 primary arms x 2 seeds + 1 diagnostic 21D yardstick.
     # Total declared cap = 6 * $2.20 + 1 * $1.20 = $14.40 <= $15.00 hard ceiling.
     specs: list[tuple[ArmKind, tuple[int, ...], float, Decimal, int, float, float]] = [
-        ("sequential", PRIMARY_SEEDS, ACTIVE_SECONDS, Decimal("2.20"), 4, 3e-5, 3e-5),
+        ("sequential", PRIMARY_SEEDS, ACTIVE_SECONDS, Decimal("2.20"), 12, 3e-5, 3e-5),
         (
             "closed-loop-warm",
             PRIMARY_SEEDS,
             ACTIVE_SECONDS,
             Decimal("2.20"),
-            4,
+            12,
             3e-5,
             3e-5,
         ),
@@ -553,7 +554,7 @@ def training_jobs() -> list[TrainingJob[JobConfig]]:
             PRIMARY_SEEDS,
             ACTIVE_SECONDS,
             Decimal("2.20"),
-            4,
+            12,
             1e-4,
             1e-4,
         ),
@@ -562,7 +563,7 @@ def training_jobs() -> list[TrainingJob[JobConfig]]:
             YARDSTICK_SEEDS,
             YARDSTICK_ACTIVE_SECONDS,
             Decimal("1.20"),
-            3,
+            12,
             3e-5,
             3e-5,
         ),
@@ -644,9 +645,10 @@ def _latest_checkpoints(
     latest: dict[tuple[str, int], tuple[str, CheckpointRecord]] = {}
     for run in state.runs:
         arm = run.launch
-        if arm not in ALL_ARMS or not run.checkpoints:
+        policies = [c for c in run.checkpoints if c.role == "policy"]
+        if arm not in ALL_ARMS or not policies:
             continue
-        best = max(run.checkpoints, key=lambda c: float(c.at.get("updates", 0.0)))
+        best = max(policies, key=lambda c: float(c.at.get("updates", 0.0)))
         prev = latest.get((arm, run.seed))
         if prev is None or float(best.at.get("updates", 0.0)) >= float(
             prev[1].at.get("updates", 0.0)

@@ -551,6 +551,8 @@ def run_closed_loop(
     counts = Counts()
     cycle = 0
     next_checkpoint_sec = config.checkpoint_every_seconds
+    resume_every_sec = min(900.0, config.checkpoint_every_seconds)
+    next_resume_sec = resume_every_sec
 
     # Resume from saved state if present.
     resume_path = run.out / "resume_state.pt"
@@ -560,6 +562,7 @@ def run_closed_loop(
         cycle = int(saved["cycle"])
         counts = Counts.model_validate(saved["counts"])
         next_checkpoint_sec = float(saved["next_checkpoint_sec"])
+        next_resume_sec = counts.training_seconds + resume_every_sec
         builder.load_state_dict(saved["builder"])
         if card_encoder is not None and "card_encoder" in saved:
             card_encoder.load_state_dict(saved["card_encoder"])
@@ -894,10 +897,12 @@ def run_closed_loop(
             last_metrics = row
 
             # Periodic milestone checkpoints & durable resume state.
+            stopping = bool(run.should_stop)
             should_ckpt = (
                 counts.training_seconds >= next_checkpoint_sec
                 or counts.training_seconds >= config.active_seconds
                 or cycle >= config.max_cycles
+                or stopping
             )
             if should_ckpt:
                 export_pilot = ema_pilot if ema_pilot is not None else pilot
@@ -914,6 +919,9 @@ def run_closed_loop(
                 )
                 while next_checkpoint_sec <= counts.training_seconds:
                     next_checkpoint_sec += config.checkpoint_every_seconds
+            if should_ckpt or counts.training_seconds >= next_resume_sec:
+                while next_resume_sec <= counts.training_seconds:
+                    next_resume_sec += resume_every_sec
                 _save_resume_state(
                     resume_path,
                     buffer_path,
@@ -928,7 +936,7 @@ def run_closed_loop(
                     builder_optimizer=builder_optimizer,
                     built_buffer=built_buffer,
                 )
-            if run.should_stop:
+            if stopping:
                 raise Stopped("etude requested stop")
     finally:
         if collector is not None:
