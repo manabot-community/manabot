@@ -399,6 +399,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         ),
         (true, Modification::LifeTotalCantChange),
         (true, Modification::PayLifeToAddMana),
+        (true, Modification::ExileLibraryInsteadOfPayLife),
         (true, Modification::CantGainLife),
         (true, Modification::CantDraw),
         (true, Modification::CantDrawMoreThan(1)),

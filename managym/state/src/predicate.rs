@@ -579,6 +579,11 @@ pub struct CardPredicate {
     /// to it, whoever controls that Aura.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub enchanted: bool,
+    /// "Enchanted by an Aura you control" (CR 303.4, 109.5): a battlefield
+    /// permanent with an Aura attached to it that the asking source's
+    /// controller controls.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub enchanted_by_you: bool,
     /// "With power greater than its base power" (CR 208.4, 613.4): current
     /// power exceeds the power left by layers 7a and 7b alone.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -695,6 +700,7 @@ impl CardPredicate {
                 crewed_source_this_turn: false,
                 equipped: false,
                 enchanted: false,
+                enchanted_by_you: false,
                 power_greater_than_base_power: false,
                 modified: false,
                 min_mana_value: None,
@@ -910,6 +916,7 @@ impl CardPredicate {
             || self.counter_put_by_you_this_turn.is_some()
             || self.crewed_source_this_turn
             || self.attacking_you
+            || self.enchanted_by_you
             || self.any_child(Self::reads_source)
     }
 
@@ -948,7 +955,7 @@ impl CardPredicate {
     /// Whether matching reads the Auras attached to the permanent.
     #[inline]
     pub fn reads_enchanted(&self) -> bool {
-        self.enchanted || self.any_child(Self::reads_enchanted)
+        self.enchanted || self.enchanted_by_you || self.any_child(Self::reads_enchanted)
     }
 
     /// Whether matching reads counters and attachments (CR 700.9).
@@ -1125,6 +1132,7 @@ impl CardPredicate {
                 && !p.crewed_source_this_turn
                 && !p.equipped
                 && !p.enchanted
+                && !p.enchanted_by_you
                 && !p.power_greater_than_base_power
                 && !p.modified
                 && p.designation.is_none()

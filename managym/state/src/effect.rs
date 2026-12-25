@@ -373,6 +373,10 @@ pub enum Modification<N = i32> {
     OpponentEffectsCantCauseSacrifice,
     /// CR 116.2c, 605.3a and 119.4: pay 1 life to add {C} at mana ability timing.
     PayLifeToAddMana,
+    /// CR 614.1a, 118.8: "If you would pay life while your library has at
+    /// least that many cards in it, exile that many cards from the top of
+    /// your library instead." The payment still counts as made (CR 118.11).
+    ExileLibraryInsteadOfPayLife,
     /// Layer 6 replaces the enchant ability with one tied to this return (CR 702.5a).
     SetEnchant(Box<EnchantCreature>),
     /// CR 106.1b: mana of any color cannot substitute for {C}.
@@ -499,6 +503,7 @@ impl<N> Modification<N> {
             | Self::OpponentEffectsCantCauseDiscard
             | Self::OpponentEffectsCantCauseSacrifice
             | Self::PayLifeToAddMana
+            | Self::ExileLibraryInsteadOfPayLife
             | Self::SetEnchant(_) => AbilityRating::Listed,
         }
     }
@@ -571,6 +576,7 @@ impl<N> Modification<N> {
             | Self::BlockRestriction(_)
             | Self::SpellCost(_)
             | Self::PayLifeToAddMana
+            | Self::ExileLibraryInsteadOfPayLife
             | Self::LifeTotalCantChange
             | Self::CantActivatePowerUp
             | Self::CantCast(_)
@@ -729,6 +735,7 @@ impl<N> Modification<N> {
             Self::BlockRestriction(r) => Modification::BlockRestriction(r.clone()),
             Self::SpellCost(modifier) => Modification::SpellCost(modifier.clone()),
             Self::PayLifeToAddMana => Modification::PayLifeToAddMana,
+            Self::ExileLibraryInsteadOfPayLife => Modification::ExileLibraryInsteadOfPayLife,
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
             Self::CantActivatePowerUp => Modification::CantActivatePowerUp,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),

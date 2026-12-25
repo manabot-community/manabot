@@ -2141,6 +2141,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         crewed_source_this_turn,
         equipped,
         enchanted,
+        enchanted_by_you,
         power_greater_than_base_power,
         modified,
         min_mana_value,
@@ -2161,6 +2162,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *enchanted {
         terms.push("enchanted".into());
+    }
+    if *enchanted_by_you {
+        terms.push("enchanted by an Aura you control".into());
     }
     if *power_greater_than_base_power {
         terms.push("with power greater than its base power".into());
@@ -6006,6 +6010,9 @@ fn modification_sentence(
             Restriction::CantAttackAlone => format!("{subject} can't attack alone{until}"),
             Restriction::CantAttack => format!("{subject} can't attack{until}"),
             Restriction::CantAttackYou => format!("{subject} can't attack you{until}"),
+            Restriction::CantAttackYouOrPlaneswalkers => {
+                format!("{subject} can't attack you or planeswalkers you control{until}")
+            }
             Restriction::CantBlockYourCreatures => {
                 format!("{subject} can't block creatures you control{until}")
             }
@@ -6087,6 +6094,9 @@ fn modification_sentence(
         Modification::PayLifeToAddMana => {
             format!("{subject} may pay 1 life to add {{C}} at mana ability timing{until}")
         }
+        Modification::ExileLibraryInsteadOfPayLife => format!(
+            "{subject}: if it would pay life while its library has at least that many cards, it exiles that many cards from the top of its library instead{until}"
+        ),
         Modification::LifeTotalCantChange => {
             format!("{subject}: life total can't change{until}")
         }
