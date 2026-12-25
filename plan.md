@@ -366,6 +366,8 @@ Concrete remaining blocking items for the next `implement` pass:
    - Rebuild `managym/_managym*.so` via `uv run python scripts/build_managym_extension.py` under the ordered native locks (currently stale at `15:58`, older than `e6ae707e1`'s `turn.rs` edit at `16:32`).
    - Re-run `cargo fmt --all -- --check`, `cargo test --test rules_tests oracle_rulings mechanic_rulings cr_citations`, `cargo test -p managym --test conformance_tests`, `cargo test -p managym-cards --test s_z woe::`, `uv run python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv`, `uv run --no-project python scripts/rulings_census.py --set woe`, `uv run --no-project python scripts/judge_qa_census.py check`, and `uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field or damage_received" -q`.
 
+Pass 4 (done, this commit): item 1 Troyan witnesses (`troyan_mana_may_be_split_across_two_x_spells`, `f73a066fd4bf` + `362b7e5bc9dd` tested); census 0 missing/stale, 20 `needs` remain. Next: Yenna Estrid copy (`61d0d0fa470f`), then hollow witnesses, edge groups, .so rebuild + gates.
+
 ## Deferred findings
 
 For `ship-review` / separate follow-ups (do not block `c793e9`):
