@@ -423,6 +423,7 @@ fn grant_program(grant: &CastPermissionData, viewer: i32) -> Result<Program, Pol
         pay_life,
         put_lore_counter_on_source,
         until_your_next_end_step,
+        until_next_turn_of,
         one_of,
         condition,
         cost_increase,
@@ -446,6 +447,7 @@ fn grant_program(grant: &CastPermissionData, viewer: i32) -> Result<Program, Pol
         plotted: *plotted,
         harmonize: *harmonize,
         adventure_only: *adventure_only,
+        until_next_turn_of: until_next_turn_of.map(|player| player == viewer),
     };
     let base = (
         *player_id == viewer,

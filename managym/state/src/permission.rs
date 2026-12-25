@@ -240,6 +240,9 @@ pub enum PlayDuration {
     /// Ends as the permitted player's next end step begins (CR 513.1); a
     /// grant made during that player's end step lasts until their next one.
     UntilYourNextEndStep,
+    /// Ends as the next turn of the grant's `expires_on_turn_of` player begins
+    /// (CR 502.1, 611.2a): the effect's controller, not the permitted player.
+    UntilYourNextTurn,
     WhileInZone,
     /// Ends when the grant's source exiles another card with the same
     /// effect; a new grant from that source replaces the old one.
@@ -262,6 +265,7 @@ impl PlayDuration {
             Self::ThisTurn
             | Self::ThroughYourNextTurn
             | Self::UntilYourNextEndStep
+            | Self::UntilYourNextTurn
             | Self::WhileInZone
             | Self::WhileInExileAfterThisTurn => false,
         }

@@ -317,6 +317,10 @@ pub enum Modification<N = i32> {
     CantGainLife,
     /// The affected player can cast spells only from their hand.
     CastOnlyFromHand,
+    /// The affected player can't play lands or cast spells from their hand
+    /// (CR 101.2, 305.1, 601.1a). Other zones and activated abilities of hand
+    /// cards are untouched.
+    CantPlayFromHand,
     /// The affected player can cast spells only any time they could cast a
     /// sorcery (CR 307.5, 101.2): this beats flash and resolution-time casts.
     CastOnlyAsSorcery,
@@ -325,6 +329,10 @@ pub enum Modification<N = i32> {
     /// The affected player can't cast spells or activate abilities, mana
     /// abilities included (CR 101.2, 602.5, 605.3a).
     CantCastOrActivate,
+    /// The affected player can't activate abilities, mana abilities included
+    /// (CR 605.3a), of the battlefield permanents the predicate matches.
+    /// Cards in other zones are untouched (CR 109.2).
+    CantActivate(Box<crate::predicate::CardPredicate>),
     /// The affected player plays with their hand revealed (CR 402.3).
     HandRevealed,
     /// The affected player can't lose the game and their opponents can't win it.
@@ -473,6 +481,7 @@ impl<N> Modification<N> {
             | Self::LifeTotalCantChange
             | Self::CantActivatePowerUp
             | Self::CantCast(_)
+            | Self::CantActivate(_)
             | Self::CantCastMoreThan { .. }
             | Self::Hexproof
             | Self::Control
@@ -480,6 +489,7 @@ impl<N> Modification<N> {
             | Self::AllCreatureTypes
             | Self::CantGainLife
             | Self::CastOnlyFromHand
+            | Self::CantPlayFromHand
             | Self::CastOnlyAsSorcery
             | Self::CantCastOrActivateNonmana
             | Self::CantCastOrActivate
@@ -591,9 +601,11 @@ impl<N> Modification<N> {
             | Self::OpponentEffectsCantCauseDiscard
             | Self::OpponentEffectsCantCauseSacrifice
             | Self::CastOnlyFromHand
+            | Self::CantPlayFromHand
             | Self::CastOnlyAsSorcery
             | Self::CantCastOrActivateNonmana
             | Self::CantCastOrActivate
+            | Self::CantActivate(_)
             | Self::HandRevealed
             | Self::FirstCoinFlipWins
             | Self::ReuseExhaustOnceEachTurn
@@ -739,6 +751,7 @@ impl<N> Modification<N> {
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
             Self::CantActivatePowerUp => Modification::CantActivatePowerUp,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),
+            Self::CantActivate(permanents) => Modification::CantActivate(permanents.clone()),
             Self::CantCastMoreThan { spells, each_turn } => Modification::CantCastMoreThan {
                 spells: spells.clone(),
                 each_turn: *each_turn,
@@ -751,6 +764,7 @@ impl<N> Modification<N> {
                 Modification::OpponentEffectsCantCauseSacrifice
             }
             Self::CastOnlyFromHand => Modification::CastOnlyFromHand,
+            Self::CantPlayFromHand => Modification::CantPlayFromHand,
             Self::CastOnlyAsSorcery => Modification::CastOnlyAsSorcery,
             Self::CantCastOrActivateNonmana => Modification::CantCastOrActivateNonmana,
             Self::CantCastOrActivate => Modification::CantCastOrActivate,

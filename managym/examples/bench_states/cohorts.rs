@@ -85,6 +85,7 @@ cohorts! {
     cube_alternate_faces => "cube_alternate_faces.rs",
     standard_staples => "standard_staples.rs",
     woe => "woe.rs",
+    big => "big.rs",
     woe_instants => "woe_instants.rs",
     cube_spell_events => "cube_spell_events.rs",
 }

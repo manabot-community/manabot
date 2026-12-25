@@ -230,6 +230,7 @@ fn input_and_text_show_reserved_returns_until_payment_completes() {
             predicate: CardPredicate::card_type(CardType::Land),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         },
     ))];
     let stolen = game
@@ -6192,6 +6193,7 @@ fn play_grant_program_preserves_positional_tails_and_appends_adventure_only() {
         extension!(plotted);
         extension!(harmonize);
         extension!(adventure_only);
+        extension!(until_next_turn_of, Some(viewer), Some(true));
 
         let data = CastPermissionData {
             face_down: true,
@@ -13839,6 +13841,46 @@ fn a_twice_cast_name_repeats_in_the_player_programs() {
     assert_eq!(cast_named(&game), 2);
     Arc::make_mut(&mut game.state.turn.casts).record_name(seat, "Island");
     assert_eq!(cast_named(&game), 2, "the count saturates at two");
+}
+
+#[test]
+fn duplicator_waiting_trigger_projects_the_ceased_token_it_remembers() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Esoteric Duplicator"]);
+    game.scenario_force_battlefield(player, "Esoteric Duplicator", true)
+        .unwrap();
+    for _ in 0..4 {
+        game.scenario_force_battlefield(player, "Island", true)
+            .unwrap();
+    }
+    game.create_token("token.clue", player).unwrap();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::ActivateAbility { .. }));
+    for _ in 0..40 {
+        if !game.state.delayed_triggers.is_empty() {
+            break;
+        }
+        let pay = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }));
+        step_offer(&mut game, |a| {
+            if pay {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                pass_priority(a)
+            }
+        });
+    }
+    let waiting = &game.state.delayed_triggers[0];
+    assert!(!waiting.remembered.is_empty());
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        let edge = answers(&input, "remembered").next().unwrap();
+        assert!(input.nodes[edge.target].definition.is_some());
+    }
 }
 
 /// CR 603.2h: a spent "triggers only once" ability reaches the policy input

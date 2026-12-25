@@ -764,6 +764,7 @@ impl<'a> ReferenceCensus<'a> {
                 fixed_cost: _,
                 keyword: _,
                 group: _,
+                expires_on_turn_of: _,
             } = grant;
             self.mark_object(*object);
             self.mark_opt_object(*source);

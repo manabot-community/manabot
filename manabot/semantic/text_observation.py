@@ -736,6 +736,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "SpendAnyColorToCast": "may spend mana as though it were any color to cast certain spells",
         "SpendAnyColorToActivate": "may spend mana as though it were any color to activate certain abilities",
         "CastOnlyFromHand": "can cast spells only from their hand",
+        "CantPlayFromHand": "can't play cards from their hand",
         "CastOnlyAsSorcery": "can cast spells only any time they could cast a sorcery",
         "CantCastOrActivateNonmana": "can't cast spells or activate nonmana abilities",
         "CantCastOrActivate": "can't cast spells or activate abilities",
@@ -1544,6 +1545,10 @@ class _Renderer:
             terms.append("until the end of their next turn")
         if permission.until_your_next_end_step:
             terms.append("until their next end step")
+        if permission.until_next_turn_of is not None:
+            terms.append(
+                f"until {self.name(permission.until_next_turn_of)}'s next turn begins"
+            )
         if permission.one_of:
             terms.append("only one of its group")
         if permission.own_turn_only:

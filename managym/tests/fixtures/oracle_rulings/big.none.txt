@@ -1,2 +1,5 @@
+big.fomori_vault
+big.greeds_gambit
 big.hostile_investigator
 big.legion_extruder
+big.lotus_ring

@@ -3642,6 +3642,7 @@ fn spending_the_last_mana_can_remove_the_only_tapped_return() {
                     another: false,
                     count: 1,
                     attached_to_source: false,
+                    distinct_names: false,
                 },
             )],
             effects: vec![Effect::gain_life(1)].into(),
@@ -4663,4 +4664,20 @@ fn coupled_filter_reserved_mine_keeps_its_swamp_tap() {
         reservations,
         ..query
     }));
+}
+
+#[test]
+fn grand_abolisher_marks_the_layer_board_as_writing_non_pt() {
+    let mut game = payment_game(367, [("Forest", 30), ("Grand Abolisher", 4)]);
+    game.keep_opening_hands();
+    assert!(
+        !game
+            .with_layer_board(|board| board.arithmetic)
+            .writes_non_pt
+    );
+    put(&mut game, "Grand Abolisher");
+    assert!(
+        game.with_layer_board(|board| board.arithmetic)
+            .writes_non_pt
+    );
 }

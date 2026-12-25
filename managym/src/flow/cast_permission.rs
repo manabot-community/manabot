@@ -101,6 +101,9 @@ pub struct PlayGrant {
     /// one ends the rest of its group.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group: Option<u32>,
+    /// For `UntilYourNextTurn`: the player whose next turn ends the grant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_on_turn_of: Option<PlayerId>,
 }
 
 impl PlayGrant {
@@ -117,6 +120,7 @@ impl PlayGrant {
             fixed_cost: None,
             keyword: None,
             group: None,
+            expires_on_turn_of: None,
         }
     }
 
@@ -793,6 +797,21 @@ impl Game {
         }
     }
 
+    /// `UntilYourNextTurn` grants end as their effect controller's turn
+    /// begins (CR 502.1). Checked before writing, like the end-step sweep.
+    pub(crate) fn expire_next_turn_cast_grants(&mut self, active: PlayerId) {
+        let expires = |grant: &PlayGrant| {
+            grant.until == PlayDuration::UntilYourNextTurn
+                && grant.expires_on_turn_of.unwrap_or(grant.player) == active
+        };
+        if self.state.cast_permissions.grants.iter().any(expires) {
+            self.state
+                .cast_permissions_mut()
+                .grants
+                .retain(|grant| !expires(grant));
+        }
+    }
+
     /// Grants issued to an exact appearance, including the one a spell left
     /// when it moved to the stack during announcement (CR 601.2a).
     pub(super) fn issued_grants(&self, object: ObjectId) -> impl Iterator<Item = &PlayGrant> {
@@ -833,6 +852,7 @@ impl Game {
             PlayDuration::ThisTurn
             | PlayDuration::ThroughYourNextTurn
             | PlayDuration::UntilYourNextEndStep
+            | PlayDuration::UntilYourNextTurn
             | PlayDuration::WhileInZone
             | PlayDuration::WhileInExileAfterThisTurn
             | PlayDuration::UntilAnotherExiledWithSource => Some(grant.player),

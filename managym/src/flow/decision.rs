@@ -6845,6 +6845,8 @@ impl Game {
         if offer.remaining == Some(0)
             || self.nonmana_priority_locked(player)
             || self.casts_only_as_sorcery(player)
+            || (offer.cards == OfferedCards::Zone(ZoneType::Hand)
+                && self.cant_play_from_hand(player))
             || (offer.cards != OfferedCards::Zone(ZoneType::Hand)
                 && self.casts_only_from_hand(player))
         {
@@ -6855,6 +6857,11 @@ impl Game {
         let prohibitions = &board.play_rules[player.0].cast_prohibitions;
         let mut candidates = Vec::new();
         for object in objects {
+            if self.state.zones.zone_of(object) == Some(ZoneType::Hand)
+                && self.cant_play_from_hand(player)
+            {
+                continue;
+            }
             let definition = &self.state[object];
             let profiles = if offer.transformed {
                 // A modal back is cast as itself, never transformed (CR 712.8b).
@@ -6905,7 +6912,11 @@ impl Game {
             return Vec::new();
         }
         let mut lands = Vec::new();
+        let hand_barred = self.cant_play_from_hand(player);
         for object in self.resolution_offered_objects(player, offer) {
+            if hand_barred && self.state.zones.zone_of(object) == Some(ZoneType::Hand) {
+                continue;
+            }
             let definition = &self.state[object];
             for profile in definition.spell_profiles() {
                 let cast = CastChoices {
@@ -8415,6 +8426,7 @@ mod payment_tests {
             predicate: CardPredicate::default(),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         });
         let names = ["Island", "Plains", "Swamp"];
         for board in [2, 3] {
