@@ -396,6 +396,7 @@ impl SlotLoadContext<'_> {
                 let mut env = previous.replacement_root(dealt_seed, policies);
                 let (obs, info) = VectorEnv::deal_fresh_game(
                     self.roster,
+                    slot,
                     &mut env,
                     &mut dealt_seed,
                     self.seed_stride,
