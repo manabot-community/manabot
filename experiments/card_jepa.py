@@ -1400,21 +1400,21 @@ def eval_jobs(state: ExperimentState | None = None) -> list[EvalJob]:
 
 def report() -> Report:
     return Report(
-        title="Card-JEPA vs frozen RL Scene and deck_stats across belief, swap ranking, and role coherence",
+        title="Card representations for opponent deck belief: frozen RL Scene, Card-JEPA, and deck_stats",
         verdict="rejected",
         summary=(
-            "Offline Card-JEPA (deck-jepa and deck+dynamics-jepa) failed all three downstream probes "
-            "despite non-collapsed 256D representations (eff_rank ~235). Compact 21D deck_stats+colored_sources "
-            "closed 64.3% of the 4-fold E0 zero-shot gap vs 44.7% for scratch color-bridge (-0.131 to -0.191 nats/draw "
-            "on every fold, improving basic-land IWAE) and led 72-swap real-game ranking (66.7%/68.3% ens, 70.6% unseen DFT), "
-            "while frozen 9-set RL Scene encode_card_rules dominated unseen Standard/Cube role coherence (94.4% kNN-1, 88.2% Macro-F1). "
-            "Card-file cross-attention tied dot-product across all representations and folds (~$4.24 total)."
+            "A frozen RL Scene card encoder does not help OpponentDeckHypothesizer on E0 zero-shot "
+            "(39.7% of the gap closed vs 44.7% for scratch color-bridge, collapsing on FRA), card-file "
+            "cross-attention ties dot product, and offline Card-JEPA loses on every probe. 21D "
+            "deck_stats+colored_sources closed 64.3% on every fold and both seeds; frozen RL Scene still "
+            "leads unseen-card role coherence (88.2% Macro-F1). ~$4.24 total."
         ),
         tier="experiment",
         tags=("belief", "card-jepa", "scene", "deck-ranking", "e0", "tla", "fdn", "dft"),
         revisit=(
-            "Follow up with 21D deck_stats+colored_sources as the structured card encoder in OpponentDeckHypothesizer and test a low-rank/regularized hybrid with frozen-rl-scene",
-            "Revisit JEPA only with millions of neural self-play trajectories and explicit functional/action-effect targets rather than deck co-occurrence",
+            "deck_stats+colored_sources concatenated with a low-rank, regularized frozen RL Scene projection is tested on E0 and swap ranking",
+            "E0 trains on 10 or more Limited sets (card-file cross-attention)",
+            "JEPA gets millions of neural self-play trajectories and an action-effect objective",
         ),
         body=markdown_file("reports/card_jepa.md"),
         clock="fit_steps",

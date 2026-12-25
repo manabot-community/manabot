@@ -1,8 +1,19 @@
-# Card-JEPA vs. Frozen RL Scene and `deck_stats` Across Belief, Swap Ranking, and Role Coherence
+# Card Representations for Opponent Deck Belief: Frozen RL Scene, Card-JEPA, and `deck_stats`
 
-**Offline Card-JEPA fails all three downstream probes despite non-collapsed 256D representations, while two sharper winners split the tasks:** replacing `OpponentDeckHypothesizer`'s scratch card encoder with compact **21D `deck_stats + colored_sources`** closes **`64.3%`** of the four-fold E0 zero-shot gap vs. **`44.7%`** for scratch `color-bridge` (**`+19.6 pp`** more of the full gap, **`-0.131` to `-0.191` nats/draw** across every fold, improving basic-land prediction too) and leads **held-out one-card-swap ranking** (`66.7%` mean / `68.3%` ensemble sign accuracy across 72 paired swaps, `4,608` real games), whereas **frozen 9-set RL Scene `BoardEncoder.encode_card_rules`** dominates **unseen Standard/Cube functional role coherence** (`94.4%` kNN-1, `93.7%` kNN-5, **`88.2%` Macro-F1**, `+0.213` silhouette vs. `66.5%–67.7%` F1 for JEPA and `60.2%` for `deck_stats`). Lightweight **card-file cross-attention (`-xattn`) ties dot-product (`-dot`)** across every representation and fold (`≤ 0.014` nats/draw). Total compute spent across all 14 Colab L4 runs and 4,608 local M4 Max MLX games was **`~$4.24`** (`42.4 CU` of the `$15.00` cap; `$0` for MLX evals).
+**A frozen RL Scene card encoder does not help `OpponentDeckHypothesizer` on the E0 zero-shot benchmark, card-file cross-attention adds nothing over dot product, and offline Card-JEPA pretraining loses everywhere.** The representation that did help was the cheapest one: 21 hand-built numbers per card (`deck_stats` plus colored mana sources). It closed `64.3%` of the E0 zero-shot gap against `44.7%` for the scratch `color-bridge` encoder, and it was better on all four held-out sets in both seeds. The frozen RL Scene encoder still knows the most about what cards *do*: on 270 never-seen Standard and Cube cards it groups removal, ramp, sweepers, cantrips and tricks at `88.2%` Macro-F1, against `60–68%` for everything else. Neither strength carries over to the other task. The whole study cost about `$4.24` of a `$15` cap.
 
-## What We Tested
+| E0 four-fold mean, 2 seeds | Gap closed (`format` = 0%, in-set `target-native` = 100%) |
+| --- | ---: |
+| `deck_stats + colored_sources` (21D, no training) | **64.3%** |
+| scratch `color-bridge` (E0 baseline) | 44.7% |
+| frozen RL Scene `encode_card_rules` (384D) | 39.7% |
+| Deck-JEPA / Deck+Dynamics-JEPA (256D) | 28.0% / 26.3% |
+
+## Question
+
+MTG-792 asked whether `OpponentDeckHypothesizer` should drop two things: its from-scratch `SemanticCardEncoder`, which E0 trains on only ~850 cards from three sets, and its hand-made deck features. The proposed replacements were card embeddings learned elsewhere, plus a cross-attention readout from revealed cards onto the format's legal card file. The bet was a low-inductive-bias one, that general card knowledge transfers zero-shot better than hand-made features. We tested two sources of pretrained card knowledge. One was the frozen card encoder of the consolidated 9-set RL Scene champion. The other was an offline Card-JEPA trained on five other Limited sets, which saw none of the E0 or unseen sets. Hand-built `deck_stats` served as the cheap control. Every representation is zero-card-ID: cards enter only through their rules tokens or derived features.
+
+## Arms
 
 We compared four zero-card-ID card representations on identical frozen splits, two end-to-end seeds (`79201` / `79202` paired with E0 optimizer seeds `0` / `1`), and three cross-context probes:
 
@@ -13,11 +24,11 @@ We compared four zero-card-ID card representations on identical frozen splits, t
 | **`deck-jepa`** *(trial 1)* | Masked-deck JEPA over `CatalogTokens`: rotary QK-RMSNorm SwiGLU Transformer (`W256`, `4` heads, `P4`) + 2-layer Set Transformer context + slot-prompted EMA target predictor + VICReg | 256 | `FIN, SPM, SOS, HOB, TMT` *(38,250 train pools; strictly disjoint from all E0 & unseen sets)* |
 | **`deck+dynamics-jepa`** *(trial 2)* | Adds Play-Dynamics JEPA over ~133k transitions from 4,000 sealed heuristic games (`FIN, SPM, SOS, HOB, TMT`, zero human decklists) predicting post-resolution/EOT board latents | 256 | `FIN, SPM, SOS, HOB, TMT` *(zero E0 sets, zero unseen sets, zero MSH)* |
 
-## Main Results
+## Results
 
-### Probe 1 — E0 Cross-Set Deck Belief (`4,171` held-out pools, 4 folds × 2 seeds)
+### Probe 1: E0 cross-set deck belief (`4,171` held-out pools, 4 folds × 2 seeds)
 
-Each frozen representation replaced `OpponentDeckHypothesizer`'s scratch `SemanticCardEncoder` with E0's `color-bridge`, tested under both **dot-product (`-dot`)** and **revealed-cards → legal-card-file cross-attention (`-xattn`)** across `REVEAL_COUNTS = (0, 4, 8, 12, 16, 20, 28)` (`perms = 8`).
+Each frozen representation replaced the scratch `SemanticCardEncoder` behind a trainable projection. Each one was tested with the default dot-product readout (`-dot`) and with cross-attention from revealed cards onto the legal card file (`-xattn`), at `REVEAL_COUNTS = (0, 4, 8, 12, 16, 20, 28)` with 8 permutations. Lower IWAE (nats/draw) is better. The paired CIs come from a bootstrap over pools.
 
 #### Four-Fold Equal-Weight Mean (2 Seeds)
 
@@ -44,20 +55,18 @@ Each frozen representation replaced `OpponentDeckHypothesizer`'s scratch `Semant
 | **TLA** (`873`) | 4.1843 (38.4%) | **4.0416** (55.6%) `-0.1427 [-0.1537, -0.1328]` | 4.1754 (39.3%) `-0.0089 [-0.0179, +0.0006]` | 4.2616 (28.7%) `+0.0773 [+0.0658, +0.0892]` | 4.3357 (20.0%) `+0.1515 [+0.1382, +0.1645]` | `-0.0011 [-0.0017, -0.0004]` |
 | **FRA** (`573`) | 4.2036 (46.2%) | **4.0726** (61.2%) `-0.1310 [-0.1453, -0.1174]` | 4.4507 (17.9%) `+0.2471 [+0.2285, +0.2649]` | 4.4888 (13.4%) `+0.2852 [+0.2685, +0.3024]` | 4.4368 (19.4%) `+0.2332 [+0.2147, +0.2509]` | `+0.0014 [+0.0004, +0.0024]` |
 
-- **`stats-dot` wins every single fold on both seeds**, closing **`35.4%`** of the remaining `color-bridge → target-native` gap while *improving* basic-land prediction (`1.6821` vs. `1.8051` for `color-bridge`, even beating `target-native`'s `1.7138` because cross-set pooling supplies 3× more mana-base examples!).
-- **`frozen-rl-scene` helps modestly on `VOW` (`-0.0544`), ties `color-bridge` on `FDN`/`TLA`, and collapses on `FRA` (`+0.2471`, `17.9%` gap closed)** — even though the 9-set RL champion had already played `FRA` during self-play.
-- **Both JEPA variants underperform `color-bridge` on all four folds** (`+0.070` to `+0.285` nats worse) and degrade basic-land IWAE on `FDN`/`TLA`/`VOW` (`1.838` mean vs. `1.805`).
-- **Cross-attention (`-xattn`) adds essentially zero gain over dot-product (`-dot`)** (`≤ 0.0014` nats on `stats`; at most `-0.0142` on `deck-dyn-jepa` `VOW`, still far behind `color-bridge`).
+- **`deck_stats + colored_sources` wins on every fold in both seeds.** Paired CIs exclude zero by a wide margin (`-0.13` to `-0.19` nats/draw), and seeds agree to `0.2 pp`. It closes `35%` of the gap still left between `color-bridge` and in-set training. It also predicts basic lands better than `target-native` (`1.682` vs `1.714`). Explicit color sources are the likely reason: pooling three sets gives the mana-base head three times as many examples.
+- **Frozen RL Scene ties `color-bridge` on FDN and TLA, helps slightly on VOW (`-0.054`), and collapses on FRA (`+0.247`).** Lack of exposure does not explain this, since the RL champion trained on FRA and TLA. The 384D vector plus projection seems to give E0 enough capacity to fit quirks of the three source sets, and that fit breaks on the one fold whose card pool is furthest from the rest. This is our best guess; we did not isolate it.
+- **Both JEPA variants are worse than `color-bridge` on all four folds** (`+0.07` to `+0.29` nats/draw) and slightly worse on basic lands.
+- **Cross-attention ties dot product everywhere**: within `0.0014` nats/draw on `deck_stats`, and at most `0.014` on the neural representations, with no consistent sign. On E0, the readout is not the bottleneck. The card features are.
 
----
+### Probe 2: held-out one-card-swap ranking (`72` swaps, `4,608` games)
 
-### Probe 2 — Held-Out One-Card-Swap Deck Ranking (`72` swaps, `4,608` paired games)
+This probe asks whether a representation can tell which of two near-identical decks wins more. We built 72 legal one-card swaps of human trophy decks, 24 each from TLA, FDN and the never-seen DFT. Each swap replaces one card with an unused sideboard card; 54 swaps are on-color and 18 off-color. The frozen 9-set champion piloted every base and swapped deck against 16 held-out opponents in both seats: 32 games per variant and 4,608 games in total, run locally on MLX with 0 failures. On average a swap cost `5.4 pp` of win rate (std `9.3 pp`). Of the 60 swaps whose win rate moved, the human list won 44.
 
-We generated 72 `managym.format.Limited.build`-verified one-card swaps (`24` each from held-out `TLA`, `FDN`, and strictly unseen `DFT`; `54` on-color / `18` off-color) and played every `(base, alt)` pair against 16 held-out opponent decks in both seats (`144/144` variants × `32` valid games = `4,608` replay-verified games under the frozen 9-set champion on local M4 Max MLX `bf16` at `$0`, `0` failures). Swapping out a human trophy card for a random unused sideboard card moved real win rate by **`-5.38 pp`** (std `9.29 pp`; human beat swap on `44/60` non-zero swaps; `46` clear-margin swaps `|Δw| >= 6.25 pp`).
+`CardSetModel(e_c)` rankers, plus a deck-level 20D `deck_stats` MLP, were trained only on trophy-vs-swap pairs from five other sets and scored zero-shot. Sign accuracy is computed over the 60 swaps that moved. "Exp. win gain" is the mean win-rate change from making exactly the swaps the model prefers.
 
-Permutation-invariant `CardSetModel(e_c)` rankers (and a 20D `deck_stats+sources` MLP baseline) were trained strictly on 5-set (`FIN, SPM, SOS, HOB, TMT`) trophy-vs-swap pairs and evaluated zero-shot on the 72 held-out swaps:
-
-| Model (`CardSetModel` unless noted) | All 72 Sign Acc `mean (s0/s1)` | Ensemble Acc | Clear Margin `mean (ens)` | Spearman `ρ` `mean (ens)` | On-Color Acc `mean (ens)` | Unseen `DFT` Acc `mean (ens)` | Exp. Win Gain (ens) |
+| Model (`CardSetModel` unless noted) | Sign Acc, 60 moved `mean (s0/s1)` | Ensemble Acc | Clear Margin `mean (ens)` | Spearman `ρ` `mean (ens)` | On-Color Acc `mean (ens)` | Unseen `DFT` Acc `mean (ens)` | Exp. Win Gain (ens) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `deck-stats+sources-mlp` *(20D deck MLP)* | 61.7% (`65.0 / 58.3`) | 61.7% | 65.2% (`65.2%`) | **+0.221** (`+0.215`) | 55.6% (`55.6%`) | 55.9% (`58.8%`) | -1.17 pp |
 | **`deck-stats+sources`** *(21D per-card set)* | **66.7%** (`65.0 / 68.3`) | **68.3%** | **70.7%** (`69.6%`) | +0.208 (`+0.207`) | **62.2%** (`64.4%`) | **70.6%** (`70.6%`) | **-0.69 pp** |
@@ -65,15 +74,13 @@ Permutation-invariant `CardSetModel(e_c)` rankers (and a 20D `deck_stats+sources
 | `deck-jepa` *(256D)* | 58.3% (`60.0 / 56.7`) | 51.7% | 55.4% (`43.5%`) | -0.033 (`-0.085`) | 61.1% (`53.3%`) | 61.8% (`52.9%`) | -2.95 pp |
 | `deck+dynamics-jepa` *(256D)* | 53.3% (`50.0 / 56.7`) | 63.3% | 51.1% (`65.2%`) | -0.062 (`-0.053`) | 51.1% (`60.0%`) | 55.9% (`58.8%`) | -1.35 pp |
 
-- **`CardSetModel(deck-stats+sources)` beats every alternative across overall, on-color, clear-margin, and strictly unseen `DFT` (`70.6%` sign acc, `75.0%` clear margin, `ρ = +0.239`)**, and beats the 20D deck-level summary MLP by **`+5.0 pp` overall / `+6.6 pp` on-color / `+14.7 pp` on unseen `DFT`**, showing that per-card set attention over compact curve/mana/source descriptors outperforms whole-deck averages.
-- Both JEPA variants had **near-zero or negative Spearman `ρ` (`-0.033` / `-0.062`)** and unstable ensemble behavior across seeds.
-- On the 18 off-color swaps, both `deck-stats+sources` models hit `80.0%` (`91.7%` clear margin) vs. `66.7%` for `frozen-rl-scene` and `50.0%–60.0%` for JEPA.
+- **`deck_stats` per-card sets rank best, but the probe is small.** With 60 informative swaps, `66.7%` has a 95% interval of about `[54%, 77%]`, and frozen RL Scene's `60.8%` is about `[48%, 72%]`. Only the JEPA arms are clearly bad. Their Spearman `ρ` is at or below zero, and their seeds disagree.
+- **No ranker beats keeping the human deck.** Always preferring the trophy list scores `73.3%` sign accuracy (44/60), and every model's exp. win gain is negative. That makes Probe 2 a relative comparison between representations. None of them is a usable deckbuilding signal yet.
+- The per-card `deck_stats` set model beats the same features averaged into one deck vector (`+5.0 pp` overall, `+14.7 pp` on unseen DFT), a hint that per-card attention helps even over simple features.
 
----
+### Probe 3: functional roles on unseen Standard (`DFT`/`EOE`/`TDM`/`ECL`) and Cube cards (`n = 270`)
 
-### Probe 3 — Unseen Standard (`DFT`/`EOE`/`TDM`/`ECL`) & Cube Functional Role Coherence (`n = 270` cards, zero exposure for all models)
-
-Excluding every card printed in either the 9-set RL or 5-set JEPA training sets leaves `270` unambiguous role-labeled unseen cards (`126` Standard, `160` Cube, `16` overlap) across `removal`, `ramp`, `sweeper`, `cantrip`, and `trick`:
+This probe asks whether nearest neighbours in embedding space share a gameplay role. It uses only cards printed in none of the RL or JEPA training sets. The roles are `removal`, `ramp`, `sweeper`, `cantrip` and `trick`.
 
 | Representation | Eff. Rank | Dim Std Min | Dead % | All kNN-1 | All kNN-5 `(s0/s1)` | All Macro-F1 `(s0/s1)` | Cosine Sil. | Standard F1 | Cube F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -82,27 +89,28 @@ Excluding every card printed in either the 9-set RL or 5-set JEPA training sets 
 | `deck-jepa` *(256D)* | 235.1 | 0.905 | 0.0% | 78.3% | 84.1% (`84.8 / 83.3`) | 67.7% (`69.1 / 66.3`) | +0.021 | 46.2% | 63.4% |
 | `deck+dynamics-jepa` *(256D)* | 234.7 | 0.915 | 0.0% | 81.3% | 84.4% (`84.4 / 84.4`) | 66.5% (`65.9 / 67.1`) | +0.029 | 52.9% | 64.0% |
 
-Per-role kNN-5 purity (`role_all`):
-- **`frozen-rl-scene`**: `ramp 96.2%`, `removal 91.8%`, `sweeper 87.1%`, `trick 82.4%`, `cantrip 79.0%` — clean separation across **all five functional roles** purely from `CatalogTokens` learned via RL gameplay.
-- **`deck+dynamics-jepa`** vs. **`deck-jepa`**: adding Play-Dynamics JEPA did visibly sharpen gameplay-defined roles on unseen cards (`cantrip 49.0%` vs. `35.0%`, `trick 51.8%` vs. `42.9%`, unseen Standard Macro-F1 `52.9%` vs. `46.2%`), proving the dynamics objective moves embeddings in the right semantic direction — yet both stayed **~21 pp Macro-F1 and ~0.19 silhouette behind `frozen-rl-scene`**.
-- **`deck-stats+sources`**: strong on `ramp` (`97.6%`, explicit mana-source features) and `removal` (`71.6%`), blind to rules-text roles (`sweeper 30.0%`, `trick 11.8%`).
+- **Frozen RL Scene separates all five roles** (kNN-5 purity: ramp `96%`, removal `92%`, sweeper `87%`, trick `82%`, cantrip `79%`) on cards it never saw. RL self-play gives it a strong functional card encoder as a byproduct. It reaches that rank with `125` effective dimensions; JEPA uses `235`, which mostly spreads out noise.
+- **JEPA did not collapse (VICReg worked), but it learned the wrong neighbourhoods.** Masked-deck co-occurrence groups cards by color and archetype: a red burn spell sits next to a red combat trick (silhouette `+0.02`). The dynamics objective moved it the right way (cantrip `49%` vs `35%`, trick `52%` vs `43%`, Standard F1 `52.9%` vs `46.2%`), but it stays about 21 F1 points behind RL Scene.
+- **`deck_stats` sees mana, not rules text**: ramp `97.6%`, sweeper `30%`, trick `12%`.
+- Role labels come from regexes over rules text, so an encoder that reads rules tokens has a head start. That favors RL Scene and JEPA over `deck_stats`, but it does not explain RL Scene's margin over JEPA, since both read the same tokens.
 
-## Why What Worked Worked, and Why What Failed Failed
+## Why
 
-1. **Cross-set memorization vs. low-dimensional invariants (Probes 1 & 2):** On E0 (only 3 source sets, ~850 unique cards) and Probe 2 (5 sets), feeding 256D–384D frozen embeddings through a trainable projection MLP gives `OpponentDeckHypothesizer` and `CardSetModel` enough capacity to memorize source-set card identities and co-occurrence quirks. That overfit explodes on distribution-shifted target sets (`FRA` dropped `rl-scene` to `17.9%` and JEPA to `13.4%–19.4%`). By contrast, the 21D `deck_stats + colored_sources` representation enforces a tight bottleneck containing the exact cross-set structural invariants (color pips, creature/spell/land types, MV curve, WUBRGC mana sources, fixing) — immediately closing `+19.6 pp` more of the E0 gap across every set while preserving basic-land calibration.
-2. **RL gameplay beats offline JEPA for zero-shot card semantics (Probe 3):** VICReg prevented collapse cleanly (`eff_rank ≈ 235/256`), but masked-deck co-occurrence primarily clusters cards by **draft color/archetype co-occurrence** rather than **mechanical function** (a red burn spell and a red combat trick co-occur in the same decks, blurring their functional clusters: `silhouette = +0.021`). Play-Dynamics JEPA over heuristic games partially repaired cantrips and tricks (`+14 pp` / `+9 pp` purity), but `BoardEncoder.encode_card_rules` trained end-to-end across hundreds of thousands of RL games already gets exact stack/combat/resource credit assignment for every token in `CatalogTokens`, achieving **`88.2%` Macro-F1 (`90.2%` on Cube staples!)** zero-shot.
-3. **Readout capacity is not E0's bottleneck (`-xattn` vs. `-dot`):** Adding multi-head revealed-cards → legal-card-file cross-attention produced `<0.002` nats change on `stats` and inconsistent `±0.005` nats shifts on neural embeddings. The missing signal in E0 is cross-set generalization of card features, not dot-product expressiveness.
+The two winners split along what each task rewards. E0 belief and swap ranking reward set-invariant structure — colors, types, curve, mana sources — learned from only three to five sets. A 21-number bottleneck carries exactly that structure and leaves no room to overfit. Wide neural embeddings behind a trainable projection carry far more, and with this little training data the extra capacity goes into fitting the source sets (FRA is the visible casualty). Role coherence rewards knowing what a card does. Only RL training, with credit assigned through real stack, combat and resource outcomes, learned that well. Co-occurrence JEPA learns which cards get drafted together, a different and weaker signal for function.
 
-## Recommendation & Revisit Triggers
+The original bet was that pretrained, low-bias card knowledge would replace hand-made features. That holds for card *function* (Probe 3). It does not yet hold for deck *belief* at E0's data scale. That tension is real and unresolved. The evidence says the next step is to combine the two, not to choose one.
 
-1. **Drop offline Card-JEPA (`deck-jepa` and `deck+dynamics-jepa`) — do not scale to Stage 2.** RL self-play already produces a dramatically stronger zero-shot `CatalogTokens` card encoder (`88.2%` vs. `66.5%–67.7%` Macro-F1) as a free byproduct of policy training.
-2. **Drop `CardFileCrossAttention` for E0.** Keep the simpler dot-product readout.
-3. **Promote 21D `deck_stats + colored_sources` as the structured card-feature encoder in `OpponentDeckHypothesizer` (follow-up PR)** — it closed `+19.6 pp` more of the E0 gap across all four folds (`64.3%` vs. `44.7%`) with zero basic-land regression and beat every alternative on Probe 2 swap ranking (`66.7%` / `68.3%` ens, `70.6%` on unseen `DFT`).
-4. **Next follow-up worth testing:** Test a **strongly regularized hybrid (`21D deck_stats + colored_sources` concatenated with a low-rank PCA / high-dropout projection of `frozen-rl-scene`)** on E0 and Probe 2. That directly combines `stats-dot`'s cross-set invariance with `frozen-rl-scene`'s `88.2%`-F1 functional role knowledge (`sweeper`, `trick`, `cantrip`, `removal`), which neither arm had alone.
+## Recommendation
 
-**Revisit triggers:**
-- Revisit JEPA only if we train over millions of **neural self-play** trajectories (not 4k heuristic games) with an explicit functional/action-effect contrast rather than deck-level co-occurrence.
-- Revisit `CardFileCrossAttention` only once E0 trains across `>= 10` diverse Limited sets so card-to-card synergy interactions can generalize without overfitting 3 source sets.
+1. **Promote `deck_stats + colored_sources` as `OpponentDeckHypothesizer`'s card features (deferred to its own PR).** It is the clear E0 winner: all folds, both seeds, tight CIs, and better basic lands. Promotion changes the hypothesizer's serialized `card_encoder.*` checkpoint keys and its callers. That is a checkpoint-format change, so it does not belong in a report PR.
+2. **Keep the dot-product readout; do not adopt card-file cross-attention.**
+3. **Drop offline Card-JEPA.** RL Scene already gives a much better functional encoder as a byproduct of training.
+4. **Best-guess next test: `deck_stats` concatenated with a low-rank, heavily regularized projection of frozen RL Scene** (for example a PCA to 8–16 dimensions with dropout), on E0 and Probe 2. That keeps the bottleneck that made `deck_stats` transfer and adds the role knowledge it lacks: sweepers, tricks, cantrips.
+
+**Revisit**
+- Cross-attention, once E0 trains on 10 or more Limited sets, when card-to-card synergy has enough data to generalize.
+- JEPA only with millions of neural self-play trajectories and an action-effect objective, not deck co-occurrence over 4k heuristic games.
+- Frozen RL Scene alone in the hypothesizer, if a bottlenecked projection removes the FRA collapse.
 
 ## Appendix: Provenance, Cost, and Operational Log
 
