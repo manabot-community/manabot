@@ -7698,7 +7698,10 @@ mod sagas {
         crate::support::game::move_card(&mut s, saga_card, ZoneType::Exile);
         crate::support::game::move_card(&mut s, saga_card, ZoneType::Battlefield);
         s.game_mut().scenario_refresh_priority().unwrap();
-        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::ChooseTarget);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::ChooseTarget,
+        );
         assert!(s.choose_target(Target::Permanent(second)));
         settle(&mut s);
         assert_eq!(zone_of(&s, second_card), Some(ZoneType::Exile));
@@ -7774,7 +7777,7 @@ mod sagas {
             "2UR",
         );
         let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
-        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.force_permanent_on_battlefield(0, "Hill Giant");
         cast(&mut s, "The Apprentice's Folly");
         resolve_top(&mut s);
         assert!(s.choose_target(Target::Permanent(bear)));
