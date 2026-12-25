@@ -3314,6 +3314,8 @@ fn run(
                 | ("courier-return", "priority")
                 | ("woe-end" | "woe-farsight" | "woe-rowan", "pick" | "order")
                 | ("alpha-library", "result")
+                | ("journey-lands", "pick")
+                | ("vessel-grants", "granted")
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
         let both_layouts = split
@@ -3369,6 +3371,13 @@ fn run(
         }
         let mut probe = root.fork().unwrap();
         let index = match (recipe.state.as_str(), checkpoint, layer) {
+            ("font-names" | "duplicator-clues", "priority", "step:activate") => {
+                nth_action(&mut probe, "activate", 1)
+            }
+            ("font-names", "first" | "second" | "third", "step:choice")
+            | ("journey-lands", "pick", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::SelectCard { .. })),
             ("ruins-mine", "x", "step:choice") => actions(&mut probe).iter().position(
                 |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size + 1),
             ),
