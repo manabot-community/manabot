@@ -13020,3 +13020,201 @@ fn brave_the_wilds_copy_keeps_bargain_and_its_land_target() {
         Some(Target::Permanent(forest))
     );
 }
+
+// --- WOE creatures part 3: composing creatures ---
+
+fn count_named(s: &Scenario, player: usize, name: &str) -> usize {
+    s.battlefield_permanents_named(player, name).len()
+}
+
+/// Ogre Chitterlord counts the Rats it just made: four Rats give no pump,
+/// the attack trigger's two more make six and pump every Rat +2/+0.
+#[test]
+fn ogre_chitterlord_pumps_rats_only_at_five() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::permanent_named,
+        play::{attack_with, enter_and_settle},
+    };
+    let mut s = five_color_setup(&["Ogre Chitterlord", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Ogre Chitterlord");
+    let ogre = permanent_named(&s, "Ogre Chitterlord");
+    assert_eq!(count_named(&s, 0, "Rat Token"), 2);
+    let rat = s.battlefield_permanents_named(0, "Rat Token")[0];
+    assert_eq!(s.game().characteristics(rat).pt(), (1, 1));
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(count_named(&s, 0, "Rat Token"), 4);
+    assert_eq!(
+        s.game().characteristics(rat).pt(),
+        (1, 1),
+        "four Rats: no pump"
+    );
+}
+
+#[test]
+fn old_flitterfang_makes_food_only_if_a_creature_died() {
+    use crate::support::play::{bolt, pass_until};
+    let mut s = five_color_setup(&["Old Flitterfang", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Old Flitterfang");
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    let before = count_named(&s, 0, "Food Token");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    pass_until_end_step(&mut s);
+    assert_eq!(count_named(&s, 0, "Food Token"), before + 1);
+}
+
+fn pass_until_end_step(s: &mut Scenario) {
+    use managym::flow::turn::StepKind;
+    for _ in 0..200 {
+        if s.current_step() == StepKind::End && s.game().state.stack_objects.is_empty() {
+            return;
+        }
+        settle(s);
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PassPriority { .. } | Action::Decline { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    panic!("never reached the end step");
+}
+
+#[test]
+fn simple_enter_triggers_make_tokens() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Redcap Thief", "Provisions Merchant", "Scream Puff"]);
+    enter_and_settle(&mut s, "Redcap Thief");
+    assert_eq!(count_named(&s, 0, "Treasure Token"), 1);
+    enter_and_settle(&mut s, "Provisions Merchant");
+    assert_eq!(count_named(&s, 0, "Food Token"), 1);
+}
+
+#[test]
+fn skybeast_tracker_feeds_only_on_mana_value_five_or_more() {
+    let mut s = five_color_setup(&["Skybeast Tracker", "Gray Ogre", "Realm-Scorcher Hellkite"]);
+    s.force_permanent_on_battlefield(0, "Skybeast Tracker");
+    cast_named_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(count_named(&s, 0, "Food Token"), 0);
+    cast_named_and_settle(&mut s, "Realm-Scorcher Hellkite");
+    assert_eq!(count_named(&s, 0, "Food Token"), 1);
+}
+
+fn cast_named_and_settle(s: &mut Scenario, name: &str) {
+    crate::support::play::cast(s, name);
+    settle(s);
+}
+
+#[test]
+fn sleep_cursed_faerie_enters_tapped_with_three_stun_counters() {
+    use crate::support::inspect::{counters_of, permanent_named, tapped};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Sleep-Cursed Faerie"]);
+    crate::support::play::cast(&mut s, "Sleep-Cursed Faerie");
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    settle(&mut s);
+    let faerie = permanent_named(&s, "Sleep-Cursed Faerie");
+    assert!(tapped(&s, faerie));
+    assert_eq!(counters_of(&s, faerie, CounterKind::Stun), 3);
+    activate(&mut s, faerie, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        counters_of(&s, faerie, CounterKind::Stun),
+        2,
+        "untap removes a stun counter"
+    );
+    assert!(tapped(&s, faerie));
+}
+
+#[test]
+fn rimefur_reindeer_and_savior_react_to_enchantments() {
+    use crate::support::{
+        inspect::{counters, permanent_named, tapped},
+        play::enter_and_settle,
+    };
+    let mut s = five_color_setup(&[
+        "Savior of the Sleeping",
+        "Rimefur Reindeer",
+        "Gray Ogre",
+        "Pacifism",
+    ]);
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Rimefur Reindeer");
+    enter_and_settle(&mut s, "Savior of the Sleeping");
+    let savior = permanent_named(&s, "Savior of the Sleeping");
+    cast_named_and_settle_target(&mut s, "Pacifism", foe);
+    assert!(tapped(&s, foe), "Reindeer taps the opposing creature");
+    assert_eq!(counters(&s, savior), 0);
+}
+
+fn cast_named_and_settle_target(s: &mut Scenario, name: &str, target: PermanentId) {
+    crate::support::play::cast(s, name);
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(s);
+}
+
+#[test]
+fn redtooth_vanguard_returns_from_graveyard_when_an_enchantment_enters_and_two_is_paid() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_setup(&["Redtooth Vanguard", "Pacifism", "Gray Ogre"]);
+    let vanguard = plant_in_graveyard(&mut s, 0, "Redtooth Vanguard");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(foe)));
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert!(s.take_action_by_type(managym::agent::action::ActionType::PayCost));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, vanguard)), Some(ZoneType::Hand));
+}
+
+/// The Faun's `{1}, {T}` filter is the only source of white here.
+#[test]
+fn rootrider_faun_filters_red_mana_into_white() {
+    for (faun, expected) in [(false, false), (true, true)] {
+        let mut s =
+            five_color_unfunded_setup(&["Savior of the Sleeping", "Mountain", "Rootrider Faun"]);
+        crate::support::game::force_lands(&mut s, 0, "Mountain", 3);
+        if faun {
+            let faun = s.force_permanent_on_battlefield(0, "Rootrider Faun");
+            crate::support::game::clear_summoning_sickness(&mut s, faun);
+        }
+        let savior = force_new_card_in_hand(&mut s, 0, "Savior of the Sleeping");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(castable(&mut s, savior), expected);
+    }
+}
+
+/// Scream Puff feeds only when it connects with a player; Pests of Honor and
+/// Skewer Slinger are covered by their definitions' catalog validation.
+#[test]
+fn scream_puff_makes_food_on_combat_damage_to_a_player() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    let mut s = five_color_setup(&["Scream Puff", "Skewer Slinger", "Pests of Honor"]);
+    let puff = s.force_permanent_on_battlefield(0, "Scream Puff");
+    clear_summoning_sickness(&mut s, puff);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, puff);
+    for _ in 0..8 {
+        settle(&mut s);
+        if count_named(&s, 0, "Food Token") == 1 {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(count_named(&s, 0, "Food Token"), 1);
+    s.assert_life(1, 16);
+}
