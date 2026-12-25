@@ -329,3 +329,7 @@ Boards that can grow copies, choices, or per-step work (for `card-perf`):
 - coverage report --batch: 0 problems. test_check_scryfall: 36 pass after fixing Talion cost ({2}{U}{B}, was hybrid); extension rebuilt; woe:: 295 pass.
 - academy/ui: node_modules missing (svelte-kit not found) -> deferred to CI.
 - Remaining: TrackedState size check, conformance_tests + rules_tests, QA/perf, Troyan f73a06 / Yenna 61d0d0 witnesses (still needs rows).
+
+## Pass 15 result
+- refresh_card_fixture: no diff. conformance_tests found Talion text_box used full name vs Oracle "Talion"; fixed, 6/6 pass.
+- rules_tests needs `--features fixtures` (not run). Still open: Troyan f73a06 (needs restricted-pool two-spell manual payment), Yenna 61d0d0 (needs copy-of-copy enchantment setup) stay `needs`; TrackedState size check, QA/perf, academy npm -> CI.
