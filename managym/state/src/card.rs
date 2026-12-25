@@ -1082,6 +1082,10 @@ pub enum Restriction {
     /// "Can't be turned face up" (CR 101.2, 708.8): neither the special
     /// action nor an effect turns it face up.
     CantTurnFaceUp,
+    /// "Can't attack you or planeswalkers you control" (CR 508.1c, 506.3): the
+    /// source's controller and their planeswalkers are not legal defenders,
+    /// though battles they protect still are.
+    CantAttackYouOrPlaneswalkers,
 }
 
 impl Restriction {
@@ -1111,6 +1115,7 @@ impl Restriction {
         Self::CantPhaseIn,
         Self::CantBlockAlone,
         Self::CantTurnFaceUp,
+        Self::CantAttackYouOrPlaneswalkers,
     ];
 
     pub const fn name(self) -> &'static str {

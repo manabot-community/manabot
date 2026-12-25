@@ -1233,7 +1233,7 @@ fn corpse_dance_cast_during_end_step_loses_haste_before_next_exile() {
 fn altar_of_dementia_mills_the_sacrificed_creatures_power() {
     use crate::support::{
         game::five_color_setup,
-        inspect::{library, zone_of},
+        inspect::library,
         play::{activate, select_card, settle, target_opponent},
     };
     let mut s = five_color_setup(&["Altar of Dementia", "Hill Giant"]);
