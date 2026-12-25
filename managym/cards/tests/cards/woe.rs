@@ -7666,6 +7666,47 @@ fn yenna_redtooth_regent_copies_an_enchantment_with_a_unique_name() {
     );
 }
 
+/// CR 707.9b: Yenna copies Estrid's Invocation, which entered as a copy of Honor of
+/// the Pure, so the token is Honor of the Pure (copiable values include the copy effect).
+#[test]
+fn yenna_redtooth_regent_copy_of_a_copy_enchantment_is_the_copied_card() {
+    use crate::support::play::{cast_card, resolve_top};
+    let mut s = five_color_unfunded_setup(&[
+        "Yenna, Redtooth Regent",
+        "Honor of the Pure",
+        "Estrid's Invocation",
+        "Disenchant",
+    ]);
+    let yenna = s.force_permanent_on_battlefield(0, "Yenna, Redtooth Regent");
+    crate::support::game::clear_summoning_sickness(&mut s, yenna);
+    let honor = s.force_permanent_on_battlefield(0, "Honor of the Pure");
+    let invocation = force_new_card_in_hand(&mut s, 0, "Estrid's Invocation");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, invocation);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    settle(&mut s);
+    let copy = crate::support::inspect::permanent_of(&s, invocation).expect("entered");
+    assert_eq!(s.game().characteristics(copy).name, "Honor of the Pure");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Honor of the Pure").len(),
+        2
+    );
+    force_new_card_in_hand(&mut s, 0, "Disenchant");
+    s.set_player_mana_pool(0, "1W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(honor)));
+    settle(&mut s);
+    s.set_player_mana_pool(0, "11");
+    yenna_copy(&mut s, yenna, "Honor of the Pure");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Honor of the Pure").len(),
+        2,
+        "the original is gone; the Invocation copy and Yenna's token remain"
+    );
+}
+
 /// CR 201.2: another permanent you control with the target's name makes it illegal,
 /// even when that permanent is not an enchantment; an opponent's does not.
 #[test]
