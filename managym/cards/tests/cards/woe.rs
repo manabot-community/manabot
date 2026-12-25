@@ -13709,3 +13709,102 @@ fn rowan_scion_of_war_reduces_only_generic_mana_and_ignores_life_gained() {
         3
     );
 }
+
+// --- WOE part 3 ruling witnesses (batch 2) ---
+
+/// An enchantment token you control that is destroyed goes to the graveyard
+/// first, so Savior of the Sleeping grows (Role tokens included).
+#[test]
+fn savior_of_the_sleeping_grows_when_a_role_token_you_control_is_destroyed() {
+    use crate::support::inspect::counters_of;
+    use managym::state::permanent::CounterKind::PlusOnePlusOne;
+    let mut s = five_color_unfunded_setup(&[
+        "Savior of the Sleeping",
+        "Gray Ogre",
+        "Cursed Courtier",
+        "Disenchant",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let savior = s.force_permanent_on_battlefield(0, "Savior of the Sleeping");
+    let courtier = force_new_card_in_hand(&mut s, 0, "Cursed Courtier");
+    s.set_player_mana_pool(0, "WWW");
+    cast_card(&mut s, courtier);
+    resolve_choosing(&mut s, None, 0);
+    let role = s.battlefield_permanents_named(0, "Cursed")[0];
+    let disenchant = force_new_card_in_hand(&mut s, 0, "Disenchant");
+    s.set_player_mana_pool(0, "1W");
+    cast_card(&mut s, disenchant);
+    resolve_choosing(&mut s, Some(Target::Permanent(role)), 0);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Cursed").is_empty());
+    assert_eq!(counters_of(&s, savior, PlusOnePlusOne), 1);
+}
+
+/// With no Adventure card in exile and no creature to target, Sentinel of
+/// Lost Lore offers only its graveyard-exiling mode.
+#[test]
+fn sentinel_of_lost_lore_must_choose_the_graveyard_mode_without_other_targets() {
+    let mut s = five_color_setup(&["Sentinel of Lost Lore", "Gray Ogre"]);
+    enter_until(&mut s, "Sentinel of Lost Lore", ActionSpaceKind::Modal);
+    let offered: Vec<usize> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect();
+    assert!(offered.contains(&2), "graveyard mode offered: {offered:?}");
+    assert!(
+        !offered.contains(&0) && !offered.contains(&1),
+        "no exile target for modes 1-2: {offered:?}"
+    );
+}
+
+/// Skewer Slinger triggers once per blocker; each trigger resolves in the
+/// declare blockers step, and killing every blocker leaves it blocked.
+#[test]
+#[ignore = "6a8f83: TriggerCondition::AnyOf (flow/triggers.rs collect) emits only the first occurrence, so a double block queues one trigger"]
+fn skewer_slinger_pings_each_of_two_blockers_and_stays_blocked() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    let mut s = five_color_setup(&["Skewer Slinger", "Llanowar Elves"]);
+    let slinger = s.force_permanent_on_battlefield(0, "Skewer Slinger");
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    clear_summoning_sickness(&mut s, slinger);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, slinger);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    if s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+        s.declare_block();
+    }
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Llanowar Elves").len(),
+        0,
+        "one ping per blocker kills both 1/1s"
+    );
+    for _ in 0..10 {
+        s.pass_priority();
+    }
+    s.assert_life(1, 20);
+}
+
+/// Sharae's draw needs its controller's effect to tap a creature: an opponent
+/// attacking with their own creature draws nothing.
+#[test]
+fn sharae_of_numbing_depths_ignores_an_opponent_tapping_their_own_creature() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    let mut s = five_color_setup(&["Sharae of Numbing Depths", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Sharae of Numbing Depths");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, foe);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::DeclareAttackers);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    attack_with(&mut s, foe);
+    assert!(crate::support::inspect::tapped(&s, foe));
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+}
