@@ -1131,6 +1131,8 @@ def open_weighted_collector(
     record_fraction: float = 1.0,
     group_weights: tuple[float, ...] | None = None,
     same_group_prob: float = 0.0,
+    group_families: tuple[int, ...] = (),
+    same_family_prob: float = 0.0,
 ) -> Collector:
     """Open streams with optional weights for new deals from the grouped source."""
     snapshots = snapshots or snapshot_bank is not None or snapshot_vector is not None
@@ -1365,6 +1367,8 @@ def open_weighted_collector(
                 deck_source.group_sizes,
                 group_weights=group_weights,
                 same_group_prob=same_group_prob,
+                group_families=group_families or None,
+                same_family_prob=same_family_prob,
             )
         if snapshot is None:
             if sampler is None and matchup_curriculum in ("fixed", "elemental-uniform"):
@@ -3079,7 +3083,7 @@ def _build_batch(
     )
     if collector._deck_exposure is not None:
         collector._batch_deck_groups = np.asarray(
-            [p.deck_group for p in pending], np.int8
+            [p.deck_group for p in pending], np.int16
         ).reshape(shape)
     if snapshots is not None and snapshots.plan is not None:
         snapshots.plan.finish(pending)

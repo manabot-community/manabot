@@ -44,6 +44,7 @@ from pydantic import (
     Field,
     model_validator,
 )
+import torch
 
 from manabot.backends.torch import (
     deck_hypothesis_fit,
@@ -98,9 +99,17 @@ from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
     BatchClosure,
     DampedPolicyLearning,
+    ExplorationReset,
     Learning,
     Precision,
     ema_decay,
+)
+from manabot.training.lp_allocator import (
+    LP_CELLS_TABLE,
+    LpAllocator,
+    LpAllocatorConfig,
+    LpAllocatorState,
+    run_lagged_lp_probe,
 )
 from manabot.training.progress_probe import (
     baseline_update,
@@ -199,6 +208,7 @@ if TYPE_CHECKING:
 # Offsets that separate a run seed's random streams (see the module docstring).
 COLLECTION_SEED = 10_000
 MINIBATCH_SEED = 20_000
+EXPLORATION_RESET_SEED = 30_000
 CLOCKS = [
     "updates",
     Clock(
@@ -226,6 +236,9 @@ class SelfPlay(BaseModel):
     match: MatchConfig | None = None
     deck_source: UniformDecks | None = None
     deck_schedule: DeckSchedule | None = None
+    lp_allocator: LpAllocatorConfig | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     policy: PolicyConfig = Field(alias="scene")
     decisions: DecisionSettings = Field(default_factory=DecisionSettings)
     learning: Learning | DampedPolicyLearning
@@ -285,6 +298,23 @@ class SelfPlay(BaseModel):
             raise ValueError(
                 "deck_schedule requires an independent deck source with matching groups"
             )
+        if self.lp_allocator is not None:
+            if (
+                self.deck_schedule is None
+                or self.deck_source is None
+                or len(self.deck_schedule.groups) < 2
+            ):
+                raise ValueError(
+                    "lp_allocator requires a deck_schedule with at least two groups"
+                )
+            if not isinstance(self.learning, DampedPolicyLearning):
+                raise ValueError("lp_allocator requires DampedPolicyLearning")
+            if self.lp_allocator.floor_weights and len(
+                self.lp_allocator.floor_weights
+            ) != len(self.deck_schedule.groups):
+                raise ValueError(
+                    "lp_allocator floor_weights must align with deck_schedule groups"
+                )
         if self.precision == "tf32" and self.device != "cuda":
             raise ValueError("precision tf32 requires CUDA")
         if self.precision == "bf16" and self.device == "cpu":
@@ -391,6 +421,7 @@ def self_play_collector(
     seed: int,
     start: int,
     learner_transitions: int | None = None,
+    group_weights: tuple[float, ...] | None = None,
     record_attempt: RecordAttempt | None = None,
     operation: OperationScope = no_operation,
     snapshot: CollectorSnapshot | None = None,
@@ -446,12 +477,18 @@ def self_play_collector(
         record_attempt=record_attempt,
         operation=operation,
         deck_source=settings.deck_source,
-        group_weights=active_group_weights(
-            schedule, learner_transitions=learner_transitions
-        )
-        if schedule
-        else None,
+        group_weights=(
+            group_weights
+            if group_weights is not None
+            else active_group_weights(
+                schedule, learner_transitions=learner_transitions
+            )
+            if schedule
+            else None
+        ),
         same_group_prob=schedule.same_group_prob if schedule else 0.0,
+        group_families=schedule.group_families if schedule else (),
+        same_family_prob=schedule.same_family_prob if schedule else 0.0,
         snapshot=snapshot,
         snapshot_vector=snapshot_vector,
         snapshot_bank=snapshot_bank,
@@ -513,6 +550,9 @@ class Counts(BaseModel):
     search_exit_sha256: str | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    lp_allocator: LpAllocatorState | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     def coordinates(self) -> dict[str, int | float]:
         """Cumulative work published in policy files and update metrics."""
@@ -526,6 +566,7 @@ class Counts(BaseModel):
                 "teacher_sha256",
                 "search_exit_sha256",
                 "ema_update_offset",
+                "lp_allocator",
             }
         )
 
@@ -639,6 +680,54 @@ def create(
     return learner, ema
 
 
+def apply_exploration_reset(
+    learner: Learner[Policy],
+    ema: Policy | None,
+    counts: Counts,
+    reset: ExplorationReset,
+    *,
+    seed: int,
+) -> None:
+    """Apply warm-start head shrink-and-perturb and optional EMA anchor reset."""
+    if reset.applies_head_reset():
+        with runtime.preserve_rng(learner.device):
+            seed_torch(seed + EXPLORATION_RESET_SEED)
+            fresh = Policy.from_config(
+                learner.agent.config, space=learner.agent.observation_space
+            )
+            fresh_params = dict(fresh.named_parameters())
+            reset_params: list[torch.nn.Parameter] = []
+            with torch.no_grad():
+                for name, param in learner.agent.named_parameters():
+                    if name.startswith("score.") and (
+                        reset.policy_head_shrink < 1.0
+                        or reset.policy_head_perturb > 0.0
+                    ):
+                        source = fresh_params[name].to(
+                            device=param.device, dtype=param.dtype
+                        )
+                        param.mul_(reset.policy_head_shrink).add_(
+                            source, alpha=reset.policy_head_perturb
+                        )
+                        reset_params.append(param)
+                    elif name.startswith(("value_node.", "value.")) and (
+                        reset.value_head_shrink < 1.0 or reset.value_head_perturb > 0.0
+                    ):
+                        source = fresh_params[name].to(
+                            device=param.device, dtype=param.dtype
+                        )
+                        param.mul_(reset.value_head_shrink).add_(
+                            source, alpha=reset.value_head_perturb
+                        )
+                        reset_params.append(param)
+            for param in reset_params:
+                learner.optimizer.state.pop(param, None)
+            del fresh
+    if reset.reset_ema and ema is not None:
+        ema.load_state_dict(learner.agent.state_dict())
+        counts.ema_update_offset = None
+
+
 def resume_learning(saved: dict[str, object], current: dict[str, object]) -> None:
     if saved == current:
         return
@@ -658,6 +747,8 @@ def resume_learning(saved: dict[str, object], current: dict[str, object]) -> Non
         warmup = saved.get("warmup_updates")
         if type(warmup) is int and warmup == 0:
             del saved["warmup_updates"]
+        if "exploration_reset" not in saved and current.get("exploration_reset") is None:
+            saved["exploration_reset"] = None
     if saved != current:
         raise ValueError(
             "resumed learning settings differ from the saved run; "
@@ -802,6 +893,32 @@ def probe_weights(
     return "raw", learner.agent
 
 
+def _find_lagged_policy(
+    out: Path,
+    weights: Literal["raw", "ema"],
+    target_update: int,
+    *,
+    fallback: Path | None,
+) -> Path | None:
+    """Resolve the saved policy closest to and at or before `target_update`."""
+    exact = out / policy_path(target_update, weights)
+    if exact.exists():
+        return exact
+    suffix = f"-{weights}.safetensors"
+    policies_dir = out / "policies"
+    candidates: list[tuple[int, Path]] = []
+    if policies_dir.is_dir():
+        for path in policies_dir.glob(f"*{suffix}"):
+            prefix = path.name.removesuffix(suffix)
+            if prefix.isdecimal():
+                step_num = int(prefix)
+                if step_num <= target_update:
+                    candidates.append((step_num, path))
+    if candidates:
+        return max(candidates)[1]
+    return fallback
+
+
 @dataclass
 class ProbeBaseline:
     """Keep the stage's initial milestone and load its policy on the first probe."""
@@ -901,6 +1018,9 @@ def learn(
     targets: BatchTargets | None = None,
     teacher: Policy | None = None,
     row_cohorts: np.ndarray | None = None,
+    row_groups: np.ndarray | None = None,
+    num_groups: int = 0,
+    group_metrics_out: dict[int, dict[str, float | int]] | None = None,
 ) -> UpdateDiagnostics:
     """Learn from one batch in place: the update its learning record selects, then EMA.
 
@@ -919,6 +1039,9 @@ def learn(
             targets=targets,
             learner_transitions=counts.learner_transitions,
             row_cohorts=row_cohorts,
+            row_groups=row_groups,
+            num_groups=num_groups,
+            group_metrics_out=group_metrics_out,
         )
     else:
         assert settings.learning.horizon is not None
@@ -953,6 +1076,8 @@ def step(
     teacher: Policy | None = None,
     deck_belief: deck_hypothesis_fit.DeckHypothesisTrainer | None = None,
     hand_belief: hand_prediction_fit.HandPredictionTrainer | None = None,
+    group_weights: tuple[float, ...] | None = None,
+    group_metrics_out: dict[int, dict[str, float | int]] | None = None,
 ) -> dict[str, object]:
     """Collect one batch, learn from it, and return its metric row; update learner, EMA and counts in place.
 
@@ -986,14 +1111,20 @@ def step(
                 collection.progress(stats.micro_steps - decisions)
             runtime.synchronize(device)
             row_cohorts = None
+            row_groups = None
+            num_groups = 0
             if settings.deck_schedule is not None:
                 deck_groups = take_batch_deck_groups(collector)
                 assert deck_groups is not None
+                flat_groups = deck_groups.ravel()
                 row_cohorts = classify_cohort_rows(
                     settings.deck_schedule,
-                    deck_groups.ravel(),
+                    flat_groups,
                     learner_transitions=step_transitions,
                 )
+                if group_metrics_out is not None:
+                    row_groups = flat_groups
+                    num_groups = len(settings.deck_schedule.groups)
             with collector.operation("learning"), learner.profiler.track("Learning"):
                 targets = None
                 if plan is not None:
@@ -1014,6 +1145,9 @@ def step(
                     rng,
                     targets=targets,
                     row_cohorts=row_cohorts,
+                    row_groups=row_groups,
+                    num_groups=num_groups,
+                    group_metrics_out=group_metrics_out,
                     **({"teacher": teacher} if teacher is not None else {}),
                 )
                 runtime.synchronize(device)
@@ -1127,11 +1261,13 @@ def step(
                 cross_group_games += count
         row["deck_schedule/same_group_games"] = same_group_games
         row["deck_schedule/cross_group_games"] = cross_group_games
-        group_weights = active_group_weights(
-            schedule, learner_transitions=step_transitions
+        active_weights = (
+            group_weights
+            if group_weights is not None
+            else active_group_weights(schedule, learner_transitions=step_transitions)
         )
         for index, (group, weight) in enumerate(
-            zip(groups, group_weights, strict=True)
+            zip(groups, active_weights, strict=True)
         ):
             row[f"deck_schedule/weight/{group}"] = weight
             row[f"deck_schedule/started/{group}"] = starts[index]
@@ -1292,6 +1428,7 @@ def self_play_games(
     run: RunLocation,
     counts: Counts,
     *,
+    group_weights: tuple[float, ...] | None = None,
     snapshot: CollectorSnapshot | None = None,
     snapshot_vector: SnapshotVector | SnapshotVectorFactory | None = None,
     snapshot_bank: SnapshotBank | None = None,
@@ -1305,6 +1442,7 @@ def self_play_games(
             seed=run.seed,
             start=counts.updates,
             learner_transitions=counts.learner_transitions,
+            group_weights=group_weights,
             record_attempt=record_attempt,
             operation=failures.operation,
             snapshot_state=counts.snapshot_bank,
@@ -1570,7 +1708,32 @@ def run_training(
                 ema=ema,
                 counts=counts,
             )
+            if (
+                isinstance(settings.learning, DampedPolicyLearning)
+                and settings.learning.exploration_reset is not None
+            ):
+                apply_exploration_reset(
+                    learner,
+                    ema,
+                    counts,
+                    settings.learning.exploration_reset,
+                    seed=run.seed,
+                )
         del fork
+        lp_allocator: LpAllocator | None = None
+        if settings.lp_allocator is not None:
+            assert settings.deck_schedule is not None
+            lp_allocator = LpAllocator(
+                settings.lp_allocator,
+                settings.deck_schedule.groups,
+                initial_weights=active_group_weights(
+                    settings.deck_schedule,
+                    learner_transitions=counts.learner_transitions,
+                ),
+                group_families=settings.deck_schedule.group_families,
+                state=counts.lp_allocator,
+            )
+            counts.lp_allocator = lp_allocator.state()
         if teacher is not None and not kickstart_active(settings, counts):
             teacher = None
 
@@ -1613,6 +1776,9 @@ def run_training(
                         settings,
                         run,
                         counts,
+                        group_weights=(
+                            lp_allocator.weights() if lp_allocator is not None else None
+                        ),
                         snapshot=snapshot,
                         snapshot_vector=snapshot_vector,
                         snapshot_bank=snapshot_bank,
@@ -1735,6 +1901,7 @@ def run_training(
                     (update - 1) % (1 + search_exit.hybrid_rl_steps) == 0
                 )
                 row: dict[str, object]
+                lp_table: list[dict[str, str | int | float]] = []
                 if search_exit is not None and search_update:
                     from manabot.training.loops.search_exit import search_exit_step
 
@@ -1754,6 +1921,9 @@ def run_training(
                         collector.game_error_state = errors
                 else:
                     assert collector is not None
+                    group_metrics: dict[int, dict[str, float | int]] | None = (
+                        {} if lp_allocator is not None else None
+                    )
                     row = step(
                         rl_settings,
                         learner,
@@ -1763,6 +1933,10 @@ def run_training(
                         rng,
                         out=run.out,
                         settings_digest=settings_digest,
+                        group_weights=(
+                            lp_allocator.weights() if lp_allocator is not None else None
+                        ),
+                        group_metrics_out=group_metrics,
                         **({"teacher": teacher} if teacher is not None else {}),
                         **(
                             {"deck_belief": belief_trainer}
@@ -1772,6 +1946,87 @@ def run_training(
                         **({"hand_belief": hands} if hands is not None else {}),
                     )
                     errors = collector.game_error_state
+                    if lp_allocator is not None:
+                        assert group_metrics is not None
+                        lp_scalars = lp_allocator.update_from_groups(
+                            group_metrics, update=update
+                        )
+                        ran_lp_probe = False
+                        if (
+                            lp_allocator.config.mode == "lagged-probe"
+                            and update % lp_allocator.config.probe_every == 0
+                        ):
+                            ran_lp_probe = True
+                            started_lp = perf_counter()
+                            weights_kind, candidate_model = probe_weights(
+                                settings, learner, ema
+                            )
+                            current_path = run.out / policy_path(update, weights_kind)
+                            current_path.parent.mkdir(parents=True, exist_ok=True)
+                            write_policy(
+                                candidate_model,
+                                settings,
+                                counts,
+                                current_path,
+                                weights_kind,
+                                seed=run.seed,
+                            )
+                            target_lag = max(0, update - lp_allocator.config.lag_updates)
+                            lagged_path = _find_lagged_policy(
+                                run.out,
+                                weights_kind,
+                                target_lag,
+                                fallback=(
+                                    policies.pretrained.path
+                                    if policies.pretrained is not None
+                                    else None
+                                ),
+                            )
+                            assert (
+                                lagged_path is not None
+                                and settings.deck_source is not None
+                                and settings.deck_schedule is not None
+                            )
+                            with (
+                                collector.operation("lp_probe"),
+                                runtime.preserve_rng(settings.device),
+                            ):
+                                lagged_policy, _ = load_policy(lagged_path)
+                                lagged_policy = lagged_policy.to(settings.device).eval()
+                                winrates, probe_summary = run_lagged_lp_probe(
+                                    candidate_model,
+                                    lagged_policy,
+                                    CollectionSession(
+                                        device=settings.device,
+                                        seed=run.seed,
+                                        precision=settings.precision,
+                                    ),
+                                    source=settings.deck_source,
+                                    group_families=settings.deck_schedule.group_families,
+                                    same_family_prob=settings.deck_schedule.same_family_prob,
+                                    deals_per_group=lp_allocator.config.deals_per_group,
+                                    slots=settings.streams,
+                                    workers=settings.workers,
+                                    execution_rows=settings.collection_rows,
+                                )
+                                del lagged_policy
+                            runtime.synchronize(settings.device)
+                            runtime.reset_peak_memory(settings.device)
+                            lp_scalars = (
+                                lp_allocator.update_from_probe(winrates, update=update)
+                                | probe_summary
+                                | {
+                                    "lp/lag_update": target_lag,
+                                    "time/lp_probe": perf_counter() - started_lp,
+                                }
+                            )
+                        counts.lp_allocator = lp_allocator.state()
+                        row |= lp_scalars
+                        if (
+                            ran_lp_probe
+                            or update % lp_allocator.config.table_every == 0
+                        ):
+                            lp_table = lp_allocator.cell_rows(group_metrics)
                 if teacher is not None and not kickstart_active(settings, counts):
                     teacher = None
                 if update == first_update and restored is not None:
@@ -1793,9 +2048,14 @@ def run_training(
                 run.log(row, **clocks(counts))
                 if probe_table:
                     run.log_table(PROGRESS_PROBE_TABLE, probe_table, **clocks(counts))
+                if not search_update and lp_table:
+                    run.log_table(LP_CELLS_TABLE, lp_table, **clocks(counts))
                 if collector is not None and not search_update:
                     log_corpus_outcomes(run, collector, **clocks(counts))
-                if (schedule := settings.deck_schedule) is not None:
+                if lp_allocator is not None:
+                    assert collector is not None
+                    set_group_weights(collector, lp_allocator.weights())
+                elif (schedule := settings.deck_schedule) is not None:
                     assert collector is not None
                     # Export opens settled slots for the next update.
                     set_group_weights(

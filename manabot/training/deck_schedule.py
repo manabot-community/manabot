@@ -40,6 +40,12 @@ class DeckSchedule(StrictModel):
     groups: tuple[str, ...] = Field(min_length=1)
     stages: tuple[DeckStage, ...] = Field(min_length=1)
     same_group_prob: float = Field(default=1.0, ge=0, le=1, allow_inf_nan=False)
+    group_families: tuple[int, ...] = Field(
+        default=(), exclude_if=lambda families: not families
+    )
+    same_family_prob: float = Field(
+        default=0.0, ge=0, le=1, allow_inf_nan=False, exclude_if=lambda p: p == 0.0
+    )
 
     @model_validator(mode="after")
     def valid_schedule(self) -> DeckSchedule:
@@ -53,6 +59,13 @@ class DeckSchedule(StrictModel):
             self.stages[-1].transitions is not None
         ):
             raise ValueError("only the last deck stage must be open-ended")
+        if self.group_families:
+            if len(self.group_families) != len(self.groups):
+                raise ValueError("group_families must align with deck schedule groups")
+            if any(family < 0 for family in self.group_families):
+                raise ValueError("group_families must be nonnegative integers")
+        elif self.same_family_prob > 0.0:
+            raise ValueError("same_family_prob requires group_families")
         return self
 
 

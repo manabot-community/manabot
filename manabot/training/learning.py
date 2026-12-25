@@ -157,6 +157,42 @@ class WsdSchedule(Strict):
         return self.final_lr + (self.peak_lr - self.final_lr) * remaining
 
 
+class ExplorationReset(Strict):
+    """Warm-start exploration reset: head shrink-and-perturb, EMA reset, and temporary tau/KL modulation."""
+
+    policy_head_shrink: float = Field(default=1.0, gt=0.0, le=1.0, allow_inf_nan=False)
+    policy_head_perturb: float = Field(default=0.0, ge=0.0, le=1.0, allow_inf_nan=False)
+    value_head_shrink: float = Field(default=1.0, gt=0.0, le=1.0, allow_inf_nan=False)
+    value_head_perturb: float = Field(default=0.0, ge=0.0, le=1.0, allow_inf_nan=False)
+    reset_ema: bool = False
+    window_transitions: int = Field(default=0, ge=0, strict=True)
+    tau_boost: float = Field(default=1.0, ge=1.0, allow_inf_nan=False)
+    collection_kl_scale: float = Field(default=1.0, gt=0.0, le=1.0, allow_inf_nan=False)
+    decay_kind: DecayKind = "cosine"
+
+    def applies_head_reset(self) -> bool:
+        return (
+            self.policy_head_shrink < 1.0
+            or self.policy_head_perturb > 0.0
+            or self.value_head_shrink < 1.0
+            or self.value_head_perturb > 0.0
+        )
+
+    def _window_fraction(self, *, learner_transitions: int | None) -> float:
+        if self.window_transitions <= 0:
+            return 0.0
+        completed = completed_transitions(learner_transitions)
+        return _decay_factor(self.decay_kind, completed, self.window_transitions)
+
+    def tau_multiplier(self, *, learner_transitions: int | None) -> float:
+        remaining = self._window_fraction(learner_transitions=learner_transitions)
+        return 1.0 + (self.tau_boost - 1.0) * remaining
+
+    def collection_kl_multiplier(self, *, learner_transitions: int | None) -> float:
+        remaining = self._window_fraction(learner_transitions=learner_transitions)
+        return 1.0 - (1.0 - self.collection_kl_scale) * remaining
+
+
 class DampedPolicyLearning(Strict):
     """Unnormalized clipped policy update with reverse-KL regularization.
 
@@ -206,6 +242,7 @@ class DampedPolicyLearning(Strict):
     ema: float | None = Field(default=0.99, ge=0, lt=1)
     ema_warmup: bool = True
     decision_schedule: LearnerDecisionSchedule | None = None
+    exploration_reset: ExplorationReset | None = None
 
     @model_validator(mode="after")
     def valid_selection_trace(self) -> "DampedPolicyLearning":
@@ -254,7 +291,19 @@ class DampedPolicyLearning(Strict):
             completed = completed_transitions(learner_transitions)
             if completed < self.warmup_transitions:
                 rate *= completed / self.warmup_transitions
-        return rate, self.tau_scale / position**self.tau_power
+        tau = self.tau_scale / position**self.tau_power
+        if self.exploration_reset is not None:
+            tau *= self.exploration_reset.tau_multiplier(
+                learner_transitions=learner_transitions
+            )
+        return rate, tau
+
+    def effective_collection_kl(self, *, learner_transitions: int | None) -> float:
+        if self.exploration_reset is None:
+            return self.collection_kl
+        return self.collection_kl * self.exploration_reset.collection_kl_multiplier(
+            learner_transitions=learner_transitions
+        )
 
 
 # float32 is exact single precision. tf32 lets CUDA matmul and cuDNN use TF32

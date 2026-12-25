@@ -578,6 +578,8 @@ class VectorEnv:
         group_sizes: Sequence[int] | None = None,
         group_weights: Sequence[float] | None = None,
         same_group_prob: float = 0.0,
+        group_families: Sequence[int] | None = None,
+        same_family_prob: float = 0.0,
     ) -> None: ...
     def set_group_weights(self, weights: Sequence[float]) -> None: ...
     def current_player_configs(self) -> list[GameSetup]:

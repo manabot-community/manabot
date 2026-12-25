@@ -50,6 +50,7 @@ class CollectionSettings(TypedDict):
     games_per_stream: int | None
     matchup_curriculum: Curriculum
     deck_schedule: NotRequired[dict[str, object]]
+    lp_allocator: NotRequired[dict[str, object]]
 
 
 class AdmittedSetup(PolicyReferences):
@@ -97,6 +98,8 @@ def collection_settings(settings: SelfPlay) -> CollectionSettings:
     )
     if settings.deck_schedule is not None:
         collection["deck_schedule"] = settings.deck_schedule.model_dump(mode="json")
+    if settings.lp_allocator is not None:
+        collection["lp_allocator"] = settings.lp_allocator.model_dump(mode="json")
     return collection
 
 
