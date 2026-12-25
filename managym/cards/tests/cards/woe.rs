@@ -13218,3 +13218,204 @@ fn scream_puff_makes_food_on_combat_damage_to_a_player() {
     assert_eq!(count_named(&s, 0, "Food Token"), 1);
     s.assert_life(1, 16);
 }
+
+// --- WOE creatures part 3: exile, reflexive and conditional enters ---
+
+fn zone_named(s: &Scenario, player: usize, name: &str, zone: ZoneType) -> bool {
+    s.game().state.latest_objects().any(|(id, object)| {
+        object.owner == PlayerId(player)
+            && object.name == name
+            && s.game().state.zones.zone_of(id) == Some(zone)
+    })
+}
+
+/// Move player 0's library copy onto the battlefield and stop at the first
+/// decision of `kind` its entry produces.
+fn enter_until(s: &mut Scenario, name: &str, kind: ActionSpaceKind) {
+    let id = crate::support::inspect::library_card(s, 0, name);
+    move_card(s, id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(s, kind);
+}
+
+fn decline_action(s: &mut Scenario) {
+    choose(s, |a| matches!(a, Action::Decline { .. }));
+}
+
+/// Stingblade Assassin may only destroy an opponent creature that was dealt
+/// damage this turn, and its own side's damaged creatures are off-limits.
+#[test]
+fn stingblade_assassin_destroys_only_a_creature_dealt_damage_this_turn() {
+    use crate::support::play::{bolt, enter_until_target};
+    let mut s = five_color_setup(&[
+        "Stingblade Assassin",
+        "Sentinel of Lost Lore",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let hurt = s.force_permanent_on_battlefield(1, "Sentinel of Lost Lore");
+    let fresh = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    bolt(&mut s, hurt);
+    settle(&mut s);
+    enter_until_target(&mut s, "Stingblade Assassin");
+    assert!(!s.choose_target(Target::Permanent(fresh)), "undamaged");
+    assert!(s.choose_target(Target::Permanent(hurt)));
+    settle(&mut s);
+    assert!(zone_named(
+        &s,
+        1,
+        "Sentinel of Lost Lore",
+        ZoneType::Graveyard
+    ));
+    assert!(zone_named(&s, 1, "Gray Ogre", ZoneType::Battlefield));
+}
+
+/// Snaremaster Sprite targets only after `{2}` is paid (CR 603.12), and
+/// pays nothing and targets nothing when declined.
+#[test]
+fn snaremaster_sprite_taps_and_stuns_only_when_two_is_paid() {
+    use crate::support::inspect::{counters_of, tapped};
+    use managym::state::permanent::CounterKind;
+    for pay in [false, true] {
+        let mut s = five_color_setup(&["Snaremaster Sprite", "Gray Ogre"]);
+        let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        enter_until(&mut s, "Snaremaster Sprite", ActionSpaceKind::PayOrNot);
+        if pay {
+            assert!(s.take_action_by_type(managym::agent::action::ActionType::PayCost));
+            spend_colorless(&mut s);
+            assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+            assert!(s.choose_target(Target::Permanent(foe)));
+        } else {
+            decline_action(&mut s);
+        }
+        settle(&mut s);
+        assert_eq!(tapped(&s, foe), pay);
+        assert_eq!(counters_of(&s, foe, CounterKind::Stun), i32::from(pay));
+    }
+}
+
+/// Specter of Mortality shrinks every other creature by the number of
+/// creature cards exiled, and does nothing when declined.
+#[test]
+fn specter_of_mortality_shrinks_others_by_the_cards_exiled() {
+    use crate::support::{game::plant_in_graveyard, play::select_card};
+    for exile in [0usize, 2] {
+        let mut s = five_color_setup(&["Specter of Mortality", "Gray Ogre", "Redcap Thief"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let thief = plant_in_graveyard(&mut s, 0, "Redcap Thief");
+        let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        enter_until(
+            &mut s,
+            "Specter of Mortality",
+            ActionSpaceKind::LookAndSelect,
+        );
+        if exile == 0 {
+            decline_action(&mut s);
+        } else {
+            select_card(&mut s, ogre);
+            select_card(&mut s, thief);
+            // Selecting the whole graveyard finishes the choice itself.
+            if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+                decline_action(&mut s);
+            }
+        }
+        settle(&mut s);
+        assert_eq!(
+            zone_named(&s, 1, "Gray Ogre", ZoneType::Graveyard),
+            exile == 2
+        );
+        assert_eq!(
+            zone_named(&s, 0, "Gray Ogre", ZoneType::Exile),
+            exile == 2,
+            "exiled from the graveyard"
+        );
+        let _ = foe;
+        let specter = crate::support::inspect::permanent_named(&s, "Specter of Mortality");
+        assert_eq!(s.game().characteristics(specter).pt(), (3, 3));
+    }
+}
+
+/// Stockpiling Celebrant must target another nonland permanent you control,
+/// bounces it only if you agree, and scries 2 only after it moved.
+#[test]
+fn stockpiling_celebrant_scries_only_after_bouncing() {
+    use crate::support::play::enter_until_target;
+    for bounce in [false, true] {
+        let mut s = five_color_setup(&["Stockpiling Celebrant", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Forest");
+        enter_until_target(&mut s, "Stockpiling Celebrant");
+        let celebrant = crate::support::inspect::permanent_named(&s, "Stockpiling Celebrant");
+        assert!(!s.choose_target(Target::Permanent(celebrant)), "another");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode_for(&mut s, if bounce { 0 } else { 1 });
+        if bounce {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
+        } else {
+            assert_ne!(s.action_space().kind, ActionSpaceKind::Scry);
+        }
+        s.game_mut().scenario_refresh_priority().ok();
+        assert_eq!(zone_named(&s, 0, "Gray Ogre", ZoneType::Hand), bounce);
+    }
+}
+
+fn choose_mode_for(s: &mut Scenario, mode: usize) {
+    crate::support::play::choose_mode(s, mode);
+}
+
+/// Slumbering Keepguard scries for each enchantment entering under its
+/// controller, and pumps by the enchantments that player controls.
+#[test]
+fn slumbering_keepguard_scries_and_pumps_per_enchantment() {
+    use crate::support::inspect::permanent_named;
+    let mut s = five_color_setup(&["Slumbering Keepguard", "Pacifism", "Gray Ogre"]);
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let keep = s.force_permanent_on_battlefield(0, "Slumbering Keepguard");
+    cast_named_and_settle_target_scry(&mut s, "Pacifism", foe);
+    assert_eq!(s.game().characteristics(keep).pt(), (1, 1));
+    activate(&mut s, keep, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game()
+            .characteristics(permanent_named(&s, "Slumbering Keepguard"))
+            .pt(),
+        (2, 2)
+    );
+}
+
+fn cast_named_and_settle_target_scry(s: &mut Scenario, name: &str, target: PermanentId) {
+    crate::support::play::cast(s, name);
+    assert!(s.choose_target(Target::Permanent(target)));
+    spend_colorless(s);
+    crate::support::play::resolve_top(s);
+    pass_until(s, ActionSpaceKind::Scry);
+    choose(s, |a| matches!(a, Action::ScryCard { .. }));
+    settle(s);
+}
+
+/// Sentinel of Lost Lore: each chosen mode acts on its own target — a face-up
+/// Adventure card you own returns to hand, and a graveyard is exiled.
+#[test]
+fn sentinel_of_lost_lore_returns_an_adventure_card_and_exiles_a_graveyard() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_setup(&["Sentinel of Lost Lore", "Beluna Grandsquall", "Gray Ogre"]);
+    let beluna = crate::support::inspect::library_card(&s, 0, "Beluna Grandsquall");
+    let beluna = move_card(&mut s, beluna, ZoneType::Exile);
+    plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    enter_until(&mut s, "Sentinel of Lost Lore", ActionSpaceKind::Modal);
+    choose_mode_for(&mut s, 0);
+    choose_mode_for(&mut s, 2);
+    for _ in 0..4 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => {
+                let _ = s.choose_target(Target::ExiledCard(now(&s, beluna)))
+                    || s.choose_target(Target::Player(PlayerId(1)));
+            }
+            _ => break,
+        }
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, beluna)), Some(ZoneType::Hand));
+    assert!(zone_named(&s, 1, "Gray Ogre", ZoneType::Exile));
+}
