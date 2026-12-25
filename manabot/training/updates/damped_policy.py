@@ -20,7 +20,7 @@ import numpy as np
 import torch
 from torch import Tensor
 
-from manabot.backends.torch import rl, rollout
+from manabot.backends.torch import decoupled_critic, rl, rollout
 from manabot.backends.torch.arrays import from_numpy, to_numpy
 from manabot.backends.torch.learner import Learner, execution_spans
 from manabot.backends.torch.policy import Policy
@@ -159,6 +159,9 @@ def update_damped_iteration(
     learner_transitions: int | None = None,
     targets: BatchTargets | None = None,
     row_cohorts: np.ndarray | None = None,
+    aux_trunk_head: torch.nn.Sequential | None = None,
+    aux_mc_targets: np.ndarray | None = None,
+    aux_trunk_weight: float = 0.0,
 ) -> UpdateDiagnostics:
     """`learning.epochs` passes (default 1) grouped by native stream count, with frozen targets.
 
@@ -290,6 +293,13 @@ def update_damped_iteration(
     actions = actions.flatten(0, 1)
     advantages = targets.advantages.flatten(0, 1)
     value_targets = targets.value_targets.flatten(0, 1)
+    aux_targets_device = (
+        from_numpy(aux_mc_targets.reshape(-1), device).float()
+        if aux_trunk_head is not None
+        and aux_mc_targets is not None
+        and aux_trunk_weight > 0.0
+        else None
+    )
     actor_rows = actor_rows.reshape(-1)
     if not training_rows.size:
         diagnostics["skipped"] = targets.empty_filter_reason
@@ -422,10 +432,20 @@ def update_damped_iteration(
                                     teacher_value_targets,
                                 )
 
+                        aux_features: Tensor | None = None
                         with learner.forward_precision():
-                            logits, value_logits = learner.agent.forward_distribution(
-                                obs
-                            )
+                            if aux_targets_device is not None:
+                                (
+                                    logits,
+                                    value_logits,
+                                    aux_features,
+                                ) = decoupled_critic.forward_with_value_features(
+                                    learner.agent, obs
+                                )
+                            else:
+                                logits, value_logits = (
+                                    learner.agent.forward_distribution(obs)
+                                )
                         logits, value_logits = (
                             logits.float(),
                             value_logits.float(),
@@ -463,6 +483,26 @@ def update_damped_iteration(
                             check_numerics=False,
                             observe_rows=lambda *rows: row_losses.extend(rows),
                         )
+                        aux_trunk_loss: Tensor | None = None
+                        if (
+                            aux_targets_device is not None
+                            and aux_trunk_head is not None
+                            and aux_features is not None
+                        ):
+                            with (
+                                torch.autocast(aux_features.device.type, enabled=False),
+                                decoupled_critic.frozen_parameters(aux_trunk_head),
+                            ):
+                                aux_pred = aux_trunk_head(aux_features.float())
+                            aux_rows = rl.squared_value_loss(
+                                aux_pred, aux_targets_device[indexes]
+                            )
+                            aux_trunk_loss = critic_term(
+                                aux_rows, value_weight, coefficients
+                            )
+                            loss = loss + aux_trunk_weight * rl.float64_operand(
+                                aux_trunk_loss
+                            )
 
                     with track("Minibatch diagnostics"), torch.no_grad():
                         logits, value_logits, logs, log_partition = map(
@@ -575,6 +615,8 @@ def update_damped_iteration(
                             metrics["teacher_value_loss"] = critic_term(
                                 teacher_value_rows, value_weight, coefficients
                             )
+                        if aux_trunk_loss is not None:
+                            metrics["aux_trunk_value_loss"] = aux_trunk_loss.detach()
                         readback.add(
                             checks,
                             evidence,

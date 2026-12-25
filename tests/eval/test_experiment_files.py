@@ -273,6 +273,7 @@ def test_current_experiment_files_match_inventory() -> None:
         "credit_assignment_forks",
         "cross_set_deck_belief",
         "curriculum_2x2",
+        "decoupled_long_horizon_critic",
         "elemental",
         "etude_execution",
         "fdn_vs_fdn_tla",

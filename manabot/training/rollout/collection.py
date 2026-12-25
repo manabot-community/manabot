@@ -816,6 +816,13 @@ class Collector:
     _deck_exposure: _DeckExposure | None = None
     # Acting-seat deck groups [T,E] of the last built batch.
     _batch_deck_groups: np.ndarray | None = None
+    # Opt-in opponent-view observations aligned with `_observations` and `next_obs`
+    # for asymmetric privileged critic training.
+    _capture_opponent_observations: bool = False
+    _opponent_observations: list[PolicyRow] = field(default_factory=list)
+    _frozen_opponent_observations: list[PolicyRow] = field(default_factory=list)
+    _batch_opponent_observations: PolicyRows | None = None
+    _batch_opponent_next_obs: PolicyRows | None = None
     # Scopes a named boundary (collection, learning, inference) in the caller's
     # failure journal; the step loop wraps collection and learning with it.
     operation: OperationScope = no_operation
@@ -1413,6 +1420,26 @@ def take_batch_deck_groups(collector: Collector) -> np.ndarray | None:
     return groups
 
 
+def enable_opponent_observations(collector: Collector) -> None:
+    """Capture opponent-perspective PolicyRows alongside viewer observations."""
+    collector._capture_opponent_observations = True
+
+
+def take_opponent_observations(
+    collector: Collector,
+) -> tuple[PolicyRows, PolicyRows] | None:
+    """Drain `(opponent_obs, opponent_next_obs)` aligned with the last built batch."""
+    obs, next_obs = (
+        collector._batch_opponent_observations,
+        collector._batch_opponent_next_obs,
+    )
+    collector._batch_opponent_observations = None
+    collector._batch_opponent_next_obs = None
+    if obs is None or next_obs is None:
+        return None
+    return obs, next_obs
+
+
 def _close_env(env: Any) -> None:
     close = getattr(env, "close", None)
     if close is not None:
@@ -1829,6 +1856,8 @@ def _collect(
 def _clear_observations(collector: Collector) -> None:
     collector._observations.clear()
     collector._behavior_steps.clear()
+    collector._opponent_observations.clear()
+    collector._frozen_opponent_observations.clear()
 
 
 def _check_collection_stop(
@@ -2420,6 +2449,21 @@ def _freeze_cut_bootstraps(
         if surviving:
             first = len(frozen)
             frozen.extend(selected.inputs)
+            if collector._capture_opponent_observations:
+                opp_players: list[int | None] = [None] * collector.num_envs
+                for slot in surviving:
+                    opp_players[slot] = 1 - viewers[slot][index]
+                _, opp_selected, opp_failures = read_vector_for_players(
+                    collector.observation_space, env, opp_players
+                )
+                opp_iter = iter(opp_selected.inputs)
+                for offset, slot in enumerate(surviving):
+                    if slot in opp_failures:
+                        collector._frozen_opponent_observations.append(
+                            selected.inputs[offset]
+                        )
+                    else:
+                        collector._frozen_opponent_observations.append(next(opp_iter))
             for offset, slot in enumerate(surviving):
                 _finalize(
                     collector,
@@ -2839,6 +2883,19 @@ def _sample_learning_rows(
     with collector.profiler.track("Rollout recording"):
         first = len(collector._observations)
         collector._observations.extend(observation.inputs)
+        if collector._capture_opponent_observations:
+            opp_players: list[int | None] = [None] * collector.num_envs
+            for row in rows:
+                opp_players[int(row)] = 1 - int(acting[row])
+            _, opp_selected, opp_failures = read_vector_for_players(
+                collector.observation_space, collector._env, opp_players
+            )
+            opp_iter = iter(opp_selected.inputs)
+            for j, row in enumerate(rows):
+                if int(row) in opp_failures:
+                    collector._opponent_observations.append(observation.inputs[j])
+                else:
+                    collector._opponent_observations.append(next(opp_iter))
         _count_action_types(collector, action_types, observation, acts)
         packed = PackedActions.pack(
             observation,
@@ -3081,6 +3138,37 @@ def _build_batch(
         collector._batch_deck_groups = np.asarray(
             [p.deck_group for p in pending], np.int8
         ).reshape(shape)
+    if collector._capture_opponent_observations:
+        opp_recorded = collector._opponent_observations
+        collector._batch_opponent_observations = PolicyRows(
+            tuple(opp_recorded[p.obs_row] for p in pending), capacity
+        )
+        if spans is None:
+            opp_tail = [opp_recorded[p.obs_row] for p in pending[-shape[1] :]]
+            columns = np.flatnonzero(~next_done)
+            if len(columns):
+                opp_players: list[int | None] = [None] * collector.num_envs
+                for col in columns:
+                    opp_players[int(col)] = 1 - int(collector.learner_seat[col])
+                _, opp_live, opp_failures = read_vector_for_players(
+                    collector.observation_space, collector._env, opp_players
+                )
+                opp_iter = iter(opp_live.inputs)
+                for col in columns:
+                    if int(col) not in opp_failures:
+                        opp_tail[int(col)] = next(opp_iter)
+            collector._batch_opponent_next_obs = PolicyRows(tuple(opp_tail), capacity)
+        else:
+            opp_frozen = collector._frozen_opponent_observations
+            if not opp_frozen or frozen is None:
+                collector._batch_opponent_next_obs = PolicyRows((), capacity)
+            else:
+                kept = sorted(
+                    {s.bootstrap_index for s in spans if s.bootstrap_index is not None}
+                )
+                collector._batch_opponent_next_obs = PolicyRows(
+                    tuple(opp_frozen[i] for i in kept), capacity
+                )
     if snapshots is not None and snapshots.plan is not None:
         snapshots.plan.finish(pending)
     return batch

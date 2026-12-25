@@ -27,6 +27,7 @@ from manabot.policy.checkpoint import (
     read_safetensors,
     write_safetensors,
 )
+from manabot.training.decoupled_critic import DECOUPLED_CONTINUATION_FILES
 from manabot.training.rollout.collection import (
     Collector,
     CollectorSnapshot,
@@ -274,6 +275,8 @@ def restore_continuation(
             expected_files[name] = name
     if settings.hand_belief is not None:
         expected_files.update({name: name for name in HAND_CONTINUATION_FILES})
+    if settings.decoupled_critic is not None:
+        expected_files.update({name: name for name in DECOUPLED_CONTINUATION_FILES})
     if files != expected_files:
         raise ValueError(f"state.json: expected files {expected_files}, got {files}")
     arrays, header = read_tensors(folder / LEARNER_FILE)

@@ -47,6 +47,7 @@ from pydantic import (
 
 from manabot.backends.torch import (
     deck_hypothesis_fit,
+    decoupled_critic as decoupled_critic_mod,
     hand_prediction_fit,
     rl,
     runtime,
@@ -95,6 +96,7 @@ from manabot.training.deck_schedule import (
     classify_cohort_rows,
 )
 from manabot.training.decks import UniformDecks
+from manabot.training.decoupled_critic import DecoupledCriticConfig
 from manabot.training.learning import (
     BatchClosure,
     DampedPolicyLearning,
@@ -114,11 +116,13 @@ from manabot.training.rollout.collection import (
     RolloutBatch,
     close_collector,
     collect,
+    enable_opponent_observations,
     no_operation,
     open_weighted_collector,
     set_group_weights,
     take_batch_deck_groups,
     take_deck_exposure,
+    take_opponent_observations,
 )
 from manabot.training.rollout.matchups import Curriculum, elemental_roster
 from manabot.training.rollout.snapshot_vector import (
@@ -270,6 +274,8 @@ class SelfPlay(BaseModel):
     # Optional decoupled opponent-deck hypothesizer co-trained from recorded closed games.
     deck_belief: DeckBeliefTraining | None = None
     hand_belief: HandBeliefTraining | None = None
+    # Optional decoupled long-horizon or asymmetric privileged critic head.
+    decoupled_critic: DecoupledCriticConfig | None = None
 
     @model_validator(mode="after")
     def valid_settings(self) -> "SelfPlay":
@@ -304,6 +310,10 @@ class SelfPlay(BaseModel):
                 raise ValueError(
                     "exact quota with game_errors requires recover_capacity=True"
                 )
+        if self.decoupled_critic is not None and not isinstance(
+            self.learning, DampedPolicyLearning
+        ):
+            raise ValueError("decoupled_critic requires DampedPolicyLearning")
         if self.behavior == "ema-self" and self.learning.ema is None:
             raise ValueError("ema-self behavior requires an EMA rate")
         if self.matchup_curriculum == "elemental-uniform":
@@ -673,6 +683,7 @@ def write_policy(
     weights: Literal["raw", "ema"],
     *,
     seed: int,
+    decoupled_critic: decoupled_critic_mod.DecoupledCriticTrainer | None = None,
 ) -> Path:
     if path.exists():
         return path
@@ -688,8 +699,15 @@ def write_policy(
         "rate": settings.learning.ema,
         "warmup": settings.learning.ema_warmup,
     }
+    value_scope = (
+        decoupled_critic_mod.temporary_value_head(
+            model, decoupled_critic.export_module(weights)
+        )
+        if decoupled_critic is not None and decoupled_critic.config.export_as_value
+        else nullcontext()
+    )
     # A fresh model constructed for admission must not draw from the loop's RNG.
-    with runtime.preserve_rng(settings.device):
+    with runtime.preserve_rng(settings.device), value_scope:
         save_policy(
             model,
             model.observation_space,
@@ -719,6 +737,7 @@ def write_milestone(
     setup: AdmittedSetup,
     deck_belief: deck_hypothesis_fit.DeckHypothesisTrainer | None = None,
     hand_belief: hand_prediction_fit.HandPredictionTrainer | None = None,
+    decoupled_critic: decoupled_critic_mod.DecoupledCriticTrainer | None = None,
 ) -> Path:
     """Write milestone files and return the policy Etude should publish for evaluation."""
     raw = run.out / policy_path(counts.updates, "raw")
@@ -731,6 +750,7 @@ def write_milestone(
         raw,
         "raw",
         seed=run.seed,
+        decoupled_critic=decoupled_critic,
     )
     if ema is not None:
         ema_path = write_policy(
@@ -740,6 +760,7 @@ def write_milestone(
             run.out / policy_path(counts.updates, "ema"),
             "ema",
             seed=run.seed,
+            decoupled_critic=decoupled_critic,
         )
         if settings.checkpoint_weights == "ema":
             path = ema_path
@@ -772,6 +793,7 @@ def publish(
     setup: AdmittedSetup,
     deck_belief: deck_hypothesis_fit.DeckHypothesisTrainer | None = None,
     hand_belief: hand_prediction_fit.HandPredictionTrainer | None = None,
+    decoupled_critic: decoupled_critic_mod.DecoupledCriticTrainer | None = None,
 ) -> Path:
     path = write_milestone(
         settings,
@@ -782,6 +804,7 @@ def publish(
         setup=setup,
         deck_belief=deck_belief,
         hand_belief=hand_belief,
+        decoupled_critic=decoupled_critic,
     )
     run.checkpoint(path, updates=counts.updates, **clocks(counts))
     return path
@@ -901,6 +924,8 @@ def learn(
     targets: BatchTargets | None = None,
     teacher: Policy | None = None,
     row_cohorts: np.ndarray | None = None,
+    decoupled_critic: decoupled_critic_mod.DecoupledCriticTrainer | None = None,
+    mc_targets: np.ndarray | None = None,
 ) -> UpdateDiagnostics:
     """Learn from one batch in place: the update its learning record selects, then EMA.
 
@@ -909,6 +934,17 @@ def learn(
     divided by its horizon. Extending a run keeps the recipe horizon.
     """
     if isinstance(settings.learning, DampedPolicyLearning):
+        aux_kwargs: dict[str, Any] = {}
+        if (
+            decoupled_critic is not None
+            and decoupled_critic.config.mode == "aux_mc_trunk"
+            and mc_targets is not None
+        ):
+            aux_kwargs = {
+                "aux_trunk_head": decoupled_critic.aux_head,
+                "aux_mc_targets": mc_targets,
+                "aux_trunk_weight": decoupled_critic.config.trunk_weight,
+            }
         metrics = update_damped_iteration(
             learner,
             batch,
@@ -919,6 +955,7 @@ def learn(
             targets=targets,
             learner_transitions=counts.learner_transitions,
             row_cohorts=row_cohorts,
+            **aux_kwargs,
         )
     else:
         assert settings.learning.horizon is not None
@@ -953,6 +990,7 @@ def step(
     teacher: Policy | None = None,
     deck_belief: deck_hypothesis_fit.DeckHypothesisTrainer | None = None,
     hand_belief: hand_prediction_fit.HandPredictionTrainer | None = None,
+    decoupled_critic: decoupled_critic_mod.DecoupledCriticTrainer | None = None,
 ) -> dict[str, object]:
     """Collect one batch, learn from it, and return its metric row; update learner, EMA and counts in place.
 
@@ -994,6 +1032,18 @@ def step(
                     deck_groups.ravel(),
                     learner_transitions=step_transitions,
                 )
+            opp_obs = opp_next_obs = None
+            if (
+                decoupled_critic is not None
+                and decoupled_critic.config.needs_opponent_observations
+            ):
+                opp_pair = take_opponent_observations(collector)
+                if opp_pair is None:
+                    raise RuntimeError(
+                        "privileged_distill requires opponent observations from collector"
+                    )
+                opp_obs, opp_next_obs = opp_pair
+            decoupled_metrics: dict[str, float] = {}
             with collector.operation("learning"), learner.profiler.track("Learning"):
                 targets = None
                 if plan is not None:
@@ -1005,6 +1055,22 @@ def step(
                     )
                     assert plan.receipt is not None
                     prepared = plan.bank.prepare_commit(plan.receipt, targets.signals)
+                mc_targets = None
+                mc_boundaries = None
+                if decoupled_critic is not None:
+                    with learner.profiler.track("Decoupled critic targets"):
+                        mc_targets, mc_boundaries = (
+                            decoupled_critic_mod.compute_mc_targets(
+                                decoupled_critic,
+                                learner.agent,
+                                batch,
+                                precision=settings.precision,
+                                execution_rows=settings.bootstrap_rows
+                                or settings.learner_rows
+                                or 512,
+                                opponent_next_obs=opp_next_obs,
+                            )
+                        )
                 metrics = learn(
                     settings,
                     learner,
@@ -1015,7 +1081,28 @@ def step(
                     targets=targets,
                     row_cohorts=row_cohorts,
                     **({"teacher": teacher} if teacher is not None else {}),
+                    **(
+                        {
+                            "decoupled_critic": decoupled_critic,
+                            "mc_targets": mc_targets,
+                        }
+                        if decoupled_critic is not None
+                        else {}
+                    ),
                 )
+                if decoupled_critic is not None:
+                    assert mc_targets is not None and mc_boundaries is not None
+                    with learner.profiler.track("Decoupled critic"):
+                        decoupled_metrics = decoupled_critic_mod.step_decoupled_critic(
+                            decoupled_critic,
+                            learner.agent,
+                            batch,
+                            mc_targets=mc_targets,
+                            boundaries=mc_boundaries,
+                            precision=settings.precision,
+                            execution_rows=settings.learner_rows or 512,
+                            opponent_obs=opp_obs,
+                        )
                 runtime.synchronize(device)
                 if plan is not None:
                     plan.bank.publish(prepared)
@@ -1102,6 +1189,7 @@ def step(
         | phases
         | probe
         | belief_metrics
+        | decoupled_metrics
         | resource_metrics(device)
         | {
             "execution/backend": "torch",
@@ -1338,6 +1426,7 @@ def resume_training(
     inherited_staging: Path | None = None,
     deck_belief: deck_hypothesis_fit.DeckHypothesisTrainer | None = None,
     hand_belief: hand_prediction_fit.HandPredictionTrainer | None = None,
+    decoupled_critic: decoupled_critic_mod.DecoupledCriticTrainer | None = None,
     search_exit_sha256: str | None = None,
 ) -> tuple[Counts, RestoredContinuation | None]:
     """Register the counts and admit saved tensors before opening the collector."""
@@ -1391,6 +1480,8 @@ def resume_training(
             deck_hypothesis_fit.restore_trainer_state(deck_belief, folder)
         if hand_belief is not None:
             hand_prediction_fit.restore_trainer_state(hand_belief, folder)
+        if decoupled_critic is not None:
+            decoupled_critic_mod.restore_trainer_state(decoupled_critic, folder)
 
     def unopened_export(folder: Path) -> None:
         raise RuntimeError("cannot export self-play before opening the collector")
@@ -1427,6 +1518,19 @@ def hand_trainer(
     return hand_prediction_fit.create_hand_prediction_trainer(
         settings.hand_belief,
         settings.policy_space,
+        seed=seed,
+        device=settings.device,
+    )
+
+
+def decoupled_trainer(
+    settings: SelfPlay, policy: Policy, *, seed: int
+) -> decoupled_critic_mod.DecoupledCriticTrainer | None:
+    if settings.decoupled_critic is None:
+        return None
+    return decoupled_critic_mod.create_decoupled_critic(
+        settings.decoupled_critic,
+        policy,
         seed=seed,
         device=settings.device,
     )
@@ -1543,6 +1647,7 @@ def run_training(
         setup = admitted_setup(settings, learner.agent, policies.references())
         belief_trainer = deck_trainer(settings, seed=run.seed)
         hands = hand_trainer(settings, seed=run.seed)
+        decoupled = decoupled_trainer(settings, learner.agent, seed=run.seed)
         teacher = (
             teacher_policy(loading, learner.agent.observation_space)
             if policies.teacher is not None
@@ -1560,6 +1665,7 @@ def run_training(
             inherited_staging=Path(staging) / "save" if staging is not None else None,
             deck_belief=belief_trainer,
             hand_belief=hands,
+            decoupled_critic=decoupled,
             search_exit_sha256=search_digest,
         )
         learning_fork = None
@@ -1570,6 +1676,8 @@ def run_training(
                 ema=ema,
                 counts=counts,
             )
+            if learning_fork is not None and decoupled is not None:
+                decoupled = decoupled_trainer(settings, learner.agent, seed=run.seed)
         del fork
         if teacher is not None and not kickstart_active(settings, counts):
             teacher = None
@@ -1584,6 +1692,7 @@ def run_training(
             setup=setup,
             deck_belief=belief_trainer,
             hand_belief=hands,
+            decoupled_critic=decoupled,
         )
 
         coordinates = {"updates": counts.updates, **clocks(counts)}
@@ -1620,6 +1729,11 @@ def run_training(
                         capture_predicate=capture_predicate,
                     )
                 )
+                if (
+                    settings.decoupled_critic is not None
+                    and settings.decoupled_critic.needs_opponent_observations
+                ):
+                    enable_opponent_observations(collector)
                 numerics = collector.numerics
                 errors, record_attempt = (
                     collector.game_error_state,
@@ -1695,6 +1809,8 @@ def run_training(
                 )
                 if belief_trainer is not None:
                     deck_hypothesis_fit.save_trainer_state(belief_trainer, folder)
+                if decoupled is not None:
+                    decoupled_critic_mod.save_trainer_state(decoupled, folder)
 
             run.save(export=export)
             if (
@@ -1770,6 +1886,11 @@ def run_training(
                             else {}
                         ),
                         **({"hand_belief": hands} if hands is not None else {}),
+                        **(
+                            {"decoupled_critic": decoupled}
+                            if decoupled is not None
+                            else {}
+                        ),
                     )
                     errors = collector.game_error_state
                 if teacher is not None and not kickstart_active(settings, counts):
