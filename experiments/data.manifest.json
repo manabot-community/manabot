@@ -78422,6 +78422,42 @@
    "sha256": "c290fb0291eead15321fc51540e0f356dd3900fa609b21c0e5644f044b8f6f5b",
    "bytes": 21830724
   },
+  "experiments/data/stage0_m4_gates/anchors.json": {
+   "sha256": "df457c96ca64eb01daef995d9a7ace60e69f4d390ba89f8cb0a3a878aea4879b",
+   "bytes": 12018
+  },
+  "experiments/data/stage0_m4_gates/belief_receipt.json": {
+   "sha256": "6da6211d4dc4346e79a5e4a58318304650b540b83cb7685971d47f1e42e0751b",
+   "bytes": 511
+  },
+  "experiments/data/stage0_m4_gates/gate1_summary.json": {
+   "sha256": "5a373a3609834ab27d58292a55081c67a8679c2066a8596e1cf6c7844df1fa24",
+   "bytes": 5317
+  },
+  "experiments/data/stage0_m4_gates/search_decomp.json": {
+   "sha256": "218d3d364006010e26e7aaa9f457a463ef4258de8fb091532990a083389c51d9",
+   "bytes": 2366
+  },
+  "experiments/data/stage0_m4_gates/search_decomp_deals.jsonl": {
+   "sha256": "1d2590966361d24ada686dc4a2514b16905dedc0c44bf8676065bb8f19c38c89",
+   "bytes": 176884
+  },
+  "experiments/data/stage0_m4_gates/standard_audit.json": {
+   "sha256": "cc7b1786b493e87deda3480a76364d8d9012a1203ea891b95ce3a94331ce4983",
+   "bytes": 7979
+  },
+  "experiments/data/stage0_m4_gates/standard_sample_v1.json": {
+   "sha256": "1bb2d250a45cf17ff0bce2ce2f01e09a9f0006a79ff18ad4a50759883e2ca3c8",
+   "bytes": 78112
+  },
+  "experiments/data/stage0_m4_gates/swap_oracle.json": {
+   "sha256": "e4ab0b6164773b74808565e842e15276566f4e90eb18fedfe47161bf5e7d9110",
+   "bytes": 58142
+  },
+  "experiments/data/stage0_m4_gates/tactics_matrix/results.json": {
+   "sha256": "29ca7344855ae415b81cec65e0d1a31c1a67709f06dae08f8187b1c3192e2c14",
+   "bytes": 9795950
+  },
   "experiments/data/state-representation-5da5f4/allocation.json": {
    "sha256": "b4e386ed185f149b27cfe013452cdd1863c08bcf368939863e9d113bbfa807c4",
    "bytes": 1107
