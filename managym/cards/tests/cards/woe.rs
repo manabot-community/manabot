@@ -5055,19 +5055,31 @@ fn night_of_the_sweets_revenge_makes_foods_tap_for_green_and_pumps_the_team() {
     assert_eq!(pt(&s, ogre), (base.0 + 2, base.1 + 2));
 }
 
-/// Night of the Sweets' Revenge's granted ability taps a Food for {G}.
+/// Night of the Sweets' Revenge offers a Food's granted {T}: Add {G}, which
+/// taps it (CR 605.1a).
 #[test]
 fn night_of_the_sweets_revenge_food_taps_for_one_green() {
     use crate::support::{
-        game::five_color_setup,
-        play::{enter_and_settle, tap_for_mana},
+        game::five_color_unfunded_setup, inspect::permanent_named, play::tap_for_mana,
     };
-    let mut s = five_color_setup(&["Night of the Sweets' Revenge", "Gray Ogre"]);
-    s.set_player_mana_pool(0, "");
-    enter_and_settle(&mut s, "Night of the Sweets' Revenge");
-    let food = s.battlefield_permanents_named(0, "Food Token")[0];
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_unfunded_setup(&["Night of the Sweets' Revenge", "Gray Ogre"]);
+    s.game_mut().skip_trivial = true;
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
+    s.allow_priority_floats();
+    s.force_permanent_on_battlefield(0, "Night of the Sweets' Revenge");
+    s.game_mut().create_token("token.food", PlayerId(0));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let food = permanent_named(&s, "Food Token");
+    let mana_offers = s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == food))
+        .count();
+    assert_eq!(mana_offers, 1);
     tap_for_mana(&mut s, food);
-    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
+    assert!(crate::support::inspect::tapped(&s, food));
 }
 
 /// Lord Skitter's Blessing attaches a Wicked Role, whose death drains each
