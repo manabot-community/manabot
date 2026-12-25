@@ -13632,11 +13632,11 @@ fn depleting_redirect_keeps_the_destination_and_remaining_amount() {
         ))
         .unwrap();
         check_views(&game, |input| {
-            let edges = links(input, EdgeKind::Source.word());
-            assert!(edges
-                .iter()
-                .any(|&(from, to)| input.nodes[from].programs.contains(&expected)
-                    && input.nodes[to].definition == Some(game.state[dest].definition_id.0)));
+            let sent = answers(input, "target").any(|edge| {
+                input.nodes[edge.source].programs.contains(&expected)
+                    && input.nodes[edge.target].definition == Some(game.state[dest].definition_id.0)
+            });
+            assert!(sent, "amount {amount}");
         });
     }
 }
@@ -13871,5 +13871,104 @@ fn spent_once_trigger_reaches_the_policy_input() {
         .spend_trigger((AbilitySet::Printed(face), AbilitySlot::Triggered(0)));
     for card_frames in [false, true] {
         assert_eq!(spent_facts(&game, card_frames), 1);
+    }
+}
+
+/// CR 614.9: Harm's Way's controller divides its shield among two identical
+/// Ogres; the prompt projects for the acting seat only, in both card-frame
+/// layouts, and the Ogres stay distinct rows.
+#[test]
+fn harms_way_allocation_projects_to_its_controller_only() {
+    let [caster, shield] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["Pyroclasm", "Gray Ogre", "Gray Ogre", "Harm's Way"]);
+    let ogres: Vec<_> = (0..2)
+        .map(|_| {
+            let permanent = game
+                .scenario_force_battlefield(shield, "Gray Ogre", true)
+                .unwrap();
+            game.permanent_object(permanent).unwrap()
+        })
+        .collect();
+    let pyroclasm = hand_card(&mut game, caster, "Pyroclasm");
+    game.state
+        .mana_pool_mut(caster)
+        .add(&Mana::parse("1R"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == pyroclasm),
+    );
+    step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    hand_card(&mut game, shield, "Harm's Way");
+    game.state
+        .mana_pool_mut(shield)
+        .add(&Mana::parse("W"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Player(p), .. } if *p == caster),
+    );
+    for _ in 0..6 {
+        let space = game.action_space().unwrap();
+        if space
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
+        {
+            let named = |game: &Game, object: ObjectId| game.state[object].name == "Pyroclasm";
+            let slot = space
+                .actions
+                .iter()
+                .position(
+                    |a| matches!(a, Action::SelectCard { object, .. } if named(&game, *object)),
+                )
+                .unwrap_or_else(|| panic!("Pyroclasm not offered: {space:?}"));
+            game.step(slot).unwrap();
+            continue;
+        }
+        if matches!(
+            game.state.suspended_decision.as_ref().map(|s| &s.decision),
+            Some(Decision::AllocateRedirection(_))
+        ) {
+            break;
+        }
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    assert!(
+        matches!(
+            game.state.suspended_decision.as_ref().map(|s| &s.decision),
+            Some(Decision::AllocateRedirection(_))
+        ),
+        "{:?}",
+        game.action_space()
+    );
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    let definition = game.state[ogres[0]].definition_id.0;
+
+    for card_frames in [false, true] {
+        let input = project_for_player(&game, shield, usize::MAX, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap();
+        assert_eq!(offers(&input).count(), 3, "frames={card_frames}");
+        let rows = input
+            .nodes
+            .iter()
+            .filter(|node| {
+                node.definition == Some(definition)
+                    && matches!(&node.data, NodeData::Object(data) if data.zone == ZoneType::Battlefield as i32 + 1)
+            })
+            .count();
+        assert_eq!(
+            rows, 2,
+            "identical Ogres stay distinct, frames={card_frames}"
+        );
+
+        let waiting = project_for_player(&game, caster, usize::MAX, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap();
+        assert_eq!(offers(&waiting).count(), 0, "frames={card_frames}");
     }
 }

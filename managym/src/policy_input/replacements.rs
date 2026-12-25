@@ -706,11 +706,11 @@ impl Projection<'_> {
         })
     }
 
-    /// One CR 616.1 choice applies to the batch member at the engine's cursor.
-    /// Only published actions are offers: a payment can exclude some candidates.
     /// CR 614.9: the controller of a depleting redirection divides it among
-    /// the damaged recipients. Settled recipients keep their amounts as
-    /// edges; the offers are the amounts the current recipient may give up.
+    /// the damaged recipients. Each settled recipient keeps its amount as an
+    /// edge to the destination; the offers are the amounts the current
+    /// recipient may give up. The shield's own source has usually left the
+    /// stack by now, so recipients and destination carry the choice.
     pub(super) fn redirection_allocation(
         &mut self,
         allocation: &crate::flow::proposed_event::RedirectionAllocation,
@@ -721,12 +721,11 @@ impl Projection<'_> {
             ProposedDamageTarget::Object(object) => this.card(object),
         };
         self.ask_term = Some(AskTerm::Replacements);
-        let source = self.card(allocation.source)?;
-        self.ask_on(source);
         self.remaining = Some(allocation.remaining as i32);
+        let destination = recipient_of(self, allocation.destination)?;
         for (recipient, &moved) in allocation.recipients.iter().zip(&allocation.allocated) {
-            let target = recipient_of(self, recipient.target)?;
-            self.edge(source, target, answer(AnswerLabel::Damage))
+            let settled = recipient_of(self, recipient.target)?;
+            self.edge(settled, destination, answer(AnswerLabel::Damage))
                 .literal
                 .extend(number(moved as i32));
         }
@@ -734,9 +733,9 @@ impl Projection<'_> {
             .current()
             .ok_or_else(|| PolicyInputError::projection("redirection already allocated"))?;
         let recipient = recipient_of(self, current.target)?;
+        self.ask_on(recipient);
         self.context
             .push((answer(AnswerLabel::Recipient), recipient));
-        let destination = recipient_of(self, allocation.destination)?;
         self.context
             .push((answer(AnswerLabel::Target), destination));
         self.offers(actions, |_, action| {
@@ -747,6 +746,8 @@ impl Projection<'_> {
         })
     }
 
+    /// One CR 616.1 choice applies to the batch member at the engine's cursor.
+    /// Only published actions are offers: a payment can exclude some candidates.
     pub(super) fn replacement_order(
         &mut self,
         frame: &EffectFrame,
