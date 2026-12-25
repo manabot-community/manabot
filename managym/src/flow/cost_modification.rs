@@ -473,13 +473,16 @@ impl Game {
                                 &cast.announced_costs,
                             )
                             .requirements();
-                            let mut candidates = requirements
-                                .iter()
-                                .flat_map(|requirement| {
-                                    self.legal_spell_targets(player, object, card_ref, requirement)
-                                })
-                                .peekable();
-                            candidates.peek().is_some() && candidates.all(earns)
+                            // A clause the caster may leave empty (min 0) never
+                            // forces the tax; each required clause is judged alone.
+                            requirements.iter().any(|requirement| {
+                                requirement.min > 0 && {
+                                    let mut candidates = self
+                                        .legal_spell_targets(player, object, card_ref, requirement)
+                                        .peekable();
+                                    candidates.peek().is_some() && candidates.all(earns)
+                                }
+                            })
                         }
                     }
                 }

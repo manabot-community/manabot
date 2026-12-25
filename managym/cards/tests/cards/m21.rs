@@ -1482,6 +1482,23 @@ fn selfless_savior_gives_another_creature_indestructible() {
     assert!(keywords(&s, ogre).has(Keyword::Indestructible));
 }
 
+/// CR 613.1f: an Aura that removes all abilities ends the life tax, so the
+/// second spell targeting Terror costs only its mana.
+#[test]
+fn terror_of_the_peaks_loses_its_tax_when_it_loses_all_abilities() {
+    let mut s = five_color_setup(&["Terror of the Peaks", "Lightning Bolt", "Eaten by Piranhas"]);
+    let terror = s.force_permanent_on_battlefield(1, "Terror of the Peaks");
+    s.game_mut().scenario_set_life(PlayerId(0), 20);
+    cast(&mut s, "Eaten by Piranhas");
+    assert!(s.choose_target(Target::Permanent(terror)));
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].life, 17, "the Aura itself pays the tax");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(terror)));
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].life, 17, "Terror has no abilities left");
+}
+
 fn terror_bolt_setup(
     terror_owner: usize,
     life: i32,

@@ -950,6 +950,30 @@ fn tithe_taker_taxes_opponent_spells_only_during_its_controllers_turn() {
     assert!(bolt_castable_by_seat_1(&mut s, "R"), "own turn is untaxed");
 }
 
+/// Oracle ruling: the tax is part of the total cost (CR 601.2f) and never
+/// changes the spell's mana value.
+#[test]
+fn tithe_taker_tax_does_not_change_the_spells_mana_value() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::stack_spell_card,
+        play::cast_card,
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_unfunded_setup(&["Tithe Taker", "Lightning Bolt"]);
+    let taker = s.force_permanent_on_battlefield(0, "Tithe Taker");
+    clear_summoning_sickness(&mut s, taker);
+    s.game_mut().mana_payment[1] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "1R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    let card = stack_spell_card(&s, "Lightning Bolt");
+    assert_eq!(s.game().state[card].mana_value_with_x(0), 1);
+}
+
 fn bolt_castable_by_seat_1_with_priority(
     s: &mut crate::support::game::Scenario,
     pool: &str,

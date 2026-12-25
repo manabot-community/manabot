@@ -1900,6 +1900,31 @@ fn spell_queller_free_cast_of_an_x_spell_uses_x_zero() {
     let _ = permanent_named;
 }
 
+/// Oracle ruling: the chosen X counts toward the mana value limit, so an X = 3
+/// Walking Ballista (mana value 6) is not a legal target for Spell Queller.
+#[test]
+fn spell_queller_cannot_exile_an_x_spell_whose_chosen_x_exceeds_the_limit() {
+    use crate::support::play::{choose_mode, resolve_top};
+    let mut s = five_color_setup(&["Walking Ballista", "Spell Queller"]);
+    let ballista = force_new_card_in_hand(&mut s, 0, "Walking Ballista");
+    s.set_player_mana_pool(0, "6");
+    cast_card(&mut s, ballista);
+    choose_mode(&mut s, 3);
+    s.pass_priority();
+    let queller = force_new_card_in_hand(&mut s, 1, "Spell Queller");
+    cast_card(&mut s, queller);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseTarget { .. })),
+        "no legal target"
+    );
+    assert_eq!(zone_of(&s, now(&s, ballista)), Some(ZoneType::Stack));
+}
+
 /// Oracle ruling: the free cast is part of the leaves ability's resolution, so
 /// declining it leaves the card in exile with no later cast offered.
 #[test]
