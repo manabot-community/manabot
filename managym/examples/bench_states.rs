@@ -3313,6 +3313,7 @@ fn run(
             ("taste-exile" | "jar-hands", "settled")
                 | ("debut-library", "first")
                 | ("courier-return", "priority")
+                | ("woe-johann", "priority")
                 | ("woe-end" | "woe-farsight" | "woe-rowan", "pick" | "order")
                 | ("alpha-library", "result")
         );
@@ -3370,6 +3371,9 @@ fn run(
         }
         let mut probe = root.fork().unwrap();
         let index = match (recipe.state.as_str(), checkpoint, layer) {
+            ("woe-looter", "priority", "step:activate") => actions(&mut probe)
+                .iter()
+                .position(woe_creatures::copy_ability),
             ("ruins-mine", "x", "step:choice") => actions(&mut probe).iter().position(
                 |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size + 1),
             ),
@@ -3499,7 +3503,9 @@ fn run(
             continue;
         }
         let batch = (checkpoint == "resolve-batch" && layer == "step:resolve").then(|| {
-            if recipe.state == "pact-singletons" {
+            if recipe.state == "woe-hylda" {
+                woe_creatures::hylda_path(&mut root.fork().unwrap(), recipe.size)
+            } else if recipe.state == "pact-singletons" {
                 let mut path = vec![index.unwrap() as i64];
                 path.extend(std::iter::repeat_n(1, recipe.size));
                 path
