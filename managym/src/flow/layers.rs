@@ -2128,7 +2128,7 @@ fn type_threshold(condition: &Condition) -> Option<(CardType, usize)> {
 /// Source-independent "each you control" counts on one immutable layer board.
 type ControlledCounts = [RefCell<BTreeMap<Box<CardPredicate>, i32>>; 2];
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct EffectOrder {
     prefix: (bool, EffectTimestamp, usize),
     slot: usize,
@@ -2153,13 +2153,13 @@ fn sort_independent_effects<'a>(
             slot,
         }
     }));
-    order.sort_unstable_by(|a, b| {
-        a.prefix
-            .cmp(&b.prefix)
-            .then_with(|| timestamp_order(&a.slot).2.cmp(timestamp_order(&b.slot).2))
+    order.sort_unstable();
+    for tied in order.chunk_by_mut(|a, b| a.prefix == b.prefix) {
+        if tied.len() > 1 {
             // Selected slots arrive in ascending order, including for animations.
-            .then_with(|| a.slot.cmp(&b.slot))
-    });
+            tied.sort_unstable_by_key(|entry| (timestamp_order(&entry.slot).2, entry.slot));
+        }
+    }
     #[cfg(debug_assertions)]
     let mut reference = selected.to_vec();
     for (slot, entry) in selected.iter_mut().zip(order) {
@@ -2175,14 +2175,14 @@ fn sort_independent_effects<'a>(
 #[test]
 fn large_timestamp_batch_orders_suffixes_and_preserves_equal_slots() {
     let stamp = EffectTimestamp::new(Timestamp(1), Timestamp(1));
-    let keys: [&[usize]; 4] = [&[0, 2], &[0, 1], &[], &[0]];
+    let keys: [&[usize]; 8] = [&[0, 2], &[0, 1], &[], &[0], &[2, 2], &[1], &[2, 1], &[3]];
     let mut slots: Vec<_> = (0..64).step_by(2).collect();
     sort_independent_effects(&mut slots, &mut Vec::new(), |&slot| {
-        (true, stamp, keys[slot / 2 % 4])
+        (true, stamp, keys[slot / 2 % keys.len()])
     });
-    let expected: Vec<_> = [4, 6, 2, 0]
+    let expected: Vec<_> = [4, 6, 2, 0, 10, 12, 8, 14]
         .into_iter()
-        .flat_map(|start| (start..64).step_by(8))
+        .flat_map(|start| (start..64).step_by(16))
         .collect();
     assert_eq!(slots, expected);
 }
