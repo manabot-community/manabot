@@ -878,7 +878,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 122] = [
+pub const MODIFICATION_NAMES: [&str; 124] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -1001,6 +1001,8 @@ pub const MODIFICATION_NAMES: [&str; 122] = [
     "CreaturesAttackEachCombat",
     "AttackTax",
     "ExtraLoyaltyActivations",
+    Restriction::CantAttackYouOrPlaneswalkers.name(),
+    "ExileLibraryInsteadOfPayLife",
 ];
 
 impl ContinuousEffectData {
@@ -1224,6 +1226,7 @@ impl ContinuousEffectData {
             | Modification::CreatureRule(_)
             | Modification::BlockRestriction(_)
             | Modification::PayLifeToAddMana
+            | Modification::ExileLibraryInsteadOfPayLife
             | Modification::LifeTotalCantChange
             | Modification::CantGainLife
             | Modification::CantDraw

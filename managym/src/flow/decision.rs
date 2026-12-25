@@ -2428,9 +2428,7 @@ impl Game {
                 if !self.can_pay_life(player, life) {
                     return Err(AgentError("unpayable life".into()));
                 }
-                if life > 0 {
-                    self.change_life(player, -(life as i32));
-                }
+                self.pay_life(player, life);
                 ValueChoice::Number(life)
             }
             kind @ (ValueChoiceKind::NoncreatureCardType | ValueChoiceKind::CardType) => {
@@ -5105,7 +5103,7 @@ impl Game {
                         }
                         let bid = bid.as_mut().expect("guarded");
                         if life > 0 {
-                            self.change_life(*player, -(life as i32));
+                            self.pay_life(*player, life);
                             bid.totals[player.0] += life;
                             bid.passes = 0;
                         } else {
