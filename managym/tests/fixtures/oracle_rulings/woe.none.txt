@@ -38,3 +38,13 @@ woe.eriettes_tempting_apple
 woe.hopeful_vigil
 woe.hyldas_crown_of_winter
 woe.three_bowls_of_porridge
+woe.ogre_chitterlord
+woe.redcap_thief
+woe.redtooth_vanguard
+woe.rimefur_reindeer
+woe.rootrider_faun
+woe.sleep_cursed_faerie
+woe.slumbering_keepguard
+woe.specter_of_mortality
+woe.stingblade_assassin
+woe.stockpiling_celebrant

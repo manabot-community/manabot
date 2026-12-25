@@ -399,6 +399,41 @@ pub enum Modification<N = i32> {
     AttackRequirement(Box<RequiredDefender>),
 }
 
+impl Modification<EffectValue> {
+    /// The record's form, with every amount resolved.
+    ///
+    /// CR 608.2h: a spell-cost amount ("cost {X} less, where X is the life you
+    /// lost this turn") is fixed as the effect resolves, not re-read at each
+    /// cast. CR 107.1b: a negative amount counts as 0.
+    pub fn resolve(&self, mut amount: impl FnMut(&EffectValue) -> i32) -> Modification<i32> {
+        if let Self::SpellCost(modifier) = self {
+            use super::cost_modification::{CostChange, ManaAmount};
+            let (CostChange::Reduce {
+                amount: ManaAmount::Generic(value),
+                ..
+            }
+            | CostChange::Increase(ManaAmount::Generic(value))) = &modifier.change
+            else {
+                return self.map_amount(amount);
+            };
+            if !matches!(value, EffectValue::Fixed(_)) {
+                let locked = EffectValue::Fixed(amount(value).max(0));
+                let mut fixed = (**modifier).clone();
+                if let CostChange::Reduce {
+                    amount: ManaAmount::Generic(v),
+                    ..
+                }
+                | CostChange::Increase(ManaAmount::Generic(v)) = &mut fixed.change
+                {
+                    *v = locked;
+                }
+                return Modification::SpellCost(Arc::new(fixed));
+            }
+        }
+        self.map_amount(amount)
+    }
+}
+
 impl<N> Modification<N> {
     pub fn required_defender(&self) -> Option<crate::game_object::AttackTarget> {
         let Self::AttackRequirement(defender) = self else {
@@ -662,11 +697,6 @@ impl<N> Modification<N> {
             }
             _ => false,
         }
-    }
-
-    /// The record's form, with every amount resolved.
-    pub fn resolve(&self, amount: impl FnMut(&N) -> i32) -> Modification<i32> {
-        self.map_amount(amount)
     }
 
     pub fn map_amount<M>(&self, mut amount: impl FnMut(&N) -> M) -> Modification<M> {
