@@ -7919,6 +7919,40 @@ mod sagas {
         assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
     }
 
+    #[test]
+    fn the_apprentices_folly_filters_both_namesakes_in_battlefield_order() {
+        use crate::support::{game::set_counters, inspect::offered_targets};
+
+        let mut s = start(
+            &["Runeclaw Bear", "Hill Giant", "Gray Ogre"],
+            "The Apprentice's Folly",
+            "2UR",
+        );
+        let first = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let other = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        let last = s.force_permanent_on_battlefield(0, "Hill Giant");
+        set_counters(&mut s, other, CounterKind::Charge, 1);
+        set_counters(&mut s, last, CounterKind::Charge, 1);
+        cast(&mut s, "The Apprentice's Folly");
+        resolve_top(&mut s);
+        assert_eq!(
+            offered_targets(&s),
+            [first, bear, ogre, other, last].map(Target::Permanent)
+        );
+        assert!(s.choose_target(Target::Permanent(bear)));
+        settle(&mut s);
+        s.advance_until(
+            |s| !offered_targets(s).is_empty(),
+            "Chapter II target choice".to_string(),
+        );
+        assert_eq!(
+            offered_targets(&s),
+            [first, ogre, last].map(Target::Permanent)
+        );
+    }
+
     /// CR 608.2b: a namesake token that appears in response makes Chapter I's
     /// target illegal, so it does nothing.
     #[test]

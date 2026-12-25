@@ -50,6 +50,7 @@ use crate::{
     },
 };
 use std::{
+    cell::OnceCell,
     collections::{BTreeMap, BTreeSet},
     ops::Deref,
     sync::{Arc, OnceLock},
@@ -62,6 +63,8 @@ pub(crate) enum Asker<'a> {
     Source(ObjectId),
     /// The exact object and set that own a linked ability.
     Linked(LinkedAbilitySource),
+    /// One linked source and immutable board for a single target enumeration.
+    TargetList(&'a LinkedAbilitySource, &'a OnceCell<BTreeSet<String>>),
     /// An ability of an entering object with its prospective entry choice.
     Entering(ObjectId, &'a ValueChoice),
     /// A spell copy choosing targets before it has an appearance.
@@ -87,6 +90,7 @@ impl Asker<'_> {
     pub(super) fn linked_source(self, game: &Game) -> Option<LinkedAbilitySource> {
         match self {
             Self::Linked(linked) => Some(linked),
+            Self::TargetList(linked, _) => Some(*linked),
             Self::Frame(frame) => game.linked_ability_source(frame),
             other => other.object().map(|object| game.linked_to_printed(object)),
         }
@@ -97,6 +101,7 @@ impl Asker<'_> {
             Self::Source(object) | Self::Entering(object, _) => Some(object),
             Self::Frame(frame) => frame.source(),
             Self::Linked(linked) => Some(linked.creator),
+            Self::TargetList(linked, _) => Some(linked.creator),
             Self::PendingSpell(_) | Self::SourceNotKept | Self::Rules => None,
         }
     }
@@ -860,7 +865,7 @@ impl LayerBoard {
         game.iter_battlefield_permanents(player)
             .filter_map(|id| self.get(id).map(|view| (id, view)))
             .filter(move |&(id, view)| {
-                game.with_namesakes(Some(self), source, |source| {
+                game.with_namesakes(Some(self), None, source, |source| {
                     matches_view(game, id, predicate, view, source)
                 })
             })
@@ -2241,7 +2246,7 @@ impl Game {
         let source = self.object_predicate_source(asker, predicate, |id| {
             Some(view.insert(self.layer_view(id)))
         });
-        self.with_namesakes(None, source, |source| {
+        self.with_namesakes(None, None, source, |source| {
             self.with_linked_predicate_source(asker, source, matches)
         })
     }
@@ -2257,6 +2262,7 @@ impl Game {
         };
         let linked = match asker {
             Asker::Linked(linked) => Some(linked),
+            Asker::TargetList(linked, _) => Some(*linked),
             Asker::Frame(frame) => self.linked_ability_source(frame),
             _ => None,
         };
@@ -3943,6 +3949,7 @@ impl Game {
     fn with_namesakes(
         &self,
         board: Option<&LayerBoard>,
+        token_names: Option<&OnceCell<BTreeSet<String>>>,
         source: Option<PredicateSource<'_>>,
         matches: impl FnOnce(Option<PredicateSource<'_>>) -> bool,
     ) -> bool {
@@ -3951,11 +3958,20 @@ impl Game {
         };
         let token_name = |name: &str| {
             let lookup = |board: &LayerBoard| {
-                self.iter_battlefield_permanents(controller).any(|id| {
-                    self.state[self.live_permanent(id).object].kind()
-                        == crate::state::game_object::ObjectKind::Token
-                        && board.view(id).name == name
-                })
+                let mut names = self
+                    .iter_battlefield_permanents(controller)
+                    .filter(|&id| {
+                        self.state[self.live_permanent(id).object].kind()
+                            == crate::state::game_object::ObjectKind::Token
+                    })
+                    .map(|id| board.view(id).name.as_str())
+                    .filter(|name| !name.is_empty());
+                if let Some(set) = token_names {
+                    set.get_or_init(|| names.map(str::to_owned).collect())
+                        .contains(name)
+                } else {
+                    names.any(|candidate| candidate == name)
+                }
             };
             board.map_or_else(|| self.with_layer_board(lookup), lookup)
         };
@@ -3985,7 +4001,11 @@ impl Game {
         // A battlefield candidate reads the asking ability's linked exiles
         // too (a played land "shares a card type with the exiled card").
         let source = self.object_predicate_source(asker, predicate, |id| Some(board.view(id)));
-        self.with_namesakes(Some(board), source, |source| {
+        let token_names = match asker {
+            Asker::TargetList(_, names) => Some(names),
+            _ => None,
+        };
+        self.with_namesakes(Some(board), token_names, source, |source| {
             self.with_linked_predicate_source(asker, source, |source| {
                 matches_view(self, id, predicate, board.view(id), source)
             })
