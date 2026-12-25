@@ -5144,6 +5144,36 @@ fn the_irencrag_becomes_everflame_when_a_legendary_creature_enters() {
     assert_eq!(pt(&s, ogre), (base.0 + 3, base.1 + 3));
 }
 
+/// CR 704.5j: two Irencrags that both become the legendary Everflame leave one.
+#[test]
+fn two_irencrags_that_become_everflame_fall_to_the_legend_rule() {
+    use crate::support::{game::five_color_setup, play::choose_mode};
+    let mut s = five_color_setup(&["The Irencrag", "Thalia, Heretic Cathar"]);
+    let first = s.force_permanent_on_battlefield(0, "The Irencrag");
+    let second = s.force_permanent_on_battlefield(0, "The Irencrag");
+    let legend = crate::support::inspect::library_card(&s, 0, "Thalia, Heretic Cathar");
+    crate::support::game::move_card(&mut s, legend, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..30 {
+        match s.action_space().kind {
+            ActionSpaceKind::Priority
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+            {
+                break
+            }
+            ActionSpaceKind::Modal => choose_mode(&mut s, 0),
+            ActionSpaceKind::OrderTriggers | ActionSpaceKind::LegendRule => s.step_action(0),
+            _ => s.pass_priority(),
+        }
+    }
+    let alive = [first, second]
+        .iter()
+        .filter(|p| s.game().state.permanents[**p].is_some())
+        .count();
+    assert_eq!(alive, 1, "the legend rule leaves one Everflame");
+}
+
 /// Three Bowls of Porridge offers each mode once; a chosen mode is gone.
 #[test]
 fn three_bowls_of_porridge_offers_each_mode_only_once() {
