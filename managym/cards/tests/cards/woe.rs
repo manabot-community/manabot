@@ -9768,7 +9768,7 @@ fn living_lectern_fizzles_whole_ability_when_its_target_becomes_illegal() {
         .is_empty());
 }
 
-/// A Dragon that enters after Goddric's pump resolves is not pumped (CR 611.2c).
+/// Each resolution fixes its own set of objects (CR 611.2c, 400.7).
 #[test]
 fn goddric_pump_does_not_reach_a_dragon_that_enters_afterwards() {
     let mut s = five_color_setup(&["Goddric, Cloaked Reveler", "Shivan Dragon", "Gray Ogre"]);
@@ -9783,6 +9783,24 @@ fn goddric_pump_does_not_reach_a_dragon_that_enters_afterwards() {
     let late = s.force_permanent_on_battlefield(0, "Shivan Dragon");
     assert_ne!(late, dragon);
     assert_eq!(s.game().characteristics(late).pt(), before);
+
+    s.set_player_mana_pool(0, "RRRRRRRRRRRR");
+    for _ in 0..11 {
+        activate(&mut s, goddric, 0);
+        pay_and_settle(&mut s);
+    }
+    assert_eq!(s.game().characteristics(dragon).pt(), (17, 5));
+    assert_eq!(s.game().characteristics(late).pt(), (16, 5));
+
+    let object = crate::support::inspect::permanent(&s, dragon).object;
+    let exiled = move_card(&mut s, object, ZoneType::Exile);
+    let returned = move_card(&mut s, exiled, ZoneType::Battlefield);
+    let fresh = crate::support::inspect::permanent_of(&s, returned).unwrap();
+    assert_eq!(s.game().characteristics(fresh).pt(), before);
+    activate(&mut s, goddric, 0);
+    pay_and_settle(&mut s);
+    assert_eq!(s.game().characteristics(fresh).pt(), (6, 5));
+    assert_eq!(s.game().characteristics(late).pt(), (17, 5));
 }
 
 /// A Role that falls off a dying host by state-based action did not leave with it,

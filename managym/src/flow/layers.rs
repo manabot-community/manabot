@@ -2137,6 +2137,7 @@ struct PassScratch {
     instructions: Vec<Instruction>,
     ranges: Vec<Range<usize>>,
     selected: Vec<usize>,
+    timestamps: Vec<(bool, EffectTimestamp)>,
     writes: Vec<u16>,
     probe: Vec<Instruction>,
     probe_objects: Vec<Option<LayerObject>>,
@@ -3642,6 +3643,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             instructions,
             ranges,
             selected,
+            timestamps,
             writes,
             probe,
             probe_objects,
@@ -3740,7 +3742,29 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             });
         if independent || animations {
             selected.extend((0..n).filter(|&slot| independent || !ranges[slot].is_empty()));
-            selected.sort_by_key(timestamp_order);
+            if selected.len() < 32 {
+                selected.sort_by_key(timestamp_order);
+            } else {
+                // Many resolved effects interleave timestamps across targets.
+                // Only ties need a second trip through pending to the node key.
+                timestamps.clear();
+                timestamps.extend((0..n).map(|slot| {
+                    let (ordinary, stamp, _) = timestamp_order(&slot);
+                    (ordinary, stamp)
+                }));
+                #[cfg(debug_assertions)]
+                let mut reference = selected.clone();
+                selected.sort_by(|a, b| {
+                    timestamps[*a]
+                        .cmp(&timestamps[*b])
+                        .then_with(|| timestamp_order(a).2.cmp(timestamp_order(b).2))
+                });
+                #[cfg(debug_assertions)]
+                {
+                    reference.sort_by_key(timestamp_order);
+                    debug_assert_eq!(*selected, reference);
+                }
+            }
             // In debug, check the whole batch against the pairwise oracle below.
             if !cfg!(debug_assertions) {
                 return;
