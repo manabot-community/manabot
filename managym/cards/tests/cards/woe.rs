@@ -7684,6 +7684,28 @@ mod sagas {
         assert_eq!(counters_of(&s, bear, CounterKind::PlusOnePlusOne), 0);
     }
 
+    /// CR 701.26a: one effect tapping two untapped opposing creatures triggers
+    /// the Sanctuary once per creature (Cryptic Command's tap mode).
+    #[test]
+    fn solitary_sanctuary_counts_each_creature_a_mass_tap_taps() {
+        use crate::support::{
+            game::five_color_setup,
+            play::{cast, choose_mode},
+        };
+        let mut s = five_color_setup(&["Cryptic Command", "Solitary Sanctuary", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Solitary Sanctuary");
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let a = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let b = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Cryptic Command");
+        choose_mode(&mut s, 2);
+        choose_mode(&mut s, 3);
+        settle(&mut s);
+        assert!(crate::support::inspect::tapped(&s, a));
+        assert!(crate::support::inspect::tapped(&s, b));
+        assert_eq!(counters_of(&s, mine, CounterKind::PlusOnePlusOne), 2);
+    }
+
     /// Chapters I and II copy a nontoken creature as a hasty Reflection (II
     /// cannot pick the one I copied: the token shares its name); III
     /// sacrifices every Reflection you control.
