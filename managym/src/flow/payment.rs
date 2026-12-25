@@ -50,6 +50,35 @@ use crate::{
     },
 };
 
+#[derive(Clone, Copy)]
+pub(super) struct SacrificeCandidate {
+    pub id: PermanentId,
+    /// Local index of the current name for a different-names cost.
+    pub name: Option<usize>,
+}
+
+impl SacrificeCandidate {
+    pub(super) fn group_by_name<'a>(
+        ids: impl Iterator<Item = PermanentId> + 'a,
+        board: Option<&'a super::statics::LayerBoard>,
+    ) -> impl Iterator<Item = Self> + 'a {
+        let mut names = BTreeMap::new();
+        ids.filter_map(move |id| {
+            let name = if let Some(board) = board {
+                let name = board.view(id).name.as_str();
+                if name.is_empty() {
+                    return None;
+                }
+                let next = names.len();
+                Some(*names.entry(name).or_insert(next))
+            } else {
+                None
+            };
+            Some(Self { id, name })
+        })
+    }
+}
+
 /// One option of a creature-type choice: a type, or a group of types with
 /// its first and last.
 #[derive(Clone, Copy, Debug)]
@@ -1829,7 +1858,15 @@ impl Game {
                 let how = component.object_cost_how();
                 self.cost_candidates(player, how, &cost.predicate, Asker::Frame(frame))
                     .filter(|id| !claimed.contains(id))
-                    .filter(|&id| self.has_unpaid_name(cost, receipt, how, *toward, id))
+                    .filter(|&id| {
+                        !cost.distinct_names
+                            || self.unpaid_name(
+                                receipt,
+                                how,
+                                *toward,
+                                &self.characteristics(id).name,
+                            )
+                    })
                     .filter(|&id| !sneak || self.is_unblocked_attacker(id))
                     .filter(|&id| self.can_pay_toward(id, *toward))
                     .filter_map(|id| self.permanent_object(id))
@@ -2232,12 +2269,15 @@ impl Game {
     /// How many distinct current names `candidates` have, up to `limit`
     /// (CR 201.2).
     fn distinct_cost_names(&self, candidates: &[ObjectId], limit: usize) -> usize {
-        let characteristics: Vec<_> = candidates
-            .iter()
-            .filter_map(|&object| self.state.permanent_of(object))
-            .map(|id| self.characteristics(id))
-            .collect();
-        super::statics::count_distinct_names(characteristics.iter().map(|c| c.name.as_str()), limit)
+        self.with_layer_board(|board| {
+            super::statics::count_distinct_names(
+                candidates
+                    .iter()
+                    .filter_map(|&object| self.state.permanent_of(object))
+                    .map(|id| board.view(id).name.as_str()),
+                limit,
+            )
+        })
     }
 
     pub(crate) fn can_pay_component(
@@ -2708,15 +2748,16 @@ impl Game {
         })
     }
 
-    pub(super) fn sacrifice_payment_candidates<'a, A>(
-        &'a self,
+    pub(super) fn sacrifice_payment_candidates<A>(
+        &self,
         player: PlayerId,
-        payment: &'a Payment<A>,
+        payment: &Payment<A>,
         how: How,
-        cost: &'a SacrificeCost,
+        cost: &SacrificeCost,
         toward: Toward,
         selected: Option<PermanentId>,
-    ) -> impl Iterator<Item = PermanentId> + 'a {
+    ) -> Vec<SacrificeCandidate> {
+        let board = cost.distinct_names.then(|| self.layer_board());
         let source = self.payment_source_object(&payment.operation);
         let chosen = self.claimed_departures(source, &payment.receipt, &payment.owed);
         let sneak = payment
@@ -2724,34 +2765,39 @@ impl Game {
             .first()
             .is_some_and(|component| self.returns_unblocked_attacker(component, source));
         let excluded = self.return_excluded_permanent(&payment.operation, cost, toward);
-        self.component_candidates(
-            player,
-            how,
-            cost,
-            toward,
-            Asker::if_present(source),
-            excluded,
-        )
-        .filter(move |&id| selected.is_none_or(|selected| id == selected))
-        .filter(move |id| !chosen.contains(id))
-        .filter(move |&id| self.has_unpaid_name(cost, &payment.receipt, how, toward, id))
-        .filter(move |&id| !sneak || self.is_unblocked_attacker(id))
+        let ids = self
+            .component_candidates(
+                player,
+                how,
+                cost,
+                toward,
+                Asker::if_present(source),
+                excluded,
+            )
+            .filter(move |&id| selected.is_none_or(|selected| id == selected))
+            .filter(move |id| !chosen.contains(id))
+            .filter(move |&id| !sneak || self.is_unblocked_attacker(id))
+            .filter(|&id| {
+                board.as_ref().is_none_or(|board| {
+                    self.unpaid_name(&payment.receipt, how, toward, &board.view(id).name)
+                })
+            });
+        let mut candidates: Vec<_> =
+            SacrificeCandidate::group_by_name(ids, board.as_deref()).collect();
+        // Groups are numbered from zero in order of first occurrence.
+        if cost.distinct_names
+            && cost.count > 0
+            && !candidates
+                .iter()
+                .any(|candidate| candidate.name == Some(cost.count - 1))
+        {
+            candidates.clear();
+        }
+        candidates
     }
 
-    /// "With different names" (CR 201.2): `id` has a name none of the
-    /// permanents already paid toward `cost` share.
-    fn has_unpaid_name(
-        &self,
-        cost: &SacrificeCost,
-        receipt: &PaymentReceipt,
-        how: How,
-        toward: Toward,
-        id: PermanentId,
-    ) -> bool {
-        if !cost.distinct_names {
-            return true;
-        }
-        let name = &self.characteristics(id).name;
+    /// A different name must exist and differ from every earlier pick (CR 201.2).
+    fn unpaid_name(&self, receipt: &PaymentReceipt, how: How, toward: Toward, name: &str) -> bool {
         !name.is_empty()
             && receipt
                 .contributed(how, toward)

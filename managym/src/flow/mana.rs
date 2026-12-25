@@ -17,6 +17,7 @@ mod profile;
 use super::ability_coverage::{AbilityKind, CoverageKey};
 use super::history_reads::HistoryReads;
 use super::layers::{ReadSet, StateReads};
+use super::payment::SacrificeCandidate;
 use crate::cards::content_pack::{default_content_pack, spell_face};
 use crate::fast_hash::{FastHashMap, FastHashSet, FastHasher};
 pub(crate) use autotapper::{choose_fixed_taps, PaymentProbe, Reluctance, FOLLOWUPS};
@@ -2415,11 +2416,10 @@ impl PaymentModel<'_> {
     /// Carry names between delve and other sacrifices (CR 201.2a).
     fn sacrifice_choice_exists(
         &self,
-        candidates: &[PermanentId],
+        candidates: impl Iterator<Item = SacrificeCandidate>,
         count: usize,
-        names: Option<&dyn Fn(PermanentId) -> String>,
-        taken: &[String],
-        payable: impl Fn(&Self, &[String]) -> bool,
+        taken: &[usize],
+        payable: impl Fn(&Self, &[usize]) -> bool,
     ) -> bool {
         if count == 0 {
             return payable(self, taken);
@@ -2428,16 +2428,13 @@ impl PaymentModel<'_> {
         let mut needed = count;
         let mut competing = Vec::new();
         let mut used = taken.to_vec();
-        for &id in candidates {
-            let name = names.map(|name| name(id));
-            if name
-                .as_ref()
-                .is_some_and(|name| name.is_empty() || used.contains(name))
-            {
+        for candidate in candidates {
+            let SacrificeCandidate { id, name } = candidate;
+            if name.as_ref().is_some_and(|name| used.contains(name)) {
                 continue;
             }
             if competes(id) {
-                competing.push((id, name));
+                competing.push(candidate);
                 continue;
             }
             // Prefer a sacrifice that leaves all mana sources available.
@@ -2450,10 +2447,10 @@ impl PaymentModel<'_> {
 
         fn choose<'a>(
             model: &PaymentModel<'a>,
-            from: &[(PermanentId, Option<String>)],
+            from: &[SacrificeCandidate],
             needed: usize,
-            used: &mut Vec<String>,
-            payable: &impl Fn(&PaymentModel<'a>, &[String]) -> bool,
+            used: &mut Vec<usize>,
+            payable: &impl Fn(&PaymentModel<'a>, &[usize]) -> bool,
         ) -> bool {
             if needed == 0 {
                 return payable(model, used);
@@ -2462,12 +2459,12 @@ impl PaymentModel<'_> {
                 return false;
             }
             (0..=from.len() - needed).any(|index| {
-                let (id, name) = &from[index];
+                let SacrificeCandidate { id, name } = from[index];
                 if name.as_ref().is_some_and(|name| used.contains(name)) {
                     return false;
                 }
-                used.extend(name.iter().cloned());
-                let model = model.reserving_sacrifice(*id);
+                used.extend(name);
+                let model = model.reserving_sacrifice(id);
                 let found = choose(&model, &from[index + 1..], needed - 1, used, payable);
                 if name.is_some() {
                     used.pop();
@@ -7413,25 +7410,25 @@ impl Game {
     fn sacrifices_payable(
         &self,
         model: &PaymentModel<'_>,
-        candidates: &[PermanentId],
+        candidates: impl Iterator<Item = SacrificeCandidate>,
         count: usize,
-        distinct_names: bool,
         feeds: Option<&impl Fn(PermanentId) -> bool>,
         payable: impl Fn(&PaymentModel<'_>, usize) -> bool,
     ) -> bool {
-        let name_of = |id| self.characteristics(id).name.clone();
-        let names = distinct_names.then_some(&name_of as &dyn Fn(PermanentId) -> String);
         let Some(feeds) = feeds else {
-            return model.sacrifice_choice_exists(candidates, count, names, &[], |model, _| {
-                payable(model, 0)
-            });
+            return model
+                .sacrifice_choice_exists(candidates, count, &[], |model, _| payable(model, 0));
         };
-        let (feeding, other): (Vec<_>, Vec<_>) = candidates.iter().partition(|&&id| feeds(id));
+        let (feeding, other): (Vec<_>, Vec<_>) =
+            candidates.partition(|candidate| feeds(candidate.id));
         (0..=count.min(feeding.len())).rev().any(|fed| {
-            model.sacrifice_choice_exists(&feeding, fed, names, &[], |model, taken| {
-                model.sacrifice_choice_exists(&other, count - fed, names, taken, |model, _| {
-                    payable(model, fed)
-                })
+            model.sacrifice_choice_exists(feeding.iter().copied(), fed, &[], |model, taken| {
+                model.sacrifice_choice_exists(
+                    other.iter().copied(),
+                    count - fed,
+                    taken,
+                    |model, _| payable(model, fed),
+                )
             })
         })
     }
@@ -7561,14 +7558,12 @@ impl Game {
         for reservation in reservations.into_iter().flatten() {
             model.reserve(reservation);
         }
-        let candidates: Vec<_> = self
-            .sacrifice_payment_candidates(player, payment, how, cost, toward, None)
-            .collect();
+        let candidates =
+            self.sacrifice_payment_candidates(player, payment, how, cost, toward, None);
         self.sacrifices_payable(
             &model,
-            &candidates,
+            candidates.into_iter(),
             cost.count,
-            cost.distinct_names,
             self.payment_help(player, payment)
                 .delve
                 .map(|_| self.sacrifice_feeds_graveyard(player))
@@ -7730,33 +7725,14 @@ impl Game {
             });
         // A counted cost still needs all the other eligible permanents to
         // check whether the selection can be completed.
-        let candidates: Vec<_> = self
-            .sacrifice_payment_candidates(
-                player,
-                payment,
-                how,
-                cost,
-                toward,
-                selected.filter(|_| cost.count == 1),
-            )
-            .collect();
-        // A distinct-names cost completes only if enough names remain, and
-        // then any remaining name can be chosen next.
-        let candidates = if cost.distinct_names
-            && super::statics::count_distinct_names(
-                candidates
-                    .iter()
-                    .map(|&id| self.characteristics(id))
-                    .collect::<Vec<_>>()
-                    .iter()
-                    .map(|c| c.name.as_str()),
-                cost.count,
-            ) < cost.count
-        {
-            Vec::new()
-        } else {
-            candidates
-        };
+        let candidates = self.sacrifice_payment_candidates(
+            player,
+            payment,
+            how,
+            cost,
+            toward,
+            selected.filter(|_| cost.count == 1),
+        );
         // CR 602.2b, 601.2g–h. With only the sacrifice left to pay,
         // each eligible permanent leaves exactly the same number of
         // distinct companions. Earlier picks are already filtered out.
@@ -7777,8 +7753,12 @@ impl Game {
                 .all(Obligation::owes_nothing);
         let feeds = help.delve.map(|_| self.sacrifice_feeds_graveyard(player));
         let mut shared = [None; 2];
+        let mut by_name = Vec::new();
         (0..candidates.len()).filter_map(move |index| {
-            let permanent = candidates[index];
+            let SacrificeCandidate {
+                id: permanent,
+                name,
+            } = candidates[index];
             if selected.is_some_and(|id| id != permanent) {
                 return None;
             }
@@ -7798,34 +7778,32 @@ impl Game {
                 if cost.count == 1 {
                     return payable(model, 0);
                 }
-                let name = &self.characteristics(permanent).name;
-                let rest: Vec<_> = candidates[..index]
-                    .iter()
-                    .chain(&candidates[index + 1..])
-                    .copied()
-                    .filter(|&id| !cost.distinct_names || self.characteristics(id).name != *name)
-                    .collect();
-                self.sacrifices_payable(
-                    model,
-                    &rest,
-                    cost.count - 1,
-                    cost.distinct_names,
-                    feeds.as_ref(),
-                    payable,
-                )
+                let rest = candidates.iter().copied().filter(|other| {
+                    other.id != permanent && (name.is_none() || other.name != name)
+                });
+                self.sacrifices_payable(model, rest, cost.count - 1, feeds.as_ref(), payable)
             };
-            // Noncompeting choices with the same delve contribution leave
-            // identical mana options and interchangeable remaining sacrifices.
+            // Only noncompeting picks excluding the same name and feeding
+            // delve equally leave interchangeable completions.
             let mut solve = || {
                 if competes(permanent) {
-                    can_choose(&model.reserving_sacrifice(permanent))
-                } else {
-                    if cost.distinct_names {
-                        can_choose(model)
-                    } else {
-                        *shared[fed].get_or_insert_with(|| can_choose(model))
-                    }
+                    return can_choose(&model.reserving_sacrifice(permanent));
                 }
+                let results = if let Some(group) = name {
+                    if group >= by_name.len() {
+                        by_name.resize(group + 1, [None; 2]);
+                    }
+                    &mut by_name[group]
+                } else {
+                    &mut shared
+                };
+                if let Some(result) = results[fed] {
+                    debug_assert_eq!(result, can_choose(model));
+                    return result;
+                }
+                let result = can_choose(model);
+                results[fed] = Some(result);
+                result
             };
             let payable = if count_only {
                 let enough = candidates.len() >= cost.count;

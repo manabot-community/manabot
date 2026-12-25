@@ -301,9 +301,11 @@ impl Game {
         match sacrifice {
             Some((candidates, count, distinct)) => self.sacrifices_payable(
                 &model,
-                candidates,
+                SacrificeCandidate::group_by_name(
+                    candidates.iter().copied(),
+                    distinct.then(|| self.layer_board()).as_deref(),
+                ),
                 count,
-                distinct,
                 help.delve
                     .map(|_| self.sacrifice_feeds_graveyard(player))
                     .as_ref(),
