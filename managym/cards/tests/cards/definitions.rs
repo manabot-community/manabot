@@ -2666,14 +2666,10 @@ fn a_target_spec_is_declared_once_on_its_first_reader() {
         otherwise: vec![],
     };
     let players_creatures = || {
-        Effect::destroy(ObjectSelector::Each {
-            clause: Box::new(ObjectClause::creature()),
-            controller: Some(BoundController::TargetPlayer),
-            except: None,
-            max_mana_value: None,
-            exact_mana_value: None,
-            max_toughness: None,
-        })
+        Effect::destroy(ObjectSelector::each_controlled_by(
+            BoundController::TargetPlayer,
+            CardPredicate::creature(),
+        ))
     };
     let lose_life = |player| Effect::LoseLife {
         player: PlayerSelector::target(player),

@@ -145,13 +145,13 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
             predicate.source_relation.is_some() || zones.contains(&ZoneType::Battlefield)
         }
         EffectValue::Objects { of, in_zone: None } => match of.as_ref() {
-            ObjectSelector::Each {
-                clause,
-                except: None,
-                max_mana_value: None,
-                exact_mana_value: None,
-                ..
-            } => zones.into_iter().any(|zone| clause.accepts_zone(zone)),
+            ObjectSelector::Each(each)
+                if each.except.is_none()
+                    && each.max_mana_value.is_none()
+                    && each.exact_mana_value.is_none() =>
+            {
+                zones.into_iter().any(|zone| each.clause.accepts_zone(zone))
+            }
             _ => true,
         },
         EffectValue::Property {
@@ -159,14 +159,14 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
             property: ObjectProperty::Colors,
             ..
         } => match of.as_ref() {
-            ObjectSelector::Each {
-                clause,
-                except: None,
-                max_mana_value: None,
-                exact_mana_value: None,
-                ..
-            } if clause.predicate.is_default() && clause.any_of.is_empty() => {
-                zones.into_iter().any(|zone| clause.accepts_zone(zone))
+            ObjectSelector::Each(each)
+                if each.except.is_none()
+                    && each.max_mana_value.is_none()
+                    && each.exact_mana_value.is_none()
+                    && each.clause.predicate.is_default()
+                    && each.clause.any_of.is_empty() =>
+            {
+                zones.into_iter().any(|zone| each.clause.accepts_zone(zone))
             }
             _ => true,
         },
