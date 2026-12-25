@@ -3559,6 +3559,15 @@ impl Observation {
                     .activated_abilities
                     .get(*ability_index)
                     .is_some_and(|ability| ability.pays_inline()),
+                // CR 605.1a: a hand ability that adds mana and doesn't use the stack.
+                Action::ActivateCardAbility {
+                    object,
+                    player,
+                    ability_index,
+                } => game.state.card_id(*object).is_some_and(|card| {
+                    game.card_ability_in_zone(*player, card, *ability_index)
+                        .is_some_and(|ability| ability.is_mana_ability())
+                }),
                 _ => false,
             },
             announces_x: mode_index.is_some() && game.announces_x(),

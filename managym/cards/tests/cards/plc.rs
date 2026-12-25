@@ -546,7 +546,6 @@ fn simian_spirit_guide_mana_pays_for_a_spell_without_lands() {
 /// returning the Simian (ninjutsu) to hand — hand mana is not available while
 /// costs are paid, so {2}{U}{B} stays unaffordable with only three other mana.
 #[test]
-#[ignore = "4907e2: ninjutsu is offered as affordable by counting the returned Simian's own hand mana"]
 fn simian_spirit_guide_cannot_pay_for_the_ninjutsu_that_returns_it() {
     use crate::support::{
         game::{clear_summoning_sickness, combat_priority_setup},
@@ -561,11 +560,38 @@ fn simian_spirit_guide_cannot_pay_for_the_ninjutsu_that_returns_it() {
     attack_with(&mut s, guide);
     s.advance_to_active_step(0, StepKind::DeclareBlockers);
     let shinobi = force_new_card_in_hand(&mut s, 0, "Fallen Shinobi");
-    s.set_player_mana_pool(0, "UBU");
+    // The fixture's untapped Mountain makes this three mana; counting the
+    // returned Simian's own hand mana would make the {2}{U}{B} cost four.
+    s.set_player_mana_pool(0, "UB");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!s
         .action_space()
         .actions
         .iter()
         .any(|a| matches!(a, managym::agent::action::Action::ActivateCardAbility { object, .. } if *object == shinobi)));
+}
+
+/// CR 605.1a: the hand activation is marked as a mana ability for viewers, and
+/// the opponent sees the card only after it is exiled (CR 406.3).
+#[test]
+fn simian_spirit_guide_activation_is_a_mana_ability_and_the_hand_stays_private() {
+    use managym::agent::observation::Observation;
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Simian Spirit Guide"]);
+    let guide = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let mine = Observation::for_player(s.game(), PlayerId(0));
+    assert!(mine
+        .action_space
+        .actions
+        .iter()
+        .any(|a| a.is_mana_ability && a.action_type == managym::agent::action::ActionType::PriorityActivateAbility));
+    let theirs = Observation::for_player(s.game(), PlayerId(1));
+    assert!(
+        !theirs.to_json().contains("Simian Spirit Guide"),
+        "the opponent never sees the hand card"
+    );
+    activate_card(&mut s, guide, 0);
+    let theirs = Observation::for_player(s.game(), PlayerId(1));
+    assert!(theirs.to_json().contains("Simian Spirit Guide"));
 }
