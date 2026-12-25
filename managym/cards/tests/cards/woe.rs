@@ -7796,6 +7796,24 @@ fn yenna_redtooth_regent_copy_of_a_copy_enchantment_is_the_copied_card() {
     );
 }
 
+/// CR 707.2: only copiable values carry over, so a counter on the original stays
+/// behind, while the exception Estrid's Invocation granted (its upkeep trigger) is
+/// part of the copiable values and reaches Yenna's token.
+#[test]
+fn yenna_redtooth_regent_token_copies_values_not_counters() {
+    use crate::support::game::set_counters;
+    use managym::state::permanent::CounterKind;
+    let (mut s, yenna) = yenna_with(&["Honor of the Pure"], &[]);
+    let honor = s.battlefield_permanents_named(0, "Honor of the Pure")[0];
+    set_counters(&mut s, honor, CounterKind::PlusOnePlusOne, 2);
+    yenna_copy(&mut s, yenna, "Honor of the Pure");
+    let named = s.battlefield_permanents_named(0, "Honor of the Pure");
+    assert_eq!(named.len(), 2);
+    let token = *named.iter().find(|id| **id != honor).unwrap();
+    assert_eq!(crate::support::inspect::counters(&s, honor), 2);
+    assert_eq!(crate::support::inspect::counters(&s, token), 0);
+}
+
 /// CR 201.2: another permanent you control with the target's name makes it illegal,
 /// even when that permanent is not an enchantment; an opponent's does not.
 #[test]
