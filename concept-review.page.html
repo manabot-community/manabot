@@ -1,60 +1,48 @@
-<h1>Concept &amp; Card Review (Pass 2): Cube Staples 33 (25 cards, 5 shared mechanisms)</h1>
+<h1>Concept &amp; Card Review (Pass 3): Cube Staples 33 (25 cards, 5 shared mechanisms)</h1>
 
 <p><strong>Area &amp; setup:</strong> <code>managym</code> rules engine, catalog definitions, Oracle rulings ledger, and Python/Academy/policy-input projections for Task <code data-no-check>4907e2</code> (25 creature cards + 2 tokens across 23 sets), running on <code>mini-heart</code> with the shared native build slot and CI cross-consumer gates.</p>
 
 <section>
-  <h2>Decision: <code>iterate</code> (Pass 2 at <code data-no-check>fc891fe76</code>)</h2>
-  <p>Substantial progress landed since Pass 1 (<code data-no-check>856fa4a82</code>): printed data for <code>mh1.soulherder</code> and <code>lci.stalactite_stalker</code> is fixed, <code>PlayerTurnHistory::descended</code> now passes <code>public_api.py check</code> and checks the graveyard front face in both <code>zones.rs</code> and <code>differential.rs</code>, <code>effective_spell_life_cost</code> evaluates each <code>min &gt; 0</code> requirement independently, Simian Spirit Guide's false <code>#[ignore]</code> is gone with <code>is_mana_ability</code> / privacy / lock witnesses in place, and 3 of 5 Oracle rulings gaps are closed.</p>
-  <p>Four concrete blockers remain before advancing: (1) the native extension was never rebuilt and <code>refresh_card_fixture.py</code> was never run, so <code>tests/infra/test_check_scryfall.py</code> and <code>conformance_tests</code> still fail; (2) Simian Spirit Guide still lacks CR 605.3a payment-window mana (which maps cleanly onto the existing <code>PayLifeToAddMana</code> pattern in <code>CoupledPayment</code> without touching permanent-indexed <code>ManaSource</code>); (3) directed tests for the new graveyard-face <code>descended</code> rule and Terror optional/multi-target/<code>LifeTotalCantChange</code> cases are still missing (exact catalog cards identified below); and (4) 2 Oracle rulings gaps remain.</p>
+  <h2>Decision: <code>iterate</code> (Pass 3 at <code data-no-check>0d54183ca</code>)</h2>
+  <p>Converging cleanly since Pass 2 (<code data-no-check>fc891fe76</code>): Pass 2's Target 2 is now <strong>100% met</strong> (6 new directed tests across <code>m21.rs</code> and <code>lci.rs</code> covering <code>ecl.rime_chill</code> optional targets, two-Terror 6-life/5-life tax, <code>Modification::LifeTotalCantChange</code>, back-face MDFC land <code>Fell Mire</code> not descending, and countered Adventure <code>Stomp</code> descending). All non-snapshot Python checks pass (129+20 pytest tests, <code>public_api.py check</code>, <code>coverage.py report --batch</code> 25/25, <code>rulings_census.py</code>, <code>judge_qa_census.py check</code>).</p>
+  <p>Three concrete blockers remain before advancing — none are ambiguous or blocked on human input: (1) <code>plc.simian_spirit_guide</code> still lacks CR 605.3a payment-window mana via <code>CoupledPayment</code> and its priority path <code>exile_for_hand_mana</code> omits <code>resume_after_mana_production</code> (missing CR 117.3c <code>on_non_pass_action()</code>); (2) 2 Oracle rulings witnesses remain incomplete (<code>clu.unruly_krasis</code> <code data-no-check>896932e206db</code> tests counters only, not overwriting an earlier base-P/T setter; <code>rna.tithe_taker</code> <code data-no-check>b9392f938187</code> is still <code>out-of-scope</code> despite being a 10-line two-seat combat test); and (3) <code>managym/_managym*.so</code> (Dec 24 15:41) was not rebuilt and <code>scripts/refresh_card_fixture.py</code> (live, without stale <code>--bulk</code>) was not run, leaving <code>tests/infra/test_check_scryfall.py</code> failing and post-fix native handoff checks unlogged.</p>
 </section>
 
 <section>
-  <h2>Pass 1 Review Targets Status</h2>
+  <h2>Pass 2 Review Targets Status</h2>
   <table>
     <thead>
       <tr>
         <th>#</th>
-        <th>Pass 1 Target</th>
+        <th>Pass 2 Target</th>
         <th>Status</th>
-        <th>Evidence at <code data-no-check>fc891fe76</code></th>
+        <th>Evidence at <code data-no-check>0d54183ca</code></th>
       </tr>
     </thead>
     <tbody>
       <tr>
         <td>1</td>
-        <td>Fix <code>mh1.soulherder</code> &amp; <code>lci.stalactite_stalker</code> printed data; rebuild extension &amp; refresh Scryfall snapshot</td>
-        <td><strong>Partial (UNMET)</strong></td>
-        <td>Card JSONs fixed in <code data-no-check>7da5dce94</code>. However, <code>managym/_managym.cpython-313-darwin.so</code> is still stale from Dec 24 15:41, <code>managym/tests/fixtures/scryfall_cards/</code> has 0 diff, and <code>tests/infra/test_check_scryfall.py::test_native_catalog_face_join_and_snapshot_agreement</code> <strong>FAILS</strong>.</td>
+        <td>Wire <code>plc.simian_spirit_guide</code> hand-exile mana into CR 605.3a payment windows via <code>CoupledPayment</code></td>
+        <td><strong>UNMET</strong></td>
+        <td>Not attempted yet; <code>definitions.rs:768</code> carve-out remains, and <code>play.rs:5729</code> (<code>exile_for_hand_mana</code>) also misses <code>resume_after_mana_production</code> / <code>on_non_pass_action()</code> (CR 117.3c).</td>
       </tr>
       <tr>
         <td>2</td>
-        <td>Fix <code>PlayerTurnHistory::descended</code> in <code>__init__.pyi</code>, <code>differential.rs</code>, and <code>zones.rs</code> + MDFC/Adventure test</td>
-        <td><strong>Partial (UNMET)</strong></td>
-        <td><code>public_api.py check</code> now <strong>PASSES</strong>; <code>zones.rs:2178</code> and <code>differential.rs:282</code> both read the newly minted graveyard appearance's front face. Directed MDFC/Adventure test in <code>lci.rs</code> was not written (noted in <code>questions.md</code>).</td>
+        <td>Add directed witnesses in <code>lci.rs</code> (MDFC/Adventure) and <code>m21.rs</code> (Rime Chill / <code>LifeTotalCantChange</code>)</td>
+        <td><strong>MET</strong></td>
+        <td>6 directed tests added in <code data-no-check>4dd2829f0..0d54183ca</code>: <code>lci.rs:2666-2716</code> (<code>Fell the Profane</code> / <code>Bonecrusher Giant</code>) and <code>m21.rs:1588-1639</code> (<code>Rime Chill</code> at 2/5/6 life + <code>LifeTotalCantChange</code>).</td>
       </tr>
       <tr>
         <td>3</td>
-        <td>Finish <code>plc.simian_spirit_guide</code>: fix false <code>#[ignore]</code>, wire <code>is_mana_ability</code> + locks/privacy, complete CR 605.3a payment-window mana</td>
-        <td><strong>Partial (UNMET)</strong></td>
-        <td>Ninjutsu test un-ignored &amp; passing; <code>observation.rs:3562</code> sets <code>is_mana_ability</code>; privacy &amp; lock tests added (<code data-no-check>1d315ed5d</code>, <code data-no-check>f342b1a0a</code>). Payment-window mana is still absent and <code>definitions.rs:768</code> still carries its carve-out.</td>
+        <td>Close remaining 2 Oracle rulings gaps (<code>rna.tithe_taker</code> <code data-no-check>b9392f938187</code>, <code>clu.unruly_krasis</code> <code data-no-check>896932e206db</code>)</td>
+        <td><strong>UNMET</strong></td>
+        <td>Confirmed verbatim WotC text: <code data-no-check>896932e206db</code> explicitly requires overwriting earlier base-P/T setters (<code>clu.rs:265</code> only checks counters); <code data-no-check>b9392f938187</code> stays <code>out-of-scope</code> in <code>rna.jsonl:36</code>.</td>
       </tr>
       <tr>
         <td>4</td>
-        <td>Fix <code>effective_spell_life_cost</code> pre-target check + Terror edge tests</td>
-        <td><strong>Partial (UNMET)</strong></td>
-        <td>Per-requirement <code>min &gt; 0</code> fix landed in <code>cost_modification.rs:478</code> (<code>&amp;[]</code> modes matches <code>price_spell_cost</code>); Layer 6 ability-loss test added (<code data-no-check>e1f23cdb6</code>). Optional-target, two-Terror (6 life), and <code>LifeTotalCantChange</code> tests not yet written.</td>
-      </tr>
-      <tr>
-        <td>5</td>
-        <td>Close 5 Oracle rulings ledger gaps</td>
-        <td><strong>Partial (UNMET)</strong></td>
-        <td>3 closed (<code>rna.tithe_taker</code> <code data-no-check>2128550363c4</code>, <code>emn.spell_queller</code> <code data-no-check>76be369d9357</code>, <code>jmp.witch_of_the_moors</code> <code data-no-check>3518ca8d3f6b</code>). 2 remain: <code>rna.tithe_taker</code> <code data-no-check>b9392f938187</code> still <code>out-of-scope</code>; <code>clu.unruly_krasis</code> <code data-no-check>896932e206db</code> tests only counters, not overwriting an earlier base-P/T setter.</td>
-      </tr>
-      <tr>
-        <td>6</td>
-        <td>Complete &amp; record all handoff checks at final commit</td>
+        <td>Rebuild native extension, refresh <code>scryfall_cards/</code>, and run/log all handoff checks</td>
         <td><strong>UNMET</strong></td>
-        <td>No post-fix handoff checks logged yet; extension rebuild, <code>refresh_card_fixture.py</code>, <code>test_check_scryfall.py</code>, and <code>conformance_tests</code> remain red/unrun.</td>
+        <td><code>managym/_managym.cpython-313-darwin.so</code> is still from Dec 24 15:41; <code>scryfall_cards/</code> has 0 diff; <code>test_native_catalog_face_join_and_snapshot_agreement</code> <strong>FAILS</strong>. Root cause of earlier Pass 24 shard churn identified: run <code>scripts/refresh_card_fixture.py</code> <strong>without <code>--bulk</code></strong>.</td>
       </tr>
     </tbody>
   </table>
@@ -73,16 +61,16 @@
     </thead>
     <tbody>
       <tr>
-        <td>Hand-zone activated mana ability (CR 605.1a, 605.3a, 605.3b)</td>
+        <td>Hand-zone activated mana ability (CR 605.1a, 605.3a, 605.3b, 117.3c)</td>
         <td><code>ActivatedAbilityDefinition::hand_exile_mana</code> + <code>Game::exile_for_hand_mana</code></td>
         <td><strong>Split / incomplete</strong></td>
-        <td>Works only at priority. Earlier passes assumed payment-window integration required refactoring permanent-indexed <code>ManaSource</code> (84 <code>PermanentId</code> sites), overlooking that <code>PayLifeToAddMana</code> (Channel) already handles non-permanent mana abilities cleanly through <code>CoupledPayment</code> without touching <code>ManaSource</code>.</td>
+        <td>Works only at priority, carries a <code>definitions.rs:768</code> carve-out, and omits <code>resume_after_mana_production(player)</code> so priority activation does not call <code>on_non_pass_action()</code> (CR 117.3c). Mirroring <code>PayLifeToAddMana</code> (~20 lines in <code>mana.rs</code>, <code>mana/coupled.rs</code>, <code>decision.rs</code>, <code>action.rs</code>) closes both gaps without touching <code>ManaSource</code>.</td>
       </tr>
       <tr>
         <td>Static additional life cost on spells (CR 118.8, 601.2f)</td>
         <td><code>CostChange::IncreaseLife</code> + <code>Game::effective_spell_life_cost</code></td>
-        <td><strong>Aligned (tests incomplete)</strong></td>
-        <td>Code is sound; missing directed witnesses for optional-target (<code>min: 0</code>), two Terrors (6 life), and <code>LifeTotalCantChange</code>. Existing catalog card <code>ecl.rime_chill</code> (<code>min: 0, max: 2</code>) covers both optional and two-Terror cases directly.</td>
+        <td><strong>Aligned</strong></td>
+        <td>Code and all edge witnesses (optional target, 2 Terrors = 6 life, 5 life unpayable, <code>LifeTotalCantChange</code>, Layer 6) now in place.</td>
       </tr>
       <tr>
         <td>Blocking combat relation with LKI (CR 509.1g, 506.4, 608.2h)</td>
@@ -93,8 +81,8 @@
       <tr>
         <td>Descend turn counter (CR 700.11a, 712.8a, 715.4)</td>
         <td><code>PlayerTurnHistory::descended</code> + <code>TurnCount::Descended</code></td>
-        <td><strong>Aligned (test missing)</strong></td>
-        <td><code>zones.rs:2178</code>, <code>differential.rs:282</code>, and <code>managym/__init__.pyi</code> all agree on graveyard front-face permanent cards. Needs directed witness with <code>mh3.fell_the_profane</code> (back-face land) and <code>eld.bonecrusher_giant</code> (countered Adventure).</td>
+        <td><strong>Aligned</strong></td>
+        <td><code>zones.rs:2178</code>, <code>differential.rs:282</code>, <code>__init__.pyi</code>, and MDFC/Adventure witnesses in <code>lci.rs</code> all agree.</td>
       </tr>
       <tr>
         <td>Bounded repeated optional payment (CR 118.12, 603.12, 700.2)</td>
@@ -106,26 +94,26 @@
         <td>Printed card identity &amp; Scryfall snapshot</td>
         <td><code>managym/cards/data/*.json</code> + <code>scryfall_cards/*.jsonl</code></td>
         <td><strong>Snapshot missing</strong></td>
-        <td>Card JSONs are now fixed, but <code>_managym*.so</code> was not rebuilt and <code>refresh_card_fixture.py</code> was not run, leaving all 26 new printings absent from the Scryfall fixture snapshot.</td>
+        <td>Card JSONs are fixed, but <code>_managym*.so</code> was not rebuilt and <code>refresh_card_fixture.py</code> (live, no <code>--bulk</code>) was not run, failing <code>tests/infra/test_check_scryfall.py</code>.</td>
       </tr>
     </tbody>
   </table>
 </section>
 
 <section>
-  <h2>Biggest Mismatch &amp; Blueprint: Hand-Exile Mana via <code>CoupledPayment</code></h2>
-  <p>The reason Simian Spirit Guide stayed priority-only was the assumption that non-permanent mana requires rewriting <code>ManaSource</code>. In fact, <code>PayLifeToAddMana</code> (Channel) already establishes the exact non-permanent mana seam inside <code>CoupledPayment</code> (~20 call sites, zero changes to <code>ManaSource</code>, zero cost when absent):</p>
+  <h2>Biggest Mismatch &amp; Blueprint: Hand-Exile Mana via <code>CoupledPayment</code> + <code>resume_after_mana_production</code></h2>
+  <p><code>exile_for_hand_mana</code> currently returns <code>Ok(())</code> directly without calling <code>resume_after_mana_production(player)</code> (missing both payment continuation and CR 117.3c priority pass reset), and hand-exile sources are invisible to <code>CoupledPayment</code>. Mirroring <code>PayLifeToAddMana</code> closes both cleanly:</p>
   <lf-component name="before-after">
     <div slot="before">
-      <p><strong>Current priority-only branch + catalog carve-out:</strong></p>
+      <p><strong>Current priority-only path (omits <code>resume_after_mana_production</code>) + catalog carve-out:</strong></p>
+      <lf-file path="managym/src/flow/play.rs" lines="5729-5746"></lf-file>
       <lf-file path="managym/cards/tests/cards/definitions.rs" lines="764-775"></lf-file>
-      <lf-file path="managym/src/flow/action.rs" lines="2895-2901"></lf-file>
     </div>
     <div slot="after">
-      <p><strong>Existing non-permanent mana blueprint (<code>PayLifeToAddMana</code>):</strong></p>
-      <lf-file path="managym/src/flow/mana.rs" lines="6275-6296"></lf-file>
+      <p><strong>Existing non-permanent mana seam (<code>PayLifeToAddMana</code> + <code>resume_after_mana_production</code>):</strong></p>
       <lf-file path="managym/src/flow/action.rs" lines="3209-3214"></lf-file>
-      <p>Mirror this exact path for <code>hand_exile_mana_sources(player, exclude)</code>: add <code>PaymentStep::HandExileMana(ObjectId, usize)</code> &rarr; <code>Action::ActivateCardAbility</code>, <code>PaymentCandidate::HandExileMana(ObjectId, usize)</code> in <code>mana/coupled.rs</code> (gated on <code>SourcePolicy::All</code>), <code>append_hand_exile_mana_payment</code> at <code>mana.rs:6683, 6796, 8860</code>, keep payment windows open in <code>decision.rs:4193, 5581</code>, and dispatch payment-window <code>Action::ActivateCardAbility</code> via <code>exile_for_hand_mana</code> + <code>resume_after_mana_production</code> in <code>action.rs</code>. Exclude the spell being cast (<code>hand_exclude: Option&lt;ObjectId&gt;</code>) during pre-announcement affordability (CR 601.2a).</p>
+      <lf-file path="managym/src/flow/mana.rs" lines="7255-7284"></lf-file>
+      <p>Mirror <code>PayLifeToAddMana</code> across <code>mana.rs</code> (<code>1258, 1264, 3988, 6254-6295, 6546, 6683, 6796, 8659, 8753, 8860, 8959</code>), <code>mana/coupled.rs</code> (<code>58, 230, 242, 296, 952, 1326-1333, 1391, 1556-1607, 1706</code>), <code>decision.rs</code> (<code>4193, 5581</code>), and <code>action.rs</code> (<code>2896</code>). Call <code>self.resume_after_mana_production(player)</code> after <code>exile_for_hand_mana</code> so both payment windows and priority pass resets (CR 117.3c) run through the single mana-production continuation.</p>
     </div>
   </lf-component>
 </section>
@@ -133,10 +121,9 @@
 <section>
   <h2>Findings &amp; Remaining Work</h2>
   <ol>
-    <li><strong>Wire hand-exile mana into <code>CoupledPayment</code> payment windows &amp; remove <code>definitions.rs:768</code> carve-out</strong> — <em>this work</em>. Uses the existing <code>PayLifeToAddMana</code> seam with zero fast-path overhead; test Ward/optional payment window, 0-land direct cast in Manual/Auto, and self-exclusion (1 Guide vs 2 Guides).</li>
-    <li><strong>Add missing directed witnesses for <code>descended</code> face reset and Terror edge cases</strong> — <em>this work</em>. Use catalog cards <code>mh3.fell_the_profane</code> + <code>eld.bonecrusher_giant</code> in <code>lci.rs</code>, and <code>ecl.rime_chill</code> (<code>min: 0, max: 2</code>) + <code>Modification::LifeTotalCantChange</code> in <code>m21.rs</code>.</li>
-    <li><strong>Close remaining 2 Oracle rulings gaps</strong> — <em>this work</em>: <code>rna.tithe_taker</code> (<code data-no-check>b9392f938187</code>) afterlife Spirit cannot block in the same combat after blockers are declared; <code>clu.unruly_krasis</code> (<code data-no-check>896932e206db</code>) overwrites an earlier base-P/T-setting effect (e.g., <code>Eaten by Piranhas</code>).</li>
-    <li><strong>Rebuild native extension, run <code>refresh_card_fixture.py --bulk ...</code>, and log all handoff checks at the final commit</strong> — <em>this work</em>. Turns <code>test_check_scryfall.py</code> and <code>conformance_tests</code> green and records fresh evidence in <code>plan.md</code>.</li>
+    <li><strong>Wire hand-exile mana into <code>CoupledPayment</code>, call <code>resume_after_mana_production</code>, and remove <code>definitions.rs:768</code> carve-out</strong> — <em>this work</em>. Add directed tests in <code>plc.rs</code> for mid-payment activation (Ward/optional payment), 0-land cast in Manual/Auto, self-exclusion (1 Guide vs 2 Guides), and CR 117.3c priority pass reset.</li>
+    <li><strong>Close remaining 2 Oracle rulings witnesses</strong> — <em>this work</em>: add an earlier base-P/T-setting effect in <code>clu::unruly_krasis_fixes_x_once_and_keeps_counters_on_the_new_base</code> (<code data-no-check>896932e206db</code>) and add a two-seat combat witness in <code>rna.rs</code> for <code>rna.tithe_taker</code> (<code data-no-check>b9392f938187</code>).</li>
+    <li><strong>Rebuild <code>_managym*.so</code>, run <code>scripts/refresh_card_fixture.py</code> (no <code>--bulk</code>), and log all handoff checks at the final commit</strong> — <em>this work</em>. Turns <code>test_check_scryfall.py</code> and <code>conformance_tests</code> green with zero unrelated shard churn.</li>
     <li><strong>Deferred notes (unchanged, for <code>ship-review</code>)</strong> — <em>separate / optional</em>: non-mana <code>OptionalPayment.max_times</code>, untargeted <code>CostChange::IncreaseLife</code> allowlist in <code>definitions.rs:2481</code>, extra non-ruling edge tests for Tinder Wall / Tranquil Frillback / Warren Warleader.</li>
   </ol>
 </section>
