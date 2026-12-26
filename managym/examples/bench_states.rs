@@ -3318,6 +3318,7 @@ fn run(
                 | ("alpha-library", "result")
                 | ("journey-lands", "pick")
                 | ("vessel-grants", "granted")
+                | ("kastral-birds", "pick")
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
         let both_layouts = split
@@ -3485,6 +3486,9 @@ fn run(
                         }
                     )
                 })
+            }
+            ("helga-auto" | "helga-manual", "hand" | "library", "step:choice") => {
+                Some(probe.action_count().unwrap() - 1)
             }
             ("wrath-energy", "payment", "step:choice") => Some(recipe.size),
             ("burglars-plot", _, "step:cast") => first_action(&mut probe, "adventure"),
