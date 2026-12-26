@@ -6552,4 +6552,115 @@ mod review_witnesses {
             assert_eq!(s.life(0), life + if bat { 3 } else { 0 }, "bat={bat}");
         }
     }
+    /// f6fb0dfb9181: the targeted opponent, not the caster, picks among tied
+    /// greatest-power creatures, and is offered exactly the tied ones.
+    #[test]
+    fn consumed_by_greed_offers_the_tied_creatures_to_the_opponent() {
+        let mut s = five_color_setup(&["Consumed by Greed", "Gray Ogre", "Frog-Squirrels", "Gilacorn"]);
+        let a = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let b = s.force_permanent_on_battlefield(1, "Frog-Squirrels");
+        s.force_permanent_on_battlefield(1, "Gilacorn");
+        cast(&mut s, "Consumed by Greed");
+        crate::support::play::target_opponent(&mut s);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        let offered = s
+            .action_space()
+            .actions
+            .iter()
+            .filter(|a| matches!(a, Action::SelectCard { .. }))
+            .count();
+        assert_eq!(offered, 2, "only the two 2-power creatures tie");
+        let (card_a, card_b) = (card_of(&s, a), card_of(&s, b));
+        select_card(&mut s, card_a);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card_a), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, card_b), Some(ZoneType::Battlefield));
+        assert_eq!(s.battlefield_permanents_named(1, "Gilacorn").len(), 1);
+    }
+
+    /// With the gift the opponent draws first; an opponent without creatures
+    /// still lets the graveyard creature return.
+    #[test]
+    fn consumed_by_greed_returns_the_creature_even_if_nothing_is_sacrificed() {
+        let mut s = five_color_setup(&["Consumed by Greed", "Gray Ogre"]);
+        let dead = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let theirs = hand(&s, 1).len();
+        cast_gifted(
+            &mut s,
+            "Consumed by Greed",
+            true,
+            &[Target::Player(PlayerId(1)), Target::GraveyardCard(dead)],
+        );
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, dead), Some(ZoneType::Hand));
+        assert_eq!(hand(&s, 1).len(), theirs + 1);
+    }
+
+    /// 4914c0ad7565: the owner picks top or bottom, and the card lands exactly
+    /// there.
+    #[test]
+    fn dire_downdraft_puts_the_creature_on_top_or_exactly_on_the_bottom() {
+        for (mode, top) in [(0, true), (1, false)] {
+            let mut s = five_color_setup(&["Dire Downdraft", "Gray Ogre"]);
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            cast(&mut s, "Dire Downdraft");
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            spend_colorless(&mut s);
+            resolve_top(&mut s);
+            assert_eq!(s.action_space().player, Some(PlayerId(1)));
+            choose_mode(&mut s, mode);
+            settle(&mut s);
+            let lib = library(&s, 1);
+            let placed = if top { *lib.last().unwrap() } else { lib[0] };
+            assert_eq!(s.game().state[placed].name, "Gray Ogre", "top={top}");
+            let other = if top { lib[0] } else { *lib.last().unwrap() };
+            assert_ne!(s.game().state[other].name, "Gray Ogre", "top={top}");
+        }
+    }
+
+    /// {1} less for an attacking or tapped target, applied once (never {2})
+    /// even when the target is both.
+    #[test]
+    fn dire_downdraft_discounts_one_for_a_tapped_attacker() {
+        for (tapped, pool) in [(true, "2U"), (false, "3U")] {
+            let mut s = five_color_unfunded_setup(&["Dire Downdraft", "Gray Ogre"]);
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = tapped;
+            s.set_player_mana_pool(0, pool);
+            cast(&mut s, "Dire Downdraft");
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            assert_eq!(s.game().state.players[0].mana_pool.total(), 0, "tapped={tapped}");
+        }
+    }
+
+    /// f041bae3a1c9: the exiled creature returns as a new object — an Aura on
+    /// it is gone, Equipment stays unattached — and only a nontoken creature
+    /// is a legal target.
+    #[test]
+    fn parting_gust_return_unattaches_equipment_and_rejects_tokens() {
+        let mut s = five_color_setup(&["Parting Gust", "Gray Ogre", "Pacifism", "Bonesplitter"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        s.force_permanent_on_battlefield(1, "Bonesplitter");
+        cast_gifted(&mut s, "Parting Gust", false, &[Target::Permanent(ogre)]);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        s.advance_to_step(managym::flow::turn::StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(1, "Bonesplitter").len(), 1);
+
+        let mut s = five_color_setup(&["Parting Gust", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let fish = big_fish(&mut s, ogre);
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.force_card_in_hand(0, "Parting Gust");
+        cast(&mut s, "Parting Gust");
+        pay_or_decline(&mut s, true);
+        assert!(!s.choose_target(Target::Permanent(fish)), "tokens are illegal");
+    }
 }
