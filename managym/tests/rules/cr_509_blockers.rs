@@ -2,7 +2,7 @@ use managym::{
     agent::{action::ActionSpaceKind, observation::Observation},
     flow::{combat::AttackTarget, turn::StepKind},
     state::{
-        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility},
         game_object::{PermanentId, PlayerId, Target},
         permanent::CounterKind,
         predicate::CardPredicate,
@@ -123,7 +123,7 @@ fn cr_509_1c_required_blocker_and_second_creature_must_block_menace() {
 fn cr_509_3f_recoloring_a_blocker_does_not_retroactively_trigger() {
     use crate::support::{inspect::card_of, play::resolve_top};
     use managym::state::{
-        ability::{Ability, Effect, ObjectSelector, TriggerCondition, TriggerSubject},
+        ability::{Effect, ObjectSelector, TriggerCondition, TriggerSubject, TriggeredAbility},
         effect::Modification,
         mana::Color,
         predicate::CardPredicate,
@@ -139,7 +139,7 @@ fn cr_509_3f_recoloring_a_blocker_does_not_retroactively_trigger() {
     inject_ability(
         &mut s,
         bear_card,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::BecomesBlocked {
                 subject: TriggerSubject::This,
                 by: Some(CardPredicate {
@@ -202,7 +202,7 @@ fn cr_509_3_becomes_blocked_distinguishes_plain_and_per_blocker_triggers() {
         play::{attack_with, pass_until},
     };
     use managym::state::{
-        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility},
         predicate::CardPredicate,
     };
 
@@ -221,7 +221,7 @@ fn cr_509_3_becomes_blocked_distinguishes_plain_and_per_blocker_triggers() {
         inject_ability(
             &mut s,
             attacker_card,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition: TriggerCondition::BecomesBlocked {
                     subject: TriggerSubject::This,
                     by,
@@ -248,7 +248,7 @@ fn cr_509_3_blocks_distinguishes_plain_and_per_attacker_triggers() {
         play::{attack_with, pass_until},
     };
     use managym::state::{
-        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility},
         mana::Color,
         predicate::CardPredicate,
     };
@@ -272,7 +272,7 @@ fn cr_509_3_blocks_distinguishes_plain_and_per_attacker_triggers() {
         inject_ability(
             &mut s,
             blocker_card,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition: TriggerCondition::Blocks {
                     subject: TriggerSubject::This,
                     attacker: predicate,
@@ -337,7 +337,7 @@ fn effect_block_fixture() -> (Scenario, [PermanentId; 2], PermanentId) {
         },
     ]
     .into_iter()
-    .map(|condition| Ability::Triggered {
+    .map(|condition| TriggeredAbility {
         condition,
         intervening_if: None,
         program: vec![Effect::gain_life(1)].into(),
@@ -628,7 +628,7 @@ fn cr_509_effect_block_trigger_resolves_on_counterpart_and_chosen_target() {
     let (mut s, [attacker, source], blocker) = effect_block_fixture();
     let source_card = card_of(&s, source);
     let spec = TargetSpec::creature_you_control();
-    s.game_mut().state[source_card].abilities = vec![Ability::Triggered {
+    s.game_mut().state[source_card].abilities = vec![TriggeredAbility {
         condition: TriggerCondition::BecomesBlocked {
             subject: TriggerSubject::any(CardPredicate::creature()),
             by: Some(CardPredicate::creature()),
@@ -748,7 +748,7 @@ mod unblocked {
         inject_ability(
             &mut s,
             source,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition: TriggerCondition::AttacksUnblocked {
                     subject: TriggerSubject::matching(
                         Actor::Opponent,

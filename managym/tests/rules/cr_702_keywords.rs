@@ -5,8 +5,8 @@ use managym::{
     flow::turn::StepKind,
     state::{
         ability::{
-            Ability, Effect, ObjectSelector, PlayerSelector, TargetSpec, TriggerCondition,
-            TriggerSubject,
+            Effect, ObjectSelector, PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
+            TriggeredAbility,
         },
         card::{Keyword, Keywords},
         effect::Modification,
@@ -844,7 +844,7 @@ fn cr_702_ward_counters_an_opponents_triggered_ability() {
     inject_ability(
         &mut s,
         ogre,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
@@ -948,7 +948,7 @@ fn cr_702_24a_cumulative_upkeep_pays_each_hybrid_age_counter() {
         inject_ability(
             &mut s,
             card,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
                 program: vec![

@@ -12,7 +12,7 @@ use crate::{
         statics::{Asker, Characteristics, LayerBoard},
     },
     state::{
-        ability::{Ability, TargetSpec, TriggerCondition, TriggerSubject},
+        ability::{TargetSpec, TriggerCondition, TriggerSubject, TriggeredAbility},
         card::StateBasedAction,
         effect::Modification,
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
@@ -650,7 +650,7 @@ impl Game {
                 && inline.is_none()
                 && matches!(
                     self.state[saga].abilities.get(index),
-                    Some(Ability::Triggered { condition, .. }) if wanted(condition)
+                    Some(TriggeredAbility { condition, .. }) if wanted(condition)
                 )
         };
         self.state.pending_triggers.iter().any(|trigger| {

@@ -431,7 +431,7 @@ mod tests {
 
     use super::*;
     use crate::state::{
-        ability::{Ability, Actor, Condition, Effect, TriggerCondition, TurnStep},
+        ability::{Actor, Condition, Effect, TriggerCondition, TriggeredAbility, TurnStep},
         game_object::{AbilitySource, PlayerId},
         player::PlayerConfig,
         stack_object::{TriggerOccurrence, TriggeredAbilityOnStack},
@@ -607,7 +607,7 @@ mod tests {
             .printed
             .as_ref()
             .clone();
-        printing.abilities.push(Ability::Triggered {
+        printing.abilities.push(TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
             intervening_if: None,
             program: vec![Effect::WinGame].into(),
@@ -652,7 +652,7 @@ mod tests {
                 .printed
                 .as_ref()
                 .clone();
-            printing.abilities.push(Ability::Triggered {
+            printing.abilities.push(TriggeredAbility {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
                 intervening_if: Some(condition),
                 program: vec![Effect::gain_life(1)].into(),

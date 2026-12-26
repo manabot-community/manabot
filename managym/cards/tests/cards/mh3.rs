@@ -456,7 +456,7 @@ fn consign_to_memory_counters_another_consigns_replicate_trigger() {
 fn necrodominance_exiled_creatures_do_not_die() {
     use crate::support::game::inject_ability;
     use managym::state::{
-        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility},
         predicate::CardPredicate,
     };
 
@@ -465,7 +465,7 @@ fn necrodominance_exiled_creatures_do_not_die() {
     inject_ability(
         &mut s,
         necro,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::dies(TriggerSubject::another(CardPredicate::creature())),
             intervening_if: None,
             program: vec![Effect::gain_life(1)].into(),
