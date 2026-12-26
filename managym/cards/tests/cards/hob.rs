@@ -3613,7 +3613,9 @@ fn bard_doubled_twins_enter_together_and_both_leave_at_the_end_step() {
     };
     use managym::flow::event::GameEvent;
     use managym::state::{
-        ability::{Ability, Condition, Effect, ObjectSelector, TriggerCondition, TriggerSubject},
+        ability::{
+            Condition, Effect, ObjectSelector, TriggerCondition, TriggerSubject, TriggeredAbility,
+        },
         player::ManaPayment,
         predicate::CardPredicate,
         zone::ZoneType,
@@ -3628,7 +3630,7 @@ fn bard_doubled_twins_enter_together_and_both_leave_at_the_end_step() {
     inject_ability(
         &mut s,
         bard,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::you_control(tokens.clone()),
                 per: managym_state::ability::Per::Object,
@@ -9918,7 +9920,8 @@ fn bifur_and_wizards_staff_each_double_linked_exile_without_losing_the_sum() {
     };
     use managym::state::{
         ability::{
-            Ability, Aggregate, Effect, LinkedExile, ObjectProperty, ObjectSelector, TriggerSubject,
+            Aggregate, Effect, LinkedExile, ObjectProperty, ObjectSelector, TriggerSubject,
+            TriggeredAbility,
         },
         card::ActivatedAbilityDefinition,
         predicate::CardPredicate,
@@ -9951,7 +9954,7 @@ fn bifur_and_wizards_staff_each_double_linked_exile_without_losing_the_sum() {
         // Give the Dwarf a linked pair without changing either printed doubler.
         let host_object = card_of(&s, host);
         let dwarf = &mut s.game_mut().state[host_object];
-        dwarf.abilities.push(Ability::when_enters(
+        dwarf.abilities.push(TriggeredAbility::when_enters(
             TriggerSubject::you_control(CardPredicate::creature()),
             vec![Effect::exile_linked(
                 ObjectSelector::LibraryTop(Box::new(1.into())),
@@ -11253,7 +11256,7 @@ fn wizards_staff_doubles_both_prowess_abilities_on_only_its_wearer() {
         inspect::{card_of, permanent},
         play::{cast, spend_colorless},
     };
-    use managym::state::{ability::Ability, game_object::AttachmentTarget};
+    use managym::state::{ability::TriggeredAbility, game_object::AttachmentTarget};
 
     let mut s = combat_priority_setup(&["Wizard's Staff", "High Fae Trickster", "Opt"]);
     let staff = s.force_permanent_on_battlefield(0, "Wizard's Staff");
@@ -11266,7 +11269,7 @@ fn wizards_staff_doubles_both_prowess_abilities_on_only_its_wearer() {
         let object = card_of(&s, wizard);
         s.game_mut().state[object]
             .abilities
-            .push(Ability::prowess());
+            .push(TriggeredAbility::prowess());
     }
 
     let mut equipped_from_start = s.clone();
@@ -11311,7 +11314,7 @@ fn wizards_staff_doubles_equipped_creatures_alliance_trigger() {
         play::{cast, spend_colorless},
     };
     use managym::state::{
-        ability::{Ability, Effect, ObjectSelector, TriggerSubject},
+        ability::{Effect, ObjectSelector, TriggerSubject, TriggeredAbility},
         effect::Modification,
         predicate::CardPredicate,
     };
@@ -11322,7 +11325,7 @@ fn wizards_staff_doubles_equipped_creatures_alliance_trigger() {
     let host_object = card_of(&s, host);
     s.game_mut().state[host_object]
         .abilities
-        .push(Ability::when_enters(
+        .push(TriggeredAbility::when_enters(
             TriggerSubject::another_you_control(CardPredicate::creature()),
             vec![Effect::until_end_of_turn(
                 ObjectSelector::This,
@@ -11360,8 +11363,8 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
     use managym::flow::event::{DamageTarget, GameEvent};
     use managym::state::{
         ability::{
-            Ability, Actor, Aggregate, Effect, ObjectClause, ObjectProperty, ObjectSelector,
-            PlayerSelector, TriggerCondition, TriggerSubject,
+            Actor, Aggregate, Effect, ObjectClause, ObjectProperty, ObjectSelector, PlayerSelector,
+            TriggerCondition, TriggerSubject, TriggeredAbility,
         },
         predicate::CardPredicate,
         zone::ZoneType,
@@ -11382,7 +11385,7 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
     // Heartfire Hero's two triggered abilities on a 1/1 stand-in.
     s.game_mut().state[host_object]
         .abilities
-        .push(Ability::Triggered {
+        .push(TriggeredAbility {
             condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
             program: vec![Effect::deal_damage(
@@ -11393,7 +11396,7 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
         });
     s.game_mut().state[host_object]
         .abilities
-        .push(Ability::Triggered {
+        .push(TriggeredAbility {
             condition: TriggerCondition::OnceEachTurn {
                 condition: Box::new(TriggerCondition::BecomesTargeted {
                     subject: TriggerSubject::This,
@@ -12239,14 +12242,14 @@ fn goblin_plate_mail_attaches_to_the_army_even_when_amass_puts_no_counters() {
         inspect::{card_of, counters_of, permanent},
         play::select_card,
     };
-    use managym::state::ability::{Ability, Effect, Program};
+    use managym::state::ability::{Effect, Program, TriggeredAbility};
     let mail = "Goblin Plate Mail";
     let mut s = five_color_setup(&[mail, "Goblin-town Flunkies", "Taurean Mauler"]);
     enter_and_settle(&mut s, "Goblin-town Flunkies");
     let first = s.battlefield_permanents_named(0, ARMY)[0];
     let printed = crate::support::inspect::library_card(&s, 0, mail);
     // Deliberately use X=0 for the real Mail program. It still has to bind the Army.
-    let [Ability::Triggered {
+    let [TriggeredAbility {
         program: Program::Effects(effects),
         ..
     }] = &mut s.game_mut().state[printed].abilities[..]

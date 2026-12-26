@@ -8725,7 +8725,7 @@ fn orcish_bowmasters_target_offers_keep_the_draw_private() {
 #[test]
 fn turned_face_up_trigger_is_admitted_in_both_layouts() {
     use crate::agent::record_vocabulary::missing_program_tokens;
-    use crate::state::ability::{Ability, Modes, TriggerCondition, TriggerSubject};
+    use crate::state::ability::{Modes, TriggerCondition, TriggerSubject, TriggeredAbility};
     let player = PlayerId(0);
     let mut game = priority_fixture(&["Llanowar Elves", "Delney, Streetwise Lookout"]);
     game.scenario_force_battlefield(player, "Delney, Streetwise Lookout", true)
@@ -8739,7 +8739,7 @@ fn turned_face_up_trigger_is_admitted_in_both_layouts() {
     assert!(tokens.contains(&variant("TriggerCondition::TurnedFaceUp")));
     assert!(missing_program_tokens(&tokens).is_empty());
     let modes = vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]];
-    game.state[card].abilities.push(Ability::Triggered {
+    game.state[card].abilities.push(TriggeredAbility {
         condition,
         intervening_if: None,
         program: Modes {

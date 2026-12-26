@@ -4,8 +4,8 @@ use std::borrow::Cow;
 use crate::{
     cards::content_pack::default_content_pack,
     state::{
-        ability::{clause_requirements, Effect, TargetClauses, TargetRequirement},
-        card::PrintedCharacteristics,
+        ability::{clause_requirements, ContextMask, Effect, TargetClauses, TargetRequirement},
+        card::{CardDefId, PrintedCharacteristics},
         stack_object::AnnouncedCosts,
     },
 };
@@ -35,8 +35,12 @@ impl<'a, 'b> SpellProgram<'a, 'b> {
         })
     }
 
-    pub(crate) fn instructions(&self) -> impl Iterator<Item = &Effect> + use<'_, 'a, 'b> {
-        self.face.spell_effects.in_modes(self.modes).chain(
+    pub(crate) fn context_reads(&self, id: CardDefId) -> ContextMask {
+        let main = default_content_pack()
+            .compiled(id, self.face)
+            .and_then(|compiled| compiled.spell)
+            .unwrap_or_else(|| ContextMask::effects(self.face.spell_effects.in_modes(self.modes)));
+        main | ContextMask::effects(
             self.appended()
                 .flat_map(|face| face.spell_effects.in_modes(&[])),
         )
@@ -103,4 +107,43 @@ impl<'a, 'b> SpellProgram<'a, 'b> {
                 }
             })
     }
+}
+
+#[test]
+fn spell_context_includes_selected_and_spliced_instructions() {
+    use crate::state::{
+        ability::{EffectValue, Modes},
+        stack_object::AnnouncedCost,
+    };
+    let pack = default_content_pack();
+    let id = pack.definition_id("Lightning Bolt").unwrap();
+    let face = &pack.definition(id).unwrap().printed;
+    let costs = AnnouncedCosts::NONE;
+    assert_eq!(
+        SpellProgram::new(face, &[], &costs).context_reads(id),
+        ContextMask::SOURCE_OBJECT
+    );
+
+    let mut edited = (**face).clone();
+    edited.spell_effects = Modes {
+        modes: vec![
+            vec![Effect::draw_cards(EffectValue::X)],
+            vec![Effect::CopyTriggeringObject],
+        ],
+        ..Default::default()
+    }
+    .into();
+    assert_eq!(
+        SpellProgram::new(&edited, &[0], &costs).context_reads(id),
+        ContextMask::ANNOUNCED_X
+    );
+    let mut spliced = costs;
+    spliced.record(AnnouncedCost::Splice {
+        card: id,
+        revealed: None,
+    });
+    assert_eq!(
+        SpellProgram::new(&edited, &[1], &spliced).context_reads(id),
+        ContextMask::TRIGGERING_OBJECT | ContextMask::SOURCE_OBJECT
+    );
 }

@@ -1,10 +1,10 @@
 //! Derived characteristics and rules questions. `layers::evaluate_board` owns
 //! CR 613 evaluation; this module caches its immutable board and exposes the one
 //! public view. Activation prices and dynamic mana outputs are finalized afterwards.
-use crate::state::stack_object::AdditionalCostKind;
 mod board_features;
 use super::effects::ActivationLock;
-pub(super) use board_features::{BoardFeature, BoardFeatures};
+pub(crate) use board_features::BoardFeatures;
+pub(super) use board_features::{BoardFeature, StaticMask};
 
 use crate::state::ability::AbilityKey;
 #[cfg(test)]
@@ -15,24 +15,25 @@ use crate::state::permission::{PlayDuration, PlayTerms};
 
 use super::{cast_permission::StaticPlaySource, cost_modification::CostModifierSource};
 use crate::{
+    compiler::{FactMask, StateReads},
     flow::{
         combat::AttackTarget,
         combat_actions::AttackObligation,
         decision::EffectFrame,
         game::{Game, Revisions, TrackedState},
-        history_reads::HistoryReads,
+        history_reads::HistoryMask,
         layers::{
             evaluate_board, fixed_activation, matches_view, EnteringPermanent, EntryLayers,
-            EntryMoment, GraveyardReads, SourceSeed, StateReads,
+            EntryMoment, SourceSeed,
         },
-        mana::BoardArithmeticProfile,
+        mana::{BoardArithmeticProfile, PaymentProfileBuilder},
         triggers::TriggerIndex,
         turn::RecordedCast,
     },
     state::{
         ability::{
-            Ability, AbilityOrigin, Actor, Condition, EffectiveTrigger, HistoryTurn,
-            LinkedAbilitySource, PaymentCost, TargetSpec, ValueNeeds, Whose,
+            AbilityOrigin, Actor, Condition, EffectiveTrigger, HistoryTurn, LinkedAbilitySource,
+            PaymentCost, TargetSpec, TriggeredAbility, ValueNeeds, Whose,
         },
         card::{
             CardTypes, CreatureRule, EffectiveActivation, Keyword, Keywords,
@@ -222,7 +223,7 @@ pub struct Characteristics {
     /// (CR 208.4, 613.4).
     pub base_power: i32,
     pub toughness: i32,
-    pub(crate) source_history_reads: HistoryReads,
+    pub(crate) source_history_reads: HistoryMask,
     pub(super) details: Arc<CharacteristicDetails>,
 }
 
@@ -253,7 +254,7 @@ impl Default for Characteristics {
             power: 0,
             base_power: 0,
             toughness: 0,
-            source_history_reads: HistoryReads::default(),
+            source_history_reads: HistoryMask::default(),
             details: empty_details(),
         }
     }
@@ -324,7 +325,10 @@ impl Characteristics {
 
     /// The printed triggered abilities it still has: none once it has lost
     /// all abilities.
-    pub(super) fn printed_triggers<'a>(&self, face: &'a PrintedCharacteristics) -> &'a [Ability] {
+    pub(super) fn printed_triggers<'a>(
+        &self,
+        face: &'a PrintedCharacteristics,
+    ) -> &'a [TriggeredAbility] {
         if self.abilities_lost {
             &[]
         } else {
@@ -373,11 +377,8 @@ impl Characteristics {
         }
         self.triggered_abilities
             .iter()
-            .filter_map(|ability| match &ability.ability {
-                crate::state::ability::Ability::Triggered {
-                    condition: crate::state::ability::TriggerCondition::Chapter { chapter },
-                    ..
-                } => Some(*chapter),
+            .filter_map(|trigger| match trigger.ability.condition {
+                crate::state::ability::TriggerCondition::Chapter { chapter } => Some(chapter),
                 _ => None,
             })
             .max()
@@ -656,78 +657,6 @@ impl StaticSources {
     }
 }
 
-/// Which rarely present static kinds function somewhere on the board, so a
-/// reader that scans every functioning static for one skips the scan when
-/// none exists. Conditions are still read when one does.
-#[derive(Debug, Default, PartialEq)]
-pub(super) struct StaticKinds {
-    /// A creature rule scoped to its own source ("this creature ..."), so a
-    /// reader checks only the creature in question.
-    pub(super) self_creature_rules: bool,
-    /// A creature rule that may reach other permanents.
-    pub(super) shared_creature_rules: bool,
-    /// Makes attacking its controller cost mana (CR 508.1d).
-    pub(super) attack_tax: bool,
-    /// Lets its controller's spells and abilities target hexproof permanents.
-    pub(super) ignore_hexproof: bool,
-    /// Stops ward abilities from triggering (CR 702.21a).
-    pub(super) suppress_ward_triggers: bool,
-    pub(super) entry_trigger_suppression: bool,
-    /// Grants keywords to its controller's spells.
-    pub(super) spell_keyword_grant: bool,
-    /// Grants triggered abilities to its controller's spells.
-    pub(super) spell_trigger_grant: bool,
-    pub(super) spells_have_assist: bool,
-    pub(super) spells_have_conspire: bool,
-    pub(super) spells_have_alternative: bool,
-    pub(super) spells_have_casualty: bool,
-    pub(super) cards_in_hand_have_miracle: bool,
-    /// Makes triggered abilities trigger an additional time (CR 603.2d).
-    pub(super) trigger_doubler: bool,
-    /// Some permanent may be left tapped in its untap step (CR 502.3).
-    pub(super) may_not_untap: bool,
-    /// Some permanent limits how many permanents untap (CR 502.3, 101.2).
-    pub(super) untap_limit: bool,
-    /// Some creature may be exerted as it attacks (CR 701.43a).
-    pub(super) may_exert_as_attacks: bool,
-}
-
-impl StaticKinds {
-    fn note(&mut self, ability: &StaticAbility) {
-        match ability {
-            StaticAbility::CreatureRule {
-                scope: StaticScope::This,
-                ..
-            } => self.self_creature_rules = true,
-            StaticAbility::CreatureRule { .. } => self.shared_creature_rules = true,
-            StaticAbility::AttackTax { .. } => self.attack_tax = true,
-            StaticAbility::IgnoreHexproof(_) => self.ignore_hexproof = true,
-            StaticAbility::SuppressWardTriggers(_) => self.suppress_ward_triggers = true,
-            StaticAbility::SuppressEntersTriggers(_) => self.entry_trigger_suppression = true,
-            StaticAbility::SpellsHaveAssist { .. } => self.spells_have_assist = true,
-            StaticAbility::SpellsHaveCasualty { .. } => self.spells_have_casualty = true,
-            StaticAbility::SpellsHaveConspire { .. } => self.spells_have_conspire = true,
-            StaticAbility::SpellsHaveAlternative { .. } => self.spells_have_alternative = true,
-            StaticAbility::CardsInHandHaveMiracle { .. } => self.cards_in_hand_have_miracle = true,
-            StaticAbility::TriggersAdditionalTime(_) => self.trigger_doubler = true,
-            StaticAbility::MayNotUntap => self.may_not_untap = true,
-            StaticAbility::UntapLimit { .. } => self.untap_limit = true,
-            StaticAbility::MayExertAsAttacks { .. } => self.may_exert_as_attacks = true,
-            StaticAbility::KeywordGrant(grant)
-                if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
-            {
-                self.spell_keyword_grant = true
-            }
-            StaticAbility::TriggeredGrant(grant)
-                if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
-            {
-                self.spell_trigger_grant = true
-            }
-            _ => {}
-        }
-    }
-}
-
 #[derive(Debug, PartialEq)]
 pub(super) struct ScopedBlockRestriction {
     pub source: ObjectId,
@@ -760,7 +689,7 @@ pub(super) struct LayerBoard {
     global_color_sources: Vec<(AbilityOrigin, u8)>,
     has_layer_effects: bool,
     pub(super) has_layers_before_power: bool,
-    pub(super) static_kinds: StaticKinds,
+    static_kinds: StaticMask,
     /// State revisions that invalidate this board. Per-node field reads only
     /// order dependencies during layer evaluation.
     reads: StateReads,
@@ -828,10 +757,10 @@ impl LayerBoard {
     pub(super) fn sba_reads_turn_or_stack(&self) -> bool {
         self.has_auras
             || !self.final_chapters.is_empty()
-            || self.reads.mana
-            || self.reads.tapped
-            || self.reads.step
-            || self.reads.stack
+            || self
+                .reads
+                .facts
+                .has(FactMask::MANA | FactMask::TAPPED | FactMask::STEP | FactMask::STACK)
             || !self.reads.history.is_empty()
             || self
                 .player_modifications
@@ -982,29 +911,39 @@ impl DerivedCache {
     fn invalidate(&mut self, state: &TrackedState, stack_changed: bool) {
         let revisions = state.revisions();
         let history = if self.revisions.history == revisions.history {
-            HistoryReads::EMPTY
+            HistoryMask::EMPTY
         } else {
             state
                 .history_writes_since(self.revisions.history)
-                .unwrap_or(HistoryReads::ALL)
+                .unwrap_or(HistoryMask::ALL)
         };
-        let state_changed = StateReads {
-            hand: self.revisions.hand != revisions.hand,
-            mana: self.revisions.mana_pools != revisions.mana_pools,
-            tapped: self.revisions.tapped_and_combat != revisions.tapped_and_combat,
-            life: self.revisions.life != revisions.life,
-            combat: self.revisions.tapped_and_combat != revisions.tapped_and_combat,
-            speed: self.revisions.speed_and_step != revisions.speed_and_step,
-            counters: self.revisions.counters != revisions.counters,
-            step: self.revisions.speed_and_step != revisions.speed_and_step,
-            stack: stack_changed,
-            history,
-            graveyard: GraveyardReads::changed(
-                self.revisions.graveyard_and_exile != revisions.graveyard_and_exile,
-            ),
-        };
+        let mut facts = FactMask::default();
+        facts.include_if(FactMask::HAND, self.revisions.hand != revisions.hand);
+        facts.include_if(
+            FactMask::MANA,
+            self.revisions.mana_pools != revisions.mana_pools,
+        );
+        facts.include_if(
+            FactMask::TAPPED | FactMask::COMBAT,
+            self.revisions.tapped_and_combat != revisions.tapped_and_combat,
+        );
+        facts.include_if(FactMask::LIFE, self.revisions.life != revisions.life);
+        facts.include_if(
+            FactMask::SPEED | FactMask::STEP,
+            self.revisions.speed_and_step != revisions.speed_and_step,
+        );
+        facts.include_if(
+            FactMask::COUNTERS,
+            self.revisions.counters != revisions.counters,
+        );
+        facts.include_if(FactMask::STACK, stack_changed);
+        facts.include_if(
+            FactMask::GRAVEYARD,
+            self.revisions.graveyard_and_exile != revisions.graveyard_and_exile,
+        );
+        let state_changed = StateReads { facts, history };
         #[cfg(feature = "benchmark")]
-        if state_changed.mana {
+        if state_changed.facts.has(FactMask::MANA) {
             crate::benchmark_layers::record(|m| m.mana_invalidations += 1);
         }
         let board_changed = self.revisions.characteristics != revisions.characteristics
@@ -1094,8 +1033,8 @@ impl Game {
             let mut player_modifications: [Vec<PlayerRule>; 2] = Default::default();
             let mut play_rules: [PlayerPlayRules; 2] = Default::default();
             let mut dynamic_activations = false;
-            let mut static_kinds = StaticKinds::default();
-            let mut arithmetic = BoardArithmeticProfile::default();
+            let mut static_kinds = StaticMask::default();
+            let mut arithmetic = PaymentProfileBuilder::default();
             // Player-scoped granted play statics ("until end of turn, you may
             // play cards from the top of your library") fold into the same
             // rules a permanent's static would, keyed to the granting source.
@@ -1291,7 +1230,7 @@ impl Game {
                     has_auras = has_auras || entry.view.has_subtype("Aura");
                     dynamic_activations =
                         dynamic_activations || entry.view.has_dynamic_activations();
-                    arithmetic.merge(BoardArithmeticProfile::of(
+                    arithmetic.merge(PaymentProfileBuilder::of(
                         &entry.view,
                         &self.copiable_printed(permanent.object).replacement_effects,
                     ));
@@ -1424,9 +1363,9 @@ impl Game {
                     }
                 }
             }
-            arithmetic.finish(evaluated.reads, evaluated.keyword_reads);
+            let arithmetic = arithmetic.finish(evaluated.reads, evaluated.keyword_reads);
             let mut reads = evaluated.reads;
-            reads.merge(evaluated.keyword_reads);
+            reads.merge_state(evaluated.keyword_reads);
             let activation_modifiers = std::array::from_fn(|seat| {
                 play_rules[seat].has_activation_price_modifiers()
                     || player_modifications[seat].iter().any(|rule| {
@@ -1439,7 +1378,10 @@ impl Game {
                 has_hand_reveal_effect,
                 control_changes,
                 reads,
-                stack_revision: reads.stack.then_some(self.state.stack_revision),
+                stack_revision: reads
+                    .facts
+                    .has(FactMask::STACK)
+                    .then_some(self.state.stack_revision),
                 dynamic_activations,
                 shared_activations,
                 arithmetic,
@@ -3339,6 +3281,7 @@ impl Game {
         remembered: &[crate::state::binding::ObjectBinding],
     ) -> bool {
         debug_assert!(
+<<<<<<< HEAD
             condition.needs().fits(ValueNeeds {
                 announced_x: announced_x.is_some(),
                 remembered: !remembered.is_empty(),
@@ -3346,6 +3289,14 @@ impl Game {
                     .union(ValueNeeds::TRIGGERING)
                     .union(ValueNeeds::FRAME)
             }),
+=======
+            condition.needs().fits(
+                ValueNeeds::SOURCE
+                    .union(ValueNeeds::TRIGGERING)
+                    .union(ValueNeeds::ANNOUNCED_X.when(announced_x.is_some()))
+                    .union(ValueNeeds::REMEMBERED.when(!remembered.is_empty()))
+            ),
+>>>>>>> 86bc34613867eec85773e22911fb9cd266283fe5
             "intervening-if condition needs more than its source and event: {condition:?}"
         );
         // CR 603.4: the batch members are "those creatures" the condition reads,
@@ -3430,7 +3381,6 @@ impl Game {
                     })
             }),
         };
-        let paid = |kind| announced_costs().is_some_and(|costs| costs.paid_count(kind) > 0);
         let asker = frame
             .filter(|frame| frame.source().is_some())
             .map_or_else(|| Asker::if_present(source), Asker::Frame);
@@ -3664,9 +3614,11 @@ impl Game {
             }
             Condition::AsCast(_) => frame.is_some_and(|frame| frame.cast_condition_met),
             Condition::Kicked => announced_costs().is_some_and(|costs| costs.has_optional_additional_cost()),
-            Condition::GiftPromised => paid(AdditionalCostKind::Gift),
-            Condition::OffspringPaid => paid(AdditionalCostKind::Offspring),
-            Condition::AdditionalCostPaid(kind) => paid(*kind),
+            Condition::GiftPromised | Condition::OffspringPaid | Condition::AdditionalCostPaid(_) => {
+                condition.additional_cost_paid().is_some_and(|kind| {
+                    announced_costs().is_some_and(|costs| costs.paid_count(kind) > 0)
+                })
+            }
             Condition::PaidToward(toward) => frame.map_or_else(
                 || {
                     source.is_some_and(|object| match self.spell_on_stack(object) {
@@ -4194,7 +4146,6 @@ mod cache_tests {
 
     mod speed_and_life_reads {
         use super::*;
-        use crate::flow::layers::ReadSet;
         use crate::state::ability::{PlayerQuantity, PlayerSelector};
 
         /// A game with a cached board that reads only `reads`.
@@ -4217,11 +4168,11 @@ mod cache_tests {
         #[test]
         fn speed_and_life_revisions_are_independent() {
             let life = StateReads {
-                life: true,
+                facts: FactMask::LIFE,
                 ..StateReads::default()
             };
             let speed = StateReads {
-                speed: true,
+                facts: FactMask::SPEED,
                 ..StateReads::default()
             };
 
@@ -4240,34 +4191,34 @@ mod cache_tests {
 
         #[test]
         fn speed_reads_come_from_speed_conditions_and_quantities() {
-            let mut reads = ReadSet::default();
+            let mut reads = StateReads::default();
             reads.condition(&Condition::HasMaxSpeed);
-            assert!(reads.state.speed && !reads.state.life);
+            assert!(reads.facts.has(FactMask::SPEED) && !reads.facts.has(FactMask::LIFE));
 
-            let mut reads = ReadSet::default();
+            let mut reads = StateReads::default();
             reads.value(&EffectValue::Player {
                 who: PlayerSelector::You,
                 quantity: PlayerQuantity::Speed,
                 aggregate: Default::default(),
             });
-            assert!(reads.state.speed && !reads.state.life);
+            assert!(reads.facts.has(FactMask::SPEED) && !reads.facts.has(FactMask::LIFE));
 
-            let mut reads = ReadSet::default();
+            let mut reads = StateReads::default();
             reads.value(&EffectValue::Player {
                 who: PlayerSelector::You,
                 quantity: PlayerQuantity::LifeTotal,
                 aggregate: Default::default(),
             });
-            assert!(reads.state.life && !reads.state.speed);
+            assert!(reads.facts.has(FactMask::LIFE) && !reads.facts.has(FactMask::SPEED));
         }
     }
 
     mod history_writes {
         use super::*;
-        use crate::flow::history_reads::HistoryReads;
+        use crate::flow::history_reads::HistoryMask;
 
         /// A game with a cached board that watches only `reads`.
-        fn watching(reads: HistoryReads) -> (Game, Arc<LayerBoard>) {
+        fn watching(reads: HistoryMask) -> (Game, Arc<LayerBoard>) {
             let players =
                 ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
             let mut game = Game::new(Vec::from(players), 91, true);
@@ -4294,7 +4245,7 @@ mod cache_tests {
                 who: crate::state::ability::Actor::You,
                 spell: CardPredicate::noncreature(),
             };
-            let reads = HistoryReads::program(&condition);
+            let reads = crate::compiler::history(&condition);
             assert!(!reads.is_empty());
             let cast = |game: &mut Game| {
                 let object = game
@@ -4315,7 +4266,7 @@ mod cache_tests {
             let (mut game, _) = watching(reads);
             cast(&mut game);
             assert!(cached(&game).is_none());
-            let (mut game, board) = watching(HistoryReads::ENTRY);
+            let (mut game, board) = watching(HistoryMask::ENTRY);
             cast(&mut game);
             assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
         }
@@ -4377,7 +4328,7 @@ mod cache_tests {
 
         #[test]
         fn unwatched_write_keeps_the_board() {
-            let (mut game, board) = watching(HistoryReads::ENTRY);
+            let (mut game, board) = watching(HistoryMask::ENTRY);
             lose_life(&mut game);
             game.state.record_draw(PlayerId(0));
             assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
@@ -4385,7 +4336,7 @@ mod cache_tests {
 
         #[test]
         fn watched_write_evicts_the_board() {
-            let (mut game, _) = watching(HistoryReads::ENTRY);
+            let (mut game, _) = watching(HistoryMask::ENTRY);
             let object = game
                 .state
                 .zones
@@ -4397,19 +4348,19 @@ mod cache_tests {
 
         #[test]
         fn untyped_write_evicts_a_history_reader() {
-            let (mut game, _) = watching(HistoryReads::ENTRY);
+            let (mut game, _) = watching(HistoryMask::ENTRY);
             game.state.turn.active_drew_this_step = true;
             assert!(cached(&game).is_none());
         }
 
         #[test]
         fn overflowing_the_log_evicts_the_board() {
-            let (mut game, board) = watching(HistoryReads::ENTRY);
+            let (mut game, board) = watching(HistoryMask::ENTRY);
             for _ in 0..16 {
                 lose_life(&mut game);
             }
             assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
-            let (mut game, _) = watching(HistoryReads::ENTRY);
+            let (mut game, _) = watching(HistoryMask::ENTRY);
             for _ in 0..17 {
                 lose_life(&mut game);
             }
@@ -4418,7 +4369,7 @@ mod cache_tests {
 
         #[test]
         fn forks_carry_the_log() {
-            let (mut game, board) = watching(HistoryReads::ENTRY);
+            let (mut game, board) = watching(HistoryMask::ENTRY);
             let mut fork = game.clone();
             lose_life(&mut fork);
             assert!(Arc::ptr_eq(&board, &cached(&fork).unwrap()));
@@ -4439,7 +4390,7 @@ mod cache_tests {
     #[cfg(debug_assertions)]
     fn with_stale_board(game: &Game) {
         let mut board = game.compute_board(None);
-        board.reads.mana = !board.reads.mana;
+        board.reads.facts.include(FactMask::MANA);
         game.derived.borrow_mut().at(&game.state).board = Some(Arc::new(board));
     }
 
@@ -4705,8 +4656,8 @@ mod cache_tests {
     #[test]
     fn trigger_filter_tracks_conditions_inside_static_grants() {
         use crate::{
-            flow::{event::EventKind, triggers::EventKinds},
-            state::{ability::Ability, card::StaticTriggeredGrant},
+            flow::{event::EventKind, triggers::EventMask},
+            state::{ability::TriggeredAbility, card::StaticTriggeredGrant},
         };
 
         let mut game = scan_fixture();
@@ -4716,17 +4667,17 @@ mod cache_tests {
             StaticScope::This,
             None,
             vec![Modification::GrantTriggered(Box::new(
-                Ability::firebending(2),
+                TriggeredAbility::firebending(2),
             ))],
         )];
-        let attacks = EventKinds::of(EventKind::AttackersDeclared);
+        let attacks = EventMask::of(EventKind::AttackersDeclared);
         assert_eq!(game.possible_trigger_kinds(), attacks);
 
         game.state[object]
             .statics
             .push(StaticAbility::TriggeredGrant(StaticTriggeredGrant {
                 scope: StaticScope::This,
-                ability: Box::new(Ability::on_second_draw(vec![])),
+                ability: Box::new(TriggeredAbility::on_second_draw(vec![])),
             }));
         let affected = game.affected_permanent(holder).unwrap();
         game.apply_continuous(
@@ -4736,12 +4687,12 @@ mod cache_tests {
             Modification::GrantStatic(Box::new(StaticAbility::Vanishing(1))),
             EffectDuration::EndOfTurn,
         );
-        let printed = attacks | EventKinds::of(EventKind::CardDrawn);
+        let printed = attacks | EventMask::of(EventKind::CardDrawn);
         assert_eq!(
             game.possible_trigger_kinds(),
             printed
-                | EventKinds::of(EventKind::StepStarted)
-                | EventKinds::of(EventKind::LastCounterRemoved)
+                | EventMask::of(EventKind::StepStarted)
+                | EventMask::of(EventKind::LastCounterRemoved)
         );
         game.end_turn_effects();
         assert_eq!(game.possible_trigger_kinds(), printed);
@@ -5029,7 +4980,7 @@ mod cache_tests {
 
     #[test]
     fn graveyard_moves_refresh_only_listeners_and_graveyard_readers() {
-        use crate::state::ability::{Ability, TriggerCondition};
+        use crate::state::ability::{TriggerCondition, TriggeredAbility};
 
         let mut game = opening_game();
         game.keep_opening_hands();
@@ -5056,7 +5007,7 @@ mod cache_tests {
         assert!(Arc::ptr_eq(&board, &game.layer_board()));
         assert!(Arc::ptr_eq(&index, &game.trigger_index()));
         let card = game.move_object(card, ZoneType::Exile);
-        game.state[card].abilities = vec![Ability::Triggered {
+        game.state[card].abilities = vec![TriggeredAbility {
             condition: TriggerCondition::InGraveyard {
                 condition: Box::new(TriggerCondition::Draws {
                     except_first_in_draw_step: false,
@@ -6349,7 +6300,7 @@ mod cache_tests {
             .keywords
             .has(Keyword::Trample));
 
-        // Counter-reading statics set reads.counters and evict on non-P/T counter writes.
+        // Counter-reading statics evict on non-P/T counter writes.
         let mut quest_branch = game.clone();
         grant_pt_static(
             &mut quest_branch,
@@ -6795,6 +6746,25 @@ mod cache_tests {
         let ask = |condition: &Condition, announced: &AnnouncedCosts| {
             game.check_source_condition_announced(condition, seat, source, Some(announced))
         };
+        for (alias, kind, cost) in [
+            (
+                Condition::GiftPromised,
+                AdditionalCostKind::Gift,
+                AdditionalCost::Gift(crate::state::card::GiftKind::Card),
+            ),
+            (
+                Condition::OffspringPaid,
+                AdditionalCostKind::Offspring,
+                AdditionalCost::Offspring(PaymentCost::Life(1)),
+            ),
+        ] {
+            let mut announced = AnnouncedCosts::NONE;
+            announced.record_additional(0, &cost, 1);
+            for condition in [alias, Condition::AdditionalCostPaid(kind)] {
+                assert!(ask(&condition, &announced));
+                assert!(!ask(&condition, &bargained));
+            }
+        }
         let all = Condition::AllOf(vec![paid.clone(), Condition::Always]);
         let any = Condition::AnyOf(vec![
             Condition::Not(Box::new(Condition::Always)),

@@ -984,7 +984,7 @@ fn copying_a_prepare_spell_preserves_its_rules_identity() {
         play::{cast, resolve_top},
     };
     use managym::state::{
-        ability::{Ability, Actor, Effect, HistoryTurn, TriggerCondition},
+        ability::{Actor, Effect, HistoryTurn, TriggerCondition, TriggeredAbility},
         card::CardType,
         predicate::CardPredicate,
         stack_object::StackObject,
@@ -996,7 +996,7 @@ fn copying_a_prepare_spell_preserves_its_rules_identity() {
     inject_ability(
         &mut s,
         source,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::casts(
                 Actor::You,
                 CardPredicate {

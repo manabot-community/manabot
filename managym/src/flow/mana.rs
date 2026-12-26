@@ -15,10 +15,10 @@ mod matcher;
 mod preview;
 mod profile;
 use super::ability_coverage::{AbilityKind, CoverageKey};
-use super::history_reads::HistoryReads;
-use super::layers::{ReadSet, StateReads};
+use super::history_reads::HistoryMask;
 use super::payment::SacrificeCandidate;
 use crate::cards::content_pack::{default_content_pack, spell_face};
+use crate::compiler::{FactMask, StateReads};
 use crate::fast_hash::{FastHashMap, FastHashSet, FastHasher};
 pub(crate) use autotapper::{choose_fixed_taps, PaymentProbe, Reluctance, FOLLOWUPS};
 use coupled::{CoupledPayment, HelpedCost, PaymentCandidate};
@@ -27,7 +27,8 @@ pub use preview::PaymentPreview;
 #[cfg(test)]
 pub(crate) use preview::{preview as preview_action, PaymentPreviewState};
 use profile::ActivationFacts;
-pub(super) use profile::{keywords_payment_inert, BoardArithmeticProfile};
+pub(crate) use profile::PaymentProfileBuilder;
+pub(super) use profile::{keywords_payment_inert, BoardArithmeticProfile, PaymentMask};
 use smallvec::SmallVec;
 
 use crate::state::player::{ManaFloats, ManaPayment};
@@ -60,7 +61,7 @@ use crate::{
         proposed_event::{
             CounterProvenance, DiscardCause, EventBinding, EventCause, ProposedEvent,
         },
-        statics::{Asker, Characteristics, LayerBoard},
+        statics::{Asker, BoardFeature, Characteristics, LayerBoard},
         turn::StepKind,
     },
     state::{
@@ -115,7 +116,7 @@ pub(super) fn is_payment_inert_mana_suffix(suffix: &[Effect]) -> bool {
 
 /// CR 605.3b. The sole trailing instruction tests this source after
 /// removal. The source scan can price that departure from its own counters.
-pub(super) fn last_counter_sacrifice(suffix: &[Effect]) -> Option<CounterKind> {
+pub(crate) fn last_counter_sacrifice(suffix: &[Effect]) -> Option<CounterKind> {
     use crate::state::ability::{CompareOp, Condition, ObjectProperty};
     let [Effect::If {
         condition,
@@ -2304,7 +2305,9 @@ impl ScannedSources {
         scan.refresh_totals();
         // A non-tapping activation may remain usable after its source taps.
         if let Some(reads) = &mut scan.reads {
-            reads.tapped |= scan.tap_ceiling.is_none();
+            reads
+                .facts
+                .include_if(FactMask::TAPPED, scan.tap_ceiling.is_none());
         }
         scan
     }
@@ -4466,11 +4469,11 @@ impl Game {
     /// A live reader exposes the actual producers on the spell or trigger.
     /// Hidden decklists alone must not introduce extra spend decisions.
     fn mana_sources_in_use(&self) -> bool {
-        let reads = |facts: HistoryReads| facts.reads(HistoryReads::MANA_SOURCES);
+        let reads = |facts: HistoryMask| facts.reads(HistoryMask::MANA_SOURCES);
         self.state.stack_objects.last().is_some_and(|object| {
             object
                 .source_definition_id()
-                .is_some_and(|id| reads(HistoryReads::definition(id)))
+                .is_some_and(|id| reads(default_content_pack().transitive_history(id)))
         }) || [PlayerId(0), PlayerId(1)].into_iter().any(|player| {
             self.iter_battlefield_permanents(player)
                 .any(|id| reads(self.characteristics(id).source_history_reads))
@@ -4480,7 +4483,7 @@ impl Game {
     /// Even without a current reader, spending one unit can leave a different
     /// kind of mana for a later spell (for example, mana from a Treasure).
     fn same_mana_source_reads(&self, left: ObjectId, right: ObjectId) -> bool {
-        HistoryReads::mana_source_predicates()
+        HistoryMask::mana_source_predicates()
             .iter()
             .all(|predicate| {
                 self.recorded_object_matches_predicate(left, predicate, Asker::SourceNotKept)
@@ -4504,7 +4507,7 @@ impl Game {
         visible: &crate::flow::selection_sampling::VisibleObjects<'_>,
     ) -> Vec<(ManaOrigin, PooledManaSource)> {
         let pool = &self.state.players[player.0].mana_pool;
-        if pool.total() == 0 || !self.history_reads().reads(HistoryReads::MANA_SOURCES) {
+        if pool.total() == 0 || !self.history_reads().reads(HistoryMask::MANA_SOURCES) {
             return Vec::new();
         }
         let mut sources: Vec<(ManaOrigin, PooledManaSource)> = Vec::new();
@@ -5447,7 +5450,8 @@ impl Game {
         });
         let multipliers = board
             .arithmetic
-            .mana_multipliers
+            .flags
+            .has(PaymentMask::MANA_MULTIPLIERS)
             .then(|| self.tap_multipliers(player, &board).collect::<Vec<_>>());
         let kind = crate::state::card::Restriction::CantActivateAbilities;
         let barred = self.has_activation_bars(&board, player);
@@ -5460,7 +5464,7 @@ impl Game {
             || multipliers.is_some()
             // Releasing a link can change supplies_payment_rules without a board write.
             || !self.state.exile_links.is_empty()
-            || (may_trigger && board.static_kinds.trigger_doubler)
+            || (may_trigger && board.has_feature(BoardFeature::TriggerDoubler))
         {
             None
         } else {
@@ -5697,11 +5701,11 @@ impl Game {
         }
 
         if let (true, Some(reads)) = (may_trigger, &mut reads) {
-            let mut bonuses = ReadSet::default();
+            let mut bonuses = StateReads::default();
             for trigger in triggers.iter() {
                 bonuses.predicate(trigger.predicate);
             }
-            reads.merge(bonuses.state);
+            reads.merge_state(bonuses);
         }
         ScannedSources::new(sources, reads)
     }
@@ -6654,10 +6658,9 @@ impl Game {
     }
 
     fn payment_reads_spent_colors(&self, payment: &Payment) -> bool {
-        use crate::cards::content_pack::spent_mana_read;
         let reads_colors = |object| {
             self.observed_source_definition(object)
-                .and_then(spent_mana_read)
+                .and_then(|id| self.spent_mana_read(id, Some(object)))
                 .is_some_and(|read| read.colors || read.sources)
         };
         self.payment_source_object(&payment.operation)
@@ -8290,7 +8293,7 @@ impl Game {
             return false;
         }
         if self.offers_extra_payment_taps(player)
-            || self.with_layer_board(|board| board.arithmetic.reads().mana)
+            || self.with_layer_board(|board| board.arithmetic.reads.facts.has(FactMask::MANA))
         {
             return false;
         }
@@ -8873,7 +8876,7 @@ impl Game {
             .get(*ability_index)?;
         if board.arithmetic.stateful_tap()
             || board.arithmetic.sensitive_tap()
-            || board.arithmetic.mana_multipliers
+            || board.arithmetic.flags.has(PaymentMask::MANA_MULTIPLIERS)
             || !self.state.delayed_triggers.is_empty()
             || board
                 .mana_trigger_sources
@@ -8910,8 +8913,11 @@ impl Game {
                 || !definition.restrictions.is_none()
                 || definition.has_dynamic_mana_output()
                 || !matches!(definition.mana_parts(), Some((_, [])))
-                || board.arithmetic.reads().counters
-                || board.arithmetic.counter_or_zone_replacements
+                || board.arithmetic.reads.facts.has(FactMask::COUNTERS)
+                || board
+                    .arithmetic
+                    .flags
+                    .has(PaymentMask::COUNTER_OR_ZONE_REPLACEMENTS)
                 || producer.outputs.is_empty()
                 || producer
                     .outputs
@@ -9678,7 +9684,8 @@ impl Game {
     ) -> impl Iterator<Item = (&CardPredicate, u8)> {
         board
             .arithmetic
-            .mana_multipliers
+            .flags
+            .has(PaymentMask::MANA_MULTIPLIERS)
             .then(|| self.functioning_replacements(None))
             .into_iter()
             .flatten()
@@ -10311,7 +10318,7 @@ impl Game {
         } else {
             usize::MAX
         };
-        let source_pool = (limit != 1 && self.history_reads().reads(HistoryReads::MANA_SOURCES))
+        let source_pool = (limit != 1 && self.history_reads().reads(HistoryMask::MANA_SOURCES))
             .then_some(&self.state.players[player.0].mana_pool);
         let choices = pool
             .spending_choices(cost)

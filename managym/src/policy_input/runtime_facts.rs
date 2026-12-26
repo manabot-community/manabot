@@ -9,13 +9,13 @@ use crate::{
     cards::tokens::public_activation,
     flow::{
         cast_permission::PlayRoute,
-        history_reads::{HistoryReads, PlayerHistoryFact},
+        history_reads::{HistoryMask, PlayerHistoryFact},
         statics::Characteristics,
         turn::{Bending, TurnState},
     },
     state::{
         ability::{
-            AbilitySet, AbilitySlot, Aggregate, ContextRead, DamageKind, EffectValue, HistoryTurn,
+            AbilitySet, AbilitySlot, Aggregate, ContextMask, DamageKind, EffectValue, HistoryTurn,
             ObjectProperty, ObjectSelector, TurnCount,
         },
         card::{CardDefId, CardType},
@@ -40,7 +40,7 @@ fn flag(programs: &mut Vec<Program>, enabled: bool, term: TextTerm) {
 pub(super) fn graveyard_card_programs(
     turn: &TurnState,
     object: ObjectId,
-    reads: HistoryReads,
+    reads: HistoryMask,
     programs: &mut Vec<Program>,
 ) {
     let (arrived, from_battlefield, discarded) = reads.visible_arrival(turn, object);
@@ -63,7 +63,7 @@ pub(super) fn source_power_program(
 pub(super) fn stack_object_programs(
     game: &Game,
     item: &StackObject,
-    reads: HistoryReads,
+    reads: HistoryMask,
     programs: &mut Vec<Program>,
 ) -> Result<(), PolicyInputError> {
     match item {
@@ -84,7 +84,7 @@ pub(super) fn stack_object_programs(
             }
             let units = spent.mana();
             if !units.is_empty()
-                && (reads.reads(HistoryReads::MANA_SPENT)
+                && (reads.reads(HistoryMask::MANA_SPENT)
                     || units.iter().any(|unit| unit.effect.is_some()))
             {
                 programs.push(program(&ManaSpent::of(spent))?);
@@ -122,7 +122,7 @@ pub(super) fn stack_object_programs(
 pub(super) fn player_programs(
     game: &Game,
     seat: PlayerId,
-    reads: HistoryReads,
+    reads: HistoryMask,
     programs: &mut Vec<Program>,
 ) -> Result<(), PolicyInputError> {
     let turn = &game.state.turn;
@@ -182,7 +182,7 @@ pub(super) fn player_programs(
         }
         player_history(programs, reads, turn, which_turn, seat)?;
     }
-    if reads.reads(HistoryReads::COMBAT_HITS) {
+    if reads.reads(HistoryMask::COMBAT_HITS) {
         let mut hits = BTreeSet::new();
         for hit in turn
             .combat_hit_sources
@@ -200,7 +200,7 @@ pub(super) fn player_programs(
         }
         programs.extend(hits);
     }
-    if reads.reads(HistoryReads::DAMAGE_DEALT_LOG) {
+    if reads.reads(HistoryMask::DAMAGE_DEALT_LOG) {
         for (combat, colors, amount) in turn.damage_totals(seat) {
             let colors: crate::state::mana::Colors = crate::state::mana::Color::COLORS
                 .iter()
@@ -306,7 +306,7 @@ fn scheduled_programs<T: serde::Serialize>(
 
 fn player_history(
     programs: &mut Vec<Program>,
-    reads: HistoryReads,
+    reads: HistoryMask,
     turn: &TurnState,
     when: HistoryTurn,
     seat: PlayerId,
@@ -432,7 +432,7 @@ pub(super) fn permanent_programs(
     game: &Game,
     id: PermanentId,
     view: &Characteristics,
-    reads: HistoryReads,
+    reads: HistoryMask,
     spent_types: &[(PlayerId, CardType)],
     activation_limits: &[OnceCell<ActivationLimits>; 2],
     programs: &mut Vec<Program>,
@@ -489,7 +489,7 @@ pub(super) fn permanent_programs(
     }
     flag(
         programs,
-        reads.reads(HistoryReads::ATTACKS) && turn.attack_count(permanent.object) > 0,
+        reads.reads(HistoryMask::ATTACKS) && turn.attack_count(permanent.object) > 0,
         TextTerm::AttackedThisTurn,
     );
     for &(spender, kind) in spent_types {
@@ -592,7 +592,8 @@ fn departed_source_programs(
     // CR 608.2h. Without a live source edge, the effect carries the
     // counters from the appearance it will consult on resolution.
     if let Some(lki) = game.object_lki(source) {
-        if !lki.counters.is_empty() && game.stack_object_reads(item, ContextRead::SourceLki) {
+        if !lki.counters.is_empty() && game.stack_object_reads(item).reads(ContextMask::SOURCE_LKI)
+        {
             for counter in lki.counters.iter() {
                 programs.push(program(&counter)?);
             }
@@ -640,7 +641,7 @@ impl Projection<'_> {
         let game = self.game;
         let turn = &game.state.turn;
         let mut hits = BTreeSet::new();
-        if self.reads.reads(HistoryReads::COMBAT_HITS) {
+        if self.reads.reads(HistoryMask::COMBAT_HITS) {
             for hit in &turn.combat_hit_sources {
                 if let Some(&node) = self.cards.get(&hit.source.object) {
                     hits.insert((node, hit.player));
