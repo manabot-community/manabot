@@ -6258,6 +6258,15 @@ fn honored_dreyleader_counts_a_squirrel_food_permanent_once() {
         before + 1,
         "the Squirrel Food counts once"
     );
+    // Its own enter-with-counters replacement counts the Squirrel Food once
+    // too: the first Dreyleader and the Mascot make two, not three.
+    enter_and_settle(&mut s, "Honored Dreyleader");
+    let second = s
+        .battlefield_permanents_named(0, "Honored Dreyleader")
+        .into_iter()
+        .find(|&p| p != leader)
+        .expect("second Dreyleader");
+    assert_eq!(counters(&s, second), 2, "Dreyleader + Squirrel Food");
 }
 
 #[test]
@@ -6540,6 +6549,65 @@ fn kastral_modes_return_a_bird_with_finality_grow_birds_or_draw() {
     );
 }
 
+/// CR 401.2, 701.20: Mode 0 chooses among Birds in hand and graveyard. While
+/// the choice is pending the opponent sees only the public graveyard Bird,
+/// and forks of the choice resolve identically.
+#[test]
+fn kastral_mode_zero_keeps_the_hand_bird_private_and_forks_identically() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{hand, permanent_named},
+        play::{attack_with, pass_until},
+    };
+    use managym::flow::turn::StepKind;
+    let mut base = five_color_setup(&["Kastral, the Windcrested", "Lifecreed Duo"]);
+    let kastral = base.force_permanent_on_battlefield(0, "Kastral, the Windcrested");
+    clear_summoning_sickness(&mut base, kastral);
+    let in_hand = force_new_card_in_hand(&mut base, 0, "Lifecreed Duo");
+    let grave = plant_in_graveyard(&mut base, 0, "Lifecreed Duo");
+    base.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut base, kastral);
+    pass_until(&mut base, ActionSpaceKind::Modal);
+    choose_mode(&mut base, 0);
+    pass_until(&mut base, ActionSpaceKind::LookAndSelect);
+    let offered: Vec<_> = base
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect();
+    assert!(offered.contains(&in_hand) && offered.contains(&grave));
+    let seen = Observation::for_player(base.game(), PlayerId(1));
+    assert!(
+        !seen
+            .opponent_cards
+            .iter()
+            .any(|card| card.zone == ZoneType::Hand),
+        "the hand Bird stays hidden from the opponent"
+    );
+    assert!(seen
+        .opponent_cards
+        .iter()
+        .any(|card| card.zone == ZoneType::Graveyard));
+    for pick in [in_hand, grave] {
+        let (mut a, mut b) = (base.clone(), base.clone());
+        for fork in [&mut a, &mut b] {
+            select_card(fork, pick);
+            settle(fork);
+        }
+        assert_eq!(a.battlefield_permanents_named(0, "Lifecreed Duo").len(), 1);
+        assert_eq!(
+            hand(&a, 0).len(),
+            hand(&b, 0).len(),
+            "forks of one choice agree"
+        );
+        permanent_named(&b, "Lifecreed Duo");
+    }
+}
+
 #[test]
 fn lilysplash_mentor_flickers_another_creature_with_a_counter_at_sorcery_speed() {
     use crate::support::play::{activate, tap};
@@ -6773,6 +6841,104 @@ fn jackdaw_savior_triggers_for_each_dying_flyer_with_a_lesser_mana_value_target(
     assert!(!offers[1].contains(&angel), "not the triggering card");
 }
 
+/// XMage JackdawSaviorTest::test_Clones, CR 603.10a: a Clone dies with the
+/// mana value of the creature it copied (5) but is a mana value 2 card in the
+/// graveyard. Its trigger may return an older Phantasmal Image, never itself
+/// ("another").
+#[test]
+fn jackdaw_savior_clone_trigger_cannot_target_itself_but_can_target_an_older_clone() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{card_of, permanent_of},
+        play::cast,
+    };
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_setup(&[
+        "Jackdaw Savior",
+        "Serra Angel",
+        "Phantasmal Image",
+        "Day of Judgment",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let older = plant_in_graveyard(&mut s, 0, "Phantasmal Image");
+    let jackdaw = s.force_permanent_on_battlefield(0, "Jackdaw Savior");
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    s.set_player_mana_pool(0, "1U");
+    let image = cast(&mut s, "Phantasmal Image");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    settle(&mut s);
+    let clone = permanent_of(&s, image).unwrap();
+    assert_eq!(s.game().characteristics(clone).name, "Serra Angel");
+    let (jackdaw, clone) = (card_of(&s, jackdaw), card_of(&s, clone));
+    s.set_player_mana_pool(0, "2WW");
+    cast(&mut s, "Day of Judgment");
+    let mut offers: Vec<Vec<_>> = Vec::new();
+    for _ in 0..40 {
+        let offered = graveyard_target_offers(&s);
+        if !offered.is_empty() {
+            assert!(s.choose_target(Target::GraveyardCard(offered[0])));
+            let cards = offered.iter().map(|&o| s.game().state.card_id(o)).collect();
+            offers.push(cards);
+        } else if s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty()
+            && s.game().state.suspended_decision.is_none()
+        {
+            break;
+        } else {
+            s.step_action(0);
+        }
+    }
+    let card = |s: &Scenario, o| s.game().state.card_id(o);
+    let (jackdaw, clone, older) = (card(&s, jackdaw), card(&s, clone), card(&s, older));
+    assert_eq!(offers.len(), 2, "Jackdaw and the Clone each trigger");
+    let clones = offers
+        .iter()
+        .find(|offered| offered.contains(&jackdaw))
+        .expect("the Clone's trigger (mana value 5) reaches Jackdaw (3)");
+    assert!(clones.contains(&older), "an older Clone is a legal target");
+    assert!(!clones.contains(&clone), "another: never itself");
+    // Identically named cards are one offer, so Jackdaw's own trigger lists
+    // a single Phantasmal Image.
+    let jackdaws = offers
+        .iter()
+        .find(|offered| !offered.contains(&jackdaw))
+        .expect("Jackdaw's trigger (mana value 3) offers a Clone card");
+    assert_eq!(jackdaws.len(), 1);
+}
+
+/// CR 202.3, 603.10a: a mana value 0 flyer has no lesser creature card, so
+/// its dying trigger is removed from the stack without a target.
+#[test]
+fn jackdaw_savior_trigger_for_a_token_flyer_has_no_target() {
+    use crate::support::{game::plant_in_graveyard, play::cast};
+    let mut s = five_color_setup(&["Jackdaw Savior", "Savannah Lions", "Day of Judgment"]);
+    plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    s.force_permanent_on_battlefield(0, "Jackdaw Savior");
+    s.game_mut()
+        .create_token("token.flying_spirit", PlayerId(0))
+        .expect("token");
+    s.set_player_mana_pool(0, "2WW");
+    cast(&mut s, "Day of Judgment");
+    let mut offers = 0;
+    for _ in 0..40 {
+        let offered = graveyard_target_offers(&s);
+        if !offered.is_empty() {
+            offers += 1;
+            assert!(s.choose_target(Target::GraveyardCard(offered[0])));
+        } else if s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty()
+            && s.game().state.suspended_decision.is_none()
+        {
+            break;
+        } else {
+            s.step_action(0);
+        }
+    }
+    assert_eq!(offers, 1, "only Jackdaw's own trigger has a target");
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
 /// CR 202.3: a Swarm costs {1} less for each creature card its owner has in
 /// exile and graveyard, face-up only (CR 406.3, 708.2).
 #[test]
@@ -6817,6 +6983,20 @@ fn huskburster_swarm_counts_owned_face_up_creature_cards_in_graveyard_and_exile(
         },
     );
     assert!(!castable_with_pool(&mut s, "5B", swarm), "face down");
+    assert!(castable_with_pool(&mut s, "6B", swarm));
+    // Its owner seeing the face-down card (viewer: Some) changes what they
+    // may look at, not what it is: it still adds no characteristics.
+    let face_down = &mut s.game_mut().state.cast_permissions.face_down;
+    face_down.clear();
+    face_down.push(managym::flow::cast_permission::FaceDownExile {
+        object: ogre,
+        viewer: Some(managym::flow::cast_permission::FaceDownViewer::Player(
+            PlayerId(0),
+        )),
+        condition: None,
+        ends_this_turn: false,
+    });
+    assert!(!castable_with_pool(&mut s, "5B", swarm), "owner-visible");
     assert!(castable_with_pool(&mut s, "6B", swarm));
 }
 
@@ -6964,6 +7144,52 @@ fn helga_pays_hill_giant_by_manual_and_auto_spends_but_never_gray_ogre() {
             "auto={auto}"
         );
     }
+}
+
+/// CR 106.6, 202.3e: board mana restricted solely to spells of mana value
+/// four or more is spendable on an {X}{R} spell only once the announced X
+/// reaches it, with no pre-tapping into the pool.
+#[test]
+fn board_mana_restricted_to_mana_value_four_offers_only_x_three_or_more() {
+    use crate::support::game::{
+        clear_summoning_sickness, force_new_card_in_hand, until_end_of_turn,
+    };
+    use managym::state::{
+        ability::{Effect, PaymentCost},
+        card::ActivatedAbilityDefinition,
+        effect::Modification,
+        mana::{Mana, ManaRestriction, SpendPredicate},
+        payment::How,
+        predicate::CardPredicate,
+    };
+    let mut s = five_color_unfunded_setup(&["Gray Ogre", "End-Blaze Epiphany", "Hill Giant"]);
+    let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, source);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    let restriction = ManaRestriction::only_predicates(
+        [SpendPredicate::Spell(CardPredicate {
+            min_mana_value: Some(4),
+            ..CardPredicate::default()
+        })]
+        .into(),
+    );
+    until_end_of_turn(
+        &mut s,
+        source,
+        Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Tapped)],
+            effects: vec![Effect::add_mana(Mana::restricted_to(
+                restriction,
+                [0, 0, 0, 4, 0, 0],
+            ))]
+            .into(),
+            ..Default::default()
+        })),
+    );
+    let blaze = force_new_card_in_hand(&mut s, 0, "End-Blaze Epiphany");
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(announced_x_offers(&mut s, blaze), vec![3]);
 }
 
 /// CR 106.6: Helga's restricted mana need not all go to one spell: with
