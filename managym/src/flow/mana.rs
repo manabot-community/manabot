@@ -17,7 +17,7 @@ mod profile;
 use super::ability_coverage::{AbilityKind, CoverageKey};
 use super::history_reads::HistoryReads;
 use super::layers::{ReadSet, StateReads};
-use super::payment::SacrificeCandidate;
+use super::payment::{forage_food_cost, SacrificeCandidate, FORAGE_CARDS};
 use crate::cards::content_pack::{default_content_pack, spell_face};
 use crate::fast_hash::{FastHashMap, FastHashSet, FastHasher};
 pub(crate) use autotapper::{choose_fixed_taps, PaymentProbe, Reluctance, FOLLOWUPS};
@@ -7753,6 +7753,19 @@ impl Game {
                 .iter()
                 .all(Obligation::owes_nothing);
         let feeds = help.delve.map(|_| self.sacrifice_feeds_graveyard(player));
+        let trailing_forage = (toward != Toward::Forage)
+            .then(|| {
+                payment.owed.iter().find_map(|part| match part {
+                    CostComponent::Forage { exiled } => Some(*exiled),
+                    _ => None,
+                })
+            })
+            .flatten();
+        let forage_remains = move |permanent| {
+            trailing_forage.is_none_or(|exiled| {
+                self.forage_survives_sacrifice(player, payment, exiled, permanent)
+            })
+        };
         let mut shared = [None; 2];
         let mut by_name = Vec::new();
         (0..candidates.len()).filter_map(move |index| {
@@ -7813,7 +7826,43 @@ impl Game {
             } else {
                 solve()
             };
-            payable.then_some(permanent)
+            (payable && forage_remains(permanent)).then_some(permanent)
+        })
+    }
+
+    /// Whether a forage still owed after another sacrifice (CR 701.61a,
+    /// 601.2h) can be paid once `chosen` is gone: three graveyard cards,
+    /// counting what the choices so far and `chosen` put there, or a
+    /// different Food.
+    fn forage_survives_sacrifice(
+        &self,
+        player: PlayerId,
+        payment: &Payment,
+        exiled: u8,
+        chosen: PermanentId,
+    ) -> bool {
+        let Some(spell) = payment.operation.spell() else {
+            return true;
+        };
+        let cards = self.graveyard_payers_count(player, spell)
+            + self.graveyard_arrivals(player, payment).len()
+            + usize::from(self.sacrifice_feeds_graveyard(player)(chosen));
+        if cards >= usize::from(FORAGE_CARDS - exiled) {
+            return true;
+        }
+        let spent: Vec<_> = payment.receipt.paid_as(How::Sacrificed).collect();
+        self.component_candidates(
+            player,
+            How::Sacrificed,
+            &forage_food_cost(),
+            Toward::Forage,
+            Asker::Rules,
+            None,
+        )
+        .filter(|&food| food != chosen)
+        .any(|food| {
+            self.permanent_object(food)
+                .is_some_and(|object| !spent.contains(&object))
         })
     }
 

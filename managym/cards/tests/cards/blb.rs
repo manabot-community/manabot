@@ -9558,6 +9558,60 @@ mod osteomancer_adept {
         assert_eq!(counters_of(&s, arbiter, CounterKind::Finality), 1);
     }
 
+    /// CR 601.2h: sacrificing the only Food creature to the spell's own cost
+    /// would leave nothing to forage, so it is never offered.
+    #[test]
+    fn the_creature_sacrifice_leaves_a_food_for_the_forage() {
+        let mut s = adept_board(&["Arbiter of Woe", "Gray Ogre"]);
+        let arbiter = plant_in_graveyard(&mut s, 0, "Arbiter of Woe");
+        let brute = s
+            .game_mut()
+            .create_token("token.gingerbrute", PlayerId(0))
+            .unwrap();
+        let brute = s.game().state.permanents[brute].as_ref().unwrap().object;
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre = s.game().state.permanents[ogre].as_ref().unwrap().object;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s);
+        let adept = s.battlefield_permanents_named(0, "Osteomancer Adept")[0];
+        let adept = s.game().state.permanents[adept].as_ref().unwrap().object;
+        move_card(&mut s, adept, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, arbiter));
+        let observation =
+            managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+        assert!(observation
+            .action_space
+            .actions
+            .iter()
+            .any(|option| option.description.as_deref()
+                == Some("Cast Arbiter of Woe from graveyard by foraging")));
+        cast_card(&mut s, arbiter);
+        let offered = crate::support::inspect::offered_cards(&s);
+        assert!(offered.contains(&ogre));
+        assert!(!offered.contains(&brute), "the Gingerbrute must be foraged");
+        select_card(&mut s, ogre);
+        select_card(&mut s, brute);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let arbiter = permanent_of(&s, now(&s, arbiter)).expect("Arbiter resolved");
+        assert_eq!(counters_of(&s, arbiter, CounterKind::Finality), 1);
+    }
+
+    /// CR 307.1: the grant doesn't lift the sorcery-speed timing of a creature
+    /// spell, so it can't be cast during combat.
+    #[test]
+    fn creature_spells_keep_their_timing_during_combat() {
+        let mut s = adept_board(&["Gray Ogre"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        food(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s);
+        assert!(can_cast(&s, ogre));
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        assert!(!can_cast(&s, ogre));
+    }
+
     #[test]
     fn forage_composes_with_a_creature_sacrifice_and_a_discard() {
         // Arbiter of Woe: sacrifice a creature, and the Food pays the forage.
