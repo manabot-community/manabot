@@ -5068,6 +5068,45 @@
     "text_box": "Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\n{T}: Add one mana of any color.\n{T}: Put a +1/+1 counter on this creature."
   },
   {
+    "key": "blb.the_infamous_cruelclaw",
+    "scryfall_id": "dc6c9196-6d28-4cc2-9748-60e9632a502b",
+    "name": "The Infamous Cruelclaw",
+    "mana_cost": "{1}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Weasel", "Mercenary"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "ExileUntil",
+              "player": "You",
+              "until": {"Card": {"none_of": [{"card_type": "Land"}]}},
+              "effects": [
+                {
+                  "effect": "MayCast",
+                  "from": {"Objects": "Selected"},
+                  "cost": "Discard"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace\nWhenever The Infamous Cruelclaw deals combat damage to a player, exile cards from the top of your library until you exile a nonland card. You may cast that card by discarding a card rather than paying its mana cost."
+  },
+  {
     "key": "blb.thistledown_players",
     "scryfall_id": "afa8d83f-8586-4127-8b55-9715e9547488",
     "name": "Thistledown Players",

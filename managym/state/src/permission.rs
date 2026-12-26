@@ -454,6 +454,10 @@ pub enum PlayCost {
     GrantedBeamMeUp,
     /// Replace mana with player counters during resolution (CR 118.9).
     PayCountersManaValue(CounterKind),
+    /// Discard a card rather than pay the spell's mana cost, cast during
+    /// resolution (CR 118.9, 701.9a). Additional costs and cost increases
+    /// still apply (CR 118.9d).
+    Discard,
 }
 
 impl PlayCost {
@@ -466,6 +470,7 @@ impl PlayCost {
             | Self::WithoutPayingManaCost
             | Self::Mana(_)
             | Self::PayCountersManaValue(_)
+            | Self::Discard
             | Self::Miracle(_) => true,
             Self::Sneak(_)
             | Self::BeamMeUp(_)
@@ -496,6 +501,9 @@ impl PlayCost {
 
     /// The non-mana cost this alternative pays with its mana.
     pub fn nonmana(&self) -> Option<crate::ability::PaymentCost> {
+        if *self == Self::Discard {
+            return Some(crate::ability::PaymentCost::Discard);
+        }
         matches!(
             self,
             Self::Sneak(_) | Self::BeamMeUp(_) | Self::GrantedBeamMeUp

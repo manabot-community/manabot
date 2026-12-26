@@ -9451,7 +9451,11 @@ mod creatures_part_four_interactions {
         settle(&mut s);
         assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1, "own creature dies");
         assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
-        assert_eq!(s.zone_size(1, ZoneType::Exile), 1, "opposing creature is exiled");
+        assert_eq!(
+            s.zone_size(1, ZoneType::Exile),
+            1,
+            "opposing creature is exiled"
+        );
         s.advance_to_step(StepKind::PostcombatMain);
         s.advance_to_step(StepKind::End);
         settle(&mut s);
@@ -9474,7 +9478,85 @@ mod creatures_part_four_interactions {
         let rats = s.battlefield_permanents_named(0, "Rat Token");
         assert_eq!(rats.len(), 3);
         for rat in rats {
-            assert_eq!(pt(&s, rat), (4, 4), "1/1 plus one per other Rat: two tokens and Vren");
+            assert_eq!(
+                pt(&s, rat),
+                (4, 4),
+                "1/1 plus one per other Rat: two tokens and Vren"
+            );
         }
+    }
+
+    /// Cruelclaw connects over a library of `Forest`, `Gray Ogre`, with
+    /// `hand` Shocks in hand; the cast window (if any) is left open.
+    fn cruelclaw_hit(hand: usize) -> Scenario {
+        use crate::support::game::{force_new_card_in_hand, pin_top};
+        let mut s = auto(&["The Infamous Cruelclaw", "Gray Ogre", "Forest", "Shock"]);
+        let claw = s.force_permanent_on_battlefield(0, "The Infamous Cruelclaw");
+        clear_summoning_sickness(&mut s, claw);
+        for _ in 0..hand {
+            force_new_card_in_hand(&mut s, 0, "Shock");
+        }
+        pin_top(&mut s, &["Forest", "Gray Ogre"]);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, claw);
+        s.advance_to_step(StepKind::CombatDamage);
+        for _ in 0..10 {
+            if ogre_window(&s) || s.game().state.stack_objects.is_empty() {
+                break;
+            }
+            s.pass_priority();
+        }
+        s
+    }
+
+    fn ogre_window(s: &Scenario) -> bool {
+        use managym::flow::decision::Decision;
+        matches!(
+            s.game()
+                .state
+                .suspended_decision
+                .as_ref()
+                .map(|d| &d.decision),
+            Some(Decision::CastDuringResolution { .. })
+        )
+    }
+
+    #[test]
+    fn cruelclaw_casts_the_exiled_nonland_by_discarding_a_card() {
+        let mut s = cruelclaw_hit(1);
+        assert!(ogre_window(&s), "{:?}", s.action_space());
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 0, "Shock discarded");
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Exile),
+            1,
+            "the exiled land stays exiled"
+        );
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    #[test]
+    fn cruelclaw_declined_cast_leaves_the_card_exiled_and_the_hand_alone() {
+        let mut s = cruelclaw_hit(1);
+        assert!(ogre_window(&s));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Exile),
+            2,
+            "land and nonland stay exiled"
+        );
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
+
+    #[test]
+    fn cruelclaw_with_an_empty_hand_cannot_cast() {
+        let s = cruelclaw_hit(0);
+        assert!(!ogre_window(&s));
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 2);
     }
 }

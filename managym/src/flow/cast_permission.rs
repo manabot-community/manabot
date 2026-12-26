@@ -193,7 +193,8 @@ impl PlayPermission<'_> {
             }
             PlayCost::WithoutPayingManaCost
             | PlayCost::PayLifeManaValue
-            | PlayCost::PayCountersManaValue(_) => Some(ManaCost::default()),
+            | PlayCost::PayCountersManaValue(_)
+            | PlayCost::Discard => Some(ManaCost::default()),
             PlayCost::Mana(cost)
             | PlayCost::Miracle(cost)
             | PlayCost::Sneak(Some(cost))

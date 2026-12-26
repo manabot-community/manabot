@@ -843,6 +843,8 @@ pub enum CastAlternative {
     /// announcement order (CR 118.9a, 601.2b).
     Cost(usize),
     PayCountersManaValue(CounterKind),
+    /// Discard a card in place of the mana cost (CR 118.9, 701.9a).
+    Discard,
     /// The cost of the keyword that changes the spell's text (CR 702.96a,
     /// 702.148a); the spell profile selects that text.
     #[serde(untagged)]

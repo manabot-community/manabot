@@ -4504,6 +4504,7 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
             " by paying {} counters equal to the spell’s mana value instead of its mana cost",
             counter_description(*kind)
         ),
+        (PlayCost::Discard, _) => " by discarding a card rather than paying its mana cost".into(),
         (PlayCost::WithoutPayingManaCost, false) => " without paying its mana cost".into(),
         (PlayCost::WithoutPayingManaCost, true) => " without paying their mana costs".into(),
         (PlayCost::Mana(cost) | PlayCost::Miracle(cost), false) => {

@@ -52,6 +52,7 @@ fn cast_window_accepts_only_costs_available_during_resolution() {
     };
     for cost in [
         PlayCost::PayCountersManaValue(CounterKind::Energy),
+        PlayCost::Discard,
         PlayCost::Normal,
         PlayCost::OwnManaCost,
         PlayCost::WithoutPayingManaCost,

@@ -463,6 +463,9 @@ impl ExecutionNote for CastChoices {
                 "for {} counters equal to its mana value",
                 counter_description(*kind)
             )),
+            Some(CastAlternative::Discard) => {
+                facts.push("by discarding a card instead of paying its mana cost".into())
+            }
             Some(CastAlternative::Free) => facts.push("without paying its mana cost".into()),
             Some(CastAlternative::Permission) => facts.push("for the permission's cost".into()),
             Some(CastAlternative::Warp) => facts.push("for its warp cost".into()),
