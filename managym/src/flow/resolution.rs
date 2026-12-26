@@ -36,13 +36,13 @@ use crate::{
     },
     state::{
         ability::{
-            clause_requirements, effect_target_clauses, Ability, Actor, Aggregate, AttachHost,
+            clause_requirements, effect_target_clauses, Actor, Aggregate, AttachHost,
             BoundController, CastFrom, CastManaValue, CastWindow, CompareOp, Condition,
             ContextRead, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
             EffectValue, Except, ExileStop, ExileViewer, HistoryTurn, LibraryEnd, LinkedChooser,
             LinkedExile, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector,
             PropertyValue, TargetClauseRef, TargetRequirement, TargetSpec, TargetsTogether,
-            TriggerCondition, TriggerRule, TriggerSubject, TurnStep, ValueNeeds,
+            TriggerCondition, TriggerRule, TriggerSubject, TriggeredAbility, TurnStep, ValueNeeds,
             SELECT_EXACTLY_MAX,
         },
         binding::ZoneSelection,
@@ -2600,7 +2600,7 @@ impl Game {
                 if effects.iter().any(Effect::retains_copy_ability) =>
             {
                 Some(Arc::new(CopyException::GrantTriggered(Box::new(
-                    Ability::Triggered {
+                    TriggeredAbility {
                         condition: condition.clone(),
                         intervening_if: intervening_if.clone(),
                         program: rule.program.clone(),

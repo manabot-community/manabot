@@ -10,7 +10,7 @@ use crate::{
         triggers::{indexed_condition_kinds, EventKinds},
     },
     state::{
-        ability::{Ability, PlayerSelector},
+        ability::{PlayerSelector, TriggeredAbility},
         card::{
             CardType, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility,
             StaticScope,
@@ -167,9 +167,8 @@ impl BoardFeatures {
         }
     }
 
-    fn include_trigger(&mut self, ability: &Ability) {
-        let Ability::Triggered { condition, .. } = ability;
-        self.triggers = self.triggers | indexed_condition_kinds(condition);
+    fn include_trigger(&mut self, ability: &TriggeredAbility) {
+        self.triggers = self.triggers | indexed_condition_kinds(&ability.condition);
     }
 
     fn include_static(&mut self, ability: &StaticAbility) {
@@ -234,7 +233,7 @@ fn printed_features(face: &PrintedCharacteristics) -> BoardFeatures {
     }
     // CR 702.174b: the permanent-spell gift trigger is seeded from the face.
     if let Some(gift) = face.gift().filter(|_| face.types.is_permanent()) {
-        features.include_trigger(&Ability::gift_enters(gift, PlayerSelector::You));
+        features.include_trigger(&TriggeredAbility::gift_enters(gift, PlayerSelector::You));
     }
     for ability in &face.statics {
         features.include_static(ability);

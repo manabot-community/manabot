@@ -3405,7 +3405,7 @@ mod tests {
         },
         flow::{decision::SuspendedResolution, zones::TransformCause},
         state::{
-            ability::{Ability, Aggregate, ObjectProperty, ObjectSelector},
+            ability::{Aggregate, ObjectProperty, ObjectSelector, TriggeredAbility},
             effect::EffectDuration,
             game_object::{Object, ObjectKind, PublicId},
             permanent::CounterKind,
@@ -4166,7 +4166,7 @@ mod tests {
         let cecil = pack
             .instantiate("Cecil, Dark Knight", viewer, PublicId(0))
             .unwrap();
-        let inherited = CopyException::GrantTriggered(Box::new(Ability::Triggered {
+        let inherited = CopyException::GrantTriggered(Box::new(TriggeredAbility {
             condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
             program: vec![Effect::gain_life(2)].into(),
@@ -4398,7 +4398,7 @@ mod tests {
             .stack_objects_mut()
             .push(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
                 source_face: Some(Arc::new(PrintedCharacteristics {
-                    abilities: vec![Ability::Triggered {
+                    abilities: vec![TriggeredAbility {
                         condition: TriggerCondition::DealsDamage {
                             kind: DamageKind::Any,
                             source: TriggerSubject::This,

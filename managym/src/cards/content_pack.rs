@@ -20,16 +20,15 @@ use managym_cards as _;
 
 use super::fixtures;
 use super::names::{NameCandidate, NameVocabulary};
-#[cfg(any(feature = "python", test))]
-use super::tokens::{definition_tokens_unchecked, name_value, TokenKind};
 use crate::agent::observation::KeywordData;
 use crate::allocator::immortal;
+use crate::compiler::{self, CompiledFace};
 use crate::state::{
-    ability::{Ability, Condition, PaymentCost},
+    ability::{Condition, PaymentCost},
     card::{
         AdditionalCost, CardDefId, CardDefinition, CardSets, EmblemDefinition, InsetSpell,
         MeldResultDefinition, ObjectDefinition, PrintedCharacteristics, SpellProfile,
-        StaticAbility, TokenDefinition,
+        TokenDefinition,
     },
     game_object::{
         CopiableValues, Object, ObjectKind, PermanentLki, PlayerId, PublicId, TransformingFaces,
@@ -73,6 +72,9 @@ pub struct CatalogRow {
     pub kind: DefinitionKind,
     /// A made-up card for rules tests, in no set file.
     pub fixture: bool,
+    compiled: CompiledFace,
+    inset: Option<Box<CompiledFace>>,
+    split_left: Option<Box<CompiledFace>>,
 }
 
 #[derive(Clone)]
@@ -137,25 +139,9 @@ fn state_digest_binds_a_token_when_it_enters_the_game() {
 /// A catalog program that can request cards from outside the game.
 #[cfg(any(feature = "python", test))]
 pub(crate) fn accesses_outside_game(id: CardDefId) -> bool {
-    static ACCESS: OnceLock<Vec<bool>> = OnceLock::new();
-    ACCESS
-        .get_or_init(|| {
-            let pack = default_content_pack();
-            let variant = TokenKind::Variant as u16;
-            let learn = (variant, name_value("Effect::Learn"));
-            let outside = (variant, name_value("ObjectSelector::OutsideGame"));
-            pack.definitions()
-                .map(|definition| {
-                    definition_tokens_unchecked(definition, pack)
-                        .expect("serializable definition")
-                        .into_iter()
-                        .any(|token| token == learn || token == outside)
-                })
-                .collect()
-        })
-        .get(id.0 as usize)
-        .copied()
-        .unwrap_or(false)
+    default_content_pack()
+        .row(id)
+        .is_some_and(|row| row.compiled.accesses_outside_game)
 }
 
 /// What the definition can read from the mana on its payment receipt.
@@ -188,33 +174,10 @@ pub(crate) fn as_cast_condition(
 ) -> Option<std::borrow::Cow<'static, Condition>> {
     use std::borrow::Cow;
 
-    type Conditions = Vec<OnceLock<Option<Box<Condition>>>>;
-    static PRINTED: OnceLock<Conditions> = OnceLock::new();
-    static INSET: OnceLock<Conditions> = OnceLock::new();
-    static LEFT: OnceLock<Conditions> = OnceLock::new();
-
-    let pack = default_content_pack();
-    let cache = pack.definition(id).and_then(|row| {
-        if Arc::ptr_eq(face, &row.printed) {
-            return Some(&PRINTED);
-        }
-        let inset = row.printed.inset.as_ref()?;
-        if Arc::ptr_eq(face, inset.characteristics()) {
-            return Some(&INSET);
-        }
-        match inset {
-            InsetSpell::Split { left, .. } if Arc::ptr_eq(face, left) => Some(&LEFT),
-            _ => None,
-        }
-    });
-    let Some(cache) = cache else {
-        return face.as_cast_condition().map(Cow::Owned);
-    };
-    let entries = cache.get_or_init(|| vec![OnceLock::new(); pack.rows.len()]);
-    entries[id.0 as usize]
-        .get_or_init(|| face.as_cast_condition().map(Box::new))
-        .as_deref()
-        .map(Cow::Borrowed)
+    match default_content_pack().compiled(id, face) {
+        Some(compiled) => compiled.as_cast.as_deref().map(Cow::Borrowed),
+        None => face.as_cast_condition().map(Cow::Owned),
+    }
 }
 
 #[test]
@@ -222,6 +185,7 @@ fn as_cast_condition_matches_each_printing_and_changed_text() {
     let pack = default_content_pack();
     for (id, row) in pack.definition_entries() {
         let check = |face: &Arc<PrintedCharacteristics>| {
+            assert!(pack.compiled(id, face).is_some(), "{}", face.name);
             assert_eq!(
                 as_cast_condition(id, face).as_deref(),
                 face.as_cast_condition().as_ref(),
@@ -241,8 +205,46 @@ fn as_cast_condition_matches_each_printing_and_changed_text() {
     let face = &pack.definition(id).unwrap().printed;
     let mut changed = Arc::clone(face);
     Arc::make_mut(&mut changed).spell_effects = Default::default();
+    assert!(pack.compiled(id, &changed).is_none());
     assert!(as_cast_condition(id, &changed).is_none());
     assert!(as_cast_condition(id, face).is_some());
+}
+
+#[test]
+fn outside_game_access_matches_the_catalog_programs() {
+    use super::tokens::{definition_tokens_unchecked, name_value, TokenKind};
+
+    let pack = default_content_pack();
+    let access = ["Effect::Learn", "ObjectSelector::OutsideGame"]
+        .map(|name| (TokenKind::Variant as u16, name_value(name)));
+    for (id, row) in pack.definition_entries() {
+        let tokens = definition_tokens_unchecked(row, pack).unwrap();
+        assert_eq!(
+            accesses_outside_game(id),
+            tokens.iter().any(|token| access.contains(token)),
+            "{}",
+            row.name
+        );
+    }
+}
+
+#[test]
+fn late_registration_compiles_the_new_face_and_its_keyword_trigger() {
+    use crate::state::{ability::Effect, card::StaticAbility};
+    let mut pack = default_content_pack().clone();
+    let mut card = fixtures::thornwood_arbor();
+    card.printed.name = "Warded Student".into();
+    card.printed
+        .statics
+        .push(StaticAbility::Ward(PaymentCost::Life(1)));
+    card.printed.spell_effects = vec![Effect::Learn].into();
+    pack.register_card(card);
+
+    let id = pack.definition_id("Warded Student").unwrap();
+    let face = &pack.definition(id).unwrap().printed;
+    assert!(matches!(face.abilities.as_slice(), [trigger] if trigger.is_ward()));
+    assert!(pack.compiled(id, face).unwrap().accesses_outside_game);
+    assert!(pack.compiled(id, &Arc::new((**face).clone())).is_none());
 }
 
 /// Whether the visible face has a prototype card's alternative mana cost.
@@ -606,19 +608,19 @@ impl ContentPack {
 
     /// Index card faces by name and tokens and emblems by key.
     fn register(&mut self, mut definition: ObjectDefinition, kind: DefinitionKind, fixture: bool) {
+        let compiled = compiler::lower(&mut definition).expect("valid card definition");
+        let compile_inset = |face| Box::new(compiler::analyze_face(face).expect("valid inset"));
+        let inset = definition
+            .inset
+            .as_ref()
+            .map(|spell| compile_inset(spell.characteristics()));
+        let split_left = definition
+            .split_halves()
+            .map(|(left, _)| compile_inset(left));
         self.names.take();
         self.digest.take();
         self.public_definitions.take();
-        let keyword_triggers: Vec<Ability> = definition
-            .statics
-            .iter()
-            .flat_map(StaticAbility::keyword_triggers)
-            .collect();
-        if !keyword_triggers.is_empty() {
-            Arc::make_mut(&mut definition.printed)
-                .abilities
-                .extend(keyword_triggers);
-        }
+        self.watched_cast_names.take();
         let definition_id = CardDefId(
             self.rows
                 .len()
@@ -650,6 +652,9 @@ impl ContentPack {
             );
         }
         self.rows.push(CatalogRow {
+            compiled,
+            inset,
+            split_left,
             definition,
             kind,
             fixture,
@@ -786,6 +791,26 @@ impl ContentPack {
     /// The row of the token definition keyed `key` (`token.<name>`).
     pub fn token_id(&self, key: &str) -> Option<CardDefId> {
         self.tokens_by_key.get(key).copied()
+    }
+
+    /// Copy exceptions and scenario edits can retain an id while changing the face.
+    pub(crate) fn compiled(
+        &self,
+        id: CardDefId,
+        face: &Arc<PrintedCharacteristics>,
+    ) -> Option<&CompiledFace> {
+        let row = self.row(id)?;
+        if Arc::ptr_eq(&row.definition.printed, face) {
+            return Some(&row.compiled);
+        }
+        let inset = row.definition.inset.as_ref()?;
+        if Arc::ptr_eq(inset.characteristics(), face) {
+            return row.inset.as_deref();
+        }
+        match inset {
+            InsetSpell::Split { left, .. } if Arc::ptr_eq(left, face) => row.split_left.as_deref(),
+            _ => None,
+        }
     }
 
     pub fn definition(&self, id: CardDefId) -> Option<&ObjectDefinition> {

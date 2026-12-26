@@ -221,8 +221,8 @@ fn a_countered_x_spell_keeps_its_stack_mana_value_for_its_cast_trigger() {
         agent::observation::Observation,
         state::{
             ability::{
-                Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue,
-                ObjectProperty, ObjectSelector, PlayerSelector, TriggerCondition,
+                Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty,
+                ObjectSelector, PlayerSelector, TriggerCondition, TriggeredAbility,
             },
             game_object::{PlayerId, Target},
             player::ManaPayment,
@@ -241,7 +241,7 @@ fn a_countered_x_spell_keeps_its_stack_mana_value_for_its_cast_trigger() {
     inject_ability(
         &mut s,
         watcher,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::casts(Actor::Opponent, CardPredicate::default()),
             intervening_if: Some(Condition::compare(mana_value.clone(), CompareOp::Eq, 5)),
             program: vec![Effect::LoseLife {

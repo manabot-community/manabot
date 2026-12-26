@@ -3319,7 +3319,9 @@ fn history_folding_is_independent_of_a_closed_opposing_roster() {
 
 #[test]
 fn counter_history_readers_distinguish_counters_put_this_turn() {
-    use managym::state::ability::{Ability, Actor, Condition, Effect, TriggerCondition, TurnStep};
+    use managym::state::ability::{
+        Actor, Condition, Effect, TriggerCondition, TriggeredAbility, TurnStep,
+    };
 
     let entries = [("Mountain", 24), ("Gray Ogre", 16)];
     let mut game = position(&["Mountain"], &entries, "Gray Ogre");
@@ -3333,7 +3335,7 @@ fn counter_history_readers_distinguish_counters_put_this_turn() {
         .unwrap();
     let o0 = game.permanent_object(reader0).unwrap();
     let o1 = game.permanent_object(reader1).unwrap();
-    let reader_ability = Ability::Triggered {
+    let reader_ability = TriggeredAbility {
         condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
         intervening_if: Some(Condition::PutCounterOnSourceThisTurn { kind: None }),
         program: vec![Effect::gain_life(1)].into(),
@@ -3401,7 +3403,7 @@ fn targeted_history_readers_distinguish_who_targeted_this_turn() {
 #[test]
 fn granted_source_history_reader_distinguishes_combat_damage() {
     use managym::state::{
-        ability::{Ability, Actor, Condition, Effect, TriggerCondition, TurnStep},
+        ability::{Actor, Condition, Effect, TriggerCondition, TriggeredAbility, TurnStep},
         card::StaticScope,
         predicate::CardPredicate,
     };
@@ -3426,7 +3428,7 @@ fn granted_source_history_reader_distinguishes_combat_damage() {
     let grant = StaticAbility::continuous(
         StaticScope::you_control(CardPredicate::creature()),
         None,
-        vec![Modification::GrantTriggered(Box::new(Ability::Triggered {
+        vec![Modification::GrantTriggered(Box::new(TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: Some(Condition::SourceDealtCombatDamage),
             program: vec![Effect::gain_life(1)].into(),

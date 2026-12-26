@@ -268,6 +268,7 @@ its recorded `DefinitionKind` (`Card`, `BackFace`, `MeldResult`, `Token`,
 `Emblem`), `fixture` flag, and precomputed `CompiledFace` metadata. Read the
 row with `row(id)` or iterate `rows()`.
 Pool admission, state edits and Python consumers use this classification.
+Inside the engine, look up compiled facts using both the id and the face.
 
 ```rust
 let pack = default_content_pack();
@@ -1475,10 +1476,10 @@ use a single branch.
 Entwine, Optional, Bargain and Gift. Use `AdditionalCostPaid(Bargain)` or
 `AdditionalCostPaid(Squad)` to check a specific payment and
 `TimesAdditionalCostPaid(Squad)` to count it. Offspring and Gift keep
-`OffspringPaid` and `GiftPromised` in the `0.4.x` serialized vocabulary; all
-engine readers route them alongside `AdditionalCostPaid` through
-`Condition::additional_cost_paid()`, which reads
-`AnnouncedCosts::paid_count(kind)`.
+`OffspringPaid` and `GiftPromised` in the `0.4.x` serialized vocabulary.
+`Condition::additional_cost_paid()` returns the same cost kind for each
+alias and its `AdditionalCostPaid` form. Evaluation tests
+`AnnouncedCosts::paid_count(kind) > 0`.
 Stack spells and triggers carrying a nonzero
 Multikicker or Squad count expose `StackObjectData.additional_cost_count`
 (omitted when zero). Keyword alternatives and marked `Pay` entries record

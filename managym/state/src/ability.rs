@@ -12,36 +12,72 @@ use super::predicate::CardPredicate;
 use super::zone::{ZoneSet, ZoneType};
 use crate::card::GiftKind;
 
-#[derive(
-    managym_state_derive::Authoring,
-    managym_state_derive::CatalogBin,
-    Clone,
-    Debug,
-    PartialEq,
-    Eq,
-    serde::Serialize,
-    crate::walk::Walk,
-)]
-pub enum Ability {
-    Triggered {
-        condition: TriggerCondition,
-        /// Intervening "if" clause (CR 603.4): the ability triggers only if
-        /// this holds when its trigger event occurs, and does nothing unless
-        /// it still holds as it resolves.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        intervening_if: Option<Condition>,
-        #[serde(rename = "effects")]
-        program: Program,
-    },
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TriggeredAbility {
+    pub condition: TriggerCondition,
+    /// Intervening "if" clause (CR 603.4). Check both at the trigger event
+    /// and again as the ability resolves.
+    pub intervening_if: Option<Condition>,
+    pub program: Program,
 }
 
-impl Ability {
+// compatibility: remove in 0.5.0 (engine-refactor)
+// The variant name and field order also identify the program's learning tokens.
+impl serde::Serialize for TriggeredAbility {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStructVariant;
+        let len = 2 + usize::from(self.intervening_if.is_some());
+        let mut ability = serializer.serialize_struct_variant("Ability", 0, "Triggered", len)?;
+        ability.serialize_field("condition", &self.condition)?;
+        if self.intervening_if.is_some() {
+            ability.serialize_field("intervening_if", &self.intervening_if)?;
+        }
+        ability.serialize_field("effects", &self.program)?;
+        ability.end()
+    }
+}
+
+impl crate::walk::Walk for TriggeredAbility {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+        v.variant("Ability", "Triggered");
+        v.field("Ability::Triggered", "condition", &self.condition);
+        self.condition.walk(v);
+        v.field("Ability::Triggered", "intervening_if", &self.intervening_if);
+        self.intervening_if.walk(v);
+        v.field("Ability::Triggered", "effects", &self.program);
+        self.program.walk(v);
+    }
+}
+
+// compatibility: remove in 0.5.0 (engine-refactor)
+impl crate::catalog_bin::CatalogBin for TriggeredAbility {
+    fn encode(&self, out: &mut Vec<u8>) {
+        out.push(0);
+        self.condition.encode(out);
+        self.intervening_if.encode(out);
+        self.program.encode(out);
+    }
+
+    fn decode(input: &mut crate::catalog_bin::Reader) -> Self {
+        if input.byte() != 0 {
+            input.unknown("Ability");
+        }
+        Self {
+            condition: TriggerCondition::decode(input),
+            intervening_if: Option::decode(input),
+            program: Program::decode(input),
+        }
+    }
+}
+
+impl TriggeredAbility {
     pub fn enters(effects: impl Into<Program>) -> Self {
         Self::when_enters(TriggerSubject::This, effects)
     }
 
     pub fn when_enters(subject: TriggerSubject, effects: impl Into<Program>) -> Self {
-        Self::Triggered {
+        Self {
             condition: TriggerCondition::EntersTheBattlefield {
                 subject,
                 per: Per::Object,
@@ -53,7 +89,7 @@ impl Ability {
 
     /// "Whenever you draw your second card each turn, [effects]."
     pub fn on_second_draw(effects: Vec<Effect>) -> Self {
-        Self::Triggered {
+        Self {
             condition: TriggerCondition::Draws {
                 except_first_in_draw_step: false,
                 who: Actor::You,
@@ -67,7 +103,7 @@ impl Ability {
 
     /// A Saga's chapter ability (CR 715.2).
     pub fn chapter(chapter: u8, effects: Vec<Effect>) -> Self {
-        Self::Triggered {
+        Self {
             intervening_if: None,
             condition: TriggerCondition::Chapter { chapter },
             program: effects.into(),
@@ -75,7 +111,7 @@ impl Ability {
     }
 
     pub fn when_you_gain_life(effect: Effect) -> Self {
-        Self::Triggered {
+        Self {
             condition: TriggerCondition::GainsLife {
                 who: Actor::You,
                 nth: None,
@@ -88,7 +124,7 @@ impl Ability {
 
     /// The triggered rule represented by printed or granted ward (CR 702.21).
     pub fn ward(cost: PaymentCost) -> Self {
-        Self::Triggered {
+        Self {
             intervening_if: None,
             condition: TriggerCondition::BecomesTargeted {
                 subject: TriggerSubject::This,
@@ -112,7 +148,7 @@ impl Ability {
 
     /// Whether this is ward's triggered ability (CR 702.21a), printed or granted.
     pub fn is_ward(&self) -> bool {
-        let Self::Triggered {
+        let Self {
             condition:
                 TriggerCondition::BecomesTargeted {
                     subject: TriggerSubject::This,
@@ -141,7 +177,7 @@ impl Ability {
     /// Evoke's triggered ability (CR 702.74a): "When this permanent enters,
     /// if its evoke cost was paid, its controller sacrifices it."
     pub fn evoke() -> Self {
-        Self::Triggered {
+        Self {
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
                 per: Per::Object,
@@ -156,7 +192,7 @@ impl Ability {
     /// The triggered ability a blitzed creature gains (CR 702.152a): "When
     /// this creature dies, draw a card."
     pub fn blitz_dies() -> Self {
-        Self::Triggered {
+        Self {
             condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
             program: vec![Effect::draw_cards(1.into())].into(),
@@ -167,7 +203,7 @@ impl Ability {
     /// ability: "When this permanent enters, if the gift was promised, [the
     /// promised opponent gets the gift]."
     pub fn gift_enters(gift: GiftKind, player: PlayerSelector) -> Self {
-        Self::Triggered {
+        Self {
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
                 per: Per::Object,
@@ -179,7 +215,7 @@ impl Ability {
 
     /// CR 702.32a checks whether removal succeeded, even if it took the last counter.
     pub fn fading() -> Self {
-        Self::Triggered {
+        Self {
             intervening_if: None,
             condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
             program: vec![
@@ -204,7 +240,7 @@ impl Ability {
     /// permanent, sacrifice it." Its entry counters are an entry replacement.
     pub fn vanishing() -> [Self; 2] {
         [
-            Self::Triggered {
+            Self {
                 intervening_if: Some(Condition::at_least(
                     ObjectSelector::This
                         .property(ObjectProperty::Counters(CounterKind::Time), Aggregate::Sum),
@@ -217,7 +253,7 @@ impl Ability {
                 )]
                 .into(),
             },
-            Self::Triggered {
+            Self {
                 intervening_if: None,
                 condition: TriggerCondition::LastCounterRemoved {
                     subject: TriggerSubject::This,
@@ -230,7 +266,7 @@ impl Ability {
 
     /// Prowess (CR 702.108) is the same triggered ability on a card, token or grant.
     pub fn prowess() -> Self {
-        Self::Triggered {
+        Self {
             intervening_if: None,
             condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
             program: vec![Effect::until_end_of_turn(
@@ -245,7 +281,7 @@ impl Ability {
     /// the battlefield, if it had no -1/-1 counters on it, return it to the
     /// battlefield under its owner's control with a -1/-1 counter on it."
     pub fn persist() -> Self {
-        Self::Triggered {
+        Self {
             intervening_if: Some(Condition::compare(
                 ObjectSelector::This.property(
                     ObjectProperty::Counters(CounterKind::MinusOneMinusOne),
@@ -277,7 +313,7 @@ impl Ability {
 
     /// "When this creature exploits a creature, [effects]" (CR 702.110b).
     pub fn when_exploits(effects: Vec<Effect>) -> Self {
-        Self::Triggered {
+        Self {
             intervening_if: None,
             condition: TriggerCondition::Exploits {
                 subject: TriggerSubject::This,
@@ -291,7 +327,7 @@ impl Ability {
     /// creature with greater power, put a +1/+1 counter on this creature."
     /// Each instance triggers separately (CR 702.149b).
     pub fn training() -> Self {
-        Self::Triggered {
+        Self {
             intervening_if: None,
             condition: TriggerCondition::Attacks {
                 subject: TriggerSubject::This,
@@ -307,7 +343,7 @@ impl Ability {
 
     /// "Whenever this creature trains, [effects]" (CR 702.149c).
     pub fn when_trains(effects: Vec<Effect>) -> Self {
-        Self::Triggered {
+        Self {
             intervening_if: None,
             condition: TriggerCondition::Trains {
                 subject: TriggerSubject::This,
@@ -322,7 +358,7 @@ impl Ability {
     pub fn firebending(amount: u8) -> Self {
         let mut mana = Mana::default();
         mana.mana[super::mana::Color::Red as usize] = amount;
-        Self::Triggered {
+        Self {
             intervening_if: None,
             condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
             program: vec![Effect::AddMana {
@@ -337,7 +373,7 @@ impl Ability {
     /// Decayed's triggered ability (CR 702.147a): "When this creature
     /// attacks, sacrifice it at end of combat."
     pub fn decayed() -> Self {
-        Self::Triggered {
+        Self {
             intervening_if: None,
             condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
             program: vec![Effect::CreateDelayedTrigger {
@@ -366,7 +402,7 @@ impl Ability {
     /// counter is removed from this permanent, exile it, then you may cast it
     /// transformed without paying its mana cost."
     pub fn siege_defeat() -> Self {
-        Self::Triggered {
+        Self {
             intervening_if: None,
             condition: TriggerCondition::LastCounterRemoved {
                 subject: TriggerSubject::This,
@@ -384,15 +420,10 @@ impl Ability {
     }
 
     pub fn trigger_rule(&self) -> TriggerRule<'_> {
-        let Self::Triggered {
-            program,
-            intervening_if,
-            condition,
-        } = self;
         TriggerRule {
-            event: TriggerCarrier::Condition(condition),
-            program,
-            intervening_if: intervening_if.as_ref(),
+            event: TriggerCarrier::Condition(&self.condition),
+            program: &self.program,
+            intervening_if: self.intervening_if.as_ref(),
         }
     }
 }
@@ -1190,7 +1221,7 @@ pub enum TriggerCondition {
     /// controller as the event happens ("attacks while saddled", "during
     /// your turn"). A possession gate ("as long as ..., has [ability]") is a
     /// static grant instead (CR 113.3d); intervening-if clauses are
-    /// `Ability::Triggered::intervening_if`.
+    /// `TriggeredAbility::intervening_if`.
     While {
         holds: Condition,
         condition: Box<TriggerCondition>,
@@ -1901,6 +1932,17 @@ impl ContextRead {
 }
 
 impl Condition {
+    /// The additional cost tested by this condition, including the two
+    /// spellings retained in the 0.4.x catalog and token vocabulary.
+    pub fn additional_cost_paid(&self) -> Option<AdditionalCostKind> {
+        match self {
+            Self::GiftPromised => Some(AdditionalCostKind::Gift),
+            Self::OffspringPaid => Some(AdditionalCostKind::Offspring),
+            Self::AdditionalCostPaid(kind) => Some(*kind),
+            _ => None,
+        }
+    }
+
     pub fn not(condition: Condition) -> Self {
         Self::Not(Box::new(condition))
     }
@@ -6186,6 +6228,7 @@ pub enum Effect {
     ForEachColor {
         effects: Vec<Effect>,
     },
+    // compatibility: move to RuntimeOp in Phase 5
     /// Internal cursor emitted by `ForEachColor`: the color the following
     /// instructions read, and whether the iteration is still running.
     #[author(runtime)]
@@ -6561,6 +6604,7 @@ pub enum Effect {
     },
     /// CR 702.154a: the source attacker taps the chosen creature as its
     /// enlist cost. Only an enlist choice (`Decision::ChooseObject`) carries it.
+    #[author(runtime)]
     Enlist,
 }
 
@@ -10774,13 +10818,13 @@ pub struct EffectiveTrigger {
     /// in an effective ability list.
     #[serde(skip)]
     pub slot: usize,
-    pub ability: Ability,
+    pub ability: TriggeredAbility,
     pub program: bool,
 }
 
 impl EffectiveTrigger {
     /// A printed or copied ability at `slot` of its object's printed set.
-    pub fn printed(slot: usize, ability: Ability) -> Self {
+    pub fn printed(slot: usize, ability: TriggeredAbility) -> Self {
         Self {
             origin: AbilityOrigin::Own,
             inherited_from: None,
@@ -11407,7 +11451,7 @@ mod tests {
     #[test]
     fn counter_unless_pays_names_its_object_for_reads_and_targeting() {
         use crate::ability::{
-            Ability, ContextRead, Effect, ObjectSelector, PaymentCost, TargetSpec,
+            ContextRead, Effect, ObjectSelector, PaymentCost, TargetSpec, TriggeredAbility,
         };
         let tax = |what| Effect::CounterUnlessPays {
             what,
@@ -11416,8 +11460,8 @@ mod tests {
             exile_if: None,
             if_paid: Vec::new(),
         };
-        let ward = Ability::ward(PaymentCost::Life(1));
-        let Ability::Triggered { program, .. } = &ward;
+        let ward = TriggeredAbility::ward(PaymentCost::Life(1));
+        let TriggeredAbility { program, .. } = &ward;
         assert!(program.reads(ContextRead::TriggeringObject));
         assert!(program.all_effects().all(|e| e.declared_target().is_none()));
         let targeted = tax(ObjectSelector::target(TargetSpec::spell()));
@@ -11651,6 +11695,23 @@ fn is_one_trigger(max: &u8) -> bool {
 
 #[test]
 fn additional_cost_reads_require_cast_context() {
+    for (alias, kind) in [
+        (Condition::GiftPromised, AdditionalCostKind::Gift),
+        (Condition::OffspringPaid, AdditionalCostKind::Offspring),
+    ] {
+        let canonical = Condition::AdditionalCostPaid(kind);
+        assert_eq!(alias.additional_cost_paid(), Some(kind));
+        assert_eq!(
+            alias.additional_cost_paid(),
+            canonical.additional_cost_paid()
+        );
+        assert_eq!(alias.needs(), canonical.needs());
+        assert_eq!(
+            alias.reads(ContextRead::SourceCastPayment),
+            canonical.reads(ContextRead::SourceCastPayment)
+        );
+    }
+    assert_eq!(Condition::Kicked.additional_cost_paid(), None);
     for condition in [
         Condition::AdditionalCostPaid(AdditionalCostKind::Bargain),
         Condition::OffspringPaid,

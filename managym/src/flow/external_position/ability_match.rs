@@ -6,8 +6,8 @@ use crate::{
     cards::content_pack::default_content_pack,
     state::{
         ability::{
-            Ability, ContextRead, Per, TargetRequirement, TriggerCarrier, TriggerCondition,
-            TriggerRule, TurnStep,
+            ContextRead, Per, TargetRequirement, TriggerCarrier, TriggerCondition, TriggerRule,
+            TriggeredAbility, TurnStep,
         },
         card::{ActivatedAbilityDefinition, CardDefId, PrintedCharacteristics},
         mana::ManaCost,
@@ -127,7 +127,7 @@ pub(super) fn projected_trigger_mode(rule: TriggerRule<'_>) -> Option<&'static s
         return None;
     };
     let mode = trigger_mode(condition)?;
-    if mode == "SpellCast" && rule == Ability::prowess().trigger_rule() {
+    if mode == "SpellCast" && rule == TriggeredAbility::prowess().trigger_rule() {
         return Some("Prowess");
     }
     Some(mode)
@@ -178,7 +178,7 @@ impl AbilityRef {
             return None;
         }
         let mode = self.trigger_mode.as_deref()?;
-        let prowess = (mode == "Prowess").then(Ability::prowess);
+        let prowess = (mode == "Prowess").then(TriggeredAbility::prowess);
         let candidates = face.abilities.iter().enumerate().filter(|(_, ability)| {
             let rule = ability.trigger_rule();
             let event_agrees = if let Some(prowess) = &prowess {

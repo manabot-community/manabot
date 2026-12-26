@@ -154,7 +154,9 @@ fn cr_610_3d_banisher_priests_return_both_cards_together() {
         play::{cast, enter_until_target, settle, spend_colorless},
     };
     use managym::state::{
-        ability::{Ability, Condition, Effect, ObjectSelector, TriggerCondition, TriggerSubject},
+        ability::{
+            Condition, Effect, ObjectSelector, TriggerCondition, TriggerSubject, TriggeredAbility,
+        },
         predicate::CardPredicate,
     };
 
@@ -171,7 +173,7 @@ fn cr_610_3d_banisher_priests_return_both_cards_together() {
         inject_ability(
             &mut s,
             card,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                     per: managym_state::ability::Per::Object,
@@ -218,7 +220,7 @@ fn banisher_priest_leaving_early_exiles_nothing_and_the_returned_card_misses_its
         play::{bolt, enter_until_target},
     };
     use managym::state::{
-        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility},
         predicate::CardPredicate,
     };
 
@@ -229,7 +231,7 @@ fn banisher_priest_leaving_early_exiles_nothing_and_the_returned_card_misses_its
         inject_ability(
             &mut s,
             ogre_card,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition: TriggerCondition::dies(TriggerSubject::another(
                     CardPredicate::creature(),
                 )),

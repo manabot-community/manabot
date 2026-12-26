@@ -4,7 +4,6 @@
 
 use crate::state::cost_modification::{CostChange, CostModification, CostTarget, ManaAmount};
 use crate::state::permission::PlayKeyword;
-use crate::state::stack_object::AdditionalCostKind;
 use crate::{
     cards::content_pack::default_content_pack,
     flow::{
@@ -18,9 +17,9 @@ use crate::{
     },
     state::{
         ability::{
-            Ability, AbilityOrigin, Actor, Aggregate, BoundController, Condition, Effect,
-            EffectValue, EffectiveTrigger, Except, GrantKey, ManaTypeSource, ObjectProperty,
-            ObjectSelector, PlayerQuantity, PlayerSelector, PropertyValue, ValueNeeds, Whose,
+            AbilityOrigin, Actor, Aggregate, BoundController, Condition, Effect, EffectValue,
+            EffectiveTrigger, Except, GrantKey, ManaTypeSource, ObjectProperty, ObjectSelector,
+            PlayerQuantity, PlayerSelector, PropertyValue, TriggeredAbility, ValueNeeds, Whose,
         },
         card::{
             AbilityGrant, ActivatedAbilityDefinition, ActivationZone, AttachedGrant, CardType,
@@ -1906,7 +1905,7 @@ enum Operation<N = EffectValue> {
         strips: bool,
     },
     Inherit,
-    CatalogTrigger(Box<crate::state::ability::Ability>),
+    CatalogTrigger(Box<TriggeredAbility>),
     AttachedActivated {
         ability: Box<ActivatedAbilityDefinition>,
         index: usize,
@@ -2938,7 +2937,7 @@ fn build_seed(
             .triggered_abilities
             .push(EffectiveTrigger::printed(
                 source.abilities.len(),
-                Ability::gift_enters(gift, player),
+                TriggeredAbility::gift_enters(gift, player),
             ));
     }
     if !view.triggered_abilities.is_empty() || !view.activated_abilities.is_empty() {
@@ -4350,7 +4349,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
     fn condition(&self, condition: &Condition, source: NodeSource) -> bool {
         if let Some(entry) = source.permanent.and_then(|id| self.input.entry(id)) {
             let spell = entry.permanent.spell_entry.as_ref();
-            let paid = |kind| spell.is_some_and(|spell| spell.announced_costs.paid_count(kind) > 0);
+            if let Some(kind) = condition.additional_cost_paid() {
+                return spell.is_some_and(|spell| spell.announced_costs.paid_count(kind) > 0);
+            }
             match condition {
                 Condition::SourceTapped => return entry.permanent.tapped,
                 Condition::SourceOnBattlefield => return true,
@@ -4380,9 +4381,6 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         .and_then(|spell| spell.payment.as_ref())
                         .is_some_and(|paid| paid.paid_toward(*toward))
                 }
-                Condition::GiftPromised => return paid(AdditionalCostKind::Gift),
-                Condition::OffspringPaid => return paid(AdditionalCostKind::Offspring),
-                Condition::AdditionalCostPaid(kind) => return paid(*kind),
                 Condition::CastWithKeyword(keyword) => {
                     return spell.is_some_and(|spell| spell.was_cast_with(*keyword))
                 }
@@ -4777,7 +4775,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         id: PermanentId,
         origin: AbilityOrigin,
         grant: AbilityGrant,
-        ability: Ability,
+        ability: TriggeredAbility,
         program: bool,
     ) {
         let idx = self.owned_view_index(id);
@@ -5233,7 +5231,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Modification::Firebending(n) => {
                     let view = self.view_mut(id);
                     view.firebending = view.firebending.saturating_add(*n);
-                    self.push_granted_trigger(id, origin, grant, Ability::firebending(*n), true);
+                    self.push_granted_trigger(id, origin, grant, TriggeredAbility::firebending(*n), true);
                 }
                 Modification::SetEnchant(enchant) => {
                     if let crate::state::effect::EnchantCreature::Exact(host) = enchant.as_ref() {
@@ -5247,7 +5245,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     self.object_mut(id).dirty |= DIRTY_STATICS;
                     if let StaticAbility::Ward(cost) = ability.as_ref() {
                         self.view_mut(id).details_mut().ward = Some(cost.clone());
-                        self.push_granted_trigger(id, origin, grant, Ability::ward(cost.clone()), true);
+                        self.push_granted_trigger(id, origin, grant, TriggeredAbility::ward(cost.clone()), true);
                     } else {
                         for trigger in ability.keyword_triggers() {
                             self.push_granted_trigger(id, origin, grant, trigger, true);

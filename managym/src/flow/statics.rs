@@ -1,7 +1,6 @@
 //! Derived characteristics and rules questions. `layers::evaluate_board` owns
 //! CR 613 evaluation; this module caches its immutable board and exposes the one
 //! public view. Activation prices and dynamic mana outputs are finalized afterwards.
-use crate::state::stack_object::AdditionalCostKind;
 mod board_features;
 use super::effects::ActivationLock;
 pub(super) use board_features::{BoardFeature, BoardFeatures};
@@ -31,8 +30,8 @@ use crate::{
     },
     state::{
         ability::{
-            Ability, AbilityOrigin, Actor, Condition, EffectiveTrigger, HistoryTurn,
-            LinkedAbilitySource, PaymentCost, TargetSpec, ValueNeeds, Whose,
+            AbilityOrigin, Actor, Condition, EffectiveTrigger, HistoryTurn, LinkedAbilitySource,
+            PaymentCost, TargetSpec, TriggeredAbility, ValueNeeds, Whose,
         },
         card::{
             CardTypes, CreatureRule, EffectiveActivation, Keyword, Keywords,
@@ -324,7 +323,10 @@ impl Characteristics {
 
     /// The printed triggered abilities it still has: none once it has lost
     /// all abilities.
-    pub(super) fn printed_triggers<'a>(&self, face: &'a PrintedCharacteristics) -> &'a [Ability] {
+    pub(super) fn printed_triggers<'a>(
+        &self,
+        face: &'a PrintedCharacteristics,
+    ) -> &'a [TriggeredAbility] {
         if self.abilities_lost {
             &[]
         } else {
@@ -373,11 +375,8 @@ impl Characteristics {
         }
         self.triggered_abilities
             .iter()
-            .filter_map(|ability| match &ability.ability {
-                crate::state::ability::Ability::Triggered {
-                    condition: crate::state::ability::TriggerCondition::Chapter { chapter },
-                    ..
-                } => Some(*chapter),
+            .filter_map(|trigger| match trigger.ability.condition {
+                crate::state::ability::TriggerCondition::Chapter { chapter } => Some(chapter),
                 _ => None,
             })
             .max()
@@ -3412,7 +3411,6 @@ impl Game {
                     })
             }),
         };
-        let paid = |kind| announced_costs().is_some_and(|costs| costs.paid_count(kind) > 0);
         let asker = frame
             .filter(|frame| frame.source().is_some())
             .map_or_else(|| Asker::if_present(source), Asker::Frame);
@@ -3646,9 +3644,11 @@ impl Game {
             }
             Condition::AsCast(_) => frame.is_some_and(|frame| frame.cast_condition_met),
             Condition::Kicked => announced_costs().is_some_and(|costs| costs.has_optional_additional_cost()),
-            Condition::GiftPromised => paid(AdditionalCostKind::Gift),
-            Condition::OffspringPaid => paid(AdditionalCostKind::Offspring),
-            Condition::AdditionalCostPaid(kind) => paid(*kind),
+            Condition::GiftPromised | Condition::OffspringPaid | Condition::AdditionalCostPaid(_) => {
+                condition.additional_cost_paid().is_some_and(|kind| {
+                    announced_costs().is_some_and(|costs| costs.paid_count(kind) > 0)
+                })
+            }
             Condition::PaidToward(toward) => frame.map_or_else(
                 || {
                     source.is_some_and(|object| match self.spell_on_stack(object) {
@@ -4688,7 +4688,7 @@ mod cache_tests {
     fn trigger_filter_tracks_conditions_inside_static_grants() {
         use crate::{
             flow::{event::EventKind, triggers::EventKinds},
-            state::{ability::Ability, card::StaticTriggeredGrant},
+            state::{ability::TriggeredAbility, card::StaticTriggeredGrant},
         };
 
         let mut game = scan_fixture();
@@ -4698,7 +4698,7 @@ mod cache_tests {
             StaticScope::This,
             None,
             vec![Modification::GrantTriggered(Box::new(
-                Ability::firebending(2),
+                TriggeredAbility::firebending(2),
             ))],
         )];
         let attacks = EventKinds::of(EventKind::AttackersDeclared);
@@ -4708,7 +4708,7 @@ mod cache_tests {
             .statics
             .push(StaticAbility::TriggeredGrant(StaticTriggeredGrant {
                 scope: StaticScope::This,
-                ability: Box::new(Ability::on_second_draw(vec![])),
+                ability: Box::new(TriggeredAbility::on_second_draw(vec![])),
             }));
         let affected = game.affected_permanent(holder).unwrap();
         game.apply_continuous(
@@ -5011,7 +5011,7 @@ mod cache_tests {
 
     #[test]
     fn graveyard_moves_refresh_only_listeners_and_graveyard_readers() {
-        use crate::state::ability::{Ability, TriggerCondition};
+        use crate::state::ability::{TriggerCondition, TriggeredAbility};
 
         let mut game = opening_game();
         game.keep_opening_hands();
@@ -5038,7 +5038,7 @@ mod cache_tests {
         assert!(Arc::ptr_eq(&board, &game.layer_board()));
         assert!(Arc::ptr_eq(&index, &game.trigger_index()));
         let card = game.move_object(card, ZoneType::Exile);
-        game.state[card].abilities = vec![Ability::Triggered {
+        game.state[card].abilities = vec![TriggeredAbility {
             condition: TriggerCondition::InGraveyard {
                 condition: Box::new(TriggerCondition::Draws {
                     except_first_in_draw_step: false,
@@ -6777,6 +6777,25 @@ mod cache_tests {
         let ask = |condition: &Condition, announced: &AnnouncedCosts| {
             game.check_source_condition_announced(condition, seat, source, Some(announced))
         };
+        for (alias, kind, cost) in [
+            (
+                Condition::GiftPromised,
+                AdditionalCostKind::Gift,
+                AdditionalCost::Gift(crate::state::card::GiftKind::Card),
+            ),
+            (
+                Condition::OffspringPaid,
+                AdditionalCostKind::Offspring,
+                AdditionalCost::Offspring(PaymentCost::Life(1)),
+            ),
+        ] {
+            let mut announced = AnnouncedCosts::NONE;
+            announced.record_additional(0, &cost, 1);
+            for condition in [alias, Condition::AdditionalCostPaid(kind)] {
+                assert!(ask(&condition, &announced));
+                assert!(!ask(&condition, &bargained));
+            }
+        }
         let all = Condition::AllOf(vec![paid.clone(), Condition::Always]);
         let any = Condition::AnyOf(vec![
             Condition::Not(Box::new(Condition::Always)),

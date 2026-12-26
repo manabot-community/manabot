@@ -27,11 +27,11 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_clauses, Ability, AbilityKey, AbilitySet, Actor, AttackSize,
-            AttackedKind, ContextRead, DamageRecipientFilter, DelayedFrequency, Effect,
-            EffectiveTrigger, GrantKey, HistoryTurn, InlineTrigger, KeywordAction,
-            LinkedAbilitySource, Per, Program, SpellTargetFilter, SpellTargetQuantifier,
-            TargetSpec, TriggerCarrier, TriggerCondition, TriggerRule, TriggerSubject, TurnStep,
+            effect_target_clauses, AbilityKey, AbilitySet, Actor, AttackSize, AttackedKind,
+            ContextRead, DamageRecipientFilter, DelayedFrequency, Effect, EffectiveTrigger,
+            GrantKey, HistoryTurn, InlineTrigger, KeywordAction, LinkedAbilitySource, Per, Program,
+            SpellTargetFilter, SpellTargetQuantifier, TargetSpec, TriggerCarrier, TriggerCondition,
+            TriggerRule, TriggerSubject, TriggeredAbility, TurnStep,
         },
         binding::ObjectBinding,
         card::{CardDefId, CardType, PrintedCharacteristics, StaticAbility, StaticScope},
@@ -100,11 +100,10 @@ impl TriggerAbility {
             Self::Printed(index) => PendingTrigger::new(id, source.controller, identity, index),
             Self::Granted(position) => {
                 let trigger = &source.granted_abilities()[position];
-                let Ability::Triggered { condition, .. } = &trigger.ability;
                 let mut pending =
                     PendingTrigger::new(id, source.controller, identity, trigger.slot);
                 pending.inline = Some(Box::new(InlineTrigger {
-                    event: TriggerCarrier::Condition(condition.clone()),
+                    event: TriggerCarrier::Condition(trigger.ability.condition.clone()),
                     body: trigger.ability.trigger_rule().shown(None),
                 }));
                 pending.inherited_from = trigger.inherited_from;
@@ -117,9 +116,9 @@ impl TriggerAbility {
 }
 
 fn trigger_abilities<'a>(
-    printed: &'a [Ability],
+    printed: &'a [TriggeredAbility],
     granted: &'a [EffectiveTrigger],
-) -> impl Iterator<Item = (TriggerAbility, &'a Ability)> {
+) -> impl Iterator<Item = (TriggerAbility, &'a TriggeredAbility)> {
     printed
         .iter()
         .enumerate()
@@ -365,7 +364,7 @@ impl TriggerSourceSnapshot {
         }
     }
 
-    fn printed_abilities<'a>(&self, face: &'a PrintedCharacteristics) -> &'a [Ability] {
+    fn printed_abilities<'a>(&self, face: &'a PrintedCharacteristics) -> &'a [TriggeredAbility] {
         match (&self.lki, &self.live) {
             (Some(lki), _) => lki.printed_triggers(face),
             (None, Some(live)) => live.view.printed_triggers(face),
@@ -871,7 +870,7 @@ impl Game {
         self.pending_trigger_face(trigger)?
             .abilities
             .get(trigger.ability_index)
-            .map(Ability::trigger_rule)
+            .map(TriggeredAbility::trigger_rule)
     }
 
     /// The program a pending frame projects, by the stacked rule
@@ -1501,7 +1500,7 @@ impl Game {
             EventKinds::of(EventKind::CardMoved) | EventKinds::of(EventKind::Simultaneous);
         let mut has_self = false;
         for ability in source.printed_abilities(face) {
-            let Ability::Triggered { condition, .. } = ability;
+            let condition = &ability.condition;
             match condition {
                 TriggerCondition::Dies {
                     subject: TriggerSubject::This,
@@ -1778,7 +1777,7 @@ impl Game {
             let printed = source.printed_abilities(face);
             let granted = source.granted_abilities();
             for (origin, ability) in trigger_abilities(printed, granted) {
-                let Ability::Triggered {
+                let TriggeredAbility {
                     condition, program, ..
                 } = ability;
                 if source.discarded && !trigger_functions_in_hand(condition) {
@@ -3602,7 +3601,7 @@ impl Game {
             };
             let object = Some(source.object);
             for (origin, ability) in trigger_abilities(printed, granted) {
-                let Ability::Triggered { condition, .. } = ability;
+                let condition = &ability.condition;
                 if !condition.is_state() {
                     continue;
                 }
@@ -3741,9 +3740,9 @@ impl Game {
         };
         let object = lki.object;
         let controller = lki.controller;
-        let Ability::Triggered {
+        let TriggeredAbility {
             condition, program, ..
-        } = Ability::siege_defeat();
+        } = TriggeredAbility::siege_defeat();
         self.enqueue_inline_trigger(
             AbilitySource::exact(object),
             controller,
@@ -3783,9 +3782,9 @@ impl Game {
             let extra = self
                 .current_additional_trigger_counts(&lki.into())
                 .for_event(false, true, false);
-            let Ability::Triggered {
+            let TriggeredAbility {
                 condition, program, ..
-            } = Ability::decayed();
+            } = TriggeredAbility::decayed();
             let trigger = InlineTrigger::new(
                 TriggerCarrier::Condition(condition),
                 program.selected(&[]).into_owned(),
@@ -3830,7 +3829,7 @@ impl Game {
             .iter()
             .enumerate()
             .filter_map(|(index, ability)| {
-                let Ability::Triggered {
+                let TriggeredAbility {
                     condition,
                     intervening_if,
                     ..
@@ -4046,7 +4045,7 @@ impl Game {
             let StaticScope::SpellsYouControl(spells) = &grant.scope else {
                 return;
             };
-            let Ability::Triggered {
+            let TriggeredAbility {
                 condition,
                 intervening_if,
                 program,
@@ -4094,7 +4093,7 @@ impl Game {
                 .iter()
             {
                 for (ability_index, ability) in self.state[object].abilities.iter().enumerate() {
-                    let Ability::Triggered {
+                    let TriggeredAbility {
                         condition: full @ TriggerCondition::InGraveyard { condition },
                         intervening_if,
                         program,
@@ -4418,7 +4417,7 @@ impl Game {
                     .iter()
                 {
                     for ability in &self.state[object].abilities {
-                        let Ability::Triggered { condition, .. } = ability;
+                        let condition = &ability.condition;
                         if !matches!(condition, TriggerCondition::InGraveyard { .. }) {
                             continue;
                         }
@@ -4440,7 +4439,7 @@ impl Game {
         &self,
         object: ObjectId,
         location: TriggerLocation,
-        abilities: impl Iterator<Item = &'a Ability>,
+        abilities: impl Iterator<Item = &'a TriggeredAbility>,
     ) -> Option<TriggerSourceEntry> {
         let mut entry = TriggerSourceEntry {
             object,
@@ -4448,7 +4447,7 @@ impl Game {
             kinds: EventKinds::NONE,
             watches_others: EventKinds::NONE,
         };
-        for Ability::Triggered { condition, .. } in abilities {
+        for TriggeredAbility { condition, .. } in abilities {
             if !self.trigger_condition_functions(object, condition) {
                 continue;
             }
@@ -4543,8 +4542,7 @@ impl Game {
         if let GameEvent::CardCycled { object, player, .. } = event {
             if let Ok(card) = self.state.object(*object) {
                 if card.abilities.iter().any(|ability| {
-                    let Ability::Triggered { condition, .. } = ability;
-                    matches!(condition.leaf(), TriggerCondition::YouCycleThis)
+                    matches!(ability.condition.leaf(), TriggerCondition::YouCycleThis)
                 }) {
                     sources.push(TriggerSourceSnapshot {
                         object: *object,

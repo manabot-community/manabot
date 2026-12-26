@@ -2354,7 +2354,7 @@ impl Game {
                     holder,
                     [Affected::Object(object_id)],
                     Modification::GrantTriggered(Box::new(
-                        crate::state::ability::Ability::blitz_dies(),
+                        crate::state::ability::TriggeredAbility::blitz_dies(),
                     )),
                     EffectDuration::Indefinite,
                 );

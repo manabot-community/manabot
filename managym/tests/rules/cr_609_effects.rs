@@ -13,8 +13,8 @@ use managym::{
     cards::tokens::{name_value, TokenKind},
     state::{
         ability::{
-            Ability, Actor, Condition, Effect, ObjectClause, ObjectSelector, PlayerControlDuration,
-            PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
+            Actor, Condition, Effect, ObjectClause, ObjectSelector, PlayerControlDuration,
+            PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject, TriggeredAbility,
         },
         card::ReplacementEffect,
         effect::Modification,
@@ -50,7 +50,7 @@ fn player_damage_uses_the_departed_sources_lifelink() {
         let watcher = card_of(&s, watcher);
         s.game_mut().state[watcher]
             .abilities
-            .push(Ability::Triggered {
+            .push(TriggeredAbility {
                 condition: TriggerCondition::dies(subject),
                 intervening_if: None,
                 program: vec![Effect::DealDamage {
@@ -454,7 +454,7 @@ fn cr_122_5_and_609_3_move_counters() {
     // Watch LastCounterRemoved on source and PutsCountersOn on dest.
     s.game_mut().state[source_obj]
         .abilities
-        .push(Ability::Triggered {
+        .push(TriggeredAbility {
             condition: TriggerCondition::LastCounterRemoved {
                 subject: TriggerSubject::This,
                 kind: CounterKind::PlusOnePlusOne,
@@ -464,7 +464,7 @@ fn cr_122_5_and_609_3_move_counters() {
         });
     s.game_mut().state[dest_obj]
         .abilities
-        .push(Ability::Triggered {
+        .push(TriggeredAbility {
             condition: TriggerCondition::PutsCountersOn {
                 first_this_turn: false,
                 who: Actor::AnyPlayer,

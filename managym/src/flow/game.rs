@@ -2964,11 +2964,10 @@ impl TrackedState {
 }
 
 /// Whether any of `abilities` functions from its owner's graveyard (CR 113.6k).
-pub(super) fn has_graveyard_trigger(abilities: &[crate::state::ability::Ability]) -> bool {
+pub(super) fn has_graveyard_trigger(abilities: &[crate::state::ability::TriggeredAbility]) -> bool {
     abilities.iter().any(|ability| {
-        let crate::state::ability::Ability::Triggered { condition, .. } = ability;
         matches!(
-            condition,
+            ability.condition,
             crate::state::ability::TriggerCondition::InGraveyard { .. }
         )
     })

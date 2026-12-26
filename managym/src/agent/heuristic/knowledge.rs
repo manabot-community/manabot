@@ -9,10 +9,10 @@ use crate::{
     cards::content_pack::default_content_pack,
     state::{
         ability::{
-            effect_target_requirements, Ability, Actor, ArithmeticOp, BoundController, CastFrom,
-            Condition, Effect, EffectValue, KeywordAction, ObjectClause, ObjectSelector,
-            PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
-            TriggerSubject, Whose,
+            effect_target_requirements, Actor, ArithmeticOp, BoundController, CastFrom, Condition,
+            Effect, EffectValue, KeywordAction, ObjectClause, ObjectSelector, PaymentCost,
+            PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+            TriggeredAbility, Whose,
         },
         card::{
             ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, Keyword, Keywords,
@@ -712,7 +712,7 @@ impl Profile {
             attached_restrictions: Vec::new(),
         };
         for ability in &p.abilities {
-            let Ability::Triggered {
+            let TriggeredAbility {
                 condition, program, ..
             } = ability;
             let trigger = Effects::compile_program(program, false);

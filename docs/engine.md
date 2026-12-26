@@ -1264,16 +1264,9 @@ a strict JSON serialization of `managym-state`'s types:
   `RestoreController`, `EnterRoom`, `ChooseRingBearer`, and `Enlist` — plus
   `Modification::SetLoyalty`), and manually duplicated Ward/Vanishing/Fading
   triggers fail `cargo check -p managym-cards` with the file, card key, and
-  JSON path (and `compiler::lower` rejects runtime-only `Effect` ops on
-  programmatic registration):
-
-  ```json
-  {"effect": "Enlist"}
-  ```
-
-  ```text
-  unknown or misshapen Effect variant
-  ```
+  JSON path. For example, putting `"Enlist"` in a spell's effects produces
+  `unknown or misshapen Effect variant "Enlist"`. Programmatic registration
+  also rejects runtime-only effects in `compiler::lower`.
 
   Run `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`
   from `managym/` to rewrite edited data files in canonical key and card order.
@@ -1314,8 +1307,8 @@ a strict JSON serialization of `managym-state`'s types:
   - `AdditionalCostPaid(kind)` and `TimesAdditionalCostPaid(kind)` require a
     matching printed cost on the same face. In `0.4.x`, use `Kicked` for
     Kicker, Multikicker, Entwine and Optional, `TimesKicked` for kicker counts,
-    `OffspringPaid` for Offspring and `GiftPromised` for Gift (all three route
-    through `Condition::additional_cost_paid()` inside the engine). Bargain requires
+    `OffspringPaid` for Offspring and `GiftPromised` for Gift. The last two
+    identify specific costs through `Condition::additional_cost_paid()`. Bargain requires
     `{"AdditionalCostPaid": "Bargain"}` even though it sets the kicked bit.
   - Every authored activated ability must agree between CR 605.1a
     (`ActivatedAbilityDefinition::is_mana_ability` — no loyalty cost, no target
