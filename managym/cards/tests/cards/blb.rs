@@ -7424,4 +7424,107 @@ mod creatures_part_four_interactions {
         assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand_before + 2);
         assert!(s.battlefield_permanents_named(0, "Snail Token").is_empty());
     }
+
+    fn resolve_zoraline(
+        s: &mut Scenario,
+        pay: bool,
+        target: Option<managym::state::game_object::ObjectId>,
+    ) {
+        for _ in 0..40 {
+            match s.action_space().kind {
+                ActionSpaceKind::PayOrNot => crate::support::play::pay_or_decline(s, pay),
+                ActionSpaceKind::ChooseTarget => {
+                    let t = target.expect("a target was offered");
+                    assert!(s.choose_target(Target::GraveyardCard(t)));
+                }
+                ActionSpaceKind::Priority
+                    if s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty() =>
+                {
+                    return
+                }
+                _ => s.pass_priority(),
+            }
+        }
+        panic!("zoraline did not settle");
+    }
+
+    fn enter_zoraline(s: &mut Scenario) {
+        let id = crate::support::inspect::library_card(s, 0, "Zoraline, Cosmos Caller");
+        crate::support::game::move_card(s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+    }
+
+    fn zoraline_setup(life: i32) -> (Scenario, managym::state::game_object::ObjectId) {
+        let mut s = auto(&["Zoraline, Cosmos Caller", "Gray Ogre", "Plains"]);
+        let ogre =
+            crate::support::game::move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+        s.game_mut()
+            .scenario_set_life(managym::state::game_object::PlayerId(0), life);
+        s.set_player_mana_pool(0, "WB");
+        (s, ogre)
+    }
+
+    #[test]
+    fn zoraline_pays_to_return_a_cheap_permanent_with_a_finality_counter() {
+        let (mut s, ogre) = zoraline_setup(20);
+        enter_zoraline(&mut s);
+        resolve_zoraline(&mut s, true, Some(ogre));
+        s.assert_life(0, 18);
+        let back = s.battlefield_permanents_named(0, "Gray Ogre");
+        assert_eq!(back.len(), 1);
+        assert_eq!(
+            crate::support::inspect::counters_of(
+                &s,
+                back[0],
+                managym::state::permanent::CounterKind::Finality
+            ),
+            1
+        );
+        let object = s.game().state.permanents[back[0]].as_ref().unwrap().object;
+        move_and_settle(&mut s, object, ZoneType::Graveyard);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Exile),
+            1,
+            "finality exiles it instead"
+        );
+    }
+
+    #[test]
+    fn zoraline_declined_payment_returns_nothing() {
+        let (mut s, _ogre) = zoraline_setup(20);
+        enter_zoraline(&mut s);
+        resolve_zoraline(&mut s, false, None);
+        s.assert_life(0, 20);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+    }
+
+    #[test]
+    fn zoraline_cannot_pay_two_life_from_one() {
+        let (mut s, _ogre) = zoraline_setup(1);
+        enter_zoraline(&mut s);
+        for _ in 0..10 {
+            if s.action_space().kind == ActionSpaceKind::PayOrNot {
+                assert!(
+                    !s.action_space()
+                        .actions
+                        .iter()
+                        .any(|a| matches!(a, Action::PayCost { .. })),
+                    "two life cannot be paid from one"
+                );
+                crate::support::play::pay_or_decline(&mut s, false);
+                continue;
+            }
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+                && s.game().state.pending_triggers.is_empty()
+            {
+                break;
+            }
+            s.pass_priority();
+        }
+        s.assert_life(0, 1);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
 }

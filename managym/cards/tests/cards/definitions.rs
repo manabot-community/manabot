@@ -3236,6 +3236,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Sneak Attack",
             "Splinter Twin",
             "Stadium Headliner",
+            "Stormsplitter",
             "Systems Override",
             "Tasha Yar, Out of Time",
             "Teferi, Hero of Dominaria",
