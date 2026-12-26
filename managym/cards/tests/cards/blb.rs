@@ -6148,6 +6148,60 @@ mod composition_instants {
         settle(&mut s);
         assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 3);
     }
+
+    /// With a Raccoon the discard is optional and the draw follows only a
+    /// discard that happened; without one there is no offer.
+    #[test]
+    fn take_out_the_trash_rummages_only_with_a_raccoon_and_only_if_you_discard() {
+        use crate::support::game::{clear_hand, force_new_card_in_hand};
+        for (raccoon, accept, empty, discarded, drew) in [
+            (true, true, false, 1, 1),
+            (true, false, false, 0, 0),
+            (true, true, true, 0, 0),
+            (false, true, false, 0, 0),
+        ] {
+            let mut s = five_color_setup(&["Take Out the Trash", "Serra Angel", "Bakersbane Duo"]);
+            let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+            if raccoon {
+                s.force_permanent_on_battlefield(0, "Bakersbane Duo");
+            }
+            cast(&mut s, "Take Out the Trash");
+            assert!(s.choose_target(Target::Permanent(angel)));
+            spend_colorless(&mut s);
+            clear_hand(&mut s, 0);
+            let spare = (!empty).then(|| force_new_card_in_hand(&mut s, 0, "Serra Angel"));
+            resolve_top(&mut s);
+            if raccoon && !empty {
+                assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+                choose_mode(&mut s, usize::from(!accept));
+                if accept {
+                    select_card(&mut s, spare.unwrap());
+                }
+            }
+            settle(&mut s);
+            let case = format!("raccoon={raccoon} accept={accept} empty={empty}");
+            assert_eq!(s.game().state.permanents[angel].as_ref().unwrap().damage, 3, "{case}");
+            let in_gy = spare.map_or(false, |c| zone_of(&s, c) == Some(ZoneType::Graveyard));
+            assert_eq!(usize::from(in_gy), discarded, "{case}");
+            assert_eq!(hand_size(&s, 0), usize::from(!empty) - discarded + drew, "{case}");
+        }
+    }
+
+    #[test]
+    fn take_out_the_trash_targets_a_planeswalker() {
+        let mut s = five_color_setup(&["Take Out the Trash", "Jace, the Mind Sculptor"]);
+        let jace =
+            crate::support::game::planeswalker_with_loyalty(&mut s, "Jace, the Mind Sculptor", 5);
+        cast(&mut s, "Take Out the Trash");
+        assert!(s.choose_target(Target::Permanent(jace)));
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.permanents[jace]
+                .as_ref()
+                .map_or(0, |p| p.counter_count(managym::state::permanent::CounterKind::Loyalty)),
+            2
+        );
+    }
 }
 
 /// Oracle-ruling witnesses for the BLB instants: illegal targets on
