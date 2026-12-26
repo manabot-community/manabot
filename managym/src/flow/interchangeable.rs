@@ -940,6 +940,34 @@ impl<'a> ReferenceCensus<'a> {
         }
     }
 
+    // CR 400.7: a pending or stacked trigger whose context is a departed
+    // permanent can still name the card it became, so that card is not
+    // interchangeable with an identically named card in the same zone.
+    fn walk_trigger_departure_arrivals(
+        &mut self,
+        context: Option<Target>,
+        reads_triggering: impl FnOnce() -> bool,
+    ) {
+        if let Some(Target::Permanent(departed)) = context {
+            if reads_triggering() {
+                self.mark_departure_arrivals(departed);
+            }
+        }
+    }
+
+    fn mark_departure_arrivals(&mut self, departed: PermanentId) {
+        let game = self.game;
+        let Some(object) = game
+            .permanent_object(departed)
+            .or_else(|| game.departed_permanent_lki(departed).map(|lki| lki.object))
+        else {
+            return;
+        };
+        for arrival in game.departure_arrivals(object) {
+            self.mark_object(arrival);
+        }
+    }
+
     fn walk_triggered_ability(&mut self, trigger: &TriggeredAbilityOnStack) {
         let TriggeredAbilityOnStack {
             occurrence,
@@ -955,6 +983,10 @@ impl<'a> ReferenceCensus<'a> {
                 ContextRead::TriggeringSpellManaSources,
                 Some(&trigger.chosen_modes),
             )
+        });
+        self.walk_trigger_departure_arrivals(trigger.context, || {
+            super::resolution::stacked_trigger_rule(trigger)
+                .reads_for_modes(ContextRead::TriggeringObject, Some(&trigger.chosen_modes))
         });
     }
     fn walk_trigger_occurrence(
@@ -1056,6 +1088,11 @@ impl<'a> ReferenceCensus<'a> {
                     ContextRead::TriggeringSpellManaSources,
                     trigger.final_modes(),
                 )
+            })
+        });
+        self.walk_trigger_departure_arrivals(trigger.context, || {
+            game.pending_trigger_rule(trigger).is_none_or(|rule| {
+                rule.reads_for_modes(ContextRead::TriggeringObject, trigger.final_modes())
             })
         });
     }
@@ -1752,6 +1789,9 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_target(*target);
         }
         self.mark_opt_target(*context);
+        if let Some(Target::Permanent(departed)) = *context {
+            self.mark_departure_arrivals(departed);
+        }
         self.mark_opt_object(*attached);
         self.mark_opt_object(*entered_attached_to);
         self.mark_opt_object(*grantor);

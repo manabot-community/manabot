@@ -8806,7 +8806,10 @@ impl Game {
 
     /// CR 400.7, 713. A departed permanent can become two cards. Each
     /// arrival remains identifiable only until its own next zone change.
-    fn departure_arrivals(&self, departed: ObjectId) -> impl Iterator<Item = ObjectId> + '_ {
+    pub(super) fn departure_arrivals(
+        &self,
+        departed: ObjectId,
+    ) -> impl Iterator<Item = ObjectId> + '_ {
         self.object_lki(departed)
             .into_iter()
             .flat_map(|lki| std::iter::once(lki.object).chain(lki.meld_partner))

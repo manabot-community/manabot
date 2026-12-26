@@ -6898,13 +6898,14 @@ fn jackdaw_savior_clone_trigger_cannot_target_itself_but_can_target_an_older_clo
         .expect("the Clone's trigger (mana value 5) reaches Jackdaw (3)");
     assert!(clones.contains(&older), "an older Clone is a legal target");
     assert!(!clones.contains(&clone), "another: never itself");
-    // Identically named cards are one offer, so Jackdaw's own trigger lists
-    // a single Phantasmal Image.
+    // CR 400.7: the dying Clone is not interchangeable with the older Clone
+    // while its trigger is pending, so Jackdaw's trigger offers both cards.
     let jackdaws = offers
         .iter()
         .find(|offered| !offered.contains(&jackdaw))
         .expect("Jackdaw's trigger (mana value 3) offers a Clone card");
-    assert_eq!(jackdaws.len(), 1);
+    assert_eq!(jackdaws.len(), 2);
+    assert!(jackdaws.contains(&clone) && jackdaws.contains(&older));
 }
 
 /// CR 202.3, 603.10a: a mana value 0 flyer has no lesser creature card, so
