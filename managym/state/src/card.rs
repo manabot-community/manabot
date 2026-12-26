@@ -2656,6 +2656,7 @@ pub fn mana_output_min_spell_mana_value(effect: &Effect) -> u8 {
             restriction: Some(restriction),
             ..
         } => restriction.min_spell_mana_value().unwrap_or(0),
+        Effect::AddMana { mana, .. } => mana.max_spell_min_mana_value(),
         Effect::If {
             then, otherwise, ..
         } => [then, otherwise]

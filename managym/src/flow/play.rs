@@ -16,6 +16,7 @@ use crate::flow::spell_program::SpellProgram;
 use crate::state::ability::{AbilityKey, AbilitySet};
 use crate::state::card::{
     mana_output_min_spell_mana_value, EntryScope, ManaPaymentAssist, ReplacementEffect,
+    TriggeredManaOutput,
 };
 use crate::state::stack_object::AdditionalCostKind;
 use crate::state::stack_object::TargetAnswers;
@@ -3795,22 +3796,36 @@ impl Game {
             .mana()
             .max_spell_min_mana_value();
         let board = self.layer_board();
-        let abilities = self
-            .iter_battlefield_permanents(player)
-            .filter_map(|permanent| {
-                let tapped = self.state.permanents[permanent].as_ref()?.tapped;
-                Some((board.get(permanent)?, tapped))
-            })
-            .flat_map(|(raw, tapped)| {
-                raw.activated_abilities
-                    .iter()
-                    .filter(move |ability| !(tapped && ability.taps_source()))
-            })
-            .filter_map(|ability| ability.mana_parts())
-            .map(|(output, _)| mana_output_min_spell_mana_value(output))
-            .max()
-            .unwrap_or(0);
-        pooled.max(abilities)
+        let mut board_max = 0;
+        for permanent in self.iter_battlefield_permanents(player) {
+            let Some(tapped) = self.state.permanents[permanent].as_ref().map(|p| p.tapped) else {
+                continue;
+            };
+            let Some(raw) = board.get(permanent) else {
+                continue;
+            };
+            if !tapped {
+                for ability in &raw.mana_abilities {
+                    board_max = board_max.max(ability.mana.max_spell_min_mana_value());
+                }
+            }
+            for ability in &raw.activated_abilities {
+                if tapped && ability.taps_source() {
+                    continue;
+                }
+                if let Some((output, _)) = ability.mana_parts() {
+                    board_max = board_max.max(mana_output_min_spell_mana_value(output));
+                }
+            }
+            for ability in &raw.triggered_mana_abilities {
+                if let TriggeredManaOutput::Fixed(mana)
+                | TriggeredManaOutput::FixedIfProduced { mana, .. } = &ability.output
+                {
+                    board_max = board_max.max(mana.max_spell_min_mana_value());
+                }
+            }
+        }
+        pooled.max(board_max)
     }
 
     /// An otherwise uncastable spell may gain a legal target (CR 601.2c)
