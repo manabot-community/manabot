@@ -582,7 +582,7 @@ fn glasspool_chosen_name_matches_only_the_face_cast_or_played() {
     use managym::{
         agent::action::Action,
         state::{
-            ability::{Ability, Actor, Effect, TriggerCondition},
+            ability::{Actor, Effect, TriggerCondition, TriggeredAbility},
             card::SpellProfile,
             predicate::{CardPredicate, SourceRelation},
         },
@@ -610,7 +610,7 @@ fn glasspool_chosen_name_matches_only_the_face_cast_or_played() {
             inject_ability(
                 &mut s,
                 source,
-                Ability::Triggered {
+                TriggeredAbility {
                     condition,
                     intervening_if: None,
                     program: vec![Effect::gain_life(amount)].into(),

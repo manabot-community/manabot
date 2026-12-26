@@ -1246,7 +1246,7 @@ fn simultaneous_mill_attributes_each_trigger_to_its_own_seat() {
     use managym::{
         experience::{PlayerId as Seat, PresentationKind},
         state::{
-            ability::{Ability, Actor, Effect, Per, TriggerCondition},
+            ability::{Actor, Effect, Per, TriggerCondition, TriggeredAbility},
             game_object::PlayerId,
             predicate::CardPredicate,
         },
@@ -1262,7 +1262,7 @@ fn simultaneous_mill_attributes_each_trigger_to_its_own_seat() {
     inject_ability(
         &mut scenario,
         watcher,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::OnceEachTurn {
                 max: 1,
                 condition: Box::new(TriggerCondition::PutIntoGraveyard {
@@ -1467,7 +1467,7 @@ mod batch_moves {
         let makos = [0, 1].map(|seat| listener(&mut s, seat, "Marauding Mako"));
         // The creature-only listener must skip the first card of seat one's discard.
         use managym::state::{
-            ability::{Ability, Actor, Effect, Per, TriggerCondition, TriggerSubject},
+            ability::{Actor, Effect, Per, TriggerCondition, TriggerSubject, TriggeredAbility},
             predicate::CardPredicate,
         };
         let forest = s.force_permanent_on_battlefield(1, "Forest");
@@ -1476,7 +1476,7 @@ mod batch_moves {
         inject_ability(
             &mut s,
             object,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition: TriggerCondition::Discards {
                     who: Actor::You,
                     card: TriggerSubject::any(CardPredicate::creature()),

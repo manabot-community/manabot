@@ -30,19 +30,19 @@ use crate::{
             CounterProvenance, DiscardCause, EntryFace, EventBatch, EventBinding, EventCause,
             LibraryDeparture, ProposedDamageTarget, ProposedEvent, TokenSource, ZoneEntry,
         },
-        statics::{Asker, Characteristics, LayerBoard},
+        statics::{Asker, BoardFeature, Characteristics, LayerBoard},
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
         value::{bind_departed_source, evaluate_value, TriggeringContext, ValueEnv},
     },
     state::{
         ability::{
-            clause_requirements, effect_target_clauses, Ability, Actor, Aggregate, AttachHost,
+            clause_requirements, effect_target_clauses, Actor, Aggregate, AttachHost,
             BoundController, CastFrom, CastManaValue, CastWindow, CompareOp, Condition,
-            ContextRead, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
+            ContextMask, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
             EffectValue, Except, ExileStop, ExileViewer, HistoryTurn, LibraryEnd, LinkedChooser,
             LinkedExile, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector,
             PropertyValue, TargetClauseRef, TargetRequirement, TargetSpec, TargetsTogether,
-            TriggerCondition, TriggerRule, TriggerSubject, TurnStep, ValueNeeds,
+            TriggerCondition, TriggerRule, TriggerSubject, TriggeredAbility, TurnStep, ValueNeeds,
             SELECT_EXACTLY_MAX,
         },
         binding::ZoneSelection,
@@ -309,6 +309,19 @@ pub(crate) fn stacked_trigger_rule(trigger: &TriggeredAbilityOnStack) -> Trigger
             .expect("a printed trigger has a source face")
             .abilities[trigger.ability_index]
             .trigger_rule(),
+    }
+}
+
+/// Projection retains the whole trigger, including its intervening condition.
+pub(crate) fn stacked_trigger_reads(trigger: &TriggeredAbilityOnStack) -> ContextMask {
+    if let Some(inline) = &trigger.inline {
+        return inline.rule().context_reads();
+    }
+    match (trigger.source_definition_id, stacked_trigger_face(trigger)) {
+        (Some(id), Some(face)) => {
+            default_content_pack().trigger_reads(id, face, trigger.ability_index)
+        }
+        _ => stacked_trigger_rule(trigger).context_reads(),
     }
 }
 
@@ -800,20 +813,20 @@ impl ValueEnv for GameValueEnv<'_> {
                 ValueNeeds::RESOLUTION
             };
         }
-        ValueNeeds {
-            // A printing read off the battlefield has no source: nothing is
-            // exiled with it (CR 607.2a), which is a value, not a missing read.
-            source: self.source.is_some() || self.affected_printing.is_some(),
-            triggering: self.triggering.is_some(),
-            affected: self.affected_printing.is_some() || affected,
-            cast_spell: self.cast_spell.is_some(),
-            announced_costs: self.announced_costs.is_some(),
-            frame: false,
-            remembered: false,
-            announced_x: self
-                .triggering
-                .is_some_and(|context| context.announced_x.is_some()),
-        }
+        // A printing read off the battlefield has no source: nothing is
+        // exiled with it (CR 607.2a), which is a value, not a missing read.
+        ValueNeeds::SOURCE
+            .when(self.source.is_some() || self.affected_printing.is_some())
+            .union(ValueNeeds::TRIGGERING.when(self.triggering.is_some()))
+            .union(ValueNeeds::AFFECTED.when(self.affected_printing.is_some() || affected))
+            .union(ValueNeeds::CAST_SPELL.when(self.cast_spell.is_some()))
+            .union(ValueNeeds::ANNOUNCED_COSTS.when(self.announced_costs.is_some()))
+            .union(
+                ValueNeeds::ANNOUNCED_X.when(
+                    self.triggering
+                        .is_some_and(|context| context.announced_x.is_some()),
+                ),
+            )
     }
 
     fn property(
@@ -2580,10 +2593,8 @@ impl Game {
                 .and_then(|lki| lki.attached_to)
                 .and_then(AttachmentTarget::object)
                 .filter(|_| {
-                    rule.reads_for_modes(
-                        ContextRead::SourceAttachment,
-                        Some(&triggered.chosen_modes),
-                    )
+                    rule.context_for_modes(Some(&triggered.chosen_modes))
+                        .reads(ContextMask::SOURCE_ATTACHMENT)
                 }),
             _ => None,
         };
@@ -2600,7 +2611,7 @@ impl Game {
                 if effects.iter().any(Effect::retains_copy_ability) =>
             {
                 Some(Arc::new(CopyException::GrantTriggered(Box::new(
-                    Ability::Triggered {
+                    TriggeredAbility {
                         condition: condition.clone(),
                         intervening_if: intervening_if.clone(),
                         program: rule.program.clone(),
@@ -3800,7 +3811,9 @@ impl Game {
                     // (CR 701.10b, 608.2h).
                     (modification, _)
                         if modification
-                            .find_amount(|value| value.needs().affected.then_some(()))
+                            .find_amount(|value| {
+                                ValueNeeds::AFFECTED.fits(value.needs()).then_some(())
+                            })
                             .is_some() =>
                     {
                         let resolved: Vec<_> = affected
@@ -6143,7 +6156,7 @@ impl Game {
                         let recipients =
                             recipients.get_or_insert_with(|| self.resolve_affected(what, frame));
                         // CR 608.2c: only a player-relative amount varies per recipient.
-                        if recipients.len() > 1 && !amount.needs().affected {
+                        if recipients.len() > 1 && !ValueNeeds::AFFECTED.fits(amount.needs()) {
                             let shared = eval_amount(None, affected_object, None);
                             for &target in recipients.iter() {
                                 events.push(damage(source, target, shared));
@@ -9131,7 +9144,7 @@ impl Game {
         let view = board.view(id);
         let opposing = permanent.controller != controller;
         let ignores_hexproof = || {
-            board.static_kinds.ignore_hexproof
+            board.has_feature(BoardFeature::IgnoreHexproof)
                 && self.has_functioning_static_on_board(board, Some(controller), |source, ability| {
                     matches!(ability, StaticAbility::IgnoreHexproof(predicate)
                         if self.permanent_matches_predicate_on_board(id, predicate, Asker::Source(source.object), board))

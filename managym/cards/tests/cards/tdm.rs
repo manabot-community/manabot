@@ -33,7 +33,9 @@ use managym::flow::combat::AttackTarget;
 use managym::flow::event::GameEvent;
 use managym::flow::turn::StepKind;
 use managym::flow::{cast_permission::PlayRoute, game::PendingChoice};
-use managym::state::ability::{Ability, DamageKind, Effect, Per, TriggerCondition, TriggerSubject};
+use managym::state::ability::{
+    DamageKind, Effect, Per, TriggerCondition, TriggerSubject, TriggeredAbility,
+};
 use managym::state::card::{
     ActivatedAbilityDefinition, CardType, DamageRecipient, DamageSource, DamageTransform, Keyword,
     ReplacementEffect, Restriction, StaticAbility, StaticScope,
@@ -418,7 +420,7 @@ fn countered_omen_keeps_its_cast_profile_for_the_waiting_trigger() {
         play::cast_profile,
     };
     use managym::state::{
-        ability::{Ability, Actor, Condition, Effect, EffectValue, TriggerCondition},
+        ability::{Actor, Condition, Effect, EffectValue, TriggerCondition, TriggeredAbility},
         card::SpellProfile,
         game_object::Target,
         predicate::CardPredicate,
@@ -431,7 +433,7 @@ fn countered_omen_keeps_its_cast_profile_for_the_waiting_trigger() {
     inject_ability(
         &mut s,
         source,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::casts(Actor::Opponent, CardPredicate::default()),
             intervening_if: None,
             program: vec![Effect::If {
@@ -3734,7 +3736,7 @@ fn windcrag_siege_mardu_respects_a_once_each_turn_attack_trigger() {
         None,
         PlayerId(0),
         [Affected::Object(object)],
-        Modification::GrantTriggered(Box::new(Ability::Triggered {
+        Modification::GrantTriggered(Box::new(TriggeredAbility {
             condition: TriggerCondition::OnceEachTurn {
                 condition: Box::new(TriggerCondition::attacks(TriggerSubject::This, Per::Object)),
                 max: 1,

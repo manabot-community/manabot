@@ -11,7 +11,7 @@
 // ability functions from its owner's hand or graveyard (cycling, "return
 // this card from your graveyard").
 
-use super::history_reads::{HistoryReads, PlayerHistoryFact};
+use super::history_reads::{HistoryMask, PlayerHistoryFact};
 use crate::flow::spell_program::SpellProgram;
 use crate::state::ability::{AbilityKey, AbilitySet};
 use crate::state::card::{
@@ -22,6 +22,7 @@ use crate::state::stack_object::AdditionalCostKind;
 use crate::state::stack_object::TargetAnswers;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
 
+use crate::compiler::FactMask;
 use crate::{
     agent::action::{Action, AgentError},
     cards::tokens::public_activation,
@@ -42,7 +43,7 @@ use crate::{
             GraveyardExileNeed, Help, HelpSource, Operation, Payment, TappedReturn, FORAGE_CARDS,
         },
         proposed_event::{EntryFace, EventBinding, LibraryDeparture, ZoneEntry},
-        statics::{Asker, CastProhibition, PlayerPlayRules},
+        statics::{Asker, BoardFeature, CastProhibition, PlayerPlayRules},
         turn::{PhaseKind, StepKind},
     },
     state::{
@@ -1614,7 +1615,7 @@ impl Game {
         cast: &CastChoices,
     ) -> smallvec::SmallVec<[CostGrant; 2]> {
         let mut grants = smallvec::SmallVec::new();
-        if !self.with_layer_board(|board| board.static_kinds.spells_have_conspire) {
+        if !self.with_layer_board(|board| board.has_feature(BoardFeature::SpellsHaveConspire)) {
             return grants;
         }
         self.for_each_functioning_static(Some(player), |source, ability| {
@@ -2383,7 +2384,8 @@ impl Game {
         // CR 601.2a, f: the creature's power is read with the card on the
         // stack, which a power that counts graveyard cards observes.
         if cast.origin.is_none()
-            && (self.with_layer_board(|board| board.arithmetic.reads().graveyard.any)
+            && (self
+                .with_layer_board(|board| board.arithmetic.reads.facts.has(FactMask::GRAVEYARD))
                 || self.spell_cost_reads_cast_move(player, object) == Some(true))
         {
             return self.payable_announced_cost(player, object, cast, targets);
@@ -3477,7 +3479,7 @@ impl Game {
         cast: &CastChoices,
     ) -> smallvec::SmallVec<[CasualtyInstance; 2]> {
         let mut instances = smallvec::SmallVec::new();
-        if !self.with_layer_board(|board| board.static_kinds.spells_have_casualty) {
+        if !self.with_layer_board(|board| board.has_feature(BoardFeature::SpellsHaveCasualty)) {
             return instances;
         }
         self.for_each_functioning_static(Some(player), |source, ability| {
@@ -3931,7 +3933,7 @@ impl Game {
             .alternative_costs
             .iter()
             .for_each(&mut visit);
-        if self.with_layer_board(|board| board.static_kinds.spells_have_alternative) {
+        if self.with_layer_board(|board| board.has_feature(BoardFeature::SpellsHaveAlternative)) {
             let caster = self.caster_of(object, cast);
             self.for_each_functioning_static(None, |source, ability| {
                 if let StaticAbility::SpellsHaveAlternative {
@@ -4111,7 +4113,7 @@ impl Game {
             .mana_assists
             .iter()
             .for_each(&mut grant);
-        if self.with_layer_board(|board| board.static_kinds.spells_have_assist) {
+        if self.with_layer_board(|board| board.has_feature(BoardFeature::SpellsHaveAssist)) {
             self.for_each_functioning_static(Some(player), |source, ability| {
                 if let StaticAbility::SpellsHaveAssist {
                     predicate,
@@ -5245,7 +5247,7 @@ impl Game {
                         Some(object)
                             if self
                                 .pool_history_reads
-                                .reads(HistoryReads::TARGETED_THIS_TURN) =>
+                                .reads(HistoryMask::TARGETED_THIS_TURN) =>
                         {
                             self.state.record_targeted(object, by_controller)
                         }

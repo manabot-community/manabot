@@ -3370,7 +3370,7 @@ mod identity_tests {
 
     #[test]
     fn priority_skips_only_a_forced_pass_after_float_filtering() {
-        use crate::state::ability::{Ability, TriggerCondition, TriggerSubject};
+        use crate::state::ability::{TriggerCondition, TriggerSubject, TriggeredAbility};
 
         let deck = BTreeMap::from([("Mountain".into(), 40)]);
         let mut root = Game::new(
@@ -3397,7 +3397,7 @@ mod identity_tests {
             let mut manual = root.clone();
             manual.mana_floats[opponent.0] = mode;
             if triggered {
-                manual.state[object].abilities.push(Ability::Triggered {
+                manual.state[object].abilities.push(TriggeredAbility {
                     condition: TriggerCondition::TappedForMana {
                         subject: TriggerSubject::This,
                     },

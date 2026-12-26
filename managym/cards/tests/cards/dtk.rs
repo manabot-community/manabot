@@ -249,7 +249,7 @@ fn formidable_activation_checks_power_only_when_activated() {
         play::activate,
     };
     use managym::state::{
-        ability::{Ability, Effect},
+        ability::{Effect, TriggeredAbility},
         card::{ActivatedAbilityDefinition, ActivationRestrictions},
         effect::Modification,
         permanent::CounterKind,
@@ -258,8 +258,7 @@ fn formidable_activation_checks_power_only_when_activated() {
     let mut s = five_color_setup(&[name, "Gray Ogre"]);
     let surrak = s.force_permanent_on_battlefield(0, name);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let Ability::Triggered { intervening_if, .. } =
-        &s.game().state[card_of(&s, surrak)].abilities[0];
+    let TriggeredAbility { intervening_if, .. } = &s.game().state[card_of(&s, surrak)].abilities[0];
     let ability = ActivatedAbilityDefinition {
         restrictions: ActivationRestrictions {
             condition: intervening_if.clone().map(Box::new),

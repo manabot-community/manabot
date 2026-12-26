@@ -7,8 +7,8 @@ use strum::VariantArray;
 
 use super::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
-        PlayerSelector, TargetClauses, TargetRequirement, TargetSpec, Whose,
+        Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector,
+        TargetClauses, TargetRequirement, TargetSpec, TriggeredAbility, Whose,
     },
     game_object::{ObjectId, PlayerId},
     mana::{Color, Colors, Mana, ManaCost},
@@ -975,7 +975,7 @@ pub struct StaticLandType {
 )]
 pub struct StaticTriggeredGrant {
     pub scope: StaticScope,
-    pub ability: Box<Ability>,
+    pub ability: Box<TriggeredAbility>,
 }
 
 /// A static rule-changing restriction: "[scope] can't attack or block",
@@ -4861,11 +4861,11 @@ impl StaticAbility {
 
     /// Registration, copy exceptions and layer grants add these triggers
     /// alongside the keyword static (CR 702.21a, 702.32a, 702.63a).
-    pub fn keyword_triggers(&self) -> Vec<Ability> {
+    pub fn keyword_triggers(&self) -> Vec<TriggeredAbility> {
         match self {
-            Self::Ward(cost) => vec![Ability::ward(cost.clone())],
-            Self::Vanishing(_) => Ability::vanishing().into(),
-            Self::Fading(_) => vec![Ability::fading()],
+            Self::Ward(cost) => vec![TriggeredAbility::ward(cost.clone())],
+            Self::Vanishing(_) => TriggeredAbility::vanishing().into(),
+            Self::Fading(_) => vec![TriggeredAbility::fading()],
             _ => Vec::new(),
         }
     }
@@ -5126,7 +5126,7 @@ pub enum AlternativeCost {
         #[serde(skip_serializing_if = "Option::is_none")]
         cast_with: Option<PlayKeyword>,
     },
-    /// Evoke (CR 702.74a). The sacrifice is `Ability::evoke()`.
+    /// Evoke (CR 702.74a). The sacrifice is `TriggeredAbility::evoke()`.
     #[serde(serialize_with = "serialize_mana_bare")]
     Evoke(PaymentCost),
     /// Dash (CR 702.109a): "You may cast this spell for [cost]." The creature
@@ -5651,7 +5651,9 @@ pub struct PrintedCharacteristics {
     /// Convoke, improvise and delve (CR 601.2h).
     pub mana_assists: ManaPaymentAssists,
     pub spell_effects: Program,
-    pub abilities: Vec<Ability>,
+    // compatibility: remove in 0.5.0 (engine-refactor)
+    // The six ability lists are separate fields on the authored and public wire.
+    pub abilities: Vec<TriggeredAbility>,
     pub activated_abilities: Vec<ActivatedAbilityDefinition>,
     /// Outputs of the permanent's one bare-tap mana ability. Entries add
     /// together; they are not separate abilities.
@@ -5861,7 +5863,7 @@ struct DefinitionWire<'a, Back> {
     types: &'a CardTypes,
     supertypes: &'a Vec<String>,
     subtypes: &'a Vec<String>,
-    abilities: &'a Vec<Ability>,
+    abilities: &'a Vec<TriggeredAbility>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     statics: &'a Vec<StaticAbility>,
     mana_abilities: &'a Vec<ManaAbility>,
