@@ -5585,6 +5585,8 @@ fn input_prices_each_web_slinging_answer() {
                 .map(|price| StaticAbility::SpellsHaveAlternative {
                     who: crate::state::ability::Actor::You,
                     predicate: CardPredicate::default(),
+                    origin: crate::state::cost_modification::CastOrigin::Any,
+                    once_each_turn: false,
                     cost: Box::new(AlternativeCost::WebSlinging(ManaCost::parse(price))),
                 })
                 .into();

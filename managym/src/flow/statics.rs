@@ -5673,6 +5673,7 @@ mod cache_tests {
                 tapped,
                 ..CardPredicate::card_type(CardType::Artifact)
             },
+            split_names: false,
         };
         let answers = |game: &Game| {
             [first, second].map(|p| game.check_static_condition(&condition(false), p))

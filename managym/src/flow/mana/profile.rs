@@ -1110,6 +1110,7 @@ fn unconditional_type_and_color_statics_do_not_couple_unrelated_sacrifices() {
                 card_type: Some(crate::state::card::CardType::Land),
                 ..Default::default()
             },
+            split_names: false,
         }),
         characteristic_defining: false,
         in_zone: None,
