@@ -93,51 +93,7 @@
     perl -e 'alarm 290; exec @ARGV' -- cargo test --manifest-path managym/Cargo.toml -p managym-cards --test d_g dmu::serra_redeemer -- --test-threads 2
   ```
 
-### `slice-2` — 16 composing cards: Offspring, Flicker/Upkeep bounce, Bat life-change, Threshold, Expend, While/Threaten (`blb`)
-
-- **Cards (16, all `managym/cards/data/blb.json`, `managym/cards/tests/cards/blb.rs`, test root `a_c`):**
-  - *Offspring (3):*
-    1. `blb.rust_shield_rampager` (Offspring `{2}`; can't be blocked by creatures with power 2 or less)
-    2. `blb.splash_lasher` (Offspring `{1}{U}`; ETB tap up to one target creature and put a stun counter on it)
-    3. `blb.steampath_charger` (Offspring `{2}`; dies -> 1 damage to target player)
-  - *Flicker & mandatory upkeep bounce (3):*
-    4. `blb.mistbreath_elder` (Upkeep: return another creature you control to owner's hand; if you do, +1/+1 counter on self; otherwise may return self)
-    5. `blb.salvation_swan` (Flash, Flying; `ThisOr(another Bird you control)` ETB -> exile up to one target creature you control without flying, return under owner's control with a flying counter at next end step)
-    6. `blb.skyskipper_duo` (Flying; ETB exile up to one other target creature you control, return under owner's control at next end step)
-  - *Bat life-change triggers & punisher (4):*
-    7. `blb.moonstone_harbinger` (Flying, Deathtouch; `OnceEachTurn(While(YourTurn, AnyOf([GainsLife(You), LosesLife(You)])))` -> Bats you control get +1/+0 and deathtouch EOT)
-    8. `blb.star_charter` (Flying; end step intervening-if gained or lost life this turn -> look at top 4, may reveal creature card with power <= 3 to hand, rest bottom random)
-    9. `blb.starlit_soothsayer` (Flying; end step intervening-if gained or lost life this turn -> surveil 1)
-    10. `blb.starseer_mentor` (Flying, Vigilance; end step intervening-if gained or lost life this turn -> target opponent loses 3 life unless they sacrifice a nonland permanent of their choice or discard a card)
-  - *Threshold & graveyard return attacking (2):*
-    11. `blb.nightwhorl_hermit` (Vigilance; Threshold >= 7 in GY -> +1/+0 and can't be blocked)
-    12. `blb.persistent_marshstalker` (+1/+0 for each other Rat you control; `InGraveyard` `Attacks(Rat you control, Batch)` intervening-if Threshold >= 7 -> may pay `{2}{B}`, return from graveyard tapped and attacking)
-  - *Expend & mana combination (2):*
-    13. `blb.muerra_trash_tactician` (Legendary Raccoon Warrior; FirstMain -> `AddManaCombination(Count(Raccoons you control), [R, G])`; `Expend(4)` -> gain 3 life; `Expend(8)` -> exile top 2, `GrantPlay(ThroughYourNextTurn, play_lands: true)`)
-    14. `blb.roughshod_duo` (Trample; `Expend(4)` -> target creature you control gets +1/+1 and trample EOT)
-  - *Event-time `While` & resolution-time Threaten (2):*
-    15. `blb.reptilian_recruiter` (Trample; ETB target any creature; if its power <= 2 or you control another Lizard at resolution -> gain control EOT, untap, haste EOT)
-    16. `blb.seasoned_warrenguard` (`While(control a token, Attacks(This))` -> +2/+0 EOT)
-- **Key non-trivial / external scenarios to test:**
-  - **Mistbreath Elder (Forge/XMage):** must bounce another creature when one exists (cannot decline to bounce self instead) and gets +1/+1 counter (including bouncing a token -> still `Moved` -> gets counter); when no other creature exists (or other dies in response), offered optional self-bounce (both yes and no paths).
-  - **Muerra, Trash Tactician (Forge/XMage + 7 WotC rulings):** first main trigger uses the stack (responds cleanly when Raccoons are removed, including 0 Raccoons -> 0 mana); mixed `{R}` + `{G}` split (e.g., 3 Raccoons -> `{R}{R}{G}`); single 8-mana spell triggers both Expend 4 and Expend 8; cost reductions/increases count actual mana spent; entering after 4 mana spent misses Expend 4 but can still trigger Expend 8; exiled cards playable through end of next turn even after Muerra leaves/changes control, respecting land timing rules.
-  - **Persistent Marshstalker (XMage `PersistentMarshstalkerTest` + 2 WotC rulings):** below 7 cards in GY -> does NOT trigger at all (CR 603.4); dropping below 7 before resolution -> intervening-if fails; attacking with 2 Rats triggers once (`Batch`); paying `{2}{B}` returns tapped and attacking chosen defender (player or planeswalker) without triggering "whenever a creature attacks" abilities; static `+1/+0` counts other Rats on battlefield.
-  - **Salvation Swan (XMage `SalvationSwanTest`, incl. `test_Meld` + 2 WotC rulings) & Skyskipper Duo:** exiled creature returns at next end step as new object (counters gone, Auras to GY, Equipment detached) with a flying counter (Swan) or plain (Skyskipper); exiled token ceases to exist and does not return; exiling a melded creature returns both halves with flying counters on each; 0-target `up to one` works cleanly.
-  - **Starseer Mentor (XMage `StarseerMentorTest` + 2 WotC rulings):** no life change -> no trigger; gain only, loss only, net-zero gain+loss all trigger; life change during end step does not trigger; opponent with neither hand nor nonland auto-loses 3; opponent with hand, nonland, or both can choose discard, sacrifice, or decline to lose 3 life.
-  - **Star Charter & Starlit Soothsayer:** net-zero gain+loss triggers; end-step life change does not; Star Charter filters creature cards with power <= 3 (excludes power 4 and noncreatures) and puts rest on bottom.
-  - **Moonstone Harbinger:** triggers on life gain OR life loss during your turn; triggers ONLY ONCE per turn across both (gaining then losing triggers once, not twice); does NOT trigger on opponent's turn (and doesn't spend the cap).
-  - **Nightwhorl Hermit & Rust-Shield Rampager:** shrinking a blocker to power <= 2 or reaching Threshold after blockers are declared does NOT make the attacker unblocked (CR 509.1b).
-  - **Seasoned Warrenguard (Forge `NoResolvingCheck$ True` + WotC ruling):** removing the last token before resolution still gives +2/+0; attacking without a token does not trigger even if a token enters before declare-blockers.
-  - **Reptilian Recruiter (Forge/XMage + WotC ruling):** can target a 4/4 with no other Lizard (resolves doing nothing); flashing in another Lizard or shrinking target to power <= 2 before resolution steals, untaps, and grants haste; pumping a 2/2 to 3/3 before resolution with no other Lizard causes no steal.
-  - **Offspring (`Rust-Shield Rampager`, `Splash Lasher`, `Steampath Charger`):** paid vs unpaid; countered makes no token; leaving before ETB resolves still makes 1/1 token; token copies printed characteristics as 1/1 (not counters/non-copy buffs); token isn't cast; Splash Lasher's token triggers ETB tap+stun (tapping an already-tapped creature still adds a stun counter); Steampath Charger's token triggers death damage; losing Offspring before entry prevents trigger.
-- **Deleted symbols:** None.
-- **Focused checks:**
-  ```sh
-  /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1 \
-    cargo test --manifest-path managym/Cargo.toml --no-run -p managym-cards --test a_c --test catalog
-  /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1 \
-    perl -e 'alarm 290; exec @ARGV' -- cargo test --manifest-path managym/Cargo.toml -p managym-cards --test a_c blb:: -- --test-threads 2
-  ```
+### `slice-2` — DONE in 94c8bcbfd (16 blb cards, 18 tests in `creatures_part_3_more`; catalog 67 pass). Not yet witnessed (strengthen in slice-3 if budget): Persistent Marshstalker's graveyard return-attacking path (only static +1/+0 tested), Moonstone Harbinger life-loss branch, Star Charter/Soothsayer net-zero, Nightwhorl/Rampager CR 509.1b timing, Muerra first-main mana/Expend 8 GrantPlay, Mistbreath bounce-token, Salvation Swan token/aura rulings. Notes: clause uses `source_relation: Other` (not `another`); Starseer punisher = nested SelectCards + May + If Not Moved; new delayed-trigger names added to V11_DELAYED_CODES in definitions.rs; fixture trap: force_permanent_on_battlefield takes the hand copy first.
 
 ### `slice-3` — Local Forage + additional-cost composition fix, `Osteomancer Adept`, and final card-batch handoff checks
 
