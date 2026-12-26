@@ -1,0 +1,36 @@
+before.waltz 15232028604 426.434
+after.waltz 12197541137 358.533
+repeat_before.waltz 15434853782 426.172
+repeat_after.waltz 12174177772 355.063
+before.small 2546986416 67.847
+after.small 2383008086 63.753
+repeat_before.small 2497539555 70.594
+repeat_after.small 2382336356 63.372
+before.granted 24192206572
+after.granted 24148086382
+repeat_before.granted 24132982644
+repeat_after.granted 24133531570
+steps before matched [143573614047661880] 25402869824
+{'games': 512, 'capped': 0, 'steps': 119452, 'elapsed_s': 1.952482, 'steps_per_s': 61179.6, 'digest': 143573614047661880}
+steps after matched [143573614047661880] 25397220840
+{'games': 512, 'capped': 0, 'steps': 119452, 'elapsed_s': 1.945331, 'steps_per_s': 61404.5, 'digest': 143573614047661880}
+search before matched [315857608085864485, 4742163620004439216, 17561986124750677614] 287822128746
+24.156836955 0.583824834
+search after matched [315857608085864485, 4742163620004439216, 17561986124750677614] 287688337616
+24.976388832 0.613461334
+focus 66 4e1397c9ccaa1a559004421245f9002996697bdfb45d0da477a5141a0c09189b
+4 [('ms', 0.08729200000000001, 0.078375, 10.22)]
+granted 4 0.946792 0.824083 {'cap_hits': 24, 'simulations': 24}
+8 [('ms', 0.176917, 0.146792, 17.03)]
+granted 8 2.0812500000000003 2.129667 {'cap_hits': 40, 'simulations': 40}
+16 [('ms', 0.44175, 0.346667, 21.52)]
+granted 16 6.010833 6.035667 {'cap_hits': 72, 'simulations': 72}
+alloc 66 4e1397c9ccaa1a559004421245f9002996697bdfb45d0da477a5141a0c09189b
+4 [('allocations', 1087, 878, 19.23), ('allocated_bytes', 214749, 208337, 2.99)]
+granted 4 None None {'cap_hits': 24, 'simulations': 24}
+8 [('allocations', 2955, 1938, 34.42), ('allocated_bytes', 546003, 511187, 6.38)]
+granted 8 None None {'cap_hits': 40, 'simulations': 40}
+16 [('allocations', 9171, 4618, 49.65), ('allocated_bytes', 1570695, 1408319, 10.34)]
+granted 16 None None {'cap_hits': 72, 'simulations': 72}
+reverse search after matched 287592757118 {'worst_overall_s': 0.572, 'total_overall_s': 23.669}
+reverse search before matched 287587319767 {'worst_overall_s': 0.564, 'total_overall_s': 23.431}
