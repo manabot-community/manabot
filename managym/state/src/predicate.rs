@@ -946,11 +946,27 @@ impl CardPredicate {
                 })
                 .collect()
         };
-        Self {
+        let mut bound = Self {
             any_of: bind(&self.any_of, false),
             none_of: bind(&self.none_of, true),
             ..self.clone()
+        };
+        // A root relation ("shares a name with a Room you control") binds in
+        // place; with no names it stays and matches nothing (CR 709.5c).
+        if bound.source_relation == Some(SourceRelation::NamesakeOfRoomYouControl)
+            && !names.is_empty()
+            && bound.any_of.is_empty()
+        {
+            bound.source_relation = None;
+            bound.any_of = names
+                .iter()
+                .map(|name| Self {
+                    named: Some(name.as_str().into()),
+                    ..Self::default()
+                })
+                .collect();
         }
+        bound
     }
 
     pub fn with_source(mut self, relation: SourceRelation) -> Self {
@@ -1703,6 +1719,15 @@ mod tests {
             assert!(!matches(&predicate, ObjectKind::Card, false));
         }
     }
+    #[test]
+    fn root_room_name_relation_binds_in_place() {
+        let predicate =
+            CardPredicate::default().with_source(SourceRelation::NamesakeOfRoomYouControl);
+        let bound = predicate.bind_room_names(&["Central Elevator".into()]);
+        assert!(!bound.reads_room_names());
+        assert_eq!(bound.any_of[0].named.as_deref(), Some("Central Elevator"));
+    }
+
     /// CR 709.5c: a board of Rooms with no unlocked door names nothing, so the
     /// excluded relation drops out; named Rooms exclude their names.
     #[test]

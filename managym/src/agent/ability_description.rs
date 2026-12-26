@@ -1623,15 +1623,14 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             count,
             predicate,
             split_names,
-        } => format!(
-            "you control {count} or more {}s with different {}",
-            predicate_description(predicate, "permanent"),
+        } => {
+            let things = predicate_description(predicate, "permanent");
             if *split_names {
-                "names among their unlocked doors"
+                format!("{count} or more different names among the unlocked doors of {things}s you control")
             } else {
-                "names"
+                format!("you control {count} or more {things}s with different names")
             }
-        ),
+        }
         Condition::UnspentManaAtLeast { count } => {
             format!("you have {count} or more unspent mana")
         }

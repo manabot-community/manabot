@@ -1634,10 +1634,11 @@ impl Game {
         object: ObjectId,
     ) -> Option<Vec<String>> {
         let card = &self.state[object];
-        if !card
-            .types
-            .types
-            .contains(&crate::state::card::CardType::Creature)
+        if self.is_face_down_in_exile(object)
+            || !card
+                .types
+                .types
+                .contains(&crate::state::card::CardType::Creature)
         {
             return None;
         }
@@ -2440,7 +2441,7 @@ impl Game {
         object: ObjectId,
         types: &'t [Vec<String>; 2],
     ) -> &'t [String] {
-        if types.iter().all(Vec::is_empty) {
+        if types.iter().all(Vec::is_empty) || self.is_face_down_in_exile(object) {
             return &[];
         }
         let player = self
