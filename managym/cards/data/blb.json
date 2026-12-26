@@ -91,7 +91,7 @@
                   "effects": [
                     {
                       "effect": "ForPlayer",
-                      "player": {"Target": {"players": "Opponent"}},
+                      "player": {"TargetClause": 0},
                       "effects": [{"effect": "DrawCards", "count": 1}]
                     },
                     {

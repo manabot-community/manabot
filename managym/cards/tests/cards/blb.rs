@@ -6235,7 +6235,11 @@ mod creatures_1b {
         let mut s = five_color_setup(&["Camellia, the Seedmiser"]);
         let camellia = s.force_permanent_on_battlefield(0, "Camellia, the Seedmiser");
         let foods: Vec<_> = (0..3)
-            .map(|_| s.game_mut().create_token("token.food", PlayerId(0)).unwrap())
+            .map(|_| {
+                s.game_mut()
+                    .create_token("token.food", PlayerId(0))
+                    .unwrap()
+            })
             .collect();
         assert_eq!(squirrel_tokens(&s), 0);
         s.set_player_mana_pool(0, "2");
@@ -6245,7 +6249,11 @@ mod creatures_1b {
         s.set_player_mana_pool(0, "2");
         activate_first(&mut s, foods[1]);
         settle(&mut s);
-        assert_eq!(squirrel_tokens(&s), 2, "sequential sacrifices trigger separately");
+        assert_eq!(
+            squirrel_tokens(&s),
+            2,
+            "sequential sacrifices trigger separately"
+        );
         assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
         // Forage sacrificing the last Food is a sacrifice too.
         let food = permanent_named(&s, "Food Token");
@@ -6282,8 +6290,8 @@ mod creatures_1b {
     #[test]
     fn camellia_triggers_once_for_foods_sacrificed_together() {
         use crate::support::play::choose;
-        use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
         use managym::state::game_object::PlayerId;
+        use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
         let mut s = five_color_setup(&["Scavenger's Talent", "Camellia, the Seedmiser"]);
         let class = s.force_permanent_on_battlefield(0, "Scavenger's Talent");
         s.force_permanent_on_battlefield(0, "Camellia, the Seedmiser");
@@ -6291,7 +6299,10 @@ mod creatures_1b {
         level_up(&mut s, class, "2B");
         let picks: Vec<_> = (0..3)
             .map(|_| {
-                let id = s.game_mut().create_token("token.food", PlayerId(0)).unwrap();
+                let id = s
+                    .game_mut()
+                    .create_token("token.food", PlayerId(0))
+                    .unwrap();
                 s.game().state.permanents[id].as_ref().unwrap().object
             })
             .collect();
@@ -8474,7 +8485,13 @@ mod alania_divergent_storm {
     const ALANIA: &str = "Alania, Divergent Storm";
 
     fn alania() -> Scenario {
-        let mut s = five_color_setup(&[ALANIA, "Coruscation Mage", "Consider", "Gray Ogre", "Divination"]);
+        let mut s = five_color_setup(&[
+            ALANIA,
+            "Coruscation Mage",
+            "Consider",
+            "Gray Ogre",
+            "Divination",
+        ]);
         s.force_permanent_on_battlefield(0, ALANIA);
         s.game_mut().scenario_refresh_priority().unwrap();
         s
@@ -8492,7 +8509,11 @@ mod alania_divergent_storm {
         settle_answering_may(&mut s, true);
         assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand + 1);
         // Offspring is paid by the cast helper: each Mage brings a token.
-        assert_eq!(mages(&s), 4, "the spell and its copy, each with its offspring");
+        assert_eq!(
+            mages(&s),
+            4,
+            "the spell and its copy, each with its offspring"
+        );
         cast(&mut s, "Coruscation Mage");
         settle_answering_may(&mut s, true);
         assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand + 1);
@@ -8516,10 +8537,18 @@ mod alania_divergent_storm {
         let opp_hand = s.zone_size(1, ZoneType::Hand);
         cast(&mut s, "Consider");
         settle_answering_may(&mut s, true);
-        assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand + 1, "first instant copied");
+        assert_eq!(
+            s.zone_size(1, ZoneType::Hand),
+            opp_hand + 1,
+            "first instant copied"
+        );
         cast(&mut s, "Consider");
         settle_answering_may(&mut s, true);
-        assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand + 1, "second instant is not");
+        assert_eq!(
+            s.zone_size(1, ZoneType::Hand),
+            opp_hand + 1,
+            "second instant is not"
+        );
     }
 
     #[test]
@@ -8528,10 +8557,18 @@ mod alania_divergent_storm {
         let opp_hand = s.zone_size(1, ZoneType::Hand);
         cast(&mut s, "Divination");
         settle_answering_may(&mut s, true);
-        assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand + 1, "first sorcery copied");
+        assert_eq!(
+            s.zone_size(1, ZoneType::Hand),
+            opp_hand + 1,
+            "first sorcery copied"
+        );
         cast(&mut s, "Divination");
         settle_answering_may(&mut s, true);
-        assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand + 1, "second sorcery is not");
+        assert_eq!(
+            s.zone_size(1, ZoneType::Hand),
+            opp_hand + 1,
+            "second sorcery is not"
+        );
     }
 
     #[test]
@@ -8588,7 +8625,12 @@ mod eluge_the_shoreless_sea {
         set_counters(&mut s, forest, CounterKind::Flood, 0);
         s.game_mut().scenario_refresh_priority().unwrap();
         assert_eq!(counters_of(&s, forest, CounterKind::Flood), 0);
-        assert!(!s.game().characteristics(forest).subtypes.iter().any(|t| t == "Island"));
+        assert!(!s
+            .game()
+            .characteristics(forest)
+            .subtypes
+            .iter()
+            .any(|t| t == "Island"));
     }
 
     #[test]
@@ -8608,7 +8650,11 @@ mod eluge_the_shoreless_sea {
         let mut s = eluge(3);
         s.set_player_mana_pool(0, "U");
         cast(&mut s, "Consider");
-        assert_eq!(top_spell(&s).spent.total(), 0, "{{U}} less three times is free");
+        assert_eq!(
+            top_spell(&s).spent.total(),
+            0,
+            "{{U}} less three times is free"
+        );
         settle(&mut s);
         s.set_player_mana_pool(0, "U");
         cast(&mut s, "Consider");
@@ -8637,6 +8683,11 @@ mod eluge_the_shoreless_sea {
         assert!(s.choose_target(Target::Permanent(forest)));
         settle(&mut s);
         assert_eq!(counters_of(&s, forest, CounterKind::Flood), 1);
-        assert!(s.game().characteristics(forest).subtypes.iter().any(|t| t == "Island"));
+        assert!(s
+            .game()
+            .characteristics(forest)
+            .subtypes
+            .iter()
+            .any(|t| t == "Island"));
     }
 }
