@@ -1225,7 +1225,7 @@ mod tests {
             },
             ..Default::default()
         };
-        predicate.matches_printed_spell(None, &creature, kind, None, 0)
+        predicate.matches_printed_spell(None, &creature, kind, None, 0, &[])
     }
 
     #[test]
@@ -1254,7 +1254,14 @@ mod tests {
             ..CardPredicate::default().with_source(SourceRelation::ChosenColor)
         };
         let matches = |added| {
-            predicate.matches_printed_spell(None, &printing, ObjectKind::Card, Some(&source), added)
+            predicate.matches_printed_spell(
+                None,
+                &printing,
+                ObjectKind::Card,
+                Some(&source),
+                added,
+                &[],
+            )
         };
         assert!(matches(Color::Red.bit()));
         assert!(!matches(Color::Blue.bit()));
@@ -1285,7 +1292,7 @@ mod tests {
                     ..Default::default()
                 };
                 assert_eq!(
-                    decoded.matches_printed_spell(None, &card, ObjectKind::Card, None, 0),
+                    decoded.matches_printed_spell(None, &card, ObjectKind::Card, None, 0, &[]),
                     candidate == Some(text),
                     "{text} vs {candidate:?}"
                 );
@@ -1365,7 +1372,7 @@ mod tests {
                 .map_or(0, |cost| cost.symbols_of(&[Color::Blue].into()));
             assert_eq!(blue_symbols > 0, expected, "{mana_cost:?}");
             assert_eq!(
-                predicate.matches_printed_spell(None, &printing, ObjectKind::Card, None, 0),
+                predicate.matches_printed_spell(None, &printing, ObjectKind::Card, None, 0, &[]),
                 expected,
                 "{mana_cost:?}"
             );
@@ -1412,7 +1419,7 @@ mod tests {
         });
         let printing = PrintedCharacteristics::default();
         let matches = |p: CardPredicate| {
-            p.matches_printed_spell(None, &printing, ObjectKind::Card, source.as_ref(), 0)
+            p.matches_printed_spell(None, &printing, ObjectKind::Card, source.as_ref(), 0, &[])
         };
         assert!(!matches(CardPredicate::namesake()));
         let chosen = CardPredicate::default().with_source(SourceRelation::ChosenSubtype);
@@ -1547,7 +1554,7 @@ mod tests {
         };
         CardPredicate::default()
             .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
-            .matches_printed_spell(None, &land, ObjectKind::Card, Some(&source), 0);
+            .matches_printed_spell(None, &land, ObjectKind::Card, Some(&source), 0, &[]);
     }
 
     #[test]
@@ -1576,29 +1583,40 @@ mod tests {
             &printing,
             ObjectKind::Card,
             Some(&source),
-            0
+            0,
+            &[]
         ));
         assert!(!this.matches_printed_spell(
             Some(other_id),
             &printing,
             ObjectKind::Card,
             Some(&source),
-            0
+            0,
+            &[]
         ));
-        assert!(!this.matches_printed_spell(None, &printing, ObjectKind::Card, Some(&source), 0));
+        assert!(!this.matches_printed_spell(
+            None,
+            &printing,
+            ObjectKind::Card,
+            Some(&source),
+            0,
+            &[]
+        ));
         assert!(!other.matches_printed_spell(
             Some(source_id),
             &printing,
             ObjectKind::Card,
             Some(&source),
-            0
+            0,
+            &[]
         ));
         assert!(other.matches_printed_spell(
             Some(other_id),
             &printing,
             ObjectKind::Card,
             Some(&source),
-            0
+            0,
+            &[]
         ));
     }
 
