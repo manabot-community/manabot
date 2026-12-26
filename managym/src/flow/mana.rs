@@ -7766,7 +7766,7 @@ impl Game {
             .flatten();
         let forage_remains = move |permanent| {
             trailing_forage.is_none_or(|exiled| {
-                self.forage_survives_sacrifice(player, payment, exiled, permanent)
+                self.forage_survives_sacrifice(player, payment, how, exiled, permanent)
             })
         };
         let mut shared = [None; 2];
@@ -7841,6 +7841,7 @@ impl Game {
         &self,
         player: PlayerId,
         payment: &Payment,
+        how: How,
         exiled: u8,
         chosen: PermanentId,
     ) -> bool {
@@ -7849,11 +7850,15 @@ impl Game {
         };
         let cards = self.graveyard_payers_count(player, spell)
             + self.graveyard_arrivals(player, payment).len()
-            + usize::from(self.sacrifice_feeds_graveyard(player)(chosen));
+            + usize::from(how == How::Sacrificed && self.sacrifice_feeds_graveyard(player)(chosen));
         if cards >= usize::from(FORAGE_CARDS - exiled) {
             return true;
         }
-        let spent: Vec<_> = payment.receipt.paid_as(How::Sacrificed).collect();
+        let spent: Vec<_> = payment
+            .receipt
+            .paid_as(How::Sacrificed)
+            .chain(payment.receipt.paid_as(How::Returned))
+            .collect();
         self.component_candidates(
             player,
             How::Sacrificed,

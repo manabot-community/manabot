@@ -9397,8 +9397,8 @@ mod creatures_part_3_more {
 mod osteomancer_adept {
     use crate::support::{
         game::{
-            clear_summoning_sickness, five_color_setup, force_new_card_in_hand, move_card,
-            plant_in_graveyard, Scenario,
+            clear_summoning_sickness, five_color_setup, five_color_setup_counts,
+            force_new_card_in_hand, move_card, plant_in_graveyard, Scenario,
         },
         inspect::{can_cast, counters_of, now, permanent_of, zone_of},
         play::{activate_first, cast_card, enter_and_settle, select_card, settle, spend_colorless},
@@ -9479,6 +9479,44 @@ mod osteomancer_adept {
         }
         let ogre = permanent_of(&s, now(&s, ogre)).expect("the Ogre resolved");
         assert_eq!(counters_of(&s, ogre, CounterKind::Finality), 1);
+    }
+
+    #[test]
+    fn abhorrent_oculus_exile_and_forage_never_count_a_graveyard_card_twice() {
+        let plant = |s: &mut Scenario, n: usize| {
+            for _ in 0..n {
+                plant_in_graveyard(s, 0, "Lightning Bolt");
+            }
+        };
+        let board = |n: usize| {
+            let mut s = five_color_setup_counts(&[
+                ("Osteomancer Adept", 1),
+                ("Abhorrent Oculus", 1),
+                ("Lightning Bolt", n),
+            ]);
+            let adept = s.force_permanent_on_battlefield(0, "Osteomancer Adept");
+            clear_summoning_sickness(&mut s, adept);
+            s
+        };
+        // Six cards pay the Oculus's own exile; forage then has no three
+        // cards left and no Food, so the cast is refused up front.
+        let mut s = board(6);
+        let oculus = plant_in_graveyard(&mut s, 0, "Abhorrent Oculus");
+        plant(&mut s, 6);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s);
+        assert!(!can_cast(&s, oculus));
+        // A Food pays the forage.
+        food(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, oculus));
+        // Nine other cards pay both by exile.
+        let mut s = board(9);
+        let oculus = plant_in_graveyard(&mut s, 0, "Abhorrent Oculus");
+        plant(&mut s, 9);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s);
+        assert!(can_cast(&s, oculus));
     }
 
     #[test]

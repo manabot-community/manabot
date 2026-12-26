@@ -2731,6 +2731,7 @@ impl Game {
         // order, so each card a discard or sacrifice puts into the graveyard
         // is one more card delve may exile (CR 702.66a): it pays {1} of the
         // generic part and nothing else.
+        let reserved_food = std::cell::Cell::new(None);
         let payable = |game: &Game,
                        arrivals: usize,
                        sacrifice: Option<(&[PermanentId], usize, bool)>| {
@@ -2742,7 +2743,7 @@ impl Game {
                 source,
                 CostPermissionContext::from_help(help)
                     .with_reserved_tap(harmonizer)
-                    .with_reserved_departure(emerged),
+                    .with_reserved_departure(emerged.or(reserved_food.get())),
                 life.into(),
                 sacrifice,
                 graveyard.clone().and_then(|mut cost| {
@@ -2815,7 +2816,7 @@ impl Game {
                 player,
                 object,
                 discarded,
-                help.delve.is_some(),
+                help.delve.is_some() || graveyard.is_some(),
                 &payable,
             ) {
                 return true;
@@ -2878,6 +2879,7 @@ impl Game {
                 )
                 .collect();
             return foods.into_iter().any(|food| {
+                reserved_food.set(Some(food));
                 let rest: Vec<_> = candidates
                     .iter()
                     .copied()
