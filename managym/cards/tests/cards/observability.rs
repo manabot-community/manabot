@@ -1259,6 +1259,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::UnlockDoor {
             what: ObjectSelector::This,
+            mode: Default::default(),
         },
         Effect::Monstrosity {
             what: ObjectSelector::This,
@@ -2388,6 +2389,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::ControlsDistinctNamesAtLeast {
             count: 1,
             predicate: CardPredicate::creature(),
+            split_names: false,
         },
         Condition::UnspentManaAtLeast { count: 3 },
         Condition::SourceDamagedCreatureThisTurn,
@@ -3336,6 +3338,8 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::SpellsHaveAlternative {
             who: Actor::You,
             predicate: CardPredicate::default(),
+            origin: managym::state::cost_modification::CastOrigin::Any,
+            once_each_turn: false,
             cost: Box::new(AlternativeCost::WebSlinging(ManaCost::parse("{W}"))),
         },
         StaticAbility::CastOnlyIf(Condition::YourTurn),
@@ -8109,6 +8113,8 @@ fn a_color_sharing_alternative_cost_reaches_the_learning_tokens() {
     let ability = StaticAbility::SpellsHaveAlternative {
         who: Actor::AnyPlayer,
         predicate: CardPredicate::default(),
+        origin: managym::state::cost_modification::CastOrigin::Any,
+        once_each_turn: false,
         cost: Box::new(AlternativeCost::Pay {
             cost: Arc::new(PaymentCost::DiscardMatching(Box::new(
                 CardPredicate::default().with_source(SourceRelation::SharesColorWithSource),
