@@ -4406,6 +4406,40 @@
     ]
   },
   {
+    "key": "blb.vren_the_relentless",
+    "scryfall_id": "6506277d-f031-4db5-9d16-bf2389094785",
+    "name": "Vren, the Relentless",
+    "mana_cost": "{2}{U}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Rat", "Rogue"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.rat_1_1_b_rats",
+              "count": {"value": "TurnHistory", "who": "EachOpponent", "count": "CreaturesExiled"}
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "replacement_effects": [
+      {
+        "replace": "ExileIfWouldDie",
+        "whose": {"controlled_by": "Opponent"},
+        "predicate": {"card_type": "Creature"}
+      }
+    ],
+    "text_box": "Ward {2}\nIf a creature an opponent controls would die, exile it instead.\nAt the beginning of each end step, create X 1/1 black Rat creature tokens with \"This token gets +1/+1 for each other Rat you control,\" where X is the number of creatures that were exiled under your opponents' control this turn."
+  },
+  {
     "key": "blb.wandertale_mentor",
     "scryfall_id": "8c399a55-d02e-41ed-b827-8784b738c118",
     "name": "Wandertale Mentor",

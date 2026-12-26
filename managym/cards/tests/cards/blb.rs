@@ -7679,4 +7679,44 @@ mod creatures_part_four_interactions {
             vec![first]
         );
     }
+
+    #[test]
+    fn vren_exiles_dying_opposing_creatures_and_makes_a_rat_for_each_at_end_step() {
+        let mut s = auto(&["Vren, the Relentless", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Vren, the Relentless");
+        let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let own_object = s.game().permanent_object(own).unwrap();
+        let their_object = s.game().permanent_object(theirs).unwrap();
+        s.game_mut().move_object(own_object, ZoneType::Graveyard);
+        s.game_mut().move_object(their_object, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1, "own creature dies");
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 1, "opposing creature is exiled");
+        s.advance_to_step(StepKind::PostcombatMain);
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    }
+
+    #[test]
+    fn vren_rats_scale_with_each_other_rat() {
+        let mut s = auto(&["Vren, the Relentless", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Vren, the Relentless");
+        for _ in 0..3 {
+            let t = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let o = s.game().permanent_object(t).unwrap();
+            s.game_mut().move_object(o, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        s.advance_to_step(StepKind::PostcombatMain);
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        let rats = s.battlefield_permanents_named(0, "Rat Token");
+        assert_eq!(rats.len(), 3);
+        for rat in rats {
+            assert_eq!(pt(&s, rat), (4, 4), "1/1 plus one per other Rat: two tokens and Vren");
+        }
+    }
 }
