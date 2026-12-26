@@ -5653,3 +5653,202 @@ mod sunspine_lynx {
         }
     }
 }
+
+/// Bloomburrow creatures, part 1 of 4 (first half, composing from existing engine types).
+mod creatures_1a {
+    use super::*;
+    use crate::support::{
+        game::{clear_hand, clear_summoning_sickness},
+        inspect::{has_action, keywords, library_card, now},
+        play::{
+            activate, attack_with, enter_and_settle, pay_rest, resolve_everything, target_opponent,
+        },
+    };
+    use managym::{flow::turn::StepKind, state::card::Keyword};
+
+    fn attack(s: &mut Scenario, attacker: managym::state::game_object::PermanentId) {
+        clear_summoning_sickness(s, attacker);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(s, attacker);
+        resolve_everything(s);
+    }
+
+    #[test]
+    fn agate_blade_assassin_drains_one_when_it_attacks() {
+        let mut s = five_color_setup(&["Agate-Blade Assassin"]);
+        let assassin = s.force_permanent_on_battlefield(0, "Agate-Blade Assassin");
+        let (mine, theirs) = (s.life(0), s.life(1));
+        attack(&mut s, assassin);
+        assert_eq!((s.life(0), s.life(1)), (mine + 1, theirs - 1));
+    }
+
+    #[test]
+    fn alanias_pathmaker_exiles_the_top_card_and_lets_you_play_it() {
+        let mut s = five_color_setup(&["Alania's Pathmaker", "Mountain"]);
+        let top = pin_top(&mut s, &["Mountain"])[0];
+        enter_and_settle(&mut s, "Alania's Pathmaker");
+        assert_eq!(zone_of(&s, now(&s, top)), Some(ZoneType::Exile));
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(has_action(&s, |a| matches!(a, Action::PlayLand { .. })));
+    }
+
+    #[test]
+    fn barkform_harvester_is_a_changeling_with_reach_and_buries_a_graveyard_card() {
+        let mut s = five_color_setup(&["Barkform Harvester", "Gray Ogre"]);
+        let harvester = s.force_permanent_on_battlefield(0, "Barkform Harvester");
+        assert!(keywords(&s, harvester).has(Keyword::Changeling));
+        assert!(keywords(&s, harvester).has(Keyword::Reach));
+        let ogre = library_card(&s, 0, "Gray Ogre");
+        let ogre = move_card(&mut s, ogre, ZoneType::Graveyard);
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, harvester, 0);
+        assert!(s.choose_target(Target::GraveyardCard(now(&s, ogre))));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Library));
+        assert_eq!(library(&s, 0)[0], now(&s, ogre));
+    }
+
+    #[test]
+    fn bellowing_crier_loots_on_entering() {
+        let mut s = five_color_setup(&["Bellowing Crier"]);
+        clear_hand(&mut s, 0);
+        let library_size = library(&s, 0).len();
+        enter_and_settle(&mut s, "Bellowing Crier");
+        assert_eq!(
+            library(&s, 0).len(),
+            library_size - 2,
+            "the Crier left the library and one card was drawn"
+        );
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            0,
+            "the only card in hand was discarded"
+        );
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+    }
+
+    #[test]
+    fn bonebind_orator_returns_another_creature_card_from_the_graveyard() {
+        let mut s = five_color_setup(&["Bonebind Orator", "Gray Ogre"]);
+        let orator = library_card(&s, 0, "Bonebind Orator");
+        let orator = move_card(&mut s, orator, ZoneType::Graveyard);
+        let ogre = library_card(&s, 0, "Gray Ogre");
+        let ogre = move_card(&mut s, ogre, ZoneType::Graveyard);
+        s.set_player_mana_pool(0, "3B");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::activate_card(&mut s, orator, 0);
+        assert!(
+            !s.choose_target(Target::GraveyardCard(now(&s, orator))),
+            "cannot target itself"
+        );
+        assert!(s.choose_target(Target::GraveyardCard(now(&s, ogre))));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, now(&s, orator)), Some(ZoneType::Exile));
+    }
+
+    #[test]
+    fn brambleguard_captain_adds_its_power_to_a_creature_at_the_beginning_of_combat() {
+        let mut s = five_color_setup(&["Brambleguard Captain", "Gray Ogre"]);
+        let captain = s.force_permanent_on_battlefield(0, "Brambleguard Captain");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_everything(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt().0, 2 + 2);
+        assert_eq!(s.game().characteristics(captain).pt().0, 2);
+    }
+
+    #[test]
+    fn brambleguard_veteran_pumps_only_raccoons_when_you_expend_four() {
+        let mut s = five_color_setup(&[
+            "Brambleguard Veteran",
+            "Brazen Collector",
+            "Gray Ogre",
+            "Sunspine Lynx",
+        ]);
+        let vet = s.force_permanent_on_battlefield(0, "Brambleguard Veteran");
+        let coon = s.force_permanent_on_battlefield(0, "Brazen Collector");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let base = s.game().characteristics(vet).pt();
+        let ogre_base = s.game().characteristics(ogre).pt();
+        s.set_player_mana_pool(0, "RRRR");
+        let id = move_to_hand(&mut s, "Sunspine Lynx");
+        cast_card(&mut s, id);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        let after = s.game().characteristics(vet).pt();
+        assert_eq!((after.0, after.1), (base.0 + 1, base.1 + 1));
+        assert!(keywords(&s, coon).has(Keyword::Vigilance));
+        assert_eq!(s.game().characteristics(ogre).pt(), ogre_base);
+    }
+
+    #[test]
+    fn brave_kin_duo_pumps_only_at_sorcery_speed() {
+        let mut s = five_color_setup(&["Brave-Kin Duo", "Gray Ogre"]);
+        let duo = s.force_permanent_on_battlefield(0, "Brave-Kin Duo");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, duo);
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, duo, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_everything(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+        // Untapped again, it is still not offered outside a main phase.
+        s.game_mut().state.permanents[duo].as_mut().unwrap().tapped = false;
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        s.set_player_mana_pool(0, "1");
+        assert!(!has_action(
+            &s,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == duo)
+        ));
+    }
+
+    #[test]
+    fn brazen_collector_keeps_its_mana_through_the_turn() {
+        let mut s = five_color_setup(&["Brazen Collector"]);
+        let coll = s.force_permanent_on_battlefield(0, "Brazen Collector");
+        assert!(keywords(&s, coll).has(Keyword::FirstStrike));
+        attack(&mut s, coll);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert!(
+            s.game().state.players[0].mana_pool.total() >= 1,
+            "the mana survives into the second main phase"
+        );
+    }
+
+    #[test]
+    fn bria_gives_other_creatures_prowess_and_makes_a_creature_unblockable() {
+        let mut s = five_color_setup(&["Bria, Riptide Rogue", "Gray Ogre", "Lightning Bolt"]);
+        let bria = s.force_permanent_on_battlefield(0, "Bria, Riptide Rogue");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        pay_rest(&mut s);
+        // Cast triggers: Bria's prowess, the Ogre's granted prowess, and the unblockable trigger.
+        while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        resolve_everything(&mut s);
+        assert_eq!(s.game().characteristics(bria).pt(), (4, 4));
+        assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+    }
+
+    #[test]
+    fn brightblade_stoat_has_first_strike_and_lifelink() {
+        let mut s = five_color_setup(&["Brightblade Stoat"]);
+        let stoat = s.force_permanent_on_battlefield(0, "Brightblade Stoat");
+        assert!(keywords(&s, stoat).has(Keyword::FirstStrike));
+        assert!(keywords(&s, stoat).has(Keyword::Lifelink));
+    }
+
+    #[test]
+    fn burrowguard_mentor_counts_creatures_in_every_zone_it_can_be_seen() {
+        let mut s = five_color_setup(&["Burrowguard Mentor", "Gray Ogre"]);
+        let mentor = s.force_permanent_on_battlefield(0, "Burrowguard Mentor");
+        assert!(keywords(&s, mentor).has(Keyword::Trample));
+        assert_eq!(s.game().characteristics(mentor).pt(), (1, 1));
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        assert_eq!(s.game().characteristics(mentor).pt(), (2, 2));
+    }
+}
