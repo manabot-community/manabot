@@ -2667,3 +2667,30 @@ fn shore_up_pumps_untaps_and_protects_your_creature() {
     assert!(c.keywords.has(Keyword::Hexproof));
     assert!(!s.game().state.permanents[ogre].as_ref().unwrap().tapped);
 }
+
+mod serra_redeemer {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, permanent_named},
+        play::{cast, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    /// WotC ruling: the power check happens as the creature enters.
+    #[test]
+    fn serra_redeemer_checks_power_only_as_the_creature_enters() {
+        let mut s = five_color_setup(&["Serra Redeemer", "Gray Ogre", "Stickytongue Sentinel"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let redeemer = s.force_permanent_on_battlefield(0, "Serra Redeemer");
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+        let ogre = permanent_named(&s, "Gray Ogre");
+        assert_eq!(counters(&s, ogre), 2);
+        assert_eq!(s.game().characteristics(ogre).power, 4);
+        cast(&mut s, "Stickytongue Sentinel");
+        settle(&mut s);
+        let sentinel = permanent_named(&s, "Stickytongue Sentinel");
+        assert_eq!(counters(&s, sentinel), 0, "power 3 on entering");
+        assert_eq!(counters(&s, redeemer), 0, "never triggers on itself");
+    }
+}

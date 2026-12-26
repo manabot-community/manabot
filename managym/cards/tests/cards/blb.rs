@@ -6816,3 +6816,281 @@ mod instants {
         );
     }
 }
+
+/// Bloomburrow creatures, part 3: evergreen bodies, Valiant, Bird/Frog
+/// enters triggers and the Mentor statics.
+mod creatures_part_3 {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, move_to_hand, Scenario},
+        inspect::{counters, keywords, permanent, permanent_named},
+        play::{activate, cast, castable, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            game_object::{PermanentId, Target},
+            player::ManaPayment,
+        },
+    };
+
+    fn board(names: &[&str]) -> Scenario {
+        let mut s = five_color_setup(names);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s
+    }
+
+    fn power_toughness(s: &Scenario, id: PermanentId) -> (i32, i32) {
+        let c = s.game().characteristics(id);
+        (c.power, c.toughness)
+    }
+
+    /// Cast `name`, resolve it, and aim its enters trigger at `target`.
+    fn cast_aimed(s: &mut Scenario, name: &str, target: PermanentId) {
+        cast(s, name);
+        pass_until(s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(s);
+    }
+
+    #[test]
+    fn evergreen_bodies_carry_their_printed_keywords() {
+        let mut s = board(&[
+            "Moonrise Cleric",
+            "Quaketusk Boar",
+            "Shrike Force",
+            "Ravine Raider",
+            "Seedglaive Mentor",
+            "Stormcatch Mentor",
+        ]);
+        for (name, expected) in [
+            ("Moonrise Cleric", vec![Keyword::Flying]),
+            (
+                "Quaketusk Boar",
+                vec![Keyword::Reach, Keyword::Trample, Keyword::Haste],
+            ),
+            (
+                "Shrike Force",
+                vec![Keyword::Flying, Keyword::DoubleStrike, Keyword::Vigilance],
+            ),
+            ("Ravine Raider", vec![Keyword::Menace]),
+            (
+                "Seedglaive Mentor",
+                vec![Keyword::Vigilance, Keyword::Haste],
+            ),
+            ("Stormcatch Mentor", vec![Keyword::Haste]),
+        ] {
+            let id = s.force_permanent_on_battlefield(0, name);
+            for keyword in expected {
+                assert!(keywords(&s, id).has(keyword), "{name} {keyword:?}");
+            }
+        }
+        let shrike = permanent_named(&s, "Shrike Force");
+        assert_eq!(power_toughness(&s, shrike), (1, 3));
+    }
+
+    #[test]
+    fn moonrise_cleric_gains_life_when_it_attacks() {
+        let mut s = board(&["Moonrise Cleric"]);
+        let cleric = s.force_permanent_on_battlefield(0, "Moonrise Cleric");
+        crate::support::game::clear_summoning_sickness(&mut s, cleric);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let life = s.life(0);
+        let attack = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, managym::agent::action::Action::DeclareAttacker { .. }))
+            .expect("attack offered");
+        s.step_action(attack);
+        settle(&mut s);
+        assert_eq!(s.life(0), life + 1);
+    }
+
+    #[test]
+    fn pond_prophet_draws_a_card_when_it_enters() {
+        let mut s = board(&["Pond Prophet"]);
+        let hand = s.game().state.zones.size(
+            managym::state::zone::ZoneType::Hand,
+            managym::state::game_object::PlayerId(0),
+        );
+        cast(&mut s, "Pond Prophet");
+        settle(&mut s);
+        // The Prophet left the hand; the draw replaces it.
+        let after = s.game().state.zones.size(
+            managym::state::zone::ZoneType::Hand,
+            managym::state::game_object::PlayerId(0),
+        );
+        assert_eq!(after, hand + 1);
+    }
+
+    #[test]
+    fn pileated_provisioner_counters_only_a_creature_without_flying() {
+        let mut s = board(&["Pileated Provisioner", "Gray Ogre", "Shrike Force"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let shrike = s.force_permanent_on_battlefield(0, "Shrike Force");
+        cast(&mut s, "Pileated Provisioner");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(!s.choose_target(Target::Permanent(shrike)), "has flying");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(counters(&s, ogre), 1);
+        assert_eq!(counters(&s, shrike), 0);
+    }
+
+    #[test]
+    fn plumecreed_escort_gives_hexproof_until_end_of_turn() {
+        let mut s = board(&["Plumecreed Escort", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast_aimed(&mut s, "Plumecreed Escort", ogre);
+        assert!(keywords(&s, ogre).has(Keyword::Hexproof));
+        s.advance_to_active_step(1, StepKind::Main);
+        assert!(!keywords(&s, ogre).has(Keyword::Hexproof));
+    }
+
+    #[test]
+    fn plumecreed_mentor_triggers_for_itself_and_other_flyers_only() {
+        let mut s = board(&[
+            "Plumecreed Mentor",
+            "Plumecreed Escort",
+            "Gray Ogre",
+            "Shrike Force",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast_aimed(&mut s, "Plumecreed Mentor", ogre);
+        assert_eq!(counters(&s, ogre), 1, "itself, though it has flying");
+        cast(&mut s, "Plumecreed Escort");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(counters(&s, ogre), 2, "another creature with flying");
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert_eq!(counters(&s, ogre), 2, "a creature without flying");
+        s.force_permanent_on_battlefield(1, "Shrike Force");
+        assert_eq!(counters(&s, ogre), 2, "opponent's flyer is not entering");
+    }
+
+    #[test]
+    fn stickytongue_sentinel_returns_up_to_one_other_permanent_you_control() {
+        let mut s = board(&["Stickytongue Sentinel", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Stickytongue Sentinel");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        let sentinel = permanent_named(&s, "Stickytongue Sentinel");
+        assert!(!s.choose_target(Target::Permanent(sentinel)), "other");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert!(
+            s.battlefield_permanents_named(0, "Stickytongue Sentinel")
+                .len()
+                == 1
+        );
+    }
+
+    #[test]
+    fn raccoon_rallier_grants_haste_only_at_sorcery_speed() {
+        let mut s = board(&["Raccoon Rallier", "Gray Ogre"]);
+        let rallier = s.force_permanent_on_battlefield(0, "Raccoon Rallier");
+        crate::support::game::clear_summoning_sickness(&mut s, rallier);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, rallier, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Haste));
+        assert!(permanent(&s, rallier).tapped);
+    }
+
+    #[test]
+    fn ravine_raider_pumps_for_one_black() {
+        let mut s = board(&["Ravine Raider"]);
+        let raider = s.force_permanent_on_battlefield(0, "Ravine Raider");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, raider, 0);
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, raider), (2, 2));
+    }
+
+    #[test]
+    fn seedpod_squire_pumps_a_creature_without_flying_when_it_attacks() {
+        let mut s = board(&["Seedpod Squire", "Gray Ogre"]);
+        let squire = s.force_permanent_on_battlefield(0, "Seedpod Squire");
+        crate::support::game::clear_summoning_sickness(&mut s, squire);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let attack = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, managym::agent::action::Action::DeclareAttacker { .. }))
+            .expect("attack offered");
+        s.step_action(attack);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(!s.choose_target(Target::Permanent(squire)), "has flying");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, ogre), (3, 3));
+    }
+
+    #[test]
+    fn valiant_creatures_react_to_their_controllers_first_target_each_turn() {
+        let mut s = board(&[
+            "Mouse Trapper",
+            "Nettle Guard",
+            "Seedglaive Mentor",
+            "Giant Growth",
+            "Gray Ogre",
+        ]);
+        let trapper = s.force_permanent_on_battlefield(0, "Mouse Trapper");
+        let guard = s.force_permanent_on_battlefield(0, "Nettle Guard");
+        let mentor = s.force_permanent_on_battlefield(0, "Seedglaive Mentor");
+        let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        for target in [mentor, guard, trapper] {
+            cast(&mut s, "Giant Growth");
+            assert!(s.choose_target(Target::Permanent(target)));
+            if target == trapper {
+                assert!(s.choose_target(Target::Permanent(foe)));
+            }
+            settle(&mut s);
+        }
+        assert_eq!(counters(&s, mentor), 1);
+        assert_eq!(power_toughness(&s, guard), (6, 6), "+3/+3 and +0/+2");
+        assert!(permanent(&s, foe).tapped);
+        cast(&mut s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(mentor)));
+        settle(&mut s);
+        assert_eq!(counters(&s, mentor), 1, "second target this turn");
+    }
+
+    #[test]
+    fn nettle_guard_sacrifices_itself_to_destroy_an_artifact_or_enchantment() {
+        let mut s = board(&["Nettle Guard", "Sol Ring"]);
+        let guard = s.force_permanent_on_battlefield(0, "Nettle Guard");
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, guard, 0);
+        assert!(s.choose_target(Target::Permanent(ring)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Nettle Guard").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    }
+
+    #[test]
+    fn stormcatch_mentor_discounts_only_generic_mana_of_instants_and_sorceries() {
+        let mut s = five_color_unfunded_setup(&["Stormcatch Mentor", "Divination", "Gray Ogre"]);
+        let spell = move_to_hand(&mut s, "Divination");
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        s.set_player_mana_pool(0, "UU");
+        assert!(!castable(&mut s, spell), "{{2}}{{U}} without the Mentor");
+        s.force_permanent_on_battlefield(0, "Stormcatch Mentor");
+        assert!(castable(&mut s, spell), "{{1}}{{U}} with the Mentor");
+        s.set_player_mana_pool(0, "RR");
+        assert!(
+            !castable(&mut s, ogre),
+            "creature spells are not discounted"
+        );
+    }
+}
