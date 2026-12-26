@@ -177,6 +177,7 @@ fn every_object_property_reaches_tokens_and_description() {
         Counters(..) => Counters(CounterKind::PlusOnePlusOne), "number of +1/+1 counters";
         TotalCounters => TotalCounters, "number of counters";
         CounterKinds => CounterKinds, "number of kinds of counters";
+        UnlockedDoors => UnlockedDoors, "number of unlocked doors";
     }) {
         let value = ObjectSelector::This.property(property, Aggregate::Sum);
         let expected = if matches!(property, ManaSpent | ColorsSpent) {
