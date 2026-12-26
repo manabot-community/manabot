@@ -8628,6 +8628,60 @@ mod alania_divergent_storm {
     }
 
     #[test]
+    fn a_bounced_and_recast_alania_counts_her_earlier_cast() {
+        // CR 400.7: the first cast was a different object than the spell that
+        // became the second Alania, so it is an Otter other than her.
+        use crate::support::{game::force_new_card_in_hand, play::cast_card};
+        let mut s = five_color_setup(&[ALANIA, "Unsummon", "Coruscation Mage"]);
+        cast(&mut s, ALANIA);
+        crate::support::play::spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        let first = s.battlefield_permanents_named(0, ALANIA)[0];
+        let bounce = force_new_card_in_hand(&mut s, 0, "Unsummon");
+        s.set_player_mana_pool(0, "U");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, bounce);
+        assert!(s.choose_target(Target::Permanent(first)));
+        // Unsummon is the first instant: decline the copy.
+        settle_answering_may(&mut s, false);
+        assert!(s.battlefield_permanents_named(0, ALANIA).is_empty());
+        s.set_player_mana_pool(0, "3UR");
+        cast(&mut s, ALANIA);
+        crate::support::play::spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        let opp_hand = s.zone_size(1, ZoneType::Hand);
+        s.set_player_mana_pool(0, "6UR");
+        cast(&mut s, "Coruscation Mage");
+        settle_answering_may(&mut s, true);
+        assert_eq!(
+            s.zone_size(1, ZoneType::Hand),
+            opp_hand,
+            "the first Alania cast was already this turn's first other Otter"
+        );
+    }
+
+    #[test]
+    fn a_hexproof_opponent_cannot_be_targeted_so_nothing_is_copied() {
+        // XMage test_TwoOttersOpponentsHexproof: the trigger needs a target opponent.
+        use crate::support::{game::force_new_card_in_hand, play::cast_card};
+        let mut s = five_color_setup(&[ALANIA, "Consider", "Coruscation Mage", "Dawn's Truce"]);
+        s.force_permanent_on_battlefield(0, ALANIA);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let truce = force_new_card_in_hand(&mut s, 1, "Dawn's Truce");
+        s.pass_priority();
+        s.set_player_mana_pool(1, "WW");
+        cast_card(&mut s, truce);
+        settle(&mut s);
+        let opp_hand = s.zone_size(1, ZoneType::Hand);
+        cast(&mut s, "Coruscation Mage");
+        settle_answering_may(&mut s, true);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand, "no draw");
+        assert_eq!(mages(&s), 2, "the spell and its offspring only; no copy");
+    }
+
+    #[test]
     fn a_player_who_cannot_draw_gets_no_copy() {
         let mut s = five_color_setup(&[ALANIA, "Consider", "Mornsong Aria"]);
         s.force_permanent_on_battlefield(0, ALANIA);

@@ -3436,6 +3436,7 @@ impl Game {
                                     cast_from,
                                     cast_keyword: frame.spent.cast_keyword(),
                                     gift_recipient: stack_spell.gift_recipient,
+                                    cast_spell: self.spell_was_cast(stack_spell).then_some(object),
                                 };
                                 (
                                     ZoneType::Battlefield,

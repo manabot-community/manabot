@@ -474,6 +474,9 @@ pub struct SpellEntry {
     /// The opponent promised the gift as the spell was cast (CR 702.174a);
     /// a stack copy keeps it (CR 707.10).
     pub gift_recipient: Option<PlayerId>,
+    /// The stack object this permanent was cast as (CR 400.7: a new object per
+    /// zone change). `None` for a stack copy or a permanent that was never cast.
+    pub cast_spell: Option<ObjectId>,
 }
 
 impl SpellEntry {

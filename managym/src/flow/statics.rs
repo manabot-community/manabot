@@ -2568,9 +2568,7 @@ impl Game {
                 let cast_itself = self
                     .state
                     .spell_entry(source)
-                    .is_some_and(|entry| entry.cast_origin().is_some())
-                    && self.state.objects.card_id(source)
-                        == self.state.objects.card_id(cast.object);
+                    .is_some_and(|entry| entry.cast_spell == Some(cast.object));
                 if cast_itself {
                     return false;
                 }

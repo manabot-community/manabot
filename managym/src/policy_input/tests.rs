@@ -5629,6 +5629,7 @@ fn input_keeps_the_casting_choices_on_the_permanent_it_became() {
         cast_from: Some(ZoneType::Hand),
         cast_keyword: Some(crate::state::permission::PlayKeyword::Sneak),
         gift_recipient: None,
+        cast_spell: None,
     }));
     game.scenario_refresh_priority().unwrap();
     let input = project(&game).unwrap().admit().unwrap();

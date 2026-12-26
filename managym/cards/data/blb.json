@@ -114,7 +114,7 @@
         }
       }
     ],
-    "text_box": "Whenever you cast a spell, if it's the first instant spell, the first sorcery spell, or the first Otter spell other than Alania, Divergent Storm you've cast this turn, you may have target opponent draw a card. If you do, copy that spell. You may choose new targets for the copy."
+    "text_box": "Whenever you cast a spell, if it's the first instant spell, the first sorcery spell, or the first Otter spell other than Alania you've cast this turn, you may have target opponent draw a card. If you do, copy that spell. You may choose new targets for the copy."
   },
   {
     "key": "blb.alanias_pathmaker",
