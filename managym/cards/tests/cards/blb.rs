@@ -6797,6 +6797,22 @@ mod creatures_1b {
         resolve_everything(&mut s);
         assert_eq!(s.life(1), 20);
         assert_eq!(s.game().characteristics(bria).pt(), (4, 4));
+        // The unblockable trigger also resolved: the Ogre attacks past a blocker.
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        crate::support::game::clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        crate::support::play::attack_with(&mut s, ogre);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareBlockers);
+        assert!(
+            !s.action_space().actions.iter().any(|a| matches!(
+                a,
+                managym::agent::action::Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )),
+            "the countered spell's cast trigger still made the Ogre unblockable"
+        );
     }
 
     #[test]
