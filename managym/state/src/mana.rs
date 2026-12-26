@@ -1890,7 +1890,7 @@ impl Mana {
             .flat_map(ManaRestriction::predicates)
             .filter_map(|predicate| match predicate {
                 SpendPredicate::Spell(spell) => spell.min_mana_value,
-                SpendPredicate::Activated { .. } => None,
+                SpendPredicate::Activated { .. } | SpendPredicate::UnlockDoor => None,
             })
             .max()
             .unwrap_or(0)
