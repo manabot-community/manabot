@@ -6330,6 +6330,7 @@
                         "spec": {
                           "zones": ["Graveyard"],
                           "whose": {"owned_by": "You"},
+                          "none_of": [{"card_type": "Land"}],
                           "card_types_any": [
                             "Artifact",
                             "Battle",
@@ -6337,7 +6338,6 @@
                             "Enchantment",
                             "Planeswalker"
                           ],
-                          "none_of": [{"card_type": "Land"}],
                           "max_mana_value": 3
                         },
                         "min": 1,
