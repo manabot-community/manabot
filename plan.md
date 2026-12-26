@@ -104,7 +104,9 @@ Batch manifest: `.lf/scratch/batch.tsv` (36 assigned Oracle IDs, 0 already admit
 
 ### `slice-1` — DONE (commit pending hash below): 20 cards + token.glimmer/token.gremlin authored via /tmp-free JSON edits; tests in `dsk.rs` `mod dsk3_slice1` (21 pass) and `m13.rs` murder. Findings: gold cost must be canonical order ({2}{W}{R}); Beastie Beatdown keeps counters when only the opponent's creature is illegal; use `Hill Giant` (not the battlefield Gray Ogre) to plant graveyard types; `spend_colorless` after `cast` before `pass_until(LookAndSelect)`. Rulings witnesses/handoff checks (refresh_printings, fixtures, rulings census) still deferred to final slice.
 
-### `slice-2` — Complex composing DSK spells (12 cards)
+### `slice-2` — PARTIAL: 7 of 12 DONE in eea2cfa51c (Seized, Unwanted Remake, Break Down the Door, Twist Reality, Rite of the Moth, Vanish, Vengeful Possession; tests in `dsk3_slice2`). REMAINING 5: Cathartic Parting, Come Back Wrong, Trial of Agony, Untimely Malfunction, Waltz of Rage. Findings: five_color_setup identical library cards make manifest-dread choices trivial; use `five_color_unfunded_setup` + `set_player_mana_pool` to test costs. Append to `data/dsk.json` via python then `MANAGYM_CARDS_FORMAT=write` catalog run.
+
+### (original slice-2 spec)
 
 - **Cards (12)**:
   - `dsk.break_down_the_door` — Break Down the Door (`dsk #170`, `209e9bbc-a15d-47fc-b149-6b0c57dd09ea`)
