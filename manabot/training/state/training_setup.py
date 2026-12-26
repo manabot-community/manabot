@@ -16,6 +16,7 @@ from pydantic_core import to_jsonable_python
 from manabot.backends.torch import state
 from manabot.infra.config import MatchConfig
 from manabot.policy.checkpoint import training_input
+from manabot.policy.value_head import value_head_of
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import BatchClosure
 from manabot.training.rollout.matchups import Curriculum
@@ -114,7 +115,7 @@ def admitted_setup(
     policy_input = InputBinding(
         readings={},
         buffers=buffer_digests(state.policy_buffers(agent)),
-        scene=training_input(settings.policy, agent.vocabulary),
+        scene=training_input(settings.policy, agent.vocabulary, value_head_of(agent)),
     )
     return AdmittedSetup(
         decks=decks,

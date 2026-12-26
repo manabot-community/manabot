@@ -34,6 +34,7 @@ from manabot.backends.torch.rollout import check_packed, packing_mask
 from manabot.infra.profiler import Profiler
 from manabot.policy.prepare import Prepared
 from manabot.policy.rows import PolicyRows
+from manabot.policy.value_head import value_head_of
 from manabot.training.learning import Precision
 from manabot.training.rollout.numerics import (
     SampledRows,
@@ -133,7 +134,7 @@ class CollectionScope:
             profiler,
         )
         logits, value = logits.float(), value.float()
-        if self.agent.config.value_kind == "categorical_wdl":
+        if value_head_of(self.agent).kind == "categorical_wdl":
             outcomes = outcome_probabilities(value)
             return logits, expected_outcome(outcomes), outcomes
         return logits, value, None

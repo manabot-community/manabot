@@ -28,6 +28,7 @@ from manabot.policy.returns import (
     transition_gae,
 )
 from manabot.policy.rows import ACTION_TYPE_DIM
+from manabot.policy.value_head import value_head_of
 from manabot.training.learning import DampedPolicyLearning, Learning
 from manabot.training.rollout.collection import (
     RolloutBatch,
@@ -221,11 +222,15 @@ def compute_batch_targets(
             "nonfinite_collection_values", values=host_tensor(batch.values)
         )
         rl.require_finite("nonfinite_rewards", rewards=host_tensor(batch.rewards))
-        categorical = (
-            isinstance(learning, DampedPolicyLearning)
-            and learner.agent.config.value_kind == "categorical_wdl"
-        )
-        width = 3 if categorical else 1
+        value_head = value_head_of(learner.agent)
+        if value_head.kind != "scalar" and not isinstance(
+            learning, DampedPolicyLearning
+        ):
+            raise ValueError(
+                f"value head {value_head.kind!r} requires DampedPolicyLearning"
+            )
+        categorical = value_head.kind == "categorical_wdl"
+        width = value_head.output_dim
         if boundaries.cuts.any():
             raw = bootstrap_predictions(
                 learner, admitted, bootstrap_agent or learner.agent

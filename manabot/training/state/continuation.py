@@ -60,6 +60,7 @@ DIGESTED_FILES = {
     "continuation_sha256": HOST_FILE,
     "sampling_sha256": SAMPLING_FILE,
     "hand_belief_sha256": "hand belief files",
+    "extra_files_sha256": "auxiliary continuation files",
 }
 
 
@@ -144,6 +145,7 @@ def continuation_header(
     host_digest: str,
     sampling_path: Path,
     setup: AdmittedSetup,
+    extra_files: tuple[str, ...] = (),
 ) -> dict[str, str]:
     header = learner_header(settings, setup, has_ema=has_ema) | {
         "precision": settings.precision,
@@ -159,6 +161,14 @@ def continuation_header(
                 raise ValueError(f"missing {name}")
             digests[name] = file_sha256(path)
         header["hand_belief_sha256"] = canonical_json(digests).decode()
+    if extra_files:
+        digests = {}
+        for name in sorted(extra_files):
+            path = sampling_path.with_name(name)
+            if not path.is_file():
+                raise ValueError(f"missing {name}")
+            digests[name] = file_sha256(path)
+        header["extra_files_sha256"] = canonical_json(digests).decode()
     return header
 
 
@@ -173,6 +183,7 @@ def export_continuation(
     numerics: CollectionSession,
     rng: np.random.Generator,
     setup: AdmittedSetup,
+    extra_files: tuple[str, ...] = (),
 ) -> None:
     host_digest = write_host(folder, capture_host(collector, rng))
     sampling = folder / SAMPLING_FILE
@@ -189,6 +200,7 @@ def export_continuation(
             host_digest=host_digest,
             sampling_path=sampling,
             setup=setup,
+            extra_files=extra_files,
         )
         | {
             "sampling_domain": state.sampling_domain(numerics.device_name),
@@ -254,6 +266,7 @@ def restore_continuation(
     counts: Counts,
     settings: SelfPlay,
     setup: AdmittedSetup | None = None,
+    extra_files: tuple[str, ...] = (),
 ) -> RestoredContinuation:
     """Validate the entire snapshot before copying into the live policies and Adam."""
     folder, record = saved.path, saved.record
@@ -274,6 +287,8 @@ def restore_continuation(
             expected_files[name] = name
     if settings.hand_belief is not None:
         expected_files.update({name: name for name in HAND_CONTINUATION_FILES})
+    for name in extra_files:
+        expected_files[name] = name
     if files != expected_files:
         raise ValueError(f"state.json: expected files {expected_files}, got {files}")
     arrays, header = read_tensors(folder / LEARNER_FILE)
@@ -293,6 +308,7 @@ def restore_continuation(
         host_digest=host_sha256(host_bytes),
         sampling_path=sampling_path,
         setup=saved_inputs,
+        extra_files=extra_files,
     )
     expected_keys = expected_header.keys() | {"sampling_domain", "param_steps"}
     if differing := header.keys() ^ expected_keys:
