@@ -7387,34 +7387,31 @@ mod creatures_part_3_more {
         s.advance_to_step(StepKind::End);
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         target_opponent(&mut s);
-        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        pass_until(&mut s, ActionSpaceKind::Modal);
         s
     }
 
     #[test]
     fn starseer_mentor_opponent_may_discard_sacrifice_or_lose_life() {
-        // Discarding a card avoids the life loss.
+        // The opponent chooses which cost to pay; mode 0 sacrifices, 1 discards.
         let mut s = mentor_choice(true, true);
         assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        crate::support::play::choose_mode(&mut s, 1);
         choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
         settle(&mut s);
         s.assert_life(1, 20);
         assert_eq!(s.zone_size(1, ZoneType::Hand), 1);
-        // Declining the discard offers the sacrifice.
         let mut s = mentor_choice(true, true);
-        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-        pass_until(&mut s, ActionSpaceKind::Modal);
         crate::support::play::choose_mode(&mut s, 0);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
         settle(&mut s);
         s.assert_life(1, 20);
         assert!(s
             .battlefield_permanents_named(1, "Moonrise Cleric")
             .is_empty());
-        // Declining both costs three life.
+        // Declining costs three life.
         let mut s = mentor_choice(true, true);
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-        pass_until(&mut s, ActionSpaceKind::Modal);
-        crate::support::play::choose_mode(&mut s, 1);
         settle(&mut s);
         s.assert_life(1, 17);
     }

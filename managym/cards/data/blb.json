@@ -4611,55 +4611,17 @@
                   "player": {"TargetClause": 0},
                   "effects": [
                     {
-                      "effect": "SelectCards",
-                      "from": {"Zone": "Hand"},
-                      "max": 1,
-                      "effects": [{"effect": "DiscardCards", "what": "Selected"}],
-                      "if_declined": [
-                        {
-                          "effect": "If",
-                          "condition": {
-                            "if": "Compare",
-                            "left": {
-                              "value": "Objects",
-                              "of": {
-                                "select": "Each",
-                                "clause": {
-                                  "zones": ["Battlefield"],
-                                  "whose": {"controlled_by": "You"},
-                                  "none_of": [{"card_type": "Land"}]
-                                }
-                              }
-                            },
-                            "op": "Ge",
-                            "right": 1
+                      "effect": "OptionalPayment",
+                      "cost": {
+                        "AnyOf": [
+                          {
+                            "cost": "Sacrifice",
+                            "predicate": {"none_of": [{"card_type": "Land"}]}
                           },
-                          "then": [
-                            {
-                              "effect": "May",
-                              "effects": [
-                                {
-                                  "effect": "Sacrifice",
-                                  "what": {
-                                    "select": "Chosen",
-                                    "clause": {
-                                      "zones": ["Battlefield"],
-                                      "whose": {"controlled_by": "You"},
-                                      "none_of": [{"card_type": "Land"}]
-                                    }
-                                  }
-                                }
-                              ]
-                            },
-                            {
-                              "effect": "If",
-                              "condition": {"Not": "Moved"},
-                              "then": [{"effect": "LoseLife", "player": "You", "amount": 3}]
-                            }
-                          ],
-                          "otherwise": [{"effect": "LoseLife", "player": "You", "amount": 3}]
-                        }
-                      ]
+                          "Discard"
+                        ]
+                      },
+                      "if_declined": [{"effect": "LoseLife", "player": "You", "amount": 3}]
                     }
                   ]
                 }
