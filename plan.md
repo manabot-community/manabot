@@ -289,30 +289,31 @@ Next pass (owed witnesses, then advance): Monstrous Emergence copy retaining its
 
 ## Review targets
 
-Pass 1 (`card-review` on `ef7329ef84`, review page `.lf/scratch/concept-review.html`). All 6 targets below are concrete, checkable fixes required before advancing:
+Pass 2 (`card-review` on `05a0faa0f3`, review page `.lf/scratch/concept-review.html`).
+Pass 1 targets 1–4 production fixes (`selection_sampling.rs`, `dsk.coordinated_clobbering`, `dsk.demonic_counsel` + ruling `bf9d403ef5e5`, `dsk.commune_with_evil`) and target 5 production fix (`dsk.come_back_wrong` `"whose": "You"`) are **met**, but `05a0faa0f3` broke `d_g` compilation and `external_scenarios_ledger_is_valid`, tested the wrong creature type on `Midnight Mayhem`, and left several target 5/6 witnesses unbuilt.
 
-1. **Pin `How::Revealed` in `Game::stack_revealed_hand_objects()` (`managym/src/flow/selection_sampling.rs:1052-1067`)**:
-   - Chain `.chain(spell.spent.paid_as(How::Revealed))` alongside `How::Beheld` and `spliced` (update the doc comment to include cost reveals per CR 701.20a).
-   - Add a Rust witness while `Monstrous Emergence` is on the stack after revealing a creature card from hand asserting: (a) `pending_public_objects().contains(&revealed)`, (b) opponent `PolicyInput` (`card_frames=false` and `card_frames=true`) includes the revealed card node and emits the `AnswerLabel::Revealed` edge from the stacked spell, (c) hidden-zone sampling preserves the revealed card in hand, and (d) fork + snapshot restore preserve the revealed contribution and resolution damage.
-2. **Add `"untapped": true` to `dsk.coordinated_clobbering` (`managym/cards/data/dsk.json:436-447`)**:
-   - Add `"untapped": true` to `TargetClause` 0's `spec`.
-   - Assert in `dsk.rs` that (a) an already-tapped creature you control cannot be targeted, and (b) tapping one of two targeted creatures before resolution makes it an illegal target so only the remaining untapped creature taps and deals damage (WotC ruling `4c7a28508c66`).
-3. **Fix `dsk.demonic_counsel` viewer-privacy leak, CR 701.23b `min: 1`, and ruling `bf9d403ef5e5` (`managym/cards/data/dsk.json:478-530`, `managym/tests/fixtures/oracle_rulings/dsk.jsonl:314`)**:
-   - In the Delirium `then` branch, set `"min": 1` on `SelectCards` (cannot fail to find on an unconstrained search of a non-empty library, matching `lea.demonic_tutor`) and `"unrevealed": true` on `Move(Selected, Hand)`.
-   - Reclassify `dsk.demonic_counsel` ruling `bf9d403ef5e5` from `out-of-scope` to `tested` with a witness proving: (a) with Delirium, no `CardRevealed` / `opponent.known_hand` leak occurs and `Action::Decline` is not offered when the library is non-empty, and (b) without Delirium, the found Demon IS revealed to the opponent.
-4. **Fix `dsk.commune_with_evil` viewer-privacy leak (`managym/cards/data/dsk.json:409-428`)**:
-   - Add `"unrevealed": true` to `Move(Selected, Hand)` (matching `mid.memory_deluge`).
-   - Assert in `dsk3_slice1::commune_with_evil_keeps_one_of_four_and_gains_three` that opponent `known_hand` remains empty (no reveal leak of the card taken into hand).
-5. **Fix `dsk.come_back_wrong` delayed trigger turn owner (`managym/cards/data/dsk.json:393`)**:
-   - Add `"whose": "You"` to `BeginningOf { step: End }` (defaults to `Actor::AnyPlayer`).
-   - Add tests verifying: (a) casting `Come Back Wrong` on an opponent's turn (e.g. via `High Fae Trickster` or flash grant) does NOT sacrifice the returned creature at the opponent's end step and DOES sacrifice it at your next end step, and (b) token and `Rest in Peace` negative cases do not return the creature.
-6. **Close missing external scenario & weak ruling/behavior witnesses (`managym/cards/tests/cards/dsk.rs`, `managym/tests/fixtures/external_scenarios.jsonl`)**:
-   - Add XMage `WaltzOfRageTest::test_AnotherCreatureDiesAfterTargetBlinked_ExilesCard` witness in `dsk.rs` and add its 4th row to `managym/tests/fixtures/external_scenarios.jsonl`.
-   - Strengthen `midnight_mayhem_buffs_only_the_gremlins_present_at_resolution` (`dsk.rs:6340`) to create/enter another Gremlin later the same turn and assert it lacks menace/lifelink/haste (ruling `c4ec2ab43163`).
-   - Strengthen `cathartic_parting_may_shuffle_with_no_graveyard_target` (`dsk.rs:7148`) to assert Player 0 is offered `May` and actually shuffles their library on 0 graveyard targets (ruling `664638dbce5a`), plus add the case where the opponent's permanent becomes illegal while a graveyard target stays legal (opponent does not shuffle).
-   - Add `Let's Play a Game` CR 601.2a graveyard-cast witness (casting it from graveyard when it is the sole Sorcery making 4 types leaves 3 types at CR 601.2b -> only 1 mode offered) and a DFC front-face-only Delirium witness (XMage `DeliriumTest`).
-   - Strengthen `rite_of_the_moth_returns_with_finality_and_flashes_back` to actually flash it back from the graveyard for `{3}{W}{W}{B}` and verify exile on leaving stack; strengthen `don_t_make_a_sound_surveils_only_when_the_tax_is_paid` to verify Player 1 surveils 2 iff Player 0 pays `{2}`; add `Say Its Name` sorcery-timing check + Option 0 (no shuffle, pinned library top unchanged) vs. Option 1 (shuffles library).
-   - Re-run `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`, rebuild the Python extension, and re-run the affected Rust and Python handoff checks (recording the new tested commit in `plan.md`).
+All 5 targets below are concrete, checkable fixes required before advancing:
+
+1. **Fix `d_g` compilation error (`managym/cards/tests/cards/dsk.rs:7539`)**:
+   - In `mod dsk3_rulings::waltz_of_rage_exiles_for_another_creature_after_the_target_blinks`, replace the out-of-scope `cast_at(&mut s, "Lightning Bolt", &[Target::Permanent(ogre)])` with `cast(&mut s, "Lightning Bolt"); assert!(s.choose_target(Target::Permanent(ogre))); settle(&mut s);` (or add a local `cast_at` helper in `mod dsk3_rulings`).
+   - Run `cargo test -p managym-cards --test d_g dsk:: -- --test-threads 2` so every `dsk3_slice1`/`2`/`4`/`5`/`rulings` test from `1ebc9567cc` and `05a0faa0f3` actually compiles and passes.
+2. **Fix `external_scenarios.jsonl` sort order (`managym/tests/fixtures/external_scenarios.jsonl:619-622`)**:
+   - Move `test_AnotherCreatureDiesAfterTargetBlinked_ExilesCard` above `test_CreatureDiesNextTurn_DoesNotExile` (alphabetical by `source_test` within `WaltzOfRageTest.java`).
+   - Verify `cargo test --workspace --test rules_tests external_scenarios_ledger_is_valid -- --test-threads 2` passes.
+3. **Fix `Midnight Mayhem` ruling `c4ec2ab43163` witness to test a late-entering Gremlin (`managym/cards/tests/cards/dsk.rs:6448`)**:
+   - `dsk.rs:6448` currently puts a `Gray Ogre` (non-Gremlin) onto the battlefield, which proves nothing about CR 611.2c.
+   - Replace `Gray Ogre` with a **Gremlin** created after resolution (e.g., `let late_obj = s.game_mut().create_token("token.gremlin", managym::state::game_object::PlayerId(0));` and look up its `PermanentId`), and assert that late-entering Gremlin lacks `Menace`, `Lifelink`, and `Haste`.
+4. **Complete `Come Back Wrong` opponent-turn flash & token witnesses (`managym/cards/tests/cards/dsk.rs`)**:
+   - Add an opponent-turn flash cast witness (e.g., with `High Fae Trickster` or `Leyline of Anticipation` on Player 0's battlefield, cast `Come Back Wrong` on Player 1's turn) asserting the returned creature survives Player 1's end step and IS sacrificed at Player 0's next end step (proving `"whose": "You"`).
+   - Add a creature-token negative witness (destroying a creature token with `Come Back Wrong` does NOT return it to the battlefield).
+5. **Complete remaining Pass 1 witness gaps (`managym/cards/tests/cards/dsk.rs`, `managym/src/policy_input/tests.rs`) and run the full Rust handoff suite**:
+   - **`Rite of the Moth`**: Cast `Rite of the Moth` from the graveyard for its flashback cost `{3}{W}{W}{B}` (not just `castable_with_pool`), assert the reanimated creature enters with a finality counter, and assert `Rite of the Moth` is exiled on leaving the stack.
+   - **`Cathartic Parting`**: In `cathartic_parting_may_shuffle_with_no_graveyard_target` (`dsk.rs:7271`), pin Player 0's library / inspect events to verify Player 0 is offered `May` and actually shuffles their library on 0 graveyard targets (ruling `664638dbce5a`), and add the case where the opponent's permanent becomes illegal while a graveyard target stays legal (opponent's library is NOT shuffled; Player 0 may still shuffle their graveyard target).
+   - **`Let's Play a Game`**: Add (a) CR 601.2a graveyard-cast witness (e.g., via `Yawgmoth's Will` or `Snapcaster Mage` when `Let's Play a Game` is the sole Sorcery making 4 types -> moving it to stack leaves 3 types at CR 601.2b -> only 1 mode offered), and (b) DFC front-face-only Delirium witness (e.g., `Jace, Vryn's Prodigy` + 2 other types = 3 types -> only 1 mode offered, matching XMage `DeliriumTest`).
+   - **`Don't Make a Sound`**: In `don_t_make_a_sound_surveils_only_when_the_tax_is_paid` (`dsk.rs:6492`), pin Player 1's top 2 library cards and assert Player 1 gets `Surveil 2` (can bin a top card) iff Player 0 pays `{2}` (and does NOT surveil when Player 0 declines).
+   - **`Say Its Name`**: Add sorcery-timing check (not activatable on opponent's turn or with non-empty stack) and Option 0 (does NOT shuffle library — pinned library top unchanged) vs. Option 1 (shuffles library).
+   - **`Monstrous Emergence` fork & snapshot restore**: In `revealed_cost_card_stays_public_and_pinned_while_the_spell_is_on_the_stack` (`managym/src/policy_input/tests.rs`), verify `fork_observed` and `snapshot()`/`restore()` preserve the revealed contribution and resolve for the revealed card's power.
+   - **Mandatory verification before handoff** (under `/usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2`): `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets`, `cargo test -p managym-cards --test catalog`, `cargo test -p managym-cards --test d_g dsk:: -- --test-threads 2`, `cargo test -p managym-engine --lib revealed_cost_card_stays_public -- --test-threads 2`, `cargo test --workspace --test rules_tests oracle_rulings -- --test-threads 2`, and `cargo test --workspace --test rules_tests external_scenarios_ledger_is_valid -- --test-threads 2`. Record the passing commit hash in `plan.md`.
 
 ## Deferred findings
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept &amp;amp; Card Review — DSK 3 Instants and Sorceries (36 cards)</title>
+<title>Concept &amp;amp; Card Review — DSK 3 Instants and Sorceries (36 cards), Pass 2</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -1078,127 +1078,184 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <body>
 <main class="lf-page">
 <header>
-  <h1>Concept &amp; Card Review — DSK 3 Instants and Sorceries (36 cards)</h1>
+  <h1>Concept &amp; Card Review — DSK 3 Instants and Sorceries (36 cards), Pass 2</h1>
   <p>
     <strong>Area &amp; setup:</strong> Managym rules engine, card catalog, and cross-consumer
     projections (<code>Observation</code>, <code>PolicyInput</code>, <code>text_observation</code>,
     hidden-zone samplers, and Academy) for the 36-card Duskmourn instant/sorcery batch
-    (<code>dsk.json</code> + <code>m13.murder</code>), validated locally on one MacBook under the
-    shared native lock against the offline Scryfall snapshot and upstream XMage/Forge/Phase tests.
+    (<code>dsk.json</code> + <code>m13.murder</code>) at <code>05a0faa0f3</code>, validated locally
+    on one MacBook under the shared native lock against the offline Scryfall snapshot and upstream
+    XMage/Forge/Phase tests.
   </p>
   <p>
-    <strong>Verdict:</strong> <code>iterate</code> (pass 1). All 36 assigned Oracle IDs map to
-    eligible definitions, <code>semantic_conformance coverage</code> passed 36/36 spells with 0
-    failures, and the census/API/pinned-pilot checks are green — but auditing the rules, privacy
-    surface, and witnesses uncovered <strong>5 rules/privacy defects</strong> and <strong>5 missing
-    or weak external/ruling witnesses</strong> that must close before advancing.
+    <strong>Verdict:</strong> <code>iterate</code> (pass 2). All 5 rules and viewer-privacy fixes
+    in production code landed cleanly (<code>How::Revealed</code> pinning in
+    <code>selection_sampling.rs</code>, <code>untapped</code> on <em>Coordinated Clobbering</em>,
+    <code>min: 1</code> + <code>unrevealed: true</code> on <em>Demonic Counsel</em> and ruling
+    <code data-no-check>bf9d403ef5e5</code>, <code>unrevealed: true</code> on
+    <em>Commune with Evil</em>, and <code>whose: "You"</code> on <em>Come Back Wrong</em>).
+    However, <code>05a0faa0f3</code> was committed without compiling <code>d_g</code> or running
+    <code>rules_tests</code>, leaving <strong>two failing Rust gates</strong> (a compile error in
+    <code>dsk.rs:7539</code> and an unsorted row in <code>external_scenarios.jsonl:622</code>),
+    <strong>one vacuous ruling witness</strong> (<em>Midnight Mayhem</em> tests a
+    <code>Gray Ogre</code> instead of a Gremlin), and <strong>several Pass 1 target 5/6
+    witnesses still unbuilt</strong>.
   </p>
 </header>
 
 <section>
-  <h2>Domain vs. code concepts</h2>
-  <p>
-    Three planned engine additions collapsed down to one narrow, well-scoped primitive:
-  </p>
+  <h2>Pass 1 Review targets — status on <code>05a0faa0f3</code></h2>
   <table>
     <thead>
       <tr>
-        <th>Domain concept (CR)</th>
-        <th>Code representation</th>
-        <th>Alignment &amp; verdict</th>
+        <th>Pass 1 target</th>
+        <th>Status</th>
+        <th>Evidence on <code>05a0faa0f3</code></th>
       </tr>
     </thead>
     <tbody>
       <tr>
-        <td>Card revealed from hand to pay a cost (CR 701.20a, distinct from Behold CR 701.4a)</td>
-        <td><code>How::Revealed</code> appended in <code>managym/state/src/payment.rs</code>; <code>CostComponent::Reveal</code> contributes it; <code>AnswerLabel::Revealed</code> in <code>policy_input</code></td>
-        <td><strong>Split — missing sampler &amp; opponent projection hook.</strong> <code>Game::stack_revealed_hand_objects</code> in <code>managym/src/flow/selection_sampling.rs</code> still chains only <code>How::Beheld</code> and <code>spliced</code>, leaving <code>How::Revealed</code> unpinned in sampled worlds and absent from the opponent's <code>PolicyInput</code> card table.</td>
+        <td>1. Pin <code>How::Revealed</code> in <code>stack_revealed_hand_objects()</code></td>
+        <td><strong>Mostly met</strong> (fork/snapshot restore owed)</td>
+        <td>
+          <code>managym/src/flow/selection_sampling.rs:1064</code> chains
+          <code>spell.spent.paid_as(How::Revealed)</code>.
+          <code>policy_input::tests::revealed_cost_card_stays_public_and_pinned_while_the_spell_is_on_the_stack</code>
+          passes (both <code>card_frames</code> layouts + <code>determinize</code>), but does not
+          yet assert <code>fork_observed</code> / <code>snapshot()</code>+<code>restore()</code>
+          resolution parity.
+        </td>
       </tr>
       <tr>
-        <td>Characteristic of a chosen, revealed, or departed discarded cost card (CR 608.2h / 400.7)</td>
-        <td><code>Union</code> of <code>Paid</code> members in <code>GameValueEnv::property</code>; departed <code>Paid(How::Discarded)</code> fallback via <code>printing_matches_predicate</code> in <code>GameValueEnv::objects</code></td>
-        <td><strong>Aligned.</strong> Keeps <code>Game::select(Paid(How::Discarded))</code> live-only while letting predicate checks read departed discards (exile in response / Rest in Peace). Minor deferred edge: <code>departed_card_property</code> returns printed <code>0</code> if a <code>*/*</code> CDA card leaves hand after reveal.</td>
+        <td>2. Add <code>"untapped": true</code> to <code>dsk.coordinated_clobbering</code></td>
+        <td><strong>Code met</strong> (uncompiled on HEAD)</td>
+        <td>
+          <code>dsk.json:442</code> adds <code>"untapped": true</code>; both targeted and
+          tapped-in-response witnesses added in <code>dsk.rs:6185-6220</code>, but blocked from
+          compiling/running by <code>dsk.rs:7539</code>.
+        </td>
       </tr>
       <tr>
-        <td>Conditional modal limit (CR 700.2a / 601.2b, <em>Let's Play a Game</em>)</td>
-        <td>Dropped planned <code>EffectValue::If</code>; expressed via existing <code>Arithmetic</code> on <code>Modes.up_to</code></td>
-        <td><strong>Aligned (YAGNI survivor).</strong> Zero vocabulary/schema churn; CR 601.2a graveyard-cast witness still owed.</td>
+        <td>3. Fix <code>dsk.demonic_counsel</code> privacy, <code>min: 1</code>, ruling <code data-no-check>bf9d403ef5e5</code></td>
+        <td><strong>Code met</strong> (uncompiled on HEAD)</td>
+        <td>
+          <code>dsk.json:505-509</code> sets <code>min: 1</code> and <code>unrevealed: true</code>;
+          <code>oracle_rulings/dsk.jsonl:314</code> reclassified to <code>tested</code>
+          (<code>oracle_rulings_ledger_is_valid</code> passes); witnesses added in
+          <code>dsk.rs:6223-6266</code> (blocked by <code>dsk.rs:7539</code>).
+        </td>
       </tr>
       <tr>
-        <td>Graveyard-exile self-exclusion (CR 602.2b, <em>Say Its Name</em>)</td>
-        <td>Dropped planned <code>ExileFromGraveyard.another</code>; reuses existing <code>graveyard_exile_source</code> exclusion whenever <code>source_leaves()</code> is true</td>
-        <td><strong>Aligned (deleted surplus field).</strong> Single owner already exists in <code>payment.rs</code>; Option 0/1 shuffle &amp; sorcery-timing witnesses still owed.</td>
+        <td>4. Fix <code>dsk.commune_with_evil</code> privacy leak</td>
+        <td><strong>Code met</strong> (uncompiled on HEAD)</td>
+        <td>
+          <code>dsk.json:421</code> adds <code>"unrevealed": true</code>; opponent
+          <code>known_hand.is_empty()</code> assertion added in <code>dsk.rs:6149-6158</code>
+          (blocked by <code>dsk.rs:7539</code>).
+        </td>
       </tr>
       <tr>
-        <td>Private look/search into hand (CR 701.23b, <em>Demonic Counsel</em> &amp; <em>Commune with Evil</em>)</td>
-        <td><code>Effect::Move { to: Hand, unrevealed: true }</code> + <code>SelectCards { min: 1 }</code> for unconstrained search</td>
-        <td><strong>Mismatched in two cards.</strong> Both omitted <code>unrevealed: true</code> (emitting <code>CardRevealed</code> to the opponent); <em>Demonic Counsel</em>'s Delirium branch also omitted <code>min: 1</code> (allowing illegal fail-to-find) and misclassified WotC ruling <code data-no-check>bf9d403ef5e5</code> as <code>out-of-scope</code>.</td>
+        <td>5. Fix <code>dsk.come_back_wrong</code> delayed trigger owner</td>
+        <td><strong>Partially met</strong></td>
+        <td>
+          <code>dsk.json:393</code> adds <code>"whose": "You"</code> and
+          <code>definitions.rs</code> updates <code>V11_DELAYED_CODES</code> (<code>catalog</code>
+          66/66 pass). <code>Rest in Peace</code> witness added, but opponent-turn flash witness
+          (the test that actually exercises <code>"whose": "You"</code>) and creature-token
+          negative witness are still missing.
+        </td>
       </tr>
       <tr>
-        <td>Target legality &amp; turn-owned delayed trigger (<em>Coordinated Clobbering</em>, <em>Come Back Wrong</em>)</td>
-        <td><code>untapped: true</code> on <code>TargetClause</code>; <code>whose: You</code> on <code>BeginningOf { step: End }</code></td>
-        <td><strong>Mismatched in two cards.</strong> <em>Coordinated Clobbering</em> omits <code>untapped: true</code> (allows targeting tapped creatures and breaks ruling <code data-no-check>4c7a28508c66</code>); <em>Come Back Wrong</em> omits <code>whose: You</code> (defaults to <code>Actor::AnyPlayer</code>, sacrificing on an opponent's end step if cast with flash).</td>
+        <td>6. Close missing external scenario &amp; weak ruling/behavior witnesses</td>
+        <td><strong>Unmet &amp; broken build</strong></td>
+        <td>
+          <code>d_g</code> fails to compile (<code>dsk.rs:7539</code>);
+          <code>external_scenarios_ledger_is_valid</code> fails (<code>external_scenarios.jsonl:622</code>
+          out of order); <em>Midnight Mayhem</em> tests a <code>Gray Ogre</code> (non-Gremlin);
+          <em>Rite of the Moth</em> only checks <code>castable_with_pool</code>; and
+          <em>Cathartic Parting</em>, <em>Let's Play a Game</em>, <em>Don't Make a Sound</em>, and
+          <em>Say Its Name</em> strengthenings were skipped.
+        </td>
       </tr>
     </tbody>
   </table>
 </section>
 
 <section>
+  <h2>Domain vs. code concepts</h2>
+  <p>
+    Every rules-domain mismatch from Pass 1 is now aligned in production code
+    (<code>selection_sampling.rs</code>, <code>dsk.json</code>, <code>definitions.rs</code>,
+    <code>oracle_rulings/dsk.jsonl</code>). Cross-consumer checks green on <code>05a0faa0f3</code>:
+    <code>coverage.py report --batch</code> (36/36 Ready, 0 Problems),
+    <code>rulings_census.py</code> (<code>dsk</code> 374/374, <code>m13</code> 38/38),
+    <code>judge_qa_census.py check</code> (0 missing/stale), <code>public_api.py check</code>,
+    <code>cargo fmt</code>, <code>catalog</code> (66/66), <code>observability</code> (120/120),
+    <code>conformance_tests</code> (6/6), <code>m13::</code> (13/13),
+    <code>oracle_rulings_ledger_is_valid</code>, <code>cr_citations</code> (3/3), and Python
+    infra + model tests including <code>test_pinned_pilot.py</code> (98/98).
+    Note: local <code>.venv</code> hits an unrelated <code>anyio</code>/<code>typing_extensions.sentinel</code>
+    import error when collecting <code>tests/semantic/test_text_observation.py</code> (deferred to
+    CI / clean venv).
+  </p>
+</section>
+
+<section>
   <h2>Biggest mismatch &amp; recommendation</h2>
   <p>
-    <strong>1. <code>How::Revealed</code> stops halfway at <code>pending_public_objects()</code>.</strong>
-    <code>PolicyInput::cost_objects</code> emits an <code>AnswerLabel::Revealed</code> edge only when
-    the revealed card is present in the viewer's card table, and both hidden-zone samplers rely on
-    <code>pending_public_objects()</code> to keep revealed hand cards pinned while a spell is on
-    the stack (CR 701.20a). Adding <code>How::Revealed</code> without chaining it into
-    <code>stack_revealed_hand_objects()</code> silently breaks both opponent projection and
-    sampled-world fidelity for <em>Monstrous Emergence</em>.
+    <strong>1. Uncompiled test target &amp; unsorted ledger row on <code>HEAD</code>.</strong>
+    <code>05a0faa0f3</code> added <code>waltz_of_rage_exiles_for_another_creature_after_the_target_blinks</code>
+    calling <code>cast_at</code> (not defined in <code>mod dsk3_rulings</code>) and appended its
+    <code>external_scenarios.jsonl</code> row at line 622 out of alphabetical order.
   </p>
 
   <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-      <h4>Current: <code>How::Revealed</code> missing from <code>stack_revealed_hand_objects()</code></h4>
-      <div class="lf-codeblock" data-path="managym/src/flow/selection_sampling.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/selection_sampling.rs</span><span class="lf-codeblock-range">:1047-1067</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1047"><td class="lf-ln lf-ln-single">1047</td><td>    /// Hand cards revealed for behold or splice. A card revealed</td></tr>
-<tr class="lf-code-row" data-line="1048"><td class="lf-ln lf-ln-single">1048</td><td>    /// to pay a cost stays revealed until the spell leaves the stack (CR</td></tr>
-<tr class="lf-code-row" data-line="1049"><td class="lf-ln lf-ln-single">1049</td><td>    /// 701.20a); the spell holds the reveal references, so the</td></tr>
-<tr class="lf-code-row" data-line="1050"><td class="lf-ln lf-ln-single">1050</td><td>    /// reveal ends with the spell or once the card leaves the hand. A</td></tr>
-<tr class="lf-code-row" data-line="1051"><td class="lf-ln lf-ln-single">1051</td><td>    /// beheld permanent was never hidden, and a copy paid nothing.</td></tr>
-<tr class="lf-code-row" data-line="1052"><td class="lf-ln lf-ln-single">1052</td><td>    fn stack_revealed_hand_objects(&amp;self) -&gt; impl Iterator&lt;Item = ObjectId&gt; + &#39;_ {</td></tr>
-<tr class="lf-code-row" data-line="1053"><td class="lf-ln lf-ln-single">1053</td><td>        self.state</td></tr>
-<tr class="lf-code-row" data-line="1054"><td class="lf-ln lf-ln-single">1054</td><td>            .stack_objects</td></tr>
-<tr class="lf-code-row" data-line="1055"><td class="lf-ln lf-ln-single">1055</td><td>            .iter()</td></tr>
-<tr class="lf-code-row" data-line="1056"><td class="lf-ln lf-ln-single">1056</td><td>            .filter_map(|stack_object| match stack_object {</td></tr>
-<tr class="lf-code-row" data-line="1057"><td class="lf-ln lf-ln-single">1057</td><td>                StackObject::Spell(spell) if self.state[spell.object].is_card() =&gt; Some(spell),</td></tr>
-<tr class="lf-code-row" data-line="1058"><td class="lf-ln lf-ln-single">1058</td><td>                _ =&gt; None,</td></tr>
-<tr class="lf-code-row" data-line="1059"><td class="lf-ln lf-ln-single">1059</td><td>            })</td></tr>
-<tr class="lf-code-row" data-line="1060"><td class="lf-ln lf-ln-single">1060</td><td>            .flat_map(|spell| {</td></tr>
-<tr class="lf-code-row" data-line="1061"><td class="lf-ln lf-ln-single">1061</td><td>                spell</td></tr>
-<tr class="lf-code-row" data-line="1062"><td class="lf-ln lf-ln-single">1062</td><td>                    .spent</td></tr>
-<tr class="lf-code-row" data-line="1063"><td class="lf-ln lf-ln-single">1063</td><td>                    .paid_as(How::Beheld)</td></tr>
-<tr class="lf-code-row" data-line="1064"><td class="lf-ln lf-ln-single">1064</td><td>                    .chain(spell.announced_costs.spliced().filter_map(|(_, id)| id))</td></tr>
-<tr class="lf-code-row" data-line="1065"><td class="lf-ln lf-ln-single">1065</td><td>                    .filter(|&amp;object| self.state.zones.zone_of(object) == Some(ZoneType::Hand))</td></tr>
-<tr class="lf-code-row" data-line="1066"><td class="lf-ln lf-ln-single">1066</td><td>            })</td></tr>
-<tr class="lf-code-row" data-line="1067"><td class="lf-ln lf-ln-single">1067</td><td>    }</td></tr>
+      <h4>Current: compile error in <code>dsk.rs:7539</code> &amp; unsorted row in <code>external_scenarios.jsonl:622</code></h4>
+      <div class="lf-codeblock" data-path="managym/cards/tests/cards/dsk.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/dsk.rs</span><span class="lf-codeblock-range">:7525-7544</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="7525"><td class="lf-ln lf-ln-single">7525</td><td>    fn waltz_of_rage_exiles_for_another_creature_after_the_target_blinks() {</td></tr>
+<tr class="lf-code-row" data-line="7526"><td class="lf-ln lf-ln-single">7526</td><td>        let mut s = setup(&quot;Waltz of Rage&quot;, &amp;[&quot;Lightning Bolt&quot;]);</td></tr>
+<tr class="lf-code-row" data-line="7527"><td class="lf-ln lf-ln-single">7527</td><td>        let giant = s.force_permanent_on_battlefield(0, &quot;Hill Giant&quot;);</td></tr>
+<tr class="lf-code-row" data-line="7528"><td class="lf-ln lf-ln-single">7528</td><td>        cast(&amp;mut s, &quot;Waltz of Rage&quot;);</td></tr>
+<tr class="lf-code-row" data-line="7529"><td class="lf-ln lf-ln-single">7529</td><td>        assert!(s.choose_target(Target::Permanent(giant)));</td></tr>
+<tr class="lf-code-row" data-line="7530"><td class="lf-ln lf-ln-single">7530</td><td>        spend_colorless(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="7531"><td class="lf-ln lf-ln-single">7531</td><td>        settle(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="7532"><td class="lf-ln lf-ln-single">7532</td><td>        let giant_card = card_of(&amp;s, giant);</td></tr>
+<tr class="lf-code-row" data-line="7533"><td class="lf-ln lf-ln-single">7533</td><td>        s.game_mut().move_object(giant_card, ZoneType::Exile);</td></tr>
+<tr class="lf-code-row" data-line="7534"><td class="lf-ln lf-ln-single">7534</td><td>        s.game_mut().move_object(giant_card, ZoneType::Battlefield);</td></tr>
+<tr class="lf-code-row" data-line="7535"><td class="lf-ln lf-ln-single">7535</td><td>        settle(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="7536"><td class="lf-ln lf-ln-single">7536</td><td>        let before = s.zone_size(0, ZoneType::Exile);</td></tr>
+<tr class="lf-code-row" data-line="7537"><td class="lf-ln lf-ln-single">7537</td><td>        let ogre = s.force_permanent_on_battlefield(0, &quot;Gray Ogre&quot;);</td></tr>
+<tr class="lf-code-row" data-line="7538"><td class="lf-ln lf-ln-single">7538</td><td>        s.set_player_mana_pool(0, &quot;R&quot;);</td></tr>
+<tr class="lf-code-row" data-line="7539"><td class="lf-ln lf-ln-single">7539</td><td>        cast_at(&amp;mut s, &quot;Lightning Bolt&quot;, &amp;[Target::Permanent(ogre)]);</td></tr>
+<tr class="lf-code-row" data-line="7540"><td class="lf-ln lf-ln-single">7540</td><td>        settle(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="7541"><td class="lf-ln lf-ln-single">7541</td><td>        assert_eq!(s.battlefield_permanents_named(0, &quot;Gray Ogre&quot;).len(), 0);</td></tr>
+<tr class="lf-code-row" data-line="7542"><td class="lf-ln lf-ln-single">7542</td><td>        assert_eq!(s.zone_size(0, ZoneType::Exile), before + 1);</td></tr>
+<tr class="lf-code-row" data-line="7543"><td class="lf-ln lf-ln-single">7543</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="7544"><td class="lf-ln lf-ln-single">7544</td><td>}</td></tr>
+</tbody></table></div></div>
+      <div class="lf-codeblock" data-path="managym/tests/fixtures/external_scenarios.jsonl"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/tests/fixtures/external_scenarios.jsonl</span><span class="lf-codeblock-range">:619-623</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="619"><td class="lf-ln lf-ln-single">619</td><td>{&quot;engine&quot;:&quot;xmage&quot;,&quot;source_file&quot;:&quot;Mage.Tests/src/test/java/org/mage/test/cards/single/dsk/WaltzOfRageTest.java&quot;,&quot;source_test&quot;:&quot;test_CreatureDiesNextTurn_DoesNotExile&quot;,&quot;rule&quot;:&quot;603.7c&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::dsk::dsk3_rulings::waltz_of_rage_does_not_exile_for_a_creature_that_dies_next_turn&quot;,&quot;summary&quot;:&quot;A creature dying on a later turn exiles nothing because the delayed trigger ended.&quot;}</td></tr>
+<tr class="lf-code-row" data-line="620"><td class="lf-ln lf-ln-single">620</td><td>{&quot;engine&quot;:&quot;xmage&quot;,&quot;source_file&quot;:&quot;Mage.Tests/src/test/java/org/mage/test/cards/single/dsk/WaltzOfRageTest.java&quot;,&quot;source_test&quot;:&quot;test_OpponentCreatureDies_DoesNotExile&quot;,&quot;rule&quot;:&quot;603.7c&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::dsk::dsk3_slice2::waltz_of_rage_exiles_a_card_for_each_of_your_creatures_that_dies&quot;,&quot;summary&quot;:&quot;A creature an opponent controls dying exiles nothing; only your creatures count.&quot;}</td></tr>
+<tr class="lf-code-row" data-line="621"><td class="lf-ln lf-ln-single">621</td><td>{&quot;engine&quot;:&quot;xmage&quot;,&quot;source_file&quot;:&quot;Mage.Tests/src/test/java/org/mage/test/cards/single/dsk/WaltzOfRageTest.java&quot;,&quot;source_test&quot;:&quot;test_OriginalTargetDies_ExilesAndPlayableUntilNextTurn&quot;,&quot;rule&quot;:&quot;603.7c&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::dsk::dsk3_rulings::waltz_of_rage_exiled_cards_follow_normal_timing&quot;,&quot;summary&quot;:&quot;A card exiled by Waltz of Rage can be played until the end of the next turn.&quot;}</td></tr>
+<tr class="lf-code-row" data-line="622"><td class="lf-ln lf-ln-single">622</td><td>{&quot;engine&quot;:&quot;xmage&quot;,&quot;source_file&quot;:&quot;Mage.Tests/src/test/java/org/mage/test/cards/single/dsk/WaltzOfRageTest.java&quot;,&quot;source_test&quot;:&quot;test_AnotherCreatureDiesAfterTargetBlinked_ExilesCard&quot;,&quot;rule&quot;:&quot;603.7c&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::dsk::dsk3_rulings::waltz_of_rage_exiles_for_another_creature_after_the_target_blinks&quot;,&quot;summary&quot;:&quot;After the target blinks, another creature you control dying still exiles the top card.&quot;}</td></tr>
+<tr class="lf-code-row" data-line="623"><td class="lf-ln lf-ln-single">623</td><td>{&quot;engine&quot;:&quot;xmage&quot;,&quot;source_file&quot;:&quot;Mage.Tests/src/test/java/org/mage/test/cards/single/hob/TheEaglesAreComingTest.java&quot;,&quot;source_test&quot;:&quot;testKicked&quot;,&quot;rule&quot;:&quot;603.7c&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::hob::the_eagles_are_coming_kicked_captures_actual_returned_count&quot;,&quot;summary&quot;:&quot;Kicking the spell returns two creatures to their owner&#39;s hand and creates two Bird Soldiers at the next upkeep.&quot;}</td></tr>
 </tbody></table></div></div>
     
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-      <h4>Proposed: pin <code>How::Revealed</code> beside <code>How::Beheld</code> &amp; splice</h4>
-      <pre><code>spell
-    .spent
-    .paid_as(How::Beheld)
-    .chain(spell.spent.paid_as(How::Revealed))
-    .chain(spell.announced_costs.spliced().filter_map(|(_, id)| id))
-    .filter(|&amp;object| self.state.zones.zone_of(object) == Some(ZoneType::Hand))</code></pre>
+      <h4>Required: use <code>cast</code> + <code>choose_target</code> &amp; sort <code>test_AnotherCreatureDiesAfterTargetBlinked_ExilesCard</code> first</h4>
+      <pre><code>cast(&amp;mut s, "Lightning Bolt");
+assert!(s.choose_target(Target::Permanent(ogre)));
+settle(&amp;mut s);</code></pre>
       <p>
-        This keeps one single owner (<code>pending_public_objects()</code>) for every viewer
-        projection and both samplers, and makes the existing <code>PolicyInput::cost_objects</code>
-        arm (<code>managym/src/policy_input/mod.rs:1326</code>) actually fire for the opponent.
+        Move <code>test_AnotherCreatureDiesAfterTargetBlinked_ExilesCard</code> above
+        <code>test_CreatureDiesNextTurn_DoesNotExile</code> in
+        <code>managym/tests/fixtures/external_scenarios.jsonl</code>.
       </p>
     
   </div>
@@ -1206,99 +1263,52 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 
   <p>
-    <strong>2. Private hand moves &amp; card-level CR omissions in <code>dsk.json</code>.</strong>
-    Four cards omit fields that already exist in the schema: <code>untapped: true</code> on
-    <em>Coordinated Clobbering</em>, <code>unrevealed: true</code> + <code>min: 1</code> on
-    <em>Demonic Counsel</em> (Delirium), <code>unrevealed: true</code> on <em>Commune with Evil</em>,
-    and <code>whose: "You"</code> on <em>Come Back Wrong</em>'s end-step sacrifice trigger.
+    <strong>2. <em>Midnight Mayhem</em> ruling witness checks a non-Gremlin.</strong>
+    <em>Midnight Mayhem</em> grants menace, lifelink, and haste only to <em>Gremlins</em> you
+    control, so spawning a <code>Gray Ogre</code> after resolution passes regardless of CR 611.2c.
   </p>
 
   <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-      <h4>Current: <code>dsk.demonic_counsel</code> leaks &amp; allows fail-to-find</h4>
-      <div class="lf-codeblock" data-path="managym/cards/data/dsk.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/dsk.json</span><span class="lf-codeblock-range">:478-530</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -231,6 +356,174 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="478"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">478</td><td class="lf-sign">+</td><td>    &quot;key&quot;: &quot;dsk.demonic_counsel&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="479"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">479</td><td class="lf-sign">+</td><td>    &quot;scryfall_id&quot;: &quot;ff79c845-4115-4fbf-b20f-37470f2bf7fb&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="480"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">480</td><td class="lf-sign">+</td><td>    &quot;name&quot;: &quot;Demonic Counsel&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="481"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">481</td><td class="lf-sign">+</td><td>    &quot;mana_cost&quot;: &quot;{1}{B}&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="482"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">482</td><td class="lf-sign">+</td><td>    &quot;types&quot;: [&quot;Sorcery&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="483"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">483</td><td class="lf-sign">+</td><td>    &quot;spell_effects&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="484"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">484</td><td class="lf-sign">+</td><td>      {</td></tr>
-<tr class="lf-add lf-code-row" data-line="485"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">485</td><td class="lf-sign">+</td><td>        &quot;effect&quot;: &quot;If&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="486"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">486</td><td class="lf-sign">+</td><td>        &quot;condition&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="487"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">487</td><td class="lf-sign">+</td><td>          &quot;if&quot;: &quot;Compare&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="488"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">488</td><td class="lf-sign">+</td><td>          &quot;left&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="489"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">489</td><td class="lf-sign">+</td><td>            &quot;value&quot;: &quot;Property&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="490"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">490</td><td class="lf-sign">+</td><td>            &quot;of&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="491"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">491</td><td class="lf-sign">+</td><td>              &quot;select&quot;: &quot;Each&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="492"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">492</td><td class="lf-sign">+</td><td>              &quot;clause&quot;: {&quot;zones&quot;: [&quot;Graveyard&quot;], &quot;whose&quot;: {&quot;owned_by&quot;: &quot;You&quot;}}</td></tr>
-<tr class="lf-add lf-code-row" data-line="493"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">493</td><td class="lf-sign">+</td><td>            },</td></tr>
-<tr class="lf-add lf-code-row" data-line="494"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">494</td><td class="lf-sign">+</td><td>            &quot;property&quot;: &quot;CardTypes&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="495"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">495</td><td class="lf-sign">+</td><td>            &quot;aggregate&quot;: &quot;Distinct&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="496"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">496</td><td class="lf-sign">+</td><td>          },</td></tr>
-<tr class="lf-add lf-code-row" data-line="497"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">497</td><td class="lf-sign">+</td><td>          &quot;op&quot;: &quot;Ge&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="498"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">498</td><td class="lf-sign">+</td><td>          &quot;right&quot;: 4</td></tr>
-<tr class="lf-add lf-code-row" data-line="499"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">499</td><td class="lf-sign">+</td><td>        },</td></tr>
-<tr class="lf-add lf-code-row" data-line="500"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">500</td><td class="lf-sign">+</td><td>        &quot;then&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="501"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">501</td><td class="lf-sign">+</td><td>          {</td></tr>
-<tr class="lf-add lf-code-row" data-line="502"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">502</td><td class="lf-sign">+</td><td>            &quot;effect&quot;: &quot;SelectCards&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="503"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">503</td><td class="lf-sign">+</td><td>            &quot;from&quot;: {&quot;Zone&quot;: &quot;Library&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="504"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">504</td><td class="lf-sign">+</td><td>            &quot;max&quot;: 1,</td></tr>
-<tr class="lf-add lf-code-row" data-line="505"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">505</td><td class="lf-sign">+</td><td>            &quot;effects&quot;: [{&quot;effect&quot;: &quot;Move&quot;, &quot;what&quot;: &quot;Selected&quot;, &quot;to&quot;: &quot;Hand&quot;}, &quot;ShuffleLibrary&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="506"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">506</td><td class="lf-sign">+</td><td>            &quot;if_declined&quot;: [&quot;ShuffleLibrary&quot;]</td></tr>
-<tr class="lf-add lf-code-row" data-line="507"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">507</td><td class="lf-sign">+</td><td>          }</td></tr>
-<tr class="lf-add lf-code-row" data-line="508"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">508</td><td class="lf-sign">+</td><td>        ],</td></tr>
-<tr class="lf-add lf-code-row" data-line="509"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">509</td><td class="lf-sign">+</td><td>        &quot;otherwise&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="510"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">510</td><td class="lf-sign">+</td><td>          {</td></tr>
-<tr class="lf-add lf-code-row" data-line="511"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">511</td><td class="lf-sign">+</td><td>            &quot;effect&quot;: &quot;SelectCards&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="512"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">512</td><td class="lf-sign">+</td><td>            &quot;from&quot;: {&quot;Zone&quot;: &quot;Library&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="513"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">513</td><td class="lf-sign">+</td><td>            &quot;predicate&quot;: {&quot;subtype&quot;: &quot;Demon&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="514"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">514</td><td class="lf-sign">+</td><td>            &quot;max&quot;: 1,</td></tr>
-<tr class="lf-add lf-code-row" data-line="515"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">515</td><td class="lf-sign">+</td><td>            &quot;effects&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="516"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">516</td><td class="lf-sign">+</td><td>              {&quot;effect&quot;: &quot;Reveal&quot;, &quot;what&quot;: &quot;Selected&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="517"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">517</td><td class="lf-sign">+</td><td>              {&quot;effect&quot;: &quot;Move&quot;, &quot;what&quot;: &quot;Selected&quot;, &quot;to&quot;: &quot;Hand&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="518"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">518</td><td class="lf-sign">+</td><td>              &quot;ShuffleLibrary&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="519"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">519</td><td class="lf-sign">+</td><td>            ],</td></tr>
-<tr class="lf-add lf-code-row" data-line="520"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">520</td><td class="lf-sign">+</td><td>            &quot;if_declined&quot;: [&quot;ShuffleLibrary&quot;]</td></tr>
-<tr class="lf-add lf-code-row" data-line="521"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">521</td><td class="lf-sign">+</td><td>          }</td></tr>
-<tr class="lf-add lf-code-row" data-line="522"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">522</td><td class="lf-sign">+</td><td>        ]</td></tr>
-<tr class="lf-add lf-code-row" data-line="523"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">523</td><td class="lf-sign">+</td><td>      }</td></tr>
-<tr class="lf-add lf-code-row" data-line="524"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">524</td><td class="lf-sign">+</td><td>    ],</td></tr>
-<tr class="lf-add lf-code-row" data-line="525"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">525</td><td class="lf-sign">+</td><td>    &quot;text_box&quot;: &quot;Search your library for a Demon card, reveal it, put it into your hand, then shuffle.\nDelirium — If there are four or more card types among cards in your graveyard, instead search your library for any card, put it into your hand, then shuffle.&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="526"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">526</td><td class="lf-sign">+</td><td>  },</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="234" data-line="527"><td class="lf-ln lf-ln-old">234</td><td class="lf-ln lf-ln-new">527</td><td class="lf-sign"> </td><td>  {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="235" data-line="528"><td class="lf-ln lf-ln-old">235</td><td class="lf-ln lf-ln-new">528</td><td class="lf-sign"> </td><td>    &quot;key&quot;: &quot;dsk.dissection_tools&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="236" data-line="529"><td class="lf-ln lf-ln-old">236</td><td class="lf-ln lf-ln-new">529</td><td class="lf-sign"> </td><td>    &quot;scryfall_id&quot;: &quot;048bb2c6-91bd-4d6a-a070-c73d8277c264&quot;,</td></tr>
+      <h4>Current: tests a <code>Gray Ogre</code> (never a Gremlin)</h4>
+      <div class="lf-codeblock" data-path="managym/cards/tests/cards/dsk.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/dsk.rs</span><span class="lf-codeblock-range">:6436-6454</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="6436"><td class="lf-ln lf-ln-single">6436</td><td>    fn midnight_mayhem_buffs_only_the_gremlins_present_at_resolution() {</td></tr>
+<tr class="lf-code-row" data-line="6437"><td class="lf-ln lf-ln-single">6437</td><td>        let mut s = setup(&quot;Midnight Mayhem&quot;, &amp;[]);</td></tr>
+<tr class="lf-code-row" data-line="6438"><td class="lf-ln lf-ln-single">6438</td><td>        cast_at(&amp;mut s, &quot;Midnight Mayhem&quot;, &amp;[]);</td></tr>
+<tr class="lf-code-row" data-line="6439"><td class="lf-ln lf-ln-single">6439</td><td>        let gremlins = s.battlefield_permanents_named(0, &quot;Gremlin Token&quot;);</td></tr>
+<tr class="lf-code-row" data-line="6440"><td class="lf-ln lf-ln-single">6440</td><td>        assert_eq!(gremlins.len(), 3);</td></tr>
+<tr class="lf-code-row" data-line="6441"><td class="lf-ln lf-ln-single">6441</td><td>        for g in gremlins {</td></tr>
+<tr class="lf-code-row" data-line="6442"><td class="lf-ln lf-ln-single">6442</td><td>            let k = keywords(&amp;s, g);</td></tr>
+<tr class="lf-code-row" data-line="6443"><td class="lf-ln lf-ln-single">6443</td><td>            assert!(k.has(managym::state::card::Keyword::Menace));</td></tr>
+<tr class="lf-code-row" data-line="6444"><td class="lf-ln lf-ln-single">6444</td><td>            assert!(k.has(managym::state::card::Keyword::Lifelink));</td></tr>
+<tr class="lf-code-row" data-line="6445"><td class="lf-ln lf-ln-single">6445</td><td>            assert!(k.has(managym::state::card::Keyword::Haste));</td></tr>
+<tr class="lf-code-row" data-line="6446"><td class="lf-ln lf-ln-single">6446</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="6447"><td class="lf-ln lf-ln-single">6447</td><td>        // Ruling c4ec2ab43163: a creature entering later gains nothing.</td></tr>
+<tr class="lf-code-row" data-line="6448"><td class="lf-ln lf-ln-single">6448</td><td>        let late = s.force_permanent_on_battlefield(0, &quot;Gray Ogre&quot;);</td></tr>
+<tr class="lf-code-row" data-line="6449"><td class="lf-ln lf-ln-single">6449</td><td>        let k = keywords(&amp;s, late);</td></tr>
+<tr class="lf-code-row" data-line="6450"><td class="lf-ln lf-ln-single">6450</td><td>        assert!(!k.has(managym::state::card::Keyword::Menace));</td></tr>
+<tr class="lf-code-row" data-line="6451"><td class="lf-ln lf-ln-single">6451</td><td>        assert!(!k.has(managym::state::card::Keyword::Lifelink));</td></tr>
+<tr class="lf-code-row" data-line="6452"><td class="lf-ln lf-ln-single">6452</td><td>        assert!(!k.has(managym::state::card::Keyword::Haste));</td></tr>
+<tr class="lf-code-row" data-line="6453"><td class="lf-ln lf-ln-single">6453</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="6454"><td class="lf-ln lf-ln-single">6454</td><td></td></tr>
 </tbody></table></div></div>
     
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-      <h4>Current reference: <code>lea.demonic_tutor</code> (unrevealed + <code>min: 1</code>)</h4>
-      <div class="lf-codeblock" data-path="managym/cards/data/lea.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/lea.json</span><span class="lf-codeblock-range">:518-535</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="518"><td class="lf-ln lf-ln-single">518</td><td>    &quot;name&quot;: &quot;Demonic Tutor&quot;,</td></tr>
-<tr class="lf-code-row" data-line="519"><td class="lf-ln lf-ln-single">519</td><td>    &quot;mana_cost&quot;: &quot;{1}{B}&quot;,</td></tr>
-<tr class="lf-code-row" data-line="520"><td class="lf-ln lf-ln-single">520</td><td>    &quot;types&quot;: [&quot;Sorcery&quot;],</td></tr>
-<tr class="lf-code-row" data-line="521"><td class="lf-ln lf-ln-single">521</td><td>    &quot;spell_effects&quot;: [</td></tr>
-<tr class="lf-code-row" data-line="522"><td class="lf-ln lf-ln-single">522</td><td>      {</td></tr>
-<tr class="lf-code-row" data-line="523"><td class="lf-ln lf-ln-single">523</td><td>        &quot;effect&quot;: &quot;SelectCards&quot;,</td></tr>
-<tr class="lf-code-row" data-line="524"><td class="lf-ln lf-ln-single">524</td><td>        &quot;from&quot;: {&quot;Zone&quot;: &quot;Library&quot;},</td></tr>
-<tr class="lf-code-row" data-line="525"><td class="lf-ln lf-ln-single">525</td><td>        &quot;min&quot;: 1,</td></tr>
-<tr class="lf-code-row" data-line="526"><td class="lf-ln lf-ln-single">526</td><td>        &quot;max&quot;: 1,</td></tr>
-<tr class="lf-code-row" data-line="527"><td class="lf-ln lf-ln-single">527</td><td>        &quot;effects&quot;: [</td></tr>
-<tr class="lf-code-row" data-line="528"><td class="lf-ln lf-ln-single">528</td><td>          {&quot;effect&quot;: &quot;Move&quot;, &quot;unrevealed&quot;: true, &quot;what&quot;: &quot;Selected&quot;, &quot;to&quot;: &quot;Hand&quot;},</td></tr>
-<tr class="lf-code-row" data-line="529"><td class="lf-ln lf-ln-single">529</td><td>          &quot;ShuffleLibrary&quot;</td></tr>
-<tr class="lf-code-row" data-line="530"><td class="lf-ln lf-ln-single">530</td><td>        ],</td></tr>
-<tr class="lf-code-row" data-line="531"><td class="lf-ln lf-ln-single">531</td><td>        &quot;if_declined&quot;: [&quot;ShuffleLibrary&quot;]</td></tr>
-<tr class="lf-code-row" data-line="532"><td class="lf-ln lf-ln-single">532</td><td>      }</td></tr>
-<tr class="lf-code-row" data-line="533"><td class="lf-ln lf-ln-single">533</td><td>    ],</td></tr>
-<tr class="lf-code-row" data-line="534"><td class="lf-ln lf-ln-single">534</td><td>    &quot;text_box&quot;: &quot;Search your library for a card, put that card into your hand, then shuffle.&quot;</td></tr>
-<tr class="lf-code-row" data-line="535"><td class="lf-ln lf-ln-single">535</td><td>  },</td></tr>
-</tbody></table></div></div>
+      <h4>Required: create a late-entering <code>token.gremlin</code></h4>
+      <pre><code>let late_obj = s.game_mut().create_token(
+    "token.gremlin",
+    managym::state::game_object::PlayerId(0),
+);
+let late = s.game().lookup_current_permanent(late_obj).unwrap();
+let k = keywords(&amp;s, late);
+assert!(!k.has(managym::state::card::Keyword::Menace));
+assert!(!k.has(managym::state::card::Keyword::Lifelink));
+assert!(!k.has(managym::state::card::Keyword::Haste));</code></pre>
     
   </div>
 </div>
@@ -1306,197 +1316,46 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </section>
 
 <section>
-  <h2>Findings &amp; open questions</h2>
+  <h2>Findings &amp; remaining targets</h2>
   <p>
-    No <code>## Review targets</code> existed in <code>plan.md</code> prior to pass 1. All blocking
-    items below have been written into <code>.lf/scratch/plan.md</code> under
-    <code>## Review targets</code> for the next <code>implement</code> pass; non-blocking trade-offs
-    are recorded under <code>## Deferred findings</code>.
+    Updated <code>## Review targets</code> in <code>.lf/scratch/plan.md</code> to keep only the
+    5 concrete remaining fixes:
   </p>
-
-  <h3>This work (blocking — written to <code>## Review targets</code>)</h3>
   <ol>
     <li>
-      <strong>Pin <code>How::Revealed</code> in <code>stack_revealed_hand_objects()</code></strong>
-      (<em>this work</em>, small — 1 line + witness). Chain
-      <code>spell.spent.paid_as(How::Revealed)</code> in
-      <code>managym/src/flow/selection_sampling.rs:1052-1067</code>. Add a witness verifying
-      <code>pending_public_objects().contains(&amp;revealed)</code>, opponent
-      <code>PolicyInput</code> (<code>card_frames=false</code> &amp; <code>true</code>) emitting
-      <code>AnswerLabel::Revealed</code>, sampled-world pinning, and fork/snapshot replay parity
-      while <em>Monstrous Emergence</em> is on the stack.
+      <strong>Fix <code>d_g</code> compile error</strong> (<em>this work</em>, tiny): fix
+      <code>cast_at</code> in <code>dsk.rs:7539</code> and run
+      <code>cargo test -p managym-cards --test d_g dsk::</code>.
     </li>
     <li>
-      <strong>Add <code>"untapped": true</code> to <code>dsk.coordinated_clobbering</code></strong>
-      (<em>this work</em>, small). Add <code>"untapped": true</code> to <code>TargetClause</code> 0
-      in <code>managym/cards/data/dsk.json:436-447</code> and assert both (a) already-tapped
-      creatures cannot be targeted, and (b) tapping a targeted creature before resolution makes it
-      illegal (WotC ruling <code data-no-check>4c7a28508c66</code>).
-      <div class="lf-codeblock" data-path="managym/cards/data/dsk.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/dsk.json</span><span class="lf-codeblock-range">:430-450</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -231,6 +356,174 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="430"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">430</td><td class="lf-sign">+</td><td>    &quot;key&quot;: &quot;dsk.coordinated_clobbering&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="431"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">431</td><td class="lf-sign">+</td><td>    &quot;scryfall_id&quot;: &quot;d498cd5d-5807-4297-bc8a-c0941f2f5ce2&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="432"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">432</td><td class="lf-sign">+</td><td>    &quot;name&quot;: &quot;Coordinated Clobbering&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="433"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">433</td><td class="lf-sign">+</td><td>    &quot;mana_cost&quot;: &quot;{G}&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="434"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">434</td><td class="lf-sign">+</td><td>    &quot;types&quot;: [&quot;Sorcery&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="435"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">435</td><td class="lf-sign">+</td><td>    &quot;spell_effects&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="436"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">436</td><td class="lf-sign">+</td><td>      {</td></tr>
-<tr class="lf-add lf-code-row" data-line="437"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">437</td><td class="lf-sign">+</td><td>        &quot;effect&quot;: &quot;TargetClause&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="438"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">438</td><td class="lf-sign">+</td><td>        &quot;requirement&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="439"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">439</td><td class="lf-sign">+</td><td>          &quot;spec&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="440"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">440</td><td class="lf-sign">+</td><td>            &quot;zones&quot;: [&quot;Battlefield&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="441"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">441</td><td class="lf-sign">+</td><td>            &quot;whose&quot;: {&quot;controlled_by&quot;: &quot;You&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="442"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">442</td><td class="lf-sign">+</td><td>            &quot;card_type&quot;: &quot;Creature&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="443"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">443</td><td class="lf-sign">+</td><td>          },</td></tr>
-<tr class="lf-add lf-code-row" data-line="444"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">444</td><td class="lf-sign">+</td><td>          &quot;min&quot;: 1,</td></tr>
-<tr class="lf-add lf-code-row" data-line="445"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">445</td><td class="lf-sign">+</td><td>          &quot;max&quot;: 2</td></tr>
-<tr class="lf-add lf-code-row" data-line="446"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">446</td><td class="lf-sign">+</td><td>        },</td></tr>
-<tr class="lf-add lf-code-row" data-line="447"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">447</td><td class="lf-sign">+</td><td>        &quot;effects&quot;: [{&quot;effect&quot;: &quot;Tap&quot;, &quot;what&quot;: &quot;Targets&quot;}]</td></tr>
-<tr class="lf-add lf-code-row" data-line="448"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">448</td><td class="lf-sign">+</td><td>      },</td></tr>
-<tr class="lf-add lf-code-row" data-line="449"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">449</td><td class="lf-sign">+</td><td>      {</td></tr>
-<tr class="lf-add lf-code-row" data-line="450"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">450</td><td class="lf-sign">+</td><td>        &quot;effect&quot;: &quot;TargetClause&quot;,</td></tr>
-</tbody></table></div></div>
+      <strong>Fix <code>external_scenarios.jsonl</code> ordering</strong> (<em>this work</em>,
+      tiny): sort line 622 above line 619 and verify
+      <code>external_scenarios_ledger_is_valid</code> passes.
     </li>
     <li>
-      <strong>Fix <code>dsk.demonic_counsel</code> privacy leak, CR 701.23b <code>min: 1</code>, and ruling <code data-no-check>bf9d403ef5e5</code></strong>
-      (<em>this work</em>, small). Set <code>"min": 1</code> on Delirium <code>SelectCards</code>
-      and <code>"unrevealed": true</code> on its <code>Move</code> to <code>Hand</code>;
-      reclassify <code data-no-check>bf9d403ef5e5</code> in
-      <code>managym/tests/fixtures/oracle_rulings/dsk.jsonl:314</code> from
-      <code>out-of-scope</code> to <code>tested</code> with a witness checking zero opponent
-      <code>known_hand</code>/<code>CardRevealed</code> leak under Delirium (vs. reveal without
-      Delirium) and no <code>Decline</code> offer on non-empty library.
-      <div class="lf-codeblock" data-path="managym/tests/fixtures/oracle_rulings/dsk.jsonl"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/tests/fixtures/oracle_rulings/dsk.jsonl</span><span class="lf-codeblock-range">:313-316</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -290,3 +290,83 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="313"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">313</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;dsk.coordinated_clobbering&quot;,&quot;published_at&quot;:&quot;2024-09-20&quot;,&quot;ruling_hash&quot;:&quot;4c7a28508c66&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::dsk::dsk3_rulings::coordinated_clobbering_with_one_illegal_creature_still_taps_and_hits_with_the_other&quot;,&quot;summary&quot;:&quot;If one creature you control is an illegal target, the other still taps and deals damage.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="314"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">314</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;dsk.demonic_counsel&quot;,&quot;published_at&quot;:&quot;2024-09-20&quot;,&quot;ruling_hash&quot;:&quot;bf9d403ef5e5&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;reason&quot;:&quot;informational&quot;,&quot;summary&quot;:&quot;A card found with delirium need not be revealed, though it may be; revealing it changes nothing in the game.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="315"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">315</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;dsk.drag_to_the_roots&quot;,&quot;published_at&quot;:&quot;2024-09-20&quot;,&quot;ruling_hash&quot;:&quot;5538cfd1eb77&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;reason&quot;:&quot;table procedure&quot;,&quot;summary&quot;:&quot;Casting is atomic: players take no actions while a spell is being cast; no state to model.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="316"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">316</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;dsk.enter_the_enigma&quot;,&quot;published_at&quot;:&quot;2024-09-20&quot;,&quot;ruling_hash&quot;:&quot;809f53ff9a8e&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::dsk::dsk3_slice1::enter_the_enigma_fizzles_without_drawing&quot;,&quot;summary&quot;:&quot;If the target creature is illegal on resolution, Enter the Enigma does nothing and you draw no card.&quot;}</td></tr>
-</tbody></table></div></div>
+      <strong>Fix <em>Midnight Mayhem</em> late-entrant witness</strong> (<em>this work</em>,
+      tiny): use <code>token.gremlin</code> instead of <code>Gray Ogre</code> at
+      <code>dsk.rs:6448</code>.
     </li>
     <li>
-      <strong>Fix <code>dsk.commune_with_evil</code> privacy leak</strong> (<em>this work</em>,
-      small). Add <code>"unrevealed": true</code> to <code>Move(Selected, Hand)</code> in
-      <code>managym/cards/data/dsk.json:409-428</code> and assert opponent <code>known_hand</code>
-      stays empty after resolution.
-      <div class="lf-codeblock" data-path="managym/cards/data/dsk.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/dsk.json</span><span class="lf-codeblock-range">:409-429</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -231,6 +356,174 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="409"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">409</td><td class="lf-sign">+</td><td>    &quot;key&quot;: &quot;dsk.commune_with_evil&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="410"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">410</td><td class="lf-sign">+</td><td>    &quot;scryfall_id&quot;: &quot;9ab94ebe-b51b-4c6f-af43-0ed80e2808a3&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="411"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">411</td><td class="lf-sign">+</td><td>    &quot;name&quot;: &quot;Commune with Evil&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="412"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">412</td><td class="lf-sign">+</td><td>    &quot;mana_cost&quot;: &quot;{2}{B}&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="413"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">413</td><td class="lf-sign">+</td><td>    &quot;types&quot;: [&quot;Sorcery&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="414"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">414</td><td class="lf-sign">+</td><td>    &quot;spell_effects&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="415"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">415</td><td class="lf-sign">+</td><td>      {</td></tr>
-<tr class="lf-add lf-code-row" data-line="416"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">416</td><td class="lf-sign">+</td><td>        &quot;effect&quot;: &quot;SelectCards&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="417"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">417</td><td class="lf-sign">+</td><td>        &quot;from&quot;: {&quot;LibraryTop&quot;: 4},</td></tr>
-<tr class="lf-add lf-code-row" data-line="418"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">418</td><td class="lf-sign">+</td><td>        &quot;min&quot;: 1,</td></tr>
-<tr class="lf-add lf-code-row" data-line="419"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">419</td><td class="lf-sign">+</td><td>        &quot;max&quot;: 1,</td></tr>
-<tr class="lf-add lf-code-row" data-line="420"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">420</td><td class="lf-sign">+</td><td>        &quot;effects&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="421"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">421</td><td class="lf-sign">+</td><td>          {&quot;effect&quot;: &quot;Move&quot;, &quot;what&quot;: &quot;Selected&quot;, &quot;to&quot;: &quot;Hand&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="422"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">422</td><td class="lf-sign">+</td><td>          {&quot;effect&quot;: &quot;Move&quot;, &quot;what&quot;: &quot;Unselected&quot;, &quot;to&quot;: &quot;Graveyard&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="423"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">423</td><td class="lf-sign">+</td><td>        ]</td></tr>
-<tr class="lf-add lf-code-row" data-line="424"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">424</td><td class="lf-sign">+</td><td>      },</td></tr>
-<tr class="lf-add lf-code-row" data-line="425"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">425</td><td class="lf-sign">+</td><td>      {&quot;effect&quot;: &quot;GainLife&quot;, &quot;amount&quot;: 3}</td></tr>
-<tr class="lf-add lf-code-row" data-line="426"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">426</td><td class="lf-sign">+</td><td>    ],</td></tr>
-<tr class="lf-add lf-code-row" data-line="427"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">427</td><td class="lf-sign">+</td><td>    &quot;text_box&quot;: &quot;Look at the top four cards of your library. Put one of them into your hand and the rest into your graveyard. You gain 3 life.&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="428"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">428</td><td class="lf-sign">+</td><td>  },</td></tr>
-<tr class="lf-add lf-code-row" data-line="429"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">429</td><td class="lf-sign">+</td><td>  {</td></tr>
-</tbody></table></div></div>
+      <strong>Add <em>Come Back Wrong</em> opponent-turn flash &amp; token witnesses</strong>
+      (<em>this work</em>, small): verify flash cast on opponent's turn survives opponent's end step
+      and sacrifices on your next end step, and a destroyed token does not return.
     </li>
     <li>
-      <strong>Fix <code>dsk.come_back_wrong</code> delayed trigger owner</strong> (<em>this work</em>,
-      small). Add <code>"whose": "You"</code> to <code>BeginningOf { step: End }</code> in
-      <code>managym/cards/data/dsk.json:393</code> and add tests covering flash cast on opponent's
-      turn (does not sacrifice on opponent's end step; sacrifices on your next end step) plus
-      token / <em>Rest in Peace</em> negative cases.
-      <div class="lf-codeblock" data-path="managym/cards/data/dsk.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/dsk.json</span><span class="lf-codeblock-range">:385-404</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -231,6 +356,174 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="385"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">385</td><td class="lf-sign">+</td><td>            &quot;effects&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="386"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">386</td><td class="lf-sign">+</td><td>              {&quot;effect&quot;: &quot;Move&quot;, &quot;what&quot;: &quot;Selected&quot;, &quot;to&quot;: &quot;Battlefield&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="387"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">387</td><td class="lf-sign">+</td><td>              {</td></tr>
-<tr class="lf-add lf-code-row" data-line="388"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">388</td><td class="lf-sign">+</td><td>                &quot;effect&quot;: &quot;If&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="389"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">389</td><td class="lf-sign">+</td><td>                &quot;condition&quot;: &quot;Moved&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="390"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">390</td><td class="lf-sign">+</td><td>                &quot;then&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="391"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">391</td><td class="lf-sign">+</td><td>                  {</td></tr>
-<tr class="lf-add lf-code-row" data-line="392"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">392</td><td class="lf-sign">+</td><td>                    &quot;effect&quot;: &quot;CreateDelayedTrigger&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="393"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">393</td><td class="lf-sign">+</td><td>                    &quot;event&quot;: {&quot;Whenever&quot;: {&quot;when&quot;: &quot;BeginningOf&quot;, &quot;step&quot;: &quot;End&quot;}},</td></tr>
-<tr class="lf-add lf-code-row" data-line="394"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">394</td><td class="lf-sign">+</td><td>                    &quot;frequency&quot;: &quot;Once&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="395"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">395</td><td class="lf-sign">+</td><td>                    &quot;expiry&quot;: &quot;Never&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="396"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">396</td><td class="lf-sign">+</td><td>                    &quot;remember&quot;: &quot;Moved&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="397"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">397</td><td class="lf-sign">+</td><td>                    &quot;program&quot;: [{&quot;effect&quot;: &quot;Sacrifice&quot;, &quot;what&quot;: &quot;Remembered&quot;}]</td></tr>
-<tr class="lf-add lf-code-row" data-line="398"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">398</td><td class="lf-sign">+</td><td>                  }</td></tr>
-<tr class="lf-add lf-code-row" data-line="399"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">399</td><td class="lf-sign">+</td><td>                ]</td></tr>
-<tr class="lf-add lf-code-row" data-line="400"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">400</td><td class="lf-sign">+</td><td>              }</td></tr>
-<tr class="lf-add lf-code-row" data-line="401"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">401</td><td class="lf-sign">+</td><td>            ]</td></tr>
-<tr class="lf-add lf-code-row" data-line="402"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">402</td><td class="lf-sign">+</td><td>          }</td></tr>
-<tr class="lf-add lf-code-row" data-line="403"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">403</td><td class="lf-sign">+</td><td>        ]</td></tr>
-<tr class="lf-add lf-code-row" data-line="404"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">404</td><td class="lf-sign">+</td><td>      }</td></tr>
-</tbody></table></div></div>
-    </li>
-    <li>
-      <strong>Close missing external scenario &amp; weak ruling witnesses</strong> (<em>this work</em>,
-      medium):
-      <ul>
-        <li>
-          Add XMage <code>WaltzOfRageTest::test_AnotherCreatureDiesAfterTargetBlinked_ExilesCard</code>
-          witness in <code>dsk.rs</code> and its 4th row in
-          <code>managym/tests/fixtures/external_scenarios.jsonl</code> (currently reported missing by
-          <code>scripts/external_census.py</code>).
-        </li>
-        <li>
-          Strengthen <code>midnight_mayhem_buffs_only_the_gremlins_present_at_resolution</code>
-          (<code>dsk.rs:6340</code>) to create another Gremlin after resolution and verify it does
-          not gain menace/lifelink/haste (ruling <code data-no-check>c4ec2ab43163</code>).
-        </li>
-        <li>
-          Strengthen <code>cathartic_parting_may_shuffle_with_no_graveyard_target</code>
-          (<code>dsk.rs:7148</code>) to verify the <code>May</code> choice and library shuffle on 0
-          graveyard targets, plus the illegal-opponent-permanent case (opponent does not shuffle).
-        </li>
-        <li>
-          Add <em>Let's Play a Game</em> CR 601.2a graveyard-cast witness (casting it from graveyard
-          as the 4th card type moves it to stack first, offering only 1 mode) and a DFC front-face
-          Delirium witness (XMage <code>DeliriumTest</code>).
-        </li>
-        <li>
-          Exercise <em>Rite of the Moth</em> flashback cast from graveyard + exile on stack exit,
-          <em>Don't Make a Sound</em> Surveil 2 on paid tax, and <em>Say Its Name</em> sorcery
-          timing + Option 0 (no shuffle) vs. Option 1 (shuffles library).
-        </li>
-      </ul>
+      <strong>Close remaining Pass 1 witness gaps &amp; run full Rust handoff suite</strong>
+      (<em>this work</em>, small-medium): real flashback cast + exile for <em>Rite of the Moth</em>;
+      actual <code>May</code> + shuffle and illegal-artifact case for <em>Cathartic Parting</em>;
+      CR 601.2a graveyard cast + DFC front-face Delirium for <em>Let's Play a Game</em>; actual
+      <code>Surveil 2</code> check for <em>Don't Make a Sound</em>; sorcery timing + Option 0/1
+      shuffle for <em>Say Its Name</em>; and <code>fork_observed</code> +
+      <code>snapshot</code>/<code>restore</code> resolution parity for
+      <em>Monstrous Emergence</em>.
     </li>
   </ol>
-
-  <h3>Deferred / separate outcomes (recorded in <code>## Deferred findings</code>)</h3>
-  <ul>
-    <li>
-      <strong><code>EffectValue::If</code> vs. arithmetic <code>up_to</code> on <em>Let's Play a Game</em></strong>
-      (<em>separate outcome</em>, low cost if a second conditional-mode card lands): arithmetic
-      encoding keeps zero vocabulary churn and exact CR cast-time behavior; only synthesized
-      <code>ability_description::modes_description</code> text is symbolic.
-    </li>
-    <li>
-      <strong><code>departed_card_property</code> for <code>*/*</code> CDA cards leaving hand after reveal</strong>
-      (<em>separate outcome</em>, small): <code>resolution.rs:1770-1787</code> falls back to
-      <code>printing.power.unwrap_or(0)</code> once a revealed hand card leaves hand before
-      resolution. Speculative edge note; does not affect in-hand CDA (already tested with
-      <em>Tarmogoyf</em>) or fixed-power departures.
-    </li>
-    <li>
-      <strong><em>Say Its Name</em> <code>Altanak, the Thrice-Called</code> end-to-end search</strong>
-      (<em>separate outcome</em>, deliberate batch boundary): <em>Altanak</em> is intentionally out
-      of this 36-card batch and deferred to its creature batch.
-    </li>
-    <li>
-      <strong><em>Coordinated Clobbering</em> redundant <code>Max(..., 0)</code> wrapper</strong>
-      (<em>note</em>): <code>DealDamage</code> already clamps non-positive amounts; trim during fix
-      or <code>compress</code> if convenient.
-    </li>
-  </ul>
 </section>
 </main>
-<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn","work":{"kind":"task","issue":"75df59"},"steer":{"kind":"work","work_id":"75df5993-6fe7-8beb-b259-b0b36c667700"},"operations":[],"base":"3ff111fc39","head":"ef7329ef84","path":".lf/scratch/concept-review.html","build_id":"12bf974a678e113c","controls":[],"protocol":{"revision":37,"min_revision":37}}</script>
+<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn","work":{"kind":"task","issue":"75df59"},"steer":{"kind":"work","work_id":"75df5993-6fe7-8beb-b259-b0b36c667700"},"operations":[],"base":"3ff111fc3918a2bc3ca52b3e201f86e3754babb2","head":"05a0faa0f3","path":".lf/scratch/concept-review.html","build_id":"20eaf3ec909583a7","controls":[],"protocol":{"revision":37,"min_revision":37}}</script>
 <script>
 (function () {
   "use strict";

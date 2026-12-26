@@ -1,235 +1,216 @@
 <header>
-  <h1>Concept &amp; Card Review — DSK 3 Instants and Sorceries (36 cards)</h1>
+  <h1>Concept &amp; Card Review — DSK 3 Instants and Sorceries (36 cards), Pass 2</h1>
   <p>
     <strong>Area &amp; setup:</strong> Managym rules engine, card catalog, and cross-consumer
     projections (<code>Observation</code>, <code>PolicyInput</code>, <code>text_observation</code>,
     hidden-zone samplers, and Academy) for the 36-card Duskmourn instant/sorcery batch
-    (<code>dsk.json</code> + <code>m13.murder</code>), validated locally on one MacBook under the
-    shared native lock against the offline Scryfall snapshot and upstream XMage/Forge/Phase tests.
+    (<code>dsk.json</code> + <code>m13.murder</code>) at <code>05a0faa0f3</code>, validated locally
+    on one MacBook under the shared native lock against the offline Scryfall snapshot and upstream
+    XMage/Forge/Phase tests.
   </p>
   <p>
-    <strong>Verdict:</strong> <code>iterate</code> (pass 1). All 36 assigned Oracle IDs map to
-    eligible definitions, <code>semantic_conformance coverage</code> passed 36/36 spells with 0
-    failures, and the census/API/pinned-pilot checks are green — but auditing the rules, privacy
-    surface, and witnesses uncovered <strong>5 rules/privacy defects</strong> and <strong>5 missing
-    or weak external/ruling witnesses</strong> that must close before advancing.
+    <strong>Verdict:</strong> <code>iterate</code> (pass 2). All 5 rules and viewer-privacy fixes
+    in production code landed cleanly (<code>How::Revealed</code> pinning in
+    <code>selection_sampling.rs</code>, <code>untapped</code> on <em>Coordinated Clobbering</em>,
+    <code>min: 1</code> + <code>unrevealed: true</code> on <em>Demonic Counsel</em> and ruling
+    <code data-no-check>bf9d403ef5e5</code>, <code>unrevealed: true</code> on
+    <em>Commune with Evil</em>, and <code>whose: "You"</code> on <em>Come Back Wrong</em>).
+    However, <code>05a0faa0f3</code> was committed without compiling <code>d_g</code> or running
+    <code>rules_tests</code>, leaving <strong>two failing Rust gates</strong> (a compile error in
+    <code>dsk.rs:7539</code> and an unsorted row in <code>external_scenarios.jsonl:622</code>),
+    <strong>one vacuous ruling witness</strong> (<em>Midnight Mayhem</em> tests a
+    <code>Gray Ogre</code> instead of a Gremlin), and <strong>several Pass 1 target 5/6
+    witnesses still unbuilt</strong>.
   </p>
 </header>
 
 <section>
-  <h2>Domain vs. code concepts</h2>
-  <p>
-    Three planned engine additions collapsed down to one narrow, well-scoped primitive:
-  </p>
+  <h2>Pass 1 Review targets — status on <code>05a0faa0f3</code></h2>
   <table>
     <thead>
       <tr>
-        <th>Domain concept (CR)</th>
-        <th>Code representation</th>
-        <th>Alignment &amp; verdict</th>
+        <th>Pass 1 target</th>
+        <th>Status</th>
+        <th>Evidence on <code>05a0faa0f3</code></th>
       </tr>
     </thead>
     <tbody>
       <tr>
-        <td>Card revealed from hand to pay a cost (CR 701.20a, distinct from Behold CR 701.4a)</td>
-        <td><code>How::Revealed</code> appended in <code>managym/state/src/payment.rs</code>; <code>CostComponent::Reveal</code> contributes it; <code>AnswerLabel::Revealed</code> in <code>policy_input</code></td>
-        <td><strong>Split — missing sampler &amp; opponent projection hook.</strong> <code>Game::stack_revealed_hand_objects</code> in <code>managym/src/flow/selection_sampling.rs</code> still chains only <code>How::Beheld</code> and <code>spliced</code>, leaving <code>How::Revealed</code> unpinned in sampled worlds and absent from the opponent's <code>PolicyInput</code> card table.</td>
+        <td>1. Pin <code>How::Revealed</code> in <code>stack_revealed_hand_objects()</code></td>
+        <td><strong>Mostly met</strong> (fork/snapshot restore owed)</td>
+        <td>
+          <code>managym/src/flow/selection_sampling.rs:1064</code> chains
+          <code>spell.spent.paid_as(How::Revealed)</code>.
+          <code>policy_input::tests::revealed_cost_card_stays_public_and_pinned_while_the_spell_is_on_the_stack</code>
+          passes (both <code>card_frames</code> layouts + <code>determinize</code>), but does not
+          yet assert <code>fork_observed</code> / <code>snapshot()</code>+<code>restore()</code>
+          resolution parity.
+        </td>
       </tr>
       <tr>
-        <td>Characteristic of a chosen, revealed, or departed discarded cost card (CR 608.2h / 400.7)</td>
-        <td><code>Union</code> of <code>Paid</code> members in <code>GameValueEnv::property</code>; departed <code>Paid(How::Discarded)</code> fallback via <code>printing_matches_predicate</code> in <code>GameValueEnv::objects</code></td>
-        <td><strong>Aligned.</strong> Keeps <code>Game::select(Paid(How::Discarded))</code> live-only while letting predicate checks read departed discards (exile in response / Rest in Peace). Minor deferred edge: <code>departed_card_property</code> returns printed <code>0</code> if a <code>*/*</code> CDA card leaves hand after reveal.</td>
+        <td>2. Add <code>"untapped": true</code> to <code>dsk.coordinated_clobbering</code></td>
+        <td><strong>Code met</strong> (uncompiled on HEAD)</td>
+        <td>
+          <code>dsk.json:442</code> adds <code>"untapped": true</code>; both targeted and
+          tapped-in-response witnesses added in <code>dsk.rs:6185-6220</code>, but blocked from
+          compiling/running by <code>dsk.rs:7539</code>.
+        </td>
       </tr>
       <tr>
-        <td>Conditional modal limit (CR 700.2a / 601.2b, <em>Let's Play a Game</em>)</td>
-        <td>Dropped planned <code>EffectValue::If</code>; expressed via existing <code>Arithmetic</code> on <code>Modes.up_to</code></td>
-        <td><strong>Aligned (YAGNI survivor).</strong> Zero vocabulary/schema churn; CR 601.2a graveyard-cast witness still owed.</td>
+        <td>3. Fix <code>dsk.demonic_counsel</code> privacy, <code>min: 1</code>, ruling <code data-no-check>bf9d403ef5e5</code></td>
+        <td><strong>Code met</strong> (uncompiled on HEAD)</td>
+        <td>
+          <code>dsk.json:505-509</code> sets <code>min: 1</code> and <code>unrevealed: true</code>;
+          <code>oracle_rulings/dsk.jsonl:314</code> reclassified to <code>tested</code>
+          (<code>oracle_rulings_ledger_is_valid</code> passes); witnesses added in
+          <code>dsk.rs:6223-6266</code> (blocked by <code>dsk.rs:7539</code>).
+        </td>
       </tr>
       <tr>
-        <td>Graveyard-exile self-exclusion (CR 602.2b, <em>Say Its Name</em>)</td>
-        <td>Dropped planned <code>ExileFromGraveyard.another</code>; reuses existing <code>graveyard_exile_source</code> exclusion whenever <code>source_leaves()</code> is true</td>
-        <td><strong>Aligned (deleted surplus field).</strong> Single owner already exists in <code>payment.rs</code>; Option 0/1 shuffle &amp; sorcery-timing witnesses still owed.</td>
+        <td>4. Fix <code>dsk.commune_with_evil</code> privacy leak</td>
+        <td><strong>Code met</strong> (uncompiled on HEAD)</td>
+        <td>
+          <code>dsk.json:421</code> adds <code>"unrevealed": true</code>; opponent
+          <code>known_hand.is_empty()</code> assertion added in <code>dsk.rs:6149-6158</code>
+          (blocked by <code>dsk.rs:7539</code>).
+        </td>
       </tr>
       <tr>
-        <td>Private look/search into hand (CR 701.23b, <em>Demonic Counsel</em> &amp; <em>Commune with Evil</em>)</td>
-        <td><code>Effect::Move { to: Hand, unrevealed: true }</code> + <code>SelectCards { min: 1 }</code> for unconstrained search</td>
-        <td><strong>Mismatched in two cards.</strong> Both omitted <code>unrevealed: true</code> (emitting <code>CardRevealed</code> to the opponent); <em>Demonic Counsel</em>'s Delirium branch also omitted <code>min: 1</code> (allowing illegal fail-to-find) and misclassified WotC ruling <code data-no-check>bf9d403ef5e5</code> as <code>out-of-scope</code>.</td>
+        <td>5. Fix <code>dsk.come_back_wrong</code> delayed trigger owner</td>
+        <td><strong>Partially met</strong></td>
+        <td>
+          <code>dsk.json:393</code> adds <code>"whose": "You"</code> and
+          <code>definitions.rs</code> updates <code>V11_DELAYED_CODES</code> (<code>catalog</code>
+          66/66 pass). <code>Rest in Peace</code> witness added, but opponent-turn flash witness
+          (the test that actually exercises <code>"whose": "You"</code>) and creature-token
+          negative witness are still missing.
+        </td>
       </tr>
       <tr>
-        <td>Target legality &amp; turn-owned delayed trigger (<em>Coordinated Clobbering</em>, <em>Come Back Wrong</em>)</td>
-        <td><code>untapped: true</code> on <code>TargetClause</code>; <code>whose: You</code> on <code>BeginningOf { step: End }</code></td>
-        <td><strong>Mismatched in two cards.</strong> <em>Coordinated Clobbering</em> omits <code>untapped: true</code> (allows targeting tapped creatures and breaks ruling <code data-no-check>4c7a28508c66</code>); <em>Come Back Wrong</em> omits <code>whose: You</code> (defaults to <code>Actor::AnyPlayer</code>, sacrificing on an opponent's end step if cast with flash).</td>
+        <td>6. Close missing external scenario &amp; weak ruling/behavior witnesses</td>
+        <td><strong>Unmet &amp; broken build</strong></td>
+        <td>
+          <code>d_g</code> fails to compile (<code>dsk.rs:7539</code>);
+          <code>external_scenarios_ledger_is_valid</code> fails (<code>external_scenarios.jsonl:622</code>
+          out of order); <em>Midnight Mayhem</em> tests a <code>Gray Ogre</code> (non-Gremlin);
+          <em>Rite of the Moth</em> only checks <code>castable_with_pool</code>; and
+          <em>Cathartic Parting</em>, <em>Let's Play a Game</em>, <em>Don't Make a Sound</em>, and
+          <em>Say Its Name</em> strengthenings were skipped.
+        </td>
       </tr>
     </tbody>
   </table>
 </section>
 
 <section>
+  <h2>Domain vs. code concepts</h2>
+  <p>
+    Every rules-domain mismatch from Pass 1 is now aligned in production code
+    (<code>selection_sampling.rs</code>, <code>dsk.json</code>, <code>definitions.rs</code>,
+    <code>oracle_rulings/dsk.jsonl</code>). Cross-consumer checks green on <code>05a0faa0f3</code>:
+    <code>coverage.py report --batch</code> (36/36 Ready, 0 Problems),
+    <code>rulings_census.py</code> (<code>dsk</code> 374/374, <code>m13</code> 38/38),
+    <code>judge_qa_census.py check</code> (0 missing/stale), <code>public_api.py check</code>,
+    <code>cargo fmt</code>, <code>catalog</code> (66/66), <code>observability</code> (120/120),
+    <code>conformance_tests</code> (6/6), <code>m13::</code> (13/13),
+    <code>oracle_rulings_ledger_is_valid</code>, <code>cr_citations</code> (3/3), and Python
+    infra + model tests including <code>test_pinned_pilot.py</code> (98/98).
+    Note: local <code>.venv</code> hits an unrelated <code>anyio</code>/<code>typing_extensions.sentinel</code>
+    import error when collecting <code>tests/semantic/test_text_observation.py</code> (deferred to
+    CI / clean venv).
+  </p>
+</section>
+
+<section>
   <h2>Biggest mismatch &amp; recommendation</h2>
   <p>
-    <strong>1. <code>How::Revealed</code> stops halfway at <code>pending_public_objects()</code>.</strong>
-    <code>PolicyInput::cost_objects</code> emits an <code>AnswerLabel::Revealed</code> edge only when
-    the revealed card is present in the viewer's card table, and both hidden-zone samplers rely on
-    <code>pending_public_objects()</code> to keep revealed hand cards pinned while a spell is on
-    the stack (CR 701.20a). Adding <code>How::Revealed</code> without chaining it into
-    <code>stack_revealed_hand_objects()</code> silently breaks both opponent projection and
-    sampled-world fidelity for <em>Monstrous Emergence</em>.
+    <strong>1. Uncompiled test target &amp; unsorted ledger row on <code>HEAD</code>.</strong>
+    <code>05a0faa0f3</code> added <code>waltz_of_rage_exiles_for_another_creature_after_the_target_blinks</code>
+    calling <code>cast_at</code> (not defined in <code>mod dsk3_rulings</code>) and appended its
+    <code>external_scenarios.jsonl</code> row at line 622 out of alphabetical order.
   </p>
 
   <lf-component name="before-after">
     <div slot="before">
-      <h4>Current: <code>How::Revealed</code> missing from <code>stack_revealed_hand_objects()</code></h4>
-      <lf-file path="managym/src/flow/selection_sampling.rs" lines="1047-1067"></lf-file>
+      <h4>Current: compile error in <code>dsk.rs:7539</code> &amp; unsorted row in <code>external_scenarios.jsonl:622</code></h4>
+      <lf-file path="managym/cards/tests/cards/dsk.rs" lines="7525-7544"></lf-file>
+      <lf-file path="managym/tests/fixtures/external_scenarios.jsonl" lines="619-623"></lf-file>
     </div>
     <div slot="after">
-      <h4>Proposed: pin <code>How::Revealed</code> beside <code>How::Beheld</code> &amp; splice</h4>
-      <pre><code>spell
-    .spent
-    .paid_as(How::Beheld)
-    .chain(spell.spent.paid_as(How::Revealed))
-    .chain(spell.announced_costs.spliced().filter_map(|(_, id)| id))
-    .filter(|&amp;object| self.state.zones.zone_of(object) == Some(ZoneType::Hand))</code></pre>
+      <h4>Required: use <code>cast</code> + <code>choose_target</code> &amp; sort <code>test_AnotherCreatureDiesAfterTargetBlinked_ExilesCard</code> first</h4>
+      <pre><code>cast(&amp;mut s, "Lightning Bolt");
+assert!(s.choose_target(Target::Permanent(ogre)));
+settle(&amp;mut s);</code></pre>
       <p>
-        This keeps one single owner (<code>pending_public_objects()</code>) for every viewer
-        projection and both samplers, and makes the existing <code>PolicyInput::cost_objects</code>
-        arm (<code>managym/src/policy_input/mod.rs:1326</code>) actually fire for the opponent.
+        Move <code>test_AnotherCreatureDiesAfterTargetBlinked_ExilesCard</code> above
+        <code>test_CreatureDiesNextTurn_DoesNotExile</code> in
+        <code>managym/tests/fixtures/external_scenarios.jsonl</code>.
       </p>
     </div>
   </lf-component>
 
   <p>
-    <strong>2. Private hand moves &amp; card-level CR omissions in <code>dsk.json</code>.</strong>
-    Four cards omit fields that already exist in the schema: <code>untapped: true</code> on
-    <em>Coordinated Clobbering</em>, <code>unrevealed: true</code> + <code>min: 1</code> on
-    <em>Demonic Counsel</em> (Delirium), <code>unrevealed: true</code> on <em>Commune with Evil</em>,
-    and <code>whose: "You"</code> on <em>Come Back Wrong</em>'s end-step sacrifice trigger.
+    <strong>2. <em>Midnight Mayhem</em> ruling witness checks a non-Gremlin.</strong>
+    <em>Midnight Mayhem</em> grants menace, lifelink, and haste only to <em>Gremlins</em> you
+    control, so spawning a <code>Gray Ogre</code> after resolution passes regardless of CR 611.2c.
   </p>
 
   <lf-component name="before-after">
     <div slot="before">
-      <h4>Current: <code>dsk.demonic_counsel</code> leaks &amp; allows fail-to-find</h4>
-      <lf-diff path="managym/cards/data/dsk.json" lines="478-530"></lf-diff>
+      <h4>Current: tests a <code>Gray Ogre</code> (never a Gremlin)</h4>
+      <lf-file path="managym/cards/tests/cards/dsk.rs" lines="6436-6454"></lf-file>
     </div>
     <div slot="after">
-      <h4>Current reference: <code>lea.demonic_tutor</code> (unrevealed + <code>min: 1</code>)</h4>
-      <lf-file path="managym/cards/data/lea.json" lines="518-535"></lf-file>
+      <h4>Required: create a late-entering <code>token.gremlin</code></h4>
+      <pre><code>let late_obj = s.game_mut().create_token(
+    "token.gremlin",
+    managym::state::game_object::PlayerId(0),
+);
+let late = s.game().lookup_current_permanent(late_obj).unwrap();
+let k = keywords(&amp;s, late);
+assert!(!k.has(managym::state::card::Keyword::Menace));
+assert!(!k.has(managym::state::card::Keyword::Lifelink));
+assert!(!k.has(managym::state::card::Keyword::Haste));</code></pre>
     </div>
   </lf-component>
 </section>
 
 <section>
-  <h2>Findings &amp; open questions</h2>
+  <h2>Findings &amp; remaining targets</h2>
   <p>
-    No <code>## Review targets</code> existed in <code>plan.md</code> prior to pass 1. All blocking
-    items below have been written into <code>.lf/scratch/plan.md</code> under
-    <code>## Review targets</code> for the next <code>implement</code> pass; non-blocking trade-offs
-    are recorded under <code>## Deferred findings</code>.
+    Updated <code>## Review targets</code> in <code>.lf/scratch/plan.md</code> to keep only the
+    5 concrete remaining fixes:
   </p>
-
-  <h3>This work (blocking — written to <code>## Review targets</code>)</h3>
   <ol>
     <li>
-      <strong>Pin <code>How::Revealed</code> in <code>stack_revealed_hand_objects()</code></strong>
-      (<em>this work</em>, small — 1 line + witness). Chain
-      <code>spell.spent.paid_as(How::Revealed)</code> in
-      <code>managym/src/flow/selection_sampling.rs:1052-1067</code>. Add a witness verifying
-      <code>pending_public_objects().contains(&amp;revealed)</code>, opponent
-      <code>PolicyInput</code> (<code>card_frames=false</code> &amp; <code>true</code>) emitting
-      <code>AnswerLabel::Revealed</code>, sampled-world pinning, and fork/snapshot replay parity
-      while <em>Monstrous Emergence</em> is on the stack.
+      <strong>Fix <code>d_g</code> compile error</strong> (<em>this work</em>, tiny): fix
+      <code>cast_at</code> in <code>dsk.rs:7539</code> and run
+      <code>cargo test -p managym-cards --test d_g dsk::</code>.
     </li>
     <li>
-      <strong>Add <code>"untapped": true</code> to <code>dsk.coordinated_clobbering</code></strong>
-      (<em>this work</em>, small). Add <code>"untapped": true</code> to <code>TargetClause</code> 0
-      in <code>managym/cards/data/dsk.json:436-447</code> and assert both (a) already-tapped
-      creatures cannot be targeted, and (b) tapping a targeted creature before resolution makes it
-      illegal (WotC ruling <code data-no-check>4c7a28508c66</code>).
-      <lf-diff path="managym/cards/data/dsk.json" lines="430-450"></lf-diff>
+      <strong>Fix <code>external_scenarios.jsonl</code> ordering</strong> (<em>this work</em>,
+      tiny): sort line 622 above line 619 and verify
+      <code>external_scenarios_ledger_is_valid</code> passes.
     </li>
     <li>
-      <strong>Fix <code>dsk.demonic_counsel</code> privacy leak, CR 701.23b <code>min: 1</code>, and ruling <code data-no-check>bf9d403ef5e5</code></strong>
-      (<em>this work</em>, small). Set <code>"min": 1</code> on Delirium <code>SelectCards</code>
-      and <code>"unrevealed": true</code> on its <code>Move</code> to <code>Hand</code>;
-      reclassify <code data-no-check>bf9d403ef5e5</code> in
-      <code>managym/tests/fixtures/oracle_rulings/dsk.jsonl:314</code> from
-      <code>out-of-scope</code> to <code>tested</code> with a witness checking zero opponent
-      <code>known_hand</code>/<code>CardRevealed</code> leak under Delirium (vs. reveal without
-      Delirium) and no <code>Decline</code> offer on non-empty library.
-      <lf-diff path="managym/tests/fixtures/oracle_rulings/dsk.jsonl" lines="313-316"></lf-diff>
+      <strong>Fix <em>Midnight Mayhem</em> late-entrant witness</strong> (<em>this work</em>,
+      tiny): use <code>token.gremlin</code> instead of <code>Gray Ogre</code> at
+      <code>dsk.rs:6448</code>.
     </li>
     <li>
-      <strong>Fix <code>dsk.commune_with_evil</code> privacy leak</strong> (<em>this work</em>,
-      small). Add <code>"unrevealed": true</code> to <code>Move(Selected, Hand)</code> in
-      <code>managym/cards/data/dsk.json:409-428</code> and assert opponent <code>known_hand</code>
-      stays empty after resolution.
-      <lf-diff path="managym/cards/data/dsk.json" lines="409-429"></lf-diff>
+      <strong>Add <em>Come Back Wrong</em> opponent-turn flash &amp; token witnesses</strong>
+      (<em>this work</em>, small): verify flash cast on opponent's turn survives opponent's end step
+      and sacrifices on your next end step, and a destroyed token does not return.
     </li>
     <li>
-      <strong>Fix <code>dsk.come_back_wrong</code> delayed trigger owner</strong> (<em>this work</em>,
-      small). Add <code>"whose": "You"</code> to <code>BeginningOf { step: End }</code> in
-      <code>managym/cards/data/dsk.json:393</code> and add tests covering flash cast on opponent's
-      turn (does not sacrifice on opponent's end step; sacrifices on your next end step) plus
-      token / <em>Rest in Peace</em> negative cases.
-      <lf-diff path="managym/cards/data/dsk.json" lines="385-404"></lf-diff>
-    </li>
-    <li>
-      <strong>Close missing external scenario &amp; weak ruling witnesses</strong> (<em>this work</em>,
-      medium):
-      <ul>
-        <li>
-          Add XMage <code>WaltzOfRageTest::test_AnotherCreatureDiesAfterTargetBlinked_ExilesCard</code>
-          witness in <code>dsk.rs</code> and its 4th row in
-          <code>managym/tests/fixtures/external_scenarios.jsonl</code> (currently reported missing by
-          <code>scripts/external_census.py</code>).
-        </li>
-        <li>
-          Strengthen <code>midnight_mayhem_buffs_only_the_gremlins_present_at_resolution</code>
-          (<code>dsk.rs:6340</code>) to create another Gremlin after resolution and verify it does
-          not gain menace/lifelink/haste (ruling <code data-no-check>c4ec2ab43163</code>).
-        </li>
-        <li>
-          Strengthen <code>cathartic_parting_may_shuffle_with_no_graveyard_target</code>
-          (<code>dsk.rs:7148</code>) to verify the <code>May</code> choice and library shuffle on 0
-          graveyard targets, plus the illegal-opponent-permanent case (opponent does not shuffle).
-        </li>
-        <li>
-          Add <em>Let's Play a Game</em> CR 601.2a graveyard-cast witness (casting it from graveyard
-          as the 4th card type moves it to stack first, offering only 1 mode) and a DFC front-face
-          Delirium witness (XMage <code>DeliriumTest</code>).
-        </li>
-        <li>
-          Exercise <em>Rite of the Moth</em> flashback cast from graveyard + exile on stack exit,
-          <em>Don't Make a Sound</em> Surveil 2 on paid tax, and <em>Say Its Name</em> sorcery
-          timing + Option 0 (no shuffle) vs. Option 1 (shuffles library).
-        </li>
-      </ul>
+      <strong>Close remaining Pass 1 witness gaps &amp; run full Rust handoff suite</strong>
+      (<em>this work</em>, small-medium): real flashback cast + exile for <em>Rite of the Moth</em>;
+      actual <code>May</code> + shuffle and illegal-artifact case for <em>Cathartic Parting</em>;
+      CR 601.2a graveyard cast + DFC front-face Delirium for <em>Let's Play a Game</em>; actual
+      <code>Surveil 2</code> check for <em>Don't Make a Sound</em>; sorcery timing + Option 0/1
+      shuffle for <em>Say Its Name</em>; and <code>fork_observed</code> +
+      <code>snapshot</code>/<code>restore</code> resolution parity for
+      <em>Monstrous Emergence</em>.
     </li>
   </ol>
-
-  <h3>Deferred / separate outcomes (recorded in <code>## Deferred findings</code>)</h3>
-  <ul>
-    <li>
-      <strong><code>EffectValue::If</code> vs. arithmetic <code>up_to</code> on <em>Let's Play a Game</em></strong>
-      (<em>separate outcome</em>, low cost if a second conditional-mode card lands): arithmetic
-      encoding keeps zero vocabulary churn and exact CR cast-time behavior; only synthesized
-      <code>ability_description::modes_description</code> text is symbolic.
-    </li>
-    <li>
-      <strong><code>departed_card_property</code> for <code>*/*</code> CDA cards leaving hand after reveal</strong>
-      (<em>separate outcome</em>, small): <code>resolution.rs:1770-1787</code> falls back to
-      <code>printing.power.unwrap_or(0)</code> once a revealed hand card leaves hand before
-      resolution. Speculative edge note; does not affect in-hand CDA (already tested with
-      <em>Tarmogoyf</em>) or fixed-power departures.
-    </li>
-    <li>
-      <strong><em>Say Its Name</em> <code>Altanak, the Thrice-Called</code> end-to-end search</strong>
-      (<em>separate outcome</em>, deliberate batch boundary): <em>Altanak</em> is intentionally out
-      of this 36-card batch and deferred to its creature batch.
-    </li>
-    <li>
-      <strong><em>Coordinated Clobbering</em> redundant <code>Max(..., 0)</code> wrapper</strong>
-      (<em>note</em>): <code>DealDamage</code> already clamps non-positive amounts; trim during fix
-      or <code>compress</code> if convenient.
-    </li>
-  </ul>
 </section>
