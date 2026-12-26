@@ -231,17 +231,21 @@ are in the [README](../README.md#contracts-the-code-enforces).
    printing indexes through that provider.
    **`src/cards/`** also holds rules fixtures, authored setups, pool support and
    learning tokens
-5. **`src/format/`**: Format construction rules, card selection, and pack
+5. **`src/compiler/`**: Definition lowering (`lower.rs`) and single-pass
+   dependency analysis (`deps.rs`), run once per row by
+   `ContentPack::register` to normalize keyword triggers, reject
+   runtime-only ops, and precompute per-face `CompiledFace` bitmasks
+6. **`src/format/`**: Format construction rules, card selection, and pack
    collation; `mod.rs` owns the card axis and shared rule, `limited.rs`
    provides `CardPool`, `Limited` and `LimitedBuild`, `constructed.rs` provides
    `Constructed`, and `collation.rs` provides `BoosterCollation`
-6. **`src/pitfight/`**: Isolated internal (`#[doc(hidden)]`) headless 1v1
+7. **`src/pitfight/`**: Isolated internal (`#[doc(hidden)]`) headless 1v1
    Pitfight setup and result reader over `Env`, defaulting to the pinned
    250-card Crucible pool and closed decklists with optional custom catalog
    pools and open build visibility (`examples/pitfight.rs`; see
    [the Pitfight guide](src/pitfight/README.md))
-7. **`src/infra/`**: Logging and profiler infrastructure
-8. **`src/extension.rs`** (root `Cargo.toml`): the `managym` crate (`cdylib` +
+8. **`src/infra/`**: Logging and profiler infrastructure
+9. **`src/extension.rs`** (root `Cargo.toml`): the `managym` crate (`cdylib` +
    `rlib`), binaries, examples and integration tests that re-export `managym-engine`
    and link `managym-cards`. The `python` feature builds the extension and
    private policy input in place from **`src/python/`** and **`src/policy_input/`**.
@@ -252,7 +256,7 @@ are in the [README](../README.md#contracts-the-code-enforces).
 Each card is a JSON object sorted by `key` in the file of its first printing's
 set under `cards/data/<set>.json`, compiled at build time into the engine's own
 `CardDefinition` (key, Scryfall id and `PrintedCharacteristics`) in its rules
-types (`Effect`, `Ability`, `ObjectClause`, `TargetSpec`, …). Tokens are not
+types (`Effect`, `TriggeredAbility`, `ObjectClause`, `TargetSpec`, …). Tokens are not
 cards: each is a `TokenDefinition` in `cards/data/tokens.json` with the same
 `PrintedCharacteristics`, keyed `token.*` and created by that key, with a
 Scryfall id unless it has no printing. Emblems live in `cards/data/emblems.json`
@@ -261,8 +265,46 @@ through `CardSets.meld_results`), and rules fixtures live in
 `src/cards/fixtures.rs`.
 `ContentPack` registers every catalog row as an `ObjectDefinition` paired with
 its recorded `DefinitionKind` (`Card`, `BackFace`, `MeldResult`, `Token`,
-`Emblem`) and `fixture` flag. Read the row with `row(id)` or iterate `rows()`.
+`Emblem`), `fixture` flag, and precomputed `CompiledFace` metadata. Read the
+row with `row(id)` or iterate `rows()`.
 Pool admission, state edits and Python consumers use this classification.
+
+```rust
+let pack = default_content_pack();
+let id = pack.definition_id("Faerie Fencing").unwrap();
+let face = &pack.definition(id).unwrap().printed;
+
+// Exact registered face (printed, inset, or split-left): O(1) lookup.
+let compiled = pack.compiled(id, face).expect("registered face");
+assert!(compiled.as_cast.is_some());
+
+// Copy exceptions or edited faces keep CardDefId but fail the pointer check;
+// callers fall back to compiler::analyze_face(&edited).
+let mut edited = Arc::clone(face);
+Arc::make_mut(&mut edited).spell_effects = Default::default();
+assert!(pack.compiled(id, &edited).is_none());
+```
+
+`ContentPack::register` is the catalog's single compiler spine:
+`compiler::lower` normalizes Ward, Vanishing, and Fading keyword triggers in
+place on `row.definition.printed` and rejects the five runtime-only `Effect`
+variants (`BindColor`, `RestoreController`, `EnterRoom`, `ChooseRingBearer`,
+`Enlist`) with `ContentError` (panicking if a programmatic `register_card` or
+`register_token` call supplies one). `compiler::deps` then walks each
+registered face (printed, inset, and split-left; a back face is its own row)
+once to populate `CompiledFace` with compact bitmasks (`FactMask`,
+`HistoryMask`, `EventMask`, `PaymentMask`, `ContextMask`, `ValueNeeds`,
+`StaticMask`) plus `BoardFeatures`, `as_cast`, `SpentManaRead`, and
+`accesses_outside_game`. There is no lookup by `CardDefId` alone because copy
+exceptions and scenario edits can keep the id on a different face. Late
+`register_card` / `register_token` calls compile the new row and clear the
+pack's lazy catalog-wide `HistoryMask` fixpoint
+(`ContentPack::transitive_history(id)`), which feeds `Game::emit` to pool-gate
+optional materialized turn-history tables. `row.definition.printed` remains
+the one face objects execute and serializers walk: serde names stay the stable
+token IDs (`TriggeredAbility` serializes as `Ability::Triggered` on `0.4.x`),
+so `catalog_tokens`, `content_digest`, public definitions, and replay
+`state_digest`s stay unchanged without adding `token_renames.rs` entries.
 In a game every object has a kind (`ObjectKind::Card`, `Token`, `Emblem` or
 `Copy`): a token is never
 a card, every zone change makes a new object with a new `ObjectId` while a
@@ -1433,8 +1475,10 @@ use a single branch.
 Entwine, Optional, Bargain and Gift. Use `AdditionalCostPaid(Bargain)` or
 `AdditionalCostPaid(Squad)` to check a specific payment and
 `TimesAdditionalCostPaid(Squad)` to count it. Offspring and Gift keep
-`OffspringPaid` and `GiftPromised` through `0.4.x`. These conditions
-on individual costs read `AnnouncedCosts::paid_count(kind)`.
+`OffspringPaid` and `GiftPromised` in the `0.4.x` serialized vocabulary; all
+engine readers route them alongside `AdditionalCostPaid` through
+`Condition::additional_cost_paid()`, which reads
+`AnnouncedCosts::paid_count(kind)`.
 Stack spells and triggers carrying a nonzero
 Multikicker or Squad count expose `StackObjectData.additional_cost_count`
 (omitted when zero). Keyword alternatives and marked `Pay` entries record
