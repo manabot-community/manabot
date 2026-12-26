@@ -229,6 +229,37 @@
     "text_box": "Choose one —\n• Exile target artifact.\n• Exile target enchantment.\n• Manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
   },
   {
+    "key": "dsk.cathartic_parting",
+    "scryfall_id": "6afc250a-854d-4555-ba78-db9283fa7c22",
+    "name": "Cathartic Parting",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_types_any": ["Artifact", "Enchantment"]
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}, "max": 4}
+      },
+      {"effect": "ShuffleIntoLibrary", "player": "TargetOwner", "what": {"ClauseTarget": 0}},
+      {
+        "effect": "May",
+        "effects": [{"effect": "ShuffleIntoLibrary", "player": "You", "what": {"ClauseTarget": 1}}]
+      }
+    ],
+    "text_box": "The owner of target artifact or enchantment an opponent controls shuffles it into their library. You may shuffle up to four target cards from your graveyard into your library."
+  },
+  {
     "key": "dsk.chainsaw",
     "scryfall_id": "54e0c2cd-fa5f-427d-8e15-6066f002a8e3",
     "name": "Chainsaw",
@@ -324,6 +355,55 @@
       }
     ],
     "text_box": "Haste\nWhen this creature dies, exile the top card of your library. You may play it until the end of your next turn."
+  },
+  {
+    "key": "dsk.come_back_wrong",
+    "scryfall_id": "72ee3b45-aa4e-4c5b-a9e6-608bfbd93f8b",
+    "name": "Come Back Wrong",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Destroy", "what": "Target"},
+          {
+            "effect": "SelectCards",
+            "from": {
+              "select": "Matching",
+              "of": "Moved",
+              "predicate": {"none_of": [{"token": true}], "card_type": "Creature"},
+              "in_zone": "Graveyard"
+            },
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              {
+                "effect": "If",
+                "condition": "Moved",
+                "then": [
+                  {
+                    "effect": "CreateDelayedTrigger",
+                    "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                    "frequency": "Once",
+                    "expiry": "Never",
+                    "remember": "Moved",
+                    "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Destroy target creature. If a creature card is put into a graveyard this way, return it to the battlefield under your control. Sacrifice it at the beginning of your next end step."
   },
   {
     "key": "dsk.commune_with_evil",
@@ -2459,6 +2539,46 @@
     "text_box": "When Toby enters, create a 4/4 white Beast creature token with \"This token can't attack or block alone.\"\nAs long as you control four or more creature tokens, creature tokens you control have flying."
   },
   {
+    "key": "dsk.trial_of_agony",
+    "scryfall_id": "fa62f67a-d20f-4d99-b0a2-327634299c9f",
+    "name": "Trial of Agony",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          },
+          "min": 2,
+          "max": 2
+        },
+        "effects": [
+          {
+            "effect": "EachPlayerChooses",
+            "from": "Targets",
+            "chooser": "TargetController",
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {"effect": "DealDamage", "amount": 5, "what": "Selected"},
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Unselected",
+                "modification": {"Restriction": "CantBlock"},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Choose two target creatures controlled by the same opponent. That player chooses one of those creatures. Trial of Agony deals 5 damage to that creature, and the other can't block this turn."
+  },
+  {
     "key": "dsk.turn_inside_out",
     "scryfall_id": "57e2a92c-06d3-4cb5-883d-cba428a7e98e",
     "name": "Turn Inside Out",
@@ -2889,6 +3009,55 @@
     "text_box": "Deathtouch\nWhenever this creature deals combat damage to a player, they lose half their life, rounded up.\nWhen this creature dies, if it had no counters on it, return it to the battlefield tapped under its owner's control with two stun counters on it."
   },
   {
+    "key": "dsk.untimely_malfunction",
+    "scryfall_id": "857bfb0e-17dc-4dda-bc37-3df927a9eae6",
+    "name": "Untimely Malfunction",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Destroy",
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"}
+            }
+          ],
+          [
+            {
+              "effect": "ChangeTarget",
+              "what": {
+                "select": "Target",
+                "zones": ["Stack"],
+                "abilities": {},
+                "single_target": true
+              }
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 2
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Targets",
+                  "modification": {"Restriction": "CantBlock"},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Destroy target artifact.\n• Change the target of target spell or ability with a single target.\n• One or two target creatures can't block this turn."
+  },
+  {
     "key": "dsk.unwanted_remake",
     "scryfall_id": "7b54447f-1daf-4352-b5c3-3c0ec8b8f4d0",
     "name": "Unwanted Remake",
@@ -3132,6 +3301,63 @@
         }
       }
     }
+  },
+  {
+    "key": "dsk.waltz_of_rage",
+    "scryfall_id": "abf17d8b-12bc-4122-865d-50cf91f04f67",
+    "name": "Waltz of Rage",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "Property", "of": {"ClauseTarget": 0}, "property": "Power"},
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "except": "Target"
+        },
+        "by": {"ClauseTarget": 0}
+      },
+      {
+        "effect": "CreateDelayedTrigger",
+        "event": {
+          "Whenever": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          }
+        },
+        "frequency": "EachMatch",
+        "expiry": "ThisTurn",
+        "program": [
+          {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+          {
+            "effect": "GrantPlay",
+            "what": "Moved",
+            "until": "ThroughYourNextTurn",
+            "terms": {"play_lands": true}
+          }
+        ]
+      }
+    ],
+    "text_box": "Target creature you control deals damage equal to its power to each other creature. Until end of turn, whenever a creature you control dies, exile the top card of your library. You may play it until the end of your next turn."
   },
   {
     "key": "dsk.winters_intervention",

@@ -6585,4 +6585,126 @@ mod dsk3_slice2 {
         }
         assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
     }
+
+    #[test]
+    fn come_back_wrong_returns_under_your_control_then_sacrifices_it() {
+        let mut s = setup("Come Back Wrong", &[]);
+        let ogre = target_creature(&mut s, false);
+        let card = card_of(&s, ogre);
+        cast_at(&mut s, "Come Back Wrong", &[Target::Permanent(ogre)]);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::Priority,
+        );
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 0);
+    }
+
+    #[test]
+    fn come_back_wrong_does_not_return_an_indestructible_creature() {
+        let mut s = setup("Come Back Wrong", &["Darksteel Colossus"]);
+        let colossus = s.force_permanent_on_battlefield(1, "Darksteel Colossus");
+        cast_at(&mut s, "Come Back Wrong", &[Target::Permanent(colossus)]);
+        assert_eq!(s.battlefield_permanents_named(0, "Darksteel Colossus").len(), 0);
+        assert_eq!(s.battlefield_permanents_named(1, "Darksteel Colossus").len(), 1);
+    }
+
+    #[test]
+    fn cathartic_parting_shuffles_the_artifact_and_up_to_four_graveyard_cards() {
+        let mut s = setup("Cathartic Parting", &["Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let ring_card = card_of(&s, ring);
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        cast(&mut s, "Cathartic Parting");
+        assert!(s.choose_target(Target::Permanent(ring)));
+        assert!(s.choose_target(Target::GraveyardCard(giant)));
+        spend_colorless(&mut s);
+        crate::support::play::settle_answering_may(&mut s, true);
+        assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Library));
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Library));
+    }
+
+    #[test]
+    fn cathartic_parting_declining_leaves_graveyard_targets() {
+        let mut s = setup("Cathartic Parting", &["Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        cast(&mut s, "Cathartic Parting");
+        assert!(s.choose_target(Target::Permanent(ring)));
+        assert!(s.choose_target(Target::GraveyardCard(giant)));
+        spend_colorless(&mut s);
+        crate::support::play::settle_answering_may(&mut s, false);
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn trial_of_agony_opponent_picks_which_creature_takes_five() {
+        let mut s = setup("Trial of Agony", &[]);
+        let ogre = target_creature(&mut s, false);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre_card = card_of(&s, ogre);
+        let giant_card = card_of(&s, giant);
+        cast(&mut s, "Trial of Agony");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        crate::support::play::resolve_top(&mut s);
+        let offered = crate::support::inspect::offered_cards(&s);
+        assert_eq!(offered.len(), 2);
+        crate::support::play::select_card(&mut s, giant_card);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+        assert_eq!(
+            crate::support::cards::cant_block_sources(&s, ogre).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn untimely_malfunction_destroys_an_artifact() {
+        let mut s = setup("Untimely Malfunction", &["Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let card = card_of(&s, ring);
+        cast(&mut s, "Untimely Malfunction");
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::Permanent(ring)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn untimely_malfunction_stops_two_creatures_blocking() {
+        let mut s = setup("Untimely Malfunction", &[]);
+        let ogre = target_creature(&mut s, false);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        cast(&mut s, "Untimely Malfunction");
+        choose_mode(&mut s, 2);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        for id in [ogre, giant] {
+            assert_eq!(crate::support::cards::cant_block_sources(&s, id).len(), 1);
+        }
+    }
+
+    #[test]
+    fn waltz_of_rage_exiles_a_card_for_each_of_your_creatures_that_dies() {
+        let mut s = setup("Waltz of Rage", &[]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let (mine_card, theirs_card) = (card_of(&s, mine), card_of(&s, theirs));
+        cast_at(&mut s, "Waltz of Rage", &[Target::Permanent(giant)]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, mine_card), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Graveyard));
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+    }
 }
