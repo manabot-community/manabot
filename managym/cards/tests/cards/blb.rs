@@ -9326,6 +9326,36 @@ mod creatures_part_four_interactions {
     }
 
     #[test]
+    fn zoraline_cannot_target_an_artifact_land_in_the_graveyard() {
+        let mut s = auto(&["Zoraline, Cosmos Caller", "Gray Ogre", "Treasure Vault"]);
+        let ogre =
+            crate::support::game::move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+        crate::support::game::move_from_library(&mut s, 0, "Treasure Vault", ZoneType::Graveyard);
+        s.set_player_mana_pool(0, "WB");
+        enter_zoraline(&mut s);
+        for _ in 0..40 {
+            match s.action_space().kind {
+                ActionSpaceKind::PayOrNot => crate::support::play::pay_or_decline(&mut s, true),
+                ActionSpaceKind::ChooseTarget => {
+                    let offered: Vec<_> = s
+                        .action_space()
+                        .actions
+                        .iter()
+                        .filter_map(|a| match a {
+                            Action::ChooseTarget { target, .. } => Some(*target),
+                            _ => None,
+                        })
+                        .collect();
+                    assert_eq!(offered, vec![Target::GraveyardCard(ogre)]);
+                    return;
+                }
+                _ => s.pass_priority(),
+            }
+        }
+        panic!("no target was offered");
+    }
+
+    #[test]
     fn zoraline_declined_payment_returns_nothing() {
         let (mut s, _ogre) = zoraline_setup(20);
         enter_zoraline(&mut s);
