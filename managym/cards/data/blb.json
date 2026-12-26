@@ -5941,8 +5941,11 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "GainsLife", "who": "You"},
-          "intervening_if": "YourTurn",
+          "condition": {
+            "when": "While",
+            "holds": "YourTurn",
+            "condition": {"when": "GainsLife", "who": "You"}
+          },
           "program": [
             {
               "effect": "ApplyContinuous",
@@ -5955,8 +5958,11 @@
       },
       {
         "Triggered": {
-          "condition": {"when": "LosesLife", "who": "You"},
-          "intervening_if": "YourTurn",
+          "condition": {
+            "when": "While",
+            "holds": "YourTurn",
+            "condition": {"when": "LosesLife", "who": "You"}
+          },
           "program": [
             {
               "effect": "ApplyContinuous",
@@ -6331,6 +6337,7 @@
                             "Enchantment",
                             "Planeswalker"
                           ],
+                          "none_of": [{"card_type": "Land"}],
                           "max_mana_value": 3
                         },
                         "min": 1,
