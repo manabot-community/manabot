@@ -214,3 +214,9 @@ Boards to benchmark in `card-perf` across sizes `N = 4, 8, 16`:
 
 - Review targets 1, 2, 3, 4 done (commits: forage arrivals + graveyard label; exact Food reservation + `one_food_never_pays_for_both...` test; Starseer Mentor OptionalPayment). Target 2(c) (Food + non-Food artifact sacrifice) and the `mana.rs::sacrifice_payment_choices` trailing-Forage guard were not needed by the directed tests; not separately built.
 - Remaining for next pass: target 5 (witness/scenario gaps in blb.rs/dmu.rs), target 6 (Pass C native handoff checks; rerun catalog format, `coverage.py --batch`, rulings census, printings refresh since blb.json changed for Starseer Mentor).
+
+## Pass 7 result (implement)
+
+- Target 5 built: 7 witnesses (Marshstalker own-defender with planeswalker, Serra anthem + response-pump, Nightwhorl unblockable at Threshold only, Recruiter big creature with another Lizard, Rallier sorcery timing, Moonstone life-loss + opponent-turn, Mistbreath token). Ran green: `a_c` filters raccoon_rallier/nightwhorl/mistbreath/reptilian/moonstone/persistent_marshstalker (15 tests) and `d_g dmu::serra_redeemer` (3). `cargo fmt --all` also reformatted `src/flow/payment.rs`.
+- Hellrider note in questions.md left unexplored (not needed by any witness).
+- Remaining: target 6 — clippy, extension rebuild, full `a_c blb::`, `conformance_tests`, `printings::`, `catalog` format, `observability`, `rules_tests`, `state_edit`, plus Python checks (`coverage.py --batch`, `rulings_census.py`, `refresh_printings.py`, `judge_qa_census.py check`). Native lock is heavily contended by other checkouts; build with `--no-run` first, then run filters in one bounded call.
