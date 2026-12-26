@@ -6188,6 +6188,72 @@ fn hugs_exiles_x_cards_playable_through_next_turn_with_an_extra_land_drop() {
     }
 }
 
+/// Ruling `48160a1afcee`: Flamecache Gecko's mana comes from a triggered
+/// ability, so it waits on the stack instead of adding mana on entry.
+#[test]
+fn flamecache_gecko_mana_waits_on_the_stack_as_a_triggered_ability() {
+    let mut s = five_color_setup(&["Flamecache Gecko"]);
+    s.set_player_mana_pool(0, "");
+    opponent_lost_life(&mut s);
+    let id = crate::support::inspect::library_card(&mut s, 0, "Flamecache Gecko");
+    crate::support::game::move_card(&mut s, id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    assert!(
+        !s.game().state.pending_triggers.is_empty() || !s.game().state.stack_objects.is_empty()
+    );
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+}
+
+/// Ruling `7b84a6819b24`: Flowerfoot Swordmaster's valiant pump affects only
+/// Mice present when it resolves; a Mouse entering later is not pumped.
+#[test]
+fn flowerfoot_swordmaster_pump_skips_a_mouse_that_enters_later() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Flowerfoot Swordmaster", "Heartfire Hero", "Giant Growth"]);
+    enter_and_settle(&mut s, "Flowerfoot Swordmaster");
+    let sword = permanent_named(&s, "Flowerfoot Swordmaster");
+    let early = s.force_permanent_on_battlefield(0, "Heartfire Hero");
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(sword)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(early).power, 2);
+    enter_and_settle(&mut s, "Heartfire Hero");
+    let late = s
+        .battlefield_permanents_named(0, "Heartfire Hero")
+        .into_iter()
+        .find(|&h| h != early)
+        .expect("second Hero");
+    assert_eq!(
+        s.game().characteristics(late).power,
+        1,
+        "entered after resolution"
+    );
+}
+
+/// Ruling `56c5cfefed1e`: Hugs' exiled cards stay playable after Hugs leaves.
+#[test]
+fn hugs_exiled_cards_stay_playable_after_hugs_leaves_the_battlefield() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::can_play_land,
+        play::{cast_card, move_and_settle, resolve_top},
+    };
+    let mut s = five_color_unfunded_setup(&["Hugs, Grisly Guardian", "Forest", "Mountain"]);
+    let top = pin_top(&mut s, &["Forest", "Mountain"]);
+    let hugs = force_new_card_in_hand(&mut s, 0, "Hugs, Grisly Guardian");
+    s.set_player_mana_pool(0, "2RRGG");
+    cast_card(&mut s, hugs);
+    choose_mode(&mut s, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    move_and_settle(&mut s, hugs, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, hugs), Some(ZoneType::Graveyard));
+    assert!(can_play_land(&s, top[0]));
+}
+
 #[test]
 fn kastral_modes_return_a_bird_with_finality_grow_birds_or_draw() {
     use crate::support::{
@@ -6596,11 +6662,7 @@ fn helga_pays_hill_giant_by_manual_and_auto_spends_but_never_gray_ogre() {
     };
     use managym::state::player::ManaPayment;
     for auto in [false, true] {
-        let mut s = five_color_unfunded_setup(&[
-            "Helga, Skittish Seer",
-            "Hill Giant",
-            "Gray Ogre",
-        ]);
+        let mut s = five_color_unfunded_setup(&["Helga, Skittish Seer", "Hill Giant", "Gray Ogre"]);
         let helga = s.force_permanent_on_battlefield(0, "Helga, Skittish Seer");
         clear_summoning_sickness(&mut s, helga);
         let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
@@ -6612,8 +6674,14 @@ fn helga_pays_hill_giant_by_manual_and_auto_spends_but_never_gray_ogre() {
         };
         s.set_player_mana_pool(0, "RR");
         s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(!can_cast(&s, ogre), "auto={auto}: Helga cannot pay Gray Ogre");
-        assert!(!can_cast(&s, giant), "auto={auto}: {{3}}{{R}} needs four mana");
+        assert!(
+            !can_cast(&s, ogre),
+            "auto={auto}: Helga cannot pay Gray Ogre"
+        );
+        assert!(
+            !can_cast(&s, giant),
+            "auto={auto}: {{3}}{{R}} needs four mana"
+        );
         s.set_player_mana_pool(0, "RRR");
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, giant);
