@@ -571,6 +571,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             what: ObjectSelector::Selected,
         },
     );
+    register_rules(
+        out,
+        &Effect::GiveGift {
+            to: crate::state::ability::PlayerSelector::EachOpponent,
+            gift: crate::state::card::GiftKind::Card,
+        },
+    );
     register_rules(out, &Effect::Enlist);
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, TurnCount;
@@ -598,7 +605,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, DamageKind; Any, Combat, Noncombat);
     witnesses!(out, KeywordAction;
         Search, Scry, Surveil, Connive, Waterbend, Earthbend, Firebend, Airbend, Discard,
-        Proliferate, FaceDilemma, Investigate,
+        Proliferate, FaceDilemma, Investigate, GiveGift,
     );
     for kind in Restriction::ALL {
         register_rules(out, &kind);
@@ -1240,6 +1247,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
     );
     register_rules(out, &GameEvent::Investigated { player });
+    register_rules(out, &GameEvent::GaveGift { player });
     register_rules(out, &GameEvent::LibrarySearched { player });
     register_rules(out, &Condition::Always);
     register_rules(out, &Condition::DuringMainPhase);

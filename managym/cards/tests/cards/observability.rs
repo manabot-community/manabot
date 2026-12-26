@@ -1077,6 +1077,7 @@ effect_variants! {
     Amass,
     Endure,
     Investigate,
+    GiveGift,
     Fabricate,
     Incubate,
     PutCounters,
@@ -1283,6 +1284,10 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Investigate {
             token: "token.clue".into(),
+        },
+        Effect::GiveGift {
+            to: PlayerSelector::EachOpponent,
+            gift: GiftKind::Card,
         },
         Effect::Incubate {
             count: EffectValue::X,
@@ -3674,6 +3679,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         KeywordAction::Scry,
         KeywordAction::Surveil,
         KeywordAction::Investigate,
+        KeywordAction::GiveGift,
         KeywordAction::Proliferate,
     ];
     actions.extend(KeywordAction::BENDING);

@@ -717,9 +717,16 @@ impl<'a> GameValueEnv<'a> {
                         for card in game.state.zone_cards(zone, owner) {
                             let object = game.state.object_of(card);
                             if !is_excluded(object)
-                                && clause
-                                    .zone_predicates(zone, controller, owner)
-                                    .any(|predicate| self.matches(object, predicate))
+                                && clause.zone_predicates(zone, controller, owner).any(
+                                    |predicate| {
+                                        // CR 406.3, 708.2: a face-down exiled card has no
+                                        // characteristics, so only a bare "card" matches it.
+                                        (zone != ZoneType::Exile
+                                            || predicate.is_default()
+                                            || !game.is_face_down_in_exile(object))
+                                            && self.matches(object, predicate)
+                                    },
+                                )
                                 && super::value::matches_mana_value(exact, max, || {
                                     i32::from(game.object_mana_value(object))
                                 })
@@ -2206,13 +2213,7 @@ impl Game {
             } else {
                 PlayerSelector::EachOpponent
             };
-            effects.insert(
-                0,
-                Effect::ForPlayer {
-                    player,
-                    effects: vec![gift.delivery_effect()],
-                },
-            );
+            effects.insert(0, Effect::GiveGift { to: player, gift });
         }
         let announced_costs = spell.announced_costs.for_copy();
         let mut frame = EffectFrame {
@@ -7073,6 +7074,18 @@ impl Game {
                 }
                 None
             }
+            Effect::GiveGift { to, gift } => {
+                // CR 702.174d: the giver gave a gift once the recipient's
+                // delivery has been carried out, even when it is replaced.
+                frame.complete_with_event(GameEvent::GaveGift {
+                    player: frame.controller,
+                });
+                frame.prepend_effects(std::iter::once(Effect::ForPlayer {
+                    player: to.clone(),
+                    effects: vec![gift.delivery_effect()],
+                }));
+                None
+            }
             Effect::ForPlayer { player, effects } => {
                 // Build the queue backwards. Each player's effects restore the
                 // next controller, including when a choice suspends the frame.
@@ -8808,7 +8821,10 @@ impl Game {
 
     /// CR 400.7, 713. A departed permanent can become two cards. Each
     /// arrival remains identifiable only until its own next zone change.
-    fn departure_arrivals(&self, departed: ObjectId) -> impl Iterator<Item = ObjectId> + '_ {
+    pub(super) fn departure_arrivals(
+        &self,
+        departed: ObjectId,
+    ) -> impl Iterator<Item = ObjectId> + '_ {
         self.object_lki(departed)
             .into_iter()
             .flat_map(|lki| std::iter::once(lki.object).chain(lki.meld_partner))
@@ -9477,6 +9493,12 @@ impl Game {
             {
                 return false;
             }
+            if requirement.relation()
+                == Some(crate::state::ability::TargetRelation::OtherThanTriggering)
+                && self.target_is_triggering(target, trigger_context)
+            {
+                return false;
+            }
             if requirement.max_mana_value().is_some() || requirement.exact_mana_value().is_some() {
                 let mana_value = match target {
                     Target::Permanent(_)
@@ -9511,6 +9533,24 @@ impl Game {
         self.attachment_of(source.object())
             .flatten()
             .is_some_and(|host| self.permanent_object(target) == Some(host))
+    }
+
+    /// Whether `target` is the triggering object or the card it became after
+    /// leaving (CR 400.7, 603.3d).
+    fn target_is_triggering(&self, target: Target, context: Option<Target>) -> bool {
+        let Some(context) = context else {
+            return false;
+        };
+        let triggering = match context {
+            Target::Permanent(id) => self
+                .permanent_object(id)
+                .or_else(|| self.departed_permanent_lki(id).map(|lki| lki.object)),
+            other => self.target_object(other),
+        };
+        let (Some(triggering), Some(object)) = (triggering, self.target_object(target)) else {
+            return false;
+        };
+        triggering == object || self.departure_arrivals(triggering).any(|a| a == object)
     }
 
     fn target_is_source(

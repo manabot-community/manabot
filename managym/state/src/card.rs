@@ -2643,6 +2643,38 @@ pub fn is_mana_output(effect: &Effect) -> bool {
     }
 }
 
+/// The largest "spells with mana value N or greater" restriction (CR 106.6)
+/// on mana `effect` could add, 0 when none. Branches of a condition or choice
+/// count by their largest, since either may be taken.
+pub fn mana_output_min_spell_mana_value(effect: &Effect) -> u8 {
+    match effect {
+        Effect::AddOneColorManaValue {
+            restriction: Some(restriction),
+            ..
+        }
+        | Effect::AddManaCombination {
+            restriction: Some(restriction),
+            ..
+        } => restriction.min_spell_mana_value().unwrap_or(0),
+        Effect::AddMana { mana, .. } => mana.max_spell_min_mana_value(),
+        Effect::If {
+            then, otherwise, ..
+        } => [then, otherwise]
+            .into_iter()
+            .flatten()
+            .map(mana_output_min_spell_mana_value)
+            .max()
+            .unwrap_or(0),
+        Effect::ChooseOne { options } => options
+            .iter()
+            .flatten()
+            .map(mana_output_min_spell_mana_value)
+            .max()
+            .unwrap_or(0),
+        _ => 0,
+    }
+}
+
 impl ActivatedAbilityDefinition {
     /// CR 601.2f prices the total only after all additional mode costs are known.
     pub fn has_mode_costs(&self) -> bool {
