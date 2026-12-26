@@ -1172,13 +1172,15 @@ def report() -> Report:
     return Report(
         title="Stage 2 Test 1: Sequential vs. Closed-Loop Build<->Play vs. Cold Global Loop",
         summary=(
-            "Matched-compute Colab comparison of frozen-pilot Sequential deckbuilding, "
-            "warm Closed-Loop Build<->Play, and Cold u0 Global Loop on a purely learned "
-            "shared CatalogTokens encoder with 5! WUBRG color-permutation symmetry, "
-            "scored against 7-win human builds by three independent referees."
+            "Matched-compute 4h Colab G4 comparison (~$8.20 of $15 cap, 7/7 runs, 28,032 "
+            "$0 M4 Max MLX games): warm Closed-Loop Build<->Play on shared CatalogTokens "
+            "beat Sequential and 21D under independent external referees with zero "
+            "Goodharting and preserved pilot strength (72.4% vs 72.9% frozen anchor, "
+            "+3.9 pp on TLA), while exposing unlimited-basic argmax flooding and 4-color "
+            "pile bottlenecks to fix in Stage 2.1 before Stage 3A."
         ),
         tier="experiment",
-        verdict="open",
+        verdict="kept",
         baseline="sequential",
         clock="training_seconds",
         score=Score(table="plays", value="score", reference=0.5, range=(0, 1)),

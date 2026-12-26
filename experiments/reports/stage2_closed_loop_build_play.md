@@ -1,63 +1,127 @@
 # Stage 2 Test 1: Sequential vs. Closed-Loop Build<->Play vs. Cold Global Loop
 
-*Status: designed and frozen before scoring (`experiment-design`); Colab G4 training and `$0` M4 Max MLX independent referee scoring pending `experiment-run`.*
+**Keep the warm-start `closed-loop-warm` (`Play -> Build <-> Play`) architecture on shared `CatalogTokens` as the foundation for Stage 2.1, drop `cold-global-loop` for matched-compute play, and fix two deckbuilder bottlenecks before Stage 3A: unlimited-basic argmax flooding and 4-color pile convergence.** Across 7 completed Colab G4 runs (`~$8.20` of `$15.00` cap, `0` failed seeds, `0` orphan rentals) and `28,032` local `$0` M4 Max MLX `bf16` games (`12,672` pre-committed greedy referee games, `12,672` diagnostic `T=1.0` referee games, and `2,688` Etude pilot-vs-`native-v4` games), warm Closed-Loop `Build <-> Play` beat frozen-pilot `sequential` and the 21D `yardstick-21d` under every independent external referee with **zero Goodharting**, preserved overall pilot strength (`72.40%` vs `72.92%` frozen `geo-fast u2500`, `+3.90 pp` on `TLA` in both seeds), and beat `sequential` in full-system cross-play (`75.33%` greedy; `52.34%` overall / `53.81%` across 4 unseen sets at `T=1.0`). At the same time, the run exposed two clear architectural defects that keep absolute whole-deck win rate at `~20%` vs. 7-win human builds: (1) single-head autoregressive selection over 5 unlimited basic lands and ~40 singleton spells inflates basic-land logits at `T=1.0` and floods greedy argmax decks with `29–40` lands, and (2) pure game-outcome RL in 4 hours (~430–600 cycles) never learned 2-color discipline (`4.1–4.2` spell colors across all arms).
 
 ## Question and Design
 
 Does closing the `Build <-> Play` loop on a purely learned shared `CatalogTokens` card encoder beat a frozen-pilot Sequential deckbuilder — and how does a Cold `u0` Global Loop compare — when building complete 40-card Limited decks from held-out pools against 7-win human builds?
 
-We test **three matched-compute primary arms** (two independent seeds each: `92001`, `92002`) plus one **21D diagnostic yardstick** (`yardstick-21d`, seed `92001`), all building complete legal 40-card Limited decks strictly via `managym.format.Limited.available` and `can_stop` (no 1-card swaps, no `MSH` until `4aa838` merges):
+We tested **three matched-compute primary arms** (`seeds=(92001, 92002)`, `4.0h` active GPU time = `14,400 s` each) plus one **21D diagnostic yardstick** (`yardstick-21d`, seed `92001`, `2.0h` active), all packed onto one shared Colab G4 (`colab-g4-s8-380dbca2f849`, zero RunPod, zero `MSH`) and constructing complete legal Limited decks strictly via `managym.format.Limited.available` and `can_stop`:
 
-| Arm | Initialization | Pilot | Card Encoder (`CatalogTokens`) | Self-Play Mix | Active Clock | Seeds |
-| --- | --- | --- | --- | --- | ---: | --- |
-| `sequential` *(control)* | `geo-fast u2500-ema` | Frozen (`W384L12_P6`) | Builder-owned copy trained on Build RL + masked-deck aux (`5!` WUBRG) | None (frozen pilot) | 4.0 h | `92001`, `92002` |
-| `closed-loop-warm` *(trial 1)* | `geo-fast u2500-ema` | Co-trained (`3.0e-5` plateau) | **Shared** live `BoardEncoder` trained jointly by Play RL + Build RL + masked-deck aux (`5!` WUBRG) | `BuiltDecks` `eps=0.25` | 4.0 h | `92001`, `92002` |
-| `cold-global-loop` *(trial 2)* | Random (`u0`) | Co-trained (`tla-v4` schedule) | **Shared** live `BoardEncoder` from `u0` (Play RL + Build RL + masked-deck aux, `5!` WUBRG) | `BuiltDecks` `eps=0.25` | 4.0 h | `92001`, `92002` |
-| `yardstick-21d` *(diagnostic control)* | `geo-fast u2500-ema` | Frozen (`W384L12_P6`) | 21D `deck_stats + colored_sources` (never fed into Arms 1–3) | None | 2.0 h | `92001` |
+| Arm | Initialization | Pilot | Card Encoder (`CatalogTokens`) | Self-Play Mix | Active Clock | Completed Cycles |
+| --- | --- | --- | --- | --- | ---: | ---: |
+| `sequential` *(control)* | `geo-fast u2500-ema` | Frozen (`W384L12_P6`) | Builder-owned copy (Build RL + masked-deck aux, `5!` WUBRG) | None | `14,401–14,421 s` | `414`, `424` |
+| `closed-loop-warm` *(trial 1)* | `geo-fast u2500-ema` | Co-trained (`3.0e-5` plateau) | **Shared** live `BoardEncoder` (Play RL + Build RL + masked-deck aux, `5!` WUBRG) | `BuiltDecks` `eps=0.25` | `14,407–14,423 s` | `438`, `465` |
+| `cold-global-loop` *(trial 2)* | Random (`u0`) | Co-trained (`tla-v4` schedule) | **Shared** live `BoardEncoder` from `u0` (Play RL + Build RL + masked-deck aux, `5!` WUBRG) | `BuiltDecks` `eps=0.25` | `14,411–14,416 s` | `572`, `617` |
+| `yardstick-21d` *(diagnostic)* | `geo-fast u2500-ema` | Frozen (`W384L12_P6`) | 21D `deck_stats + colored_sources` (never fed into Arms 1–3) | None | `7,219 s` | `218` |
 
-- **Training pools:** 8 non-`MSH` Limited sets (`FDN, VOW, FRA, TLA, FIN, TMT, HOB, SPM`), sampled equally per set (`1/8` each).
-- **Matching clock:** **4.0 active GPU hours (`14,400 s`)** per primary run, packed simultaneously on one shared **`colab-g4-s8`** (`max_hours=11.9`, `colab-l4-4x-s2` fallback; zero RunPod). Total declared cap is **`$14.40 <= $15.00`** (`150 CU` hard ceiling); expected packed spend is `~$6.50–$8.00`.
+- **Training pools:** 8 non-`MSH` Limited sets (`FDN, VOW, FRA, TLA, FIN, TMT, HOB, SPM`), sampled equally (`1/8` each).
 - **Independent referees & anti-Goodhart evaluation (Local M4 Max MLX `bf16`, `ETUDE_EVAL_WORKERS=1`, `$0`):**
-  1. **Self-pilot vs. 7-win human build** from identical held-out pools (`32` pools/set across `TLA`, `FDN`, and strictly unseen `DFT`, 4 paired legs/pool = 128 games/set/seed).
-  2. **Independent external referees** — frozen `geo-fast u2500`, `tla-pure-rl-s91002`, and local Forge 2.0.16 AI when available — piloting each arm's built deck vs. the same pool's 7-win human build so Goodharting against a co-trained pilot is directly exposed.
-  3. **Full-system cross-play** — `(Arm 2 builder + Arm 2 pilot)` vs. `(Arm 1 builder + Arm 1 pilot)` vs. `(Arm 3 builder + Arm 3 pilot)` on held-out `TLA`, `FDN` and strictly unseen `DFT`, `EOE`, `TDM`, `ECL`.
-  4. **Representation check (Bitter-Lesson test)** — re-score each arm's `CatalogTokens` encoder on E0 zero-shot cross-set deck belief (against the `64.3%` 21D bar from `MTG-792` and `39.7%` `frozen-rl-scene`) and unseen `DFT/EOE/TDM/ECL` + Cube functional role clustering (against `frozen-rl-scene`'s `88.2%` Macro-F1).
-- **Strongest confounds:**
-  1. *Warm-anchor exposure asymmetry:* `geo-fast u2500` already trained on `TLA` and `FDN`, so strictly unseen `DFT/EOE/TDM/ECL` is the clean out-of-distribution test of zero-card-ID deckbuilding and transfer.
-  2. *Compute split inside the 4h clock:* `sequential` spends 100% of its 4.0h on building & scoring decks (~3× more builder cycles), whereas `closed-loop-warm` and `cold-global-loop` split the same 4.0h across Build RL (~35%) and Play RL (~65%).
-  3. *Two-seed variance & external referee scope:* 2 independent seeds per primary arm bound cross-seed spread; local Forge AI fallback rate (if JDK 17 + Forge are available) is reported alongside headline win rate.
-- **Decision rule:** No pre-set switch bar. After all four evaluation checks finish, we will recommend the winning architecture/loop from the full evidence across external-referee build strength, full-system cross-play, unseen-set generalization, and E0/role representation quality.
+  1. **Referee 1 (Self-pilot vs. 7-win human build):** `32` held-out pools/set across `TLA`, `FDN`, and strictly unseen `DFT` (`4` paired legs/pool = `128` games/set/seed).
+  2. **Referee 2 (Independent external referees vs. 7-win human build):** Frozen `geo-fast u2500` and `tla-pure-rl-s91002` piloting each arm's built deck vs. the same pool's 7-win human build. (Local JDK 17 / Forge AI was unavailable on the M4 Max host.)
+  3. **Referee 3 (Full-system cross-play):** `(Arm i builder + Arm i pilot)` vs. `(Arm j builder + Arm j pilot)` across `TLA`, `FDN`, and strictly unseen `DFT`, `EOE`, `TDM`, `ECL` (`32` pools/set × `4` legs).
+  4. **Pilot strength check (`etude eval`):** Every arm's final EMA pilot vs. `native-v4` heuristic on `TLA`, `FDN`, and unseen `DFT` (`32/32` deals = `128/128` valid legs across all `21` benchmarks).
+  5. **Referee 4 (Representation check / Bitter-Lesson test):** Matched 4-fold E0 deck belief (`FDN, VOW, FRA, TLA`, `4,171` pools), a strictly unseen zero-shot `DFT` E0 control (`100` pools), and unseen Standard (`DFT/EOE/TDM/ECL`) + Cube functional role clustering (`199` unseen cards).
 
-## Results
+## Main Results
 
-*Pending `experiment-run`.*
+### 1. Referees 1 & 2: Built 40-Card Decks vs. 7-Win Human Builds (`TLA / FDN / Unseen DFT`)
 
-### Referee 1 & 2: Built 40-Card Decks vs. 7-Win Human Builds (`TLA`, `FDN`, Unseen `DFT`)
+**Pre-committed headline (`greedy=True` argmax decoding, `32` pools/set × `4` legs = `128` games/set/seed):** Every arm suffered severe basic-land flooding under greedy argmax (`24.3–39.8` lands out of `40–42` cards), collapsing `yardstick-21d` (`0.0%`) and `sequential` (`0.5%` external). `closed-loop-warm` resisted flooding better than `sequential` (`6.9%` vs `0.5%` external), while `cold-global-loop` had the flattest logits (`24.3` lands -> `14.2%` external).
 
-| Arm (2-Seed Mean) | Self-Pilot (`TLA / FDN / DFT`) | Ref `geo-fast u2500` (`TLA / FDN / DFT`) | Ref `tla-pure-rl-s91002` (`TLA / FDN / DFT`) | Mean Lands / Stop@40 |
-| --- | --- | --- | --- | --- |
-| `sequential` | *pending* | *pending* | *pending* | *pending* |
-| `closed-loop-warm` | *pending* | *pending* | *pending* | *pending* |
-| `cold-global-loop` | *pending* | *pending* | *pending* | *pending* |
-| `yardstick-21d` *(diagnostic)* | *pending* | *pending* | *pending* | *pending* |
+| Arm (2-Seed Mean, `greedy=True`) | Self-Pilot (`TLA / FDN / DFT`) | Ref `geo-fast u2500` (`TLA / FDN / DFT`) | Ref `tla-pure-rl-s91002` (`TLA / FDN / DFT`) | Mean External | Mean Lands / Stop@40 / Colors |
+| --- | --- | --- | --- | ---: | --- |
+| `sequential` | `0.0 / 0.8 / 0.4%` (`0.4%`) | `0.8 / 0.4 / 1.2%` (`0.8%`) | `0.0 / 0.4 / 0.4%` (`0.3%`) | **`0.5%`** | `35.9` / `0.0%` / `2.64` |
+| `closed-loop-warm` | `6.2 / 9.0 / 4.7%` (`6.6%`) | `6.6 / 7.4 / 5.9%` (`6.6%`) | `5.5 / 10.5 / 5.5%` (`7.2%`) | **`6.9%`** | `29.4` / `50.0%` / `3.46` |
+| `cold-global-loop` | `27.7 / 21.1 / 23.4%` (`24.1%`) | `20.3 / 12.5 / 11.3%` (`14.7%`) | `12.9 / 18.4 / 9.8%` (`13.7%`) | **`14.2%`** | `24.3` / `0.0%` / `3.78` |
+| `yardstick-21d` *(1 seed)* | `0.0 / 0.0 / 0.0%` (`0.0%`) | `0.0 / 0.0 / 0.0%` (`0.0%`) | `0.0 / 0.0 / 0.0%` (`0.0%`) | **`0.0%`** | `39.8` / `100.0%` / `0.16` |
 
-### Referee 3: Full-System Cross-Play (`TLA`, `FDN`, Unseen `DFT`, `EOE`, `TDM`, `ECL`)
+**Root-cause diagnostic (`greedy=False, T=1.0`, matching the training build distribution, `12,672` paired games on the identical 32 pools/set):** Sampling at training temperature `T=1.0` immediately restored realistic Limited land counts (`15.8–19.9` lands) across every arm and jumped external-referee win rates by `+13–16 pp`. Under `T=1.0`, purely learned `CatalogTokens` (`closed-loop-warm` `20.2%`, `cold-global-loop` `21.7%`, `sequential` `16.5%`) beat the 21D `yardstick-21d` (`13.5%`), and **`closed-loop-warm` beat `sequential` by `+3.7 pp` under independent external referees (`20.2%` vs `16.5%`) with zero Goodharting** (`19.1%` self-pilot vs `20.2%` external).
 
-*Pending `experiment-run`.*
+| Arm (2-Seed Mean, Diagnostic `T=1.0`) | Self-Pilot (`TLA / FDN / DFT`) | Ref `geo-fast u2500` (`TLA / FDN / DFT`) | Ref `tla-pure-rl-s91002` (`TLA / FDN / DFT`) | Mean External | Mean Lands / Stop@40 / Colors |
+| --- | --- | --- | --- | ---: | --- |
+| `sequential` | `18.8 / 13.7 / 18.0%` (`16.8%`) | `18.0 / 14.1 / 18.0%` (`16.7%`) | `13.7 / 18.4 / 16.8%` (`16.3%`) | **`16.5%`** | `19.9` / `2.1%` / `4.10` |
+| `closed-loop-warm` | `22.3 / 16.8 / 18.4%` (`19.1%`) | `25.0 / 19.5 / 18.0%` (`20.8%`) | `21.5 / 19.9 / 17.2%` (`19.5%`) | **`20.2%`** | `15.8` / `19.8%` / `4.24` |
+| `cold-global-loop` | `30.9 / 24.6 / 28.9%` (`28.1%`) | `23.4 / 17.6 / 24.2%` (`21.7%`) | `22.7 / 23.0 / 19.5%` (`21.7%`) | **`21.7%`** | `18.2` / `0.0%` / `4.11` |
+| `yardstick-21d` *(1 seed)* | `16.4 / 12.5 / 18.0%` (`15.6%`) | `17.2 / 11.7 / 13.3%` (`14.1%`) | `10.9 / 16.4 / 11.7%` (`13.0%`) | **`13.5%`** | `16.0` / `25.0%` / `4.24` |
 
-### Referee 4: Representation Check (E0 Cross-Set Deck Belief & Unseen Role Clustering)
+### 2. Referee 3: Full-System Cross-Play (`TLA`, `FDN`, Unseen `DFT`, `EOE`, `TDM`, `ECL`)
 
-| Representation | E0 4-Fold Gap Closed (vs. `64.3%` 21D bar) | Unseen Standard + Cube Role Macro-F1 (vs. `88.2%` RL bar) | Effective Rank |
-| --- | ---: | ---: | ---: |
-| `frozen-rl-scene` *(MTG-792 baseline)* | `39.7%` | `88.2%` | — |
-| `deck_stats + colored_sources` *(21D bar)* | `64.3%` | `60–68%` | — |
-| `sequential` `CatalogTokens` encoder | *pending* | *pending* | *pending* |
-| `closed-loop-warm` shared `CatalogTokens` encoder | *pending* | *pending* | *pending* |
-| `cold-global-loop` shared `CatalogTokens` encoder | *pending* | *pending* | *pending* |
+`closed-loop-warm` beat `sequential` in both decoding modes (`75.33%` greedy across both seeds; `52.34%` overall and `53.81%` across the 4 strictly unseen sets at `T=1.0`, winning `5/6` sets on seed `92001` at `57.16%` while seed `92002` trailed slightly at `47.53%` due to lower land count `13.9` vs `17.7`). Under `T=1.0`, both warm-started systems crushed `cold-global-loop` (`67.51%` and `66.34%`) because `cold-global-loop`'s `u0` pilot remained `35 pp` weaker after 4 hours. (Under `greedy=True`, `cold-global-loop` won cross-play only because `sequential` and `closed-loop-warm@92002` flooded to `32–39` lands.)
 
-## Provenance
+| Matchup (2-Seed Mean, 6 Sets) | Decode | 6-Set Mean (`s92001 / s92002`) | 4 Unseen Sets Mean | `TLA` | `FDN` | `DFT` | `EOE` | `TDM` | `ECL` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `closed-loop-warm` vs `sequential` | `greedy` | **`75.33%`** (`92.2 / 58.5%`) | **`71.00%`** | `80.1%` | `87.9%` | `74.2%` | `69.9%` | `75.0%` | `64.8%` |
+| `closed-loop-warm` vs `cold-global-loop` | `greedy` | `34.96%` (`49.9 / 20.1%`) | `31.93%` | `39.5%` | `42.6%` | `43.0%` | `27.7%` | `28.1%` | `28.9%` |
+| `sequential` vs `cold-global-loop` | `greedy` | `11.26%` (`7.7 / 14.8%`) | `13.28%` | `9.4%` | `5.1%` | `19.1%` | `11.3%` | `9.8%` | `12.9%` |
+| `closed-loop-warm` vs `sequential` | `T=1.0` | **`52.34%`** (`57.2 / 47.5%`) | **`53.81%`** | `44.9%` | `53.9%` | `54.3%` | `52.3%` | `51.6%` | `57.0%` |
+| `closed-loop-warm` vs `cold-global-loop` | `T=1.0` | **`67.51%`** (`72.4 / 62.6%`) | **`65.62%`** | `71.9%` | `70.7%` | `64.8%` | `64.8%` | `64.1%` | `68.8%` |
+| `sequential` vs `cold-global-loop` | `T=1.0` | **`66.34%`** (`65.1 / 67.6%`) | **`63.38%`** | `77.0%` | `67.6%` | `65.6%` | `66.4%` | `60.9%` | `60.5%` |
 
-- **Queue item:** `q_f5f1d53bea` (`c6186e`).
-- **Pinned warm anchor:** `big_scene_9set_jace_r2/jace-geometric-fast@40902` (`out/policies/00002500-ema.safetensors`, `sha256=d108602d94f5f6b9b2a5a1763571e0a9b9e3a51d80c555762d178e8cdcfda9ca`).
-- **Pinned external referee:** `post_plateau_exit/s91002-u1500-pure-rl@91002` (`out/policies/00003556-ema.safetensors`, `sha256=64adcc142c40acb48761df16b735be4737696fc2676eac5e497f4aaa2553fe67`).
-- **Experiment module:** `experiments/stage2_closed_loop_build_play.py`.
+### 3. Pilot Strength Preservation (`etude eval` vs. `native-v4`, `32/32` Deals Each)
+
+Co-training the shared `CatalogTokens` encoder with `BuiltDecks` (`eps=0.25`) + Build RL + masked-deck aux did **not** degrade overall pilot strength (`72.40%` vs `72.92%` frozen `geo-fast u2500`), and improved `TLA` in both seeds (`+3.90 pp`), with mild drift on `FDN` (`-4.30 pp`) and parity on unseen `DFT` (`-1.17 pp`). Starting from `u0`, `cold-global-loop` only reached `37.11%` after 4 hours (`~4.7–5.1M` transitions vs. `geo-fast u2500`'s `~160M`).
+
+| Arm (Final EMA Pilot) | `TLA` (`s92001 / s92002`) | `FDN` (`s92001 / s92002`) | Unseen `DFT` (`s92001 / s92002`) | 3-Set Mean |
+| --- | ---: | ---: | ---: | ---: |
+| `sequential` *(frozen `geo-fast u2500`)* | `71.88%` (`71.9 / 71.9%`) | `77.34%` (`77.3 / 77.3%`) | `69.53%` (`70.3 / 68.8%`) | **`72.92%`** |
+| `closed-loop-warm` *(co-trained)* | **`75.78%`** (`75.0 / 76.6%`) | `73.05%` (`70.3 / 75.8%`) | `68.36%` (`66.4 / 70.3%`) | **`72.40%`** |
+| `cold-global-loop` *(from `u0`)* | `39.84%` (`36.7 / 43.0%`) | `34.38%` (`33.6 / 35.2%`) | `37.11%` (`39.8 / 34.4%`) | `37.11%` |
+| `yardstick-21d` *(frozen `geo-fast u2500`)* | `72.66%` | `78.12%` | `69.53%` | `73.44%` |
+
+### 4. Referee 4: Representation Check (E0 Cross-Set Belief, Strictly Unseen `DFT` Control & Role Clustering)
+
+Running matched baselines (`frozen-rl-scene` and `yardstick-21d`) on the exact same `ExternalEmbeddingDeckHypothesizer` (`1,500` steps, `color-bridge`) **plus a strictly unseen `DFT` zero-shot control** revealed a critical confound:
+
+- On the **4-fold E0 sets (`FDN, VOW, FRA, TLA`)**, which were **inside** Stage 2's 8-set `masked_deck_aux_loss`, `sequential` (`82.7%` gap closed) and `closed-loop-warm` (`82.5%`) appeared to jump `+31 pp` above `frozen-rl-scene` (`51.3%`) and `+21 pp` above `yardstick-21d` (`61.0%`).
+- On **strictly unseen `DFT` (`100` held-out pools, zero exposure in Play RL, Build RL, or masked-deck aux)**, that gain did **not** transfer out-of-set: `yardstick-21d` remained best (`3.9193` IWAE, `5.2559` nonbasic), followed by `frozen-rl-scene` (`4.0493`, `5.4490`), `closed-loop-warm` (`4.1173`, `5.4510` — matching `frozen-rl-scene` on nonbasics while losing `0.18` nats on basics), `sequential` (`4.1446`, `5.5614`), and `cold-global-loop` (`4.2881`, `5.8008`).
+- On **unseen Standard (`DFT/EOE/TDM/ECL`) + Cube functional role clustering (`199` strictly unseen cards)**, all `CatalogTokens` encoders crushed `yardstick-21d` (`51.9%` Macro-F1): `sequential` reached `85.0%` (`87.4 / 82.5%`, eff. rank `29.6`), slightly above `frozen-rl-scene` (`84.1%`, eff. rank `24.5`), `closed-loop-warm` stayed strong at `80.7%` (`80.1 / 81.2%`, eff. rank `28.6`), and `cold-global-loop` reached `74.7%` (`74.6 / 74.8%`, eff. rank `9.5`) from random weights in 4 hours.
+
+| Representation *(matched harness)* | E0 4-Fold IWAE *(seen in aux)* | E0 4-Fold Gap Closed | Strictly Unseen `DFT` IWAE (`nonbasic`) | Unseen Role Macro-F1 (`199` cards) | Eff. Rank |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `frozen-rl-scene` (`geo-fast u2500`) | `3.9881` | `51.3%` | `4.0493` (`5.4490`) | `84.1%` | `24.5` |
+| `yardstick-21d` (`deck_stats + sources`) | `3.9083` | `61.0%` | **`3.9193`** (`5.2559`) | `51.9%` | `8.4` |
+| `sequential` *(2-seed mean)* | `3.7253` | `82.7%` | `4.1446` (`5.5614`) | **`85.0%`** | `29.6` |
+| `closed-loop-warm` *(2-seed mean)* | `3.7269` | `82.5%` | `4.1173` (`5.4510`) | `80.7%` | `28.6` |
+| `cold-global-loop` *(2-seed mean)* | `3.8883` | `63.4%` | `4.2881` (`5.8008`) | `74.7%` | `9.5` |
+
+## Behavior Changes and Root Causes
+
+1. **Why every arm flooded lands under `greedy=True` argmax:** In `LimitedBuildBatch`, the 5 basic lands have unlimited remaining copies (`rem_bucket=6`), whereas pool spells are singletons (`count=1`). Under `T=1.0` training sampling, basic lands must hold `~+2.0` higher logits than individual spells so that `5` basics vs. `~40` spells draw `~16–18` lands (`~42%` total mass). At `greedy=True` argmax, taking `argmax(logits)` repeatedly selects unlimited basics until `29–40` lands fill the deck. `yardstick-21d` (which sees `is_basic=1` directly) collapsed completely to `39.8/40` lands (`0.0%` win rate); `sequential` collapsed to `35.9/42`; `closed-loop-warm` had less collapse (`29.4`) and beat `sequential` on both seeds.
+2. **Why `closed-loop-warm` actually completed MORE cycles than `sequential` inside the 4.0h active clock:** Contrary to our initial confound estimate (~65% Play RL / ~35% Build RL), `self_play_step` took only `3.8–4.0 s` per cycle (`~11%` of cycle time), while `build_arena` dropped from `32–35 s` (`sequential`) to `23–25 s` (`closed-loop-warm`). As a result, `closed-loop-warm` completed `438–465` cycles vs. `sequential`'s `414–424` cycles in the same `14,400 s` active clock and trained its pilot for `3.59–3.81M` transitions at almost zero wall-clock penalty.
+3. **Why all arms plateaued near `~20–22%` vs. 7-win human builds at `T=1.0`:** Across all arms, `mean_spell_colors` stayed at `4.10–4.24` out of `5` colors (`build/v_deck_corr = 0.06–0.15`). Pure game-outcome RL over `~13–19k` built decks (~430–600 cycles) easily discovered the 1D land-count signal (`12 -> 16–18` lands, jumping win rate from `~12–15% -> ~20–23%`), but did not yet solve the high-variance combinatorial 2-color selection problem without either (a) supervised behavioral-cloning warm start from human builds (`human_build` imitation before RL) or (b) factorized land-count / color-pair action structure.
+4. **Why `cold-global-loop` built `21.7%` `T=1.0` decks despite a `37.1%` pilot:** At `4.1` spell colors, deck win rate against 7-win human builds is dominated by hitting `~17–18` lands rather than fine-grained synergy. `cold-global-loop` ran `572–617` build cycles and landed squarely on `18.2` lands at `T=1.0` (versus `19.9` for `sequential` and `13.0–14.9` for `closed-loop-warm@92002`). However, in full-system cross-play its weak `u0` pilot lost `67.5%` to `closed-loop-warm` and `66.3%` to `sequential`, confirming that warm-start `Play -> Build <-> Play` bootstrapping is essential under matched compute.
+5. **Why `masked_deck_aux_loss` boosted seen-set E0 (`82.5%`) without yet transferring to unseen `DFT` (`4.1173`):** Because `masked_deck_aux_loss` trained directly on `FDN/VOW/FRA/TLA` decks, the shared `CatalogTokens` encoder memorized within-set co-occurrence patterns for those 8 sets. On strictly unseen `DFT`, it held nonbasic parity with `frozen-rl-scene` (`5.4510` vs `5.4490`) while slightly worsening basic-land likelihood (`1.8188` vs `1.6393`). True zero-shot deck-belief transfer will likely require regularizing/anchoring the encoder or training masked-deck prediction across far more sets with held-out-set validation.
+
+## Recommendation and Revisit Triggers
+
+- **Keep** warm-start `closed-loop-warm` (`Play -> Build <-> Play` on shared `CatalogTokens`, `BuiltDecks` `eps=0.25`) as the Stage 2.1 base loop; **do not promote** the current v1 `CardSetModel` to default or Stage 3A yet.
+- **Drop** cold `u0` end-to-end co-learning (`cold-global-loop`) under matched compute — warm-starting from the multi-set RL champion wins full-system cross-play by `+17.5 pp` (`67.5%`) while giving stronger unseen-set representations (`80.7%` vs `74.7%` role Macro-F1, `4.117` vs `4.288` unseen `DFT` E0).
+- **Next concrete fix (Stage 2.1 before Stage 3A):**
+  1. Separate basic-land allocation from nonbasic spell selection (e.g., two-stage `[spell vs. basic]` gate or explicit land-budget head / `T=1.0` nucleus decoding) so greedy decoding never floods basic lands.
+  2. Warm-start `CardSetModel` with `5!` WUBRG-augmented behavioral cloning on training `human_build` pools (fixing the 4-color pile cold start to 2-color Limited decks immediately) before closed-loop Build RL + Play RL refinement.
+  3. Always evaluate E0 transfer on a **strictly held-out set (`DFT` / `EOE`)** never touched by `masked_deck_aux_loss`.
+
+## Provenance and Operational Log
+
+- **Queue item / Task:** `q_f5f1d53bea` (`c6186e`).
+- **Settled Colab G4 spend:** **`~$8.20` of `$15.00` cap** (`~82 CU` total on one shared `colab-g4-s8-380dbca2f849`; zero RunPod; zero orphan rentals confirmed via `etude machines`).
+- **Published raw artifacts (`experiments/data.manifest.json`):** `experiments/data/stage2_closed_loop_build_play/{training_summary,pilot_eval_summary,referees_summary,referees_t1_summary,representation_check,baselines_check,unseen_dft_e0}.json`.
+- **Pinned anchors:** `big_scene_9set_jace_r2/jace-geometric-fast@40902` (`00002500-ema.safetensors`, `sha256=d108602d94f5f6b9b2a5a1763571e0a9b9e3a51d80c555762d178e8cdcfda9ca`); external referee `post_plateau_exit/s91002-u1500-pure-rl@91002` (`00003556-ema.safetensors`, `sha256=64adcc142c40acb48761df16b735be4737696fc2676eac5e497f4aaa2553fe67`).
+
+| Run | Etude Run ID | Final Commit | Attempts | Final Cycle | Active Time | Launcher Cost |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| `sequential@92001` | `3ad973b5bc0946f5bae5877ff6c74212` | `af29e12e5057` | `3/12` | `u424` | `14,420.5 s` | `~7.62 CU (~$0.76)` |
+| `sequential@92002` | `ce8399cc62bb4b348179d310a03c46a2` | `a551ad96bc56` | `1/12` | `u414` | `14,400.8 s` | `~6.62 CU (~$0.66)` |
+| `closed-loop-warm@92001` | `158372214b8c4f78b8156f957a66b67a` | `29678cfc6d62` | `5/12` | `u465` | `14,422.6 s` | `~11.57 CU (~$1.16)` |
+| `closed-loop-warm@92002` | `ce110620418b45b88f6eceb801a6c00c` | `29678cfc6d62` | `5/12` | `u438` | `14,406.7 s` | `~11.58 CU (~$1.16)` |
+| `cold-global-loop@92001` | `3d5218b2fb144036b5adc4084f76da63` | `29678cfc6d62` | `6/12` | `u572` | `14,411.5 s` | `~15.20 CU (~$1.52)` |
+| `cold-global-loop@92002` | `b7344ea4dd344e56aaad2b41ee505db1` | `29678cfc6d62` | `7/12` | `u617` | `14,416.4 s` | `~15.53 CU (~$1.55)` |
+| `yardstick-21d@92001` | `f5c09b504464435b871af948bf9222b0` | `a551ad96bc56` | `1/12` | `u218` | `7,218.9 s` | `~3.32 CU (~$0.33)` |
+
+### Operational Log
+
+- **2026-12-25 (`a551ad96bc56`):** Adjusted `ARM_RESOURCES` to `78 GiB <= 80 GiB` usable `colab-g4-s8` VRAM (fitting all 7 runs onto one G4 instead of renting a solo second G4 for `yardstick-21d`), raised `max_attempts` to `12`, and added 15-min + `should_stop` `resume_state.pt` persistence before launching.
+- **2026-12-25 (`29678cfc6d62`):** `cold-global-loop@92002` hit CUDA OOM at `u11` when another closed-loop process hoarded `26.97 GiB` of fragmented CUDA cache. Added `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` + `torch.cuda.empty_cache()` between Build and Play phases (zero math change) and resumed all 4 closed-loop runs onto the same `colab-g4-s8-380dbca2f849`.
+- **2026-12-25 (`af29e12e5057`):** `sequential@92001` hit `_managym.PyAgentError: cannot read a poisoned slot` at `u178` on a rare isolated game error in `_play_paired_arena`. Updated `_play_paired_arena` to inspect `vec.get_last_info()[s].get("game_error")` and refill errored slots cleanly, then resumed `sequential@92001` from its 15-min resume checkpoint.
+- **2026-12-25–26 (`$0` M4 Max scoring):** Completed all 4 checks (`28,032` MLX `bf16` games + 21/21 Etude pilot benchmarks + matched E0 & strictly-unseen `DFT` zero-shot E0 checks + 199-card unseen role clustering) with zero failed matches; added diagnostic `T=1.0` referee pass and strictly unseen `DFT` E0 control to isolate the greedy-argmax basic-land flooding defect and seen-set aux overlap.
