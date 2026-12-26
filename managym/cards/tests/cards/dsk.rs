@@ -6529,6 +6529,22 @@ mod dsk3_slice1 {
             } else {
                 choose(&mut s, |a| matches!(a, Action::Decline { .. }));
             }
+            let mut surveil_offered_to_counter_controller = false;
+            for _ in 0..40 {
+                let space = s.action_space();
+                if space.player == Some(managym::state::game_object::PlayerId(1))
+                    && space.kind != managym::agent::action::ActionSpaceKind::Priority
+                {
+                    surveil_offered_to_counter_controller = true;
+                }
+                if space.kind == managym::agent::action::ActionSpaceKind::Priority
+                    && s.game().state.stack_objects.is_empty()
+                {
+                    break;
+                }
+                s.step_action(0);
+            }
+            assert_eq!(surveil_offered_to_counter_controller, pays, "pays={pays}");
             settle(&mut s);
             assert_eq!(
                 zone_of(&s, ogre),
@@ -7551,5 +7567,203 @@ mod dsk3_rulings {
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 0);
         assert_eq!(s.zone_size(0, ZoneType::Exile), before + 1);
+    }
+}
+
+/// Remaining DSK 3 witnesses: opponent-turn timing, tokens, flashback, shuffles
+/// and CR 601.2a graveyard casts.
+mod dsk3_witnesses {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard, Scenario},
+        inspect::{can_activate_card, card_of, library, zone_of},
+        play::{
+            activate_card, cast, choose_mode, resolve_top, select_cost_cards, settle,
+            settle_answering_may, spend_colorless,
+        },
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    fn setup(spell: &str, extra: &[&str]) -> Scenario {
+        let mut names = vec![spell];
+        names.extend_from_slice(extra);
+        names.extend_from_slice(&["Hill Giant", "Gray Ogre", "Sol Ring"]);
+        five_color_setup(&names)
+    }
+
+    #[test]
+    fn come_back_wrong_on_the_opponents_turn_sacrifices_at_your_next_end_step() {
+        let mut s = setup("Come Back Wrong", &["Leyline of Anticipation"]);
+        s.force_permanent_on_battlefield(0, "Leyline of Anticipation");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.pass_priority();
+        s.set_player_mana_pool(0, "2B");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast(&mut s, "Come Back Wrong");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        s.advance_to_active_step(1, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 0);
+    }
+
+    #[test]
+    fn come_back_wrong_does_not_return_a_creature_token() {
+        let mut s = setup("Come Back Wrong", &[]);
+        let token = s
+            .game_mut()
+            .create_token("token.gremlin", PlayerId(1))
+            .unwrap();
+        cast(&mut s, "Come Back Wrong");
+        assert!(s.choose_target(Target::Permanent(token)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gremlin").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Gremlin").is_empty());
+    }
+
+    #[test]
+    fn rite_of_the_moth_flashback_is_cast_then_exiled() {
+        let mut s = setup("Rite of the Moth", &[]);
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let rite = plant_in_graveyard(&mut s, 0, "Rite of the Moth");
+        s.set_player_mana_pool(0, "3WWB");
+        crate::support::play::cast_card(&mut s, rite);
+        assert!(s.choose_target(Target::GraveyardCard(giant)));
+        settle(&mut s);
+        let giants = s.battlefield_permanents_named(0, "Hill Giant");
+        assert_eq!(giants.len(), 1);
+        assert_eq!(
+            crate::support::inspect::counters_of(
+                &s,
+                giants[0],
+                managym::state::permanent::CounterKind::Finality
+            ),
+            1
+        );
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+    }
+
+    #[test]
+    fn cathartic_parting_shuffles_the_library_when_the_artifact_target_is_gone() {
+        for reorder in [true] {
+            let mut s = setup("Cathartic Parting", &["Sol Ring"]);
+            let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+            let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+            cast(&mut s, "Cathartic Parting");
+            assert!(s.choose_target(Target::Permanent(ring)));
+            assert!(s.choose_target(Target::GraveyardCard(giant)));
+            spend_colorless(&mut s);
+            let ring_card = card_of(&s, ring);
+            s.game_mut().move_object(ring_card, ZoneType::Exile);
+            let opp_before = library(&s, 1);
+            settle_answering_may(&mut s, reorder);
+            assert_eq!(library(&s, 1), opp_before, "opponent library untouched");
+            assert_eq!(zone_of(&s, giant), Some(ZoneType::Library));
+        }
+    }
+
+    fn one_mode_only(s: &mut Scenario) {
+        choose_mode(s, 2);
+        let again = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, managym::agent::action::Action::Decline { .. }));
+        assert!(!again, "delirium is off, so only one mode");
+    }
+
+    #[test]
+    fn lets_play_a_game_counts_a_graveyard_dfc_by_its_front_face() {
+        let mut s = setup(
+            "Let's Play a Game",
+            &["Jace, Vryn's Prodigy", "Lightning Bolt"],
+        );
+        for name in ["Jace, Vryn's Prodigy", "Lightning Bolt", "Sol Ring"] {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        cast(&mut s, "Let's Play a Game");
+        one_mode_only(&mut s);
+    }
+
+    #[test]
+    fn lets_play_a_game_cast_from_graveyard_does_not_count_itself() {
+        use crate::support::{game::move_to_hand, play::cast_card};
+        let mut s = setup("Let's Play a Game", &["Snapcaster Mage", "Lightning Bolt"]);
+        for name in ["Hill Giant", "Lightning Bolt", "Sol Ring"] {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        let game = plant_in_graveyard(&mut s, 0, "Let's Play a Game");
+        let mage = move_to_hand(&mut s, "Snapcaster Mage");
+        cast_card(&mut s, mage);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::GraveyardCard(game)));
+        resolve_top(&mut s);
+        s.set_player_mana_pool(0, "3RRBBB");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let game = crate::support::inspect::now(&s, game);
+        cast_card(&mut s, game);
+        one_mode_only(&mut s);
+    }
+
+    #[test]
+    fn monstrous_emergence_revealed_card_survives_snapshot_restore() {
+        use crate::support::{
+            game::force_new_card_in_hand,
+            play::{cast_card, select_card},
+        };
+        let mut s = setup("Monstrous Emergence", &[]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+        let spell = force_new_card_in_hand(&mut s, 0, "Monstrous Emergence");
+        s.set_player_mana_pool(0, "GG");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        select_card(&mut s, giant);
+        s.assert_exact_restore(|s| {
+            settle(s);
+        });
+    }
+
+    fn three_say_its_names(s: &mut Scenario) -> Vec<managym::state::game_object::ObjectId> {
+        (0..3)
+            .map(|_| plant_in_graveyard(s, 0, "Say Its Name"))
+            .collect()
+    }
+
+    #[test]
+    fn say_its_name_is_sorcery_speed_and_option_one_shuffles() {
+        let mut s = setup("Say Its Name", &[]);
+        let ids = three_say_its_names(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_activate_card(&s, ids[0]));
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.pass_priority();
+        assert!(!can_activate_card(&s, ids[0]), "opponent's turn");
+
+        for (option, shuffles) in [(0, false), (1, true)] {
+            let mut s = setup("Say Its Name", &[]);
+            let ids = three_say_its_names(&mut s);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let before = library(&s, 0);
+            activate_card(&mut s, ids[0], 0);
+            select_cost_cards(&mut s);
+            resolve_top(&mut s);
+            choose_mode(&mut s, option);
+            settle(&mut s);
+            assert_eq!(library(&s, 0) != before, shuffles, "option {option}");
+        }
     }
 }

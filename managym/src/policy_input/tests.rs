@@ -14300,6 +14300,10 @@ fn revealed_cost_card_stays_public_and_pinned_while_the_spell_is_on_the_stack() 
             "card_frames={card_frames}"
         );
     }
+    for fork in [game.fork_observed(), game.fork_unobserved()] {
+        assert!(fork.pending_public_objects().contains(&giant));
+        assert_eq!(fork.state.zones.zone_of(giant), Some(ZoneType::Hand));
+    }
     let mut world = game.clone();
     world.determinize(PlayerId(1), 7).unwrap();
     assert_eq!(world.state.zones.zone_of(giant), Some(ZoneType::Hand));
