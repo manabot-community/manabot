@@ -284,3 +284,42 @@ Next pass: rulings census for dsk — 80 missing rows dumped in `.lf/scratch/dsk
 ### `final-handoff` pass B (commits 2988e15a19, next: Demonic Counsel reclass)
 Done: `dsk3_rulings` mod (19 witnesses) in dsk.rs; 80 rows appended to oracle_rulings/dsk.jsonl; rulings census dsk+m13 clean; Demonic Counsel delirium-find reveal classified out-of-scope/informational (engine emits CardRevealed there; harmless, optional per ruling). Rust handoff list all green (fmt, clippy, conformance, printings, catalog, observability, d_g dsk:: 257, m m13:: 13, rules_tests via `cargo test --workspace --test rules_tests` — `-p managym` alone lacks the fixtures feature). Python: infra tests, coverage report, judge_qa, test_text_observation (label|every_observed_field), model input_readings/admission/pinned_pilot all green (installed pytest/fastapi/httpx into .venv with `uv pip`; tests/model/test_effect_vocabulary.py does not exist).
 Next pass (owed witnesses, then advance): Monstrous Emergence copy retaining its choice (CR 707.10); Monstrous Emergence source = spell (protection from green prevents it); Grab the Prize discard under Rest in Peace; Monstrous Emergence revealing a `*/*` CDA creature card; 4 XMage WaltzOfRageTest rows in managym/tests/fixtures/external_scenarios.jsonl (plan line 178). Rerun d_g dsk::, rules_tests external_scenarios_ledger_is_valid and cr_citations afterward.
+
+---
+
+## Review targets
+
+Pass 1 (`card-review` on `ef7329ef84`, review page `.lf/scratch/concept-review.html`). All 6 targets below are concrete, checkable fixes required before advancing:
+
+1. **Pin `How::Revealed` in `Game::stack_revealed_hand_objects()` (`managym/src/flow/selection_sampling.rs:1052-1067`)**:
+   - Chain `.chain(spell.spent.paid_as(How::Revealed))` alongside `How::Beheld` and `spliced` (update the doc comment to include cost reveals per CR 701.20a).
+   - Add a Rust witness while `Monstrous Emergence` is on the stack after revealing a creature card from hand asserting: (a) `pending_public_objects().contains(&revealed)`, (b) opponent `PolicyInput` (`card_frames=false` and `card_frames=true`) includes the revealed card node and emits the `AnswerLabel::Revealed` edge from the stacked spell, (c) hidden-zone sampling preserves the revealed card in hand, and (d) fork + snapshot restore preserve the revealed contribution and resolution damage.
+2. **Add `"untapped": true` to `dsk.coordinated_clobbering` (`managym/cards/data/dsk.json:436-447`)**:
+   - Add `"untapped": true` to `TargetClause` 0's `spec`.
+   - Assert in `dsk.rs` that (a) an already-tapped creature you control cannot be targeted, and (b) tapping one of two targeted creatures before resolution makes it an illegal target so only the remaining untapped creature taps and deals damage (WotC ruling `4c7a28508c66`).
+3. **Fix `dsk.demonic_counsel` viewer-privacy leak, CR 701.23b `min: 1`, and ruling `bf9d403ef5e5` (`managym/cards/data/dsk.json:478-530`, `managym/tests/fixtures/oracle_rulings/dsk.jsonl:314`)**:
+   - In the Delirium `then` branch, set `"min": 1` on `SelectCards` (cannot fail to find on an unconstrained search of a non-empty library, matching `lea.demonic_tutor`) and `"unrevealed": true` on `Move(Selected, Hand)`.
+   - Reclassify `dsk.demonic_counsel` ruling `bf9d403ef5e5` from `out-of-scope` to `tested` with a witness proving: (a) with Delirium, no `CardRevealed` / `opponent.known_hand` leak occurs and `Action::Decline` is not offered when the library is non-empty, and (b) without Delirium, the found Demon IS revealed to the opponent.
+4. **Fix `dsk.commune_with_evil` viewer-privacy leak (`managym/cards/data/dsk.json:409-428`)**:
+   - Add `"unrevealed": true` to `Move(Selected, Hand)` (matching `mid.memory_deluge`).
+   - Assert in `dsk3_slice1::commune_with_evil_keeps_one_of_four_and_gains_three` that opponent `known_hand` remains empty (no reveal leak of the card taken into hand).
+5. **Fix `dsk.come_back_wrong` delayed trigger turn owner (`managym/cards/data/dsk.json:393`)**:
+   - Add `"whose": "You"` to `BeginningOf { step: End }` (defaults to `Actor::AnyPlayer`).
+   - Add tests verifying: (a) casting `Come Back Wrong` on an opponent's turn (e.g. via `High Fae Trickster` or flash grant) does NOT sacrifice the returned creature at the opponent's end step and DOES sacrifice it at your next end step, and (b) token and `Rest in Peace` negative cases do not return the creature.
+6. **Close missing external scenario & weak ruling/behavior witnesses (`managym/cards/tests/cards/dsk.rs`, `managym/tests/fixtures/external_scenarios.jsonl`)**:
+   - Add XMage `WaltzOfRageTest::test_AnotherCreatureDiesAfterTargetBlinked_ExilesCard` witness in `dsk.rs` and add its 4th row to `managym/tests/fixtures/external_scenarios.jsonl`.
+   - Strengthen `midnight_mayhem_buffs_only_the_gremlins_present_at_resolution` (`dsk.rs:6340`) to create/enter another Gremlin later the same turn and assert it lacks menace/lifelink/haste (ruling `c4ec2ab43163`).
+   - Strengthen `cathartic_parting_may_shuffle_with_no_graveyard_target` (`dsk.rs:7148`) to assert Player 0 is offered `May` and actually shuffles their library on 0 graveyard targets (ruling `664638dbce5a`), plus add the case where the opponent's permanent becomes illegal while a graveyard target stays legal (opponent does not shuffle).
+   - Add `Let's Play a Game` CR 601.2a graveyard-cast witness (casting it from graveyard when it is the sole Sorcery making 4 types leaves 3 types at CR 601.2b -> only 1 mode offered) and a DFC front-face-only Delirium witness (XMage `DeliriumTest`).
+   - Strengthen `rite_of_the_moth_returns_with_finality_and_flashes_back` to actually flash it back from the graveyard for `{3}{W}{W}{B}` and verify exile on leaving stack; strengthen `don_t_make_a_sound_surveils_only_when_the_tax_is_paid` to verify Player 1 surveils 2 iff Player 0 pays `{2}`; add `Say Its Name` sorcery-timing check + Option 0 (no shuffle, pinned library top unchanged) vs. Option 1 (shuffles library).
+   - Re-run `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`, rebuild the Python extension, and re-run the affected Rust and Python handoff checks (recording the new tested commit in `plan.md`).
+
+## Deferred findings
+
+Non-blocking items noted for `ship-review` / future batches:
+
+- **`EffectValue::If` vs. arithmetic `Modes.up_to` on `Let's Play a Game`**: Keeping `Let's Play a Game` on existing `Arithmetic` avoided vocabulary/schema churn with exact CR cast-time behavior (`text_observation` prints the card's `text_box`). Only synthesized `ability_description::modes_description` renders the arithmetic formula; introduce `EffectValue::If` if a second conditional-mode card lands later.
+- **`PaymentCost::ExileFromGraveyard { another }` omitted for `Say Its Name`**: `graveyard_exile_source` (`managym/src/flow/payment.rs:3019-3025`) already excludes `source` whenever `source_leaves()` is true, so no extra field is needed unless a future card exiles "other" cards from graveyard without exiling itself.
+- **`departed_card_property` for `*/*` CDA creature cards that leave hand after reveal**: `managym/src/flow/resolution.rs:1770-1787` reads `printing.power.unwrap_or(0)` when a revealed hand card leaves hand before `Monstrous Emergence` resolves. In-hand CDA (tested with `Tarmogoyf`) and fixed-power departures both work; two-step reveal-then-discard of a `*/*` CDA card is a deferred edge case.
+- **`Say Its Name` -> `Altanak, the Thrice-Called` end-to-end retrieval**: Deliberately deferred until `Altanak` is admitted in its DSK creature batch.
+- **`Coordinated Clobbering` redundant `Max(..., 0)` wrapper**: `DealDamage` already clamps non-positive damage; safe to simplify during the fix pass or `compress`.
