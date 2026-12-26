@@ -7106,6 +7106,33 @@ mod creatures_part_four_valiant_and_attacks {
     }
 
     #[test]
+    fn waterspout_warden_still_flies_when_the_other_creature_died_before_combat() {
+        let mut s = auto(&["Waterspout Warden", "Gray Ogre"]);
+        let warden = s.force_permanent_on_battlefield(0, "Waterspout Warden");
+        clear_summoning_sickness(&mut s, warden);
+        s.advance_to_active_step(0, StepKind::Main);
+        let ogre = enter_and_settle(&mut s, "Gray Ogre");
+        crate::support::play::move_and_settle(&mut s, ogre, ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, warden);
+        settle(&mut s);
+        assert!(keywords(&s, warden).has(Keyword::Flying));
+    }
+
+    #[test]
+    fn treeguard_duo_bonus_stays_locked_after_a_later_creature_enters() {
+        let mut s = auto(&["Treeguard Duo", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Treeguard Duo");
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        enter_and_settle(&mut s, "Gray Ogre");
+        let c = s.game().characteristics(ogre);
+        assert_eq!((c.power, c.toughness), (4, 4));
+    }
+
+    #[test]
     fn whiskervale_forerunner_valiant_puts_a_cheap_creature_onto_battlefield_or_hand() {
         for (accept, expected) in [(true, ZoneType::Battlefield), (false, ZoneType::Hand)] {
             let mut s = auto(&[
