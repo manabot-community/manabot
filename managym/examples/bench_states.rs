@@ -2175,6 +2175,7 @@ fn granted(root: &Env) -> Env {
 /// preparation trace, not the rules search; error if it never reaches combat.
 fn combat(root: &Env, block: bool) -> Option<Env> {
     let mut env = root.fork().unwrap();
+    let turn = env.fixture_game_mut().state.turn.turn_number;
     for _ in 0..256 {
         if env.is_game_over() {
             return None;
@@ -2206,7 +2207,7 @@ fn combat(root: &Env, block: bool) -> Option<Env> {
                 .position(|a| matches!(a, Action::PassPriority { .. }))
         };
         env.step(index? as i64).unwrap();
-        if env.is_game_over() || env.fixture_game_mut().state.turn.turn_number > 1 {
+        if env.is_game_over() || env.fixture_game_mut().state.turn.turn_number != turn {
             return None;
         }
     }
@@ -3318,6 +3319,7 @@ fn run(
                 | ("alpha-library", "result")
                 | ("journey-lands", "pick")
                 | ("vessel-grants", "granted")
+                | ("kastral-birds", "pick")
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
         let both_layouts = split
@@ -3485,6 +3487,9 @@ fn run(
                         }
                     )
                 })
+            }
+            ("helga-auto" | "helga-manual", "hand" | "library", "step:choice") => {
+                Some(probe.action_count().unwrap() - 1)
             }
             ("wrath-energy", "payment", "step:choice") => Some(recipe.size),
             ("burglars-plot", _, "step:cast") => first_action(&mut probe, "adventure"),

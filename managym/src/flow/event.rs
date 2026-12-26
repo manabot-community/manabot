@@ -559,6 +559,10 @@ pub enum GameEvent {
     Investigated {
         player: PlayerId,
     },
+    /// CR 702.174d: `player` gave a gift.
+    GaveGift {
+        player: PlayerId,
+    },
     /// CR 509.1h, 509.3g. Trigger-only, once at the end of declaration.
     AttackersUnblocked {
         player: PlayerId,
@@ -639,6 +643,7 @@ pub enum EventKind {
     PermanentAttached,
     DoorUnlocked,
     Investigated,
+    GaveGift,
     AttackersUnblocked,
     BecameMonstrous,
     CreatureEnlisted,
@@ -733,6 +738,7 @@ impl GameEvent {
             GameEvent::Connived { .. } => EventKind::Connived,
             GameEvent::RingTempted { .. } => EventKind::RingTempted,
             GameEvent::Investigated { .. } => EventKind::Investigated,
+            GameEvent::GaveGift { .. } => EventKind::GaveGift,
             GameEvent::Proliferated { .. } => EventKind::Proliferated,
             GameEvent::FacedDilemma { .. } => EventKind::FacedDilemma,
             GameEvent::LibrarySearched { .. } => EventKind::LibrarySearched,

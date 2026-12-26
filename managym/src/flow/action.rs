@@ -2372,9 +2372,9 @@ impl Game {
         }
         if self.free_cast_offered(player, object, cast) {
             return self
-                .free_cast_branch_cost(player, object, cast, prohibitions)
+                .cast_branch_cost(player, object, cast, prohibitions)
                 .or_else(|| {
-                    self.free_cast_branch_cost(
+                    self.cast_branch_cost(
                         player,
                         object,
                         &cast.clone().without_mana_cost()?,
@@ -2388,15 +2388,7 @@ impl Game {
                 .ok()?;
         }
 
-        self.payable_cast_cost(player, object, cast)
-            .or_else(|| {
-                if !self.nonzero_x_can_help(player, object, cast) {
-                    return None;
-                }
-                self.nonzero_x_cost(player, object, cast.clone(), |cast| {
-                    self.payable_cast_cost(player, object, &cast)
-                })
-            })
+        self.cast_branch_cost(player, object, cast, &[])
             .map(|cost| cost.mana_value)
     }
 

@@ -920,6 +920,7 @@ impl<'a> Projection<'a> {
                     | GameEvent::Surveilled { player }
                     | GameEvent::Connived { player }
                     | GameEvent::Investigated { player }
+                    | GameEvent::GaveGift { player }
                     | GameEvent::LibrarySearched { player } => {
                         self.field_with_note(field::EVENT, event, || {
                             format!("{} by {}", completion_event_words(event), player.note())
@@ -3378,6 +3379,7 @@ fn completion_event_words(event: &GameEvent) -> &'static str {
         GameEvent::Connived { .. } => "connive",
         GameEvent::Investigated { .. } => "investigate",
         GameEvent::LibrarySearched { .. } => "library search",
+        GameEvent::GaveGift { .. } => "gift",
         _ => unreachable!("only operation completion events are retained"),
     }
 }
