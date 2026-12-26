@@ -146,7 +146,9 @@ Batch manifest: `.lf/scratch/batch.tsv` (36 assigned Oracle IDs, 0 already admit
   ```
 - **Deleted symbols**: None.
 
-### `slice-3` — Conditional `EffectValue::If` + `Let's Play a Game` (1 card)
+### `slice-3` — DONE: Let's Play a Game authored with NO engine change: `Modes.up_to = 1 + 2*Min(1, Max(0, distinct GY card types - 3))` (existing Arithmetic ops), so `EffectValue::If` is not needed (rejected as surplus surface). Test `dsk3_slice2::lets_play_a_game_offers_more_modes_only_with_delirium` (2/3/4 types). Graveyard-cast CR 601.2a case untested (deferred to final witnesses). Next: slice 4.
+
+### (original slice-3 spec) Conditional `EffectValue::If` + `Let's Play a Game` (1 card)
 
 - **Engine edits**:
   - `managym/state/src/ability.rs`: add `EffectValue::If { condition: Box<Condition>, then: Box<EffectValue>, otherwise: Box<EffectValue> }` (`reads()`, `needs()`, `Walk`, `Authoring`, `CatalogBin`, `Serialize`).
