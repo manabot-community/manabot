@@ -27,6 +27,8 @@ This study asks two questions on strictly held-out sets against the standing `21
 
 ## Results
 
+- *2026-12-26 (operational):* Switched launch template from `colab-g4-s8` (Colab HTTP 503: no G4 capacity) to `colab-l4-4x-s2`, and fixed `tracker.should_stop` boolean property access in `_check_stop` after the first L4 attempt raised `TypeError: 'bool' object is not callable` (`$0.03` spent).
+
 *Pending Stage 1 and Stage 2 execution in `experiment-run`.*
 
 ## Behavior Changes and Root Causes

@@ -322,7 +322,7 @@ def _configure_threads(threads: int) -> None:
 
 
 def _check_stop(tracker: TrainingRun | None) -> None:
-    if tracker is not None and tracker.should_stop():
+    if tracker is not None and tracker.should_stop:
         raise Stopped("stop requested")
 
 
@@ -1483,16 +1483,17 @@ def summarize(source: str, experiment: str = "zero_shot_card_repr") -> None:
     from etude.storage import storage_from_uri
 
     store = storage_from_uri(source)
+    available = set(store.keys(f"{experiment}/"))
     by_fold: dict[str, list[dict[str, object]]] = {}
     role_runs: list[dict[str, dict[str, float]]] = []
 
     for target in ("fdn", "vow", "fra", "tla", "dft"):
         for opt_seed in E0_SEEDS:
             key = f"{experiment}/e0-{target}-s{opt_seed}@0/out/summary-{target}-s{opt_seed}.json"
-            if not store.exists(key):
+            if key not in available:
                 print(f"[missing] {key}")
                 continue
-            payload = json.loads(store.read_bytes(key).decode("utf-8"))
+            payload = json.loads(store.get(key).decode("utf-8"))
             by_fold.setdefault(target, []).append(payload)
             if target == "dft" and "role_probe" in payload:
                 role_runs.append(payload["role_probe"])
