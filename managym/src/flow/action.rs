@@ -2019,6 +2019,14 @@ impl Game {
         half.mana_cost.as_ref()
     }
 
+    /// The locked door's cost as paid: mana restricted to unlocking spends
+    /// only here (CR 116.2k, 106.6).
+    fn locked_door_payment(&self, object: ObjectId, door: RoomDoor) -> Option<ManaCost> {
+        let mut cost = self.locked_door_cost(object, door)?.clone();
+        cost.purpose = managym_state::mana::SpendingContext::UnlockDoor;
+        Some(cost)
+    }
+
     /// CR 116.2k: offer each affordable locked door of the player's Rooms.
     fn append_door_unlocks(&self, player: PlayerId, actions: &mut Vec<Action>) {
         for id in self.iter_battlefield_permanents(player) {
@@ -2028,8 +2036,8 @@ impl Game {
             }
             for door in RoomDoor::ALL {
                 if self
-                    .locked_door_cost(object, door)
-                    .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
+                    .locked_door_payment(object, door)
+                    .is_some_and(|cost| self.can_pay_mana_cost(player, &cost))
                 {
                     actions.push(Action::UnlockDoor {
                         player,
@@ -2992,9 +3000,8 @@ impl Game {
                     return Err(AgentError("cannot unlock a door now".into()));
                 }
                 let cost = self
-                    .locked_door_cost(*object, *door)
-                    .ok_or_else(|| AgentError("that door is not locked".into()))?
-                    .clone();
+                    .locked_door_payment(*object, *door)
+                    .ok_or_else(|| AgentError("that door is not locked".into()))?;
                 self.begin_special_action_payment(
                     *player,
                     *object,

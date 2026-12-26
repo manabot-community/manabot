@@ -261,11 +261,15 @@ pub enum SpendPredicate {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         permanent: bool,
     },
+    /// Paying the mana cost to unlock a Room's door (CR 116.2k, 709.5).
+    UnlockDoor,
 }
 
 impl SpendPredicate {
     pub(crate) fn chosen_subtype_predicate(&self) -> Option<&CardPredicate> {
-        let (Self::Spell(source) | Self::Activated { source, .. }) = self;
+        let (Self::Spell(source) | Self::Activated { source, .. }) = self else {
+            return None;
+        };
         (source.source_relation == Some(SourceRelation::ChosenSubtype)).then_some(source)
     }
 
@@ -283,6 +287,7 @@ impl SpendPredicate {
                 equip: *equip,
                 permanent: *permanent,
             },
+            Self::UnlockDoor => Self::UnlockDoor,
         })
     }
 
@@ -337,6 +342,7 @@ impl SpendPredicate {
                     && (!permanent || *zone == ZoneType::Battlefield)
                     && object.matches_predicate(source)
             }
+            (Self::UnlockDoor, SpendingContext::UnlockDoor) => true,
             _ => false,
         }
     }
@@ -1069,6 +1075,8 @@ pub enum SpendingContext {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         equip: bool,
     },
+    /// Unlocking a Room's door (CR 116.2k): a special action's cost.
+    UnlockDoor,
 }
 
 impl SpendingContext {
