@@ -977,7 +977,10 @@ impl Game {
         player: PlayerId,
         rules: &'a PlayerPlayRules,
     ) -> impl Iterator<Item = ObjectId> + 'a {
-        let mut seen = std::collections::BTreeSet::new();
+        // Every input below names a live exile appearance. Only one generation
+        // of a slot can be live, so common slots need just one bit each.
+        let mut seen = [0u64; 4];
+        let mut overflow = BTreeSet::new();
         let linked = rules
             .play_permissions
             .iter()
@@ -1091,7 +1094,15 @@ impl Game {
             .chain(chosen)
             .chain(exile)
             .chain(own)
-            .filter(move |object| seen.insert(*object))
+            .filter(move |object| {
+                let Some(word) = seen.get_mut(object.slot() / 64) else {
+                    return overflow.insert(*object);
+                };
+                let mask = 1u64 << (object.slot() % 64);
+                let first = *word & mask == 0;
+                *word |= mask;
+                first
+            })
     }
 }
 

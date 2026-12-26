@@ -22,8 +22,9 @@ use smallvec::SmallVec;
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
     cards::content_pack::{default_content_pack, spell_face},
+    fast_hash::FastHashMap,
     flow::{
-        cast_permission::PlayRoute,
+        cast_permission::{PlayGrant, PlayRoute},
         decision::Decision,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
         mana::scale_mana_choices,
@@ -55,6 +56,36 @@ struct PriorityWindow<'a> {
     can_sneak: bool,
     land_available: std::cell::OnceCell<bool>,
     hand_cast: CastChoices,
+    grants: &'a [PlayGrant],
+    by_object: std::cell::OnceCell<FastHashMap<ObjectId, SmallVec<[&'a PlayGrant; 1]>>>,
+}
+
+impl<'a> PriorityWindow<'a> {
+    // Build only if a face needs routes. Keep issuance order within each
+    // appearance, including when other cards' grants intervene.
+    fn grants_on(&self, object: ObjectId) -> impl Iterator<Item = &'a PlayGrant> + '_ {
+        let (single, many) = match self.grants {
+            [] => (None, None),
+            [grant] => (Some(grant).filter(|g| g.object == object), None),
+            grants => {
+                let index = self.by_object.get_or_init(|| {
+                    let mut index =
+                        FastHashMap::with_capacity_and_hasher(grants.len(), Default::default());
+                    for grant in grants {
+                        index
+                            .entry(grant.object)
+                            .or_insert_with(SmallVec::new)
+                            .push(grant);
+                    }
+                    index
+                });
+                (None, index.get(&object))
+            }
+        };
+        single
+            .into_iter()
+            .chain(many.into_iter().flatten().copied())
+    }
 }
 
 impl Game {
@@ -1735,7 +1766,13 @@ impl Game {
             can_sneak: self.can_sneak(player),
             land_available: Default::default(),
             hand_cast: CastChoices::default(),
+            grants: &self.state.cast_permissions.grants,
+            by_object: Default::default(),
         };
+        let graveyard_grants = window
+            .grants
+            .iter()
+            .any(|grant| self.state.zones.zone_of(grant.object) == Some(ZoneType::Graveyard));
         for zone in [ZoneType::Hand, ZoneType::Graveyard] {
             let scavenge_grants = if zone == ZoneType::Graveyard
                 && rules.scavenge_grants > 0
@@ -1759,7 +1796,7 @@ impl Game {
                 if zone == ZoneType::Graveyard
                     && !zone_permission
                     && scavenge_grants == 0
-                    && self.state.cast_permissions.grants.is_empty()
+                    && !graveyard_grants
                     && !self.state.effects.has_card_ability()
                     && !self.state.has_printed_priority(zone, holder)
                 {
@@ -1775,7 +1812,7 @@ impl Game {
                     let definition = &self.state[object];
                     if zone == ZoneType::Hand
                         || zone_permission
-                        || self.issued_grants(object).next().is_some()
+                        || (graveyard_grants && window.grants_on(object).next().is_some())
                         || definition
                             .play_permissions()
                             .any(|play| play.from.places().contains(&PlayScope::ThisCard(zone)))
@@ -2260,9 +2297,9 @@ impl Game {
         }
     }
 
-    fn priority_actions_for_object(
-        &self,
-        window: &PriorityWindow<'_>,
+    fn priority_actions_for_object<'a>(
+        &'a self,
+        window: &PriorityWindow<'a>,
         object: ObjectId,
         own_hand: bool,
         mut offer: impl FnMut(Action, u8, &CastChoices),
@@ -2281,9 +2318,9 @@ impl Game {
                 !window.locked && face.types.is_castable()
             }
         };
-        let mut consider = |face: &PrintedCharacteristics, cast: &CastChoices, route| {
+        let mut consider = |face: &PrintedCharacteristics, cast: &CastChoices, route, flash| {
             if !window.sorcery_timing
-                && !self.has_instant_timing_with_rules(player, object, cast, Some(rules))
+                && !self.has_instant_timing_with_flash(player, object, cast, flash, Some(rules))
             {
                 return;
             }
@@ -2326,7 +2363,7 @@ impl Game {
                         .contains(&StaticAbility::FlashWithCleanupSacrifice)));
         if hand_front && card.split_halves().is_none() {
             if available(card) && !self.aftermath_prohibits(object, card) {
-                consider(card, &window.hand_cast, None);
+                consider(card, &window.hand_cast, None, false);
             }
             // Morph and transformed casting permissions are both static abilities.
             if card.inset.is_none() && !card.modal_back && card.statics.is_empty() {
@@ -2348,15 +2385,23 @@ impl Game {
             }
             // Name overlapping routes before testing affordability.
             let mut casts = self
-                .permitted_priority_casts(player, object, profile, rules, window.hand_barred)
+                .permitted_priority_casts(
+                    player,
+                    object,
+                    profile,
+                    rules,
+                    window.hand_barred,
+                    window.grants_on(object),
+                )
                 .peekable();
             let Some(first) = casts.next() else { continue };
             let overlapping = casts.peek().is_some();
-            for cast in std::iter::once(first).chain(casts) {
+            for (cast, flash) in std::iter::once(first).chain(casts) {
                 consider(
                     face,
                     &cast,
                     overlapping.then_some(cast.route.unwrap_or(PlayRoute::Hand)),
+                    flash,
                 );
             }
         }
@@ -3748,6 +3793,73 @@ mod identity_tests {
         );
         *game.state.mana_pool_mut(player) = Mana::default().into();
         assert_eq!(actions(&game), [free, land, pass]);
+    }
+
+    #[test]
+    fn priority_groups_interleaved_grants_by_live_appearance_in_issue_order() {
+        use crate::state::permission::{PlayDuration, PlayTerms};
+
+        let deck = BTreeMap::from([("Island".into(), 150)]);
+        let (mut game, player, hand) = priority_hand(deck, "Island", PhaseKind::PrecombatMain);
+        let outside = [player, game.next_player(player)]
+            .into_iter()
+            .flat_map(|owner| {
+                game.state
+                    .zones
+                    .zone_objects(ZoneType::Library, owner)
+                    .iter()
+                    .copied()
+            })
+            .find(|id| id.slot() >= 256)
+            .unwrap();
+        let high = game.move_object(outside, ZoneType::Exile);
+        let old = game.move_object(hand, ZoneType::Exile);
+        let grave = game.move_object(old, ZoneType::Graveyard);
+        let low = game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, player)
+            .iter()
+            .copied()
+            .find(|id| id.slot() < 256)
+            .unwrap();
+        let low = game.move_object(low, ZoneType::Exile);
+        for (object, flash) in [
+            (old, false),
+            (high, false),
+            (low, false),
+            (grave, true),
+            (high, true),
+            (low, true),
+        ] {
+            game.state.cast_permissions.grant(PlayGrant::new(
+                object,
+                player,
+                PlayDuration::ThisTurn,
+                PlayTerms {
+                    play_lands: true,
+                    flash,
+                    ..Default::default()
+                },
+            ));
+        }
+        let land = |object, key: Option<usize>| Action::PlayLand {
+            player,
+            object,
+            profile: SpellProfile::Front,
+            route: key.map(PlayRoute::Grant),
+        };
+        assert_eq!(
+            game.compute_player_actions(player),
+            [
+                land(grave, None),
+                land(high, Some(0)),
+                land(high, Some(1)),
+                land(low, Some(0)),
+                land(low, Some(1)),
+                Action::PassPriority { player },
+            ]
+        );
     }
 
     #[test]

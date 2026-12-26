@@ -27,7 +27,7 @@ use crate::{
     agent::action::{Action, AgentError},
     cards::tokens::public_activation,
     flow::{
-        cast_permission::{PlayPermission, PlayRoute},
+        cast_permission::{PlayGrant, PlayPermission, PlayRoute},
         decision::{CastOffer, EffectFrame, FrameCompletion},
         event::GameEvent,
         game::{
@@ -874,14 +874,15 @@ impl Game {
     }
 
     /// Routes opened by the object's zone, in offer order, before testing faces.
-    fn play_routes(
+    fn play_routes<'a>(
         &self,
         player: PlayerId,
         object: ObjectId,
         profile: SpellProfile,
         zone: Option<ZoneType>,
         rules: &PlayerPlayRules,
-    ) -> Cow<'static, [PlayRoute]> {
+        grants: impl Iterator<Item = &'a PlayGrant>,
+    ) -> smallvec::SmallVec<[(PlayRoute, Option<&'a PlayGrant>); 4]> {
         let card = &self.state[object];
         // `None` is outside the game (CR 400.11), where only a sideboard card
         // its owner chooses for themselves can be named.
@@ -896,35 +897,37 @@ impl Game {
             }
         };
         if !playable {
-            return Cow::Borrowed(&[]);
+            return smallvec::SmallVec::new();
         }
         let this_card = |play: &crate::state::permission::StaticPlay| {
             zone.is_some_and(|zone| play.from.places().contains(&PlayScope::ThisCard(zone)))
         };
         let hand = zone == Some(ZoneType::Hand) && card.owner == player;
         if zone == Some(ZoneType::Hand) && rules.hand_route_only(player, card) {
-            return Cow::Borrowed(&[PlayRoute::Hand]);
+            return smallvec::smallvec![(PlayRoute::Hand, None)];
         }
-        let mut routes = Vec::new();
+        let mut routes = smallvec::SmallVec::new();
         if hand {
-            routes.push(PlayRoute::Hand);
+            routes.push((PlayRoute::Hand, None));
         }
         // Turn-gated grants open on a later turn. All routes check shared timing
         // and condition once the face has been selected.
-        for (grant, caster) in self.play_grants_on(object) {
-            if caster == player
+        for grant in grants {
+            if zone.is_some()
+                && self.grant_player(grant) == Some(player)
                 && grant
                     .after_turn()
                     .is_none_or(|turn| self.state.turn.turn_number > turn)
             {
-                routes.push(PlayRoute::Grant(grant.key));
+                routes.push((PlayRoute::Grant(grant.key), Some(grant)));
             }
         }
         if card.owner == player {
             for (slot, ability) in self.functioning_object_statics_indexed(object) {
                 if ability.play_permission().is_some_and(this_card) {
-                    routes.push(PlayRoute::SelfCard(
-                        u8::try_from(slot).expect("static ability slot"),
+                    routes.push((
+                        PlayRoute::SelfCard(u8::try_from(slot).expect("static ability slot")),
+                        None,
                     ));
                 }
             }
@@ -1005,9 +1008,10 @@ impl Game {
             statics
                 .into_iter()
                 .map(|(_, route)| route)
-                .filter(|route| !self.play_route_spent(player, *route)),
+                .filter(|route| !self.play_route_spent(player, *route))
+                .map(|route| (route, None)),
         );
-        Cow::Owned(routes)
+        routes
     }
 
     /// Split second on the stack, or a rule that forbids casting spells and activating
@@ -1129,7 +1133,6 @@ impl Game {
         object: ObjectId,
         profile: SpellProfile,
         face: &PrintedCharacteristics,
-        route: PlayRoute,
         permission: &PlayPermission<'_>,
     ) -> bool {
         let (asker, controller) = match permission {
@@ -1152,12 +1155,10 @@ impl Game {
             })
             && terms.condition.as_ref().is_none_or(|condition| {
                 // A grant linked to its source asks about that exact object.
-                let linked = match route {
-                    PlayRoute::Grant(key) => self
-                        .grant_by_key(object, key)
-                        .and_then(|grant| grant.source),
-                    PlayRoute::Static { source, .. } => Some(source),
-                    _ => None,
+                let linked = match permission {
+                    PlayPermission::Grant(grant) => grant.source,
+                    PlayPermission::Static(entry) => Some(entry.source),
+                    PlayPermission::Printed(_) => None,
                 };
                 match linked {
                     Some(source) => self.check_source_condition(condition, controller, source),
@@ -1181,17 +1182,19 @@ impl Game {
     }
 
     /// Name the first unlimited permission admitting each distinct cast of a face.
+    /// Return the route's flash permission with the cast for the timing check.
     /// Exact grants and spent-per-turn routes remain separately selectable.
-    pub(super) fn permitted_priority_casts(
-        &self,
+    pub(super) fn permitted_priority_casts<'a>(
+        &'a self,
         player: PlayerId,
         object: ObjectId,
         profile: SpellProfile,
         rules: &PlayerPlayRules,
         hand_barred: bool,
-    ) -> impl Iterator<Item = CastChoices> + '_ {
+        grants: impl Iterator<Item = &'a PlayGrant>,
+    ) -> impl Iterator<Item = (CastChoices, bool)> + 'a {
         let zone = self.state.zones.zone_of(object);
-        let routes = self.play_routes(player, object, profile, zone, rules);
+        let routes = self.play_routes(player, object, profile, zone, rules, grants);
         let card = &self.state[object];
         let spell = (!routes.is_empty() && (zone != Some(ZoneType::Hand) || !hand_barred))
             .then(|| crate::cards::content_pack::spell_face(card, profile))
@@ -1206,7 +1209,7 @@ impl Game {
         let mut admitted = Vec::new();
         let mut zone_casts = (0..routes.len()).filter_map(move |index| {
             let spell = spell?;
-            let route = routes[index];
+            let (route, grant) = routes[index];
             if route == PlayRoute::Hand {
                 return (profile != SpellProfile::BackFace || card.modal_back)
                     .then(|| {
@@ -1214,11 +1217,14 @@ impl Game {
                             player, object, profile, route, spell, None, false,
                         )
                     })
-                    .flatten();
+                    .flatten()
+                    .map(|cast| (cast, None));
             }
-            let permission = self.resolve_play_permission(object, route);
-            let permission = permission.as_ref()?;
-            if !self.permission_permits_spell(player, object, profile, spell, route, permission) {
+            let resolved = grant
+                .map(PlayPermission::Grant)
+                .or_else(|| self.resolve_play_permission(object, route));
+            let permission = resolved.as_ref()?;
+            if !self.permission_permits_spell(player, object, profile, spell, permission) {
                 return None;
             }
             let cast = self.priority_cast_choices(
@@ -1252,7 +1258,7 @@ impl Game {
                 }
                 admitted.push(signature);
             }
-            Some(cast)
+            Some((cast, resolved))
         });
         // CR 117.1a, 603.7a: the spell's cleanup permission applies outside
         // sorcery timing, independently of any other route granting flash.
@@ -1268,11 +1274,10 @@ impl Game {
                 && !self.casts_only_as_sorcery(player)
         });
         // Only a spell with two timing permissions needs a second visit.
-        // Retain its route, never a second complete set of cast choices.
-        let mut pending_cleanup = None;
+        // Keep the resolved permission for that visit.
+        let mut pending_cleanup: Option<(PlayRoute, Option<PlayPermission<'_>>)> = None;
         std::iter::from_fn(move || loop {
-            if let Some(route) = pending_cleanup.take() {
-                let permission = self.resolve_play_permission(object, route);
+            if let Some((route, permission)) = pending_cleanup.take() {
                 if let Some(cleanup) = self.priority_cast_choices(
                     player,
                     object,
@@ -1282,16 +1287,17 @@ impl Game {
                     permission.as_ref(),
                     true,
                 ) {
-                    return Some(cleanup);
+                    return Some((cleanup, true));
                 }
             }
-            let cast = zone_casts.next()?;
+            let (cast, permission) = zone_casts.next()?;
+            let flash = permission.as_ref().is_some_and(|p| p.terms().flash);
             if !cleanup {
-                return Some(cast);
+                return Some((cast, flash));
             }
-            pending_cleanup = Some(cast.route.unwrap_or(PlayRoute::Hand));
-            if self.has_instant_timing(player, object, &cast) {
-                return Some(cast);
+            pending_cleanup = Some((cast.route.unwrap_or(PlayRoute::Hand), permission));
+            if self.has_instant_timing_with_flash(player, object, &cast, flash, None) {
+                return Some((cast, flash));
             }
         })
     }
@@ -1312,7 +1318,9 @@ impl Game {
                 profile,
                 &board.play_rules[player.0],
                 self.cant_play_from_hand_on(&board, player),
+                self.issued_grants(object),
             )
+            .map(|(cast, _)| cast)
             .filter(|cast| cast.flash_cleanup_sacrifice == flash_cleanup_sacrifice);
         match selected {
             Some(route) => casts.find(|cast| cast.route.unwrap_or(PlayRoute::Hand) == route),
