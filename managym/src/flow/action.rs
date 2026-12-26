@@ -21,7 +21,7 @@ use smallvec::SmallVec;
 
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
-    cards::content_pack::default_content_pack,
+    cards::content_pack::{default_content_pack, spell_face},
     flow::{
         cast_permission::PlayRoute,
         decision::Decision,
@@ -2270,25 +2270,25 @@ impl Game {
         let player = window.player;
         let rules = window.rules;
         let card = &self.state[object];
-        let mut consider = |cast: &CastChoices, route| {
-            let profile = cast.profile;
-            let types = &cast.spell(card).types;
-            let land = types.is_land();
-            if land {
-                if !*window.land_available.get_or_init(|| {
+        // CR 305.2, 712.8b — A spent land play rules out every route for
+        // the land face, but the same card may still be cast as a spell.
+        let available = |face: &PrintedCharacteristics| {
+            if face.types.is_land() {
+                *window.land_available.get_or_init(|| {
                     self.is_active_player(player) && self.land_play_available(player)
-                }) {
-                    return;
-                }
-            } else if window.locked || !types.is_castable() {
-                return;
+                })
+            } else {
+                !window.locked && face.types.is_castable()
             }
+        };
+        let mut consider = |face: &PrintedCharacteristics, cast: &CastChoices, route| {
             if !window.sorcery_timing
                 && !self.has_instant_timing_with_rules(player, object, cast, Some(rules))
             {
                 return;
             }
-            if land {
+            let profile = cast.profile;
+            if face.types.is_land() {
                 offer(
                     Action::PlayLand {
                         profile,
@@ -2325,8 +2325,8 @@ impl Game {
                         .statics
                         .contains(&StaticAbility::FlashWithCleanupSacrifice)));
         if hand_front && card.split_halves().is_none() {
-            if !self.aftermath_prohibits(object, card) {
-                consider(&window.hand_cast, None);
+            if available(card) && !self.aftermath_prohibits(object, card) {
+                consider(card, &window.hand_cast, None);
             }
             // Morph and transformed casting permissions are both static abilities.
             if card.inset.is_none() && !card.modal_back && card.statics.is_empty() {
@@ -2340,6 +2340,12 @@ impl Game {
             if hand_front && profile == SpellProfile::Front {
                 continue;
             }
+            let Some(face) = spell_face(card, profile) else {
+                continue;
+            };
+            if !available(face) {
+                continue;
+            }
             // Name overlapping routes before testing affordability.
             let mut casts = self
                 .permitted_priority_casts(player, object, profile, rules, window.hand_barred)
@@ -2348,6 +2354,7 @@ impl Game {
             let overlapping = casts.peek().is_some();
             for cast in std::iter::once(first).chain(casts) {
                 consider(
+                    face,
                     &cast,
                     overlapping.then_some(cast.route.unwrap_or(PlayRoute::Hand)),
                 );
@@ -3741,6 +3748,81 @@ mod identity_tests {
         );
         *game.state.mana_pool_mut(player) = Mana::default().into();
         assert_eq!(actions(&game), [free, land, pass]);
+    }
+
+    #[test]
+    fn play_land_spends_only_the_land_face_of_overlapping_grants() {
+        use crate::{
+            flow::cast_permission::PlayGrant,
+            state::{
+                effect::{Affected, EffectDuration, Modification},
+                mana::Mana,
+                permission::{PlayDuration, PlayTerms},
+            },
+        };
+        let deck = BTreeMap::from([("Island".into(), 30), ("Kelp Hollow".into(), 10)]);
+        let (mut game, player, card) = priority_hand(deck, "Kelp Hollow", PhaseKind::PrecombatMain);
+        let object = game.move_object(card, ZoneType::Exile);
+        for flash in [false, true] {
+            game.state.cast_permissions.grant(PlayGrant::new(
+                object,
+                player,
+                PlayDuration::ThisTurn,
+                PlayTerms {
+                    play_lands: true,
+                    flash,
+                    ..Default::default()
+                },
+            ));
+        }
+        *game.state.mana_pool_mut(player) = Mana::parse("2U").into();
+        let land = |key| Action::PlayLand {
+            player,
+            object,
+            profile: SpellProfile::Front,
+            route: Some(PlayRoute::Grant(key)),
+        };
+        let spell = |key| Action::CastSpell {
+            player,
+            object,
+            profile: SpellProfile::BackFace,
+            route: Some(PlayRoute::Grant(key)),
+            flash_cleanup_sacrifice: false,
+        };
+        for play in 0..2 {
+            if play == 1 {
+                game.apply_continuous(
+                    None,
+                    player,
+                    [Affected::Player(player)],
+                    Modification::AdditionalLandPlay,
+                    EffectDuration::EndOfTurn,
+                );
+            }
+            game.scenario_force_card_in_hand(player, "Island").unwrap();
+            let island = Action::PlayLand {
+                player,
+                object: game.state.zones.zone_objects(ZoneType::Hand, player)[0],
+                profile: SpellProfile::Front,
+                route: None,
+            };
+            assert_eq!(
+                game.compute_player_actions(player),
+                [
+                    island.clone(),
+                    land(0),
+                    land(1),
+                    spell(0),
+                    spell(1),
+                    Action::PassPriority { player }
+                ]
+            );
+            game.execute_action(&island).unwrap();
+            assert_eq!(
+                game.compute_player_actions(player),
+                [spell(0), spell(1), Action::PassPriority { player }]
+            );
+        }
     }
 
     #[test]
