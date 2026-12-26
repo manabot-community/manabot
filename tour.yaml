@@ -1,0 +1,19 @@
+at: cb435186c157a483323734167b0c2610c20f33f7
+first:
+  - path: experiments/reports/stage2_closed_loop_build_play.md
+    why: Results, uncertainty, recommendation
+  - path: experiments/stage2_closed_loop_build_play.py
+    why: Experiment train/eval/report entrypoint
+  - path: manabot/training/loops/closed_loop_build_play.py
+    why: Closed-loop build/play training loop
+  - path: manabot/training/built_decks.py
+    why: Built-deck data handling
+  - path: manabot/backends/torch/deck_builder.py
+    why: Deck builder model
+  - path: tests/test_stage2_closed_loop_build_play.py
+    why: Tests
+hide:
+  - path: experiments/data.manifest.json
+    why: Published data pointers
+  - path: experiments/ledger.tsv
+    why: Ledger row
