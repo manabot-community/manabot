@@ -6258,6 +6258,25 @@ mod creatures_1b {
         assert_eq!(squirrel_tokens(&s), 3);
     }
 
+    /// "Whenever you sacrifice a Food": a sacrificed Clue makes no Squirrel.
+    #[test]
+    fn camellia_ignores_a_sacrificed_non_food() {
+        use crate::support::play::activate_first;
+        use managym::state::game_object::PlayerId;
+        let mut s = five_color_setup(&["Camellia, the Seedmiser"]);
+        s.force_permanent_on_battlefield(0, "Camellia, the Seedmiser");
+        let clue = s
+            .game_mut()
+            .create_token("token.clue", PlayerId(0))
+            .unwrap();
+        s.set_player_mana_pool(0, "2");
+        activate_first(&mut s, clue);
+        settle(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 0);
+        assert_eq!(squirrel_tokens(&s), 0);
+    }
+
     /// XMage's third scenario, CR 603.2c: Scavenger's Talent sacrifices three
     /// Foods at once, so "one or more Foods" triggers Camellia once.
     #[test]
