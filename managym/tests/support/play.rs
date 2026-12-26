@@ -407,7 +407,9 @@ pub fn settle_answering_may(s: &mut Scenario, accept: bool) {
             }
             ActionSpaceKind::Modal => choose_mode(s, usize::from(!accept)),
             ActionSpaceKind::OrderTriggers | ActionSpaceKind::ChooseTarget => s.step_action(0),
-            ActionSpaceKind::PayOrNot if !has_action(s, |a| matches!(a, Action::TapForMana { .. })) => {
+            ActionSpaceKind::PayOrNot
+                if !has_action(s, |a| matches!(a, Action::TapForMana { .. })) =>
+            {
                 if accept {
                     choose(s, |a| matches!(a, Action::PayCost { .. }))
                 } else {

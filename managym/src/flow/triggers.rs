@@ -4784,15 +4784,13 @@ impl Game {
             (
                 TriggerCondition::Sacrificed { subject, .. },
                 GameEvent::PermanentSacrificed { .. },
-            ) => {
-                self.subject_matches_moved_object(
-                    subject,
-                    source_object,
-                    source_controller,
-                    source_was_on_battlefield,
-                    event,
-                )
-            }
+            ) => self.subject_matches_moved_object(
+                subject,
+                source_object,
+                source_controller,
+                source_was_on_battlefield,
+                event,
+            ),
             (
                 TriggerCondition::EntersTheBattlefield { subject, .. }
                 | TriggerCondition::Dies {

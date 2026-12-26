@@ -8592,7 +8592,15 @@ mod eluge_the_shoreless_sea {
     const ELUGE: &str = "Eluge, the Shoreless Sea";
 
     fn eluge(floods: usize) -> Scenario {
-        let mut s = five_color_unfunded_setup(&[ELUGE, "Divination", "Consider", "Gray Ogre", "Doom Blade", "Flame Lash", "Thalia, Guardian of Thraben"]);
+        let mut s = five_color_unfunded_setup(&[
+            ELUGE,
+            "Divination",
+            "Consider",
+            "Gray Ogre",
+            "Doom Blade",
+            "Flame Lash",
+            "Thalia, Guardian of Thraben",
+        ]);
         s.force_permanent_on_battlefield(0, ELUGE);
         // An Island keeps Eluge from dying to a 0/0 state-based action.
         s.force_permanent_on_battlefield(0, "Island");

@@ -3367,7 +3367,10 @@ impl Game {
                         ],
                     );
                     super::turn::saturating_bump(&mut history.permanents_sacrificed, 1);
-                    super::turn::saturating_bump(&mut history.foods_sacrificed, u16::from(was_food));
+                    super::turn::saturating_bump(
+                        &mut history.foods_sacrificed,
+                        u16::from(was_food),
+                    );
                     self.emit(GameEvent::PermanentSacrificed {
                         object_id,
                         controller,

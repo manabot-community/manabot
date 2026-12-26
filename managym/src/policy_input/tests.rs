@@ -4507,6 +4507,34 @@ fn hexdrinker_keeps_level_counters_under_dress_down_in_both_layouts() {
 }
 
 #[test]
+fn flood_counters_are_a_distinct_input_program_in_both_layouts() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Island", "Eluge, the Shoreless Sea"]);
+    let island = game
+        .scenario_force_battlefield(player, "Island", true)
+        .unwrap();
+    game.scenario_force_battlefield(player, "Eluge, the Shoreless Sea", true)
+        .unwrap();
+    let flood = program(&(CounterKind::Flood, 1)).unwrap();
+    assert_ne!(flood, program(&(CounterKind::PlusOnePlusOne, 1)).unwrap());
+
+    for card_frames in [false, true] {
+        game.refresh_priority_actions(player);
+        let has_flood = |game: &Game| {
+            admitted_input(game, card_frames)
+                .nodes
+                .iter()
+                .any(|node| node.programs.contains(&flood))
+        };
+        assert!(!has_flood(&game), "no flood counter yet");
+        game.change_counters(island, CounterKind::Flood, 1);
+        game.refresh_priority_actions(player);
+        assert!(has_flood(&game), "the Island carries a flood counter");
+        game.change_counters(island, CounterKind::Flood, -1);
+    }
+}
+
+#[test]
 fn a_counter_put_this_turn_is_a_input_program_on_the_permanent() {
     let mut game = priority_fixture(&["Gray Ogre"]);
     let ogre = game
@@ -13628,7 +13656,10 @@ fn dromokas_command_shield_links_to_the_live_targeted_spell() {
 
 #[test]
 fn depleting_redirect_keeps_the_destination_and_remaining_amount() {
-    use crate::state::{ability::Actor, card::DamageRecipient};
+    use crate::state::{
+        ability::Actor,
+        card::{DamageRecipient, DamageTransform},
+    };
     let player = PlayerId(0);
     let mut game = priority_fixture(&["Serra Angel", "Shock"]);
     let angel = game

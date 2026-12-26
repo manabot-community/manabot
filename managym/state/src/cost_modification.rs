@@ -108,7 +108,9 @@ impl CostModification {
             CostChange::Increase(amount) | CostChange::Reduce { amount, .. } => match amount {
                 ManaAmount::Generic(value) => value_reads_zones(value, [from, ZoneType::Stack]),
                 ManaAmount::Mana(_) => false,
-                ManaAmount::Repeated { count, .. } => value_reads_zones(count, [from, ZoneType::Stack]),
+                ManaAmount::Repeated { count, .. } => {
+                    value_reads_zones(count, [from, ZoneType::Stack])
+                }
             },
             CostChange::Alternative(_) | CostChange::Loyalty(_) => false,
         };
@@ -386,7 +388,10 @@ pub enum ManaAmount {
     Mana(ManaCost),
     /// `mana` once for each of `count` (CR 118.7b, 601.2f): Eluge's "{U} less
     /// for each land you control with a flood counter on it".
-    Repeated { mana: ManaCost, count: EffectValue },
+    Repeated {
+        mana: ManaCost,
+        count: EffectValue,
+    },
 }
 
 impl From<i32> for ManaAmount {
