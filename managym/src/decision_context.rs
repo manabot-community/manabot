@@ -296,6 +296,7 @@ impl Game {
                     | Action::ActivateCardAbility { .. }
                     | Action::TurnFaceUp { .. }
                     | Action::UnlockDoor { .. }
+                    | Action::LockDoor { .. }
                     | Action::TakeCompanion { .. }
                     | Action::Foretell { .. }
                     | Action::Plot { .. }
@@ -1201,7 +1202,7 @@ impl Game {
                 },
                 Decision::ChooseRoomDoor { .. } => (
                     "choose_room_door",
-                    "Choose which locked door of the Room to unlock.",
+                    "Choose which door of the Room to lock or unlock.",
                 ),
                 Decision::OrderGraveyard {..} => ("order_graveyard","Order the cards in your graveyard, top card first."),
                 Decision::OrderSpellCopies {

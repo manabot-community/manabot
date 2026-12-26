@@ -1687,6 +1687,7 @@ mod tests {
             Decision::ChooseRoomDoor {
                 player,
                 room: game.state.zones.latest().next().unwrap(),
+                mode: Default::default(),
             },
             Decision::OrderSpellCopies {
                 player,

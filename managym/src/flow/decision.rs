@@ -50,7 +50,7 @@ use crate::{
         knowledge::LibraryKnowledge,
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
-        permanent::{CounterKind, RoomDoor, SpellEntry, ValueChoice},
+        permanent::{CounterKind, RoomDoor, RoomDoorMode, SpellEntry, ValueChoice},
         permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms},
         predicate::CardPredicate,
         zone::ZoneType,
@@ -1911,11 +1911,13 @@ pub enum Decision {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rest: Option<(PlayerId, Vec<ObjectId>)>,
     },
-    /// CR 709.5e. Both doors of this Room are locked.
+    /// CR 709.5e. Choose which door of this Room `mode` changes.
     ChooseRoomDoor {
         player: PlayerId,
         #[serde(serialize_with = "crate::state::game_object::exact")]
         room: ObjectId,
+        #[serde(default, skip_serializing_if = "RoomDoorMode::is_unlock")]
+        mode: RoomDoorMode,
     },
 }
 
@@ -4626,17 +4628,10 @@ impl Game {
                     .collect(),
                 focus: source_focus(),
             },
-            Decision::ChooseRoomDoor { player, room } => ActionSpace {
+            Decision::ChooseRoomDoor { player, room, mode } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
-                actions: RoomDoor::ALL
-                    .into_iter()
-                    .map(|door| Action::UnlockDoor {
-                        player: *player,
-                        object: *room,
-                        door,
-                    })
-                    .collect(),
+                actions: self.room_door_actions(*player, *room, *mode),
                 focus: self.object_focus(&[*room]),
             },
             Decision::LegendRule { player, groups, .. } => ActionSpace {
@@ -6485,16 +6480,23 @@ impl Game {
                 self.run_frame(suspended.frame);
                 Ok(())
             }
-            (Decision::ChooseRoomDoor { room, .. }, Action::UnlockDoor { object, door, .. }) => {
+            (
+                Decision::ChooseRoomDoor { room, .. },
+                Action::UnlockDoor { object, door, .. } | Action::LockDoor { object, door, .. },
+            ) => {
                 if room != object {
                     *self.state.suspended_decision_mut() = Some(suspended);
-                    return Err(AgentError("that door is not an offered locked door".into()));
+                    return Err(AgentError("that door is not an offered door".into()));
                 }
                 let Some(id) = self.state.permanent_of(*room) else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("that Room left the battlefield".into()));
                 };
-                self.unlock_door(id, *door);
+                if matches!(action, Action::LockDoor { .. }) {
+                    self.lock_door(id, *door);
+                } else {
+                    self.unlock_door(id, *door);
+                }
                 self.run_frame(suspended.frame);
                 Ok(())
             }

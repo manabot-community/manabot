@@ -213,6 +213,7 @@ input_words!(TextTerm {
     PlayLand => variant("Action::PlayLand"),
     TurnFaceUp => variant("Action::TurnFaceUp"),
     UnlockDoor => variant("Action::UnlockDoor"),
+    LockDoor => variant("Action::LockDoor"),
     ReturnToHand => variant("CostComponent::ReturnToHand"),
     Sacrifice => variant("CostComponent::Sacrifice"),
     Discard => variant("Effect::Discard"),

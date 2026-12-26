@@ -2968,8 +2968,13 @@ impl Game {
                     FrameCompletion::TurnFaceUp(*object),
                 )
             }
-            Action::UnlockDoor { .. } if self.state.suspended_decision.is_some() => {
+            Action::UnlockDoor { .. } | Action::LockDoor { .. }
+                if self.state.suspended_decision.is_some() =>
+            {
                 self.execute_decision_action(action)
+            }
+            Action::LockDoor { .. } => {
+                Err(AgentError("locking a door is not a special action".into()))
             }
             Action::UnlockDoor {
                 player,

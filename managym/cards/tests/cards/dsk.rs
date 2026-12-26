@@ -3353,6 +3353,60 @@ mod rooms {
         s.assert_life(0, 22);
         s.assert_life(1, 18);
     }
+
+    fn lock_offers(s: &mut Scenario) -> Vec<(RoomDoor, bool)> {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::UnlockDoor { door, .. } => Some((*door, false)),
+                Action::LockDoor { door, .. } => Some((*door, true)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// CR 709.5e: Keys to the House offers locking an unlocked door and
+    /// unlocking a locked one; only unlocking fires "when you unlock".
+    #[test]
+    fn keys_to_the_house_locks_or_unlocks_a_door_of_a_room_you_control() {
+        use crate::support::{game::put_onto_battlefield, play::activate};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[ANNEX, "Keys to the House"]);
+        let keys = put_onto_battlefield(&mut s, 0, "Keys to the House");
+        let card = move_to_hand(&mut s, ANNEX);
+        cast_profile(&mut s, card, SpellProfile::SplitRight);
+        settle(&mut s);
+        let room = permanent_of(&s, card).unwrap();
+        assert_eq!(demons(&s), 1);
+        s.game_mut().state.permanents[keys].as_mut().unwrap().tapped = false;
+        s.set_player_mana_pool(0, "3");
+        activate(&mut s, keys, 1);
+        assert!(s.choose_target(Target::Permanent(room)));
+        pay_rest(&mut s);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        assert_eq!(
+            lock_offers(&mut s),
+            vec![(RoomDoor::Left, false), (RoomDoor::Right, true)]
+        );
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::LockDoor {
+                    door: RoomDoor::Right,
+                    ..
+                }
+            )
+        });
+        settle(&mut s);
+        let permanent = s.game().state.permanents[room].as_ref().unwrap();
+        assert!(!permanent.has_designation(Designation::RightDoorUnlocked));
+        assert_eq!(shown(&s, room), (String::new(), 0));
+        assert_eq!(demons(&s), 1, "locking fires no unlock trigger");
+        assert!(s
+            .battlefield_permanents_named(0, "Keys to the House")
+            .is_empty());
+    }
 }
 
 /// Kill player `player`'s Clockwork Percussionist with a Lightning Bolt from

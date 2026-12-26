@@ -4594,23 +4594,28 @@ impl Game {
                 }
                 None
             }
-            Effect::UnlockDoor { what } => {
+            Effect::UnlockDoor { what, mode } => {
                 let rooms = self.selected_permanents(what, frame);
                 for &id in &rooms {
                     let permanent = self.live_permanent(id);
-                    let mut locked = RoomDoor::ALL
+                    let mut changeable = RoomDoor::ALL
                         .into_iter()
-                        .filter(|d| !permanent.has_designation(d.designation()));
-                    let Some(door) = locked.next() else {
+                        .filter(|d| mode.changes(permanent.has_designation(d.designation())));
+                    let Some(door) = changeable.next() else {
                         continue;
                     };
-                    if rooms.len() == 1 && locked.next().is_some() {
+                    if rooms.len() == 1 && changeable.next().is_some() {
                         return Some(Decision::ChooseRoomDoor {
                             player: frame.controller,
                             room: permanent.object,
+                            mode: *mode,
                         });
                     }
-                    self.unlock_door(id, door);
+                    if permanent.has_designation(door.designation()) {
+                        self.lock_door(id, door);
+                    } else {
+                        self.unlock_door(id, door);
+                    }
                 }
                 None
             }

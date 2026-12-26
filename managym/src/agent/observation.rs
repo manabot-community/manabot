@@ -3657,7 +3657,7 @@ impl Observation {
             | Action::ScryCard { object, .. }
             | Action::SelectCard { object, .. }
             | Action::LearnDiscard { object, .. } => smallvec![game.observed_object_id(*object)],
-            Action::UnlockDoor { object, .. } => smallvec![game
+            Action::UnlockDoor { object, .. } | Action::LockDoor { object, .. } => smallvec![game
                 .state
                 .permanent_of(*object)
                 .and_then(|id| game.state.permanents[id].as_ref())

@@ -773,6 +773,44 @@ pub enum RoomDoor {
     Right,
 }
 
+/// Which doors of a Room an effect may change (CR 709.5e): unlock a locked
+/// door, lock an unlocked door, or either ("lock or unlock a door").
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
+pub enum RoomDoorMode {
+    #[default]
+    Unlock,
+    Lock,
+    LockOrUnlock,
+}
+
+impl RoomDoorMode {
+    pub fn is_unlock(&self) -> bool {
+        *self == Self::Unlock
+    }
+
+    /// Whether this mode may change a door that is `unlocked` now.
+    pub fn changes(self, unlocked: bool) -> bool {
+        match self {
+            Self::Unlock => !unlocked,
+            Self::Lock => unlocked,
+            Self::LockOrUnlock => true,
+        }
+    }
+}
+
 impl RoomDoor {
     pub const ALL: [Self; 2] = [Self::Left, Self::Right];
 

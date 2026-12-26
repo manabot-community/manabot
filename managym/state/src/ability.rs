@@ -7,7 +7,7 @@ use super::effect::{CopyException, EffectDuration, Modification};
 use super::game_object::{ObjectId, PermanentId, PlayerId, Timestamp};
 use super::mana::{Color, Colors, Mana, ManaCost, ManaRestriction, ManaSpending};
 use super::payment::{How, Toward};
-use super::permanent::CounterKind;
+use super::permanent::{CounterKind, RoomDoorMode};
 use super::predicate::CardPredicate;
 use super::zone::{ZoneSet, ZoneType};
 use crate::card::GiftKind;
@@ -5364,6 +5364,10 @@ pub enum Effect {
     /// stays so.
     UnlockDoor {
         what: ObjectSelector,
+        /// CR 709.5e: `Lock` and `LockOrUnlock` change unlocked doors too.
+        #[author(default = RoomDoorMode::Unlock)]
+        #[serde(default, skip_serializing_if = "RoomDoorMode::is_unlock")]
+        mode: RoomDoorMode,
     },
     /// Suspect each permanent `what` names (CR 701.60a): it gains menace and
     /// can't block; one already suspected stays so.
