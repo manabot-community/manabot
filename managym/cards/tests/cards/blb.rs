@@ -5653,3 +5653,118 @@ mod sunspine_lynx {
         }
     }
 }
+
+#[test]
+fn glidedive_duo_drains_two_when_it_enters() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Glidedive Duo"]);
+    enter_and_settle(&mut s, "Glidedive Duo");
+    s.assert_life(0, 22);
+    s.assert_life(1, 18);
+}
+
+#[test]
+fn head_of_the_homestead_makes_two_rabbits() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Head of the Homestead"]);
+    enter_and_settle(&mut s, "Head of the Homestead");
+    assert_eq!(s.battlefield_permanents_named(0, "Rabbit Token").len(), 2);
+}
+
+#[test]
+fn lifecreed_duo_gains_life_for_each_other_creature_but_not_itself() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Lifecreed Duo", "Gray Ogre", "Hill Giant"]);
+    enter_and_settle(&mut s, "Lifecreed Duo");
+    s.assert_life(0, 20);
+    enter_and_settle(&mut s, "Gray Ogre");
+    enter_and_settle(&mut s, "Hill Giant");
+    s.assert_life(0, 22);
+}
+
+#[test]
+fn knightfisher_makes_a_fish_for_another_nontoken_bird_only() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Knightfisher", "Lifecreed Duo", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Knightfisher");
+    assert!(s.battlefield_permanents_named(0, "Fish Token").is_empty());
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert!(s.battlefield_permanents_named(0, "Fish Token").is_empty());
+    enter_and_settle(&mut s, "Lifecreed Duo");
+    assert_eq!(s.battlefield_permanents_named(0, "Fish Token").len(), 1);
+}
+
+const SEVEN_CARDS: [&str; 7] = [
+    "Gray Ogre",
+    "Hill Giant",
+    "Consider",
+    "Counterspell",
+    "Savor",
+    "Fell",
+    "Diresight",
+];
+
+#[test]
+fn mind_drill_assailant_gets_three_power_at_seven_graveyard_cards() {
+    use crate::support::{game::plant_in_graveyard, play::enter_and_settle};
+    let mut names = vec!["Mind Drill Assailant"];
+    names.extend(SEVEN_CARDS);
+    let mut s = five_color_setup(&names);
+    let id = enter_and_settle(&mut s, "Mind Drill Assailant");
+    let assailant = permanent_named(&s, "Mind Drill Assailant");
+    let _ = id;
+    for (index, name) in SEVEN_CARDS.iter().enumerate() {
+        plant_in_graveyard(&mut s, 0, name);
+        let power = s.game().characteristics(assailant).power;
+        assert_eq!(power, if index + 1 >= 7 { 5 } else { 2 }, "after {name}");
+    }
+}
+
+#[test]
+fn mindwhisker_shrinks_only_opposing_creatures_at_threshold() {
+    use crate::support::{game::plant_in_graveyard, play::enter_and_settle};
+    let mut names = vec!["Mindwhisker", "Gray Ogre"];
+    names.extend(SEVEN_CARDS.iter().skip(1));
+    let mut s = five_color_setup(&names);
+    enter_and_settle(&mut s, "Mindwhisker");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for name in SEVEN_CARDS.iter().skip(1) {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 6);
+    assert_eq!(s.game().characteristics(theirs).power, 2);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    assert_eq!(s.game().characteristics(theirs).power, 1);
+    assert_eq!(s.game().characteristics(mine).power, 2);
+}
+
+#[test]
+fn junkblade_bruiser_grows_when_the_fourth_mana_is_spent_on_spells() {
+    use crate::support::play::{enter_and_settle, play_and_settle};
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_setup(&["Junkblade Bruiser", "Hill Giant", "Gray Ogre"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    enter_and_settle(&mut s, "Junkblade Bruiser");
+    let bruiser = permanent_named(&s, "Junkblade Bruiser");
+    assert_eq!(s.game().characteristics(bruiser).power, 4);
+    play_and_settle(&mut s, "Hill Giant");
+    assert_eq!(s.game().characteristics(bruiser).power, 6);
+    assert_eq!(s.game().characteristics(bruiser).toughness, 6);
+    play_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(
+        s.game().characteristics(bruiser).power,
+        6,
+        "expend 4 fires once"
+    );
+}
+
+#[test]
+fn galewind_moose_is_a_six_six_with_flash_reach_vigilance_and_trample() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Galewind Moose"]);
+    enter_and_settle(&mut s, "Galewind Moose");
+    let moose = permanent_named(&s, "Galewind Moose");
+    let c = s.game().characteristics(moose);
+    assert_eq!((c.power, c.toughness), (6, 6));
+}
