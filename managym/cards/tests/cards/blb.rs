@@ -7666,3 +7666,269 @@ mod osteomancer_adept {
         );
     }
 }
+
+/// Oracle-ruling witnesses for the part-3 creatures (see
+/// `tests/fixtures/oracle_rulings/blb.jsonl`).
+mod ruling_witnesses {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_setup, force_new_card_in_hand, pin_top,
+            plant_in_graveyard, Scenario,
+        },
+        inspect::{permanent_named, zone_of},
+        play::{
+            activate_first, attack_with, cast, cast_card, enter_and_settle, pass_until,
+            pay_or_decline, settle, spend_colorless,
+        },
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{
+            game_object::{PermanentId, PlayerId, Target},
+            player::ManaPayment,
+            zone::ZoneType,
+        },
+    };
+
+    fn board(names: &[&str]) -> Scenario {
+        let mut s = five_color_setup(names);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s
+    }
+
+    fn power(s: &Scenario, id: PermanentId) -> i32 {
+        s.game().characteristics(id).power
+    }
+
+    /// Cast Lightning Bolt at player 0 and resolve it.
+    fn bolt_self(s: &mut Scenario) {
+        s.set_player_mana_pool(0, "R");
+        let card = force_new_card_in_hand(s, 0, "Lightning Bolt");
+        cast_card(s, card);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(s);
+    }
+
+    /// Whether the controller's end-step trigger puts a decision to anyone.
+    fn end_step_trigger_fires(s: &mut Scenario) -> bool {
+        s.advance_to_step(StepKind::End);
+        for _ in 0..10 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                return true;
+            }
+            if s.current_step() != StepKind::End || !s.game().state.stack_objects.is_empty() {
+                if s.current_step() != StepKind::End {
+                    return false;
+                }
+                return true;
+            }
+            s.pass_priority();
+        }
+        false
+    }
+
+    /// CR 603.4: a net-zero life change and a change made during the end
+    /// step both follow "gained or lost life this turn" as written.
+    #[test]
+    fn end_step_life_checks_count_events_not_the_net_change() {
+        for name in ["Star Charter", "Starlit Soothsayer", "Starseer Mentor"] {
+            // Gain 3 and lose 3: the trigger still happens.
+            let mut s = board(&[name, "Cat Collector", "Lightning Bolt"]);
+            s.force_permanent_on_battlefield(0, name);
+            enter_and_settle(&mut s, "Cat Collector");
+            let food = permanent_named(&s, "Food Token");
+            activate_first(&mut s, food);
+            spend_colorless(&mut s);
+            settle(&mut s);
+            bolt_self(&mut s);
+            s.assert_life(0, 20);
+            assert!(end_step_trigger_fires(&mut s), "{name}: net-zero life");
+
+            // Life gained during the end step comes too late.
+            let mut s = board(&[name, "Cat Collector"]);
+            s.force_permanent_on_battlefield(0, name);
+            enter_and_settle(&mut s, "Cat Collector");
+            s.advance_to_step(StepKind::End);
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority, "{name}");
+            assert!(s.game().state.stack_objects.is_empty(), "{name}");
+            let food = permanent_named(&s, "Food Token");
+            s.set_player_mana_pool(0, "2");
+            activate_first(&mut s, food);
+            spend_colorless(&mut s);
+            settle(&mut s);
+            assert!(s.life(0) > 20);
+            assert_eq!(s.current_step(), StepKind::End, "{name}");
+            assert!(s.game().state.stack_objects.is_empty(), "{name}");
+        }
+    }
+
+    /// Valid at declaration: the Food may be spent before the trigger resolves.
+    #[test]
+    fn seasoned_warrenguard_checks_for_a_token_only_when_attacking() {
+        let mut s = board(&["Seasoned Warrenguard", "Cat Collector"]);
+        let guard = s.force_permanent_on_battlefield(0, "Seasoned Warrenguard");
+        clear_summoning_sickness(&mut s, guard);
+        enter_and_settle(&mut s, "Cat Collector");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        s.set_player_mana_pool(0, "2");
+        attack_with(&mut s, guard);
+        // Sacrifice the Food token in response to the trigger.
+        let food = permanent_named(&s, "Food Token");
+        activate_first(&mut s, food);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+        assert_eq!(power(&s, guard), 3);
+    }
+
+    /// Muerra's first-main trigger uses the stack, and each Raccoon's {R} or
+    /// {G} is its own choice: red then green gives one of each.
+    #[test]
+    fn muerra_first_main_trigger_uses_the_stack_and_mixes_colors() {
+        let mut s = board(&["Muerra, Trash Tactician", "Roughshod Duo"]);
+        s.force_permanent_on_battlefield(0, "Muerra, Trash Tactician");
+        s.force_permanent_on_battlefield(0, "Roughshod Duo");
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(!s.game().state.stack_objects.is_empty());
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        for mode in [0, 1] {
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            crate::support::play::choose_mode(&mut s, mode);
+        }
+        settle(&mut s);
+        let mana = s.game().state.players[0].mana_pool.mana().clone();
+        assert_eq!(
+            mana,
+            managym::state::mana::Mana {
+                mana: [0, 0, 0, 1, 1, 0],
+                ..Default::default()
+            }
+        );
+    }
+
+    /// Expend 8 exiles two cards that stay playable after Muerra dies.
+    #[test]
+    fn muerra_exiled_cards_stay_playable_after_it_leaves() {
+        let mut s = board(&[
+            "Muerra, Trash Tactician",
+            "Star Charter",
+            "Quaketusk Boar",
+            "Lightning Bolt",
+        ]);
+        let muerra = s.force_permanent_on_battlefield(0, "Muerra, Trash Tactician");
+        let top = pin_top(&mut s, &["Quaketusk Boar", "Quaketusk Boar"]);
+        for _ in 0..2 {
+            s.set_player_mana_pool(0, "WWWWWWWW");
+            cast(&mut s, "Star Charter");
+            settle(&mut s);
+        }
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+        for _ in 0..2 {
+            s.set_player_mana_pool(0, "R");
+            crate::support::play::bolt(&mut s, muerra);
+        }
+        assert!(s
+            .battlefield_permanents_named(0, "Muerra, Trash Tactician")
+            .is_empty());
+        let exiled = crate::support::inspect::now(&s, top[0]);
+        assert!(crate::support::play::castable_with_pool(
+            &mut s,
+            "20WWWWUUUUBBBBRRRRGGGG",
+            exiled
+        ));
+    }
+
+    /// CR 509.1h: a blocked creature stays blocked.
+    #[test]
+    fn rampager_stays_blocked_when_the_blocker_loses_power() {
+        let mut s = board(&["Rust-Shield Rampager", "Quaketusk Boar", "Stab"]);
+        let rampager = s.force_permanent_on_battlefield(0, "Rust-Shield Rampager");
+        clear_summoning_sickness(&mut s, rampager);
+        let boar = s.force_permanent_on_battlefield(1, "Quaketusk Boar");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, rampager);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        s.declare_block();
+        for _ in 0..2 {
+            s.set_player_mana_pool(0, "B");
+            let stab = force_new_card_in_hand(&mut s, 0, "Stab");
+            cast_card(&mut s, stab);
+            assert!(s.choose_target(Target::Permanent(boar)));
+            settle_stack(&mut s);
+        }
+        assert_eq!(power(&s, boar), 1);
+        while s.current_step() != StepKind::EndOfCombat {
+            s.pass_priority();
+        }
+        // The 1-power blocker still absorbed the damage.
+        s.assert_life(1, 20);
+    }
+
+    fn settle_stack(s: &mut Scenario) {
+        for _ in 0..4 {
+            if s.game().state.stack_objects.is_empty() {
+                return;
+            }
+            s.pass_priority();
+        }
+    }
+
+    /// Nightwhorl Hermit: Threshold arriving after a block does not unblock.
+    #[test]
+    fn nightwhorl_hermit_stays_blocked_once_threshold_arrives() {
+        let mut s = board(&["Nightwhorl Hermit", "Quaketusk Boar", "Moonrise Cleric"]);
+        let hermit = s.force_permanent_on_battlefield(0, "Nightwhorl Hermit");
+        clear_summoning_sickness(&mut s, hermit);
+        s.force_permanent_on_battlefield(1, "Quaketusk Boar");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, hermit);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        s.declare_block();
+        for _ in 0..4 {
+            plant_in_graveyard(&mut s, 0, "Moonrise Cleric");
+        }
+        for _ in 0..3 {
+            plant_in_graveyard(&mut s, 0, "Quaketusk Boar");
+        }
+        assert_eq!(power(&s, hermit), 2);
+        while s.current_step() != StepKind::EndOfCombat {
+            s.pass_priority();
+        }
+        s.assert_life(1, 20);
+    }
+
+    /// Threshold return: an attacking Rat lets the graveyard Marshstalker
+    /// come back tapped and attacking.
+    #[test]
+    fn persistent_marshstalker_returns_from_the_graveyard_attacking() {
+        let mut s = board(&[
+            "Persistent Marshstalker",
+            "Nightwhorl Hermit",
+            "Moonrise Cleric",
+            "Quaketusk Boar",
+        ]);
+        let hermit = s.force_permanent_on_battlefield(0, "Nightwhorl Hermit");
+        clear_summoning_sickness(&mut s, hermit);
+        plant_in_graveyard(&mut s, 0, "Persistent Marshstalker");
+        for _ in 0..3 {
+            plant_in_graveyard(&mut s, 0, "Moonrise Cleric");
+            plant_in_graveyard(&mut s, 0, "Quaketusk Boar");
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        s.set_player_mana_pool(0, "2B");
+        attack_with(&mut s, hermit);
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        pay_or_decline(&mut s, true);
+        settle(&mut s);
+        let stalker = s.battlefield_permanents_named(0, "Persistent Marshstalker");
+        assert_eq!(stalker.len(), 1);
+        while s.current_step() != StepKind::EndOfCombat {
+            s.pass_priority();
+        }
+        // Hermit (1) and the returned Marshstalker (3, +1 for the Hermit)
+        // both connected.
+        s.assert_life(1, 20 - 1 - 4);
+    }
+}
