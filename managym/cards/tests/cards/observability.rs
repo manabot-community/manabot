@@ -3413,6 +3413,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
         AdditionalCost::Gift(GiftKind::Treasure),
         AdditionalCost::Gift(GiftKind::Card),
         AdditionalCost::Gift(GiftKind::TappedFish),
+        AdditionalCost::Gift(GiftKind::Food),
         AdditionalCost::Buyback(PaymentCost::Mana(ManaCost::default())),
         AdditionalCost::Multikicker(PaymentCost::Mana(ManaCost::default())),
         AdditionalCost::Squad(PaymentCost::Mana(ManaCost::default())),

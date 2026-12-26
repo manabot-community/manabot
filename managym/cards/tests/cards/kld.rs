@@ -2735,3 +2735,14 @@ fn unlicensed_disintegration_without_an_artifact_leaves_an_indestructible_target
     );
     s.assert_life(1, 20);
 }
+
+#[test]
+fn flame_lash_deals_four_to_any_target() {
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&["Flame Lash"]);
+    let life = s.life(1);
+    crate::support::play::cast(&mut s, "Flame Lash");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), life - 4);
+}

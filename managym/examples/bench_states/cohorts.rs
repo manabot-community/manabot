@@ -91,4 +91,5 @@ cohorts! {
     woe_permanents => "woe_permanents.rs",
     cube_spell_events => "cube_spell_events.rs",
     woe_triggers => "woe_triggers.rs",
+    blb_instants => "blb_instants.rs",
 }

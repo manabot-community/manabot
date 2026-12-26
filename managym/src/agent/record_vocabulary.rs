@@ -1124,6 +1124,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                     Entwine,
                     Gift(crate::state::card::GiftKind::Card),
                     Gift(crate::state::card::GiftKind::TappedFish),
+                    Gift(crate::state::card::GiftKind::Food),
                     Offspring,
                     Buyback,
                     Squad,
