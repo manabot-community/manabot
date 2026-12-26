@@ -1,0 +1,1 @@
+- Marshstalker ruling 6bedff282313 witnessed with single defender only; Hellrider ping not firing for Hermit attack in fixture (unexplored).
