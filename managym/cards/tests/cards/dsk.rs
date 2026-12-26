@@ -6878,6 +6878,93 @@ mod dsk3_slice4 {
             s.assert_life(1, 20 - damage);
         }
     }
+
+    /// CR 608.2c: the spell, not the chosen creature, is the damage source,
+    /// so protection from the creature's color doesn't stop it but
+    /// protection from green makes the target illegal.
+    #[test]
+    fn monstrous_emergence_damage_comes_from_the_green_spell() {
+        use managym::state::{
+            card::{SourceQuality, StaticAbility},
+            mana::Color,
+        };
+        for (color, dies) in [(Color::Red, true), (Color::Green, false)] {
+            let mut s = setup(&["Gray Ogre", "Craw Wurm"]);
+            let victim = s.force_permanent_on_battlefield(1, "Craw Wurm");
+            let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            cast_emergence(&mut s, victim, None);
+            until_end_of_turn(&mut s, mine, Modification::pump(4, 4));
+            let victim_card = card_of(&s, victim);
+            s.game_mut().state[victim_card]
+                .statics
+                .push(StaticAbility::Protection(SourceQuality::Color(color)));
+            settle(&mut s);
+            assert_eq!(
+                s.battlefield_permanents_named(1, "Craw Wurm").len(),
+                usize::from(!dies),
+                "{color:?}"
+            );
+        }
+    }
+
+    /// CR 707.10: a copy of the spell keeps the creature chosen as it was cast.
+    #[test]
+    fn monstrous_emergence_copy_keeps_the_chosen_creature() {
+        use crate::support::play::cast;
+        let mut s = setup(&["Gray Ogre", "Craw Wurm", "Fork"]);
+        let first = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let second = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast_emergence(&mut s, first, None);
+        until_end_of_turn(&mut s, mine, Modification::pump(4, 4));
+        let original = crate::support::inspect::top_spell(&s).object;
+        s.set_player_mana_pool(0, "RR");
+        cast(&mut s, "Fork");
+        assert!(s.choose_target(Target::StackSpell(original)));
+        s.pass_priority();
+        s.pass_priority();
+        if !s.choose_target(Target::Permanent(second)) {
+            while s.action_space().kind != ActionSpaceKind::Priority {
+                s.step_action(0);
+            }
+        }
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 0);
+    }
+
+    /// A revealed `*/*` card in hand uses its characteristic-defining power.
+    #[test]
+    fn monstrous_emergence_reveals_a_card_whose_power_is_defined_by_an_ability() {
+        use crate::support::game::plant_in_graveyard;
+        let mut s = setup(&["Tarmogoyf", "Gray Ogre", "Lightning Bolt"]);
+        plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let goyf = force_new_card_in_hand(&mut s, 0, "Tarmogoyf");
+        cast_emergence(&mut s, victim, Some(goyf));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
+    }
+
+    /// Rest in Peace exiles the discard instead; it still wasn't a land.
+    #[test]
+    fn grab_the_prize_counts_a_discard_exiled_by_rest_in_peace() {
+        for (name, damage) in [("Gray Ogre", 2), ("Forest", 0)] {
+            let mut s = setup(&["Gray Ogre", "Forest", "Rest in Peace"]);
+            s.force_permanent_on_battlefield(1, "Rest in Peace");
+            let fodder = force_new_card_in_hand(&mut s, 0, name);
+            let spell = force_new_card_in_hand(&mut s, 0, "Grab the Prize");
+            s.set_player_mana_pool(0, "RR");
+            cast_card(&mut s, spell);
+            crate::support::play::select_card(&mut s, fodder);
+            while s.action_space().kind != ActionSpaceKind::Priority {
+                s.step_action(0);
+            }
+            settle(&mut s);
+            assert_eq!(zone_of(&s, fodder), Some(ZoneType::Exile), "{name}");
+            s.assert_life(1, 20 - damage);
+        }
+    }
 }
 
 mod dsk3_slice5 {
@@ -7285,5 +7372,24 @@ mod dsk3_rulings {
         s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
         s.set_player_mana_pool(0, "2R");
         assert!(!castable(&mut s, top[0]));
+    }
+
+    /// CR 603.7c: the delayed trigger lasts only until end of turn, so a
+    /// creature dying on a later turn exiles nothing.
+    #[test]
+    fn waltz_of_rage_does_not_exile_for_a_creature_that_dies_next_turn() {
+        let mut s = setup("Waltz of Rage", &[]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "Waltz of Rage");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let exiled = s.zone_size(0, ZoneType::Exile);
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        s.game_mut().move_object(card, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), exiled);
     }
 }
