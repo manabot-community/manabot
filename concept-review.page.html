@@ -1,88 +1,66 @@
-<h1>Card &amp; Concept Review — BLB 2 Instants (Part 1 of 2)</h1>
+<h1>Card &amp; Concept Review (Pass 2) — BLB 2 Instants (Part 1 of 2)</h1>
 
 <p><strong>Area &amp; setup:</strong> 26 Bloomburrow-printed Standard instants (<code>dabc15</code>: 8 Gift instants + 18 composed instants, plus <code>GiftKind::Food</code> in <code>managym-state</code>) serving self-play training, dual-layout <code>PolicyInput</code> (<code>card_frames=False</code> and <code>card_frames=True</code>), Academy play/replay, and Standard coverage on <code>mini-heart</code>.</p>
 
-<h2>1. Domain vs. Code Concepts</h2>
-
-<p>The shared rules primitive added in this batch is clean; the problems live in one broken card encoding and thin test/ruling coverage that missed it.</p>
+<h2>1. Pass 1 Review Targets — Status</h2>
 
 <ul>
-  <li><strong>Matches — <code>GiftKind::Food</code> (CR 702.174d):</strong> Appended as a fourth variant on the existing single owner <code>GiftKind</code> in <code>managym/state/src/card.rs</code> without shifting discriminants for <code>Treasure</code>, <code>Card</code>, or <code>TappedFish</code> or growing the 8-byte <code>AnnouncedCosts</code>. Delivery reuses <code>Effect::create_tokens("token.food", 1)</code> before the spell's other effects in <code>resolution.rs</code>, projects through existing <code>StackObjectData.gift_recipient</code>, <code>EdgeKind::Affects</code>, and <code>CastCostPrompt::Additional</code> (<code>"a Food"</code>), and is registered in <code>record_vocabulary.rs</code> and <code>observability.rs</code>.</li>
-  <li><strong>Matches — Gift-conditional targeting (CR 702.174j/m):</strong> <code>Consumed by Greed</code>, <code>Peerless Recycling</code>, and <code>Sazacap's Brew</code> reuse <code>Program::Modes { when_kicked: Some(WhenKicked::Instead), .. }</code>, which <code>flow/modes.rs</code> and <code>flow/zones.rs</code> already exclude from CR 700.2 modal triggers.</li>
-  <li><strong>Mismatch — <code>blb.take_out_the_trash</code> binds discard to the wrong frame register:</strong> <code>Effect::Discard</code> clears <code>frame.moved</code> and records discarded cards in <code>frame.this_way</code> (<code>EventBinding::ThisWay</code>). <code>blb.take_out_the_trash</code> checks <code>Condition::Moved</code> after <code>Effect::Discard</code>, so accepting the Raccoon rummage discards a card and <em>never</em> draws a replacement.</li>
-  <li><strong>Mismatch — Untested card branches &amp; under-asserted Oracle witnesses:</strong> Half the batch's conditional branches, secondary modes, and Affinity discounts have no test execution at all, several ruling witnesses pass trivially without proving the ruling, and the shared Gift rows in <code>blb.jsonl</code> cite a witness that checks neither event order nor single-offer prohibition while carrying copy-pasted <code>"Gambit"</code> summaries.</li>
+  <li><strong>Met — <code>blb.take_out_the_trash</code> rummage fix &amp; tests:</strong> Switched <code>"condition": "Moved"</code> to <code>{"if": "CardsThisWayMatch"}</code> in <code>managym/cards/data/blb.json</code>; <code>take_out_the_trash_rummages_only_with_a_raccoon_and_only_if_you_discard</code> covers all 4 <code>(raccoon, accept, empty)</code> cases and <code>take_out_the_trash_targets_a_planeswalker</code> covers planeswalker damage.</li>
+  <li><strong>Met — <code>GiftKind::Food</code> cross-consumer projection &amp; <code>cn2.tsv</code> revert:</strong> <code>a_food_gift_projects_to_every_consumer_and_the_food_activates</code> in <code>managym/src/policy_input/tests.rs</code> verifies the <code>"a Food"</code> prompt, <code>Observation.gift_recipient</code> for both viewers, <code>PolicyInput::admit()</code> for both <code>card_frames</code> layouts, and Food activation (+3 life). <code>managym/cards/src/printings/cn2.tsv</code> is cleanly reverted.</li>
+  <li><strong>Met — Shared Gift ledger &amp; most card branches:</strong> <code>gift_is_offered_once_and_given_before_the_other_effects</code> proves single-offer prohibition and gift-before-effect order; copy-pasted <code>"Gambit"</code>/<code>"Treasure"</code> summaries in <code>blb.jsonl</code> and <code>hob.jsonl</code> are fixed. <code>Conduct Electricity</code> (6+2 on a 7/7 token + nontoken rejection), <code>Consumed by Greed</code> (opponent chooser + 2 tied offers + 0-creature opponent), <code>Early Winter</code> (mode 1), <code>Polliwallop</code>/<code>Scales of Shale</code> (Affinity), <code>Rabbit Response</code> (Scry 2), <code>Pawpatch Formation</code> (modes 0/1), <code>Spellgyre</code> (counter), <code>Mabel's Mettle</code> (<code>DistinctFromEarlier</code>), <code>Peerless Recycling</code> (non-permanent rejection &amp; 1-card no-gift), and <code>Sazacap's Brew</code> (discard, draw 2, partial illegality, empty-hand refusal) all pass.</li>
+  <li><strong>Unmet (regressed) — <code>blb.parting_gust</code> Oracle witness (<code data-no-check>f041bae3a1c9</code>):</strong> <code>blb.jsonl</code> repointed <code data-no-check>f041bae3a1c9</code> away from <code>parting_gust_return_drops_old_counters</code> to <code>review_witnesses::parting_gust_return_unattaches_equipment_and_rejects_tokens</code>, which drops an unattached <code>Bonesplitter</code> on the battlefield, never plays <code>Pacifism</code>, adds no counters, and never asserts detachment, graveyard Aura, or dropped counters.</li>
+  <li><strong>Unmet — <code>blb.dawns_truce</code> player hexproof:</strong> <code>ApplyContinuous { affected: Players(You), modification: Hexproof }</code> has zero test execution (only permanent hexproof and gift indestructible vs. <code>Wrath of God</code> are tested).</li>
+  <li><strong>Unmet — <code>blb.dire_downdraft</code> attacking discount, <code>blb.sonar_strike</code> combat targets, and meld ordering (<code data-no-check>4914c0ad7565</code>):</strong> <code>review_witnesses::dire_downdraft_discounts_one_for_a_tapped_attacker</code> duplicates <code>composition_instants::dire_downdraft_costs_one_less_against_a_tapped_creature</code> without ever declaring an attacker, leaving <code>attacking: true</code> untested on both <code>Dire Downdraft</code> and <code>Sonar Strike</code>; ruling <code data-no-check>4914c0ad7565</code>'s melded-permanent library-ordering clause is also untested on <code>Dire Downdraft</code>.</li>
+  <li><strong>Unmet — Stale Python extension:</strong> <code>managym/_managym.cpython-313-darwin.so</code> (mtime <code>1798280797</code>) predates Pass 2's <code>blb.json</code> fix (<code>13f54e424</code>, <code>1798282004</code>) and <code>cn2.tsv</code> revert (<code>07fc2afbf</code>, <code>1798282989</code>), so Python handoff checks have not run against the post-Pass-2 catalog.</li>
 </ul>
 
-<lf-diff path="managym/state/src/card.rs" lines="6214-6246">
-  <lf-note line="6218">Single owner, discriminant-preserving append; zero hot-path overhead on ordinary spells.</lf-note>
-</lf-diff>
+<h2>2. Domain vs. Code Concepts</h2>
 
-<h2>2. Biggest Mismatch &amp; Recommendation</h2>
+<p>All 26 card definitions and the single engine addition (<code>GiftKind::Food</code> in <code>managym/state/src/card.rs</code>) match the Comprehensive Rules and existing engine idioms with zero noun-inventory or wire-format churn. The remaining mismatch is exclusively in witness fidelity and verification freshness.</p>
 
-<p><code>blb.take_out_the_trash</code> uses <code>Condition::Moved</code> after <code>Effect::Discard</code> instead of <code>{"if": "CardsThisWayMatch"}</code>. Because <code>Decision::Discard</code> writes to <code>EventBinding::ThisWay</code> and <code>Effect::Discard</code> clears <code>frame.moved</code>, the draw never happens.</p>
+<h2>3. Biggest Mismatch &amp; Recommendation</h2>
+
+<p><code>blb.jsonl</code> cites <code>cards::blb::review_witnesses::parting_gust_return_unattaches_equipment_and_rejects_tokens</code> as the witness for Oracle ruling <code data-no-check>f041bae3a1c9</code> (returned permanent is a new object: Auras go to graveyard, Equipment unattaches, counters cease to exist), yet the test never attaches <code>Bonesplitter</code>, never puts <code>Pacifism</code> onto the battlefield, and adds no counters.</p>
 
 <lf-component name="before-after">
   <div slot="before">
-    <h4>Current (broken — draw never fires)</h4>
-    <lf-diff path="managym/cards/data/blb.json" lines="3538-3551">
-      <lf-note line="3544">Condition::Moved reads !frame.moved.is_empty(), which Effect::Discard clears.</lf-note>
-    </lf-diff>
+    <h4>Current witness (vacuous — nothing is attached or countered)</h4>
+    <lf-file path="managym/cards/tests/cards/blb.rs" lines="6627-6645"></lf-file>
   </div>
   <div slot="after">
-    <h4>Canonical catalog pattern (<code>blb.artists_talent</code>)</h4>
-    <lf-file path="managym/cards/data/blb.json" lines="18-29"></lf-file>
-    <p>Engine binding in <code>managym/src/flow/decision.rs</code>:</p>
-    <lf-file path="managym/src/flow/decision.rs" lines="5814-5825"></lf-file>
+    <h4>Established 4-line attachment idiom (<code>managym/cards/tests/cards/bfz.rs</code>)</h4>
+    <lf-file path="managym/cards/tests/cards/bfz.rs" lines="417-436"></lf-file>
   </div>
 </lf-component>
 
-<h2>3. Findings &amp; Review Targets</h2>
+<h2>4. Remaining Review Targets (Pass 3)</h2>
 
-<lf-component name="decision" id="f1" title="Fix blb.take_out_the_trash rummage condition and test Raccoon + planeswalker cases" recommendation="Fix here">
-  <p><strong>Scope:</strong> This work (low cost — 1 JSON line + 1 focused test).</p>
-  <p>Change <code>"condition": "Moved"</code> to <code>{"if": "CardsThisWayMatch"}</code> in <code>blb.take_out_the_trash</code>. Test controlling a Raccoon when accepting discard (discards 1, draws 1), declining <code>May</code> (discards 0, draws 0), empty hand (draws 0), and targeting a planeswalker.</p>
-  <lf-diff path="managym/cards/tests/cards/blb.rs" lines="6142-6153">
-    <lf-note line="6143">Never puts a Raccoon on the battlefield or targets a planeswalker.</lf-note>
-  </lf-diff>
+<lf-component name="decision" id="r1" title="Make Parting Gust's f041bae3a1c9 witness actually attach Aura + Equipment and drop counters" recommendation="Fix here">
+  <p><strong>Scope:</strong> This work (low cost — ~15 lines in <code>managym/cards/tests/cards/blb.rs</code>).</p>
+  <p>Attach <code>Pacifism</code> and <code>Bonesplitter</code> to the <code>Gray Ogre</code> via <code>attached_to = Some(AttachmentTarget::Permanent(card))</code> and put 3 <code>+1/+1</code> counters on it before casting ungifted <code>Parting Gust</code>. After the end-step return, assert: (a) <code>Pacifism</code> is in the graveyard, (b) <code>Bonesplitter</code> stays on the battlefield with <code>attached_to == None</code>, and (c) the returned <code>Gray Ogre</code> is a new permanent with exactly 1 <code>+1/+1</code> counter (not 4). Keep the nontoken rejection check.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Strengthen weak Oracle-ruling witnesses and repair shared Gift ledger rows" recommendation="Fix here">
-  <p><strong>Scope:</strong> This work (medium cost — test assertions + <code>blb.jsonl</code> edits).</p>
-  <ul>
-    <li><strong><code>blb.conduct_electricity</code> (<code data-no-check>c813f85197d7</code>):</strong> <code>conduct_electricity_may_target_one_token_twice</code> hits a 1/1 Fish token (dies to 6 alone, never proves <code>6 + 2 = 8</code>), and <code>conduct_electricity_hits_a_token_for_both_clauses</code> uses no token at all. Test a token with toughness 7–8 dying to 8 damage from both clauses, and reject a non-token creature as the second target.</li>
-    <li><strong><code>blb.consumed_by_greed</code> (<code data-no-check>f6fb0dfb9181</code>):</strong> <code>consumed_by_greed_tie_sacrifices_exactly_one</code> calls <code>settle</code> without checking that <code>PlayerId(1)</code> is the chooser or that both tied creatures are offered. Assert chooser and legal choices explicitly, plus empty-graveyard gift refusal, 0-creature opponent, and partial illegality (hexproof opponent).</li>
-    <li><strong><code>blb.dire_downdraft</code> (<code data-no-check>4914c0ad7565</code>):</strong> <code>dire_downdraft_lets_the_owner_choose</code> checks only <code>ZoneType::Library</code> (not top vs. bottom) and omits the melded-permanent ordering half of the ruling. Verify top and bottom placement plus melded-permanent ordering (or link the meld witness), and test attacking-creature cost reduction (including attacking+tapped reducing once by <code>{1}</code>).</li>
-    <li><strong><code>blb.parting_gust</code> (<code data-no-check>f041bae3a1c9</code>):</strong> Extend the witness to assert attached Auras go to graveyard and Equipment detaches, plus nontoken target rejection and end-step casting returning on the following turn's end step.</li>
-    <li><strong>Shared Gift ledger rows in <code>blb.jsonl</code>:</strong> Point <code data-no-check>39688066a60a</code> (gift before other effects) and <code data-no-check>a2c8860b84ae</code> (single gift payment) at a witness that actually verifies ordering and single-offer prohibition (e.g., <code>cards::hob::bilbos_gambit_gift_order_uncounterable_return_and_prohibition</code> or a new BLB event-order test), and replace copy-pasted <code>"Gambit"</code> / <code>"Treasure"</code> summaries across the 8 new BLB Gift instants.</li>
-  </ul>
-  <lf-diff path="managym/cards/tests/cards/blb.rs" lines="6167-6198"></lf-diff>
-  <lf-diff path="managym/tests/fixtures/oracle_rulings/blb.jsonl" lines="246-253"></lf-diff>
+<lf-component name="decision" id="r2" title="Test Dawn's Truce player hexproof against opponent targeting" recommendation="Fix here">
+  <p><strong>Scope:</strong> This work (low cost — ~10 lines in <code>managym/cards/tests/cards/blb.rs</code>).</p>
+  <p>After resolving <code>Dawn's Truce</code> for Player 0, have Player 1 cast <code>Lightning Bolt</code> (or assert <code>player_has(PlayerId(0), &amp;Modification::Hexproof)</code> plus <code>!s.choose_target(Target::Player(PlayerId(0)))</code> while Player 1 can still target themselves or another legal target), exercising <code>ApplyContinuous { affected: Players(You), modification: Hexproof }</code> end-to-end.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="Cover untested card mechanics and Forge/XMage scenarios" recommendation="Fix here">
-  <p><strong>Scope:</strong> This work (medium cost — directed card tests in <code>managym/cards/tests/cards/blb.rs</code>).</p>
+<lf-component name="decision" id="r3" title="Test Dire Downdraft attacking discount + meld ordering (4914c0ad7565) and Sonar Strike combat target" recommendation="Fix here">
+  <p><strong>Scope:</strong> This work (low cost — ~30 lines in <code>managym/cards/tests/cards/blb.rs</code>).</p>
   <ul>
-    <li><code>blb.early_winter</code>: Mode 1 currently runs with no enchantments on board; test opponent choosing among two enchantments they control and exiling it while caster's enchantment stays.</li>
-    <li><code>blb.polliwallop</code> &amp; <code>blb.scales_of_shale</code>: Affinity for Frogs and Affinity for Lizards are completely untested; add unfunded mana-pool tests reducing generic cost down to <code>{G}</code> / <code>{B}</code>.</li>
-    <li><code>blb.rabbit_response</code>: Rabbit / <code>Scry(2)</code> branch is untested.</li>
-    <li><code>blb.sonar_strike</code>: Bat +3 life gain on resolution, attacking/blocking targets, and rejecting an untapped non-combat creature are untested.</li>
-    <li><code>blb.pawpatch_formation</code> &amp; <code>blb.spellgyre</code>: Modes 0/1 on <code>Pawpatch Formation</code> (destroy flyer + reject non-flyer; destroy enchantment) and Mode 0 on <code>Spellgyre</code> (counter spell) are untested.</li>
-    <li><code>blb.mabels_mettle</code>: Negative <code>DistinctFromEarlier</code> (cannot target same creature twice) and 1-target cast are untested.</li>
-    <li><code>blb.dawns_truce</code>: Player hexproof (opponent cannot target caster) and gift indestructible surviving <code>Wrath of God</code> (XMage <code>GiftTest</code>) are untested.</li>
-    <li><code>blb.peerless_recycling</code>: Non-permanent graveyard rejection and disallowing gift with only 1 permanent card in graveyard are untested.</li>
-    <li><code>blb.sazacaps_brew</code>: Assert discard + draw 2 occur; test empty-hand cast refusal, creatureless ungifted cast (gift not offered), and partial illegality (creature leaves -&gt; draw 2 + tapped Fish still happen).</li>
+    <li>Replace the duplicate tapped-only <code>dire_downdraft_discounts_one_for_a_tapped_attacker</code> with a real combat-phase test (<code>combat_priority_setup</code>) exercising: (a) an attacking untapped creature (e.g., <code>Serra Angel</code> with vigilance) discounted to <code>{2}{U}</code>, and (b) an attacking tapped creature still costing <code>{2}{U}</code> (single <code>{1}</code> discount, never <code>{2}</code>), plus <code>Sonar Strike</code> legally targeting an attacking untapped or blocking creature.</li>
+    <li>Test ruling <code data-no-check>4914c0ad7565</code>'s melded-permanent ordering on <code>Dire Downdraft</code> using <code>crate::support::cards::meld_chittering_host(&amp;mut s, 1)</code>: assert owner chooses top or bottom and then gets <code>Decision::OrderMeldedCards</code> placing both component cards together at the chosen end in owner-chosen order.</li>
   </ul>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="Add GiftKind::Food cross-consumer projection test and revert unrelated cn2.tsv churn" recommendation="Fix here">
-  <p><strong>Scope:</strong> This work (low cost — 1 projection test + <code>git checkout origin/main -- managym/cards/src/printings/cn2.tsv</code>).</p>
-  <p>No test currently exercises <code>GiftKind::Food</code> on the stack through <code>DecisionContext</code> (<code>"a Food"</code>), <code>Observation.gift_recipient</code>, or <code>PolicyInput</code> under both <code>card_frames=False</code> and <code>card_frames=True</code>. Separately, refreshing printings from the older <code>2026-12-18</code> bulk snapshot dropped <code>sld</code> from unrelated <code>cn2.palace_jailer</code>:</p>
-  <lf-diff path="managym/cards/src/printings/cn2.tsv" lines="1-5"></lf-diff>
+<lf-component name="decision" id="r4" title="Rebuild Python extension and re-run post-edit handoff checks" recommendation="Fix here">
+  <p><strong>Scope:</strong> This work (low cost — build + verification commands only).</p>
+  <p>After final Rust edits, rebuild <code>managym/_managym*.so</code> under the lock pair via <code>scripts/build_managym_extension.py</code>, then run <code>cargo fmt --check</code>, <code>cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets --all-features</code>, <code>judge_qa_census.py check</code>, and the Python handoff suite (<code>test_check_scryfall.py</code>, <code>test_card_coverage_audit.py</code>, <code>test_text_observation.py</code>, <code>test_input_readings.py</code>, <code>test_effect_vocabulary.py</code>, <code>test_admission.py</code>, <code>test_pinned_pilot.py</code>).</p>
 </lf-component>
 
-<h2>4. Cross-Consumer &amp; Handoff Check Status</h2>
+<h2>5. Cross-Consumer Verification Run in Pass 2 Review</h2>
 
 <ul>
-  <li><strong>Passed:</strong> <code>coverage.py report --batch .lf/scratch/batch.tsv</code> (26/26 assigned ready, 0 blocked, 0 problems), <code>rulings_census.py --set blb --set dmu --set kld</code> (0 missing, 0 stale), <code>judge_qa_census.py check</code> (0 missing, 0 stale), <code>public_api.py check</code>, <code>test_check_scryfall.py</code>, <code>test_card_coverage_audit.py</code>, <code>test_text_observation.py</code> (339 passed), <code>test_input_readings.py</code>, <code>test_pinned_pilot.py</code>, <code>test_admission.py</code>, <code>test_writer_catalog.py</code>, <code>test_policy_programs.py</code>, <code>test_policy_optional_payments.py</code>, and Rust <code>managym-engine --lib</code> (<code>record_vocabulary</code>, <code>effect_execution</code>, <code>state_edit</code>).</li>
-  <li><strong>Notes (speculative / non-blocking):</strong> No noun-inventory churn; no wire, replay, or 0.4.x compatibility breaks. <code>Parting Gust</code> uses the existing <code>Otherworldly Journey</code> flicker idiom (<code>Move</code> -&gt; <code>CreateDelayedTrigger</code> on <code>Moved</code>).</li>
+  <li><strong>Verified on HEAD <code>2de2dc3cb</code>:</strong> <code>cargo fmt --check</code>, <code>a_c</code> (50/50 BLB instant tests), <code>d_g</code> (<code>dmu::shore_up</code>), <code>h_l</code> (<code>kld::flame_lash</code>), <code>catalog</code> (67/67), <code>observability</code> (<code>every_effect_variant_reaches_the_learning_tokens</code>), <code>managym-cards --lib printings::</code> (4/4), <code>rules_tests</code> (<code>oracle_rulings_ledger_is_valid</code>, <code>cr_citations</code> — 4/4), <code>conformance_tests</code> (6/6), <code>managym-engine --lib</code> (<code>a_food_gift_projects_to_every_consumer_and_the_food_activates</code>), <code>coverage.py report --batch .lf/scratch/batch.tsv</code> (26/26 ready, 0 blocked), <code>rulings_census.py --set blb --set dmu --set kld --set hob</code> (0 missing, 0 stale), <code>judge_qa_census.py check</code> (0 missing, 0 stale — against stale <code>.so</code>), and <code>public_api.py check</code>.</li>
+  <li><strong>Deferred / notes:</strong> Pre-existing unused import warnings (<code>cards/tests/cards/blb.rs:4045</code> in <code>kitsa_otterball_elite</code> and <code>src/policy_input/mod.rs:57</code>) are untouched by this branch. <code>composition_instants::conduct_electricity_hits_a_token_for_both_clauses</code> still targets a single non-token Hill Giant despite its name (superseded by <code>review_witnesses::conduct_electricity_deals_six_plus_two_to_one_big_token</code>).</li>
 </ul>
