@@ -6390,3 +6390,166 @@ mod instant_ruling_witnesses {
         assert_eq!(s.life(0), life);
     }
 }
+
+/// Review witnesses: the branches and Oracle rulings of the BLB instants that
+/// the first pass left unasserted.
+mod review_witnesses {
+    use super::*;
+    use crate::support::{
+        game::{plant_in_graveyard, set_counters},
+        inspect::{card_of, hand, library_top, stack_spell_card},
+    };
+    use managym::state::permanent::CounterKind;
+
+    fn cast_gifted(s: &mut Scenario, name: &str, gift: bool, targets: &[Target]) {
+        cast(s, name);
+        pay_or_decline(s, gift);
+        for t in targets {
+            assert!(s.choose_target(*t), "{name}: target refused");
+        }
+        spend_colorless(s);
+    }
+
+    /// A 7/7 Fish token (a 1/1 with six +1/+1 counters), made by Parting Gust.
+    fn big_fish(s: &mut Scenario, ogre: managym::state::game_object::PermanentId) -> managym::state::game_object::PermanentId {
+        cast_gifted(s, "Parting Gust", true, &[Target::Permanent(ogre)]);
+        resolve_top(s);
+        settle(s);
+        let fish = s.battlefield_permanents_named(1, "Fish Token")[0];
+        set_counters(s, fish, CounterKind::PlusOnePlusOne, 6);
+        fish
+    }
+
+    fn damage(s: &Scenario, id: managym::state::game_object::PermanentId) -> i32 {
+        s.game().state.permanents[id].as_ref().unwrap().damage
+    }
+
+    /// c813f85197d7: one token that is both targets takes 6 + 2 = 8, which
+    /// 6 alone could not do to a 7-toughness token; a nontoken creature is
+    /// not a legal second target.
+    #[test]
+    fn conduct_electricity_deals_six_plus_two_to_one_big_token() {
+        for both in [true, false] {
+            let mut s = five_color_setup(&["Conduct Electricity", "Parting Gust", "Gray Ogre"]);
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let fish = big_fish(&mut s, ogre);
+            assert_eq!(s.game().characteristics(fish).toughness, 7);
+            cast(&mut s, "Conduct Electricity");
+            assert!(s.choose_target(Target::Permanent(fish)));
+            if both {
+                assert!(s.choose_target(Target::Permanent(fish)));
+            }
+            settle(&mut s);
+            assert_eq!(
+                s.battlefield_permanents_named(1, "Fish Token").is_empty(),
+                both,
+                "both={both}"
+            );
+        }
+    }
+
+    #[test]
+    fn conduct_electricity_rejects_a_nontoken_second_target() {
+        let mut s = five_color_setup(&["Conduct Electricity", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Conduct Electricity");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(!s.choose_target(Target::Permanent(ogre)));
+    }
+    /// Mode 1: the opponent, not the caster, picks which of their own
+    /// enchantments to exile, and the caster's stay.
+    #[test]
+    fn early_winter_makes_the_opponent_exile_one_of_their_enchantments() {
+        let mut s =
+            five_color_setup(&["Early Winter", "Bitterblossom", "Honor of the Pure"]);
+        let blossom = s.force_permanent_on_battlefield(1, "Bitterblossom");
+        let honor = s.force_permanent_on_battlefield(1, "Honor of the Pure");
+        let mine = s.force_permanent_on_battlefield(0, "Bitterblossom");
+        cast(&mut s, "Early Winter");
+        choose_mode(&mut s, 1);
+        crate::support::play::target_opponent(&mut s);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)), "opponent chooses");
+        let picked = card_of(&s, honor);
+        select_card(&mut s, picked);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, picked), Some(ZoneType::Exile));
+        assert_eq!(s.battlefield_permanents_named(1, "Bitterblossom").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Bitterblossom").len(), 1);
+        let _ = (blossom, mine);
+    }
+
+    /// Affinity only trims generic mana: Polliwallop {3}{G} and Scales of
+    /// Shale {2}{B} bottom out at their colored pip.
+    #[test]
+    fn affinity_discounts_never_reduce_colored_mana() {
+        for (frogs, pool) in [(1, "2G"), (2, "1G"), (4, "G")] {
+            let mut s = five_color_unfunded_setup(&["Polliwallop", "Frog-Squirrels", "Serra Angel"]);
+            let mine = vec![s.force_permanent_on_battlefield(0, "Frog-Squirrels")];
+            for _ in 1..frogs {
+                s.force_permanent_on_battlefield(0, "Frog-Squirrels");
+            }
+            let theirs = s.force_permanent_on_battlefield(1, "Serra Angel");
+            s.set_player_mana_pool(0, pool);
+            cast(&mut s, "Polliwallop");
+            assert!(s.choose_target(Target::Permanent(mine[0])));
+            assert!(s.choose_target(Target::Permanent(theirs)));
+            assert_eq!(s.game().state.players[0].mana_pool.total(), 0, "frogs={frogs}");
+        }
+        for (lizards, pool) in [(1, "1B"), (2, "B"), (3, "B")] {
+            let mut s = five_color_unfunded_setup(&["Scales of Shale", "Gilacorn"]);
+            let target = s.force_permanent_on_battlefield(0, "Gilacorn");
+            for _ in 1..lizards {
+                s.force_permanent_on_battlefield(0, "Gilacorn");
+            }
+            s.set_player_mana_pool(0, pool);
+            cast(&mut s, "Scales of Shale");
+            assert!(s.choose_target(Target::Permanent(target)));
+            assert_eq!(s.game().state.players[0].mana_pool.total(), 0, "lizards={lizards}");
+        }
+    }
+
+    #[test]
+    fn rabbit_response_scries_two_only_with_a_rabbit() {
+        for rabbit in [false, true] {
+            let mut s = five_color_setup(&["Rabbit Response", "Pollen-Shield Hare", "Gray Ogre"]);
+            if rabbit {
+                s.force_permanent_on_battlefield(0, "Pollen-Shield Hare");
+            }
+            cast(&mut s, "Rabbit Response");
+            spend_colorless(&mut s);
+            resolve_top(&mut s);
+            assert_eq!(
+                s.action_space().kind == ActionSpaceKind::Scry,
+                rabbit,
+                "rabbit={rabbit}"
+            );
+            settle(&mut s);
+        }
+    }
+
+    /// Sonar Strike: 4 damage to a tapped creature, 3 life only with a Bat; an
+    /// untapped creature that is neither attacking nor blocking is illegal.
+    #[test]
+    fn sonar_strike_gains_life_with_a_bat_and_needs_a_combat_or_tapped_target() {
+        for bat in [false, true] {
+            let mut s = five_color_setup(&["Sonar Strike", "Hill Giant", "Gray Ogre", "Starscape Cleric"]);
+            if bat {
+                s.force_permanent_on_battlefield(0, "Starscape Cleric");
+            }
+            let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+            let idle = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            s.game_mut().state.permanents[giant].as_mut().unwrap().tapped = true;
+            let life = s.life(0);
+            cast(&mut s, "Sonar Strike");
+            assert!(!s.choose_target(Target::Permanent(idle)), "untapped and idle");
+            assert!(s.choose_target(Target::Permanent(giant)));
+            spend_colorless(&mut s);
+            resolve_top(&mut s);
+            settle(&mut s);
+            assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+            assert_eq!(s.life(0), life + if bat { 3 } else { 0 }, "bat={bat}");
+        }
+    }
+}
