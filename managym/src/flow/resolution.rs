@@ -717,9 +717,16 @@ impl<'a> GameValueEnv<'a> {
                         for card in game.state.zone_cards(zone, owner) {
                             let object = game.state.object_of(card);
                             if !is_excluded(object)
-                                && clause
-                                    .zone_predicates(zone, controller, owner)
-                                    .any(|predicate| self.matches(object, predicate))
+                                && clause.zone_predicates(zone, controller, owner).any(
+                                    |predicate| {
+                                        // CR 406.3, 708.2: a face-down exiled card has no
+                                        // characteristics, so only a bare "card" matches it.
+                                        (zone != ZoneType::Exile
+                                            || predicate.is_default()
+                                            || !game.is_face_down_in_exile(object))
+                                            && self.matches(object, predicate)
+                                    },
+                                )
                                 && super::value::matches_mana_value(exact, max, || {
                                     i32::from(game.object_mana_value(object))
                                 })
@@ -9468,6 +9475,12 @@ impl Game {
             {
                 return false;
             }
+            if requirement.relation()
+                == Some(crate::state::ability::TargetRelation::OtherThanTriggering)
+                && self.target_is_triggering(target, trigger_context)
+            {
+                return false;
+            }
             if requirement.max_mana_value().is_some() || requirement.exact_mana_value().is_some() {
                 let mana_value = match target {
                     Target::Permanent(_)
@@ -9502,6 +9515,24 @@ impl Game {
         self.attachment_of(source.object())
             .flatten()
             .is_some_and(|host| self.permanent_object(target) == Some(host))
+    }
+
+    /// Whether `target` is the triggering object or the card it became after
+    /// leaving (CR 400.7, 603.3d).
+    fn target_is_triggering(&self, target: Target, context: Option<Target>) -> bool {
+        let Some(context) = context else {
+            return false;
+        };
+        let triggering = match context {
+            Target::Permanent(id) => self
+                .permanent_object(id)
+                .or_else(|| self.departed_permanent_lki(id).map(|lki| lki.object)),
+            other => self.target_object(other),
+        };
+        let (Some(triggering), Some(object)) = (triggering, self.target_object(target)) else {
+            return false;
+        };
+        triggering == object || self.departure_arrivals(triggering).any(|a| a == object)
     }
 
     fn target_is_source(

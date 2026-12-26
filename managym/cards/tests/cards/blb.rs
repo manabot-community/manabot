@@ -6355,3 +6355,100 @@ fn jolly_gerbils_draws_when_a_spell_gift_is_given() {
     assert_eq!(hand(&s, 1).len(), theirs + 1);
     assert_eq!(hand(&s, 0).len(), mine + 1, "Gerbils drew for the gift");
 }
+
+/// The graveyard cards a pending target choice offers, as current objects.
+fn graveyard_target_offers(s: &Scenario) -> Vec<ObjectId> {
+    use managym::agent::action::Action;
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::ChooseTarget {
+                target: Target::GraveyardCard(object),
+                ..
+            } => Some(*object),
+            _ => None,
+        })
+        .collect()
+}
+
+/// CR 603.10a: simultaneous deaths each trigger, and each trigger's targets
+/// are bounded by its own dying creature's mana value as it last existed.
+#[test]
+fn jackdaw_savior_triggers_for_each_dying_flyer_with_a_lesser_mana_value_target() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::card_of,
+        play::{cast, spend_colorless},
+    };
+    let mut s = five_color_setup(&[
+        "Jackdaw Savior",
+        "Serra Angel",
+        "Savannah Lions",
+        "Day of Judgment",
+    ]);
+    let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    let jackdaw = s.force_permanent_on_battlefield(0, "Jackdaw Savior");
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    let (jackdaw, angel) = (card_of(&s, jackdaw), card_of(&s, angel));
+    s.set_player_mana_pool(0, "4WW");
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    let mut offers: Vec<Vec<_>> = Vec::new();
+    for _ in 0..40 {
+        let offered = graveyard_target_offers(&s);
+        if !offered.is_empty() {
+            assert!(s.choose_target(Target::GraveyardCard(offered[0])));
+            let cards = offered.iter().map(|&o| s.game().state.card_id(o)).collect();
+            offers.push(cards);
+        } else if s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty()
+            && s.game().state.suspended_decision.is_none()
+        {
+            break;
+        } else {
+            s.step_action(0);
+        }
+    }
+    let card = |s: &Scenario, o| s.game().state.card_id(o);
+    let (jackdaw, angel, lions) = (card(&s, jackdaw), card(&s, angel), card(&s, lions));
+    assert_eq!(offers.len(), 2, "one trigger for each dying flyer");
+    offers.sort_by_key(Vec::len);
+    assert_eq!(offers[0], vec![lions], "MV 3 returns only a lesser card");
+    assert!(offers[1].contains(&lions) && offers[1].contains(&jackdaw));
+    assert!(!offers[1].contains(&angel), "not the triggering card");
+}
+
+/// CR 202.3: a Swarm costs {1} less for each creature card its owner has in
+/// exile and graveyard, face-up only (CR 406.3, 708.2).
+#[test]
+fn huskburster_swarm_counts_owned_face_up_creature_cards_in_graveyard_and_exile() {
+    use crate::support::{
+        game::{move_to_hand, plant_in_graveyard},
+        play::castable_with_pool,
+    };
+    let mut s = five_color_setup(&[
+        "Huskburster Swarm",
+        "Savannah Lions",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let swarm = move_to_hand(&mut s, "Huskburster Swarm");
+    assert!(!castable_with_pool(&mut s, "7", swarm));
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    assert!(
+        !castable_with_pool(&mut s, "7", swarm),
+        "not a creature card"
+    );
+    plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    assert!(!castable_with_pool(&mut s, "7", swarm), "not your card");
+    plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    assert!(castable_with_pool(&mut s, "6B", swarm));
+    assert!(!castable_with_pool(&mut s, "5B", swarm));
+    let ogre = crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.game_mut()
+        .state
+        .place_object(ogre, PlayerId(0), ZoneType::Exile);
+    assert!(castable_with_pool(&mut s, "5B", swarm), "exile counts too");
+    assert!(!castable_with_pool(&mut s, "4B", swarm));
+}

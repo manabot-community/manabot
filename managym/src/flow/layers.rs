@@ -3409,6 +3409,16 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                                 continue;
                             }
                             let object = game.state.object_of(card);
+                            // CR 406.3, 708.2: a face-down exiled card has no
+                            // characteristics, so only a bare "card" matches it.
+                            if zone == ZoneType::Exile
+                                && game.is_face_down_in_exile(object)
+                                && !clause
+                                    .zone_predicates(zone, controller, owner)
+                                    .any(|predicate| predicate.is_default())
+                            {
+                                continue;
+                            }
                             if !is_source(object)
                                 && (first_matcher(object) || rest.iter().any(|m| m(object)))
                                 && super::value::matches_mana_value(exact, max, || {

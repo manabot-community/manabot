@@ -2507,6 +2507,7 @@ fn relation_description(relation: Option<crate::state::ability::TargetRelation>)
             )
         }
         Some(TargetRelation::OtherThanTargeted) => " other than that permanent".into(),
+        Some(TargetRelation::OtherThanTriggering) => " other than the triggering object".into(),
         Some(TargetRelation::OtherThanHost) => {
             " other than the enchanted or equipped permanent".into()
         }

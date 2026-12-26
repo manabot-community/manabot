@@ -7535,6 +7535,10 @@ pub enum TargetRelation {
     /// 603.3d): not the permanent whose targeting fired the trigger, which
     /// the occurrence remembers.
     OtherThanTargeted,
+    /// "Another target creature card" on a death trigger (CR 115.1, 603.3d,
+    /// 400.7): not the triggering object, nor the card it became in the
+    /// graveyard. Read from the trigger's context, not the ability's source.
+    OtherThanTriggering,
 }
 
 impl TargetRelation {
@@ -7871,6 +7875,7 @@ impl TargetRelation {
         match self {
             Self::OtherThanHost => read == ContextRead::SourceAttachment,
             Self::OtherThanTargeted => read == ContextRead::Remembered,
+            Self::OtherThanTriggering => read == ContextRead::TriggeringObject,
             Self::DistinctFromEarlier
             | Self::AttachedToEarlier(_)
             | Self::DifferentControllerFrom(_)
