@@ -3173,7 +3173,6 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Charming Prince",
             "Chrome Dome",
             "Cityscape Leveler",
-            "Come Back Wrong",
             "Conciliator's Duelist",
             "Corpse Dance",
             "D-7 Battle Cruiser",
@@ -3306,6 +3305,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
         &[
             "Alchemist's Gambit",
             "Coalstoke Gearhulk",
+            "Come Back Wrong",
             "Dragonhawk, Fate's Tempest",
             "Esper Terra",
             "Esper Terra",

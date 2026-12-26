@@ -6146,6 +6146,16 @@ mod dsk3_slice1 {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand0 + 1);
         assert_eq!(s.zone_size(0, ZoneType::Graveyard), gy0 + 4);
         s.assert_life(0, 23);
+        assert!(
+            managym::agent::observation::Observation::for_player(
+                s.game(),
+                managym::state::game_object::PlayerId(1)
+            )
+            .opponent
+            .known_hand
+            .is_empty(),
+            "the card put into hand is not revealed"
+        );
     }
 
     #[test]
@@ -6167,6 +6177,86 @@ mod dsk3_slice1 {
         assert!(crate::support::inspect::tapped(&s, a) && crate::support::inspect::tapped(&s, b));
         assert!(total >= 4);
         assert!(s.battlefield_permanents_named(1, "Serra Angel").is_empty());
+    }
+
+    /// Ruling 4c7a28508c66: only untapped creatures are legal targets, and a
+    /// creature tapped in response is an illegal target on resolution.
+    #[test]
+    fn coordinated_clobbering_targets_only_untapped_creatures() {
+        let mut s = setup("Coordinated Clobbering", &["Serra Angel"]);
+        let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let b = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Serra Angel");
+        crate::support::play::tap(&mut s, a);
+        cast(&mut s, "Coordinated Clobbering");
+        assert!(!s.choose_target(Target::Permanent(a)), "tapped creature");
+        assert!(s.choose_target(Target::Permanent(b)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(permanent(&s, theirs).damage, s.game().characteristics(b).power);
+    }
+
+    #[test]
+    fn coordinated_clobbering_ignores_a_target_tapped_in_response() {
+        let mut s = setup("Coordinated Clobbering", &["Serra Angel"]);
+        let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let b = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Serra Angel");
+        cast(&mut s, "Coordinated Clobbering");
+        for t in [a, b, theirs] {
+            assert!(s.choose_target(Target::Permanent(t)));
+        }
+        spend_colorless(&mut s);
+        crate::support::play::tap(&mut s, a);
+        settle(&mut s);
+        assert_eq!(permanent(&s, theirs).damage, s.game().characteristics(b).power);
+    }
+
+    #[test]
+    fn demonic_counsel_delirium_search_is_private_and_cannot_decline() {
+        let mut s = setup("Demonic Counsel", &["Abyssal Harvester"]);
+        delirium(&mut s);
+        cast(&mut s, "Demonic Counsel");
+        spend_colorless(&mut s);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::LookAndSelect,
+        );
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::Decline { .. })));
+        let harvester =
+            crate::support::inspect::find_owned_card_off_battlefield(&s, 0, "Abyssal Harvester");
+        crate::support::play::select_card(&mut s, harvester);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, harvester), Some(ZoneType::Hand));
+        let known = managym::agent::observation::Observation::for_player(
+            s.game(),
+            managym::state::game_object::PlayerId(1),
+        )
+        .opponent
+        .known_hand
+        .len();
+        assert_eq!(known, 0, "delirium search puts the card in hand unrevealed");
+    }
+
+    #[test]
+    fn demonic_counsel_demon_search_reveals_the_demon() {
+        let mut s = setup("Demonic Counsel", &["Abyssal Harvester"]);
+        cast(&mut s, "Demonic Counsel");
+        spend_colorless(&mut s);
+        crate::support::play::search_select(&mut s, |n| n == "Abyssal Harvester");
+        let known = managym::agent::observation::Observation::for_player(
+            s.game(),
+            managym::state::game_object::PlayerId(1),
+        )
+        .opponent
+        .known_hand
+        .len();
+        assert_eq!(known, 1, "the found Demon is revealed to the opponent");
     }
 
     #[test]
@@ -6600,6 +6690,16 @@ mod dsk3_slice2 {
         settle(&mut s);
         assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 0);
+    }
+
+    #[test]
+    fn come_back_wrong_returns_nothing_under_rest_in_peace() {
+        let mut s = setup("Come Back Wrong", &["Rest in Peace"]);
+        s.force_permanent_on_battlefield(1, "Rest in Peace");
+        let ogre = target_creature(&mut s, false);
+        cast_at(&mut s, "Come Back Wrong", &[Target::Permanent(ogre)]);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 0);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
     }
 
     #[test]
