@@ -7506,3 +7506,163 @@ mod creatures_part_3_more {
         assert_eq!(power_toughness(&s, guard), (3, 2));
     }
 }
+
+/// Osteomancer Adept: `{T}`: until end of turn, creature spells may be cast
+/// from your graveyard by foraging (CR 701.61a) in addition to their other
+/// costs, and the creature enters with a finality counter (CR 122.1h).
+mod osteomancer_adept {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_setup, force_new_card_in_hand, move_card,
+            plant_in_graveyard, Scenario,
+        },
+        inspect::{can_cast, counters_of, now, permanent_of, zone_of},
+        play::{activate_first, cast_card, enter_and_settle, select_card, settle, spend_colorless},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::{
+        game_object::{ObjectId, PlayerId},
+        permanent::CounterKind,
+        zone::ZoneType,
+    };
+
+    fn adept_board(names: &[&str]) -> Scenario {
+        let mut all = vec!["Osteomancer Adept"];
+        all.extend_from_slice(names);
+        let mut s = five_color_setup(&all);
+        let adept = s.force_permanent_on_battlefield(0, "Osteomancer Adept");
+        clear_summoning_sickness(&mut s, adept);
+        s
+    }
+
+    fn activate(s: &mut Scenario) {
+        let adept = s.battlefield_permanents_named(0, "Osteomancer Adept")[0];
+        activate_first(s, adept);
+        settle(s);
+    }
+
+    fn food(s: &mut Scenario) -> ObjectId {
+        let id = s
+            .game_mut()
+            .create_token("token.food", PlayerId(0))
+            .unwrap();
+        s.game().state.permanents[id].as_ref().unwrap().object
+    }
+
+    #[test]
+    fn a_graveyard_creature_is_cast_by_sacrificing_a_food_and_enters_with_finality() {
+        let mut s = adept_board(&["Gray Ogre", "Lightning Bolt"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        let food = food(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, ogre), "no permission until the Adept taps");
+        activate(&mut s);
+        assert!(can_cast(&s, ogre));
+        assert!(!can_cast(&s, bolt), "creature spells only");
+        cast_card(&mut s, ogre);
+        select_card(&mut s, food);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+        let ogre = permanent_of(&s, now(&s, ogre)).expect("the Ogre resolved");
+        assert_eq!(counters_of(&s, ogre, CounterKind::Finality), 1);
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn forage_exiles_three_other_cards_and_never_the_spell_itself() {
+        let mut s = adept_board(&["Gray Ogre", "Hill Giant", "Lightning Bolt", "Elixir"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s);
+        // Two other cards and no Food: the Ogre itself can't be exiled
+        // (CR 601.2a), so there is no way to forage.
+        assert!(!can_cast(&s, ogre));
+        let elixir = plant_in_graveyard(&mut s, 0, "Elixir");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, ogre));
+        cast_card(&mut s, ogre);
+        for card in [giant, bolt, elixir] {
+            select_card(&mut s, card);
+        }
+        spend_colorless(&mut s);
+        settle(&mut s);
+        for card in [giant, bolt, elixir] {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+        let ogre = permanent_of(&s, now(&s, ogre)).expect("the Ogre resolved");
+        assert_eq!(counters_of(&s, ogre, CounterKind::Finality), 1);
+    }
+
+    #[test]
+    fn lands_and_noncreature_cards_are_not_offered_and_hand_casts_carry_no_counter() {
+        let mut s = adept_board(&["Dryad Arbor", "Gray Ogre"]);
+        let arbor = plant_in_graveyard(&mut s, 0, "Dryad Arbor");
+        food(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s);
+        assert!(
+            !can_cast(&s, arbor),
+            "a land is played, never cast (CR 305.9)"
+        );
+        let ogre = enter_and_settle(&mut s, "Gray Ogre");
+        let ogre = permanent_of(&s, ogre).expect("cast from hand");
+        assert_eq!(counters_of(&s, ogre, CounterKind::Finality), 0);
+    }
+
+    #[test]
+    fn the_permission_ends_with_the_turn_and_outlives_the_adept() {
+        let mut s = adept_board(&["Gray Ogre"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        food(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s);
+        let adept = s.battlefield_permanents_named(0, "Osteomancer Adept")[0];
+        let adept = s.game().state.permanents[adept].as_ref().unwrap().object;
+        move_card(&mut s, adept, ZoneType::Graveyard);
+        assert!(can_cast(&s, ogre), "the grant doesn't depend on the Adept");
+        s.advance_to_active_step(1, StepKind::Main);
+        assert!(!can_cast(&s, ogre));
+    }
+
+    #[test]
+    fn forage_composes_with_a_creature_sacrifice_and_a_discard() {
+        // Arbiter of Woe: sacrifice a creature, and the Food pays the forage.
+        let mut s = adept_board(&["Arbiter of Woe"]);
+        let arbiter = plant_in_graveyard(&mut s, 0, "Arbiter of Woe");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s);
+        assert!(!can_cast(&s, arbiter), "no Food and one other card");
+        let food = food(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, arbiter), "the Adept is the sacrifice");
+        let adept = s.battlefield_permanents_named(0, "Osteomancer Adept")[0];
+        let adept = s.game().state.permanents[adept].as_ref().unwrap().object;
+        cast_card(&mut s, arbiter);
+        select_card(&mut s, adept);
+        select_card(&mut s, food);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let arbiter = permanent_of(&s, now(&s, arbiter)).expect("Arbiter resolved");
+        assert_eq!(counters_of(&s, arbiter, CounterKind::Finality), 1);
+        assert!(s
+            .battlefield_permanents_named(0, "Osteomancer Adept")
+            .is_empty());
+
+        // Lesser Masticore: discard a card, which can be the third forage card.
+        let mut s = adept_board(&["Lesser Masticore", "Gray Ogre", "Hill Giant", "Elixir"]);
+        let masticore = plant_in_graveyard(&mut s, 0, "Lesser Masticore");
+        plant_in_graveyard(&mut s, 0, "Hill Giant");
+        plant_in_graveyard(&mut s, 0, "Elixir");
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s);
+        assert!(
+            can_cast(&s, masticore),
+            "two graveyard cards plus the discard"
+        );
+    }
+}

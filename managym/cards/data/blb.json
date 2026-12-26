@@ -2605,6 +2605,43 @@
     "text_box": "Gift a Food (You may promise an opponent a gift as you cast this spell. If you do, they create a Food token before its other effects. It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nDestroy target creature. If the gift wasn't promised, you lose 2 life."
   },
   {
+    "key": "blb.osteomancer_adept",
+    "scryfall_id": "7d8238dd-858f-466c-96de-986bd66861d7",
+    "name": "Osteomancer Adept",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Squirrel", "Warlock"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["deathtouch"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"Players": "You"},
+            "modification": {
+              "GrantStatic": {
+                "static": "PlayPermission",
+                "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+                "who": "You",
+                "terms": {
+                  "predicate": {"card_type": "Creature"},
+                  "additional_costs": ["Forage"],
+                  "enters_with": "finality"
+                }
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Deathtouch\n{T}: Until end of turn, you may cast creature spells from your graveyard by foraging in addition to paying their other costs. If you cast a spell this way, that creature enters with a finality counter on it. (To forage, exile three cards from your graveyard or sacrifice a Food. If a creature with a finality counter on it would die, exile it instead.)"
+  },
+  {
     "key": "blb.overprotect",
     "scryfall_id": "079e979f-b618-4625-989c-e0ea5b61ed8a",
     "name": "Overprotect",

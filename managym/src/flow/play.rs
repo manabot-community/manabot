@@ -2744,8 +2744,12 @@ impl Game {
                 )
             })
             .count();
+        let forage = extra
+            .iter()
+            .any(|part| matches!(part, CostComponent::Forage { .. }));
         let discarded = if discards > 0
             && (help.delve.is_some()
+                || forage
                 || matches!(
                     graveyard.as_ref().map(|g| &g.need),
                     Some(GraveyardExileNeed::Count { .. })
@@ -2780,10 +2784,7 @@ impl Game {
         let food;
         let (how, sacrifice, toward, asker) = if let Some((how, cost, toward)) = sacrifice {
             (how, cost, toward, Asker::Source(object))
-        } else if extra
-            .iter()
-            .any(|part| matches!(part, CostComponent::Forage { .. }))
-        {
+        } else if forage {
             // Forage can instead exile three cards, including discards.
             if self.forage_by_exile_payable(
                 player,
@@ -2818,6 +2819,53 @@ impl Game {
         let granter = self.granted_beam_source(object, cast, toward);
         let mut candidates =
             self.component_candidates(player, how, sacrifice, toward, asker, granter);
+        if forage && toward != Toward::Forage {
+            // CR 601.2h: a sacrifice or return the spell has of its own is paid
+            // beside forage, and one Food can't pay both.
+            let candidates: Vec<_> = candidates.collect();
+            let by_exile =
+                |game: &Game, arrivals: usize, _: Option<(&[PermanentId], usize, bool)>| {
+                    payable(
+                        game,
+                        arrivals,
+                        Some((&candidates[..], owed, sacrifice.distinct_names)),
+                    )
+                };
+            if self.forage_by_exile_payable(
+                player,
+                object,
+                discarded,
+                help.delve.is_some(),
+                &by_exile,
+            ) {
+                return true;
+            }
+            let food = forage_food_cost();
+            let mut either = candidates.clone();
+            let mut foods = self
+                .component_candidates(
+                    player,
+                    How::Sacrificed,
+                    &food,
+                    Toward::Forage,
+                    Asker::Rules,
+                    None,
+                )
+                .peekable();
+            if foods.peek().is_none() {
+                return false;
+            }
+            for permanent in foods {
+                if !either.contains(&permanent) {
+                    either.push(permanent);
+                }
+            }
+            return payable(
+                self,
+                discarded,
+                Some((&either, owed + 1, sacrifice.distinct_names)),
+            );
+        }
         if granter.is_some() && owed == 1 && pool.can_pay(cost) {
             // One payable return proves the cast can be offered. Payment itself
             // still enumerates every choice, including mana-producing creatures.
