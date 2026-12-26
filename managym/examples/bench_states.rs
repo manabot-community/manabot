@@ -3373,6 +3373,9 @@ fn run(
         }
         let mut probe = root.fork().unwrap();
         let index = match (recipe.state.as_str(), checkpoint, layer) {
+            ("camellia-forage-foods", "third-food", "step:choice") => {
+                Some(blb_creatures::food(&mut probe))
+            }
             ("woe-looter", "priority", "step:activate") => actions(&mut probe)
                 .iter()
                 .position(woe_creatures::copy_ability),
