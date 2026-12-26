@@ -6630,9 +6630,15 @@ mod permanents_part_one {
         assert!(Observation::for_player(s.game(), PlayerId(chooser as _))
             .decision
             .is_some());
-        let capture = s.game().capture_decision(PlayerId(chooser as _), 0).unwrap();
+        let capture = s
+            .game()
+            .capture_decision(PlayerId(chooser as _), 0)
+            .unwrap();
         assert!(serde_json::to_string(&capture).unwrap().contains("Ogre"));
-        assert!(s.game().capture_decision(PlayerId(waiting as _), 0).is_err());
+        assert!(s
+            .game()
+            .capture_decision(PlayerId(waiting as _), 0)
+            .is_err());
         let before = s.snapshot().state_digest().to_owned();
         let mut fork = s.clone();
         choose_entry_value(&mut fork, "Ogre");
