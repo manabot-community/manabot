@@ -5490,6 +5490,11 @@ fn cost_change_description(change: &CostChange, costs: &str, purpose: &str, verb
             "{costs} {{X}} {direction}{purpose}{floor}, where X is {}",
             describe_value(amount)
         ),
+        ManaAmount::Repeated { mana, count } => format!(
+            "{costs} {} {direction}{purpose}{floor} for each {}",
+            cost_description(mana),
+            describe_value(count)
+        ),
         ManaAmount::Mana(cost) => format!(
             "{costs} {} {direction}{purpose}{floor}",
             cost_description(cost)

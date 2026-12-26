@@ -183,6 +183,8 @@ pub enum CounterKind {
     Saurian,
     /// CR 122.1: no rules meaning of its own; Rotisserie Elemental exiles that many cards.
     Skewer,
+    /// CR 122.1: no rules meaning of its own; Eluge makes a land an Island while it has one.
+    Flood,
 }
 
 impl CounterKind {
@@ -269,6 +271,7 @@ impl CounterKind {
             CounterKind::Nest => "nest",
             CounterKind::Saurian => "saurian",
             CounterKind::Skewer => "skewer",
+            CounterKind::Flood => "flood",
         }
     }
 
@@ -307,7 +310,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 80] = [
+    pub const ALL: [CounterKind; 81] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -388,6 +391,7 @@ impl CounterKind {
         CounterKind::Nest,
         CounterKind::Saurian,
         CounterKind::Skewer,
+        CounterKind::Flood,
     ];
 }
 

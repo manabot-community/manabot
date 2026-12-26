@@ -1455,7 +1455,7 @@ impl SpellCostRecord {
                 ..
             } => Self::GenericReduction as u8,
             CostChange::Reduce {
-                amount: ManaAmount::Mana(_),
+                amount: ManaAmount::Mana(_) | ManaAmount::Repeated { .. },
                 ..
             } => Self::ManaReduction as u8,
             CostChange::Alternative(_) | CostChange::Loyalty(_) => 0,
