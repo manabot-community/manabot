@@ -6030,4 +6030,326 @@ mod creatures_1b {
         assert_eq!(counters_of(&s, mine, CounterKind::Stun), 3);
         assert_eq!(s.zone_size(0, ZoneType::Hand), 2);
     }
+
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard, set_counters},
+        inspect::{can_cast, library_card, permanent},
+        play::{activate, attack_with, pay_rest, target_opponent},
+    };
+    use managym::flow::turn::StepKind;
+
+    fn attack(s: &mut Scenario, attacker: managym::state::game_object::PermanentId) {
+        clear_summoning_sickness(s, attacker);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(s, attacker);
+        resolve_everything(s);
+    }
+
+    fn bolt_at(s: &mut Scenario, player: usize) {
+        cast(s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(player))));
+        pay_rest(s);
+        resolve_everything(s);
+    }
+
+    #[test]
+    fn byrke_puts_counters_on_two_creatures_and_doubles_them_when_one_attacks() {
+        let mut s =
+            five_color_setup(&["Byrke, Long Ear of the Law", "Gray Ogre", "Savannah Lions"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+        enter_until_target(&mut s, "Byrke, Long Ear of the Law");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(lions)));
+        resolve_everything(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters_of(&s, lions, CounterKind::PlusOnePlusOne), 1);
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 3);
+        attack(&mut s, ogre);
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 6);
+        assert_eq!(counters_of(&s, lions, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    #[test]
+    fn byrke_does_not_double_an_attacker_without_a_plus_one_counter() {
+        let mut s = five_color_setup(&["Byrke, Long Ear of the Law", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Byrke, Long Ear of the Law");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        attack(&mut s, ogre);
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    #[test]
+    fn byway_barterer_discards_the_hand_and_draws_two_when_you_expend_four() {
+        let mut s = five_color_setup(&["Byway Barterer", "Sunspine Lynx", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Byway Barterer");
+        clear_hand(&mut s, 0);
+        let lynx = move_to_hand(&mut s, "Sunspine Lynx");
+        s.force_card_in_hand(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "RRRR");
+        cast_card(&mut s, lynx);
+        spend_colorless(&mut s);
+        s.step_action(0);
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            2,
+            "Ogre discarded, two drawn"
+        );
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 0);
+    }
+
+    #[test]
+    fn byway_barterer_draws_two_even_with_an_empty_hand() {
+        let mut s = five_color_setup(&["Byway Barterer", "Sunspine Lynx"]);
+        s.force_permanent_on_battlefield(0, "Byway Barterer");
+        clear_hand(&mut s, 0);
+        let lynx = move_to_hand(&mut s, "Sunspine Lynx");
+        s.set_player_mana_pool(0, "RRRR");
+        cast_card(&mut s, lynx);
+        spend_colorless(&mut s);
+        s.step_action(0);
+        resolve_everything(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 2);
+    }
+
+    #[test]
+    fn cindering_cutthroat_enters_with_a_counter_only_if_an_opponent_lost_life() {
+        let mut s = five_color_setup(&["Cindering Cutthroat", "Lightning Bolt"]);
+        let before = enter_and_settle(&mut s, "Cindering Cutthroat");
+        let plain = s.battlefield_permanents_named(0, "Cindering Cutthroat")[0];
+        assert_eq!(counters_of(&s, plain, CounterKind::PlusOnePlusOne), 0);
+        let _ = before;
+
+        let mut s = five_color_setup(&["Cindering Cutthroat", "Lightning Bolt"]);
+        bolt_at(&mut s, 1);
+        enter_and_settle(&mut s, "Cindering Cutthroat");
+        let pumped = s.battlefield_permanents_named(0, "Cindering Cutthroat")[0];
+        assert_eq!(counters_of(&s, pumped, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    #[test]
+    fn cindering_cutthroat_does_not_count_its_own_controller_losing_life() {
+        let mut s = five_color_setup(&["Cindering Cutthroat", "Lightning Bolt"]);
+        bolt_at(&mut s, 0);
+        enter_and_settle(&mut s, "Cindering Cutthroat");
+        let c = s.battlefield_permanents_named(0, "Cindering Cutthroat")[0];
+        assert_eq!(counters_of(&s, c, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    #[test]
+    fn cindering_cutthroat_gains_menace_for_a_hybrid_payment() {
+        let mut s = five_color_setup(&["Cindering Cutthroat"]);
+        let c = s.force_permanent_on_battlefield(0, "Cindering Cutthroat");
+        assert!(!keywords(&s, c).has(Keyword::Menace));
+        s.set_player_mana_pool(0, "1B");
+        activate(&mut s, c, 0);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert!(keywords(&s, c).has(Keyword::Menace));
+    }
+
+    #[test]
+    fn clement_bounces_a_cheaper_creature_you_control_but_not_an_equal_one() {
+        let mut s = five_color_setup(&["Clement, the Worrywort", "Savannah Lions", "Gray Ogre"]);
+        let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        enter_until_target(&mut s, "Clement, the Worrywort");
+        assert!(s.choose_target(Target::Permanent(lions)));
+        assert!(
+            !s.choose_target(Target::Permanent(ogre)),
+            "Ogre has the same mana value"
+        );
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Savannah Lions").len(), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    #[test]
+    fn clement_offers_no_target_when_nothing_has_a_lesser_mana_value() {
+        let mut s = five_color_setup(&["Clement, the Worrywort", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        enter_and_settle(&mut s, "Clement, the Worrywort");
+        assert!(s
+            .battlefield_permanents_named(0, "Gray Ogre")
+            .contains(&ogre));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    }
+
+    #[test]
+    fn clement_triggers_for_another_creature_you_control_entering() {
+        let mut s = five_color_setup(&["Clement, the Worrywort", "Savannah Lions", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Clement, the Worrywort");
+        let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+        enter_until_target(&mut s, "Gray Ogre");
+        assert!(s.choose_target(Target::Permanent(lions)));
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Savannah Lions").len(), 0);
+    }
+
+    #[test]
+    fn clement_gives_frogs_mana_that_only_casts_creature_spells() {
+        let mut s = five_color_unfunded_setup(&[
+            "Clement, the Worrywort",
+            "Llanowar Elves",
+            "Giant Growth",
+        ]);
+        let clement = s.force_permanent_on_battlefield(0, "Clement, the Worrywort");
+        clear_summoning_sickness(&mut s, clement);
+        clear_hand(&mut s, 0);
+        let elves = move_to_hand(&mut s, "Llanowar Elves");
+        let growth = move_to_hand(&mut s, "Giant Growth");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            can_cast(&s, elves),
+            "creature spell payable with Clement's mana"
+        );
+        assert!(!can_cast(&s, growth), "noncreature spell is not");
+    }
+
+    #[test]
+    fn coruscation_mage_pings_each_opponent_for_noncreature_spells_only() {
+        let mut s = five_color_setup(&["Coruscation Mage", "Lightning Bolt", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Coruscation Mage");
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(s.life(1), 20 - 3 - 1);
+        cast(&mut s, "Gray Ogre");
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(s.life(1), 20 - 3 - 1, "creature spells do not ping");
+    }
+
+    #[test]
+    fn coruscation_mage_offspring_makes_a_one_one_token_copy() {
+        let mut s = five_color_unfunded_setup(&["Coruscation Mage"]);
+        let id = move_to_hand(&mut s, "Coruscation Mage");
+        s.set_player_mana_pool(0, "3R");
+        cast_card(&mut s, id);
+        pay_or_decline(&mut s, true);
+        resolve_everything(&mut s);
+        let mages = s.battlefield_permanents_named(0, "Coruscation Mage");
+        assert_eq!(mages.len(), 2);
+        let mut pts: Vec<_> = mages
+            .iter()
+            .map(|m| s.game().characteristics(*m).pt())
+            .collect();
+        pts.sort();
+        assert_eq!(pts, vec![(1, 1), (2, 2)]);
+    }
+
+    #[test]
+    fn daring_waverider_casts_a_cheap_spell_from_the_graveyard_then_exiles_it() {
+        let mut s = five_color_setup(&["Daring Waverider", "Lightning Bolt"]);
+        let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        let life = s.life(1);
+        enter_until_target(&mut s, "Daring Waverider");
+        assert!(s.choose_target(Target::GraveyardCard(bolt)));
+        resolve_top(&mut s);
+        crate::support::play::choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        resolve_everything(&mut s);
+        assert_eq!(s.life(1), life - 3);
+        assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Exile));
+    }
+
+    #[test]
+    fn downwind_ambusher_shrinks_any_opposing_creature_with_its_first_mode() {
+        let mut s = five_color_setup(&["Downwind Ambusher", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ambusher = library_card(&s, 0, "Downwind Ambusher");
+        move_card(&mut s, ambusher, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_everything(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (1, 1));
+    }
+
+    #[test]
+    fn downwind_ambusher_destroys_only_a_creature_dealt_damage_this_turn() {
+        let mut s = five_color_setup(&["Downwind Ambusher", "Eddymurk Crab", "Lightning Bolt"]);
+        let hurt = s.force_permanent_on_battlefield(1, "Eddymurk Crab");
+        let fresh = s.force_permanent_on_battlefield(1, "Eddymurk Crab");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(hurt)));
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        let ambusher = library_card(&s, 0, "Downwind Ambusher");
+        move_card(&mut s, ambusher, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        choose_mode(&mut s, 1);
+        assert!(
+            !s.choose_target(Target::Permanent(fresh)),
+            "undamaged creature is not a legal target"
+        );
+        assert!(s.choose_target(Target::Permanent(hurt)));
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Eddymurk Crab").len(), 1);
+    }
+
+    #[test]
+    fn driftgloom_coyote_exiles_a_small_creature_and_grows() {
+        let mut s = five_color_setup(&["Driftgloom Coyote", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        enter_until_target(&mut s, "Driftgloom Coyote");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
+        let coyote = s.battlefield_permanents_named(0, "Driftgloom Coyote")[0];
+        assert_eq!(counters_of(&s, coyote, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    #[test]
+    fn driftgloom_coyote_gets_no_counter_for_power_three_and_returns_the_creature_when_it_leaves() {
+        let mut s = five_color_setup(&["Driftgloom Coyote", "Byway Barterer"]);
+        let big = s.force_permanent_on_battlefield(1, "Byway Barterer");
+        let coyote_card = enter_until_target(&mut s, "Driftgloom Coyote");
+        assert!(s.choose_target(Target::Permanent(big)));
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Byway Barterer").len(), 0);
+        let coyote = s.battlefield_permanents_named(0, "Driftgloom Coyote")[0];
+        assert_eq!(counters_of(&s, coyote, CounterKind::PlusOnePlusOne), 0);
+        let on_field = now(&s, coyote_card);
+        move_card(&mut s, on_field, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Byway Barterer").len(), 1);
+    }
+
+    #[test]
+    fn essence_channeler_has_flying_and_vigilance_only_after_you_lose_life() {
+        let mut s = five_color_setup(&["Essence Channeler", "Lightning Bolt"]);
+        let c = s.force_permanent_on_battlefield(0, "Essence Channeler");
+        assert!(!keywords(&s, c).has(Keyword::Flying));
+        bolt_at(&mut s, 0);
+        assert!(keywords(&s, c).has(Keyword::Flying));
+        assert!(keywords(&s, c).has(Keyword::Vigilance));
+    }
+
+    #[test]
+    fn essence_channeler_grows_on_life_gain_and_hands_its_counters_to_a_creature_when_it_dies() {
+        let mut s = five_color_setup(&["Essence Channeler", "Agate-Blade Assassin", "Gray Ogre"]);
+        let c = s.force_permanent_on_battlefield(0, "Essence Channeler");
+        let assassin = s.force_permanent_on_battlefield(0, "Agate-Blade Assassin");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        attack(&mut s, assassin);
+        assert_eq!(counters_of(&s, c, CounterKind::PlusOnePlusOne), 1);
+        let card = permanent(&s, c).object;
+        move_card(&mut s, card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if !s.game().state.pending_triggers.is_empty() {
+            s.pass_priority();
+        }
+        while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        resolve_everything(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    }
 }
