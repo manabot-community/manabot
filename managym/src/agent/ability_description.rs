@@ -494,9 +494,17 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             condition_description(condition, attached),
             condition_text(triggering_noun(condition), holds)
         ),
-        TriggerCondition::Sacrificed { subject } => {
-            format!("Whenever {} is sacrificed", subject_description(subject, attached))
-        }
+        TriggerCondition::Sacrificed {
+            subject,
+            per: Per::Object,
+        } => format!("Whenever {} is sacrificed", subject_description(subject, attached)),
+        TriggerCondition::Sacrificed {
+            subject,
+            per: Per::Batch,
+        } => format!(
+            "Whenever {} sacrificed",
+            one_or_more(subject, "permanents", attached)
+        ),
         TriggerCondition::Trains { subject } => {
             format!("Whenever {} trains", subject_description(subject, attached))
         }
@@ -7819,6 +7827,7 @@ mod tests {
             (
                 TriggerCondition::Sacrificed {
                     subject: TriggerSubject::another_you_control(CardPredicate::default()),
+                    per: Per::Object,
                 },
                 "Whenever another permanent you control is sacrificed",
             ),

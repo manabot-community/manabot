@@ -495,6 +495,9 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
             }),
         // The loss that would match it ends a two-seat game first.
         TriggerCondition::ChosenPlayerLoses => EventKinds::NONE,
+        TriggerCondition::Sacrificed {
+            per: Per::Batch, ..
+        } => EventKinds::of(EventKind::Simultaneous),
         TriggerCondition::Sacrificed { .. } | TriggerCondition::Exploits { .. } => {
             EventKinds::of(EventKind::PermanentSacrificed)
         }
@@ -1670,6 +1673,7 @@ impl Game {
                         event,
                         GameEvent::PermanentTapped { .. }
                             | GameEvent::CardMoved { .. }
+                            | GameEvent::PermanentSacrificed { .. }
                             | GameEvent::CountersPut { .. }
                             | GameEvent::PlayerCountersPut { .. }
                             | GameEvent::DamageDealt { .. }
@@ -4777,7 +4781,10 @@ impl Game {
                     Asker::Source(source_object),
                 )
             }
-            (TriggerCondition::Sacrificed { subject }, GameEvent::PermanentSacrificed { .. }) => {
+            (
+                TriggerCondition::Sacrificed { subject, .. },
+                GameEvent::PermanentSacrificed { .. },
+            ) => {
                 self.subject_matches_moved_object(
                     subject,
                     source_object,

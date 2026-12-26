@@ -2123,6 +2123,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::Sacrificed {
             subject: TriggerSubject::another_you_control(CardPredicate::creature()),
+            per: Per::Object,
         },
         TriggerCondition::Exploits {
             subject: TriggerSubject::you_control(CardPredicate::creature()),

@@ -6221,6 +6221,89 @@ mod creatures_1b {
         }
     }
 
+    fn squirrel_tokens(s: &Scenario) -> usize {
+        s.battlefield_permanents_named(0, "Squirrel Token").len()
+    }
+
+    /// XMage `CamelliaTheSeedmiserTest`: each separate sacrifice of a Food
+    /// makes a Squirrel, whether it pays for the Food's own ability or is the
+    /// forage of Camellia's; a sacrificed non-Food makes none.
+    #[test]
+    fn camellia_makes_a_squirrel_for_each_separate_food_sacrifice() {
+        use crate::support::play::activate_first;
+        use managym::state::game_object::PlayerId;
+        let mut s = five_color_setup(&["Camellia, the Seedmiser"]);
+        let camellia = s.force_permanent_on_battlefield(0, "Camellia, the Seedmiser");
+        let foods: Vec<_> = (0..3)
+            .map(|_| s.game_mut().create_token("token.food", PlayerId(0)).unwrap())
+            .collect();
+        assert_eq!(squirrel_tokens(&s), 0);
+        s.set_player_mana_pool(0, "2");
+        activate_first(&mut s, foods[0]);
+        settle(&mut s);
+        assert_eq!(squirrel_tokens(&s), 1, "one Food, one Squirrel");
+        s.set_player_mana_pool(0, "2");
+        activate_first(&mut s, foods[1]);
+        settle(&mut s);
+        assert_eq!(squirrel_tokens(&s), 2, "sequential sacrifices trigger separately");
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+        // Forage sacrificing the last Food is a sacrifice too.
+        let food = permanent_named(&s, "Food Token");
+        let pick = s.game().state.permanents[food].as_ref().unwrap().object;
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, camellia, 0);
+        crate::support::play::select_card(&mut s, pick);
+        settle(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(squirrel_tokens(&s), 3);
+    }
+
+    /// XMage's third scenario, CR 603.2c: Scavenger's Talent sacrifices three
+    /// Foods at once, so "one or more Foods" triggers Camellia once.
+    #[test]
+    fn camellia_triggers_once_for_foods_sacrificed_together() {
+        use crate::support::play::choose;
+        use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+        use managym::state::game_object::PlayerId;
+        let mut s = five_color_setup(&["Scavenger's Talent", "Camellia, the Seedmiser"]);
+        let class = s.force_permanent_on_battlefield(0, "Scavenger's Talent");
+        s.force_permanent_on_battlefield(0, "Camellia, the Seedmiser");
+        level_up(&mut s, class, "1B");
+        level_up(&mut s, class, "2B");
+        let picks: Vec<_> = (0..3)
+            .map(|_| {
+                let id = s.game_mut().create_token("token.food", PlayerId(0)).unwrap();
+                s.game().state.permanents[id].as_ref().unwrap().object
+            })
+            .collect();
+        let foods = s.battlefield_permanents_named(0, "Food Token").len();
+        s.advance_to_active_step(0, StepKind::End);
+        s.pass_priority();
+        s.pass_priority();
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        for pick in picks {
+            crate::support::play::select_card(&mut s, pick);
+        }
+        for _ in 0..12 {
+            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+                crate::support::play::target_opponent(&mut s);
+            } else if matches!(s.action_space().kind, ActionSpaceKind::Priority) {
+                if s.game().state.stack_objects.is_empty() {
+                    break;
+                }
+                s.pass_priority();
+            } else {
+                break;
+            }
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Food Token").len(),
+            foods - 3
+        );
+        assert_eq!(squirrel_tokens(&s), 1, "one batch, one Squirrel");
+    }
+
     fn foraged_by(s: &Scenario, player: usize) -> usize {
         s.game()
             .state

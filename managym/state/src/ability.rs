@@ -692,8 +692,15 @@ pub enum TriggerCondition {
     /// that becomes a token as it enters (CR 111.12, 608.3f).
     WasCreated { condition: Box<TriggerCondition> },
     /// "Whenever [subject] is sacrificed" (CR 701.21): once per sacrificed
-    /// permanent, matched as it last existed on the battlefield.
-    Sacrificed { subject: TriggerSubject },
+    /// permanent (`Object`), or once for one or more permanents sacrificed
+    /// together (`Batch`, CR 603.2c), matched as they last existed on the
+    /// battlefield.
+    Sacrificed {
+        subject: TriggerSubject,
+        #[author(default = Per::Object)]
+        #[serde(default, skip_serializing_if = "Per::is_object")]
+        per: Per,
+    },
     /// "Whenever [subject] exploits a [sacrificed]" (CR 702.110b): its
     /// exploit ability's controller sacrificed a `sacrificed` creature as
     /// that ability resolved, with `subject` still on the battlefield.
@@ -10888,7 +10895,7 @@ impl TriggerCondition {
         match self {
             Self::Dies { subject, .. }
             | Self::LeavesTheBattlefield { subject, .. }
-            | Self::Sacrificed { subject } => Some(subject),
+            | Self::Sacrificed { subject, .. } => Some(subject),
             _ => None,
         }
     }

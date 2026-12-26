@@ -338,7 +338,7 @@
     "scryfall_id": "f77049a6-0f22-415b-bc89-20bcb32accf6",
     "name": "Barkform Harvester",
     "mana_cost": "{3}",
-    "types": ["Artifact", "Creature"],
+    "types": ["Creature", "Artifact"],
     "subtypes": ["Shapeshifter"],
     "power": 2,
     "toughness": 3,
@@ -1080,6 +1080,68 @@
     "text_box": "Mill four cards. You may put a permanent card from among the cards milled this way into your hand. If you control a Squirrel or returned a Squirrel card to your hand this way, create a Food token. (To mill four cards, put the top four cards of your library into your graveyard. A Food token is an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")"
   },
   {
+    "key": "blb.camellia_the_seedmiser",
+    "scryfall_id": "2c16eaec-924c-42f6-9fea-07edd7ed93b9",
+    "name": "Camellia, the Seedmiser",
+    "mana_cost": "{1}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Squirrel", "Warlock"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Sacrificed",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Food"}}
+            },
+            "per": "Batch"
+          },
+          "program": [{"effect": "CreateToken", "token": "token.squirrel_1_1_g", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": ["Forage"],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "source_relation": "Other",
+                "subtype": "Squirrel"
+              }
+            },
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"subtype": "Squirrel"},
+            "another": true
+          }
+        },
+        "modifications": [{"AddKeywords": ["menace"]}]
+      }
+    ],
+    "text_box": "Menace\nOther Squirrels you control have menace.\nWhenever you sacrifice one or more Foods, create a 1/1 green Squirrel creature token.\n{2}, Forage: Put a +1/+1 counter on each other Squirrel you control. (To forage, exile three cards from your graveyard or sacrifice a Food.)"
+  },
+  {
     "key": "blb.caretakers_talent",
     "scryfall_id": "ad5ea98a-e36e-4ab9-b4da-cc572f3777db",
     "name": "Caretaker's Talent",
@@ -1149,79 +1211,6 @@
       }
     ],
     "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhenever one or more tokens you control enter, draw a card. This ability triggers only once each turn.\n{W}: Level 2\nWhen this Class becomes level 2, create a token that's a copy of target token you control.\n{3}{W}: Level 3\nCreature tokens you control get +2/+2."
-  },
-  {
-    "key": "blb.camellia_the_seedmiser",
-    "scryfall_id": "2c16eaec-924c-42f6-9fea-07edd7ed93b9",
-    "name": "Camellia, the Seedmiser",
-    "mana_cost": "{1}{B}{G}",
-    "supertypes": [
-      "Legendary"
-    ],
-    "types": [
-      "Creature"
-    ],
-    "subtypes": [
-      "Squirrel",
-      "Warlock"
-    ],
-    "power": 3,
-    "toughness": 3,
-    "keywords": [
-      "menace"
-    ],
-    "statics": [
-      {
-        "static": "Continuous",
-        "scope": {
-          "Matching": {
-            "whose": {
-              "controlled_by": "You"
-            },
-            "predicate": {
-              "subtype": "Squirrel"
-            },
-            "another": true
-          }
-        },
-        "modifications": [
-          {
-            "AddKeywords": [
-              "menace"
-            ]
-          }
-        ]
-      }
-    ],
-    "activated_abilities": [
-      {
-        "costs": [
-          "Forage"
-        ],
-        "mana_cost": "{2}",
-        "effects": [
-          {
-            "effect": "PutCounters",
-            "on": {
-              "select": "Each",
-              "clause": {
-                "zones": [
-                  "Battlefield"
-                ],
-                "whose": {
-                  "controlled_by": "You"
-                },
-                "subtype": "Squirrel",
-                "source_relation": "Other"
-              }
-            },
-            "kind": "plus_one_plus_one",
-            "amount": 1
-          }
-        ]
-      }
-    ],
-    "text_box": "Menace\nOther Squirrels you control have menace.\nWhenever you sacrifice one or more Foods, create a 1/1 green Squirrel creature token.\n{2}, Forage: Put a +1/+1 counter on each other Squirrel you control. (To forage, exile three cards from your graveyard or sacrifice a Food.)"
   },
   {
     "key": "blb.cindering_cutthroat",
@@ -1514,13 +1503,15 @@
       {
         "Triggered": {
           "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
-          "program": [{"effect": "OptionalPayment", "cost": "Forage", "if_paid": []}]
+          "program": [{"effect": "OptionalPayment", "cost": "Forage"}]
         }
       },
       {
         "Triggered": {
           "condition": {"when": "Performs", "who": "You", "any_of": ["Forage"]},
-          "program": [{"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}]
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
         }
       }
     ],
@@ -1668,7 +1659,14 @@
                         "spec": {
                           "zones": ["Graveyard"],
                           "whose": {"owned_by": "You"},
-                          "card_types_any": ["Artifact", "Battle", "Creature", "Enchantment", "Land", "Planeswalker"]
+                          "card_types_any": [
+                            "Artifact",
+                            "Battle",
+                            "Creature",
+                            "Enchantment",
+                            "Land",
+                            "Planeswalker"
+                          ]
                         },
                         "min": 1,
                         "max": 1

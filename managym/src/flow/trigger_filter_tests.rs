@@ -424,7 +424,7 @@ fn coarse_filter_admits_trigger_occurrences() {
         controller: player,
         exploiter: Some(object),
     };
-    check(C::Sacrificed { subject: This }, sacrifice.clone());
+    check(C::Sacrificed { subject: This, per: Per::Object }, sacrifice.clone());
     check(
         C::Exploits {
             subject: This,
