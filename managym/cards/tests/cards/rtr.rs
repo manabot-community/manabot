@@ -1127,3 +1127,20 @@ fn supreme_verdict_survives_a_real_counterspell() {
     assert_eq!(zone_of(&s, a), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, b), Some(ZoneType::Graveyard));
 }
+
+/// Ethereal Armor counts every enchantment its controller controls, itself
+/// included, and grants first strike.
+#[test]
+fn ethereal_armor_counts_enchantments_you_control() {
+    use crate::support::{game::five_color_setup, play::cast};
+    let mut s = five_color_setup(&["Ethereal Armor", "Gray Ogre", "Valgavoth's Lair"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Valgavoth's Lair");
+    s.set_player_mana_pool(0, "W");
+    cast(&mut s, "Ethereal Armor");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let c = s.game().characteristics(ogre);
+    assert_eq!(c.pt(), (4, 4), "Armor and the Lair are two enchantments");
+    assert!(c.keywords.has(managym::state::card::Keyword::FirstStrike));
+}

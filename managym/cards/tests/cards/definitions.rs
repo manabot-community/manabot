@@ -3261,6 +3261,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
         5,
         &[
             "Codie, Vociferous Codex",
+            "Cursed Recording",
             "Ether",
             "Flamehold Grappler",
             "Gadwick's First Duel",

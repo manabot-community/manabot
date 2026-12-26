@@ -6015,3 +6015,230 @@ mod cube_rooms {
         crate::support::inspect::zone_of(s, id)
     }
 }
+
+/// Duskmourn enchantments, artifacts and lands (part 1 of 2).
+mod permanents_part_one {
+    use super::*;
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::{activate, bolt, cast, move_and_settle, select_card},
+    };
+    use managym::state::{
+        card::SpellProfile, game_object::Target, permanent::Designation, zone::ZoneType,
+    };
+
+    fn on_ogre(name: &str, mana: &str, opponent: bool) -> (Scenario, PermanentId) {
+        let mut s = five_color_setup(&[name, "Gray Ogre", "Savannah Lions"]);
+        let ogre = s.force_permanent_on_battlefield(opponent as usize, "Gray Ogre");
+        s.set_player_mana_pool(0, mana);
+        cast(&mut s, name);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        (s, ogre)
+    }
+
+    #[test]
+    fn glimmerlight_makes_a_glimmer_and_equips_for_one() {
+        let mut s = five_color_setup(&["Glimmerlight", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "2");
+        cast(&mut s, "Glimmerlight");
+        settle(&mut s);
+        let glimmer = permanent_named(&s, "Glimmer Token");
+        let c = s.game().characteristics(glimmer);
+        assert_eq!(c.pt(), (1, 1));
+        assert!(c.types.is_creature() && c.types.is_enchantment());
+        let gear = permanent_named(&s, "Glimmerlight");
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, gear, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+    }
+
+    #[test]
+    fn frantic_strength_gives_plus_two_and_trample() {
+        let (s, ogre) = on_ogre("Frantic Strength", "2G", false);
+        let c = s.game().characteristics(ogre);
+        assert_eq!(c.pt(), (4, 4));
+        assert!(c.keywords.has(Keyword::Trample));
+    }
+
+    #[test]
+    fn duskmourns_domination_steals_shrinks_and_strips_abilities() {
+        let mut s = five_color_setup(&["Duskmourn's Domination", "Savannah Lions"]);
+        let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        s.set_player_mana_pool(0, "4UU");
+        cast(&mut s, "Duskmourn's Domination");
+        assert!(s.choose_target(Target::Permanent(lions)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Savannah Lions").len(), 1);
+        let c = s.game().characteristics(lions);
+        assert_eq!(c.pt(), (-1, 1));
+        assert!(!c.keywords.has(Keyword::FirstStrike));
+    }
+
+    #[test]
+    fn bear_trap_flashes_in_and_deals_three_when_sacrificed() {
+        let mut s = five_color_setup(&["Bear Trap", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let trap = s.force_permanent_on_battlefield(0, "Bear Trap");
+        s.set_player_mana_pool(0, "3");
+        activate(&mut s, trap, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        assert!(s.battlefield_permanents_named(0, "Bear Trap").is_empty());
+    }
+
+    #[test]
+    fn shardmages_rescue_grants_hexproof_only_the_turn_it_entered() {
+        let (mut s, ogre) = on_ogre("Shardmage's Rescue", "W", false);
+        let c = s.game().characteristics(ogre);
+        assert_eq!(c.pt(), (3, 3));
+        assert!(c.keywords.has(Keyword::Hexproof));
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        let c = s.game().characteristics(ogre);
+        assert_eq!(c.pt(), (3, 3));
+        assert!(!c.keywords.has(Keyword::Hexproof));
+    }
+
+    #[test]
+    fn trapped_in_the_screen_exiles_until_it_leaves() {
+        let mut s = five_color_setup(&["Trapped in the Screen", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        s.set_player_mana_pool(0, "2W");
+        cast(&mut s, "Trapped in the Screen");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+        let screen = card_of(&s, permanent_named(&s, "Trapped in the Screen"));
+        move_and_settle(&mut s, screen, ZoneType::Graveyard);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+    }
+
+    #[test]
+    fn baseball_bat_attaches_on_entry() {
+        let mut s = five_color_setup(&["Baseball Bat", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "WG");
+        cast(&mut s, "Baseball Bat");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+    }
+
+    #[test]
+    fn cracked_skull_discards_a_nonland_and_destroys_on_damage() {
+        let mut s = five_color_setup(&["Cracked Skull", "Gray Ogre", "Lightning Bolt", "Forest"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_card_in_hand(1, "Forest");
+        s.force_card_in_hand(1, "Lightning Bolt");
+        let bolt_card = crate::support::inspect::owned_card(&s, 1, "Lightning Bolt");
+        s.set_player_mana_pool(0, "2B");
+        cast(&mut s, "Cracked Skull");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        crate::support::play::target_opponent(&mut s);
+        for _ in 0..4 {
+            if crate::support::inspect::has_action(&s, |a| matches!(a, Action::SelectCard { .. })) {
+                break;
+            }
+            s.pass_priority();
+        }
+        select_card(&mut s, bolt_card);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, bolt_card), Some(ZoneType::Graveyard));
+        bolt(&mut s, ogre);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
+
+    #[test]
+    fn cursed_recording_counts_casts_and_copies_without_counting_the_copy() {
+        let mut s = five_color_setup(&[
+            "Cursed Recording",
+            "Gray Ogre",
+            "Savannah Lions",
+            "Lightning Bolt",
+        ]);
+        let rec = s.force_permanent_on_battlefield(0, "Cursed Recording");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let second = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        activate(&mut s, rec, 0);
+        settle(&mut s);
+        assert!(tapped(&s, rec));
+        cast_bolt(&mut s, ogre);
+        assert_eq!(counters_of(&s, rec, CounterKind::Time), 1);
+        set_counters(&mut s, rec, CounterKind::Time, 6);
+        cast_bolt(&mut s, second);
+        assert_eq!(counters_of(&s, rec, CounterKind::Time), 0);
+        assert!(s.life(0) <= 0);
+    }
+
+    fn cast_bolt(s: &mut Scenario, target: PermanentId) {
+        s.set_player_mana_pool(0, "R");
+        cast(s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(s);
+    }
+
+    #[test]
+    fn haunted_screen_becomes_a_seven_seven_spirit_once() {
+        let mut s = five_color_setup(&["Haunted Screen"]);
+        let screen = s.force_permanent_on_battlefield(0, "Haunted Screen");
+        s.set_player_mana_pool(0, "7");
+        activate(&mut s, screen, 2);
+        settle(&mut s);
+        let c = s.game().characteristics(screen);
+        assert_eq!(c.pt(), (7, 7));
+        assert!(c.types.is_creature() && c.has_subtype("Spirit"));
+        s.set_player_mana_pool(0, "7");
+        assert!(!crate::support::play::offers_ability(&mut s, screen, 2));
+    }
+
+    #[test]
+    fn bottomless_pool_bounces_on_unlock() {
+        const POOL: &str = "Bottomless Pool // Locker Room";
+        let mut s = five_color_setup(&[POOL, "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = move_to_hand(&mut s, POOL);
+        crate::support::play::cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        let room = permanent_of(&s, card).unwrap();
+        let door = s.game().state.permanents[room].as_ref().unwrap();
+        assert!(door.has_designation(Designation::LeftDoorUnlocked));
+    }
+
+    #[test]
+    fn valgavoths_lair_enters_tapped_and_taps_for_the_chosen_color() {
+        use crate::support::play::{choose_entry_value, tap_for_mana};
+        let mut s = crate::support::game::five_color_unfunded_setup(&["Valgavoth's Lair"]);
+        let card = move_to_hand(&mut s, "Valgavoth's Lair");
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == card),
+        );
+        choose_entry_value(&mut s, "Red");
+        settle(&mut s);
+        let land = s.battlefield_permanents_named(0, "Valgavoth's Lair")[0];
+        assert!(tapped(&s, land));
+        assert!(keywords(&s, land).has(Keyword::Hexproof));
+        assert!(s.game().characteristics(land).types.is_enchantment());
+        s.game_mut().state.permanents[land].as_mut().unwrap().tapped = false;
+        s.allow_priority_floats();
+        tap_for_mana(&mut s, land);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+        assert_eq!(
+            s.game().state.players[0].mana_pool,
+            managym::state::mana::Mana::parse("R")
+        );
+    }
+}
