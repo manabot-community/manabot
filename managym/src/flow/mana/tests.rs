@@ -905,13 +905,17 @@ fn pinned_chosen_tap_cannot_also_produce_mana() {
         coupled: None,
         life_colors: 0,
         cache: None,
-        sources: Arc::new(vec![source(0, Some("U"), vec![]), source(1, None, vec![])]),
+        sources: Arc::new(vec![
+            source(0, Some("U"), vec![]),
+            source(1, None, vec![]),
+            source(2, None, vec![]),
+        ]),
         life: life_budget(3),
     };
     let obligations = [
         Obligation::Choose(ChosenObjects {
             how: How::Tapped,
-            candidates: vec![PermanentId(0), PermanentId(1)].into(),
+            candidates: vec![PermanentId(0), PermanentId(1), PermanentId(2)].into(),
             remaining: 1,
         }),
         pay("U"),
@@ -924,7 +928,13 @@ fn pinned_chosen_tap_cannot_also_produce_mana() {
     };
     assert!(!payable(0));
     assert!(payable(1));
-    assert!(!payable(2));
+    assert!(payable(2));
+    assert!(!payable(3));
+
+    let mut classes = super::SourceClassCache::new(&model, &obligations, &[]);
+    classes.insert(1, (), payable(1));
+    assert_eq!(classes.get(2, ()), Some(true));
+    assert_eq!(classes.get(0, ()), None);
 }
 
 #[test]
