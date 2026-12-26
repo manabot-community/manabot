@@ -200,6 +200,35 @@
     "text_box": "{T}: Add {B}.\n{T}: Add {R}. Activate only if you control a Swamp or a Mountain."
   },
   {
+    "key": "dsk.break_down_the_door",
+    "scryfall_id": "209e9bbc-a15d-47fc-b149-6b0c57dd09ea",
+    "name": "Break Down the Door",
+    "mana_cost": "{2}{G}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Move",
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"},
+              "to": "Exile"
+            }
+          ],
+          [
+            {
+              "effect": "Move",
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Enchantment"},
+              "to": "Exile"
+            }
+          ],
+          ["ManifestDread"]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Exile target artifact.\n• Exile target enchantment.\n• Manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
     "key": "dsk.chainsaw",
     "scryfall_id": "54e0c2cd-fa5f-427d-8e15-6066f002a8e3",
     "name": "Chainsaw",
@@ -1950,6 +1979,36 @@
     "text_box": "This creature has first strike during your turn.\nWhenever an opponent draws a card, this creature deals 1 damage to them."
   },
   {
+    "key": "dsk.rite_of_the_moth",
+    "scryfall_id": "0e79123f-accd-4193-8c72-b750e0d6f3fa",
+    "name": "Rite of the Moth",
+    "mana_cost": "{1}{W}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_type": "Creature"
+        },
+        "to": "Battlefield",
+        "with_counters": [{"kind": "finality"}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{3}{W}{W}{B}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Return target creature card from your graveyard to the battlefield with a finality counter on it. (If a creature with a finality counter on it would die, exile it instead.)\nFlashback {3}{W}{W}{B} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
     "key": "dsk.roaring_furnace",
     "scryfall_id": "94352ffb-d716-484d-b018-4e1c033ef2f3",
     "name": "Roaring Furnace // Steaming Sauna",
@@ -2044,6 +2103,28 @@
       }
     ],
     "text_box": "Haste\nWhenever this creature is dealt damage, it deals that much damage to any other target. If a player is dealt damage this way, they can't gain life for the rest of the game."
+  },
+  {
+    "key": "dsk.seized_from_slumber",
+    "scryfall_id": "24456083-0c76-46c5-9b18-8d468702df69",
+    "name": "Seized from Slumber",
+    "mana_cost": "{4}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "target": {"Matching": {"predicate": {"tapped": true}}},
+        "change": {"Reduce": {"amount": {"Generic": 3}}}
+      }
+    ],
+    "text_box": "This spell costs {3} less to cast if it targets a tapped creature.\nDestroy target creature."
   },
   {
     "key": "dsk.sheltered_by_ghosts",
@@ -2410,6 +2491,22 @@
       }
     ],
     "text_box": "Target creature gets +3/+0 until end of turn. When it dies this turn, manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
+    "key": "dsk.twist_reality",
+    "scryfall_id": "644714dd-7a0b-4d4b-9a61-8f6e505b1d22",
+    "name": "Twist Reality",
+    "mana_cost": "{1}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [{"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}}],
+          ["ManifestDread"]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Counter target spell.\n• Manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
   },
   {
     "key": "dsk.twitching_doll",
@@ -2792,6 +2889,28 @@
     "text_box": "Deathtouch\nWhenever this creature deals combat damage to a player, they lose half their life, rounded up.\nWhen this creature dies, if it had no counters on it, return it to the battlefield tapped under its owner's control with two stun counters on it."
   },
   {
+    "key": "dsk.unwanted_remake",
+    "scryfall_id": "7b54447f-1daf-4352-b5c3-3c0ec8b8f4d0",
+    "name": "Unwanted Remake",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Destroy", "what": "Target"},
+          {"effect": "ForPlayer", "player": "TargetController", "effects": ["ManifestDread"]}
+        ]
+      }
+    ],
+    "text_box": "Destroy target creature. Its controller manifests dread. (That player looks at the top two cards of their library, then puts one onto the battlefield face down as a 2/2 creature and the other into their graveyard. If it's a creature card, it can be turned face up any time for its mana cost.)"
+  },
+  {
     "key": "dsk.valgavoth_terror_eater",
     "scryfall_id": "7740ff55-67bb-409e-90f7-2c2c8b8c770a",
     "name": "Valgavoth, Terror Eater",
@@ -2845,6 +2964,61 @@
       {"effect": "PutCounters", "on": "Remembered", "kind": "plus_one_plus_one", "amount": "X"}
     ],
     "text_box": "Manifest dread X times, then put X +1/+1 counters on each of those creatures. (To manifest dread, look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
+    "key": "dsk.vanish_from_sight",
+    "scryfall_id": "5254988b-3113-42f7-b751-517ffb3b40f0",
+    "name": "Vanish from Sight",
+    "mana_cost": "{3}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "OwnerPutsIntoLibrary",
+        "target": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+        "top": true
+      },
+      {"effect": "Surveil", "count": 1}
+    ],
+    "text_box": "Target nonland permanent's owner puts it on their choice of the top or bottom of their library. Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "dsk.vengeful_possession",
+    "scryfall_id": "d6918d50-a4c3-40d8-9480-343f14773a69",
+    "name": "Vengeful Possession",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "GainControl", "player": "You", "what": "Target", "duration": "EndOfTurn"},
+          {"effect": "Untap", "what": "Target"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "May",
+            "effects": [
+              {"effect": "Discard"},
+              {
+                "effect": "If",
+                "condition": {"if": "CardsThisWayMatch"},
+                "then": [{"effect": "DrawCards", "count": 1}]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Gain control of target creature until end of turn. Untap it. It gains haste until end of turn. You may discard a card. If you do, draw a card."
   },
   {
     "key": "dsk.violent_urge",

@@ -6436,3 +6436,153 @@ mod dsk3_slice1 {
         }
     }
 }
+
+mod dsk3_slice2 {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard, Scenario},
+        inspect::{card_of, counters_of, library, zone_of},
+        play::{cast, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::{
+        game_object::{PermanentId, Target},
+        permanent::CounterKind,
+        zone::ZoneType,
+    };
+
+    fn setup(spell: &str, extra: &[&str]) -> Scenario {
+        let mut names = vec![spell];
+        names.extend_from_slice(extra);
+        names.extend_from_slice(&["Hill Giant", "Gray Ogre"]);
+        five_color_setup(&names)
+    }
+
+    fn cast_at(s: &mut Scenario, name: &str, targets: &[Target]) {
+        cast(s, name);
+        for t in targets {
+            assert!(s.choose_target(*t), "{name}: target refused");
+        }
+        settle(s);
+    }
+
+    fn target_creature(s: &mut Scenario, tap: bool) -> PermanentId {
+        let id = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        if tap {
+            s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+        }
+        id
+    }
+
+    #[test]
+    fn seized_from_slumber_costs_three_less_against_a_tapped_creature() {
+        // Exactly {1}{W} funds the tapped case; {4}{W} the untapped one.
+        for (tap, pool) in [(true, "1W"), (false, "4W")] {
+            let mut s = crate::support::game::five_color_unfunded_setup(&[
+                "Seized from Slumber",
+                "Gray Ogre",
+            ]);
+            s.set_player_mana_pool(0, pool);
+            let ogre = target_creature(&mut s, tap);
+            let card = card_of(&s, ogre);
+            cast_at(&mut s, "Seized from Slumber", &[Target::Permanent(ogre)]);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        }
+    }
+
+    #[test]
+    fn unwanted_remake_manifests_for_the_destroyed_creatures_controller() {
+        let mut s = setup("Unwanted Remake", &[]);
+        let ogre = target_creature(&mut s, false);
+        let before = library(&s, 1).len();
+        cast_at(&mut s, "Unwanted Remake", &[Target::Permanent(ogre)]);
+        crate::support::play::resolve_top(&mut s);
+        settle(&mut s);
+        let faces = s
+            .game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .filter(|p| p.entered_face_down)
+            .count();
+        assert_eq!(faces, 1);
+        assert_eq!(library(&s, 1).len(), before - 2);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
+    }
+
+    #[test]
+    fn rite_of_the_moth_returns_with_finality_and_flashes_back() {
+        let mut s = setup("Rite of the Moth", &[]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        cast(&mut s, "Rite of the Moth");
+        let _ = s.choose_target(Target::GraveyardCard(ogre));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let giants = s.battlefield_permanents_named(0, "Hill Giant");
+        assert_eq!(giants.len(), 1);
+        assert_eq!(counters_of(&s, giants[0], CounterKind::Finality), 1);
+    }
+
+    #[test]
+    fn twist_reality_counters_or_manifests() {
+        let mut s = setup("Twist Reality", &[]);
+        cast(&mut s, "Twist Reality");
+        choose_mode(&mut s, 1);
+        spend_colorless(&mut s);
+        let before = library(&s, 0).len();
+        crate::support::play::resolve_top(&mut s);
+        let offered = crate::support::inspect::offered_cards(&s);
+        assert_eq!(offered.len(), 2);
+        crate::support::play::select_card(&mut s, offered[0]);
+        settle(&mut s);
+        assert_eq!(library(&s, 0).len(), before - 2);
+        let faces = s
+            .game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .filter(|p| p.entered_face_down)
+            .count();
+        assert_eq!(faces, 1);
+    }
+
+    #[test]
+    fn vengeful_possession_steals_untaps_and_gives_haste() {
+        let mut s = setup("Vengeful Possession", &[]);
+        let ogre = target_creature(&mut s, true);
+        cast_at(&mut s, "Vengeful Possession", &[Target::Permanent(ogre)]);
+        // Declining the optional discard still leaves the creature stolen.
+        while s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+            s.step_action(s.action_space().actions.len() - 1);
+        }
+        let stolen = s.battlefield_permanents_named(0, "Gray Ogre");
+        assert_eq!(stolen.len(), 1);
+        assert!(!crate::support::inspect::tapped(&s, stolen[0]));
+        assert!(crate::support::inspect::keywords(&s, stolen[0])
+            .has(managym::state::card::Keyword::Haste));
+    }
+
+    #[test]
+    fn break_down_the_door_exiles_an_artifact() {
+        let mut s = setup("Break Down the Door", &["Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let card = card_of(&s, ring);
+        cast(&mut s, "Break Down the Door");
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::Permanent(ring)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    #[test]
+    fn vanish_from_sight_lets_the_owner_choose_then_surveils() {
+        let mut s = setup("Vanish from Sight", &[]);
+        let ogre = target_creature(&mut s, false);
+        let card = card_of(&s, ogre);
+        cast_at(&mut s, "Vanish from Sight", &[Target::Permanent(ogre)]);
+        while s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+            s.step_action(0);
+        }
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+    }
+}
