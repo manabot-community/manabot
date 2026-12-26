@@ -1,0 +1,621 @@
+{
+  "Beastie Beatdown": [
+    {
+      "object": "ruling",
+      "oracle_id": "3da5fbe2-e47b-4a1d-9e73-393f37314fa3",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "You can't cast Beastie Beatdown unless you choose a creature you control and a creature an opponent controls as targets."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "3da5fbe2-e47b-4a1d-9e73-393f37314fa3",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If either creature is an illegal target as Beastie Beatdown tries to resolve, the creature you control won't deal damage. If the creature you control is an illegal target, you won't put two +1/+1 counters on it even if you have delirium."
+    }
+  ],
+  "Break Down the Door": [
+    {
+      "object": "ruling",
+      "oracle_id": "a11d8372-87fb-40a2-b638-314c6a5af03b",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "To manifest dread, look at the top two cards of your library. Manifest one (by putting it onto the battlefield face down) and put the other into your graveyard. The card you put onto the battlefield becomes a 2/2 face-down creature with no name, mana cost, creature types, or abilities. It's colorless and has a mana value of 0. Other effects that apply to the permanent can still grant it any characteristics it doesn't have or change the characteristics it does have."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "a11d8372-87fb-40a2-b638-314c6a5af03b",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Any time you have priority, you can turn a manifested permanent you control face up by revealing that it's a creature card (ignoring any copy effects or type-changing effects that might be applying to it) and paying its mana cost. This is a special action. It doesn't use the stack and can't be responded to."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "a11d8372-87fb-40a2-b638-314c6a5af03b",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If a manifested creature would have disguise or morph if it were face up, you may also turn it face up by paying its disguise or morph cost, as appropriate."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "a11d8372-87fb-40a2-b638-314c6a5af03b",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Unlike a face-down creature that was cast using a disguise or morph ability, a manifested creature may still be turned face up after it loses its abilities if it's a creature card."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "a11d8372-87fb-40a2-b638-314c6a5af03b",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If a double-faced card is manifested, it will be put onto the battlefield face down. While face down, it can't transform. If the front face of the card is a creature card, you can turn it face up by paying its mana cost. If you do, its front face will be up."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "a11d8372-87fb-40a2-b638-314c6a5af03b",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If your library contains only one card when you manifest dread, you'll look at that card and put it onto the battlefield face down. You won't have the option to put it into your graveyard instead. If your library contains no cards when you manifest dread, you won't do anything."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "a11d8372-87fb-40a2-b638-314c6a5af03b",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Some cards in the Duskmourn release have abilities that trigger \"whenever you manifest dread.\" In circumstances where you are instructed to manifest dread but can't perform some or all of the steps of manifesting dread (probably because your library has one or fewer cards in it), these abilities will still trigger."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "a11d8372-87fb-40a2-b638-314c6a5af03b",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "At any time, you can look at a face-down spell or permanent you control. You can't look at face-down permanents or spells you don't control unless an effect instructs or allows you to do so."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "a11d8372-87fb-40a2-b638-314c6a5af03b",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If a face-down creature loses its abilities, it can't be turned face up with a disguise or morph ability because it will no longer have that ability (or the associated cost) once face up."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "a11d8372-87fb-40a2-b638-314c6a5af03b",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Because the permanent is on the battlefield both before and after it's turned face up, turning a permanent face up doesn't cause any enters-the-battlefield abilities to trigger."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "a11d8372-87fb-40a2-b638-314c6a5af03b",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Because face-down creatures don't have a name, they can't have the same name as any other creature, even another face-down creature."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "a11d8372-87fb-40a2-b638-314c6a5af03b",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "A permanent that turns face up or face down changes characteristics but is otherwise the same permanent. Spells and abilities that were targeting that permanent and Auras and Equipment that were attached to that permanent aren't affected unless the new characteristics of the object change the legality of those targets or attachments."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "a11d8372-87fb-40a2-b638-314c6a5af03b",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Turning a permanent face up or face down doesn't change whether that permanent is tapped or untapped."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "a11d8372-87fb-40a2-b638-314c6a5af03b",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If a face-down spell leaves the stack and goes to any zone other than the battlefield (if it was countered, for example), you must reveal it. Similarly, if a face-down permanent leaves the battlefield, you must reveal it. You must also reveal all face-down spells and permanents you control if you leave the game or the game ends."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "a11d8372-87fb-40a2-b638-314c6a5af03b",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "You must ensure that your face-down spells and permanents can be easily differentiated from each other. You're not allowed to mix up the cards that represent them on the battlefield to confuse other players. The order in which they entered should remain clear, as well as what ability caused them to be face down. (This includes manifest, disguise, cloak, morph, and a few older effects that turn cards face down.) Common methods for doing this include using markers or dice, or simply placing them in order on the battlefield."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "a11d8372-87fb-40a2-b638-314c6a5af03b",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If something tries to turn a face-down instant or sorcery card on the battlefield face up, reveal that card to show all players it's an instant or sorcery card. The permanent remains on the battlefield face down. Abilities that trigger when a permanent turns face up won't trigger, because even though you revealed the card, it never turned face up."
+    }
+  ],
+  "Cathartic Parting": [
+    {
+      "object": "ruling",
+      "oracle_id": "0ea80bd9-ab7e-4a8f-85b0-167fe7fae43a",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "You may target zero cards in your graveyard and still choose to shuffle your library."
+    }
+  ],
+  "Come Back Wrong": [
+    {
+      "object": "ruling",
+      "oracle_id": "2a9783c5-084b-4cd3-b7fa-ae9d7fed51d1",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Players can't take actions in between the time you destroy the target creature and the time it returns to the battlefield under your control. Notably, they can't try to remove that creature card from the graveyard to stop it from returning to the battlefield."
+    }
+  ],
+  "Commune with Evil": [],
+  "Coordinated Clobbering": [
+    {
+      "object": "ruling",
+      "oracle_id": "b2b65b17-1fb4-42d6-9c6a-376d3f18851b",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If one of the target creatures you control is an illegal target when Coordinated Clobbering begins to resolve (perhaps because it's no longer on the battlefield or because it's tapped), that creature won't deal any damage. If the target creature an opponent controls is an illegal target, no damage will be dealt."
+    }
+  ],
+  "Demonic Counsel": [
+    {
+      "object": "ruling",
+      "oracle_id": "712e3479-722c-40a1-9b61-d5bdde93042b",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "In the case where Demonic Counsel's delirium ability allows you to search your library for any card, you won't have to reveal that card. (You could, but as your demonic counsel, I wouldn't advise it.)"
+    }
+  ],
+  "Don't Make a Sound": [],
+  "Drag to the Roots": [
+    {
+      "object": "ruling",
+      "oracle_id": "ef4c478c-7019-4ec0-8edf-2a3078a8e97a",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Once you've announced that you're casting Drag to the Roots, players can't take any actions until you've finished doing so. Notably, opponents can't try to remove cards from your graveyard to change the cost of Drag to the Roots."
+    }
+  ],
+  "Emerge from the Cocoon": [],
+  "Enter the Enigma": [
+    {
+      "object": "ruling",
+      "oracle_id": "67554654-e751-4679-9e92-f3588525ae4f",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If the target creature is an illegal target when Enter the Enigma tries to resolve, it won't resolve and none of its effects will happen. You won't draw a card."
+    }
+  ],
+  "Final Vengeance": [],
+  "Give In to Violence": [],
+  "Glimmerburst": [],
+  "Grab the Prize": [],
+  "Horrid Vigor": [],
+  "Impossible Inferno": [
+    {
+      "object": "ruling",
+      "oracle_id": "fa7c8092-94da-4147-aa90-0a951d2a8be8",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "You pay all costs and follow all timing rules for cards played this way. For example, if the exiled card is a land card, you may play it only during your main phase while the stack is empty."
+    }
+  ],
+  "Jump Scare": [
+    {
+      "object": "ruling",
+      "oracle_id": "783aab37-3ec3-478f-a4fa-cccdfffbae18",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Jump Scare's versatility makes it an excellent example for card interactions explained in many other release notes entries. Boo!"
+    }
+  ],
+  "Let's Play a Game": [],
+  "Live or Die": [],
+  "Midnight Mayhem": [
+    {
+      "object": "ruling",
+      "oracle_id": "5236a6b5-0a96-4470-ba03-37b6d7a889bb",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Midnight Mayhem affects only Gremlins you control at the time it resolves, including the Gremlin tokens it creates. Gremlins you begin to control later in the turn won't gain menace, lifelink, or haste."
+    }
+  ],
+  "Monstrous Emergence": [
+    {
+      "object": "ruling",
+      "oracle_id": "5542ea4d-34ab-4f89-8894-793a7038f501",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If you chose a creature on the battlefield, use that creature's power when Monstrous Emergence resolves to determine how much damage is dealt. If that creature is no longer on the battlefield when Monstrous Emergence resolves, use that creature's power as it last existed on the battlefield to determine how much damage is dealt."
+    }
+  ],
+  "Murder": [],
+  "Peer Past the Veil": [
+    {
+      "object": "ruling",
+      "oracle_id": "8fb7ad08-9bb2-49f1-8ed0-8cc8abca4fe0",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "The value of X is determined only as Peer Past the Veil resolves, after you discard your hand. Since Peer Past the Veil is still on the stack while it's resolving, it won't count itself."
+    }
+  ],
+  "Rite of the Moth": [
+    {
+      "object": "ruling",
+      "oracle_id": "a7fea839-d7d7-48b4-aeaf-133767532e32",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Finality counters work on any permanent, not only creatures. If a permanent with a finality counter on it would be put into a graveyard from the battlefield, exile it instead."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "a7fea839-d7d7-48b4-aeaf-133767532e32",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Finality counters don't stop permanents from going to zones other than the graveyard from the battlefield. For example, if a permanent with a finality counter on it would be put into its owner's hand from the battlefield, it does so normally."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "a7fea839-d7d7-48b4-aeaf-133767532e32",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Finality counters aren't keyword counters, and a finality counter doesn't give any abilities to the permanent it's on. If that permanent loses its abilities and then would go to a graveyard, it will still be exiled instead."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "a7fea839-d7d7-48b4-aeaf-133767532e32",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Multiple finality counters on a single permanent are redundant."
+    }
+  ],
+  "Say Its Name": [],
+  "Seized from Slumber": [],
+  "Trial of Agony": [
+    {
+      "object": "ruling",
+      "oracle_id": "4ef07e5a-3dc3-41dd-a3a9-e8812b4d40d3",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If one of the two target creatures is an illegal target when Trial of Agony resolves, the remaining creature's controller must choose the remaining creature. Trial of Agony will deal 5 damage to that creature."
+    }
+  ],
+  "Twist Reality": [
+    {
+      "object": "ruling",
+      "oracle_id": "55b0518e-9c87-4f0e-81c2-9c984f760be1",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "To manifest dread, look at the top two cards of your library. Manifest one (by putting it onto the battlefield face down) and put the other into your graveyard. The card you put onto the battlefield becomes a 2/2 face-down creature with no name, mana cost, creature types, or abilities. It's colorless and has a mana value of 0. Other effects that apply to the permanent can still grant it any characteristics it doesn't have or change the characteristics it does have."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "55b0518e-9c87-4f0e-81c2-9c984f760be1",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Any time you have priority, you can turn a manifested permanent you control face up by revealing that it's a creature card (ignoring any copy effects or type-changing effects that might be applying to it) and paying its mana cost. This is a special action. It doesn't use the stack and can't be responded to."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "55b0518e-9c87-4f0e-81c2-9c984f760be1",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If a manifested creature would have disguise or morph if it were face up, you may also turn it face up by paying its disguise or morph cost, as appropriate."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "55b0518e-9c87-4f0e-81c2-9c984f760be1",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Unlike a face-down creature that was cast using a disguise or morph ability, a manifested creature may still be turned face up after it loses its abilities if it's a creature card."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "55b0518e-9c87-4f0e-81c2-9c984f760be1",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If a double-faced card is manifested, it will be put onto the battlefield face down. While face down, it can't transform. If the front face of the card is a creature card, you can turn it face up by paying its mana cost. If you do, its front face will be up."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "55b0518e-9c87-4f0e-81c2-9c984f760be1",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If your library contains only one card when you manifest dread, you'll look at that card and put it onto the battlefield face down. You won't have the option to put it into your graveyard instead. If your library contains no cards when you manifest dread, you won't do anything."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "55b0518e-9c87-4f0e-81c2-9c984f760be1",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Some cards in the Duskmourn release have abilities that trigger \"whenever you manifest dread.\" In circumstances where you are instructed to manifest dread but can't perform some or all of the steps of manifesting dread (probably because your library has one or fewer cards in it), these abilities will still trigger."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "55b0518e-9c87-4f0e-81c2-9c984f760be1",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "At any time, you can look at a face-down spell or permanent you control. You can't look at face-down permanents or spells you don't control unless an effect instructs or allows you to do so."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "55b0518e-9c87-4f0e-81c2-9c984f760be1",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If a face-down creature loses its abilities, it can't be turned face up with a disguise or morph ability because it will no longer have that ability (or the associated cost) once face up."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "55b0518e-9c87-4f0e-81c2-9c984f760be1",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Because the permanent is on the battlefield both before and after it's turned face up, turning a permanent face up doesn't cause any enters-the-battlefield abilities to trigger."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "55b0518e-9c87-4f0e-81c2-9c984f760be1",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Because face-down creatures don't have a name, they can't have the same name as any other creature, even another face-down creature."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "55b0518e-9c87-4f0e-81c2-9c984f760be1",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "A permanent that turns face up or face down changes characteristics but is otherwise the same permanent. Spells and abilities that were targeting that permanent and Auras and Equipment that were attached to that permanent aren't affected unless the new characteristics of the object change the legality of those targets or attachments."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "55b0518e-9c87-4f0e-81c2-9c984f760be1",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Turning a permanent face up or face down doesn't change whether that permanent is tapped or untapped."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "55b0518e-9c87-4f0e-81c2-9c984f760be1",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If a face-down spell leaves the stack and goes to any zone other than the battlefield (if it was countered, for example), you must reveal it. Similarly, if a face-down permanent leaves the battlefield, you must reveal it. You must also reveal all face-down spells and permanents you control if you leave the game or the game ends."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "55b0518e-9c87-4f0e-81c2-9c984f760be1",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "You must ensure that your face-down spells and permanents can be easily differentiated from each other. You're not allowed to mix up the cards that represent them on the battlefield to confuse other players. The order in which they entered should remain clear, as well as what ability caused them to be face down. (This includes manifest, disguise, cloak, morph, and a few older effects that turn cards face down.) Common methods for doing this include using markers or dice, or simply placing them in order on the battlefield."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "55b0518e-9c87-4f0e-81c2-9c984f760be1",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If something tries to turn a face-down instant or sorcery card on the battlefield face up, reveal that card to show all players it's an instant or sorcery card. The permanent remains on the battlefield face down. Abilities that trigger when a permanent turns face up won't trigger, because even though you revealed the card, it never turned face up."
+    }
+  ],
+  "Untimely Malfunction": [
+    {
+      "object": "ruling",
+      "oracle_id": "2c49d24a-98a4-43c2-bb59-1ef13d4214c2",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "You don't choose the new target for the spell or ability targeted with Untimely Malfunction's second mode until Untimely Malfunction resolves. You must change the target if possible. However, you can't change the target to an illegal target. If there are no legal targets to choose from, the target isn't changed. It doesn't matter if the original target has somehow become illegal itself."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "2c49d24a-98a4-43c2-bb59-1ef13d4214c2",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If a spell or ability targets multiple things, you can't target it with Untimely Malfunction's second mode, even if all but one of those targets have become illegal."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "2c49d24a-98a4-43c2-bb59-1ef13d4214c2",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "The effect of Untimely Malfunction's last mode won't cause creatures that are already blocking to stop blocking."
+    }
+  ],
+  "Unwanted Remake": [
+    {
+      "object": "ruling",
+      "oracle_id": "90aa9113-5148-486b-a1c6-b4230e6d3e41",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If the target creature is an illegal target as Unwanted Remake tries to resolve, it won't resolve and none of its effects will happen. The creature's controller won't manifest dread."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "90aa9113-5148-486b-a1c6-b4230e6d3e41",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "To manifest dread, look at the top two cards of your library. Manifest one (by putting it onto the battlefield face down) and put the other into your graveyard. The card you put onto the battlefield becomes a 2/2 face-down creature with no name, mana cost, creature types, or abilities. It's colorless and has a mana value of 0. Other effects that apply to the permanent can still grant it any characteristics it doesn't have or change the characteristics it does have."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "90aa9113-5148-486b-a1c6-b4230e6d3e41",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Any time you have priority, you can turn a manifested permanent you control face up by revealing that it's a creature card (ignoring any copy effects or type-changing effects that might be applying to it) and paying its mana cost. This is a special action. It doesn't use the stack and can't be responded to."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "90aa9113-5148-486b-a1c6-b4230e6d3e41",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If a manifested creature would have disguise or morph if it were face up, you may also turn it face up by paying its disguise or morph cost, as appropriate."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "90aa9113-5148-486b-a1c6-b4230e6d3e41",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Unlike a face-down creature that was cast using a disguise or morph ability, a manifested creature may still be turned face up after it loses its abilities if it's a creature card."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "90aa9113-5148-486b-a1c6-b4230e6d3e41",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If a double-faced card is manifested, it will be put onto the battlefield face down. While face down, it can't transform. If the front face of the card is a creature card, you can turn it face up by paying its mana cost. If you do, its front face will be up."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "90aa9113-5148-486b-a1c6-b4230e6d3e41",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If your library contains only one card when you manifest dread, you'll look at that card and put it onto the battlefield face down. You won't have the option to put it into your graveyard instead. If your library contains no cards when you manifest dread, you won't do anything."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "90aa9113-5148-486b-a1c6-b4230e6d3e41",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Some cards in the Duskmourn release have abilities that trigger \"whenever you manifest dread.\" In circumstances where you are instructed to manifest dread but can't perform some or all of the steps of manifesting dread (probably because your library has one or fewer cards in it), these abilities will still trigger."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "90aa9113-5148-486b-a1c6-b4230e6d3e41",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "At any time, you can look at a face-down spell or permanent you control. You can't look at face-down permanents or spells you don't control unless an effect instructs or allows you to do so."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "90aa9113-5148-486b-a1c6-b4230e6d3e41",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If a face-down creature loses its abilities, it can't be turned face up with a disguise or morph ability because it will no longer have that ability (or the associated cost) once face up."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "90aa9113-5148-486b-a1c6-b4230e6d3e41",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Because the permanent is on the battlefield both before and after it's turned face up, turning a permanent face up doesn't cause any enters-the-battlefield abilities to trigger."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "90aa9113-5148-486b-a1c6-b4230e6d3e41",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Because face-down creatures don't have a name, they can't have the same name as any other creature, even another face-down creature."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "90aa9113-5148-486b-a1c6-b4230e6d3e41",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "A permanent that turns face up or face down changes characteristics but is otherwise the same permanent. Spells and abilities that were targeting that permanent and Auras and Equipment that were attached to that permanent aren't affected unless the new characteristics of the object change the legality of those targets or attachments."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "90aa9113-5148-486b-a1c6-b4230e6d3e41",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Turning a permanent face up or face down doesn't change whether that permanent is tapped or untapped."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "90aa9113-5148-486b-a1c6-b4230e6d3e41",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If a face-down spell leaves the stack and goes to any zone other than the battlefield (if it was countered, for example), you must reveal it. Similarly, if a face-down permanent leaves the battlefield, you must reveal it. You must also reveal all face-down spells and permanents you control if you leave the game or the game ends."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "90aa9113-5148-486b-a1c6-b4230e6d3e41",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "You must ensure that your face-down spells and permanents can be easily differentiated from each other. You're not allowed to mix up the cards that represent them on the battlefield to confuse other players. The order in which they entered should remain clear, as well as what ability caused them to be face down. (This includes manifest, disguise, cloak, morph, and a few older effects that turn cards face down.) Common methods for doing this include using markers or dice, or simply placing them in order on the battlefield."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "90aa9113-5148-486b-a1c6-b4230e6d3e41",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If something tries to turn a face-down instant or sorcery card on the battlefield face up, reveal that card to show all players it's an instant or sorcery card. The permanent remains on the battlefield face down. Abilities that trigger when a permanent turns face up won't trigger, because even though you revealed the card, it never turned face up."
+    }
+  ],
+  "Vanish from Sight": [
+    {
+      "object": "ruling",
+      "oracle_id": "1056b27c-125c-4daa-a0c8-533efc9ccc32",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If the target nonland permanent is an illegal target when Vanish from Sight tries to resolve, it won't resolve and none of its effects will happen. You won't surveil."
+    }
+  ],
+  "Vengeful Possession": [
+    {
+      "object": "ruling",
+      "oracle_id": "1afb9ce6-658e-40e4-a4a2-9a68182a1e73",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If the target creature is an illegal target when Vengeful Possession tries to resolve, it won't resolve and none of its effects will happen. You won't have the option to discard a card in order to draw a card."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "1afb9ce6-658e-40e4-a4a2-9a68182a1e73",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Vengeful Possession can target any creature, even one that's untapped or one you already control."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "1afb9ce6-658e-40e4-a4a2-9a68182a1e73",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Gaining control of a creature doesn't cause you to gain control of any Auras or Equipment attached to it."
+    }
+  ],
+  "Waltz of Rage": [
+    {
+      "object": "ruling",
+      "oracle_id": "78df47c3-b771-4377-8963-ae3065fdcf8a",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If the target creature is an illegal target when Waltz of Rage tries to resolve, it won't resolve and none of its effects will happen. No damage will be dealt, and the delayed triggered ability won't trigger whenever a creature you control dies this turn."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "78df47c3-b771-4377-8963-ae3065fdcf8a",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "The creature is the source of the damage, not Waltz of Rage."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "78df47c3-b771-4377-8963-ae3065fdcf8a",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "Use the power of the target creature as Waltz of Rage resolves to determine how much damage that creature deals to each other creature."
+    },
+    {
+      "object": "ruling",
+      "oracle_id": "78df47c3-b771-4377-8963-ae3065fdcf8a",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "You pay all costs and follow all timing rules for cards played with the permission granted by Waltz of Rage's delayed triggered ability. For example, if one of the exiled cards is a land card, you may play it only during your main phase while the stack is empty."
+    }
+  ],
+  "Winter's Intervention": [
+    {
+      "object": "ruling",
+      "oracle_id": "91967284-6711-4ef3-bb9b-5ba873da8bb2",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If the target creature is an illegal target as Winter's Intervention tries to resolve, it won't resolve and none of its effects will happen. You won't gain life."
+    }
+  ],
+  "Withering Torment": [
+    {
+      "object": "ruling",
+      "oracle_id": "ffce81c5-1b58-4882-a4e7-6f8d7cb170de",
+      "source": "wotc",
+      "published_at": "2024-09-20",
+      "comment": "If the target creature or enchantment is an illegal target as Withering Torment tries to resolve, it won't resolve and none of its effects will happen. You won't lose life."
+    }
+  ]
+}
