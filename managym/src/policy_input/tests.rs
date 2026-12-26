@@ -4546,7 +4546,10 @@ fn forage_is_its_own_cost_program_and_survives_in_a_composite() {
         PaymentCost::Forage,
     ]))
     .unwrap();
-    assert_ne!(both, program(&PaymentCost::Mana(ManaCost::parse("{B}"))).unwrap());
+    assert_ne!(
+        both,
+        program(&PaymentCost::Mana(ManaCost::parse("{B}"))).unwrap()
+    );
 }
 
 #[test]

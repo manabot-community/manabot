@@ -6370,7 +6370,7 @@ mod creatures_1b {
     /// eligible and the fourth returns (ruling `fc7e99c36c31`).
     #[test]
     fn curious_forager_forages_then_returns_a_card_that_was_not_exiled() {
-        use crate::support::{game::plant_in_graveyard, play::enter_and_settle};
+        use crate::support::game::plant_in_graveyard;
         let mut s = five_color_setup(&["Curious Forager", "Hill Giant"]);
         for _ in 0..4 {
             plant_in_graveyard(&mut s, 0, "Hill Giant");
@@ -6405,7 +6405,6 @@ mod creatures_1b {
     /// Declining the optional forage keeps the Food and returns nothing.
     #[test]
     fn curious_forager_may_decline_to_forage() {
-        use crate::support::play::enter_and_settle;
         let mut s = five_color_setup(&["Curious Forager", "Hill Giant"]);
         s.game_mut()
             .create_token("token.food", PlayerId(0))
