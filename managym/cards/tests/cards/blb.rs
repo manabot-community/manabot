@@ -6557,6 +6557,27 @@ fn helga_mana_pays_only_for_large_or_x_creature_spells() {
     assert!(!can_cast(&s, giant));
 }
 
+/// CR 106.4: Helga adds mana equal to her power, so a power of zero or less
+/// adds none and her restricted mana cannot pay for anything.
+#[test]
+fn helga_with_nonpositive_power_adds_no_mana() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand, set_counters},
+        inspect::can_cast,
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Helga, Skittish Seer", "Slumbering Trudge"]);
+    let helga = s.force_permanent_on_battlefield(0, "Helga, Skittish Seer");
+    clear_summoning_sickness(&mut s, helga);
+    let trudge = force_new_card_in_hand(&mut s, 0, "Slumbering Trudge");
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, trudge), "power 1 pays {{G}} at X = 0");
+    set_counters(&mut s, helga, CounterKind::MinusOneMinusOne, 2);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, trudge), "power -1 adds no mana");
+}
+
 /// CR 202.3e, 603.4: Helga's trigger reads the announced X, and her tap
 /// ability pays for the whole {X} creature spell (Helga rulings 1 and 3).
 #[test]
