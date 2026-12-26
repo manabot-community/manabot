@@ -414,6 +414,9 @@ pub fn settle_answering_may(s: &mut Scenario, accept: bool) {
                     choose(s, |a| matches!(a, Action::Decline { .. }))
                 }
             }
+            ActionSpaceKind::LookAndSelect | ActionSpaceKind::Scry => {
+                choose(s, |a| matches!(a, Action::Decline { .. }))
+            }
             _ => s.pass_priority(),
         }
     }

@@ -8511,6 +8511,18 @@ mod alania_divergent_storm {
     }
 
     #[test]
+    fn the_first_instant_is_copied_and_the_second_is_not() {
+        let mut s = alania();
+        let opp_hand = s.zone_size(1, ZoneType::Hand);
+        cast(&mut s, "Consider");
+        settle_answering_may(&mut s, true);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand + 1, "first instant copied");
+        cast(&mut s, "Consider");
+        settle_answering_may(&mut s, true);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand + 1, "second instant is not");
+    }
+
+    #[test]
     fn a_non_otter_creature_never_triggers_it() {
         let mut s = alania();
         let opp_hand = s.zone_size(1, ZoneType::Hand);
