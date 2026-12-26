@@ -6418,4 +6418,158 @@ mod creatures_1b {
             "the Ogre was a 4/4 when it left, so no counter"
         );
     }
+
+    #[test]
+    fn cindering_cutthroat_stays_blocked_after_gaining_menace() {
+        use crate::support::play::pass_until;
+        let mut s = five_color_setup(&["Cindering Cutthroat", "Gray Ogre"]);
+        let c = s.force_permanent_on_battlefield(0, "Cindering Cutthroat");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, c);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, c);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        s.declare_block();
+        s.set_player_mana_pool(0, "1B");
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        activate(&mut s, c, 0);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert!(keywords(&s, c).has(Keyword::Menace));
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert_eq!(s.life(1), 20, "still blocked by the lone Ogre");
+    }
+
+    #[test]
+    fn cindering_cutthroat_counts_an_opponent_who_gained_then_lost_life() {
+        let mut s = five_color_setup(&["Cindering Cutthroat", "Lightning Bolt"]);
+        bolt_at(&mut s, 1);
+        s.game_mut().scenario_set_life(PlayerId(1), 25);
+        enter_and_settle(&mut s, "Cindering Cutthroat");
+        let c = s.battlefield_permanents_named(0, "Cindering Cutthroat")[0];
+        assert_eq!(counters_of(&s, c, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    #[test]
+    fn coruscation_mage_pings_even_when_the_triggering_spell_is_countered() {
+        use crate::support::cards::counter_pending_spell;
+        let mut s = five_color_setup(&["Coruscation Mage", "Lightning Bolt", "Counterspell"]);
+        s.force_permanent_on_battlefield(0, "Coruscation Mage");
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        pay_rest(&mut s);
+        // The trigger sits above the Bolt; let it resolve first.
+        resolve_top(&mut s);
+        assert_eq!(s.life(1), 19);
+        let bolt = crate::support::inspect::top_spell(&s).object;
+        counter_pending_spell(&mut s, bolt, 1);
+        resolve_everything(&mut s);
+        assert_eq!(s.life(1), 19, "Bolt was countered, the ping stuck");
+    }
+
+    #[test]
+    fn dreamdew_entrancer_still_stuns_and_draws_for_an_already_tapped_target() {
+        let mut s = five_color_setup(&["Dreamdew Entrancer", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, mine);
+        s.game_mut().state.permanents[mine].as_mut().unwrap().tapped = true;
+        clear_hand(&mut s, 0);
+        enter_until_target(&mut s, "Dreamdew Entrancer");
+        assert!(s.choose_target(Target::Permanent(mine)));
+        resolve_everything(&mut s);
+        assert_eq!(counters_of(&s, mine, CounterKind::Stun), 3);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 2);
+    }
+
+    #[test]
+    fn dreamdew_entrancer_does_nothing_when_its_target_is_gone() {
+        let mut s = five_color_setup(&["Dreamdew Entrancer", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_hand(&mut s, 0);
+        enter_until_target(&mut s, "Dreamdew Entrancer");
+        assert!(s.choose_target(Target::Permanent(mine)));
+        let card = permanent(&s, mine).object;
+        move_card(&mut s, card, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 0, "no draw for an illegal target");
+    }
+
+    #[test]
+    fn driftgloom_coyote_returns_nothing_if_it_leaves_before_its_trigger_resolves() {
+        let mut s = five_color_setup(&["Driftgloom Coyote", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let coyote_card = enter_until_target(&mut s, "Driftgloom Coyote");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let on_field = now(&s, coyote_card);
+        move_card(&mut s, on_field, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Gray Ogre").len(),
+            1,
+            "the Ogre was never exiled"
+        );
+    }
+
+    #[test]
+    fn daring_waverider_exiles_its_free_spell_when_countered() {
+        use crate::support::inspect::top_spell;
+        let mut s = five_color_setup(&["Daring Waverider", "Lightning Bolt", "Counterspell"]);
+        let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        enter_until_target(&mut s, "Daring Waverider");
+        assert!(s.choose_target(Target::GraveyardCard(bolt)));
+        resolve_top(&mut s);
+        crate::support::play::choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        let spell = top_spell(&s).object;
+        let counter = crate::support::game::force_new_card_in_hand(&mut s, 1, "Counterspell");
+        s.pass_priority();
+        cast_card(&mut s, counter);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        resolve_everything(&mut s);
+        assert_eq!(s.life(1), 20);
+        assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Exile));
+    }
+
+    #[test]
+    fn daring_waverider_cast_must_happen_during_resolution() {
+        let mut s = five_color_setup(&["Daring Waverider", "Lightning Bolt"]);
+        let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        enter_until_target(&mut s, "Daring Waverider");
+        assert!(s.choose_target(Target::GraveyardCard(bolt)));
+        resolve_top(&mut s);
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+        assert!(!can_cast(&s, now(&s, bolt)), "no later permission");
+    }
+
+    #[test]
+    fn daring_waverider_still_pays_mandatory_additional_costs() {
+        let mut s = five_color_setup(&["Daring Waverider", "Thrill of Possibility", "Gray Ogre"]);
+        let thrill = plant_in_graveyard(&mut s, 0, "Thrill of Possibility");
+        s.force_card_in_hand(0, "Gray Ogre");
+        enter_until_target(&mut s, "Daring Waverider");
+        assert!(s.choose_target(Target::GraveyardCard(thrill)));
+        resolve_top(&mut s);
+        let hand_before = s.zone_size(0, ZoneType::Hand);
+        crate::support::play::choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+        resolve_everything(&mut s);
+        // Discard one as the additional cost, then draw two.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before + 1);
+        assert_eq!(zone_of(&s, now(&s, thrill)), Some(ZoneType::Exile));
+    }
+
+    #[test]
+    fn daring_waverider_does_not_exile_a_spell_that_returns_itself_to_hand() {
+        let mut s = five_color_setup(&["Daring Waverider", "Corpse Dance"]);
+        let dance = plant_in_graveyard(&mut s, 0, "Corpse Dance");
+        enter_until_target(&mut s, "Daring Waverider");
+        assert!(s.choose_target(Target::GraveyardCard(dance)));
+        resolve_top(&mut s);
+        crate::support::play::choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+        crate::support::play::pay_or_decline(&mut s, true);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, now(&s, dance)), Some(ZoneType::Hand));
+    }
 }
