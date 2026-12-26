@@ -7527,4 +7527,79 @@ mod creatures_part_four_interactions {
         s.assert_life(0, 1);
         assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     }
+
+    #[test]
+    fn ygra_makes_other_creatures_foods_and_grows_when_one_dies() {
+        let mut s = auto(&["Ygra, Eater of All", "Gray Ogre", "Craw Wurm"]);
+        let ygra = s.force_permanent_on_battlefield(0, "Ygra, Eater of All");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        for id in [ogre, wurm] {
+            let view = s.game().characteristics(id);
+            assert!(view.types.is_artifact() && view.types.is_creature());
+            assert!(view.has_subtype("Food"));
+        }
+        assert!(!s.game().characteristics(ygra).has_subtype("Food"));
+        assert_eq!(pt(&s, ygra), (6, 6));
+        let object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+        move_and_settle(&mut s, object, ZoneType::Graveyard);
+        assert_eq!(pt(&s, ygra), (8, 8), "a Food went to the graveyard");
+    }
+
+    #[test]
+    fn ygra_creature_food_gains_three_life_for_two_and_a_sacrifice() {
+        let mut s = auto(&["Ygra, Eater of All", "Gray Ogre"]);
+        let ygra = s.force_permanent_on_battlefield(0, "Ygra, Eater of All");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.set_player_mana_pool(0, "GG");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == ogre),
+        );
+        settle(&mut s);
+        s.assert_life(0, 23);
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert_eq!(pt(&s, ygra), (8, 8));
+    }
+
+    #[test]
+    fn stormsplitter_copies_itself_per_spell_and_exiles_the_tokens_at_end_step() {
+        let mut s = auto(&["Stormsplitter", "Opt", "Shock"]);
+        let first = s.force_permanent_on_battlefield(0, "Stormsplitter");
+        clear_summoning_sickness(&mut s, first);
+        s.set_player_mana_pool(0, "UR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast(&mut s, "Opt");
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Stormsplitter").len(), 2);
+        cast(&mut s, "Shock");
+        for _ in 0..30 {
+            match s.action_space().kind {
+                ActionSpaceKind::ChooseTarget => {
+                    s.choose_target(Target::Player(managym::state::game_object::PlayerId(1)));
+                }
+                ActionSpaceKind::Priority => {
+                    if s.game().state.stack_objects.is_empty() {
+                        break;
+                    }
+                    s.pass_priority();
+                }
+                _ => s.step_action(0),
+            }
+        }
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Stormsplitter").len(),
+            4,
+            "the token copy also triggers on the second spell"
+        );
+        s.advance_to_step(StepKind::PostcombatMain);
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Stormsplitter"),
+            vec![first]
+        );
+    }
 }
