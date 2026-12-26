@@ -1,47 +1,36 @@
-<h1>Concept &amp; Card Review (Pass 3) — bff300 (BLB 6: Bloomburrow creatures part 3 of 4, 33 cards)</h1>
+<h1>Concept &amp; Card Review (Pass 4) — bff300 (BLB 6: Bloomburrow creatures part 3 of 4, 33 cards)</h1>
 
 <p>
   <strong>Area &amp; setup:</strong> <code>managym</code> rules engine (<code>src/flow/{action,mana,payment,play}.rs</code>),
   card catalog (<code>blb.json</code>, <code>dmu.json</code>), Oracle ruling ledgers, and Python/policy/text consumers
-  serving Standard play and training on <code>mini-heart</code> at <code>ab4545216</code> (32 BLB creatures + 1 DMU reprint
-  <code>Serra Redeemer</code>, 33/33 assigned Oracle IDs admitted).
+  serving Standard play and training on <code>mini-heart</code> at <code>455d93185</code> (merged cleanly over
+  <code>origin/main</code> <code>86bc34613</code>; 32 BLB creatures + 1 DMU reprint <code>Serra Redeemer</code>, 33/33
+  assigned Oracle IDs admitted).
 </p>
 
-<h2>Pass 2 Review Targets — Status</h2>
+<h2>Pass 3 Review Targets — Status</h2>
 
 <table>
   <thead>
     <tr>
       <th>#</th>
-      <th>Pass 2 target</th>
+      <th>Pass 3 target</th>
       <th>Status</th>
-      <th>Evidence at <code>ab4545216</code></th>
+      <th>Evidence at <code>455d93185</code></th>
     </tr>
   </thead>
   <tbody>
     <tr>
       <td>1</td>
-      <td>Trailing-<code>Forage</code> guard in <code>mana.rs</code> &amp; remaining <code>play.rs</code> composition edges</td>
-      <td><strong>Partially met (blocking deadlock remains)</strong></td>
-      <td><code>d29350c05</code> added <code>forage_survives_sacrifice</code> in <code>mana.rs</code> and <code>blb::osteomancer_adept::the_creature_sacrifice_leaves_a_food_for_the_forage</code>. However: (a) <code>play.rs:2816</code> (<code>else if forage</code>) still passes <code>help.delve.is_some()</code> without <code>|| graveyard.is_some()</code>, causing a hard deadlock on Standard-legal <code>dsk.abhorrent_oculus</code> (<code>ExileFromGraveyard(6)</code>) + <code>blb.osteomancer_adept</code> with 6–8 graveyard cards and 0 Foods; (b) <code>mana.rs:7847</code> unconditionally adds <code>sacrifice_feeds_graveyard(chosen)</code> and checks only <code>paid_as(How::Sacrificed)</code> even when <code>how == How::Returned</code>; (c) <code>play.rs:2878-2889</code> does not reserve <code>food</code> as a departure on <code>CostPermissionContext</code>.</td>
+      <td>Close remaining <code>Forage</code> composition edges (<code>play.rs</code>, <code>mana.rs</code>) &amp; witness <code>Abhorrent Oculus</code> + <code>Osteomancer Adept</code> completing with a finality counter</td>
+      <td><strong>Partially met — test omitted actual cast, leaving a Standard-legal mid-payment deadlock in <code>payment.rs:2963</code></strong></td>
+      <td><code>455d93185</code> fixed all three code items in <code>play.rs:2734,2816,2878-2889</code> and <code>mana.rs:7841-7866</code>. However, <code>blb::osteomancer_adept::abhorrent_oculus_exile_and_forage_never_count_a_graveyard_card_twice</code> only checked <code>assert!(can_cast(&amp;s, oculus))</code> and never cast or paid for <code>Abhorrent Oculus</code>. Tracing actual payment reveals that <code>payment.rs:2963</code> (<code>forage_objects</code>) calls <code>can_pay_with_mana_abilities(player, payment.mana().0, None)</code>, which ignores both trailing <code>ExileFromGraveyard</code>/<code>CollectEvidence</code> costs and mana help (<code>Delve</code>/<code>Convoke</code>/<code>Improvise</code>/<code>Waterbend</code>) — causing two Standard-legal deadlocks during payment.</td>
     </tr>
     <tr>
       <td>2</td>
-      <td>Graveyard Forage route label on <code>PlayScope::Zone(Graveyard)</code> (<code>action.rs:355</code>)</td>
-      <td><strong>Met</strong></td>
-      <td><code>d29350c05</code> merged <code>PlayScope::Zone { zone: ZoneType::Graveyard, .. }</code> into <code>action.rs:356-364</code> and asserted <code>"Cast Arbiter of Woe from graveyard by foraging"</code> in <code>blb::osteomancer_adept::the_creature_sacrifice_leaves_a_food_for_the_forage</code>.</td>
-    </tr>
-    <tr>
-      <td>3</td>
-      <td>Sync Oracle ruling witnesses (<code data-no-check>6bedff282313</code> and <code data-no-check>ac988901aa96</code>)</td>
-      <td><strong>Met</strong></td>
-      <td><code>d29350c05</code> updated <code>blb.jsonl:351</code> to <code>cards::blb::ruling_witnesses::persistent_marshstalker_chooses_its_own_defender</code> and added <code>blb::osteomancer_adept::creature_spells_keep_their_timing_during_combat</code> witnessing CR 307.1 timing restrictions during combat.</td>
-    </tr>
-    <tr>
-      <td>4</td>
-      <td>Complete Pass C native &amp; cross-consumer handoff checks on the final commit</td>
-      <td><strong>Mostly met (rerun after Target 1 + <code>state_edit</code>)</strong></td>
-      <td>Verified passing at <code>ab4545216</code>: <code>cargo fmt --check</code>, <code>cargo clippy --workspace --all-targets --all-features</code> (with <code>PYO3_PYTHON</code>, 0 new warnings in touched hunks), <code>a_c blb::</code> (342), <code>d_g dmu::serra_redeemer</code>, <code>conformance_tests</code>, <code>managym-cards --lib printings::</code> (4/4), <code>catalog</code>, <code>observability</code>, <code>rules_tests --features fixtures,managym-test-support/fixtures -- oracle_rulings mechanic_rulings cr_citations</code> (6/6), extension rebuild, <code>coverage.py report --batch</code> (33/33 ready, 0 blocked), <code>rulings_census.py --set blb --set dmu</code> (0 missing, 0 stale), <code>judge_qa_census.py check</code> (0 missing, 0 stale), <code>public_api.py check</code>, and Python handoff pytest (349 passed). Remaining: <code>managym-engine --lib state_edit</code> (hit 290s alarm during cold unit-test compile; needs <code>--no-run</code> pre-build under locks first) and final rerun after fixing Target 1.</td>
+      <td>Final verification on the post-fix commit (<code>state_edit</code>, clippy, conformance, rules ledgers, extension rebuild, Python handoff)</td>
+      <td><strong>Met on <code>455d93185</code> (re-run after Target 1)</strong></td>
+      <td>Pass 10 verified <code>state_edit</code> (29), clippy, conformance (6), <code>rules_tests</code> ledgers (6), extension rebuild. Re-verified in Pass 4 on <code>455d93185</code>: <code>cargo fmt --check</code>, <code>coverage.py report --batch .lf/scratch/batch.tsv</code> (33/33 ready, 0 blocked), <code>rulings_census.py --set blb --set dmu</code> (0 missing, 0 stale), <code>judge_qa_census.py check</code> (0 missing, 0 stale), <code>public_api.py check</code>, and Python handoff pytest (<code>test_check_scryfall</code>, <code>test_card_coverage_audit</code>, <code>test_input_readings</code>, <code>test_admission</code>, <code>test_pinned_pilot</code>: 98 passed; <code>test_text_observation</code>: 20 passed; note <code>test_effect_vocabulary.py</code> was removed on <code>main</code>).</td>
     </tr>
   </tbody>
 </table>
@@ -58,19 +47,21 @@
   </thead>
   <tbody>
     <tr>
-      <td>Granted graveyard cast with Forage + finality counter (CR 701.61a, 122.1h, 305.9)</td>
-      <td><code>StaticAbility::PlayPermission</code> (<code>PlayScope::Zone(Graveyard)</code>) + <code>action.rs:356-364</code></td>
-      <td><strong>Aligned:</strong> Zero new AST/state/schema fields; route label distinguishes <code>"from graveyard by foraging"</code>; finality counter, timing, and land-creature rules match CR.</td>
+      <td>Granted graveyard cast affordability with <code>Forage</code> + additional costs (CR 601.2a, 601.2g–h, 701.61a)</td>
+      <td><code>play.rs::can_pay_priced_spell</code>, <code>play.rs::forage_by_exile_payable</code>, <code>mana.rs::forage_survives_sacrifice</code></td>
+      <td><strong>Aligned:</strong> Priority legality now accounts for <code>ExileFromGraveyard</code>, <code>Delve</code>, <code>Convoke</code>/<code>Improvise</code>/<code>Waterbend</code>, <code>Sacrifice</code>/<code>ReturnToHand</code>, discards, and Food departure reservations without double-counting.</td>
     </tr>
     <tr>
-      <td>Joint affordability &amp; payment of <code>Forage</code> + another additional cost (CR 601.2g–h)</td>
-      <td><code>play.rs::can_pay_priced_spell</code> &amp; <code>mana.rs::forage_survives_sacrifice</code></td>
-      <td><strong>Mismatch (blocking):</strong> Two Standard-legal cards — <code>dsk.abhorrent_oculus</code> (<code>ExileFromGraveyard(6)</code>) + <code>blb.osteomancer_adept</code> (<code>Forage</code>) — take <code>play.rs:2810</code> (<code>else if forage</code>), where <code>help.delve.is_some()</code> omits <code>|| graveyard.is_some()</code>, double-counting the same 6 graveyard cards and deadlocking mid-payment. Separately, <code>forage_survives_sacrifice</code> treats <code>How::Returned</code> as feeding the graveyard and ignores <code>paid_as(How::Returned)</code>, and <code>play.rs:2878-2889</code> does not reserve the forage Food as a departure.</td>
+      <td>Live payment choices for <code>Forage</code> when composed with trailing graveyard exile or mana help (CR 601.2g–h, 701.61a)</td>
+      <td><code>payment.rs::forage_objects</code> (<code>payment.rs:2935-2967</code>)</td>
+      <td><strong>Mismatch (blocking):</strong> Priority (<code>play.rs</code>) prices <code>Forage</code> exile with full <code>help</code> + <code>graveyard_shortfall</code>, while payment (<code>payment.rs:2963</code>) still uses <code>can_pay_with_mana_abilities(player, payment.mana().0, None)</code> from pre-<code>Osteomancer Adept</code> days (<code>Feed the Cycle</code>). Two Standard-legal deadlocks follow immediately:
+        (1) Casting <code>dsk.abhorrent_oculus</code> (<code>ExileFromGraveyard(6)</code>) via <code>blb.osteomancer_adept</code> with 6 other graveyard cards + 1 Food enters <code>owed = [Forage, Mana, ExileFromGraveyard(6)]</code>; <code>forage_objects</code> offers the Food <em>and</em> all 6 graveyard cards — picking any graveyard card leaves 3 cards for <code>ExileFromGraveyard(6)</code> and deadlocks with 0 legal actions.
+        (2) Casting a Standard <code>Delve</code>/<code>Convoke</code>/<code>Improvise</code>/<code>Waterbend</code> creature needing mana help (e.g., <code>tdm.teval_arbiter_of_virtue</code> with 5 graveyard cards + <code>{B}{G}{U}</code> and 0 Foods, or an <code>ecl.*</code> Convoke creature) is offered by <code>can_pay_priced_spell</code>, then <code>forage_objects</code> ignores <code>help</code> and returns <code>Vec::new()</code> (0 legal actions immediately after <code>Cast</code>).</td>
     </tr>
     <tr>
       <td>All 33 card definitions, Oracle rulings, printings &amp; cross-consumer contracts</td>
       <td><code>blb.json</code>, <code>dmu.json</code>, <code>oracle_rulings/{blb,dmu}.jsonl</code>, <code>printings/{blb,dmu}.tsv</code></td>
-      <td><strong>Aligned:</strong> 33/33 Oracle IDs admitted and verified; all 71 WotC rulings closed (67 tested, 4 informational notes); <code>public_api.py check</code>, <code>judge_qa_census.py check</code>, and <code>test_pinned_pilot.py</code> pass with zero drift.</td>
+      <td><strong>Aligned:</strong> 33/33 Oracle IDs admitted and verified; all 71 WotC rulings closed (67 tested, 4 informational notes); <code>public_api.py check</code>, <code>judge_qa_census.py check</code>, <code>test_text_observation.py</code>, and <code>test_pinned_pilot.py</code> pass with zero drift.</td>
     </tr>
   </tbody>
 </table>
@@ -78,30 +69,29 @@
 <h2>Biggest Mismatch &amp; Recommendation</h2>
 
 <p>
-  <strong><code>play.rs:2816</code> omits <code>|| graveyard.is_some()</code>, causing a Standard-legal deadlock on <code>Abhorrent Oculus</code> + <code>Osteomancer Adept</code>:</strong>
-  Pass 9 skipped the <code>play.rs</code> edges noting the existing <code>Arbiter of Woe</code> test passed, but <code>Arbiter of Woe</code> has a <code>Sacrifice</code> cost and therefore enters <code>play.rs:2845</code> (which already passes <code>help.delve.is_some() || graveyard.is_some()</code>). A graveyard creature with <code>ExileFromGraveyard</code> and no sacrifice cost — specifically Standard-legal <code>dsk.abhorrent_oculus</code> (<code>ExileFromGraveyard(6)</code>) — enters <code>play.rs:2810</code> instead. With 6–8 other cards in graveyard and 0 Foods, <code>forage_by_exile_payable</code> does not fork without the 3 forage cards, so <code>can_pay_priced_spell</code> double-counts the 6 cards for both costs, offers the cast, and deadlocks with 0 legal actions mid-payment.
+  <strong>Split between priority pricing (<code>play.rs::forage_by_exile_payable</code>) and payment choice enumeration (<code>payment.rs::forage_objects</code>):</strong>
+  <code>spell_cost_components</code> (<code>payment.rs:3588-3608</code>) orders <code>Forage</code> before <code>Mana</code> and <code>ExileFromGraveyard</code>/<code>CollectEvidence</code> after <code>Mana</code>. When <code>Osteomancer Adept</code> grants <code>Forage</code> to any creature in the graveyard, <code>forage_objects</code> must enforce the same post-forage affordability invariant that <code>can_pay_priced_spell</code> already enforces — otherwise priority offers casts that deadlock during payment, or payment offers illegal graveyard-exile branches that strand a trailing graveyard-exile or Delve cost.
 </p>
 
 <lf-component name="before-after">
   <div slot="before">
-    <h4>Current (<code>play.rs:2810-2824</code>, <code>play.rs:2870-2890</code>, <code>mana.rs:7835-7866</code>)</h4>
-    <lf-file path="managym/src/flow/play.rs" lines="2808-2825">
-      <lf-note line="2816">Missing <code>|| graveyard.is_some()</code>: <code>dsk.abhorrent_oculus</code> + <code>blb.osteomancer_adept</code> double-counts 6 graveyard cards and deadlocks mid-payment.</lf-note>
-    </lf-file>
-    <lf-file path="managym/src/flow/play.rs" lines="2870-2891">
-      <lf-note line="2884">Checks <code>payable</code> on <code>rest</code> without reserving <code>food</code> via <code>with_reserved_departure</code>.</lf-note>
-    </lf-file>
-    <lf-file path="managym/src/flow/mana.rs" lines="7835-7866">
-      <lf-note line="7849">Counts <code>sacrifice_feeds_graveyard(chosen)</code> and checks only <code>paid_as(How::Sacrificed)</code> even when <code>how == How::Returned</code>.</lf-note>
+    <h4>Current (<code>payment.rs:2935-2967</code>)</h4>
+    <lf-file path="managym/src/flow/payment.rs" lines="2930-2968">
+      <lf-note line="2963">Uses <code>can_pay_with_mana_abilities(player, payment.mana().0, None)</code>: ignores trailing <code>ExileFromGraveyard</code>/<code>CollectEvidence</code> (deadlocks <code>Abhorrent Oculus</code> with 6 GY + 1 Food) and ignores <code>help</code> (<code>Delve</code>/<code>Convoke</code>/<code>Improvise</code>/<code>Waterbend</code>, deadlocking <code>Teval</code> and Standard Convoke creatures).</lf-note>
     </lf-file>
   </div>
   <div slot="after">
-    <h4>Recommended (small, surgical fix)</h4>
+    <h4>Recommended (keep O(1) fast path; use <code>payable_with_help_and_life</code> + <code>graveyard_shortfall</code> when needed)</h4>
     <ul>
-      <li><strong><code>play.rs:2816</code>:</strong> Pass <code>help.delve.is_some() || graveyard.is_some()</code> to <code>forage_by_exile_payable</code> (matching <code>play.rs:2861</code>).</li>
-      <li><strong><code>play.rs:2734,2878-2889</code>:</strong> Accept an optional extra departure (<code>reserved_food: Option&lt;PermanentId&gt;</code>) in <code>payable</code> and pass <code>.with_reserved_departure(emerged.or(reserved_food))</code> so a self-sacrificing mana-producing Food cannot pay both mana and Forage.</li>
-      <li><strong><code>mana.rs:7837-7866</code>:</strong> Pass <code>how: How</code> into <code>forage_survives_sacrifice</code>; add <code>sacrifice_feeds_graveyard(chosen)</code> only when <code>how == How::Sacrificed</code>, and treat both <code>How::Sacrificed</code> and <code>How::Returned</code> receipts as spent departures.</li>
-      <li><strong>Test (<code>blb::osteomancer_adept</code>):</strong> Cast Standard-legal <code>Abhorrent Oculus</code> via <code>Osteomancer Adept</code>: refused with 6 other graveyard cards and 0 Foods; castable and resolves with a finality counter with 6 other cards + 1 Food (or 9 other cards and 0 Foods).</li>
+      <li>In <code>forage_objects</code>, let <code>needed = usize::from(FORAGE_CARDS - exiled)</code>, <code>help = self.payment_help(player, payment)</code>, and check whether <code>payment.owed</code> has any <code>ExileFromGraveyard*</code> or <code>CollectEvidence</code> component.</li>
+      <li><strong>Fast path</strong> (<code>help.is_empty() &amp;&amp; !has_graveyard_cost</code>): keep <code>self.can_pay_with_mana_abilities(player, payment.mana().0, None)</code> (zero overhead on plain creatures).</li>
+      <li><strong>General path</strong> (<code>!help.is_empty() || has_graveyard_cost</code>): in a small helper <code>forage_exile_payable(player, payment, &amp;cards, needed)</code>, clone <code>self</code> to <code>fork</code>, remove <code>needed</code> cards from <code>&amp;cards[..needed]</code> (dropping from <code>remaining_arrivals</code> if in <code>graveyard_arrivals</code>, else moving <code>latest_appearance</code> to <code>ZoneType::Exile</code> on <code>fork</code>), verify <code>ExileFromGraveyardCardTypes</code> if present, compute <code>graveyard = fork.graveyard_shortfall(player, &amp;payment.operation, Some(&amp;payment.owed), &amp;remaining_arrivals)</code> and <code>permissions = fork.payment_mana_permissions(player, payment)</code>, and return <code>fork.payable_with_help_and_life(player, &amp;pool, &amp;cost, payment.help_source(), permissions, payment.life_cost(), None, graveyard, fork.announced_tapped_return(payment), None)</code>.</li>
+      <li><strong>Tests (<code>blb::osteomancer_adept</code>):</strong>
+        <ol>
+          <li>Extend <code>abhorrent_oculus_exile_and_forage_never_count_a_graveyard_card_twice</code> to <em>actually cast and resolve</em> <code>Abhorrent Oculus</code> in both branches: with 6 other GY cards + 1 Food, verify that <strong>only</strong> the Food (none of the 6 GY cards) is offered for Forage, pay Food + mana + 6 GY exiles, settle, and assert 1 finality counter; with 9 other GY cards + 0 Foods, complete Forage by exiling 3 cards + mana + 6 GY exiles, settle, and assert 1 finality counter.</li>
+          <li>Add a witness with Standard-legal Delve (<code>tdm.teval_arbiter_of_virtue</code>): with <code>{B}{G}{U}</code> mana + 5 other GY cards + 0 Foods, cast via <code>Osteomancer Adept</code> by exiling 3 cards for Forage and delving 2 for mana, settling with 1 finality counter; with 4 other GY cards + 1 Food, assert only the Food is offered for Forage (not the 4 GY cards) and the cast completes cleanly.</li>
+        </ol>
+      </li>
     </ul>
   </div>
 </lf-component>
@@ -109,19 +99,18 @@
 <h2>Remaining Review Targets (return <code>iterate</code>)</h2>
 
 <ol>
-  <li><strong>[This work] Close the remaining <code>Forage</code> composition edges in <code>play.rs</code> &amp; <code>mana.rs</code> with a Standard-legal <code>Abhorrent Oculus</code> witness:</strong>
+  <li><strong>[This work] Align <code>payment.rs::forage_objects</code> with <code>play.rs</code> affordability &amp; prove end-to-end payment on <code>Abhorrent Oculus</code> and <code>Teval</code>:</strong>
     <ul>
-      <li>At <code>managym/src/flow/play.rs:2816</code>, pass <code>help.delve.is_some() || graveyard.is_some()</code> to <code>forage_by_exile_payable</code>.</li>
-      <li>At <code>managym/src/flow/play.rs:2878-2889</code>, reserve <code>food</code> as a departure on <code>CostPermissionContext</code> (<code>emerged.or(reserved_food)</code>) when checking <code>payable</code> on <code>rest</code>.</li>
-      <li>In <code>managym/src/flow/mana.rs::forage_survives_sacrifice</code>, pass <code>how: How</code> so <code>sacrifice_feeds_graveyard(chosen)</code> only applies when <code>how == How::Sacrificed</code> and already-returned permanents (<code>paid_as(How::Returned)</code>) are also excluded from remaining Foods.</li>
-      <li>Add a directed test in <code>blb::osteomancer_adept</code> with <code>Abhorrent Oculus</code> in graveyard + 6 other graveyard cards + 0 Foods (must NOT be castable) and then with 1 Food or 3 more graveyard cards (casts cleanly and enters with a finality counter).</li>
+      <li>Replace the plain <code>can_pay_with_mana_abilities</code> gate at <code>managym/src/flow/payment.rs:2963</code> with a helper that keeps the O(1) fast path when <code>help.is_empty() &amp;&amp; !has_graveyard_cost</code> and otherwise checks remaining <code>graveyard_shortfall</code> + <code>payable_with_help_and_life</code> (with <code>payment.help_source()</code>, <code>payment_mana_permissions</code>, <code>life_cost</code>, and <code>announced_tapped_return</code>) on a fork with <code>FORAGE_CARDS - exiled</code> cards removed.</li>
+      <li>Complete <code>blb::osteomancer_adept::abhorrent_oculus_exile_and_forage_never_count_a_graveyard_card_twice</code> so it casts, pays, and settles <code>Abhorrent Oculus</code> in both paths (6 GY + 1 Food asserting only the Food is offered for Forage; 9 GY + 0 Foods), asserting <code>CounterKind::Finality == 1</code> on entry.</li>
+      <li>Add a directed test in <code>blb::osteomancer_adept</code> casting Standard-legal Delve creature <code>Teval, Arbiter of Virtue</code> (<code>{2}{B}{G}{U}</code>) with <code>{B}{G}{U}</code> mana: 5 other GY cards + 0 Foods casts by exiling 3 + delving 2 and enters with a finality counter; 4 other GY cards + 1 Food offers only the Food for Forage and completes cleanly.</li>
     </ul>
   </li>
-  <li><strong>[This work] Run final verification on the post-fix commit:</strong> Under both locks (<code>CARGO_BUILD_JOBS=1</code>), pre-build <code>managym-engine --lib</code> with <code>--no-run</code> and run bounded <code>state_edit</code>, re-run <code>cargo fmt --check</code>, <code>cargo clippy --workspace --all-targets --all-features</code> (with <code>PYO3_PYTHON="$PWD/.venv/bin/python"</code>), <code>a_c blb::osteomancer_adept</code>, <code>conformance_tests</code>, <code>rules_tests --features fixtures,managym-test-support/fixtures -- oracle_rulings mechanic_rulings cr_citations</code>, rebuild the extension, and confirm <code>coverage.py report --batch .lf/scratch/batch.tsv</code> + <code>rulings_census.py --set blb --set dmu</code> + <code>judge_qa_census.py check</code> + Python handoff pytest pass on the final SHA; record commit SHA and results in <code>plan.md</code>.</li>
+  <li><strong>[This work] Final verification on the post-fix commit:</strong> Under both locks (<code>CARGO_BUILD_JOBS=1</code>), run <code>cargo fmt --check</code>, <code>PYO3_PYTHON="$PWD/.venv/bin/python" cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets --all-features</code>, bounded <code>a_c blb::osteomancer_adept</code>, <code>conformance_tests</code>, <code>rules_tests --features fixtures,managym-test-support/fixtures -- oracle_rulings mechanic_rulings cr_citations</code>, and <code>managym-engine --lib state_edit</code>; rebuild the extension (<code>scripts/build_managym_extension.py</code>) and re-run <code>coverage.py report --batch .lf/scratch/batch.tsv</code>, <code>rulings_census.py --set blb --set dmu</code>, <code>judge_qa_census.py check</code>, <code>public_api.py check</code>, and Python handoff pytest (<code>tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py tests/model/test_input_readings.py tests/model/test_admission.py tests/model/test_pinned_pilot.py</code> and <code>tests/semantic/test_text_observation.py -k "label or every_observed_field"</code>); record final SHA and results in <code>plan.md</code>.</li>
 </ol>
 
 <h2>Deferred Findings (Notes for <code>ship-review</code>)</h2>
 <ul>
   <li><strong>Note (non-blocking):</strong> Re-check the <code>.lf/scratch/questions.md</code> note about <code>Hellrider</code> not pinging for <code>Nightwhorl Hermit</code> in an earlier fixture attempt and clean <code>questions.md</code> once verified. CR 508.4 (<code data-no-check>8ea4e5844a9f</code>) is already faithfully witnessed by <code>bng::brimaz::the_attacking_cat_soldier_does_not_trigger_attack_abilities</code>.</li>
-  <li><strong>Note (non-blocking):</strong> <code>forage_by_exile_payable</code> probes a single prefix <code>&amp;graveyard[..from_graveyard]</code> when forking; if a future creature combines <code>Forage</code> with a predicate-filtered <code>ExileFromGraveyard</code> (e.g. non-Standard <code>vow.cobbled_lancer</code> with 1 creature + 3 lands), preferring non-matching cards in the prefix avoids a false negative. Not needed for Standard or any BLB card.</li>
+  <li><strong>Note (non-blocking):</strong> <code>forage_by_exile_payable</code> (and the matching fork in <code>forage_exile_payable</code>) probes <code>&amp;cards[..needed]</code>; if a future creature combines <code>Forage</code> with a predicate-filtered <code>ExileFromGraveyard</code> (e.g. non-Standard <code>vow.cobbled_lancer</code> with 1 creature + 3 lands), preferring non-matching cards in the probe avoids a false negative. Not needed for Standard or any BLB card.</li>
 </ul>
