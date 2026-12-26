@@ -219,7 +219,7 @@
 {"rule":"713.8c","n":1,"status":"tested","test":"cards::chk::cr_713_8c_otherworldly_journey_returns_both_meld_cards_with_counters","summary":"Otherworldly Journey returns both cards from the melded target with counters."}
 {"rule":"713.8c","n":2,"status":"tested","test":"cards::all::cr_713_8c_false_demise_returns_both_meld_cards_under_its_control","summary":"False Demise returns both underlying cards of the enchanted melded permanent."}
 {"rule":"713.8c","n":3,"status":"tested","test":"cards::som::cr_713_8c_mimic_vat_makes_one_choice_for_both_meld_cards","summary":"Mimic Vat's single exile choice affects both cards of the melded permanent."}
-{"rule":"713.8d","n":1,"status":"needs","needs":["leyline-of-the-void","wheel-of-sun-and-moon"],"summary":"Choosing either replacement sends both component cards of a melded creature to that destination."}
+{"rule":"713.8d","n":1,"status":"needs","needs":["wheel-of-sun-and-moon"],"summary":"Choosing either replacement sends both component cards of a melded creature to that destination."}
 {"rule":"723.3c","n":1,"status":"tested","test":"cards::mid::cr_723_3c_croaking_counterpart_prepares_the_original_jump","summary":"A Frog copy of Encouraging Aviator prepares its original blue Jump spell without inheriting the token’s exceptions."}
 {"rule":"724.4","n":1,"status":"tested","test":"cards::tla::cr_724_4_turn_controller_inspects_hand_and_face_down_permanent","summary":"The controlling player can inspect the controlled player's private game information."}
 {"rule":"724.5","n":1,"status":"tested","test":"cards::tla::cr_724_5_turn_controller_chooses_spells_targets_and_resolution_choices","summary":"Game decisions such as spell choices and resolution choices belong to the controlling player."}
