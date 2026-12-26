@@ -3541,7 +3541,11 @@
             "effect": "May",
             "effects": [
               {"effect": "Discard"},
-              {"effect": "If", "condition": {"if": "CardsThisWayMatch"}, "then": [{"effect": "DrawCards", "count": 1}]}
+              {
+                "effect": "If",
+                "condition": {"if": "CardsThisWayMatch"},
+                "then": [{"effect": "DrawCards", "count": 1}]
+              }
             ]
           }
         ]
