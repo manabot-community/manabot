@@ -572,19 +572,6 @@ pub fn clear_summoning_sickness(s: &mut Scenario, id: PermanentId) {
         .without_continuous_control = false;
 }
 
-/// Give a battlefield permanent an extra subtype for the rest of the game, as
-/// a layer 4 effect would (CR 205.3, 613.1d); it keeps its other subtypes.
-pub fn grant_subtype(s: &mut Scenario, id: PermanentId, subtype: &str) {
-    let affected = s.game().affected_permanent(id).expect("on the battlefield");
-    s.game_mut().apply_continuous(
-        None,
-        PlayerId(0),
-        [affected],
-        Modification::AddSubtypes(vec![subtype.into()]),
-        EffectDuration::Indefinite,
-    );
-}
-
 /// Clear summoning sickness on player 0's first permanent with this name and
 /// refresh priority so its tap abilities are offered.
 pub fn ready(s: &mut Scenario, name: &str) {
