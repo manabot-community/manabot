@@ -7167,15 +7167,16 @@ mod creatures_part_four_interactions {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup, Scenario},
         inspect::{counters, keywords},
-        play::{
-            attack_with, cast, choose, enter_and_settle, move_and_settle, pass_until,
-            settle,
-        },
+        play::{attack_with, cast, choose, enter_and_settle, move_and_settle, pass_until, settle},
     };
     use managym::{
         agent::action::{Action, ActionSpaceKind},
         flow::turn::StepKind,
-        state::{game_object::{PermanentId, Target}, player::ManaPayment, zone::ZoneType},
+        state::{
+            game_object::{PermanentId, Target},
+            player::ManaPayment,
+            zone::ZoneType,
+        },
     };
 
     fn auto(names: &[&str]) -> Scenario {
@@ -7191,7 +7192,12 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn valley_mightcaller_grows_for_each_other_frog_rabbit_raccoon_or_squirrel() {
-        let mut s = auto(&["Valley Mightcaller", "Gray Ogre", "Bakersbane Duo", "Valley Questcaller"]);
+        let mut s = auto(&[
+            "Valley Mightcaller",
+            "Gray Ogre",
+            "Bakersbane Duo",
+            "Valley Questcaller",
+        ]);
         let caller = s.force_permanent_on_battlefield(0, "Valley Mightcaller");
         enter_and_settle(&mut s, "Gray Ogre");
         assert_eq!(counters(&s, caller), 0);
@@ -7204,7 +7210,12 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn valley_rotcaller_drains_for_other_squirrels_bats_lizards_and_rats_only() {
-        let mut s = auto(&["Valley Rotcaller", "Bakersbane Duo", "Valley Flamecaller", "Gray Ogre"]);
+        let mut s = auto(&[
+            "Valley Rotcaller",
+            "Bakersbane Duo",
+            "Valley Flamecaller",
+            "Gray Ogre",
+        ]);
         let caller = s.force_permanent_on_battlefield(0, "Valley Rotcaller");
         clear_summoning_sickness(&mut s, caller);
         s.force_permanent_on_battlefield(0, "Bakersbane Duo");
@@ -7249,7 +7260,10 @@ mod creatures_part_four_interactions {
         settle(&mut s);
         let both = s.battlefield_permanents_named(0, "Tender Wildguide");
         assert_eq!(both.len(), 2);
-        let token = both.into_iter().find(|&p| pt(&s, p).0 == 1).expect("1/1 token");
+        let token = both
+            .into_iter()
+            .find(|&p| pt(&s, p).0 == 1)
+            .expect("1/1 token");
         clear_summoning_sickness(&mut s, token);
         crate::support::play::activate(&mut s, token, 1);
         settle(&mut s);
@@ -7259,7 +7273,11 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn three_tree_scribe_triggers_on_bounce_but_not_on_dying() {
-        for (to, expected) in [(ZoneType::Hand, 1), (ZoneType::Exile, 1), (ZoneType::Graveyard, 0)] {
+        for (to, expected) in [
+            (ZoneType::Hand, 1),
+            (ZoneType::Exile, 1),
+            (ZoneType::Graveyard, 0),
+        ] {
             let mut s = auto(&["Three Tree Scribe", "Gray Ogre"]);
             let scribe = s.force_permanent_on_battlefield(0, "Three Tree Scribe");
             let ogre = enter_and_settle(&mut s, "Gray Ogre");
