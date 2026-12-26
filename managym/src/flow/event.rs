@@ -559,6 +559,10 @@ pub enum GameEvent {
     Investigated {
         player: PlayerId,
     },
+    /// A player foraged (CR 701.61a); once the Food is sacrificed or the third card exiled.
+    Foraged {
+        player: PlayerId,
+    },
     /// CR 509.1h, 509.3g. Trigger-only, once at the end of declaration.
     AttackersUnblocked {
         player: PlayerId,
@@ -639,6 +643,7 @@ pub enum EventKind {
     PermanentAttached,
     DoorUnlocked,
     Investigated,
+    Foraged,
     AttackersUnblocked,
     BecameMonstrous,
     CreatureEnlisted,
@@ -733,6 +738,7 @@ impl GameEvent {
             GameEvent::Connived { .. } => EventKind::Connived,
             GameEvent::RingTempted { .. } => EventKind::RingTempted,
             GameEvent::Investigated { .. } => EventKind::Investigated,
+            GameEvent::Foraged { .. } => EventKind::Foraged,
             GameEvent::Proliferated { .. } => EventKind::Proliferated,
             GameEvent::FacedDilemma { .. } => EventKind::FacedDilemma,
             GameEvent::LibrarySearched { .. } => EventKind::LibrarySearched,

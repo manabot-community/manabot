@@ -2669,6 +2669,8 @@ pub enum KeywordAction {
     FaceDilemma,
     /// Once per investigation, regardless of the tokens created (CR 701.16a).
     Investigate,
+    /// A completed forage: a Food sacrificed or three graveyard cards exiled (CR 701.61a).
+    Forage,
 }
 
 impl KeywordAction {

@@ -658,6 +658,7 @@ fn keyword_action_event(action: KeywordAction) -> EventKind {
         KeywordAction::Surveil => EventKind::Surveilled,
         KeywordAction::Connive => EventKind::Connived,
         KeywordAction::Investigate => EventKind::Investigated,
+        KeywordAction::Forage => EventKind::Foraged,
         KeywordAction::Proliferate => EventKind::Proliferated,
         KeywordAction::FaceDilemma => EventKind::FacedDilemma,
         KeywordAction::Waterbend
@@ -676,6 +677,7 @@ fn performed_action(event: &GameEvent) -> Option<(PlayerId, KeywordAction)> {
         GameEvent::Surveilled { player } => Some((*player, KeywordAction::Surveil)),
         GameEvent::Connived { player } => Some((*player, KeywordAction::Connive)),
         GameEvent::Investigated { player } => Some((*player, KeywordAction::Investigate)),
+        GameEvent::Foraged { player } => Some((*player, KeywordAction::Forage)),
         GameEvent::Proliferated { player } => Some((*player, KeywordAction::Proliferate)),
         GameEvent::FacedDilemma { player } => Some((*player, KeywordAction::FaceDilemma)),
         GameEvent::Bent { player, kind } => Some((

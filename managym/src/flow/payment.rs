@@ -4817,6 +4817,19 @@ impl Game {
         let mut chosen = self.chosen_card_events(player, &payment)?;
         chosen.extend(self.reserved_exile_proposals(&payment.receipt)?);
         let mut counters = self.announced_counter_events(player, &payment)?;
+        // CR 701.61a: each Food sacrificed, or three cards exiled, is a forage.
+        let foraged = payment
+            .receipt
+            .contributed(How::Sacrificed, Toward::Forage)
+            .count()
+            + payment
+                .receipt
+                .contributed(How::Exiled, Toward::Forage)
+                .count()
+                / usize::from(FORAGE_CARDS);
+        for _ in 0..foraged {
+            self.emit(GameEvent::Foraged { player });
+        }
         if payment.owed.contains(&CostComponent::DiscardHand) {
             let rest: Vec<_> = self
                 .discard_candidates(player, None)

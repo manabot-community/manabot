@@ -6198,6 +6198,16 @@ mod creatures_1b {
                 select_card(&mut s, pick);
             }
             settle(&mut s);
+            let foraged = s
+                .game()
+                .state
+                .events
+                .iter()
+                .filter(|event| {
+                    matches!(event, managym::flow::event::GameEvent::Foraged { player } if player.0 == 0)
+                })
+                .count();
+            assert_eq!(foraged, 1, "one forage event per completed forage");
             resolve_everything(&mut s);
             assert_eq!(counters_of(&s, camellia, CounterKind::PlusOnePlusOne), 0);
             assert_eq!(counters_of(&s, squirrel, CounterKind::PlusOnePlusOne), 1);
