@@ -51,7 +51,7 @@ Assigned cohort: 26 Standard-legal paper instants printed in BLB (24 first-print
 
 ### Slice 1 — `gift-spells` (1 local primitive + 8 BLB cards)
 
-- **Status:** pending
+- **Status:** done (commit see git log; 9 `gift_instants` tests pass, catalog+observability green). Deferred to Slice 2 handoff: rulings witnesses, printings refresh, clippy, record_vocabulary lib test.
 - **Engine changes:**
   - `managym/state/src/card.rs`: append `GiftKind::Food` to `GiftKind` (`delivery_effect` -> `token.food`, `name` -> `"a Food"`).
   - `managym/src/agent/record_vocabulary.rs`: add `Gift(crate::state::card::GiftKind::Food)` witness.
