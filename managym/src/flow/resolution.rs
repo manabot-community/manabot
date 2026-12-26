@@ -3411,6 +3411,18 @@ impl Game {
                 return Cow::Owned(captured);
             }
         }
+        if predicate.reads_room_names() {
+            let board = self.layer_board();
+            let mut names: Vec<String> = self
+                .iter_battlefield_permanents(controller)
+                .map(|id| board.view(id))
+                .filter(|view| view.subtypes.iter().any(|s| s == "Room"))
+                .flat_map(|view| super::statics::object_names(&view.name).map(str::to_owned))
+                .collect();
+            names.sort();
+            names.dedup();
+            return Cow::Owned(predicate.bind_room_names(&names));
+        }
         if predicate.source_relation != Some(SourceRelation::SharesNoLandTypeWithYourLands) {
             return Cow::Borrowed(predicate);
         }

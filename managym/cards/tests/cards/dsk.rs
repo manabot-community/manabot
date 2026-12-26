@@ -3366,6 +3366,48 @@ mod rooms {
             .collect()
     }
 
+    const ELEVATOR: &str = "Central Elevator // Promising Stairs";
+    const POOL: &str = "Bottomless Pool // Locker Room";
+
+    /// Pass until Central Elevator's search offers cards, returning them.
+    fn search_offers(s: &mut Scenario) -> Vec<managym::state::game_object::ObjectId> {
+        for _ in 0..40 {
+            let offered: Vec<_> = s
+                .action_space()
+                .actions
+                .iter()
+                .filter_map(|a| match a {
+                    Action::SelectCard { object, .. } => Some(*object),
+                    _ => None,
+                })
+                .collect();
+            if !offered.is_empty() {
+                return offered;
+            }
+            s.pass_priority();
+        }
+        panic!("the search never offered a card");
+    }
+
+    /// CR 201.2b, 709.5c: Central Elevator cannot find a Room sharing the
+    /// name of a door unlocked on a Room you control.
+    #[test]
+    fn central_elevator_finds_only_rooms_with_no_name_you_control() {
+        use crate::support::game::pin_library_top;
+        let mut s = five_color_setup(&[ELEVATOR, POOL]);
+        let top = pin_library_top(&mut s, 0, &[ELEVATOR, POOL]);
+        let card = move_to_hand(&mut s, ELEVATOR);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        let offered = search_offers(&mut s);
+        assert!(offered.contains(&top[1]), "Bottomless Pool is searchable");
+        assert!(
+            !offered.contains(&top[0]),
+            "a second Central Elevator shares its name"
+        );
+        assert!(offered.iter().all(|&o| s.game().state[o].name != ELEVATOR));
+    }
+
     /// CR 709.5e: Keys to the House offers locking an unlocked door and
     /// unlocking a locked one; only unlocking fires "when you unlock".
     #[test]

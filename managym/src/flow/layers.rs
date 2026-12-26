@@ -971,7 +971,10 @@ impl ReadSet {
                 | SourceRelation::PowerAtMostSource,
             ) => POWER,
             Some(SourceRelation::NamesakeOfLegendaryYouControl) => NAME | SUPERTYPES,
-            Some(SourceRelation::NamesakeOfTokenYouControl) => NAME,
+            Some(
+                SourceRelation::NamesakeOfTokenYouControl
+                | SourceRelation::NamesakeOfRoomYouControl,
+            ) => NAME,
             Some(SourceRelation::Other | SourceRelation::This | SourceRelation::Attached) => 0,
         };
         if p.named.is_some() {
@@ -4363,6 +4366,26 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         super::statics::most_shared_name(matching.map(|id| self.view(id).name.as_str()))
     }
 
+    fn distinct_object_names(
+        &self,
+        controller: PlayerId,
+        predicate: &CardPredicate,
+        source: Option<NodeSource>,
+        limit: usize,
+        split_names: bool,
+    ) -> usize {
+        if split_names {
+            let matching = self.live.iter().copied().filter(|&id| {
+                self.controller(id) == controller && self.matches(id, predicate, source)
+            });
+            return super::statics::count_distinct_names(
+                matching.flat_map(|id| super::statics::object_names(self.view(id).name.as_str())),
+                limit,
+            );
+        }
+        self.distinct_permanent_names(controller, predicate, source, limit)
+    }
+
     fn distinct_permanent_names(
         &self,
         controller: PlayerId,
@@ -4457,9 +4480,19 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 let read = |value| self.layer_value(value, controller, Some(source), None);
                 op.test(read(left), read(right))
             }
-            Condition::ControlsDistinctNamesAtLeast { count, predicate } => {
+            Condition::ControlsDistinctNamesAtLeast {
+                count,
+                predicate,
+                split_names,
+            } => {
                 let controller = self.controller_of(source);
-                self.distinct_permanent_names(controller, predicate, Some(source), *count) == *count
+                self.distinct_object_names(
+                    controller,
+                    predicate,
+                    Some(source),
+                    *count,
+                    *split_names,
+                ) == *count
             }
             Condition::AttachedTo {
                 attachment,
@@ -4584,6 +4617,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 exiled_card_types: None,
                 legendary_name_you_control: None,
                 token_name_you_control: None,
+                room_name_you_control: None,
                 power: None,
                 controller: Some(self.controller(id)),
                 object: source.map(|source| source.object),

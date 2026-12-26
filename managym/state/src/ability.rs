@@ -1274,6 +1274,11 @@ pub enum Condition {
     ControlsDistinctNamesAtLeast {
         count: usize,
         predicate: CardPredicate,
+        /// Count each name of a multi-name permanent: a Room with both doors
+        /// unlocked has two names, one with none has none (CR 201.2b, 709.5c).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        split_names: bool,
     },
     /// "as long as you have `count` or more unspent mana" (both pools).
     UnspentManaAtLeast {

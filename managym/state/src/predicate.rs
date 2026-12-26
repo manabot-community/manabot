@@ -143,6 +143,10 @@ pub enum SourceRelation {
     /// Same name as a token the asking source's controller controls
     /// (CR 201.2, 111.1). An empty name names nothing (CR 201.2a).
     NamesakeOfTokenYouControl,
+    /// Shares a name with a Room the asking source's controller controls
+    /// (CR 201.2b, 709.5c). Either half of a split name matches either name
+    /// of the Room; a Room with no unlocked door names nothing.
+    NamesakeOfRoomYouControl,
     /// Mana value of the parity the source chose (CR 107.1b, 202.3e: zero is
     /// even, and a spell's X counts on the stack).
     ChosenParity,
@@ -204,6 +208,10 @@ pub struct PredicateSource<'a> {
     /// Whether the asking source's controller controls a token with the
     /// given name, as its characteristics are now.
     pub token_name_you_control: Option<&'a dyn Fn(&str) -> bool>,
+    /// Whether the asking source's controller controls a Room whose current
+    /// name (the names of its unlocked doors, CR 709.5c) shares a name with
+    /// the given one (CR 201.2b).
+    pub room_name_you_control: Option<&'a dyn Fn(&str) -> bool>,
     /// The asking source's current power, when it is on the battlefield.
     pub power: Option<i32>,
     /// The asking source's controller ("you"), when it has one.
@@ -269,6 +277,9 @@ impl SourceRelation {
             }
             Self::NamesakeOfTokenYouControl => {
                 !name.is_empty() && source.token_name_you_control.is_some_and(|f| f(name))
+            }
+            Self::NamesakeOfRoomYouControl => {
+                !name.is_empty() && source.room_name_you_control.is_some_and(|f| f(name))
             }
             Self::ChosenParity => matches!(source.chosen,
                 Some(ValueChoice::Parity(parity)) if Parity::of(u32::from(mana_value())) == *parity),
@@ -898,6 +909,50 @@ impl CardPredicate {
         })
     }
 
+    /// Whether this or a nested predicate asks for Room names.
+    pub fn reads_room_names(&self) -> bool {
+        self.source_relation == Some(SourceRelation::NamesakeOfRoomYouControl)
+            || self.any_child(Self::reads_room_names)
+    }
+
+    /// Capture "doesn't share a name with a Room you control" (CR 201.2b)
+    /// as the names those Rooms have now: each nested relation becomes a
+    /// match on any of `names`, and matches nothing when there are none
+    /// (CR 709.5c).
+    pub fn bind_room_names(&self, names: &[String]) -> Self {
+        let bind = |children: &[Self], negated: bool| -> Vec<Self> {
+            children
+                .iter()
+                .filter_map(|child| {
+                    if child.source_relation != Some(SourceRelation::NamesakeOfRoomYouControl) {
+                        return Some(child.bind_room_names(names));
+                    }
+                    if names.is_empty() {
+                        // An unnamed board is shared by nothing: an excluded
+                        // relation drops out and a required one never holds.
+                        return (!negated).then(|| child.clone());
+                    }
+                    Some(Self {
+                        source_relation: None,
+                        any_of: names
+                            .iter()
+                            .map(|name| Self {
+                                named: Some(name.as_str().into()),
+                                ..Self::default()
+                            })
+                            .collect(),
+                        ..child.clone()
+                    })
+                })
+                .collect()
+        };
+        Self {
+            any_of: bind(&self.any_of, false),
+            none_of: bind(&self.none_of, true),
+            ..self.clone()
+        }
+    }
+
     pub fn with_source(mut self, relation: SourceRelation) -> Self {
         self.source_relation = Some(relation);
         self
@@ -1241,6 +1296,7 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             token_name_you_control: None,
+            room_name_you_control: None,
             power: None,
             controller: None,
             object: None,
@@ -1410,6 +1466,7 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             token_name_you_control: None,
+            room_name_you_control: None,
             power: None,
             controller: None,
             object: None,
@@ -1545,6 +1602,7 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             token_name_you_control: None,
+            room_name_you_control: None,
             power: None,
             controller: None,
             object: None,
@@ -1569,6 +1627,7 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             token_name_you_control: None,
+            room_name_you_control: None,
             power: None,
             controller: None,
             object: Some(source_id),
@@ -1632,6 +1691,7 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             token_name_you_control: None,
+            room_name_you_control: None,
             power: None,
             controller: None,
             object: None,
@@ -1642,5 +1702,26 @@ mod tests {
         if !cfg!(debug_assertions) {
             assert!(!matches(&predicate, ObjectKind::Card, false));
         }
+    }
+    /// CR 709.5c: a board of Rooms with no unlocked door names nothing, so the
+    /// excluded relation drops out; named Rooms exclude their names.
+    #[test]
+    fn room_names_bind_as_exclusions() {
+        let predicate = CardPredicate {
+            subtype: Some("Room".into()),
+            none_of: vec![
+                CardPredicate::default().with_source(SourceRelation::NamesakeOfRoomYouControl)
+            ],
+            ..CardPredicate::default()
+        };
+        assert!(predicate.reads_room_names());
+        let unnamed = predicate.bind_room_names(&[]);
+        assert!(unnamed.none_of.is_empty() && !unnamed.reads_room_names());
+        let named = predicate.bind_room_names(&["Central Elevator".into()]);
+        assert!(!named.reads_room_names());
+        assert_eq!(
+            named.none_of[0].any_of[0].named.as_deref(),
+            Some("Central Elevator")
+        );
     }
 }

@@ -1616,9 +1616,18 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::AnyGraveyardAtLeast { count } => {
             format!("a graveyard has {count} or more cards in it")
         }
-        Condition::ControlsDistinctNamesAtLeast { count, predicate } => format!(
-            "you control {count} or more {}s with different names",
-            predicate_description(predicate, "permanent")
+        Condition::ControlsDistinctNamesAtLeast {
+            count,
+            predicate,
+            split_names,
+        } => format!(
+            "you control {count} or more {}s with different {}",
+            predicate_description(predicate, "permanent"),
+            if *split_names {
+                "names among their unlocked doors"
+            } else {
+                "names"
+            }
         ),
         Condition::UnspentManaAtLeast { count } => {
             format!("you have {count} or more unspent mana")
@@ -2300,6 +2309,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 }
                 SourceRelation::NamesakeOfTokenYouControl => {
                     "with the same name as a token you control"
+                }
+                SourceRelation::NamesakeOfRoomYouControl => {
+                    "with the same name as a Room you control"
                 }
             }
             .into(),
@@ -7490,6 +7502,7 @@ mod tests {
         let condition = Condition::ControlsDistinctNamesAtLeast {
             count: 10,
             predicate: CardPredicate::subtype("Gate"),
+            split_names: false,
         };
         assert_eq!(
             condition_text("permanent", &condition),

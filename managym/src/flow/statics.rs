@@ -139,6 +139,17 @@ fn shares_name<'a, 'b>(
     }
 }
 
+/// The nonempty names of an object: a Room's unlocked doors or a split
+/// card's halves (CR 201.2b, 709.4a, 709.5c).
+pub(super) fn object_names(name: &str) -> impl Iterator<Item = &str> {
+    name.split(" // ").filter(|part| !part.is_empty())
+}
+
+/// Whether any name of `a` matches any name of `b` (CR 201.2b).
+fn shares_name_with(a: &str, b: &str) -> bool {
+    object_names(a).any(|x| object_names(b).any(|y| x == y))
+}
+
 /// The largest number of the nonempty `names` that are equal.
 pub(super) fn most_shared_name<'a>(names: impl Iterator<Item = &'a str>) -> usize {
     let mut counts = std::collections::BTreeMap::new();
@@ -886,6 +897,27 @@ impl LayerBoard {
         most_shared_name(
             self.matching_permanents(game, controller, predicate, asker)
                 .map(|(_, view)| view.name.as_str()),
+        )
+    }
+
+    /// Distinct names, counting each of a Room's unlocked-door names when
+    /// `split_names` (CR 201.2b, 709.5c).
+    pub(super) fn distinct_object_names(
+        &self,
+        game: &Game,
+        controller: PlayerId,
+        predicate: &CardPredicate,
+        asker: Asker<'_>,
+        limit: usize,
+        split_names: bool,
+    ) -> usize {
+        if !split_names {
+            return self.distinct_permanent_names(game, controller, predicate, asker, limit);
+        }
+        count_distinct_names(
+            self.matching_permanents(game, controller, predicate, asker)
+                .flat_map(|(_, view)| object_names(view.name.as_str())),
+            limit,
         )
     }
 
@@ -2218,6 +2250,7 @@ impl Game {
                 exiled_card_types: None,
                 legendary_name_you_control: None,
                 token_name_you_control: None,
+                room_name_you_control: None,
                 power: None,
                 controller: None,
                 object: None,
@@ -2260,6 +2293,7 @@ impl Game {
             exiled_card_types: None,
             legendary_name_you_control: None,
             token_name_you_control: None,
+            room_name_you_control: None,
             power: matches!(
                 predicate.source_relation,
                 Some(
@@ -3607,15 +3641,25 @@ impl Game {
             Condition::AnyGraveyardAtLeast { count } => [PlayerId(0), PlayerId(1)]
                 .into_iter()
                 .any(|player| self.state.zones.size(ZoneType::Graveyard, player) >= *count),
-            Condition::ControlsDistinctNamesAtLeast { count, predicate } => {
+            Condition::ControlsDistinctNamesAtLeast {
+                count,
+                predicate,
+                split_names,
+            } => {
                 if *count == 1 && predicate.named.as_deref().is_some_and(|name| !name.is_empty())
                     && predicate.card_type == Some(crate::state::card::CardType::Artifact)
                 {
                     return self.controls_named_artifact(controller, predicate, asker);
                 }
                 self.with_layer_board(|board| {
-                    board.distinct_permanent_names(self, controller, predicate, asker, *count)
-                        == *count
+                    board.distinct_object_names(
+                        self,
+                        controller,
+                        predicate,
+                        asker,
+                        *count,
+                        *split_names,
+                    ) == *count
                 })
             }
             Condition::UnspentManaAtLeast { count } => {
@@ -4121,9 +4165,19 @@ impl Game {
             };
             board.map_or_else(|| self.with_layer_board(lookup), lookup)
         };
+        let room_name = |name: &str| {
+            let lookup = |board: &LayerBoard| {
+                self.iter_battlefield_permanents(controller).any(|id| {
+                    let view = board.view(id);
+                    view.subtypes.iter().any(|s| s == "Room") && shares_name_with(name, &view.name)
+                })
+            };
+            board.map_or_else(|| self.with_layer_board(lookup), lookup)
+        };
         matches(source.map(|source| PredicateSource {
             token_name_you_control: Some(&token_name),
             legendary_name_you_control: Some(&legendary_name),
+            room_name_you_control: Some(&room_name),
             ..source
         }))
     }

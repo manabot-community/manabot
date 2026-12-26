@@ -472,6 +472,10 @@ fn misplaced_source_relations(definition: &PrintedCharacteristics) -> Vec<String
                             child.as_str(),
                             Some("SharesNoLandTypeWithYourLands" | "ChosenSubtype")
                         );
+                    let captured = captured
+                        || (key == "source_relation"
+                            && path.iter().any(|part| part == "SelectCards")
+                            && child.as_str() == Some("NamesakeOfRoomYouControl"));
                     if sourceless && key == "source_relation" && !captured {
                         found.push(format!("/{}", path.join("/")));
                     } else {
