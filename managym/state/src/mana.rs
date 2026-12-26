@@ -1030,6 +1030,7 @@ impl SpellSnapshot {
             false,
             None,
             added_colors,
+            &[],
         )
     }
 }

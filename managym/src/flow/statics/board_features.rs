@@ -40,6 +40,7 @@ pub(in crate::flow) enum BoardFeature {
     SuppressWardTriggers = 32768,
     MayExertAsAttacks = 4096,
     UntapLimit = 1 << 19,
+    OffBattlefieldCreatureTypes = 1 << 20,
 }
 
 impl BoardFeature {
@@ -59,6 +60,10 @@ impl BoardFeature {
             Self::SuppressEnters => board.static_kinds.entry_trigger_suppression,
             Self::Restriction => board.restriction_bits != 0,
             Self::GlobalColors => board.global_added_colors != 0,
+            Self::OffBattlefieldCreatureTypes => board
+                .off_battlefield_creature_types
+                .iter()
+                .any(|t| !t.is_empty()),
             Self::SearchControl => board.player_modifications.iter().flatten().any(|rule| {
                 matches!(
                     rule.modification,
@@ -216,6 +221,9 @@ impl BoardFeatures {
                     {
                         self.mechanics |= BoardFeature::GlobalColors as u32;
                     }
+                    if matches!(effect.scope, StaticScope::YourCreaturesAndCreatureCards) {
+                        self.mechanics |= BoardFeature::OffBattlefieldCreatureTypes as u32;
+                    }
                     self.include_modification(modification);
                 }
             }
@@ -356,6 +364,7 @@ fn board_feature_masks_are_disjoint() {
         BoardFeature::SuppressEnters as u32,
         BoardFeature::Restriction as u32,
         BoardFeature::GlobalColors as u32,
+        BoardFeature::OffBattlefieldCreatureTypes as u32,
         BoardFeature::MayNotUntap as u32,
         BoardFeature::UntapLimit as u32,
         BoardFeature::SpellKeywordGrant as u32,

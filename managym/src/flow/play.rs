@@ -359,6 +359,7 @@ impl CastChoices {
                 card.kind(),
                 source.as_ref(),
                 game.global_added_colors(),
+                &game.spell_creature_types(object),
             )
         })
     }
@@ -405,6 +406,7 @@ impl CastChoices {
                         false,
                         source.as_ref(),
                         game.global_added_colors(),
+                        &game.spell_creature_types(object),
                     )
                 },
             )

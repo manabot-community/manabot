@@ -760,6 +760,8 @@ pub(super) struct LayerBoard {
     pub(super) removes_abilities: bool,
     /// See [`EvaluatedBoard::global_added_colors`](super::layers::EvaluatedBoard).
     pub(super) global_added_colors: u8,
+    /// See [`EvaluatedBoard::off_battlefield_creature_types`](super::layers::EvaluatedBoard).
+    pub(super) off_battlefield_creature_types: [Vec<String>; 2],
     global_color_sources: Vec<(AbilityOrigin, u8)>,
     has_layer_effects: bool,
     pub(super) has_layers_before_power: bool,
@@ -1464,6 +1466,7 @@ impl Game {
                 static_sources,
                 removes_abilities: evaluated.removes_abilities,
                 global_added_colors: evaluated.global_added_colors,
+                off_battlefield_creature_types: evaluated.off_battlefield_creature_types,
                 global_color_sources: evaluated.global_color_sources,
                 has_layers_before_power: evaluated.has_layers_before_power,
                 has_layer_effects: evaluated.has_layer_effects,
@@ -1637,6 +1640,48 @@ impl Game {
             return 0;
         }
         self.with_layer_board(|board| board.global_added_colors)
+    }
+
+    /// Creature types `player`'s creature cards outside the battlefield and
+    /// creature spells have in addition to their own (Leyline of
+    /// Transformation, CR 613.1d).
+    pub(crate) fn off_battlefield_creature_types(&self, player: PlayerId) -> Vec<String> {
+        if !self.may_have_board_feature(BoardFeature::OffBattlefieldCreatureTypes) {
+            return Vec::new();
+        }
+        self.with_layer_board(|board| board.off_battlefield_creature_types[player.0].clone())
+    }
+
+    /// Subtypes a creature card outside the battlefield (or a creature spell)
+    /// has once a global creature type addition applies, when that changes
+    /// its printed ones (CR 613.1d). `None` when nothing is added.
+    pub(crate) fn effective_off_battlefield_subtypes(
+        &self,
+        object: ObjectId,
+    ) -> Option<Vec<String>> {
+        let card = &self.state[object];
+        if !card
+            .types
+            .types
+            .contains(&crate::state::card::CardType::Creature)
+        {
+            return None;
+        }
+        let added = self.spell_creature_types(object);
+        let new: Vec<_> = added.into_iter().filter(|t| !card.has_subtype(t)).collect();
+        (!new.is_empty()).then(|| {
+            let mut all = card.subtypes.clone();
+            all.extend(new);
+            all
+        })
+    }
+
+    /// Both players' [`Self::off_battlefield_creature_types`], read together.
+    pub(crate) fn all_off_battlefield_creature_types(&self) -> [Vec<String>; 2] {
+        if !self.may_have_board_feature(BoardFeature::OffBattlefieldCreatureTypes) {
+            return Default::default();
+        }
+        self.with_layer_board(|board| board.off_battlefield_creature_types.clone())
     }
 
     pub(crate) fn global_color_sources(&self, id: ObjectId) -> Vec<String> {
@@ -2142,8 +2187,14 @@ impl Game {
             } else {
                 0
             };
-            let matches = self
-                .off_battlefield_matcher(predicate, source, added_colors, |id| self.object_pt(id));
+            let creature_types = self.all_off_battlefield_creature_types();
+            let matches = self.off_battlefield_matcher(
+                predicate,
+                source,
+                added_colors,
+                &creature_types,
+                |id| self.object_pt(id),
+            );
             matches(object)
         })
     }
@@ -2367,12 +2418,14 @@ impl Game {
         predicate: &'a CardPredicate,
         source: Option<PredicateSource<'a>>,
         added_colors: u8,
+        creature_types: &'a [Vec<String>; 2],
         pt: impl Fn(ObjectId) -> (i32, i32) + 'a,
     ) -> impl Fn(ObjectId) -> bool + 'a {
         let reads_mana_value = predicate.reads_mana_value();
         let reads_pt = predicate.reads_pt();
         let reads_arrival = predicate.reads_graveyard_arrival();
         let reads_warped = predicate.reads_warped();
+        let reads_subtype = predicate.reads_subtypes();
         move |id| {
             let object = &self.state[id];
             predicate.matches_printing_with_source(
@@ -2395,8 +2448,37 @@ impl Game {
                 reads_warped && self.is_warped(id),
                 source.as_ref(),
                 added_colors,
+                if reads_subtype {
+                    self.added_creature_types(id, creature_types)
+                } else {
+                    &[]
+                },
             )
         }
+    }
+
+    /// Creature types the owner of an off-battlefield creature card (or the
+    /// controller of a creature spell) gives it (CR 613.1d).
+    fn added_creature_types<'t>(
+        &self,
+        object: ObjectId,
+        types: &'t [Vec<String>; 2],
+    ) -> &'t [String] {
+        if types.iter().all(Vec::is_empty) {
+            return &[];
+        }
+        let player = self
+            .spell_controller(object)
+            .unwrap_or(self.state[object].owner);
+        &types[player.0]
+    }
+
+    /// Creature types a creature spell's controller's statics give it.
+    pub(crate) fn spell_creature_types(&self, object: ObjectId) -> Vec<String> {
+        let controller = self
+            .spell_controller(object)
+            .unwrap_or(self.state[object].owner);
+        self.off_battlefield_creature_types(controller)
     }
 
     pub(super) fn exhaust_reuse_available(&self, player: PlayerId) -> bool {
@@ -2591,6 +2673,7 @@ impl Game {
                 false,
                 source.as_ref(),
                 self.recorded_predicate_colors(object, predicate),
+                &[],
             )
         })
     }
@@ -2672,6 +2755,7 @@ impl Game {
                 kind,
                 source.as_ref(),
                 self.recorded_predicate_colors(object, predicate),
+                &[],
             )
         })
     }

@@ -2797,6 +2797,9 @@ impl Observation {
         let (colors, color_sources) = Self::off_board_colors(game, id, card.color_override);
         let mut characteristics = Self::printed_characteristics_data(game, id, card.is_lesson);
         (characteristics.power, characteristics.toughness) = card.power_toughness;
+        characteristics.is_ally |= game
+            .effective_off_battlefield_subtypes(id)
+            .is_some_and(|subtypes| subtypes.iter().any(|t| t == "Ally"));
         if game.state[id].kind() == crate::state::game_object::ObjectKind::Emblem {
             characteristics.name = game.unnamed_label(id).into();
             let (definition, face) = game.state[id].retained_base();

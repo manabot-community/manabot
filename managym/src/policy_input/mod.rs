@@ -1148,6 +1148,11 @@ impl Projection<'_> {
                         .programs
                         .push(fact(TextTerm::EffectiveColors, program(&colors)?));
                 }
+                if let Some(subtypes) = self.game.effective_off_battlefield_subtypes(s.object) {
+                    self.nodes[node]
+                        .programs
+                        .push(fact(TextTerm::EffectiveSubtypes, program(&subtypes)?));
+                }
                 if let Some(keywords) = granted {
                     self.nodes[node].programs.push(fact(
                         TextTerm::EffectiveCharacteristics,

@@ -818,6 +818,7 @@ fn static_scope_reads_only_types(scope: &crate::state::card::StaticScope) -> boo
         StaticScope::This
         | StaticScope::Attached
         | StaticScope::AllObjects
+        | StaticScope::YourCreaturesAndCreatureCards
         | StaticScope::SpellsYouControl(_) => true,
         StaticScope::Matching { predicate, .. } => reads_only_types(predicate),
         StaticScope::AttachedToThis(_)

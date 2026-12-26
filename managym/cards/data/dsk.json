@@ -1742,9 +1742,7 @@
       "BeginOnBattlefield",
       {
         "static": "Continuous",
-        "scope": {
-          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
-        },
+        "scope": "YourCreaturesAndCreatureCards",
         "modifications": ["AddChosenCreatureType"]
       }
     ],

@@ -799,6 +799,12 @@ pub enum StaticScope {
     /// battlefield part is an ordinary layer target; the rest is read through
     /// the board's `global_added_colors`.
     AllObjects,
+    /// "Creatures you control are the chosen type ... The same is true for
+    /// creature spells you control and creature cards you own that aren't on
+    /// the battlefield" (Leyline of Transformation, CR 205.3, 613.1d). The
+    /// battlefield part is an ordinary layer target; the rest is read through
+    /// the board's `off_battlefield_creature_types`.
+    YourCreaturesAndCreatureCards,
     /// "Creatures attacking you" (Boarded Window): matching permanents whose
     /// combat defender is the source's controller. A creature attacking a
     /// planeswalker or battle that player controls is not attacking them

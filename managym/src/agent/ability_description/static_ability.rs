@@ -602,6 +602,9 @@ fn scope_subject_with_noun(scope: &StaticScope, noun: &str) -> (String, ObjectSe
         StaticScope::AllObjects => {
             "each card that isn't on the battlefield, each spell, and each permanent".into()
         }
+        StaticScope::YourCreaturesAndCreatureCards => {
+            "each creature you control, each creature spell you control, and each creature card you own that isn't on the battlefield".into()
+        }
         StaticScope::AttackingEnchantedPlayer => "each creature attacking enchanted player".into(),
     };
     (subject, ObjectSelector::Affected)

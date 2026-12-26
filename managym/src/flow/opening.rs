@@ -4,8 +4,8 @@ use crate::{
     decision_view::{OpeningSeat, OpeningStatus, OpeningStep},
     flow::{
         card_capture::CaptureMode,
-        game::{Game, GameProcedure},
         decision::{EffectFrame, FrameCompletion},
+        game::{Game, GameProcedure},
         proposed_event::{EventBinding, ZoneEntry},
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
     },

@@ -452,6 +452,7 @@ impl<'a> GameValueEnv<'a> {
                     false,
                     None,
                     0,
+                    &[],
                 )
             },
             &|owner| owner.is_any(),

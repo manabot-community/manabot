@@ -6576,7 +6576,10 @@ mod permanents_part_one {
 
     #[test]
     fn leyline_of_transformation_chooses_its_type_before_turn_one() {
-        use crate::support::{game::{deck, Scenario}, play::{choose_entry_value, choose_mode}};
+        use crate::support::{
+            game::{deck, Scenario},
+            play::{choose_entry_value, choose_mode},
+        };
         let mut s = Scenario::opening(
             deck(&[("Leyline of Transformation", 2), ("Gray Ogre", 2)]),
             deck(&[("Mountain", 2)]),
@@ -6588,9 +6591,135 @@ mod permanents_part_one {
         // CR 614.12: the "as this enters" choice comes before more pregame actions.
         assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
         choose_entry_value(&mut s, "Ogre");
-        assert_eq!(s.battlefield_permanents_named(0, "Leyline of Transformation").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Leyline of Transformation")
+                .len(),
+            1
+        );
         begin_with_leylines(&mut s);
         choose_entry_value(&mut s, "Ogre");
-        assert_eq!(s.battlefield_permanents_named(0, "Leyline of Transformation").len(), 2);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Leyline of Transformation")
+                .len(),
+            2
+        );
+    }
+
+    fn leyline_choosing(
+        s: &mut crate::support::game::Scenario,
+        seat: usize,
+        creature_type: &str,
+    ) -> PermanentId {
+        use managym::state::permanent::ValueChoice;
+        let leyline = s.force_permanent_on_battlefield(seat, "Leyline of Transformation");
+        s.game_mut().state.permanents[leyline]
+            .as_mut()
+            .unwrap()
+            .chosen = Some(ValueChoice::CreatureType(creature_type.into()).into());
+        s.game_mut().scenario_refresh_priority().unwrap();
+        leyline
+    }
+
+    fn ally_cards(s: &Scenario, viewer_zone: ZoneType) -> Vec<(String, bool)> {
+        Observation::new(s.game(), &[])
+            .agent_cards
+            .iter()
+            .filter(|card| card.zone == viewer_zone)
+            .map(|card| {
+                (
+                    card.characteristics.name.clone(),
+                    card.characteristics.is_ally,
+                )
+            })
+            .collect()
+    }
+
+    /// CR 613.1d: creature cards its controller owns outside the battlefield
+    /// have the chosen type; noncreature cards and the opponent's do not.
+    #[test]
+    fn leyline_of_transformation_types_creature_cards_outside_the_battlefield() {
+        let mut s = five_color_setup(&["Leyline of Transformation", "Gray Ogre", "Mountain"]);
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        move_to_hand(&mut s, "Mountain");
+        leyline_choosing(&mut s, 0, "Ally");
+        let hand = ally_cards(&s, ZoneType::Hand);
+        assert!(hand.contains(&("Gray Ogre".to_string(), true)), "{hand:?}");
+        assert!(hand.contains(&("Mountain".to_string(), false)), "{hand:?}");
+
+        let card = crate::support::inspect::now(&s, ogre);
+        s.game_mut().move_object(card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(ally_cards(&s, ZoneType::Graveyard).contains(&("Gray Ogre".to_string(), true)));
+    }
+
+    #[test]
+    fn leyline_of_transformation_leaves_the_opponents_creature_cards_alone() {
+        let mut s = five_color_setup(&["Leyline of Transformation", "Gray Ogre"]);
+        leyline_choosing(&mut s, 1, "Ally");
+        let hand = ally_cards(&s, ZoneType::Hand);
+        assert!(hand.iter().all(|(_, ally)| !ally), "{hand:?}");
+    }
+
+    /// CR 613.6: a layer 6 ability loss cannot undo the type the layer 4 effect
+    /// already gave creature cards outside the battlefield.
+    #[test]
+    fn leyline_of_transformation_keeps_its_type_when_it_loses_its_abilities() {
+        let mut s = five_color_setup(&["Leyline of Transformation", "Gray Ogre"]);
+        move_to_hand(&mut s, "Gray Ogre");
+        let leyline = leyline_choosing(&mut s, 0, "Ally");
+        let card = crate::support::inspect::card_of(&s, leyline);
+        s.game_mut().state[card]
+            .statics
+            .push(StaticAbility::continuous(
+                StaticScope::This,
+                None,
+                vec![Modification::LoseAllAbilities],
+            ));
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let hand = ally_cards(&s, ZoneType::Hand);
+        assert!(hand.contains(&("Gray Ogre".to_string(), true)), "{hand:?}");
+    }
+
+    /// The type reaches battlefield creatures, and its static stops with the Leyline.
+    #[test]
+    fn leyline_of_transformation_types_creatures_and_stops_when_it_leaves() {
+        let mut s = five_color_setup(&["Leyline of Transformation", "Gray Ogre"]);
+        move_to_hand(&mut s, "Gray Ogre");
+        let leyline = leyline_choosing(&mut s, 0, "Ally");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let is_ally = |s: &Scenario, id| {
+            s.game()
+                .characteristics(id)
+                .subtypes
+                .iter()
+                .any(|t| t == "Ally")
+        };
+        assert!(is_ally(&s, ogre));
+        assert!(!is_ally(&s, theirs));
+        let card = crate::support::inspect::card_of(&s, leyline);
+        s.game_mut().move_object(card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!is_ally(&s, ogre));
+        assert!(ally_cards(&s, ZoneType::Hand).iter().all(|(_, ally)| !ally));
+    }
+
+    /// A card milled into the graveyard is the chosen type there (Dawnhand
+    /// Eulogist reads Elf cards in the graveyard).
+    #[test]
+    fn leyline_of_transformation_types_cards_in_the_graveyard_for_effects() {
+        for (seat, drained) in [(0, true), (1, false)] {
+            let mut s = five_color_setup(&[
+                "Dawnhand Eulogist",
+                "Leyline of Transformation",
+                "Gray Ogre",
+            ]);
+            leyline_choosing(&mut s, seat, "Elf");
+            pin_top(&mut s, &["Gray Ogre", "Gray Ogre", "Gray Ogre"]);
+            crate::support::play::enter_and_settle(&mut s, "Dawnhand Eulogist");
+            s.assert_life(0, if drained { 22 } else { 20 });
+            s.assert_life(1, if drained { 18 } else { 20 });
+        }
     }
 }

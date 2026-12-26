@@ -988,6 +988,16 @@ impl CardPredicate {
             || self.any_child(Self::reads_colors)
     }
 
+    /// Does matching consult creature types? Any source relation may (shared
+    /// creature type), so it is read conservatively.
+    #[inline]
+    pub fn reads_subtypes(&self) -> bool {
+        self.subtype.is_some()
+            || !self.subtypes_any.is_empty()
+            || self.source_relation.is_some()
+            || self.any_child(Self::reads_subtypes)
+    }
+
     #[inline]
     pub fn reads_warped(&self) -> bool {
         self.warped || self.any_child(Self::reads_warped)
@@ -1083,6 +1093,7 @@ impl CardPredicate {
         kind: ObjectKind,
         source: Option<&PredicateSource<'_>>,
         added_colors: u8,
+        added_subtypes: &[String],
     ) -> bool {
         self.matches_printing_with_source(
             candidate,
@@ -1095,6 +1106,7 @@ impl CardPredicate {
             false,
             source,
             added_colors,
+            added_subtypes,
         )
     }
 
@@ -1113,8 +1125,15 @@ impl CardPredicate {
         warped: bool,
         source: Option<&PredicateSource<'_>>,
         added_colors: u8,
+        added_subtypes: &[String],
     ) -> bool {
         let has_type = |ty| object.types.types.contains(&ty);
+        // Creature types a global addition gives this creature card or spell
+        // on top of its own (CR 613.1d; Leyline of Transformation).
+        let has_subtype = |s: &str| {
+            object.has_subtype(s)
+                || (has_type(CardType::Creature) && added_subtypes.iter().any(|a| a == s))
+        };
         // Colors a global color addition gives this object on top of its own
         // (CR 613.1e; Painter's Servant).
         let colors = OnceCell::new();
@@ -1162,7 +1181,7 @@ impl CardPredicate {
                     .is_none_or(|max| power + toughness <= i32::from(max))
                 && object.matches_name(|name| p.accepts_name(name))
                 && (!p.token || kind == ObjectKind::Token)
-                && p.matches_subtypes(|s| object.has_subtype(s))
+                && p.matches_subtypes(has_subtype)
                 && (p.colors_any.is_empty() || p.colors_any.iter().copied().any(has_color))
                 && p.min_colors
                     .is_none_or(|min| color_bits().count_ones() >= u32::from(min))
@@ -1179,7 +1198,7 @@ impl CardPredicate {
                     source,
                     &object.name,
                     has_color,
-                    |s| object.has_subtype(s),
+                    has_subtype,
                     has_type,
                     || mana_value,
                     || power,
@@ -1419,6 +1438,7 @@ mod tests {
                 false,
                 None,
                 0,
+                &[],
             )
         };
         assert!(matches(None));
@@ -1453,6 +1473,7 @@ mod tests {
                 false,
                 None,
                 0,
+                &[],
             )
         };
         assert!(!matches(None));
