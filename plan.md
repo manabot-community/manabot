@@ -167,7 +167,7 @@ Batch manifest: `.lf/scratch/batch.tsv` (36 assigned Oracle IDs, 0 already admit
 
 ### `slice-4` — DONE: `How::Revealed` (appended; `Reveal` cost now contributes it), `property` reads `Union` of `Paid` members via `paid_property`, `objects` counts `Matching{Paid(Discarded)}` from the printing once the discard left the graveyard. Monstrous Emergence + Grab the Prize authored; `dsk3_slice4` (4 tests) + catalog (66) + observability (120) + engine agent/policy_input pass. Untested: copy of Monstrous Emergence retaining the contribution (CR 707.10), protection-from-green source check, Rest in Peace replacement. Next: slice 5.
 
-### `slice-5` — `ExileFromGraveyard { another }` + `Say Its Name` (1 card) + Handoff Checks
+### `slice-5` — DONE (commit below): Say Its Name authored with NO engine change; `another` field dropped — `graveyard_exile_source` already excludes the source when `Source(How::Exiled)` is a cost, and tests (1/2 copies not offered, 3 offered, all 3 exiled as cost) prove it. Spell-mode test (mill 3 + return) and Altanak search branches still owed in the final-witness list. Remaining: handoff checks (refresh_printings, refresh_card_fixture, judge_qa_census, coverage report, rulings census, rust handoff list) + owed witnesses.
 
 - **Engine edits**:
   - `managym/state/src/ability.rs`: add `#[author(default = false)] #[serde(default, skip_serializing_if = "std::ops::Not::not")] another: bool` to `PaymentCost::ExileFromGraveyard` (update `PaymentCost::reads` to report `ContextRead::SourceObject` when `another` is true).
