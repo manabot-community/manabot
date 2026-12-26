@@ -24,3 +24,10 @@ blb.lifecreed_duo
 blb.mabel_heir_to_cragflame
 blb.mind_drill_assailant
 blb.mindwhisker
+blb.tempest_angler
+blb.thistledown_players
+blb.thought_shucker
+blb.three_tree_rootweaver
+blb.tidecaller_mentor
+blb.warren_elder
+blb.waterspout_warden
