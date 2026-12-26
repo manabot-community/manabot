@@ -901,6 +901,47 @@
     "text_box": "Trample\nBurrowguard Mentor's power and toughness are each equal to the number of creatures you control."
   },
   {
+    "key": "blb.bushy_bodyguard",
+    "scryfall_id": "0de60cf7-fa82-4b6f-9f88-6590fba5c863",
+    "name": "Bushy Bodyguard",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Squirrel", "Warrior"],
+    "power": 2,
+    "toughness": 1,
+    "additional_costs": [{"Offspring": {"Mana": "{2}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "OffspringPaid",
+          "program": [
+            {
+              "effect": "CreateTokenCopy",
+              "of": "This",
+              "exceptions": [{"SetBasePt": {"power": 1, "toughness": 1}}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": "Forage",
+              "if_paid": [
+                {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 2}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nWhen this creature enters, you may forage. If you do, put two +1/+1 counters on it. (To forage, exile three cards from your graveyard or sacrifice a Food.)"
+  },
+  {
     "key": "blb.byrke_long_ear_of_the_law",
     "scryfall_id": "6441abd3-320b-424a-9753-61e3581fe1a9",
     "name": "Byrke, Long Ear of the Law",

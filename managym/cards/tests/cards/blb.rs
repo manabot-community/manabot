@@ -6406,6 +6406,42 @@ mod creatures_1b {
         assert_eq!(permanent_named_count(&s, "Food Token"), 1);
     }
 
+    fn bodyguard_stats(s: &Scenario) -> (i32, i32) {
+        let id = s.battlefield_permanents_named(0, "Bushy Bodyguard")[0];
+        let c = s.game().characteristics(id);
+        (c.power, c.toughness)
+    }
+
+    /// Bushy Bodyguard: forage on entry, then two +1/+1 counters in the same
+    /// resolution (ruling `c7e9cf9ee1c1`), making it 4/3.
+    #[test]
+    fn bushy_bodyguard_forages_for_two_counters() {
+        use crate::support::{game::plant_in_graveyard, play::settle};
+        let mut s = five_color_setup(&["Bushy Bodyguard", "Hill Giant"]);
+        for _ in 0..3 {
+            plant_in_graveyard(&mut s, 0, "Hill Giant");
+        }
+        enter_to_decision(&mut s, "Bushy Bodyguard");
+        for _ in 0..3 {
+            pick_any_card(&mut s);
+        }
+        settle(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(foraged_by(&s, 0), 1);
+        assert_eq!(bodyguard_stats(&s), (4, 3));
+    }
+
+    /// Declining (or being unable to) forage leaves the printed 2/1.
+    #[test]
+    fn bushy_bodyguard_without_forage_stays_two_one() {
+        use crate::support::play::enter_and_settle;
+        let mut s = five_color_setup(&["Bushy Bodyguard"]);
+        enter_and_settle(&mut s, "Bushy Bodyguard");
+        resolve_everything(&mut s);
+        assert_eq!(foraged_by(&s, 0), 0);
+        assert_eq!(bodyguard_stats(&s), (2, 1));
+    }
+
     fn permanent_named_count(s: &Scenario, name: &str) -> usize {
         s.battlefield_permanents_named(0, name).len()
     }
