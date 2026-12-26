@@ -7161,3 +7161,151 @@ mod creatures_part_four_valiant_and_attacks {
         }
     }
 }
+
+#[cfg(test)]
+mod creatures_part_four_interactions {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, Scenario},
+        inspect::{counters, keywords},
+        play::{
+            attack_with, cast, choose, enter_and_settle, move_and_settle, pass_until,
+            settle,
+        },
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{game_object::{PermanentId, Target}, player::ManaPayment, zone::ZoneType},
+    };
+
+    fn auto(names: &[&str]) -> Scenario {
+        let mut s = five_color_setup(names);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s
+    }
+
+    fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
+        let c = s.game().characteristics(id);
+        (c.power, c.toughness)
+    }
+
+    #[test]
+    fn valley_mightcaller_grows_for_each_other_frog_rabbit_raccoon_or_squirrel() {
+        let mut s = auto(&["Valley Mightcaller", "Gray Ogre", "Bakersbane Duo", "Valley Questcaller"]);
+        let caller = s.force_permanent_on_battlefield(0, "Valley Mightcaller");
+        enter_and_settle(&mut s, "Gray Ogre");
+        assert_eq!(counters(&s, caller), 0);
+        s.force_permanent_on_battlefield(1, "Bakersbane Duo");
+        assert_eq!(counters(&s, caller), 0, "opponent's Squirrel never counts");
+        enter_and_settle(&mut s, "Valley Questcaller");
+        assert_eq!(counters(&s, caller), 1);
+        assert!(keywords(&s, caller).has(managym::state::card::Keyword::Trample));
+    }
+
+    #[test]
+    fn valley_rotcaller_drains_for_other_squirrels_bats_lizards_and_rats_only() {
+        let mut s = auto(&["Valley Rotcaller", "Bakersbane Duo", "Valley Flamecaller", "Gray Ogre"]);
+        let caller = s.force_permanent_on_battlefield(0, "Valley Rotcaller");
+        clear_summoning_sickness(&mut s, caller);
+        s.force_permanent_on_battlefield(0, "Bakersbane Duo");
+        s.force_permanent_on_battlefield(0, "Valley Flamecaller");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, caller);
+        settle(&mut s);
+        s.assert_life(1, 18);
+        s.assert_life(0, 22);
+    }
+
+    #[test]
+    fn valley_rotcaller_alone_drains_nothing() {
+        let mut s = auto(&["Valley Rotcaller"]);
+        let caller = s.force_permanent_on_battlefield(0, "Valley Rotcaller");
+        clear_summoning_sickness(&mut s, caller);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, caller);
+        settle(&mut s);
+        s.assert_life(1, 20);
+        s.assert_life(0, 20);
+    }
+
+    #[test]
+    fn wax_wane_witness_gets_power_when_you_gain_life_on_your_turn() {
+        let mut s = auto(&["Wax-Wane Witness", "Sunshower Druid", "Gray Ogre"]);
+        let witness = s.force_permanent_on_battlefield(0, "Wax-Wane Witness");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Sunshower Druid");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(pt(&s, witness), (3, 4));
+    }
+
+    #[test]
+    fn tender_wildguide_offspring_token_has_both_tap_abilities() {
+        let mut s = auto(&["Tender Wildguide"]);
+        cast(&mut s, "Tender Wildguide");
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        settle(&mut s);
+        let both = s.battlefield_permanents_named(0, "Tender Wildguide");
+        assert_eq!(both.len(), 2);
+        let token = both.into_iter().find(|&p| pt(&s, p).0 == 1).expect("1/1 token");
+        clear_summoning_sickness(&mut s, token);
+        crate::support::play::activate(&mut s, token, 1);
+        settle(&mut s);
+        assert_eq!(counters(&s, token), 1);
+        assert_eq!(pt(&s, token), (2, 2));
+    }
+
+    #[test]
+    fn three_tree_scribe_triggers_on_bounce_but_not_on_dying() {
+        for (to, expected) in [(ZoneType::Hand, 1), (ZoneType::Exile, 1), (ZoneType::Graveyard, 0)] {
+            let mut s = auto(&["Three Tree Scribe", "Gray Ogre"]);
+            let scribe = s.force_permanent_on_battlefield(0, "Three Tree Scribe");
+            let ogre = enter_and_settle(&mut s, "Gray Ogre");
+            move_and_settle(&mut s, ogre, to);
+            assert_eq!(counters(&s, scribe), expected, "{to:?}");
+        }
+    }
+
+    #[test]
+    fn three_tree_scribe_triggers_for_itself_leaving() {
+        let mut s = auto(&["Three Tree Scribe", "Gray Ogre"]);
+        let scribe = enter_and_settle(&mut s, "Three Tree Scribe");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        move_and_settle(&mut s, scribe, ZoneType::Hand);
+        assert_eq!(counters(&s, ogre), 1);
+    }
+
+    #[test]
+    fn valley_floodcaller_pumps_and_untaps_its_tribes_on_noncreature_casts() {
+        let mut s = auto(&["Valley Floodcaller", "Giant Growth", "Gray Ogre"]);
+        let caller = s.force_permanent_on_battlefield(0, "Valley Floodcaller");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        crate::support::play::tap(&mut s, caller);
+        cast(&mut s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(pt(&s, caller), (3, 3));
+        assert_eq!(pt(&s, ogre), (5, 5));
+        assert!(!crate::support::inspect::tapped(&s, caller));
+    }
+
+    #[test]
+    fn valley_flamecaller_adds_one_damage_for_its_tribes_only() {
+        for (name, expected) in [("Valley Flamecaller", 16), ("Gray Ogre", 18)] {
+            let mut s = auto(&["Valley Flamecaller", "Gray Ogre"]);
+            s.force_permanent_on_battlefield(0, "Valley Flamecaller");
+            let attacker = if name == "Gray Ogre" {
+                s.force_permanent_on_battlefield(0, name)
+            } else {
+                s.battlefield_permanents_named(0, name)[0]
+            };
+            clear_summoning_sickness(&mut s, attacker);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, attacker);
+            s.advance_to_active_step(0, StepKind::PostcombatMain);
+            s.assert_life(1, expected);
+        }
+    }
+}
