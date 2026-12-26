@@ -8957,17 +8957,37 @@ mod creatures_part_four_valiant_and_attacks {
     }
 
     #[test]
-    fn veteran_guardmouse_leaving_before_its_trigger_resolves_does_nothing() {
-        let mut s = auto(&["Veteran Guardmouse", "Giant Growth"]);
+    fn veteran_guardmouse_leaving_before_its_trigger_resolves_still_scries() {
+        use managym::agent::action::Action;
+        let mut s = auto(&["Veteran Guardmouse", "Giant Growth", "Forest", "Island"]);
         let mouse = s.force_permanent_on_battlefield(0, "Veteran Guardmouse");
         let card = crate::support::inspect::card_of(&s, mouse);
+        pin_top(&mut s, &["Forest", "Island"]);
+        let before = crate::support::inspect::library(&s, 0);
         growth_on(&mut s, mouse);
-        crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
+        crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+        for _ in 0..6 {
+            if s.action_space().kind == ActionSpaceKind::Scry {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
+        crate::support::play::choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::ScryCard {
+                    to_bottom: true,
+                    ..
+                }
+            )
+        });
         settle(&mut s);
-        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
         assert!(s
             .battlefield_permanents_named(0, "Veteran Guardmouse")
             .is_empty());
+        let lib = crate::support::inspect::library(&s, 0);
+        assert_ne!(lib, before, "the scried card moved to the bottom");
     }
 }
 
@@ -9514,6 +9534,108 @@ mod creatures_part_four_interactions {
                 "1/1 plus one per other Rat: two tokens and Vren"
             );
         }
+    }
+
+    #[test]
+    fn valley_rotcaller_counts_other_creatures_only_as_its_trigger_resolves() {
+        let mut s = auto(&["Valley Rotcaller", "Bakersbane Duo"]);
+        let caller = s.force_permanent_on_battlefield(0, "Valley Rotcaller");
+        clear_summoning_sickness(&mut s, caller);
+        let duo = s.force_permanent_on_battlefield(0, "Bakersbane Duo");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, caller);
+        let object = s.game().permanent_object(duo).unwrap();
+        s.game_mut().move_object(object, ZoneType::Graveyard);
+        settle(&mut s);
+        s.assert_life(1, 20);
+        s.assert_life(0, 20);
+    }
+
+    #[test]
+    fn vren_counts_exiled_creature_tokens_for_its_end_step_rats() {
+        let mut s = auto(&["Vren, the Relentless", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Vren, the Relentless");
+        let token = s
+            .game_mut()
+            .create_token("token.snail", managym::state::game_object::PlayerId(1))
+            .unwrap();
+        let object = s.game().permanent_object(token).unwrap();
+        s.game_mut().move_object(object, ZoneType::Graveyard);
+        settle(&mut s);
+        s.advance_to_step(StepKind::PostcombatMain);
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    }
+
+    #[test]
+    fn wax_wane_witness_triggers_once_per_life_gain_event_whatever_the_amount() {
+        let mut s = auto(&["Ygra, Eater of All", "Wax-Wane Witness", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Ygra, Eater of All");
+        let witness = s.force_permanent_on_battlefield(0, "Wax-Wane Witness");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        let before = pt(&s, witness);
+        s.set_player_mana_pool(0, "GG");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == ogre),
+        );
+        settle(&mut s);
+        s.assert_life(0, 23);
+        assert_eq!(pt(&s, witness).0, before.0 + 1, "three life, one trigger");
+    }
+
+    #[test]
+    fn ygra_leaves_the_affected_creatures_their_other_types_and_abilities() {
+        let mut s = auto(&["Ygra, Eater of All", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Ygra, Eater of All");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let view = s.game().characteristics(ogre);
+        assert!(view.types.is_creature() && view.types.is_artifact());
+        assert!(view.has_subtype("Ogre") && view.has_subtype("Food"));
+        assert_eq!(pt(&s, ogre), (2, 2));
+    }
+
+    #[test]
+    fn wicks_patrol_counts_a_graveyard_card_that_was_there_before_the_mill() {
+        let mut s = auto(&["Wick's Patrol", "Gray Ogre", "Craw Wurm"]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let old = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        let old = s.game().permanent_object(old).unwrap();
+        move_and_settle(&mut s, old, ZoneType::Graveyard);
+        keep_only_in_library(&mut s, 0, "Gray Ogre", 4);
+        enter_and_settle(&mut s, "Wick's Patrol");
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(wurm)));
+        }
+        settle(&mut s);
+        assert!(
+            s.battlefield_permanents_named(1, "Craw Wurm").is_empty(),
+            "X is the greatest mana value among all graveyard cards: 6"
+        );
+    }
+
+    #[test]
+    fn stormsplitter_token_copies_only_copiable_values() {
+        let mut s = auto(&["Stormsplitter", "Giant Growth"]);
+        let first = s.force_permanent_on_battlefield(0, "Stormsplitter");
+        clear_summoning_sickness(&mut s, first);
+        let base = pt(&s, first);
+        cast(&mut s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(first)));
+        crate::support::play::tap(&mut s, first);
+        settle(&mut s);
+        assert_eq!(pt(&s, first).0, base.0 + 3, "the pump resolved");
+        let tokens: Vec<_> = s
+            .battlefield_permanents_named(0, "Stormsplitter")
+            .into_iter()
+            .filter(|p| *p != first)
+            .collect();
+        assert_eq!(tokens.len(), 1);
+        assert_eq!(pt(&s, tokens[0]), base, "the pump is not a copiable value");
+        assert!(!crate::support::inspect::tapped(&s, tokens[0]));
     }
 
     /// Cruelclaw connects over a library of `Forest`, `Gray Ogre`, with
