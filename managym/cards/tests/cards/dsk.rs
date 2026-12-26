@@ -6881,3 +6881,45 @@ mod dsk3_slice4 {
         }
     }
 }
+
+mod dsk3_slice5 {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card},
+        inspect::{can_activate_card, zone_of},
+        play::{activate_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    const NAME: &str = "Say Its Name";
+
+    fn in_graveyard(copies: usize) -> (crate::support::game::Scenario, Vec<managym::state::game_object::ObjectId>) {
+        let mut s = five_color_setup(&[NAME, "Gray Ogre"]);
+        let ids = (0..copies)
+            .map(|_| {
+                let card = force_new_card_in_hand(&mut s, 0, NAME);
+                move_card(&mut s, card, ZoneType::Graveyard)
+            })
+            .collect();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        (s, ids)
+    }
+
+    #[test]
+    fn the_source_cannot_be_one_of_the_two_other_copies() {
+        for (copies, offered) in [(1, false), (2, false), (3, true)] {
+            let (s, ids) = in_graveyard(copies);
+            assert_eq!(can_activate_card(&s, ids[0]), offered, "copies={copies}");
+        }
+    }
+
+    #[test]
+    fn all_three_copies_are_exiled_as_a_cost() {
+        let (mut s, ids) = in_graveyard(3);
+        activate_card(&mut s, ids[0], 0);
+        crate::support::play::select_cost_cards(&mut s);
+        for id in &ids {
+            assert_eq!(zone_of(&s, *id), Some(ZoneType::Exile));
+        }
+        settle(&mut s);
+    }
+}
