@@ -4857,7 +4857,6 @@ impl Game {
         let mut chosen = self.chosen_card_events(player, &payment)?;
         chosen.extend(self.reserved_exile_proposals(&payment.receipt)?);
         let mut counters = self.announced_counter_events(player, &payment)?;
-        self.emit_foraged(player, &payment.receipt);
         if payment.owed.contains(&CostComponent::DiscardHand) {
             let rest: Vec<_> = self
                 .discard_candidates(player, None)
@@ -4897,6 +4896,7 @@ impl Game {
             }
         }
         self.commit_announced_taps(player, &payment)?;
+        self.emit_foraged(player, &payment.receipt);
         for object in payment.receipt.paid_as(How::Unattached).collect::<Vec<_>>() {
             if let Some(id) = self.state.permanent_of(object) {
                 self.detach_permanent(id);

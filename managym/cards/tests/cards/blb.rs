@@ -5964,7 +5964,7 @@ mod creatures_1a {
     }
 
     #[test]
-    fn baylen_four_tokens_make_it_a_seven_four_trampler() {
+    fn baylen_four_tokens_make_it_a_seven_six_trampler() {
         let (mut s, baylen) = baylen_with_tokens(4);
         tap_tokens_for(&mut s, baylen, 2);
         resolve_everything(&mut s);

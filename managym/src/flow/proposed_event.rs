@@ -3359,18 +3359,19 @@ impl Game {
                         &CardPredicate::subtype("Food"),
                         Asker::Rules,
                     );
-                    let history = self.state.record_players(
-                        controller,
+                    let facts: &[PlayerHistoryFact] = if was_food {
                         &[
                             PlayerHistoryFact::PermanentsSacrificed,
                             PlayerHistoryFact::FoodsSacrificed,
-                        ],
-                    );
+                        ]
+                    } else {
+                        &[PlayerHistoryFact::PermanentsSacrificed]
+                    };
+                    let history = self.state.record_players(controller, facts);
                     super::turn::saturating_bump(&mut history.permanents_sacrificed, 1);
-                    super::turn::saturating_bump(
-                        &mut history.foods_sacrificed,
-                        u16::from(was_food),
-                    );
+                    if was_food {
+                        super::turn::saturating_bump(&mut history.foods_sacrificed, 1);
+                    }
                     self.emit(GameEvent::PermanentSacrificed {
                         object_id,
                         controller,
