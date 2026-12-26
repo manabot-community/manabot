@@ -8592,7 +8592,7 @@ mod eluge_the_shoreless_sea {
     const ELUGE: &str = "Eluge, the Shoreless Sea";
 
     fn eluge(floods: usize) -> Scenario {
-        let mut s = five_color_unfunded_setup(&[ELUGE, "Divination", "Consider", "Gray Ogre"]);
+        let mut s = five_color_unfunded_setup(&[ELUGE, "Divination", "Consider", "Gray Ogre", "Doom Blade", "Flame Lash", "Thalia, Guardian of Thraben"]);
         s.force_permanent_on_battlefield(0, ELUGE);
         // An Island keeps Eluge from dying to a 0/0 state-based action.
         s.force_permanent_on_battlefield(0, "Island");
@@ -8671,6 +8671,53 @@ mod eluge_the_shoreless_sea {
         s.set_player_mana_pool(0, "1");
         cast(&mut s, "Divination");
         assert_eq!(top_spell(&s).spent.total(), 1, "Divination costs one mana");
+    }
+
+    #[test]
+    fn the_island_stays_after_eluge_leaves_the_battlefield() {
+        let mut s = five_color_setup(&[ELUGE, "Doom Blade"]);
+        s.force_permanent_on_battlefield(0, "Island");
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        cast(&mut s, ELUGE);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(forest)));
+        settle(&mut s);
+        let e = permanent_named(&s, ELUGE);
+        cast(&mut s, "Doom Blade");
+        assert!(s.choose_target(Target::Permanent(e)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, ELUGE).is_empty());
+        assert_eq!(counters_of(&s, forest, CounterKind::Flood), 1);
+        assert!(s
+            .game()
+            .characteristics(forest)
+            .subtypes
+            .iter()
+            .any(|t| t == "Island"));
+    }
+
+    #[test]
+    fn a_red_spell_costing_three_generic_and_red_costs_only_red() {
+        let mut s = eluge(3);
+        s.set_player_mana_pool(0, "R");
+        let target = Target::Player(PlayerId(1));
+        let flame = move_to_hand(&mut s, "Flame Lash");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, flame), "{{3}}{{R}} less three is {{R}}");
+        cast_card(&mut s, flame);
+        assert!(s.choose_target(target));
+        assert_eq!(top_spell(&s).spent.total(), 1);
+    }
+
+    #[test]
+    fn cost_increases_apply_before_the_reduction() {
+        // Thalia taxes Consider to {1}{U}; three reductions leave nothing, not {1}.
+        let mut s = eluge(3);
+        s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+        s.set_player_mana_pool(0, "U");
+        cast(&mut s, "Consider");
+        assert_eq!(top_spell(&s).spent.total(), 0);
     }
 
     #[test]
