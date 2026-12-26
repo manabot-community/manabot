@@ -8631,6 +8631,36 @@ mod alania_divergent_storm {
     }
 
     #[test]
+    fn a_countered_triggering_spell_is_still_copied() {
+        // Ruling a924b02b9779: the copy uses the spell's last known information.
+        use crate::support::{
+            game::move_from_library,
+            play::{cast_card, pay_rest},
+        };
+        let mut s = five_color_setup(&[ALANIA, "Consider", "Counterspell"]);
+        s.force_permanent_on_battlefield(0, ALANIA);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+        let opp_hand = s.zone_size(1, ZoneType::Hand);
+        let consider = cast(&mut s, "Consider");
+        // Alania's trigger targets an opponent, then sits above Consider.
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        s.pass_priority();
+        cast_card(&mut s, counter);
+        let spell = crate::support::inspect::now(&s, consider);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        pay_rest(&mut s);
+        settle_answering_may(&mut s, true);
+        // Counterspell left the opponent's hand; the copy of Consider drew one.
+        assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, consider),
+            Some(ZoneType::Graveyard),
+            "Consider itself was countered"
+        );
+    }
+
+    #[test]
     fn a_non_otter_creature_never_triggers_it() {
         let mut s = alania();
         let opp_hand = s.zone_size(1, ZoneType::Hand);

@@ -4535,6 +4535,21 @@ fn flood_counters_are_a_distinct_input_program_in_both_layouts() {
 }
 
 #[test]
+fn forage_is_its_own_cost_program_and_survives_in_a_composite() {
+    use crate::state::ability::PaymentCost;
+
+    let forage = program(&PaymentCost::Forage).unwrap();
+    assert_ne!(forage, program(&PaymentCost::Discard).unwrap());
+    assert_ne!(forage, program(&PaymentCost::CollectEvidence(3)).unwrap());
+    let both = program(&PaymentCost::All(vec![
+        PaymentCost::Mana(ManaCost::parse("{B}")),
+        PaymentCost::Forage,
+    ]))
+    .unwrap();
+    assert_ne!(both, program(&PaymentCost::Mana(ManaCost::parse("{B}"))).unwrap());
+}
+
+#[test]
 fn a_counter_put_this_turn_is_a_input_program_on_the_permanent() {
     let mut game = priority_fixture(&["Gray Ogre"]);
     let ogre = game
