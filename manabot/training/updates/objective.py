@@ -171,6 +171,7 @@ def minibatch_objective(
     teacher_value_weight: float = 0.0,
     policy_weight: float = 1.0,
     value_weight: float = 1.0,
+    value_loss_weight: float = 1.0,
     weights: Tensor | None = None,
     logs: Tensor | None = None,
     log_partition: Tensor | None = None,
@@ -190,6 +191,8 @@ def minibatch_objective(
     """
     if teacher_value_weight < 0:
         raise ValueError("invalid teacher value weight")
+    if value_loss_weight <= 0 or not math.isfinite(value_loss_weight):
+        raise ValueError("invalid value_loss_weight")
     policy_rows = damped_policy_loss(
         logits,
         actions,
@@ -220,4 +223,8 @@ def minibatch_objective(
     if observe_rows is not None:
         observe_rows(policy_rows.detach(), value_rows.detach())
     value_loss = critic_term(value_rows, value_weight, weights)
-    return policy_loss + rl.float64_operand(value_loss), policy_loss, value_loss
+    return (
+        policy_loss + value_loss_weight * rl.float64_operand(value_loss),
+        policy_loss,
+        value_loss,
+    )

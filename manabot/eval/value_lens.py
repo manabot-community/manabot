@@ -401,6 +401,8 @@ class SliceMetrics:
     corr: float = np.nan
     miss20_pct: float = np.nan
     sign_flip_pct: float = np.nan
+    brier: float = np.nan
+    ece_pp: float = np.nan
 
 
 @dataclass(frozen=True)
@@ -530,6 +532,17 @@ def _slice_metrics(
     target = (pa + pb) / 2
     root_gaps = (pred - pa) * (pred - pb)
     gap_mse = float(root_gaps.mean())
+    brier = float((pred * pred - 2.0 * pred * target + second_moment[mask]).mean())
+    bins = np.minimum((pred * DECILES).astype(int), DECILES - 1)
+    ece = 0.0
+    for b in range(DECILES):
+        in_bin = bins == b
+        if in_bin.any():
+            ece += (
+                float(in_bin.sum())
+                / n
+                * abs(float(target[in_bin].mean()) - float(pred[in_bin].mean()))
+            )
     return SliceMetrics(
         n=n,
         gap_mse=gap_mse,
@@ -549,4 +562,6 @@ def _slice_metrics(
                 ((pred < 0.35) & (target > 0.65)) | ((pred > 0.65) & (target < 0.35))
             ).mean()
         ),
+        brier=brier,
+        ece_pp=100 * ece,
     )

@@ -31,6 +31,7 @@ from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import Precision
 from manabot.policy.readings import input_width
 from manabot.policy.rows import PolicyRows, PolicySpace
+from manabot.policy.value_head import SCALAR_VALUE_HEAD, ValueHeadConfig
 
 
 class Projection(nn.Module):
@@ -212,11 +213,13 @@ class MLXPolicy(nn.Module):
         space: PolicySpace,
         *,
         precision: Precision | None = None,
+        value_head: ValueHeadConfig = SCALAR_VALUE_HEAD,
     ) -> None:
         super().__init__()
         if space.card_frames != config.card_frames:
             raise ValueError("Input space and policy have different card frame layouts")
         self.config = config
+        self.value_head = value_head
         self.observation_space = space
         self.world_binding: dict | None = None
         self.vocabulary = program_vocabulary(config.card_frames)
@@ -247,7 +250,7 @@ class MLXPolicy(nn.Module):
         self.score = _mlp(4 * width, width, 1, activation())
         self.value_node = nn.Linear(width, width)
         self.value_node_activation = activation()
-        self.value = _mlp(3 * width, width, 1, activation())
+        self.value = _mlp(3 * width, width, value_head.output_dim, activation())
         self._card_vectors: mx.array | None = None
         self._card_cached = np.zeros(len(self.vocabulary.catalog.card_bank), dtype=bool)
 
@@ -400,7 +403,11 @@ class MLXPolicy(nn.Module):
             axis=1
         )
         inputs = mx.concatenate((pooled, nodes[viewer], nodes[turn]), axis=-1)
-        return self.value(inputs).squeeze(-1)
+        raw = self.value(inputs)
+        if self.value_head.kind == "categorical_wdl":
+            probs = mx.softmax(raw, axis=-1)
+            return probs[..., 2] - probs[..., 0]
+        return raw.squeeze(-1)
 
     def _prepare_board(self, batch: Prepared[np.ndarray]) -> Board:
         graph = batch.graph

@@ -281,6 +281,7 @@ def test_current_experiment_files_match_inventory() -> None:
         "four_set_curriculum",
         "fra_vow_curriculum",
         "gpu_packing_bench",
+        "in_loop_jepa_wdl",
         "jace_vs_manabot_search",
         "mana_taps",
         "native_heuristic_v5",

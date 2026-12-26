@@ -27,6 +27,8 @@ from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.policy.prepare import reference_distribution
 from manabot.policy.rows import ACTION_TYPE_DIM, PolicyRows
+from manabot.policy.value_head import value_head_of
+from manabot.training.in_loop_jepa import ActionEffectJepaRunner
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.rollout.collection import RolloutBatch
 from manabot.training.updates.cohort_telemetry import (
@@ -159,6 +161,9 @@ def update_damped_iteration(
     learner_transitions: int | None = None,
     targets: BatchTargets | None = None,
     row_cohorts: np.ndarray | None = None,
+    value_loss_weight: float = 1.0,
+    jepa_runner: ActionEffectJepaRunner | None = None,
+    jepa_target_encoder: Policy | None = None,
 ) -> UpdateDiagnostics:
     """`learning.epochs` passes (default 1) grouped by native stream count, with frozen targets.
 
@@ -171,7 +176,8 @@ def update_damped_iteration(
     checks, target and diagnostic floats, the objective and gradient checks).
     """
     device = learner.device
-    categorical = learner.agent.config.value_kind == "categorical_wdl"
+    value_head = value_head_of(learner.agent)
+    categorical = value_head.kind == "categorical_wdl"
     track = learner.profiler.track
     with track("Batch transfer and behavior checks"):
         batch.check_behavior(rollout)
@@ -206,7 +212,7 @@ def update_damped_iteration(
         raise ValueError("active kickstarting schedule requires a teacher policy")
     diagnostics: UpdateDiagnostics = {
         "gradient": learning.gradient,
-        "value_kind": learner.agent.config.value_kind,
+        "value_kind": value_head.kind,
         "rows": batch.actions.size,
         "retained": int(actor_rows.sum()),
         "source_selection": source_diagnostics(
@@ -338,6 +344,17 @@ def update_damped_iteration(
                 else training_rows
             )
             teacher_admitted.admit_rows(teacher_rows, chunk_rows)
+        jepa_targets = None
+        if jepa_runner is not None:
+            with track("JEPA target forward"):
+                jepa_targets = jepa_runner.prepare_batch_targets(
+                    jepa_target_encoder or learner.agent,
+                    admitted,
+                    targets.boundaries,
+                    training_rows,
+                    precision=learner.precision,
+                    execution_rows=learner.bootstrap_rows or chunk_rows,
+                )
         # The frozen targets belong to these same row groups in every epoch.
         if packed_minibatches:
             boundaries = np.arange(width, training_rows.size, width)
@@ -357,11 +374,19 @@ def update_damped_iteration(
             )
             for rows in batches
         ]
+        jepa_pred_grad_norm = 0.0
         for epoch in range(learning.epochs):
             health["skipped_steps"] += skipped_per_epoch
             for logical_rows, spans in zip(batches, batch_spans, strict=True):
                 split = len(spans) > 1
                 actor_count = int(actor_rows[logical_rows].sum())
+                logical_jepa_valid = (
+                    int((jepa_targets.row_to_slot[logical_rows] >= 0).sum())
+                    if jepa_targets is not None
+                    else 0
+                )
+                if jepa_runner is not None:
+                    jepa_runner.zero_grad()
                 track_behavior_ratio = (
                     used_learner_weights and health["optimizer_steps"] == 0
                 )
@@ -422,10 +447,19 @@ def update_damped_iteration(
                                     teacher_value_targets,
                                 )
 
+                        encoded = None
                         with learner.forward_precision():
-                            logits, value_logits = learner.agent.forward_distribution(
-                                obs
-                            )
+                            if jepa_runner is not None:
+                                (
+                                    logits,
+                                    value_logits,
+                                    encoded,
+                                ) = learner.agent._forward_distribution_with_board(obs)
+                            else:
+                                (
+                                    logits,
+                                    value_logits,
+                                ) = learner.agent.forward_distribution(obs)
                         logits, value_logits = (
                             logits.float(),
                             value_logits.float(),
@@ -457,12 +491,36 @@ def update_damped_iteration(
                             teacher_value_weight=teacher_value_weight,
                             policy_weight=policy_weight,
                             value_weight=value_weight,
+                            value_loss_weight=value_loss_weight,
                             weights=coefficients,
                             logs=logs,
                             log_partition=log_partition,
                             check_numerics=False,
                             observe_rows=lambda *rows: row_losses.extend(rows),
                         )
+                        jepa_diag: dict[str, Tensor] = {}
+                        chunk_jepa_weight = 0.0
+                        if (
+                            jepa_runner is not None
+                            and jepa_targets is not None
+                            and encoded is not None
+                        ):
+                            chunk_jepa_valid = int(
+                                (jepa_targets.row_to_slot[rows_host] >= 0).sum()
+                            )
+                            jepa_chunk_loss, jepa_diag = jepa_runner.chunk_loss(
+                                rows_host,
+                                obs,
+                                encoded,
+                                minibatch_actions,
+                                jepa_targets,
+                                logical_valid_count=logical_jepa_valid,
+                            )
+                            if jepa_chunk_loss is not None:
+                                loss = loss + rl.float64_operand(jepa_chunk_loss)
+                                chunk_jepa_weight = chunk_jepa_valid / max(
+                                    1, logical_jepa_valid
+                                )
 
                     with track("Minibatch diagnostics"), torch.no_grad():
                         logits, value_logits, logs, log_partition = map(
@@ -575,6 +633,12 @@ def update_damped_iteration(
                             metrics["teacher_value_loss"] = critic_term(
                                 teacher_value_rows, value_weight, coefficients
                             )
+                        if jepa_diag:
+                            for key, val in jepa_diag.items():
+                                if key == "jepa_loss":
+                                    metrics[key] = val
+                                else:
+                                    metrics[key] = val * chunk_jepa_weight
                         readback.add(
                             checks,
                             evidence,
@@ -597,19 +661,26 @@ def update_damped_iteration(
                                 learner.accumulate(loss, first=chunk == 0)
                         # Clip and Adam stay at the logical boundary, after all contributions.
                         if chunk == len(spans) - 1:
-                            norm = learner.step(
-                                loss,
-                                learning.max_grad_norm,
-                                recorder=observer,
-                                separate_critic_clip=learning.separate_critic_clip,
-                                accumulated=split,
-                                validate=partial(readback.finish, health=health),
-                                learning_rate=(
-                                    rate
-                                    if diagnostics["optimizer_exposures"] == 0
-                                    else None
-                                ),
-                            )
+                            try:
+                                norm = learner.step(
+                                    loss,
+                                    learning.max_grad_norm,
+                                    recorder=observer,
+                                    separate_critic_clip=learning.separate_critic_clip,
+                                    accumulated=split,
+                                    validate=partial(readback.finish, health=health),
+                                    learning_rate=(
+                                        rate
+                                        if diagnostics["optimizer_exposures"] == 0
+                                        else None
+                                    ),
+                                )
+                            except rl.NumericalError:
+                                if jepa_runner is not None:
+                                    jepa_runner.zero_grad()
+                                raise
+                            if jepa_runner is not None:
+                                jepa_pred_grad_norm = jepa_runner.step_predictor(rate)
                     del (
                         obs,
                         rows,
@@ -627,7 +698,18 @@ def update_damped_iteration(
                         metrics,
                     )
                 health["clip_fraction"] = readback.totals.pop("clip_fraction")
+                jepa_totals = {
+                    key.removeprefix("jepa_"): readback.totals.pop(key)
+                    for key in list(readback.totals)
+                    if key.startswith("jepa_")
+                }
                 diagnostics.update(readback.totals, gradient_norm=float(norm))
+                if jepa_targets is not None:
+                    diagnostics["jepa"] = {
+                        **jepa_totals,
+                        "valid_fraction": jepa_targets.valid_fraction,
+                        "predictor_grad_norm": jepa_pred_grad_norm,
+                    }
                 diagnostics["optimizer_exposures"] += len(logical_rows)
                 diagnostics["actor_exposures"] += actor_count
                 diagnostics["critic_exposures"] += len(logical_rows)

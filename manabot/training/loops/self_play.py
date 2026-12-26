@@ -81,6 +81,7 @@ from manabot.policy.checkpoint import (
 )
 from manabot.policy.config import PolicyConfig
 from manabot.policy.rows import PolicySpace
+from manabot.policy.value_head import SCALAR_VALUE_HEAD, ValueHeadConfig
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.training.combat_probe import combat_probe
 from manabot.training.corpus import (
@@ -95,6 +96,11 @@ from manabot.training.deck_schedule import (
     classify_cohort_rows,
 )
 from manabot.training.decks import UniformDecks
+from manabot.training.in_loop_jepa import (
+    JEPA_CONTINUATION_FILE,
+    ActionEffectJepaConfig,
+    ActionEffectJepaRunner,
+)
 from manabot.training.learning import (
     BatchClosure,
     DampedPolicyLearning,
@@ -611,6 +617,8 @@ def create(
     *,
     seed: int,
     fork: AdmittedLearner | None = None,
+    value_head: ValueHeadConfig = SCALAR_VALUE_HEAD,
+    adapt_scalar_to_wdl: bool = False,
 ) -> tuple[Learner[Policy], Policy | None]:
     """Fresh weights from `seed` (or the pretrained policy), EMA a copy, fresh Adam."""
     source = fork.checkpoint if fork is not None else settings.pretrained
@@ -619,7 +627,11 @@ def create(
         if isinstance(source, Path):
             source = read_policy_checkpoint(source)
         agent = runtime.create_policy(
-            settings.policy_space, settings.policy, pretrained=source
+            settings.policy_space,
+            settings.policy,
+            pretrained=source,
+            value_head=value_head,
+            adapt_scalar_to_wdl=adapt_scalar_to_wdl,
         )
         if source is not None:
             validate_policy_decks(settings, agent)
@@ -901,6 +913,8 @@ def learn(
     targets: BatchTargets | None = None,
     teacher: Policy | None = None,
     row_cohorts: np.ndarray | None = None,
+    value_loss_weight: float = 1.0,
+    jepa_runner: ActionEffectJepaRunner | None = None,
 ) -> UpdateDiagnostics:
     """Learn from one batch in place: the update its learning record selects, then EMA.
 
@@ -919,6 +933,9 @@ def learn(
             targets=targets,
             learner_transitions=counts.learner_transitions,
             row_cohorts=row_cohorts,
+            value_loss_weight=value_loss_weight,
+            jepa_runner=jepa_runner,
+            jepa_target_encoder=ema,
         )
     else:
         assert settings.learning.horizon is not None
@@ -953,6 +970,8 @@ def step(
     teacher: Policy | None = None,
     deck_belief: deck_hypothesis_fit.DeckHypothesisTrainer | None = None,
     hand_belief: hand_prediction_fit.HandPredictionTrainer | None = None,
+    value_loss_weight: float = 1.0,
+    jepa_runner: ActionEffectJepaRunner | None = None,
 ) -> dict[str, object]:
     """Collect one batch, learn from it, and return its metric row; update learner, EMA and counts in place.
 
@@ -1014,6 +1033,8 @@ def step(
                     rng,
                     targets=targets,
                     row_cohorts=row_cohorts,
+                    value_loss_weight=value_loss_weight,
+                    jepa_runner=jepa_runner,
                     **({"teacher": teacher} if teacher is not None else {}),
                 )
                 runtime.synchronize(device)
@@ -1339,6 +1360,7 @@ def resume_training(
     deck_belief: deck_hypothesis_fit.DeckHypothesisTrainer | None = None,
     hand_belief: hand_prediction_fit.HandPredictionTrainer | None = None,
     search_exit_sha256: str | None = None,
+    jepa_runner: ActionEffectJepaRunner | None = None,
 ) -> tuple[Counts, RestoredContinuation | None]:
     """Register the counts and admit saved tensors before opening the collector."""
     counts = Counts()
@@ -1379,6 +1401,7 @@ def resume_training(
         resume_learning(counts.learning, learning)
         if counts.search_exit_sha256 != search_exit_sha256:
             raise ValueError("resumed ExIt settings differ from the saved run")
+        extra_files = (JEPA_CONTINUATION_FILE,) if jepa_runner is not None else ()
         restored = restore_continuation(
             saved,
             learner=learner,
@@ -1386,7 +1409,10 @@ def resume_training(
             counts=counts,
             settings=settings,
             setup=setup,
+            extra_files=extra_files,
         )
+        if jepa_runner is not None:
+            jepa_runner.restore_state(folder)
         if deck_belief is not None:
             deck_hypothesis_fit.restore_trainer_state(deck_belief, folder)
         if hand_belief is not None:
@@ -1444,6 +1470,10 @@ def self_play(
     snapshot_bank: SnapshotBank | None = None,
     snapshot_scorer: SnapshotScorer | None = None,
     capture_predicate: CapturePredicate | None = None,
+    value_head: ValueHeadConfig = SCALAR_VALUE_HEAD,
+    value_loss_weight: float = 1.0,
+    adapt_scalar_to_wdl: bool = False,
+    jepa_config: ActionEffectJepaConfig | None = None,
 ) -> Path:
     """Train to the update target or active-time limit. A bank seeds a fresh run.
 
@@ -1461,6 +1491,10 @@ def self_play(
         snapshot_bank=snapshot_bank,
         snapshot_scorer=snapshot_scorer,
         capture_predicate=capture_predicate,
+        value_head=value_head,
+        value_loss_weight=value_loss_weight,
+        adapt_scalar_to_wdl=adapt_scalar_to_wdl,
+        jepa_config=jepa_config,
     )
 
 
@@ -1476,6 +1510,10 @@ def run_training(
     snapshot_bank: SnapshotBank | None = None,
     snapshot_scorer: SnapshotScorer | None = None,
     capture_predicate: CapturePredicate | None = None,
+    value_head: ValueHeadConfig = SCALAR_VALUE_HEAD,
+    value_loss_weight: float = 1.0,
+    adapt_scalar_to_wdl: bool = False,
+    jepa_config: ActionEffectJepaConfig | None = None,
 ) -> Path:
     """Own Etude recovery, optimizer and publication for both update schedules."""
     # Recipes use model_copy, which skips validation. Admit the whole objective once.
@@ -1484,6 +1522,16 @@ def run_training(
         settings, search_exit = config, None
     else:
         settings, search_exit = config.self_play, config
+    if value_head.kind != "scalar" and not isinstance(
+        settings.learning, DampedPolicyLearning
+    ):
+        raise ValueError(
+            f"value head {value_head.kind!r} requires DampedPolicyLearning"
+        )
+    if jepa_config is not None and not isinstance(
+        settings.learning, DampedPolicyLearning
+    ):
+        raise ValueError("in-loop Action-Effect JEPA requires DampedPolicyLearning")
     runtime.admit_execution(settings.device)
     if updates < 1:
         raise ValueError("updates must be positive")
@@ -1539,6 +1587,13 @@ def run_training(
             loading,
             seed=run.seed,
             fork=fork,
+            value_head=value_head,
+            adapt_scalar_to_wdl=adapt_scalar_to_wdl,
+        )
+        jepa_runner = (
+            ActionEffectJepaRunner(jepa_config, settings.policy.width, settings.device)
+            if jepa_config is not None
+            else None
         )
         setup = admitted_setup(settings, learner.agent, policies.references())
         belief_trainer = deck_trainer(settings, seed=run.seed)
@@ -1561,6 +1616,7 @@ def run_training(
             deck_belief=belief_trainer,
             hand_belief=hands,
             search_exit_sha256=search_digest,
+            jepa_runner=jepa_runner,
         )
         learning_fork = None
         if restored is None:
@@ -1682,6 +1738,10 @@ def run_training(
             def export(folder: Path) -> None:
                 if hands is not None:
                     hand_prediction_fit.save_trainer_state(hands, folder)
+                extra_files = ()
+                if jepa_runner is not None:
+                    jepa_runner.save_state(folder)
+                    extra_files = (JEPA_CONTINUATION_FILE,)
                 export_continuation(
                     folder,
                     learner=learner,
@@ -1692,6 +1752,7 @@ def run_training(
                     numerics=numerics,
                     rng=rng,
                     setup=setup,
+                    extra_files=extra_files,
                 )
                 if belief_trainer is not None:
                     deck_hypothesis_fit.save_trainer_state(belief_trainer, folder)
@@ -1763,6 +1824,8 @@ def run_training(
                         rng,
                         out=run.out,
                         settings_digest=settings_digest,
+                        value_loss_weight=value_loss_weight,
+                        jepa_runner=jepa_runner,
                         **({"teacher": teacher} if teacher is not None else {}),
                         **(
                             {"deck_belief": belief_trainer}
