@@ -6486,14 +6486,13 @@ impl Game {
             ) => {
                 let locking = matches!(action, Action::LockDoor { .. });
                 let offered = room == object
-                    && self
-                        .room_door_actions(*player, *room, *mode)
-                        .iter()
-                        .any(|offer| match offer {
+                    && self.room_door_actions(*player, *room, *mode).iter().any(
+                        |offer| match offer {
                             Action::LockDoor { door: d, .. } => locking && d == door,
                             Action::UnlockDoor { door: d, .. } => !locking && d == door,
                             _ => false,
-                        });
+                        },
+                    );
                 if !offered {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("that door is not an offered door".into()));

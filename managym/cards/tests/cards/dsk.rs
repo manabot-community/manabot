@@ -3409,6 +3409,96 @@ mod rooms {
         assert!(offered.iter().all(|&o| s.game().state[o].name != ELEVATOR));
     }
 
+    /// CR 709.5c, 201.2b: a Room with both doors locked has no name, so
+    /// Central Elevator may still find another copy of that Room card.
+    #[test]
+    fn central_elevator_finds_a_copy_of_a_room_you_control_with_both_doors_locked() {
+        use crate::support::game::pin_library_top;
+        let mut s = five_color_setup(&[ELEVATOR, ANNEX_ROOM]);
+        let top = pin_library_top(&mut s, 0, &[ANNEX_ROOM]);
+        let locked = move_to_hand(&mut s, ANNEX_ROOM);
+        s.game_mut().move_object(locked, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let card = move_to_hand(&mut s, ELEVATOR);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        let offered = search_offers(&mut s);
+        assert!(offered.contains(&top[0]), "a nameless Room shares no name");
+    }
+
+    const ANNEX_ROOM: &str = "Unholy Annex // Ritual Chamber";
+    const FURNACE: &str = "Roaring Furnace // Steaming Sauna";
+    const BIG_POOL: &str = "WWWWUUUUBBBBRRRRGGGG";
+
+    /// Put `rooms` on the battlefield, each with one door unlocked (cast as
+    /// that door), plus the second door when `full`. Returns at Stairs'
+    /// upkeep trigger resolved.
+    fn stairs_upkeep(rooms: &[(&str, bool)]) -> Scenario {
+        let mut names: Vec<&str> = rooms.iter().map(|r| r.0).collect();
+        names.push(ELEVATOR);
+        let mut s = five_color_setup(&names);
+        let stairs = move_to_hand(&mut s, ELEVATOR);
+        s.set_player_mana_pool(0, BIG_POOL);
+        cast_profile(&mut s, stairs, SpellProfile::SplitRight);
+        settle(&mut s);
+        for &(name, full) in rooms {
+            let card = move_to_hand(&mut s, name);
+            s.set_player_mana_pool(0, BIG_POOL);
+            cast_profile(&mut s, card, SpellProfile::SplitLeft);
+            settle(&mut s);
+            if full {
+                s.set_player_mana_pool(0, BIG_POOL);
+                choose(&mut s, |a| {
+                    matches!(
+                        a,
+                        Action::UnlockDoor {
+                            door: RoomDoor::Right,
+                            ..
+                        }
+                    )
+                });
+                pay_rest(&mut s);
+                settle(&mut s);
+            }
+        }
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(&mut s);
+        s
+    }
+
+    /// Promising Stairs plus three fully unlocked Rooms and one half-unlocked
+    /// Room show eight different door names: the controller wins.
+    #[test]
+    fn promising_stairs_wins_with_eight_distinct_unlocked_door_names() {
+        let s = stairs_upkeep(&[
+            (ANNEX_ROOM, true),
+            (POOL, true),
+            (FURNACE, true),
+            ("Walk-In Closet // Forgotten Cellar", false),
+        ]);
+        s.assert_winner(0);
+    }
+
+    /// Seven names (Stairs, three whole Rooms) is one short of winning.
+    #[test]
+    fn promising_stairs_does_not_win_with_seven_names() {
+        let s = stairs_upkeep(&[(ANNEX_ROOM, true), (POOL, true), (FURNACE, true)]);
+        assert!(s.game().winner_index().is_none());
+    }
+
+    /// Ruling: two copies of one Room card contribute their door names once.
+    #[test]
+    fn promising_stairs_counts_a_repeated_door_name_once() {
+        let s = stairs_upkeep(&[
+            (ANNEX_ROOM, true),
+            (ANNEX_ROOM, true),
+            (POOL, true),
+            (FURNACE, true),
+        ]);
+        assert!(s.game().winner_index().is_none());
+    }
+
     const FOYER: &str = "Charred Foyer // Warped Space";
 
     /// Charred Foyer cast as its left door (and Warped Space unlocked if
