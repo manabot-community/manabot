@@ -562,6 +562,15 @@ pub(super) fn permanent_programs(
                 }
                 continue;
             }
+            if let AbilitySlot::Static(index) = key.slot {
+                let current = key.set
+                    == AbilitySet::Printed(game.state[permanent.object].definition_id)
+                    && !game.state[permanent.object].is_face_down();
+                if let Some(ability) = view.static_abilities.get(index).filter(|_| current) {
+                    ability_use(programs, term, count as i32, ability)?;
+                }
+                continue;
+            }
             let index = key.slot.index();
             let ability = triggered_ability(game, permanent, view, key.set, index);
             if let Some(ability) = ability {

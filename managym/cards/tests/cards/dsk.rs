@@ -3468,6 +3468,17 @@ mod rooms {
         settle(&mut s);
         assert!(permanent_of(&s, exiled).is_some());
         assert_eq!(warped_space_uses(&s), 1, "Warped Space is spent");
+        let foyer = permanent(&s, permanent_named(&s, FOYER)).id.0 as i32;
+        let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+        let source = obs
+            .agent_permanents
+            .iter()
+            .find(|p| p.id == foyer)
+            .expect("the Room is observed");
+        assert_eq!(
+            source.once_each_turn_used, 1,
+            "the spent static reads as used, not as the Foyer's trigger"
+        );
     }
 
     /// Warped Space alone grants no permission to cast from exile.
