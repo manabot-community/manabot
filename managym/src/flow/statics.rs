@@ -2560,19 +2560,15 @@ impl Game {
         predicate: &CardPredicate,
         asker: Asker<'_>,
     ) -> bool {
-        // "Other than this permanent" also excludes the spell it became
-        // (CR 400.7: a permanent that was cast is that spell's card). A
-        // blinked source is a new object that was never cast.
-        if predicate.source_relation == Some(crate::state::predicate::SourceRelation::Other) {
-            if let Some(source) = asker.object() {
-                let cast_itself = self
-                    .state
-                    .spell_entry(source)
-                    .is_some_and(|entry| entry.cast_spell == Some(cast.object));
-                if cast_itself {
-                    return false;
-                }
-            }
+        // Exclude only the spell that became this permanent. Blinking or
+        // recasting creates a new object (CR 400.7).
+        if predicate.source_relation == Some(crate::state::predicate::SourceRelation::Other)
+            && asker
+                .object()
+                .and_then(|source| self.state.spell_entry(source))
+                .is_some_and(|entry| entry.cast_spell == Some(cast.object))
+        {
+            return false;
         }
         self.recorded_spell_matches_predicate(cast.object, cast.profile, predicate, asker)
     }

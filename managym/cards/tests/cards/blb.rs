@@ -6413,7 +6413,7 @@ mod creatures_1b {
         crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         resolve_everything(&mut s);
         assert_eq!(foraged_by(&s, 0), 0);
-        assert_eq!(permanent_named_count(&s, "Food Token"), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
     }
 
     fn bodyguard_stats(s: &Scenario) -> (i32, i32) {
@@ -6450,10 +6450,6 @@ mod creatures_1b {
         resolve_everything(&mut s);
         assert_eq!(foraged_by(&s, 0), 0);
         assert_eq!(bodyguard_stats(&s), (2, 1));
-    }
-
-    fn permanent_named_count(s: &Scenario, name: &str) -> usize {
-        s.battlefield_permanents_named(0, name).len()
     }
 
     /// Corpseberry Cultivator grows once per forage, whether it comes from

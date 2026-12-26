@@ -1949,13 +1949,7 @@ impl Game {
                         .filter_map(|id| self.permanent_object(id)),
                     );
                 }
-                objects.extend(
-                    self.graveyard_choices(
-                        self.graveyard_objects(player)
-                            .filter(unreserved_graveyard_cards(receipt)),
-                        FORAGE_CARDS - *exiled,
-                    ),
-                );
+                objects.extend(self.forage_cards(player, receipt, None, *exiled));
                 objects
             }
             CostComponent::Behold { predicate, .. } => self
@@ -2702,14 +2696,8 @@ impl Game {
         }
     }
 
-    /// The cost of a resolution payment is paid: spend its once-each-turn
-    /// option, then run the "if paid" branch before the rest of `frame`.
-    /// The branch reads the objects this payment's printed cost took from `frame.spent`
-    /// ("a copy of the blighted creature", CR 608.2c), beside the mana the
-    /// resolving spell was cast with: mana spent now is not mana spent to
-    /// cast it (CR 601.2h).
     /// CR 701.61a: each Food sacrificed, or three cards exiled, is a forage.
-    pub(super) fn emit_foraged(&mut self, player: PlayerId, receipt: &PaymentReceipt) {
+    fn emit_foraged(&mut self, player: PlayerId, receipt: &PaymentReceipt) {
         let foraged = receipt.contributed(How::Sacrificed, Toward::Forage).count()
             + receipt.contributed(How::Exiled, Toward::Forage).count() / usize::from(FORAGE_CARDS);
         for _ in 0..foraged {
@@ -2717,6 +2705,12 @@ impl Game {
         }
     }
 
+    /// The cost of a resolution payment is paid: spend its once-each-turn
+    /// option, then run the "if paid" branch before the rest of `frame`.
+    /// The branch reads the objects this payment's printed cost took from `frame.spent`
+    /// ("a copy of the blighted creature", CR 608.2c), beside the mana the
+    /// resolving spell was cast with: mana spent now is not mana spent to
+    /// cast it (CR 601.2h).
     pub(crate) fn finish_resolution_payment(
         &mut self,
         payment: PaymentProgress,
@@ -2994,19 +2988,26 @@ impl Game {
             );
         }
         let (_, excluded) = self.graveyard_exile_source(&payment.operation);
-        let reserved: Vec<ObjectId> = reserved_graveyard_exiles(&payment.receipt).collect();
-        let cards = self.graveyard_choices(
-            self.state
-                .zone_cards(ZoneType::Graveyard, player)
-                .map(|card| self.state.object_of(card))
-                .filter(|object| Some(*object) != excluded && !reserved.contains(object))
-                .collect::<Vec<_>>(),
-            FORAGE_CARDS - exiled,
-        );
+        let cards = self.forage_cards(player, &payment.receipt, excluded, exiled);
         if !cards.is_empty() && self.can_pay_with_mana_abilities(player, payment.mana().0, None) {
             objects.extend(cards);
         }
         objects
+    }
+
+    fn forage_cards(
+        &self,
+        player: PlayerId,
+        receipt: &PaymentReceipt,
+        excluded: Option<ObjectId>,
+        exiled: u8,
+    ) -> Vec<ObjectId> {
+        self.graveyard_choices(
+            self.graveyard_objects(player)
+                .filter(|&object| Some(object) != excluded)
+                .filter(unreserved_graveyard_cards(receipt)),
+            FORAGE_CARDS - exiled,
+        )
     }
 
     /// Graveyard cards to choose from, in definition order so
@@ -4348,26 +4349,19 @@ impl Game {
                     *remaining -= 1;
                 }
             }
-            CostComponent::Forage { exiled } => {
+            CostComponent::Forage { .. } => {
                 if !self.forage_objects(player, &payment).contains(&object) {
                     return Err(AgentError(
                         "not a Food or graveyard card to forage with".into(),
                     ));
                 }
-                if permanent.is_some() {
-                    payment
-                        .receipt
-                        .contribute(object, How::Sacrificed, Toward::Forage);
+                if self.pay_cost_object(
+                    player,
+                    &mut payment.owed[0],
+                    &mut payment.receipt,
+                    object,
+                ) {
                     payment.owed.remove(0);
-                } else {
-                    payment
-                        .receipt
-                        .contribute(object, How::Exiled, Toward::Forage);
-                    if exiled + 1 < FORAGE_CARDS {
-                        payment.owed[0] = CostComponent::Forage { exiled: exiled + 1 };
-                    } else {
-                        payment.owed.remove(0);
-                    }
                 }
             }
             CostComponent::ExileFromGraveyard { .. } => unreachable!("handled before cloning"),
