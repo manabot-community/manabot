@@ -961,7 +961,7 @@ impl ReadSet {
             ) => POWER,
             Some(SourceRelation::NamesakeOfLegendaryYouControl) => NAME | SUPERTYPES,
             Some(SourceRelation::NamesakeOfTokenYouControl) => NAME,
-            Some(SourceRelation::Other | SourceRelation::This) => 0,
+            Some(SourceRelation::Other | SourceRelation::This | SourceRelation::Attached) => 0,
         };
         if p.named.is_some() {
             fields |= NAME;
@@ -4502,6 +4502,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 object: source.map(|source| source.object),
                 mana_spent: None,
                 colors: crate::state::mana::Color::bits(&self.view(id).colors),
+                attached: self.input.permanent(id).attached_object(),
             });
         }
         let asker = Asker::if_present(source.map(|source| source.object));

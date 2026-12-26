@@ -721,6 +721,7 @@ mod tests {
                 who: Actor::AnyPlayer,
                 modification: Box::new(Modification::CantGainLife),
                 condition: None,
+                enchanted: false,
             });
         }
         game.state[object].statics = statics;

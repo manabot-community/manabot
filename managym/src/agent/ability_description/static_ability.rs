@@ -127,8 +127,10 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             who,
             modification,
             condition,
+            enchanted,
         } => {
             let player = match who {
+                _ if *enchanted => PlayerSelector::EnchantedPlayer,
                 Actor::You => PlayerSelector::You,
                 Actor::Opponent => PlayerSelector::EachOpponent,
                 Actor::AnyPlayer => PlayerSelector::EachPlayer,

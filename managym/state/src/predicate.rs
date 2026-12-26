@@ -184,6 +184,10 @@ pub enum SourceRelation {
     /// shares a color with the spell", Dream Halls). Colorless objects share
     /// none. Read from `PredicateSource::colors`.
     SharesColorWithSource,
+    /// The permanent the asking Aura or Equipment is attached to (CR 301.5,
+    /// 303.4: "enchanted creature", "equipped creature"); an unattached
+    /// source matches nothing. Read from `PredicateSource::attached`.
+    Attached,
 }
 
 #[derive(Clone, Copy)]
@@ -211,6 +215,9 @@ pub struct PredicateSource<'a> {
     /// The asking source's color bits (CR 105.2), read by
     /// `SourceRelation::SharesColorWithSource`.
     pub colors: u8,
+    /// The object the asking source is attached to, as it last was when the
+    /// source has left (CR 608.2h), read by `SourceRelation::Attached`.
+    pub attached: Option<ObjectId>,
 }
 
 impl SourceRelation {
@@ -229,6 +236,7 @@ impl SourceRelation {
         match self {
             Self::Other => source.object.is_none_or(|own| candidate != Some(own)),
             Self::This => candidate.is_some() && candidate == source.object,
+            Self::Attached => candidate.is_some() && candidate == source.attached,
             Self::Namesake => !name.is_empty() && name == source.name,
             Self::ChosenColor => {
                 matches!(source.chosen, Some(ValueChoice::Color(c)) if has_color(*c))
@@ -1213,6 +1221,7 @@ mod tests {
             object: None,
             mana_spent: None,
             colors: 0,
+            attached: None,
         };
         let predicate = CardPredicate {
             colors_any: vec![Color::Red],
@@ -1374,6 +1383,7 @@ mod tests {
             object: None,
             mana_spent: None,
             colors: 0,
+            attached: None,
         });
         let printing = PrintedCharacteristics::default();
         let matches = |p: CardPredicate| {
@@ -1506,6 +1516,7 @@ mod tests {
             object: None,
             mana_spent: None,
             colors: 0,
+            attached: None,
         };
         CardPredicate::default()
             .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
@@ -1529,6 +1540,7 @@ mod tests {
             object: Some(source_id),
             mana_spent: None,
             colors: 0,
+            attached: None,
         };
         let this = CardPredicate::default().with_source(SourceRelation::This);
         let other = CardPredicate::default().with_source(SourceRelation::Other);
@@ -1580,6 +1592,7 @@ mod tests {
             object: None,
             mana_spent: None,
             colors: 0,
+            attached: None,
         })));
         if !cfg!(debug_assertions) {
             assert!(!matches(&predicate, ObjectKind::Card, false));

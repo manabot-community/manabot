@@ -4242,6 +4242,12 @@ pub enum StaticAbility {
         modification: Box<crate::effect::Modification>,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
+        /// CR 303.4: an Aura attached to a player gives the rule to the
+        /// enchanted player alone ("Enchanted player can't gain life");
+        /// `who` is then unused. An unattached Aura gives it to no one.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        enchanted: bool,
     },
     SpellsCantBeCountered(UncounterableSpells),
     /// One continuous effect whose parts may apply in different layers.
@@ -4737,6 +4743,7 @@ impl StaticAbility {
             who: Actor::You,
             modification: Box::new(modification),
             condition: None,
+            enchanted: false,
         }
     }
 

@@ -6377,4 +6377,97 @@ mod permanents_part_one {
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
     }
+
+    #[test]
+    fn grievous_wound_blocks_life_gain_and_halves_life_after_damage() {
+        let mut s = five_color_setup(&[
+            "Grievous Wound",
+            "Sami's Curiosity",
+            "Lightning Bolt",
+            "Gray Ogre",
+        ]);
+        s.set_player_mana_pool(0, "3BB");
+        cast(&mut s, "Grievous Wound");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        s.assert_life(0, 20);
+        s.set_player_mana_pool(0, "G");
+        cast(&mut s, "Sami's Curiosity");
+        settle(&mut s);
+        s.assert_life(0, 20);
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        // 20 - 3 = 17, then half of 17 rounded up is 9 lost.
+        s.assert_life(0, 8);
+    }
+
+    #[test]
+    fn saw_offers_every_other_permanent_and_draws_only_on_a_sacrifice() {
+        let mut s = five_color_setup(&["Saw", "Gray Ogre", "Forest", "Plains"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        let saw = s.force_permanent_on_battlefield(0, "Saw");
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        let forest_card = card_of(&s, forest);
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, saw, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (4, 2));
+        let hand = s.zone_size(0, ZoneType::Hand);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[ogre]);
+        for _ in 0..4 {
+            if crate::support::inspect::has_action(&s, |a| matches!(a, Action::SelectCard { .. })) {
+                break;
+            }
+            s.pass_priority();
+        }
+        let offered: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(offered, vec![forest_card], "not Saw, not the attacker");
+        select_card(&mut s, forest_card);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, forest_card), Some(ZoneType::Graveyard));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    #[test]
+    fn sporogenic_infection_spares_the_enchanted_creature() {
+        let mut s = five_color_setup(&["Sporogenic Infection", "Gray Ogre", "Savannah Lions"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        s.set_player_mana_pool(0, "1B");
+        cast(&mut s, "Sporogenic Infection");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        crate::support::play::target_opponent(&mut s);
+        settle(&mut s);
+        assert!(s.game().state.permanents[ogre].is_some(), "enchanted stays");
+        assert!(s.game().state.permanents[lions].is_none(), "the other goes");
+    }
+
+    #[test]
+    fn hedge_shredder_puts_milled_lands_onto_the_battlefield_tapped() {
+        let mut s = five_color_setup(&["Hedge Shredder", "Thought Scour", "Gray Ogre", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Hedge Shredder");
+        pin_top(&mut s, &["Forest", "Gray Ogre", "Forest"]);
+        s.set_player_mana_pool(0, "U");
+        cast(&mut s, "Thought Scour");
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        let forests = s.battlefield_permanents_named(0, "Forest");
+        assert_eq!(forests.len(), 1, "only the milled land entered");
+        assert!(tapped(&s, forests[0]));
+    }
 }

@@ -1148,9 +1148,15 @@ impl Game {
                         who,
                         modification,
                         condition,
+                        enchanted,
                     } => {
+                        let enchanted_player = enchanted.then(|| self.enchanted_player(object_id));
                         for (seat, rules) in play_rules.iter_mut().enumerate() {
-                            if !who.includes(controller, PlayerId(seat)) {
+                            let applies = match enchanted_player {
+                                Some(player) => player == Some(PlayerId(seat)),
+                                None => who.includes(controller, PlayerId(seat)),
+                            };
+                            if !applies {
                                 continue;
                             }
                             match modification.cast_prohibition() {
@@ -2136,6 +2142,7 @@ impl Game {
                 object: None,
                 mana_spent: None,
                 colors: face.color_bits() | self.global_added_colors(),
+                attached: None,
             });
         }
         let object = asker.object()?;
@@ -2231,6 +2238,12 @@ impl Game {
                     &crate::state::ability::EffectValue::ManaSpentToCast { color: None },
                 ),
             }),
+            attached: match permanent {
+                Some(id) => self.live_permanent(id).attached_object(),
+                None => self
+                    .object_lki(object)
+                    .and_then(|lki| lki.attached_to?.object()),
+            },
         })
     }
 
@@ -4820,6 +4833,7 @@ mod cache_tests {
                 who: Actor::Opponent,
                 modification: Box::new(modification.clone()),
                 condition: Some(Condition::YourTurn),
+                enchanted: false,
             }];
             assert!(restricted(&game, opponent), "{modification:?} static");
             assert!(

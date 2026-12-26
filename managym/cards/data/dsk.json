@@ -1348,6 +1348,47 @@
     "text_box": "{T}: Add {U}.\n{T}: Add {B}. Activate only if you control an Island or a Swamp."
   },
   {
+    "key": "dsk.grievous_wound",
+    "scryfall_id": "6ed3dd5e-cd27-4b18-ad60-f5c4d9a811b9",
+    "name": "Grievous Wound",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "players": "AnyPlayer"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsDamage",
+            "source": {"Matching": {}},
+            "to": "EnchantedPlayer",
+            "per": "Batch"
+          },
+          "program": [
+            {
+              "effect": "LoseLife",
+              "player": "EnchantedPlayer",
+              "amount": {
+                "value": "Arithmetic",
+                "op": "DivUp",
+                "left": {"value": "Player", "who": "EnchantedPlayer", "quantity": "LifeTotal"},
+                "right": 2
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "PlayerHas", "modification": "CantGainLife", "enchanted": true}],
+    "text_box": "Enchant player\nEnchanted player can't gain life.\nWhenever enchanted player is dealt damage, they lose half their life, rounded up."
+  },
+  {
     "key": "dsk.growing_dread",
     "scryfall_id": "5479ac50-8335-4c6a-be99-750a44e24f25",
     "name": "Growing Dread",
@@ -1436,6 +1477,57 @@
       }
     ],
     "text_box": "{T}: Add {W} or {B}.\n{T}, Pay 1 life: Add {G}, {U}, or {R}.\n{7}: Put seven +1/+1 counters on this artifact. It becomes a 0/0 Spirit creature in addition to its other types. Activate only once."
+  },
+  {
+    "key": "dsk.hedge_shredder",
+    "scryfall_id": "39e83502-2ffd-4169-94e3-116701323ed5",
+    "name": "Hedge Shredder",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "May", "effects": [{"effect": "MillCards", "count": 2}]}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "FromZone",
+            "zone": "Library",
+            "owner": "You",
+            "condition": {
+              "when": "PutIntoGraveyard",
+              "whose": "You",
+              "predicate": {"card_type": "Land"},
+              "per": "Batch"
+            }
+          },
+          "program": [
+            {"effect": "Move", "what": "Remembered", "to": "Battlefield", "tapped": true}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 1, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever this Vehicle attacks, you may mill two cards.\nWhenever one or more land cards are put into your graveyard from your library, put them onto the battlefield tapped.\nCrew 1"
   },
   {
     "key": "dsk.hushwood_verge",
@@ -2156,6 +2248,68 @@
     }
   },
   {
+    "key": "dsk.saw",
+    "scryfall_id": "603c3ef4-4ef1-4db8-9ed2-e2b0926269d5",
+    "name": "Saw",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": "Attached",
+            "per": "Object",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "none_of": [{"source_relation": "This"}, {"source_relation": "Attached"}]
+                }
+              },
+              "optional": true
+            },
+            {"effect": "If", "condition": "Moved", "then": [{"effect": "DrawCards", "count": 1}]}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Equipped creature gets +2/+0.\nWhenever equipped creature attacks, you may sacrifice a permanent other than that creature or this Equipment. If you do, draw a card.\nEquip {2}"
+  },
+  {
     "key": "dsk.screaming_nemesis",
     "scryfall_id": "ad3f4c72-ff6e-4d7f-8eb8-45a0a9605fc0",
     "name": "Screaming Nemesis",
@@ -2416,6 +2570,53 @@
       }
     ],
     "text_box": "When this creature enters, draw a card. Then discard a card unless you control another creature with power 2 or less."
+  },
+  {
+    "key": "dsk.sporogenic_infection",
+    "scryfall_id": "eaae086e-0781-4f4d-bc9c-a98228bc380c",
+    "name": "Sporogenic Infection",
+    "mana_cost": "{1}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1}
+            },
+            {
+              "effect": "Sacrifice",
+              "who": {"TargetClause": 0},
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"source_relation": "Attached"}],
+                  "card_type": "Creature"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "IsDealtDamage", "subject": "Attached"},
+          "program": [{"effect": "Destroy", "what": "Attached"}]
+        }
+      }
+    ],
+    "text_box": "Enchant creature\nWhen this Aura enters, target player sacrifices a creature of their choice other than enchanted creature.\nWhen enchanted creature is dealt damage, destroy it."
   },
   {
     "key": "dsk.stay_hidden_stay_silent",
