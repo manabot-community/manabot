@@ -1,0 +1,168 @@
+<h1>Ship review: cap token creation at 250 per player and fix wide-board O(N&sup2;) paths</h1>
+
+<p><strong>What ships and why.</strong> PR <a href="https://github.com/manabot-community/manabot/pull/1267">#1267</a> (<code>51ee929344..a4c2e216db</code>, 10 files, +463/&minus;137) stops exponential token doublers such as <strong>The Unbeatable Squirrel Girl</strong> from exhausting memory (~39.5&nbsp;GiB) and stalling <code>VectorEnv::step_outcomes</code> during Marvel Super Heroes (MSH) evaluation. Token creation now stops at <strong>250 battlefield tokens per controller</strong> (<code>TOKEN_CREATION_LIMIT</code>), matching MTG Arena's December 2020 "Pest Control" limit without changing snapshots, replays, or neural <code>PolicyInput</code>. Alongside the cap, two <code>O(N&sup2;)</code> wide-board hot paths&mdash;the untap step and <em>Teamwork</em> (CR 702.194a, tapping untapped creatures for total power toward a spell's cost) tap-payment checks&mdash;are now linear, and <code>bench_states</code> adds a <code>token-swarm</code> state up to size 250. Sibling reviews: <a href="concept-review.html">concept-review.html</a> and <a href="qa.html">qa.html</a>.</p>
+
+<h2>What changes for the person</h2>
+
+<p>Try the worst-case capped board (250 Squirrel tokens per side&mdash;500 tokens total&mdash;casting <em>Go Nuts!</em> with Teamwork, declining attacks/blocks, and untapping 250 tapped Squirrels) in release:</p>
+
+<pre><code>cargo run --release --manifest-path managym/Cargo.toml --features benchmark --example bench_states -- token-swarm --layers step,vector</code></pre>
+
+<p>Observed release medians on Apple Silicon (<code>a4c2e216db</code>, peak RSS 57.4&nbsp;MiB, digest <code data-no-check>e426d73c597c</code>) versus debug work counters before/after the linear fixes:</p>
+
+<table>
+<thead>
+<tr><th>Checkpoint (250 Squirrels / seat)</th><th>Debug before</th><th>Debug after</th><th>Release median</th><th>Vector median</th></tr>
+</thead>
+<tbody>
+<tr><td><code>teamwork-taps</code> (<code>step:choice</code>)</td><td>163.8&nbsp;ms &middot; 503 <code>LayerBoard</code> builds</td><td>2.11&nbsp;ms &middot; 5 builds</td><td><strong>0.125&nbsp;ms</strong></td><td>0.059&nbsp;ms</td></tr>
+<tr><td><code>before-untap</code> (<code>step:resolve</code>)</td><td>68.6&nbsp;ms &middot; 270 builds</td><td>6.37&nbsp;ms &middot; 18 builds</td><td><strong>0.084&nbsp;ms</strong></td><td>0.087&nbsp;ms</td></tr>
+<tr><td><code>priority</code> (<code>step:cast</code>)</td><td>1.90&nbsp;ms &middot; 6 builds</td><td>2.30&nbsp;ms &middot; 6 builds</td><td><strong>0.108&nbsp;ms</strong></td><td>0.038&nbsp;ms</td></tr>
+<tr><td><code>decline-attack</code> (<code>step:attack</code>)</td><td>4.41&nbsp;ms &middot; 2 builds</td><td>4.76&nbsp;ms &middot; 2 builds</td><td><strong>2.044&nbsp;ms</strong></td><td>0.011&nbsp;ms</td></tr>
+<tr><td><code>decline-block</code> (<code>step:block</code>)</td><td>3.87&nbsp;ms &middot; 2 builds</td><td>5.06&nbsp;ms &middot; 2 builds</td><td><strong>2.110&nbsp;ms</strong></td><td>0.010&nbsp;ms</td></tr>
+</tbody>
+</table>
+
+<p>Every step at 250 tokens per seat finishes in <strong>&le;&nbsp;2.11&nbsp;ms</strong> in release (23&times; under the 50&nbsp;ms target). In QA (<a href="qa.html">qa.html</a>), driving <strong>The Unbeatable Squirrel Girl</strong> through <code>managym.Env</code> for <strong>107 ability activations</strong> in one game (2<sup>107</sup> tokens uncapped) finished cleanly at <strong>266&nbsp;MB peak RSS</strong>.</p>
+
+<h2>Engine Budget &amp; hot-path audit</h2>
+
+<p><strong>Engine Budget</strong> is the paired CI release benchmark comparing <code>bench_steps</code> (512 random games, 119,452 steps) and <code>bench_search</code> (3 seeded Search-64 games) against pinned reference <code>e57d1d57b</code> rebuilt on the same runner. From CI run <a href="https://github.com/manabot-community/manabot/actions/runs/51503297836">51503297836</a> (Ubuntu 24.04, AMD EPYC 9V45, 4 vCPU, release, <strong>PASS</strong>):</p>
+
+<table>
+<thead>
+<tr><th>Metric</th><th>Reference (<code>e57d1d57b</code>)</th><th>Candidate (<code>a4c2e216db</code>)</th><th>Delta</th></tr>
+</thead>
+<tbody>
+<tr><td><code>bench_steps</code> throughput (512 games, 119,452 steps)</td><td>36,495.8 /s</td><td><strong>43,634.1 /s</strong></td><td>+19.6% faster</td></tr>
+<tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>52.480&nbsp;s</td><td><strong>35.760&nbsp;s</strong></td><td>&minus;31.9% faster</td></tr>
+<tr><td><code>bench_search</code> worst reply</td><td>1.285&nbsp;s</td><td><strong>0.870&nbsp;s</strong></td><td>&minus;32.3% faster</td></tr>
+<tr><td>Per-seed search totals (s1 / s2 / s3)</td><td>21.053 / 18.937 / 12.490&nbsp;s</td><td><strong>14.178 / 13.049 / 8.532&nbsp;s</strong></td><td>All 3 seeds ~32% faster</td></tr>
+<tr><td>Digests (steps &amp; search seeds 1&ndash;3)</td><td><code data-no-check>143573614047661880</code> / 3 search digests</td><td><strong>Byte-for-byte identical</strong></td><td>0 drift</td></tr>
+</tbody>
+</table>
+
+<p><em>Note:</em> The CI delta includes cumulative improvements between reference <code>e57d1d57b</code> and <code>main</code> plus this branch. Inspecting the changed hot paths directly confirms zero avoidable work on non-token, non-Teamwork boards:</p>
+<ul>
+<li><code>token_creation_room</code> executes only when expanding a <code>ProposedEvent::CreateTokens</code> event, scanning the borrowed <code>battlefield_objects</code> slice and open batch with zero allocations.</li>
+<li><code>untap_all_permanents</code> is strictly faster on <em>every</em> board: <code>can_untap</code> checks <code>p.tapped</code> first (skipping already-untapped permanents before reading <code>LayerBoard</code>&mdash;the cached continuous-effect layer state&mdash;or <code>doesnt_untap</code>) and evaluates all untap restrictions against one pre-untap board instead of invalidating and rebuilding <code>LayerBoard</code> on each permanent.</li>
+<li><code>TeamworkSources</code> and the free-tap fast path run only while paying or checking a Teamwork spell.</li>
+</ul>
+
+<p><strong>Verification status:</strong> Local <code>cargo fmt --check</code>, <code>cargo check -p managym --features python</code>, workspace <code>cargo clippy --all-targets</code> (zero new warnings), release <code>bench_states token-swarm</code>, local <code>bench_steps</code>/<code>bench_search</code> digest match, and 15/22 PR CI checks (including <code>Engine Budget</code>, <code>Python Unit Tests</code>, <code>Semantic Kernel Conformance</code>, <code>Clean-machine Play</code>, <code>Academy Integration</code>, and 5 of 6 <code>Integration</code> shards) have passed. Still pending on PR #1267: <code>Rust Tests</code>, <code>Protocol v1 Conformance</code>, <code>Integration (training)</code>, <code>Academy UI</code>, <code>Pitfight WASM</code>, and 2 <code>Release packages</code> jobs. The held-out MSH Deals 1/4/14 corpus (<code>experiments/data/msh/pools-v1/corpus.json</code>) is absent from this checkout and remains deferred to the eval host.</p>
+
+<h2>How it works</h2>
+
+<div class="lf-split">
+<div class="lf-sticky">
+<lf-map group="node">
+  <lf-node key="cap" title="Token creation cap" kicker="proposed_event.rs" delta="TOKEN_CREATION_LIMIT = 250" diff="changed">
+    Enforces the 250-token per-controller limit at the single <code>CreateTokens</code> expansion choke point after replacements finish.
+  </lf-node>
+  <lf-node key="untap" title="Simultaneous untap" kicker="zones.rs &middot; statics.rs" delta="270 &rarr; 18 boards" diff="changed">
+    Checks tapped state and untap restrictions on the pre-step board before mutating, fixing both O(N&sup2;) rebuilds and a CR 502.3 ordering bug.
+  </lf-node>
+  <lf-node key="teamwork" title="Teamwork tap index" kicker="mana.rs &middot; play.rs" delta="503 &rarr; 5 boards" diff="changed">
+    Replaces repeated O(N&times;M) source scans with a per-payment <code>TeamworkSources</code> index and checks independent free taps once.
+  </lf-node>
+  <lf-node key="bench" title="Swarm benchmark &amp; docs" kicker="bench_states &middot; engine.md" delta="size 64 &amp; 250" diff="added">
+    Adds <code>token-swarm</code> up to 250 per seat and documents the Oracle departure in <code>docs/engine.md</code>.
+  </lf-node>
+  <lf-tier label="Creation choke point">cap</lf-tier>
+  <lf-tier label="Wide-board paths &amp; coverage">untap teamwork bench</lf-tier>
+  <lf-edge from="cap" to="untap"/>
+  <lf-edge from="cap" to="teamwork"/>
+  <lf-edge from="cap" to="bench"/>
+</lf-map>
+</div>
+
+<div>
+<section data-panel="node:cap">
+<h3>Token creation cap (<code>proposed_event.rs</code>)</h3>
+<p>Every gameplay token creation path (abilities, triggers, <code>CreateTokenCopy</code>, <code>Investigate</code>, <code>Endure</code>, and replacement additions/multipliers) expands through <code>ProposedEvent::CreateTokens</code>. Replacements run first; allocation then caps primary + added tokens to <code>token_creation_room</code> for the entry controller, counting existing battlefield tokens (including phased-out tokens) and earlier queued token entries in the same batch.</p>
+<lf-diff path="managym/src/flow/proposed_event.rs" lines="47-55">
+  <lf-note line="52">Single source of truth for the cap, imported directly by <code>bench_states</code> and card tests.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/flow/proposed_event.rs" lines="2576-2605">
+  <lf-note line="2594">Counts against <code>entry.controller.unwrap_or(*controller)</code> so opponent-controlled tokens (e.g. Forbidden Orchard) count toward the receiving player.</lf-note>
+  <lf-note line="2596"><code>primary.chain(extras).take(room)</code> fills primary tokens before replacement-added tokens; follow-up effects and triggers see only created entries.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/flow/proposed_event.rs" lines="4068-4105">
+  <lf-note line="4094"><code>.take(TOKEN_CREATION_LIMIT)</code> prevents subtraction underflow when a control change or permanent-spell copy (CR 608.3f) carried a player past 250.</lf-note>
+</lf-diff>
+</section>
+
+<section data-panel="node:untap">
+<h3>Simultaneous untap (<code>zones.rs</code> &amp; <code>statics.rs</code>)</h3>
+<p>On <code>main</code>, <code>untap_all_permanents</code> collected untapped permanents too and called <code>untap_permanent</code> inside the loop. Each untap invalidated <code>LayerBoard</code>, forcing the next permanent's <code>cant_become_untapped</code> check to rebuild all layers over <code>N</code> permanents&mdash;and if a restriction source ("doesn't untap while this is tapped") sat mid-board, permanents after it erroneously untapped. Evaluating <code>can_untap &amp;&amp; !doesnt_untap</code> up front fixes both the O(N&sup2;) blowup and the CR 502.3 / 122.1d stun-counter ordering bug.</p>
+<lf-diff path="managym/src/flow/zones.rs" lines="480-492">
+  <lf-note line="484">Evaluates tapped state, <code>cant_become_untapped</code>, and <code>doesnt_untap</code> once against the pre-untap board.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/flow/zones.rs" lines="918-945">
+  <lf-note line="922">Short-circuits untapped permanents before touching <code>LayerBoard</code>.</lf-note>
+</lf-diff>
+</section>
+
+<section data-panel="node:teamwork">
+<h3>Teamwork tap index (<code>mana.rs</code> &amp; <code>play.rs</code>)</h3>
+<p><code>TeamworkSources</code> indexes a payment's <code>ManaSource</code>s by <code>PermanentId</code> and precomputes which creatures can satisfy another permanent's chosen tap cost (e.g. <em>Springleaf Drum</em>). In <code>retain_payable_teamwork_taps</code>, because <code>crew_candidates</code> already filtered out any first tap that leaves insufficient power, when the payment is independent and no candidate competes for mana, checking the first candidate suffices for all of them&mdash;dropping <code>teamwork-taps</code> from 503 board builds to 5.</p>
+<lf-diff path="managym/src/flow/mana.rs" lines="988-1015">
+  <lf-note line="992">Replaces <code>PaymentModel::chosen_tap_uses</code> and <code>tap_competes</code>; passed into both <code>any_teamwork_taps</code> and <code>split_teamwork_taps</code>.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/flow/mana.rs" lines="5064-5092">
+  <lf-note line="5072">Safe for zero- and negative-power candidates too: <code>crew_candidates</code> already enforces <code>available + power.min(0) &gt;= owed</code>, and every positive-power creature is free.</lf-note>
+</lf-diff>
+</section>
+
+<section data-panel="node:bench">
+<h3>Swarm benchmark &amp; documentation</h3>
+<p><code>docs/engine.md#token-creation-limit</code> states the Oracle departure plainly under <em>Where the engine departs from the rules</em>. <code>bench_states</code> permits size up to <code>TOKEN_CREATION_LIMIT</code> solely for <code>token-swarm</code> (other states remain capped at 64).</p>
+<lf-diff path="docs/engine.md" lines="5822-5847">
+  <lf-note line="5825">Leads with the CR departure before the Squirrel Girl example, matching sibling entries.</lf-note>
+</lf-diff>
+<lf-file path="managym/cards/tests/cards/msh.rs" lines="4310-4335"></lf-file>
+</section>
+</div>
+</div>
+
+<h2>Trade-offs &amp; security</h2>
+
+<ul>
+<li><strong>Settled default &mdash; 250 per player (vs draw, truncation, or token stacking):</strong> Matches MTG Arena's 250-token limit (December 2020 "Pest Control" update: excess tokens are not created and do not trigger ETBs, while costs still resolve). Forced draws are not CR 104.4b for voluntary activations and falsely draw won positions; truncating eval wastes winning deals; engine-level counted token stacks (<code>Permanent.count</code>) require rewriting snapshots, replays, continuous-effect targets, and Academy UI.</li>
+<li><strong>Settled default &mdash; limit creation, not control:</strong> Control changes and resolving copies of permanent spells (CR 608.3f) do not pass through <code>CreateTokens</code> and may take a player past 250; both add at most a bounded number of objects per command, so memory stays bounded.</li>
+<li><strong>Settled default &mdash; leave <code>interchangeable_with_any_permanent</code> untouched:</strong> Its <code>pairs</code> vector is O(A&times;C) in identical tokens, which shows up in release as 0.198&nbsp;ms (size 64) &rarr; 2.044&nbsp;ms (size 250) on <code>decline-attack</code> and 2.110&nbsp;ms on <code>decline-block</code>. At 2.1&nbsp;ms max (23&times; below 50&nbsp;ms), rewriting equivalence-class deduplication adds risk for negligible gain.</li>
+<li><strong>Settled default &mdash; leave <code>CoupledMemoTable</code> untouched:</strong> Probes confirmed MSH Deals 1/4/14 do not stall in coupled mana search.</li>
+<li><strong>Security &amp; architecture reviews:</strong> Pure local rules-engine change with no auth, secrets, network I/O, or new untrusted input surface&mdash;<code>lf security-review</code> is not needed. No snapshot, replay, or observation schema changed, so <code>lf tech-review</code> is only needed if we later decide to store the cap in replays or adopt counted token stacks.</li>
+</ul>
+
+<h2>Fixed here</h2>
+
+<p>Concept-review wording fixes (f3: restoring the doc comment on <code>untap_permanent</code>; f4: leading <code>docs/engine.md#token-creation-limit</code> with the CR departure instead of a second-person example) were already applied in <code>a4c2e216db</code> before this step. No additional code edits were needed in <code>ship-review</code>; this step verified formatting, Python-feature compilation, workspace clippy, release <code>bench_states token-swarm</code>, and the CI <code>Engine Budget</code> artifact.</p>
+
+<h2>Outside findings &amp; open decisions</h2>
+
+<lf-component name="decision" id="q1" title="1. Confirm 250-token Oracle departure without storing the limit in replays" recommendation="Drop">
+<p><strong>Choice:</strong> Ship <code>TOKEN_CREATION_LIMIT = 250</code> as a compile-time constant with no replay-format change, or file a follow-up Task to record the limit in replay metadata so future cap changes reproduce or fail closed cleanly.</p>
+<p><strong>Practical cost &amp; effect:</strong> Keeping it out of replays keeps snapshot/replay schemas untouched and leaves all existing replays (<code>&le;&nbsp;64</code> tokens) byte-identical. The only cost is that any <em>future</em> replay of a game hitting 250 will only reproduce under 250 until an optional setup field is added (if the cap ever changes).</p>
+<button data-lf='{"kind":"work.create","title":"Record token_creation_limit in replay setup metadata if the 250 cap changes"}'>File replay-metadata Task</button>
+</lf-component>
+
+<lf-component name="decision" id="q2" title="2. Fold identical tokens in text_observation for 250-token boards" recommendation="Drop">
+<p><strong>Choice:</strong> QA (<a href="qa.html">qa.html</a>) hit <code>capture_text_decision</code>'s default 262,144-byte budget on a 250-token board (seed 1, decision 343) because neural <code>PolicyInput</code> folds identical tokens while <code>text_observation</code> renders each permanent individually. File a small Task to fold identical tokens in text observations, or drop and keep the fail-closed budget.</p>
+<p><strong>Practical cost &amp; effect:</strong> Affects only text/LLM agents on 200+ token boards; neural training/eval and Academy are unaffected. Fixing it is a localized renderer change; dropping keeps the current fail-closed guard with zero risk.</p>
+<button data-lf='{"kind":"work.create","title":"Fold identical tokens in text_observation so 250-token boards fit the 256 KiB budget"}'>File text-observation Task</button>
+</lf-component>
+
+<lf-component name="decision" id="q3" title="3. Engine-level counted token stacks (Permanent.count) to remove the 250 cap" recommendation="Drop">
+<p><strong>Choice:</strong> Keep the 250-token creation cap indefinitely, or file a large architectural Task to represent identical tokens as counted stacks in <code>managym</code> so the engine matches Oracle text and <code>PolicyInput</code>.</p>
+<p><strong>Practical cost &amp; effect:</strong> Removes the Oracle departure completely, at the cost of a cross-cutting rewrite across permanent identity, continuous-effect targets, snapshots, replays, and Academy UI.</p>
+<button data-lf='{"kind":"work.create","title":"Explore counted token stacks in managym to remove TOKEN_CREATION_LIMIT"}'>File token-stacks Task</button>
+</lf-component>
+
+<h3>Dropped (one line each)</h3>
+<ul>
+<li><code>TeamworkSources.positions</code> assumes one <code>ManaSource</code> per permanent &mdash; verified true at the sole <code>ManaSource</code> constructor (<code>managym/src/flow/mana.rs:5387</code>, one entry per <code>iter_battlefield_permanents</code>); drop.</li>
+<li>Replacement-order choices still asked at the 250 cap &mdash; rare edge case and reading the cap before replacements would alter decision order on partial creations; drop.</li>
+<li>Resolving copies of permanent spells (CR 608.3f) bypass <code>CreateTokens</code> &mdash; bounded by casts/copy effects (no exponential doubler) and documented in <code>docs/engine.md#token-creation-limit</code>; drop.</li>
+<li><code>interchangeable_with_any_permanent</code> <code>pairs</code> vector &mdash; measured 2.04&ndash;2.11&nbsp;ms at 250 per side in release (23&times; under 50&nbsp;ms budget); drop.</li>
+</ul>
