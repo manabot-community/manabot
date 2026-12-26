@@ -1354,8 +1354,7 @@ impl<A> Payment<A> {
                 self.owed.remove(0);
             }
         } else if let CostComponent::Forage { exiled } = self.owed[0] {
-            self.receipt
-                .contribute(object, How::Exiled, Toward::Forage);
+            self.receipt.contribute(object, How::Exiled, Toward::Forage);
             if exiled + 1 < FORAGE_CARDS {
                 self.owed[0] = CostComponent::Forage { exiled: exiled + 1 };
             } else {

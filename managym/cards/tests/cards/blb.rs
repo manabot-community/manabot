@@ -6822,7 +6822,7 @@ mod instants {
 mod creatures_part_3 {
     use crate::support::{
         game::{five_color_setup, five_color_unfunded_setup, move_to_hand, Scenario},
-        inspect::{counters, keywords, permanent, permanent_named},
+        inspect::{can_activate, counters, keywords, permanent, permanent_named},
         play::{activate, cast, castable, pass_until, settle},
     };
     use managym::{
@@ -7005,6 +7005,18 @@ mod creatures_part_3 {
     }
 
     #[test]
+    fn raccoon_rallier_cannot_activate_outside_a_main_phase_with_an_empty_stack() {
+        let mut s = board(&["Raccoon Rallier", "Gray Ogre"]);
+        let rallier = s.force_permanent_on_battlefield(0, "Raccoon Rallier");
+        crate::support::game::clear_summoning_sickness(&mut s, rallier);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_activate(&s, rallier), "main phase, empty stack");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert!(!can_activate(&s, rallier), "combat is not sorcery speed");
+    }
+
+    #[test]
     fn ravine_raider_pumps_for_one_black() {
         let mut s = board(&["Ravine Raider"]);
         let raider = s.force_permanent_on_battlefield(0, "Ravine Raider");
@@ -7105,8 +7117,9 @@ mod creatures_part_3_more {
         },
         inspect::{counters_of, hand, keywords, library, permanent_named, tapped},
         play::{
-            activate_first, bolt, cast, cast_card, choose, enter_and_settle, pass_until,
-            select_card, settle, settle_answering_may, spend_colorless, target_opponent,
+            activate_first, attack_with, bolt, cast, cast_card, choose, enter_and_settle,
+            pass_until, select_card, settle, settle_answering_may, spend_colorless,
+            target_opponent,
         },
     };
     use managym::{
@@ -7427,6 +7440,122 @@ mod creatures_part_3_more {
             }
         }
         assert_eq!(power_toughness(&s, hermit), (2, 4));
+    }
+
+    /// Nightwhorl Hermit can't be blocked at Threshold, and can be below it.
+    #[test]
+    fn nightwhorl_hermit_is_unblockable_only_with_threshold() {
+        for threshold in [false, true] {
+            let mut s = board(&["Nightwhorl Hermit", "Quaketusk Boar", "Moonrise Cleric"]);
+            let hermit = s.force_permanent_on_battlefield(0, "Nightwhorl Hermit");
+            clear_summoning_sickness(&mut s, hermit);
+            s.force_permanent_on_battlefield(1, "Quaketusk Boar");
+            if threshold {
+                for (name, n) in [("Moonrise Cleric", 4), ("Quaketusk Boar", 3)] {
+                    for _ in 0..n {
+                        plant_in_graveyard(&mut s, 0, name);
+                    }
+                }
+            }
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, hermit);
+            let mut blockable = false;
+            while s.current_step() != StepKind::EndOfCombat {
+                if s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+                    blockable = s.action_space().actions.iter().any(|a| {
+                        matches!(
+                            a,
+                            Action::DeclareBlocker {
+                                attacker: Some(_),
+                                ..
+                            }
+                        )
+                    });
+                    break;
+                }
+                s.pass_priority();
+            }
+            assert_eq!(blockable, !threshold);
+        }
+    }
+
+    /// Reptilian Recruiter: a power 3+ creature is stolen only while another
+    /// Lizard is controlled.
+    #[test]
+    fn reptilian_recruiter_steals_a_big_creature_with_another_lizard() {
+        let mut s = board(&[
+            "Reptilian Recruiter",
+            "Ravine Raider",
+            "Rust-Shield Rampager",
+        ]);
+        s.force_permanent_on_battlefield(0, "Ravine Raider");
+        let target = s.force_permanent_on_battlefield(1, "Rust-Shield Rampager");
+        s.set_player_mana_pool(0, "RRRRR");
+        cast(&mut s, "Reptilian Recruiter");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        let stolen = s.battlefield_permanents_named(0, "Rust-Shield Rampager");
+        assert_eq!(stolen.len(), 1);
+        assert!(keywords(&s, stolen[0]).has(Keyword::Haste));
+    }
+
+    /// A token creature returned to hand still pays for the counter.
+    #[test]
+    fn mistbreath_elder_counts_a_returned_token() {
+        let mut s = board(&["Mistbreath Elder"]);
+        let elder = s.force_permanent_on_battlefield(0, "Mistbreath Elder");
+        s.game_mut()
+            .create_token("token.spirit", PlayerId(0))
+            .unwrap();
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, elder, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Mistbreath Elder").len(),
+            1
+        );
+    }
+
+    /// Moonstone Harbinger: losing life on your turn triggers it; an
+    /// opponent's turn does not.
+    #[test]
+    fn moonstone_harbinger_triggers_on_life_loss_but_not_on_the_opponents_turn() {
+        let mut s = board(&["Moonstone Harbinger", "Moonrise Cleric", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Moonstone Harbinger");
+        let cleric = s.force_permanent_on_battlefield(0, "Moonrise Cleric");
+        s.set_player_mana_pool(0, "R");
+        let bolt = crate::support::game::force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::ChooseTarget {
+                    target: Target::Player(PlayerId(0)),
+                    ..
+                }
+            )
+        });
+        settle(&mut s);
+        s.assert_life(0, 17);
+        assert_eq!(power_toughness(&s, cleric), (3, 3));
+
+        let mut s = crate::support::game::response_priority_setup(&[
+            "Moonstone Harbinger",
+            "Moonrise Cleric",
+            "Cat Collector",
+        ]);
+        s.force_permanent_on_battlefield(0, "Moonstone Harbinger");
+        let cleric = s.force_permanent_on_battlefield(0, "Moonrise Cleric");
+        enter_and_settle(&mut s, "Cat Collector");
+        let food = permanent_named(&s, "Food Token");
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.pass_priority();
+        s.set_player_mana_pool(0, "RR");
+        activate_first(&mut s, food);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, cleric), (2, 3));
     }
 
     #[test]
@@ -7983,5 +8112,51 @@ mod ruling_witnesses {
         // Hermit (1) and the returned Marshstalker (3, +1 for the Hermit)
         // both connected.
         s.assert_life(1, 20 - 1 - 4);
+    }
+
+    /// The returned Marshstalker's defender is chosen on its own, apart from
+    /// the Rat that triggered it (CR 508.4).
+    #[test]
+    fn persistent_marshstalker_chooses_its_own_defender() {
+        use crate::support::{game::set_counters, inspect::offered_targets};
+        use managym::{flow::combat::AttackTarget, state::permanent::CounterKind};
+        let mut s = board(&[
+            "Persistent Marshstalker",
+            "Nightwhorl Hermit",
+            "Moonrise Cleric",
+            "Quaketusk Boar",
+            "Ajani Resolute",
+        ]);
+        let hermit = s.force_permanent_on_battlefield(0, "Nightwhorl Hermit");
+        clear_summoning_sickness(&mut s, hermit);
+        let walker = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+        set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+        let walker_object = s.game().permanent_object(walker).unwrap();
+        plant_in_graveyard(&mut s, 0, "Persistent Marshstalker");
+        for _ in 0..3 {
+            plant_in_graveyard(&mut s, 0, "Moonrise Cleric");
+            plant_in_graveyard(&mut s, 0, "Quaketusk Boar");
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        s.set_player_mana_pool(0, "2B");
+        attack_with(&mut s, hermit);
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        pay_or_decline(&mut s, true);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Player(PlayerId(1))));
+        assert!(offered.contains(&Target::Permanent(walker)));
+        assert!(s.choose_target(Target::Permanent(walker)));
+        settle(&mut s);
+        let stalker = s.battlefield_permanents_named(0, "Persistent Marshstalker")[0];
+        let combat = s.game().state.combat.as_ref().unwrap();
+        assert!(matches!(
+            combat.defender(hermit),
+            Some(AttackTarget::Player(_))
+        ));
+        assert_eq!(
+            combat.defender(stalker),
+            Some(AttackTarget::Permanent(walker_object))
+        );
     }
 }
