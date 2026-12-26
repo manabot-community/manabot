@@ -1,0 +1,25 @@
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/managym/src)
+error: lifetime may not live long enough
+    --> src/flow/action.rs:2381:95
+     |
+2294 |         &self,
+     |         - let's call the lifetime of this reference `'1`
+2295 |         window: &PriorityWindow<'_>,
+     |         ------ has type `&PriorityWindow<'2>`
+...
+2381 |                 .permitted_priority_casts(player, object, profile, rules, window.hand_barred, window.grants_on(object))
+     |                                                                                               ^^^^^^^^^^^^^^^^^^^^^^^^ argument requires that `'1` must outlive `'2`
+     |
+     = note: requirement occurs because of the type `PriorityWindow<'_>`, which makes the generic argument `'_` invariant
+     = note: the struct `PriorityWindow<'a>` is invariant over the parameter `'a`
+     = help: see <https://doc.rust-lang.org/nomicon/subtyping.html> for more information about variance
+help: consider introducing a named lifetime parameter and update trait if needed
+     |
+2294 ~         &'a self,
+2295 ~         window: &PriorityWindow<'a>,
+2296 |         object: ObjectId,
+2297 |         own_hand: bool,
+2298 ~         mut offer: 'a, impl FnMut(Action, u8, &CastChoices),
+     |
+
+error: could not compile `managym-engine` (lib test) due to 1 previous error

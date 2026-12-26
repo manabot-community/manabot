@@ -5,3 +5,5 @@ Card-perf uses a git archive of the Workspace base 3ff111fc39 in local scratch f
 Engine measurement keeps the earlier card-perf comparison and pairs the synced candidate with the new Workspace base 86bc346138, since the sync changed engine code. Keep inherited findings in the engine-performance section of the plan under the no-additional-Work directive.
 
 Slice 3 uses the saved Slice 2 executables and limits release builds to the specifically requested benchmark examples. The extra per-action probe compares the two benchmark-feature libraries, separate from the uninstrumented timing pairs. Keep the probe and measurements local in perf/measure/routes/.
+
+Slice 4 uses ObjectId.slot() for the small bitset only after the exile iterator checks live appearances. ObjectId has a private slot and generation. Keep full IDs in the grant index. Use the saved Slice 3 binaries and the existing benchmark library for an additional Inside Information action probe. Limit release builds to the three requested examples.

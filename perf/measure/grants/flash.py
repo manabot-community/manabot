@@ -1,0 +1,30 @@
+from pathlib import Path
+d=Path('managym/src/flow')
+p=d/'play.rs'
+s=p.read_text()
+i=s.index('    /// Name the first unlimited permission')
+j=s.index('    /// The route a priority play uses',i)
+r=s[i:j].replace("    /// Exact grants", "    /// Return the route's flash permission with the cast for the timing check.\n    /// Exact grants").replace('Iterator<Item = CastChoices>', 'Iterator<Item = (CastChoices, bool)>')
+r=r.replace('                    .flatten();','                    .flatten().map(|cast| (cast,None));')
+r=r.replace('let permission = grant','let resolved = grant').replace('let permission = permission.as_ref()?;', 'let permission = resolved.as_ref()?;')
+r=r.replace('            Some(cast)\n        });','            Some((cast,resolved))\n        });')
+r=r.replace('        // Retain its route, never a second complete set of cast choices.','        // Keep the resolved permission for that visit.')
+r=r.replace('if let Some(route) = pending_cleanup.take() {\n                let permission = self.resolve_play_permission(object, route);','if let Some((route, permission)) = pending_cleanup.take() {')
+r=r.replace('let mut pending_cleanup = None;', "let mut pending_cleanup: Option<(PlayRoute, Option<PlayPermission<'_>>)> = None;")
+r=r.replace('return Some(cleanup);', 'return Some((cleanup, true));')
+r=r.replace('let cast = zone_casts.next()?;', 'let (cast, permission) = zone_casts.next()?;\n            let flash = permission.as_ref().is_some_and(|p| p.terms().flash);')
+r=r.replace('return Some(cast);','return Some((cast, flash));')
+r=r.replace('pending_cleanup = Some(cast.route.unwrap_or(PlayRoute::Hand));','pending_cleanup = Some((cast.route.unwrap_or(PlayRoute::Hand), permission));')
+r=r.replace('if self.has_instant_timing(player, object, &cast) {','if self.has_instant_timing_with_flash(player, object, &cast, flash, None) {')
+r=r.replace('            .filter(|cast| cast.flash_cleanup', '            .map(|(cast, _)| cast)\n            .filter(|cast| cast.flash_cleanup')
+p.write_text(s[:i]+r+s[j:])
+p=d/'action.rs'
+s=p.read_text().replace('cast: &CastChoices, route| {','cast: &CastChoices, route, flash| {').replace('self.has_instant_timing_with_rules(player, object, cast, Some(rules))','self.has_instant_timing_with_flash(player, object, cast, flash, Some(rules))')
+s=s.replace('consider(card, &window.hand_cast, None);','consider(card, &window.hand_cast, None, false);').replace('for cast in std::iter::once(first).chain(casts) {','for (cast, flash) in std::iter::once(first).chain(casts) {').replace('overlapping.then_some(cast.route.unwrap_or(PlayRoute::Hand)),','overlapping.then_some(cast.route.unwrap_or(PlayRoute::Hand)),\n                    flash,')
+p.write_text(s)
+p=d/'statics.rs'
+s=p.read_text()
+i=s.index('        self.has_instant_timing_with_rules(player, object, cast, None)')
+s=s[:i]+s[s.index('        let granted_flash = cast.route',i):]
+s=s.replace('self.has_instant_timing_with_flash(player, object, cast, granted_flash, rules)','self.has_instant_timing_with_flash(player, object, cast, granted_flash, None)').replace('casts.next().and_then(|cast| cast.route)','casts.next().and_then(|(cast, _)| cast.route)')
+p.write_text(s)
