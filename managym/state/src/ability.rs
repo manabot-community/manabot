@@ -10664,12 +10664,14 @@ pub enum AbilitySet {
 pub enum AbilitySlot {
     Triggered(usize),
     Activated(usize),
+    /// A static ability's once-each-turn option (CR 118.9).
+    Static(usize),
 }
 
 impl AbilitySlot {
     pub fn index(self) -> usize {
         match self {
-            Self::Triggered(index) | Self::Activated(index) => index,
+            Self::Triggered(index) | Self::Activated(index) | Self::Static(index) => index,
         }
     }
 }
@@ -10748,6 +10750,12 @@ impl serde::Serialize for AbilityKey {
             }
             (AbilitySet::Acquired(grant), AbilitySlot::Activated(index)) => {
                 (source, grant, index, "activated").serialize(serializer)
+            }
+            (AbilitySet::Printed(face), AbilitySlot::Static(index)) => {
+                (source, face, index, "static").serialize(serializer)
+            }
+            (AbilitySet::Acquired(grant), AbilitySlot::Static(index)) => {
+                (source, grant, index, "static").serialize(serializer)
             }
         }
     }

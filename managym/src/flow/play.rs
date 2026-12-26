@@ -3930,24 +3930,84 @@ impl Game {
             .alternative_costs
             .iter()
             .for_each(&mut visit);
-        if self.with_layer_board(|board| board.static_kinds.spells_have_alternative) {
-            let caster = self.caster_of(object, cast);
-            self.for_each_functioning_static(None, |source, ability| {
-                if let StaticAbility::SpellsHaveAlternative {
-                    who,
-                    predicate,
-                    cost,
-                } = ability
-                {
-                    if who.includes(source.controller, caster)
-                        && cast.matches_spell(self, object, predicate, Asker::Source(source.object))
-                    {
-                        visit(cost);
-                    }
-                }
-            });
-        }
+        self.for_each_alternative_grant(object, cast, |cost, once| {
+            if once.is_none_or(|key| !self.once_each_turn_spent(key)) {
+                visit(cost);
+            }
+        });
         costs
+    }
+
+    /// Each functioning grant of an alternative cost to the caster of
+    /// `object` (CR 118.9), with the once-each-turn ability it spends.
+    fn for_each_alternative_grant(
+        &self,
+        object: ObjectId,
+        cast: &CastChoices,
+        mut grant: impl FnMut(&AlternativeCost, Option<AbilityKey>),
+    ) {
+        if !self.with_layer_board(|board| board.static_kinds.spells_have_alternative) {
+            return;
+        }
+        let caster = self.caster_of(object, cast);
+        self.for_each_functioning_static(None, |source, ability| {
+            if let StaticAbility::SpellsHaveAlternative {
+                who,
+                predicate,
+                origin,
+                once_each_turn,
+                cost,
+            } = ability
+            {
+                if who.includes(source.controller, caster)
+                    && self.spell_subject_matches(
+                        object,
+                        cast,
+                        predicate,
+                        *origin,
+                        Asker::Source(source.object),
+                    )
+                {
+                    let once = once_each_turn.then(|| AbilityKey {
+                        source: source.object,
+                        set: AbilitySet::Printed(self.state[source.object].definition_id),
+                        slot: crate::state::ability::AbilitySlot::Static(source.index),
+                    });
+                    grant(cost, once);
+                }
+            }
+        });
+    }
+
+    /// The once-each-turn grant the cast's chosen alternative cost spends
+    /// (CR 118.9): none when a printed alternative or an unlimited grant
+    /// offers the same cost, else the first source not yet spent.
+    fn once_each_turn_alternative_key(
+        &self,
+        object: ObjectId,
+        cast: &CastChoices,
+    ) -> Option<AbilityKey> {
+        let chosen = self.chosen_alternative(object, cast)?;
+        if cast
+            .spell(&self.state[object])
+            .alternative_costs
+            .contains(&chosen)
+        {
+            return None;
+        }
+        let (mut spend, mut unlimited) = (None, false);
+        self.for_each_alternative_grant(object, cast, |cost, once| {
+            if *cost == chosen {
+                match once {
+                    None => unlimited = true,
+                    Some(key) if spend.is_none() && !self.once_each_turn_spent(key) => {
+                        spend = Some(key);
+                    }
+                    Some(_) => {}
+                }
+            }
+        });
+        spend.filter(|_| !unlimited)
     }
 
     /// The alternative cost `cast` took from the list, if it took one.
@@ -5157,6 +5217,9 @@ impl Game {
         }
         let warped = cast.alternative == Some(CastAlternative::Warp);
         let keyword = self.cast_keyword(object, &cast);
+        if let Some(key) = self.once_each_turn_alternative_key(object, &cast) {
+            self.spend_once_each_turn(key);
+        }
         if let Some(kind) = enters_with {
             self.push_object_effect(
                 object,

@@ -4477,6 +4477,15 @@ pub enum StaticAbility {
         #[serde(skip_serializing_if = "Actor::is_you")]
         who: Actor,
         predicate: crate::predicate::CardPredicate,
+        /// "A spell you cast from exile" (CR 601.2a).
+        #[author(default = crate::cost_modification::CastOrigin::Any)]
+        #[serde(skip_serializing_if = "crate::cost_modification::CastOrigin::is_any")]
+        origin: crate::cost_modification::CastOrigin,
+        /// "Once each turn, you may ..." (CR 118.9): taking this grant spends
+        /// this source's ability for the turn.
+        #[author(default = false)]
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        once_each_turn: bool,
         cost: Box<AlternativeCost>,
     },
     /// "[Predicate] spells you cast have conspire" (CR 702.78a): as such a

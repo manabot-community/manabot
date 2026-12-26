@@ -6,7 +6,8 @@ use crate::support::{
     },
     inspect::{counters_of, keywords, permanent, permanent_named, permanent_of, tapped},
     play::{
-        attack_with_group, cast_card, castable, choose, pass_until, pay_rest, resolve_top, settle,
+        attack_with_group, cast_card, castable, castable_with_pool, choose, pass_until, pay_rest,
+        resolve_top, settle,
     },
 };
 use managym::{
@@ -3406,6 +3407,101 @@ mod rooms {
             "a second Central Elevator shares its name"
         );
         assert!(offered.iter().all(|&o| s.game().state[o].name != ELEVATOR));
+    }
+
+    const FOYER: &str = "Charred Foyer // Warped Space";
+
+    /// Charred Foyer cast as its left door (and Warped Space unlocked if
+    /// `right`), then its upkeep exile of a pinned Gray Ogre; returns the
+    /// exiled card at main phase.
+    fn foyer_exiles_an_ogre(
+        s: &mut Scenario,
+        right: bool,
+    ) -> managym::state::game_object::ObjectId {
+        use crate::support::game::pin_library_top;
+        let card = move_to_hand(s, FOYER);
+        cast_profile(s, card, SpellProfile::SplitLeft);
+        settle(s);
+        if right {
+            s.set_player_mana_pool(0, "2R");
+            choose(s, |a| {
+                matches!(
+                    a,
+                    Action::UnlockDoor {
+                        door: RoomDoor::Right,
+                        ..
+                    }
+                )
+            });
+            pay_rest(s);
+            settle(s);
+        }
+        s.advance_to_active_step(1, StepKind::Main);
+        pin_library_top(s, 0, &["Gray Ogre"]);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(s);
+        s.advance_to_active_step(0, StepKind::Main);
+        let exiled = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Exile, PlayerId(0));
+        assert_eq!(exiled.len(), 1, "the Foyer exiled the top card");
+        exiled[0]
+    }
+
+    fn warped_space_uses(s: &Scenario) -> usize {
+        s.game().state.turn.ability_uses_this_turn.keys().count()
+    }
+
+    /// CR 118.9, 601.2b: Warped Space lets a spell cast from exile cost {0},
+    /// never one cast from hand, and not without the Foyer door's play grant.
+    #[test]
+    fn warped_space_makes_a_spell_cast_from_exile_cost_nothing() {
+        let mut s = five_color_setup(&["Gray Ogre", "Gray Ogre", FOYER]);
+        let exiled = foyer_exiles_an_ogre(&mut s, true);
+        let in_hand = move_to_hand(&mut s, "Gray Ogre");
+        s.set_player_mana_pool(0, "");
+        assert!(!castable(&mut s, in_hand), "hand casts pay full price");
+        assert!(castable(&mut s, exiled), "the exiled Ogre costs {{0}}");
+        cast_card(&mut s, exiled);
+        settle(&mut s);
+        assert!(permanent_of(&s, exiled).is_some());
+        assert_eq!(warped_space_uses(&s), 1, "Warped Space is spent");
+    }
+
+    /// Warped Space alone grants no permission to cast from exile.
+    #[test]
+    fn warped_space_without_charred_foyer_grants_no_play_from_exile() {
+        use crate::support::game::put_onto_battlefield;
+        let mut s = five_color_setup(&["Gray Ogre", FOYER]);
+        let room = put_onto_battlefield(&mut s, 0, FOYER);
+        s.game_mut().state.permanents[room]
+            .as_mut()
+            .unwrap()
+            .set_designation(
+                managym::state::permanent::Designation::RightDoorUnlocked,
+                true,
+            );
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        s.game_mut().move_object(ogre, ZoneType::Exile);
+        s.set_player_mana_pool(0, "");
+        assert!(!castable(&mut s, ogre));
+    }
+
+    /// Paying a spell's mana cost from exile leaves Warped Space unspent;
+    /// with the right door locked there is no {0} at all.
+    #[test]
+    fn warped_space_needs_its_door_unlocked_and_is_only_spent_when_used() {
+        let mut s = five_color_setup(&["Gray Ogre", FOYER]);
+        let exiled = foyer_exiles_an_ogre(&mut s, false);
+        s.set_player_mana_pool(0, "");
+        assert!(!castable(&mut s, exiled), "right door locked: full price");
+        assert!(castable_with_pool(&mut s, "2R", exiled));
+        cast_card(&mut s, exiled);
+        settle(&mut s);
+        assert!(permanent_of(&s, exiled).is_some());
+        assert_eq!(warped_space_uses(&s), 0);
     }
 
     /// CR 709.5e: Keys to the House offers locking an unlocked door and

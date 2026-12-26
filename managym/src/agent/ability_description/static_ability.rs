@@ -479,12 +479,16 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::SpellsHaveAlternative {
             who,
             predicate,
+            origin,
+            once_each_turn,
             cost,
         } => format!(
-            "{} {} {} {}",
+            "{}{} {} {}{} {}",
+            if *once_each_turn { "Once each turn: " } else { "" },
             capitalized(predicate_description(predicate, "spells")),
             actor_noun(*who),
             agree(*who, "cast", "casts"),
+            cast_origin_text(*origin, "their"),
             match cost.as_ref() {
                 AlternativeCost::Pay { cost, condition, .. } => {
                     let condition = condition.as_ref().map_or_else(String::new, |condition| {
