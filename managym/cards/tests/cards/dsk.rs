@@ -7042,6 +7042,28 @@ mod permanents_part_one {
         assert!(spell.characteristics.is_ally);
     }
 
+    /// CR 406.3 / 613.1d: a creature card exiled face down has no
+    /// characteristics, so Leyline's type does not reach it.
+    #[test]
+    fn leyline_of_transformation_does_not_type_face_down_exile_cards() {
+        use crate::support::{game::{clear_summoning_sickness, pin_top}, play::attack_with};
+        let mut s = five_color_setup(&["Leyline of Transformation", "Bomat Courier", "Gray Ogre"]);
+        leyline_choosing(&mut s, 0, "Ally");
+        pin_top(&mut s, &["Gray Ogre"]);
+        let courier = s.force_permanent_on_battlefield(0, "Bomat Courier");
+        clear_summoning_sickness(&mut s, courier);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, courier);
+        settle(&mut s);
+        let zones = &s.game().state.zones;
+        assert!(
+            zones.latest().any(|id| zones.zone_of(id) == Some(ZoneType::Exile)
+                && s.game().state[id].name == "Gray Ogre"),
+            "Bomat Courier exiled the Ogre"
+        );
+        assert!(ally_cards(&s, ZoneType::Exile).iter().all(|(_, ally)| !ally));
+    }
+
     #[test]
     fn leyline_of_transformation_leaves_the_opponents_creature_cards_alone() {
         let mut s = five_color_setup(&["Leyline of Transformation", "Gray Ogre"]);
