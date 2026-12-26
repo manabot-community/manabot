@@ -197,6 +197,19 @@ impl Game {
                     "Cast {}{} by paying {price}", face.name, spell_profile_label(profile, face)
                 ))
             }
+            Action::CastSpell { object, .. } | Action::SelectCard { object, .. }
+                if let Some(Decision::CastDuringResolution {
+                    offer: offer @ super::decision::CastOffer { cost: PlayCost::Discard, .. }, ..
+                }) = self.state.suspended_decision.as_ref().map(|s| &s.decision) =>
+            {
+                let card = &self.state[*object];
+                let profile = action.spell_profile();
+                let cast = offer.cast_choices(card, profile)?;
+                let face = cast.spell(card);
+                Some(format!(
+                    "Cast {}{} by discarding a card", face.name, spell_profile_label(profile, face)
+                ))
+            }
             Action::CastSpell {
                 object,
                 route: None,

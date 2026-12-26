@@ -538,7 +538,7 @@ impl<'game> Projection<'game> {
         } else {
             program(&(zones, predicate, below, budget, remaining, free))?
         };
-        let counters = matches!(cost, PlayCost::PayCountersManaValue(_));
+        let counters = matches!(cost, PlayCost::PayCountersManaValue(_) | PlayCost::Discard);
         if counters {
             self.ask_text.extend(program(cost)?);
         }

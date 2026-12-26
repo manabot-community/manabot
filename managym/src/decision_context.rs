@@ -1462,6 +1462,10 @@ impl Game {
                     "resolution_cast",
                     "Choose a spell and pay counters equal to its mana value plus any additional costs, or decline.",
                 ),
+                Decision::CastDuringResolution { offer, .. } if offer.cost == PlayCost::Discard => (
+                    "resolution_cast",
+                    "Choose a spell to cast now by discarding a card rather than paying its mana cost, or decline.",
+                ),
                 Decision::CastDuringResolution { .. } => (
                     "resolution_cast",
                     "Choose a spell to cast now, paying its costs, or decline.",

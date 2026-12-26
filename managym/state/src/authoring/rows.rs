@@ -179,8 +179,11 @@ fn faces(face: &PrintedCharacteristics) -> Result<(), String> {
                     )
                 }
             } else if let Some(terms) = node.downcast_ref::<PlayTerms>() {
-                matches!(terms.cost, PlayCost::PayCountersManaValue(_))
-                    .then_some("counter pricing requires a CastWindow")
+                matches!(
+                    terms.cost,
+                    PlayCost::PayCountersManaValue(_) | PlayCost::Discard
+                )
+                .then_some("counter and discard pricing require a CastWindow")
             } else if let Some(PaymentCost::RemoveCountersX { from, .. }) =
                 node.downcast_ref::<PaymentCost>()
             {

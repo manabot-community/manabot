@@ -6439,7 +6439,8 @@ mod alternative_cost_tests {
     use super::*;
     use crate::state::card::TextSwap;
 
-    const ALL: [CastAlternative; 7] = [
+    const ALL: [CastAlternative; 8] = [
+        CastAlternative::Discard,
         CastAlternative::PayCountersManaValue(CounterKind::Energy),
         CastAlternative::Free,
         CastAlternative::Permission,

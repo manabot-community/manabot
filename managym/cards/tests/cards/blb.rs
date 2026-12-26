@@ -9569,6 +9569,22 @@ mod creatures_part_four_interactions {
     }
 
     #[test]
+    fn cruelclaw_window_describes_the_discard_price() {
+        let s = cruelclaw_hit(1);
+        assert!(ogre_window(&s));
+        let prompt = s
+            .game()
+            .decision_context(managym::state::game_object::PlayerId(0))
+            .unwrap();
+        assert_eq!(prompt.stage, "resolution_cast");
+        assert!(
+            prompt.instruction.contains("by discarding a card"),
+            "{}",
+            prompt.instruction
+        );
+    }
+
+    #[test]
     fn cruelclaw_declined_cast_leaves_the_card_exiled_and_the_hand_alone() {
         let mut s = cruelclaw_hit(1);
         assert!(ogre_window(&s));
