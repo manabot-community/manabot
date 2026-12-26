@@ -4355,12 +4355,8 @@ impl Game {
                         "not a Food or graveyard card to forage with".into(),
                     ));
                 }
-                if self.pay_cost_object(
-                    player,
-                    &mut payment.owed[0],
-                    &mut payment.receipt,
-                    object,
-                ) {
+                if self.pay_cost_object(player, &mut payment.owed[0], &mut payment.receipt, object)
+                {
                     payment.owed.remove(0);
                 }
             }
