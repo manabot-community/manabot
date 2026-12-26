@@ -4132,6 +4132,7 @@ impl Game {
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::CollectEvidence { .. }
+                        | CostComponent::Forage { .. }
                         | CostComponent::RemoveCounters {
                             choosing_from: None,
                             ..
@@ -5351,6 +5352,7 @@ impl Game {
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::CollectEvidence { .. }
+                        | CostComponent::Forage { .. }
                         | CostComponent::RemoveCounters {
                             choosing_from: None,
                             ..

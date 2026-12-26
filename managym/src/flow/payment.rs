@@ -1930,6 +1930,34 @@ impl Game {
                 .graveyard_objects(player)
                 .filter(unreserved_graveyard_cards(receipt))
                 .collect(),
+            // CR 701.61a: a Food to sacrifice, or graveyard cards to exile
+            // while three can be.
+            CostComponent::Forage { exiled } => {
+                let mut objects = Vec::new();
+                if *exiled == 0 {
+                    let food = forage_food_cost();
+                    let claimed = self.claimed_departures(source, receipt, owed);
+                    objects.extend(
+                        self.cost_candidates(
+                            player,
+                            How::Sacrificed,
+                            &food.predicate,
+                            Asker::Frame(frame),
+                        )
+                        .filter(|id| !claimed.contains(id))
+                        .filter(|&id| self.can_pay_toward(id, Toward::Forage))
+                        .filter_map(|id| self.permanent_object(id)),
+                    );
+                }
+                objects.extend(
+                    self.graveyard_choices(
+                        self.graveyard_objects(player)
+                            .filter(unreserved_graveyard_cards(receipt)),
+                        FORAGE_CARDS - *exiled,
+                    ),
+                );
+                objects
+            }
             CostComponent::Behold { predicate, .. } => self
                 .behold_candidates(player, source, predicate)
                 .filter(|object| {
@@ -2218,6 +2246,17 @@ impl Game {
                 *value = value.saturating_add(gained);
                 false
             }
+            // CR 701.61a: a Food sacrificed finishes the forage; exiled
+            // cards stay in the graveyard until the third commits.
+            CostComponent::Forage { exiled } => {
+                if self.state.permanent_of(object).is_some() {
+                    receipt.contribute(object, How::Sacrificed, Toward::Forage);
+                    return true;
+                }
+                receipt.contribute(object, How::Exiled, Toward::Forage);
+                *exiled += 1;
+                *exiled >= FORAGE_CARDS
+            }
             CostComponent::Reveal(_) => {
                 self.reveal_hand_cards(player, &[object]);
                 true
@@ -2402,6 +2441,7 @@ impl Game {
                 *min_value,
                 *value,
             ),
+            CostComponent::Forage { .. } => !objects().is_empty(),
             CostComponent::ExileFromGraveyardCardTypes {
                 min_types, types, ..
             } => {
@@ -2668,6 +2708,15 @@ impl Game {
     /// ("a copy of the blighted creature", CR 608.2c), beside the mana the
     /// resolving spell was cast with: mana spent now is not mana spent to
     /// cast it (CR 601.2h).
+    /// CR 701.61a: each Food sacrificed, or three cards exiled, is a forage.
+    pub(super) fn emit_foraged(&mut self, player: PlayerId, receipt: &PaymentReceipt) {
+        let foraged = receipt.contributed(How::Sacrificed, Toward::Forage).count()
+            + receipt.contributed(How::Exiled, Toward::Forage).count() / usize::from(FORAGE_CARDS);
+        for _ in 0..foraged {
+            self.emit(GameEvent::Foraged { player });
+        }
+    }
+
     pub(crate) fn finish_resolution_payment(
         &mut self,
         payment: PaymentProgress,
@@ -2681,6 +2730,7 @@ impl Game {
         }
         let counters = self.removed_counter_events(payment.player, &payment.receipt);
         debug_assert!(counters.is_ok());
+        self.emit_foraged(payment.player, &payment.receipt);
         let exiles = self.reserved_exile_proposals(&payment.receipt);
         debug_assert!(exiles.is_ok());
         let cost_events: Vec<_> = counters
@@ -4817,19 +4867,7 @@ impl Game {
         let mut chosen = self.chosen_card_events(player, &payment)?;
         chosen.extend(self.reserved_exile_proposals(&payment.receipt)?);
         let mut counters = self.announced_counter_events(player, &payment)?;
-        // CR 701.61a: each Food sacrificed, or three cards exiled, is a forage.
-        let foraged = payment
-            .receipt
-            .contributed(How::Sacrificed, Toward::Forage)
-            .count()
-            + payment
-                .receipt
-                .contributed(How::Exiled, Toward::Forage)
-                .count()
-                / usize::from(FORAGE_CARDS);
-        for _ in 0..foraged {
-            self.emit(GameEvent::Foraged { player });
-        }
+        self.emit_foraged(player, &payment.receipt);
         if payment.owed.contains(&CostComponent::DiscardHand) {
             let rest: Vec<_> = self
                 .discard_candidates(player, None)

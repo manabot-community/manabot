@@ -5713,14 +5713,20 @@ mod creatures_1a {
         assert_eq!(zone_of(&s, now(&s, top)), Some(ZoneType::Exile));
         let exiled = now(&s, top);
         assert!(
-            has_action(&s, |a| matches!(a, Action::PlayLand { object, .. } if *object == exiled)),
+            has_action(
+                &s,
+                |a| matches!(a, Action::PlayLand { object, .. } if *object == exiled)
+            ),
             "still playable on your next turn"
         );
         main_of_next_own_turn(&mut s);
         let exiled = now(&s, top);
         assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
         assert!(
-            !has_action(&s, |a| matches!(a, Action::PlayLand { object, .. } if *object == exiled)),
+            !has_action(
+                &s,
+                |a| matches!(a, Action::PlayLand { object, .. } if *object == exiled)
+            ),
             "permission ended with your next turn"
         );
     }
@@ -6213,6 +6219,127 @@ mod creatures_1b {
             assert_eq!(counters_of(&s, squirrel, CounterKind::PlusOnePlusOne), 1);
             assert_eq!(counters_of(&s, rival, CounterKind::PlusOnePlusOne), 0);
         }
+    }
+
+    fn foraged_by(s: &Scenario, player: usize) -> usize {
+        s.game()
+            .state
+            .events
+            .iter()
+            .filter(|event| {
+                matches!(event, managym::flow::event::GameEvent::Foraged { player: p } if p.0 == player)
+            })
+            .count()
+    }
+
+    /// Enter the library copy and stop at its trigger's first decision.
+    fn enter_to_decision(s: &mut Scenario, name: &str) {
+        let id = crate::support::inspect::library_card(s, 0, name);
+        crate::support::game::move_card(s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if !s.game().state.pending_triggers.is_empty() {
+            s.pass_priority();
+        }
+        for _ in 0..4 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+    }
+
+    fn pick_any_card(s: &mut Scenario) {
+        crate::support::play::choose(s, |a| matches!(a, Action::SelectCard { .. }));
+    }
+
+    /// CR 701.61a, CR 603.12: Curious Forager's reflexive trigger chooses its
+    /// target only after the forage, so the three exiled cards are not
+    /// eligible and the fourth returns (ruling `fc7e99c36c31`).
+    #[test]
+    fn curious_forager_forages_then_returns_a_card_that_was_not_exiled() {
+        use crate::support::{game::plant_in_graveyard, play::enter_and_settle};
+        let mut s = five_color_setup(&["Curious Forager", "Hill Giant"]);
+        for _ in 0..4 {
+            plant_in_graveyard(&mut s, 0, "Hill Giant");
+        }
+        let hand = s.zone_size(0, ZoneType::Hand);
+        enter_to_decision(&mut s, "Curious Forager");
+        for _ in 0..3 {
+            pick_any_card(&mut s);
+        }
+        settle(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(foraged_by(&s, 0), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 3);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    /// With neither three graveyard cards nor a Food the optional forage is
+    /// skipped: nothing is offered and no "whenever you forage" fires.
+    #[test]
+    fn curious_forager_with_nothing_to_forage_is_a_no_op() {
+        use crate::support::{game::plant_in_graveyard, play::enter_and_settle};
+        let mut s = five_color_setup(&["Curious Forager", "Hill Giant"]);
+        plant_in_graveyard(&mut s, 0, "Hill Giant");
+        plant_in_graveyard(&mut s, 0, "Hill Giant");
+        enter_and_settle(&mut s, "Curious Forager");
+        resolve_everything(&mut s);
+        assert_eq!(foraged_by(&s, 0), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+    }
+
+    /// Declining the optional forage keeps the Food and returns nothing.
+    #[test]
+    fn curious_forager_may_decline_to_forage() {
+        use crate::support::play::enter_and_settle;
+        let mut s = five_color_setup(&["Curious Forager", "Hill Giant"]);
+        s.game_mut()
+            .create_token("token.food", PlayerId(0))
+            .unwrap();
+        enter_to_decision(&mut s, "Curious Forager");
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        resolve_everything(&mut s);
+        assert_eq!(foraged_by(&s, 0), 0);
+        assert_eq!(permanent_named_count(&s, "Food Token"), 1);
+    }
+
+    fn permanent_named_count(s: &Scenario, name: &str) -> usize {
+        s.battlefield_permanents_named(0, name).len()
+    }
+
+    /// Corpseberry Cultivator grows once per forage, whether it comes from
+    /// its own beginning-of-combat forage or from Camellia's activation.
+    #[test]
+    fn corpseberry_cultivator_counts_each_forage_by_any_source() {
+        use crate::support::play::activate;
+        use managym::state::game_object::PlayerId;
+        let mut s = five_color_setup(&["Corpseberry Cultivator", "Camellia, the Seedmiser"]);
+        let corpse = s.force_permanent_on_battlefield(0, "Corpseberry Cultivator");
+        let camellia = s.force_permanent_on_battlefield(0, "Camellia, the Seedmiser");
+        for _ in 0..2 {
+            s.game_mut()
+                .create_token("token.food", PlayerId(0))
+                .unwrap();
+        }
+        s.set_player_mana_pool(0, "RR");
+        activate(&mut s, camellia, 0);
+        pick_any_card(&mut s);
+        settle(&mut s);
+        resolve_everything(&mut s);
+        // Camellia's counter on each other Squirrel plus the forage trigger.
+        assert_eq!(counters_of(&s, corpse, CounterKind::PlusOnePlusOne), 2);
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        for _ in 0..4 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        pick_any_card(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(counters_of(&s, corpse, CounterKind::PlusOnePlusOne), 3);
+        assert_eq!(foraged_by(&s, 0), 2);
     }
 
     #[test]
@@ -6910,7 +7037,11 @@ mod creatures_1b {
 
     #[test]
     fn bria_granted_prowess_stacks_with_printed_prowess() {
-        let mut s = five_color_setup(&["Bria, Riptide Rogue", "Monastery Swiftspear", "Lightning Bolt"]);
+        let mut s = five_color_setup(&[
+            "Bria, Riptide Rogue",
+            "Monastery Swiftspear",
+            "Lightning Bolt",
+        ]);
         s.force_permanent_on_battlefield(0, "Bria, Riptide Rogue");
         let spear = s.force_permanent_on_battlefield(0, "Monastery Swiftspear");
         cast(&mut s, "Lightning Bolt");

@@ -1502,6 +1502,31 @@
     "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nTarget opponent sacrifices a creature with the greatest power among creatures they control. If the gift was promised, return target creature card from your graveyard to your hand."
   },
   {
+    "key": "blb.corpseberry_cultivator",
+    "scryfall_id": "c911a759-ed7b-452b-88a3-663478357610",
+    "name": "Corpseberry Cultivator",
+    "mana_cost": "{1}{B/G}{B/G}",
+    "types": ["Creature"],
+    "subtypes": ["Squirrel", "Warlock"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [{"effect": "OptionalPayment", "cost": "Forage", "if_paid": []}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Performs", "who": "You", "any_of": ["Forage"]},
+          "program": [{"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, you may forage. (Exile three cards from your graveyard or sacrifice a Food.)\nWhenever you forage, put a +1/+1 counter on this creature."
+  },
+  {
     "key": "blb.coruscation_mage",
     "scryfall_id": "dc2c1de0-6233-469a-be72-a050b97d2c8f",
     "name": "Coruscation Mage",
@@ -1615,6 +1640,50 @@
       }
     ],
     "text_box": "Gift a Food (You may promise an opponent a gift as you cast this spell. If you do, they create a Food token before its other effects. It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nTarget creature you control gets +2/+2 until end of turn. If the gift was promised, that creature also gains indestructible until end of turn."
+  },
+  {
+    "key": "blb.curious_forager",
+    "scryfall_id": "64653b4a-e139-45f9-a915-ab49afb6b795",
+    "name": "Curious Forager",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Squirrel", "Druid"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": "Forage",
+              "if_paid": [
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {
+                        "spec": {
+                          "zones": ["Graveyard"],
+                          "whose": {"owned_by": "You"},
+                          "card_types_any": ["Artifact", "Battle", "Creature", "Enchantment", "Land", "Planeswalker"]
+                        },
+                        "min": 1,
+                        "max": 1
+                      },
+                      "effects": [{"effect": "Move", "what": {"ClauseTarget": 0}, "to": "Hand"}]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may forage. When you do, return target permanent card from your graveyard to your hand. (To forage, exile three cards from your graveyard or sacrifice a Food.)"
   },
   {
     "key": "blb.daggerfang_duo",
