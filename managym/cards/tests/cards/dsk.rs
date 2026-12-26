@@ -6445,7 +6445,10 @@ mod dsk3_slice1 {
             assert!(k.has(managym::state::card::Keyword::Haste));
         }
         // Ruling c4ec2ab43163: a creature entering later gains nothing.
-        let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let late = s
+            .game_mut()
+            .create_token("token.gremlin", managym::state::game_object::PlayerId(0))
+            .expect("late Gremlin token");
         let k = keywords(&s, late);
         assert!(!k.has(managym::state::card::Keyword::Menace));
         assert!(!k.has(managym::state::card::Keyword::Lifelink));
@@ -7188,6 +7191,14 @@ mod dsk3_rulings {
         names.extend_from_slice(extra);
         names.extend_from_slice(&["Hill Giant", "Gray Ogre", "Forest", "Sol Ring"]);
         five_color_setup(&names)
+    }
+
+    fn cast_at(s: &mut Scenario, name: &str, targets: &[Target]) {
+        cast(s, name);
+        for t in targets {
+            assert!(s.choose_target(*t), "{name}: target refused");
+        }
+        settle(s);
     }
 
     /// Cast `spell` at one creature, then remove the creature before resolution.
