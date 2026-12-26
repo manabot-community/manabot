@@ -3332,13 +3332,20 @@ impl Game {
             condition.needs().fits(ValueNeeds {
                 announced_x: announced_x.is_some(),
                 remembered: !remembered.is_empty(),
-                ..ValueNeeds::SOURCE.union(ValueNeeds::TRIGGERING)
+                ..ValueNeeds::SOURCE
+                    .union(ValueNeeds::TRIGGERING)
+                    .union(ValueNeeds::FRAME)
             }),
             "intervening-if condition needs more than its source and event: {condition:?}"
         );
-        // CR 603.4: the batch members are "those creatures" the condition reads.
-        let frame =
-            (!remembered.is_empty()).then(|| EffectFrame::for_remembered(controller, remembered));
+        // CR 603.4: the batch members are "those creatures" the condition reads,
+        // and the triggering spell is the object a cast-history count is
+        // measured against (CR 601.2i).
+        let frame = (!remembered.is_empty() || matches!(triggering, Some(Target::StackSpell(_))))
+            .then(|| EffectFrame {
+                context: triggering,
+                ..EffectFrame::for_remembered(controller, remembered)
+            });
         self.condition_holds(
             condition,
             controller,

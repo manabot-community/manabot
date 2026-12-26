@@ -19,6 +19,147 @@
     "text_box": "Whenever this creature attacks, defending player loses 1 life and you gain 1 life."
   },
   {
+    "key": "blb.alania_divergent_storm",
+    "scryfall_id": "63d50d5e-56de-44c4-b906-b2a21a56e3f3",
+    "name": "Alania, Divergent Storm",
+    "mana_cost": "{3}{U}{R}",
+    "supertypes": [
+      "Legendary"
+    ],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Otter",
+      "Wizard"
+    ],
+    "power": 3,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You"
+          },
+          "intervening_if": {
+            "AnyOf": [
+              {
+                "AllOf": [
+                  {
+                    "if": "TriggeringSpellMatches",
+                    "card_type": "Instant"
+                  },
+                  {
+                    "if": "Compare",
+                    "left": {
+                      "value": "SpellsCastBeforeTriggering",
+                      "who": "You",
+                      "spells": {
+                        "card_type": "Instant"
+                      }
+                    },
+                    "op": "Eq",
+                    "right": 0
+                  }
+                ]
+              },
+              {
+                "AllOf": [
+                  {
+                    "if": "TriggeringSpellMatches",
+                    "card_type": "Sorcery"
+                  },
+                  {
+                    "if": "Compare",
+                    "left": {
+                      "value": "SpellsCastBeforeTriggering",
+                      "who": "You",
+                      "spells": {
+                        "card_type": "Sorcery"
+                      }
+                    },
+                    "op": "Eq",
+                    "right": 0
+                  }
+                ]
+              },
+              {
+                "AllOf": [
+                  {
+                    "if": "TriggeringSpellMatches",
+                    "subtype": "Otter",
+                    "source_relation": "Other"
+                  },
+                  {
+                    "if": "Compare",
+                    "left": {
+                      "value": "SpellsCastBeforeTriggering",
+                      "who": "You",
+                      "spells": {
+                        "subtype": "Otter",
+                        "source_relation": "Other"
+                      }
+                    },
+                    "op": "Eq",
+                    "right": 0
+                  }
+                ]
+              }
+            ]
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "players": "Opponent"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "May",
+                  "effects": [
+                    {
+                      "effect": "ForPlayer",
+                      "player": {
+                        "Target": {
+                          "players": "Opponent"
+                        }
+                      },
+                      "effects": [
+                        {
+                          "effect": "DrawCards",
+                          "count": 1
+                        }
+                      ]
+                    },
+                    {
+                      "effect": "If",
+                      "condition": {
+                        "if": "CardsThisWayMatch"
+                      },
+                      "then": [
+                        {
+                          "effect": "CopySpell",
+                          "what": "Triggering",
+                          "targets": "MayChooseNew"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a spell, if it's the first instant spell, the first sorcery spell, or the first Otter spell other than Alania, Divergent Storm you've cast this turn, you may have target opponent draw a card. If you do, copy that spell. You may choose new targets for the copy."
+  },
+  {
     "key": "blb.alanias_pathmaker",
     "scryfall_id": "d3871fe6-e26e-4ab4-bd81-7e3c7b8135c1",
     "name": "Alania's Pathmaker",

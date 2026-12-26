@@ -8466,3 +8466,54 @@ mod bonecache_overseer {
         assert!(!offers_ability(&mut s, id, 0));
     }
 }
+
+mod alania_divergent_storm {
+    use super::*;
+    use crate::support::play::settle_answering_may;
+
+    const ALANIA: &str = "Alania, Divergent Storm";
+
+    fn alania() -> Scenario {
+        let mut s = five_color_setup(&[ALANIA, "Coruscation Mage", "Consider", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, ALANIA);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s
+    }
+
+    fn mages(s: &Scenario) -> usize {
+        s.battlefield_permanents_named(0, "Coruscation Mage").len()
+    }
+
+    #[test]
+    fn the_first_otter_is_copied_and_the_second_is_not() {
+        let mut s = alania();
+        let opp_hand = s.zone_size(1, ZoneType::Hand);
+        cast(&mut s, "Coruscation Mage");
+        settle_answering_may(&mut s, true);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand + 1);
+        assert_eq!(mages(&s), 2, "the spell and its copy");
+        cast(&mut s, "Coruscation Mage");
+        settle_answering_may(&mut s, true);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand + 1);
+        assert_eq!(mages(&s), 3, "the second Otter is not copied");
+    }
+
+    #[test]
+    fn declining_draws_nothing_and_copies_nothing() {
+        let mut s = alania();
+        let opp_hand = s.zone_size(1, ZoneType::Hand);
+        cast(&mut s, "Coruscation Mage");
+        settle_answering_may(&mut s, false);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand);
+        assert_eq!(mages(&s), 1);
+    }
+
+    #[test]
+    fn a_non_otter_creature_never_triggers_it() {
+        let mut s = alania();
+        let opp_hand = s.zone_size(1, ZoneType::Hand);
+        cast(&mut s, "Gray Ogre");
+        settle_answering_may(&mut s, true);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand);
+    }
+}
