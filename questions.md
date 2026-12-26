@@ -1,0 +1,1 @@
+Compression keeps the base SLD printing for Palace Jailer. The December 18 bulk refresh dropped it outside the 36 assigned IDs. Use an isolated AnyIO 4.12.1 overlay from uv.lock for the text checks so the checkout dependencies stay intact.

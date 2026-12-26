@@ -1,0 +1,6 @@
+rulings snapshot: 2026-12-26T22:00:31.616+00:00
+scope: m13 (38 cards: 17 with 38 rulings, 21 with none)
+ledger rows: 37 tested, 0 ignored, 1 needs, 0 out-of-scope
+missing rulings: 0
+missing zero-ruling cards: 0
+stale rows: 0

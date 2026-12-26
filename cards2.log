@@ -1,0 +1,179 @@
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/managym/cards)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/managym)
+warning: unused import: `game_object::PlayerId`
+   --> cards/tests/cards/m20.rs:187:17
+    |
+187 |         state::{game_object::PlayerId, permanent::CounterKind, player::ManaPayment},
+    |                 ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `game_object::PlayerId`
+   --> cards/tests/cards/m20.rs:224:17
+    |
+224 |         state::{game_object::PlayerId, player::ManaPayment, zone::ZoneType},
+    |                 ^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `managym::state::game_object::PlayerId`
+    --> cards/tests/cards/m20.rs:1051:9
+     |
+1051 |     use managym::state::game_object::PlayerId;
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `clear_summoning_sickness`
+    --> cards/tests/cards/lrw.rs:1425:16
+     |
+1425 |         game::{clear_summoning_sickness, enter_battlefield, five_color_setup, set_counters},
+     |                ^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `managym-cards` (test "m") generated 3 warnings (run `cargo fix --test "m" -p managym-cards` to apply 3 suggestions)
+warning: `managym-cards` (test "h_l") generated 1 warning (run `cargo fix --test "h_l" -p managym-cards` to apply 1 suggestion)
+    Finished `test` profile [optimized + debuginfo] target(s) in 16.16s
+  Executable tests/catalog.rs (target/debug/deps/catalog-7020653a470780b5)
+  Executable tests/d_g.rs (target/debug/deps/d_g-8826e578b337c1f6)
+  Executable tests/h_l.rs (target/debug/deps/h_l-a1ec06623221eb18)
+  Executable tests/m.rs (target/debug/deps/m-0ba8788695b47c11)
+warning: unused import: `clear_summoning_sickness`
+    --> cards/tests/cards/lrw.rs:1425:16
+     |
+1425 |         game::{clear_summoning_sickness, enter_battlefield, five_color_setup, set_counters},
+     |                ^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `game_object::PlayerId`
+   --> cards/tests/cards/m20.rs:187:17
+    |
+187 |         state::{game_object::PlayerId, permanent::CounterKind, player::ManaPayment},
+    |                 ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `game_object::PlayerId`
+   --> cards/tests/cards/m20.rs:224:17
+    |
+224 |         state::{game_object::PlayerId, player::ManaPayment, zone::ZoneType},
+    |                 ^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `managym::state::game_object::PlayerId`
+    --> cards/tests/cards/m20.rs:1051:9
+     |
+1051 |     use managym::state::game_object::PlayerId;
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `managym-cards` (test "h_l") generated 1 warning (run `cargo fix --test "h_l" -p managym-cards` to apply 1 suggestion)
+warning: `managym-cards` (test "m") generated 3 warnings (run `cargo fix --test "m" -p managym-cards` to apply 3 suggestions)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.03s
+     Running tests/d_g.rs (target/debug/deps/d_g-8826e578b337c1f6)
+
+running 79 tests
+test dsk::spells::beastie_beatdown_cannot_be_cast_without_both_targets ... ok
+test dsk::spells::beastie_beatdown_deals_no_damage_when_a_target_is_gone ... ok
+test dsk::spells::beastie_beatdown_counters_come_before_damage_with_delirium ... ok
+test dsk::spells::break_down_the_door_exiles_an_artifact ... ok
+test dsk::spells::cathartic_parting_declining_leaves_graveyard_targets ... ok
+test dsk::spells::cathartic_parting_may_shuffle_with_no_graveyard_target ... ok
+test dsk::spells::cathartic_parting_shuffles_the_artifact_and_up_to_four_graveyard_cards ... ok
+test dsk::spells::cathartic_parting_shuffles_the_library_when_the_artifact_target_is_gone ... ok
+test dsk::spells::come_back_wrong_does_not_return_a_creature_token ... ok
+test dsk::spells::come_back_wrong_does_not_return_an_indestructible_creature ... ok
+test dsk::spells::come_back_wrong_leaves_no_priority_between_destroy_and_return ... ok
+test dsk::spells::come_back_wrong_on_the_opponents_turn_sacrifices_at_your_next_end_step ... ok
+test dsk::spells::come_back_wrong_returns_nothing_under_rest_in_peace ... ok
+test dsk::spells::commune_with_evil_keeps_one_of_four_and_gains_three ... ok
+test dsk::spells::coordinated_clobbering_taps_both_and_each_deals_its_power ... ok
+test dsk::spells::coordinated_clobbering_targets_only_untapped_creatures ... ok
+test dsk::spells::coordinated_clobbering_with_one_illegal_creature_still_taps_and_hits_with_the_other ... ok
+test dsk::spells::demonic_counsel_delirium_changes_eligibility_reveal_and_decline ... ok
+test dsk::spells::drag_to_the_roots_costs_two_less_with_delirium_and_skips_lands ... ok
+test dsk::spells::dont_make_a_sound_surveils_only_when_the_tax_is_paid ... ok
+test dsk::spells::emerge_from_the_cocoon_returns_a_creature_and_gains_three ... ok
+test dsk::spells::enter_the_enigma_fizzles_without_drawing ... ok
+test dsk::spells::enter_the_enigma_makes_unblockable_and_draws ... ok
+test dsk::spells::final_vengeance_sacrifices_then_exiles ... ok
+test dsk::spells::glimmerburst_draws_two_and_makes_an_enchantment_creature ... ok
+test dsk::spells::give_in_to_violence_pumps_and_grants_lifelink ... ok
+test dsk::spells::grab_the_prize_counts_a_discard_exiled_by_rest_in_peace ... ok
+test dsk::spells::grab_the_prize_hurts_only_when_the_discard_was_not_a_land ... ok
+test dsk::spells::horrid_vigor_grants_deathtouch_and_indestructible ... ok
+test dsk::spells::impossible_inferno_exiled_cards_follow_normal_timing ... ok
+test dsk::spells::jump_scare_adds_types_flying_and_size_until_end_of_turn ... ok
+test dsk::spells::impossible_inferno_exiles_a_playable_card_only_with_delirium ... ok
+test dsk::spells::lets_play_a_game_counts_a_graveyard_dfc_by_its_front_face ... ok
+test dsk::spells::lets_play_a_game_cast_from_graveyard_does_not_count_itself ... ok
+test dsk::spells::live_or_die_reanimates_or_destroys ... ok
+test dsk::spells::lets_play_a_game_offers_more_modes_only_with_delirium ... ok
+test dsk::spells::midnight_mayhem_buffs_only_the_gremlins_present_at_resolution ... ok
+test dsk::spells::monstrous_emergence_copy_keeps_the_chosen_creature ... ok
+test dsk::spells::monstrous_emergence_damage_comes_from_the_green_spell ... ok
+test dsk::spells::monstrous_emergence_needs_a_creature_to_choose_or_reveal ... ok
+test dsk::spells::monstrous_emergence_reads_the_chosen_creatures_power_now_then_last_known ... ok
+test dsk::spells::monstrous_emergence_reveals_a_card_whose_power_is_defined_by_an_ability ... ok
+test dsk::spells::monstrous_emergence_revealed_card_survives_snapshot_restore ... ok
+test dsk::spells::monstrous_emergence_reveals_a_creature_card_and_keeps_its_power_if_it_leaves ... ok
+test dsk::spells::peer_past_the_veil_discards_first_then_counts_graveyard_types ... ok
+test dsk::spells::rite_of_the_moth_flashback_costs_three_white_white_black ... ok
+test dsk::spells::rite_of_the_moth_flashback_is_cast_then_exiled ... ok
+test dsk::spells::rite_of_the_moth_returns_with_finality ... ok
+test dsk::spells::say_its_name_exiles_three_copies_as_a_cost ... ok
+test dsk::spells::say_its_name_mills_three_then_may_return_a_creature_or_land ... ok
+test dsk::spells::say_its_name_is_sorcery_speed_and_option_one_shuffles ... ok
+test dsk::spells::say_its_name_requires_two_other_copies ... ok
+test dsk::spells::seized_from_slumber_costs_three_less_against_a_tapped_creature ... ok
+test dsk::spells::trial_of_agony_opponent_picks_which_creature_takes_five ... ok
+test dsk::spells::trial_of_agony_with_one_illegal_target_picks_the_remaining_creature ... ok
+test dsk::spells::twist_reality_manifests ... ok
+test dsk::spells::untimely_malfunction_cannot_retarget_a_spell_with_two_targets ... ok
+test dsk::spells::untimely_malfunction_chooses_the_new_target_on_resolution ... ok
+test dsk::spells::untimely_malfunction_destroys_an_artifact ... ok
+test dsk::spells::untimely_malfunction_stops_two_creatures_blocking ... ok
+test dsk::spells::untimely_malfunction_does_not_remove_a_creature_from_combat ... ok
+test dsk::spells::unwanted_remake_manifests_for_the_destroyed_creatures_controller ... ok
+test dsk::spells::unwanted_remake_with_an_illegal_target_manifests_nothing ... ok
+test dsk::spells::vanish_from_sight_lets_the_owner_choose_then_surveils ... ok
+test dsk::spells::vanish_from_sight_with_an_illegal_target_does_nothing ... ok
+test dsk::spells::vengeful_possession_steals_untaps_and_gives_haste ... ok
+test dsk::spells::vengeful_possession_targets_untapped_and_own_creatures ... ok
+test dsk::spells::vengeful_possession_with_an_illegal_target_steals_nothing ... ok
+test dsk::spells::waltz_of_rage_damage_comes_from_the_creature ... ok
+test dsk::spells::waltz_of_rage_does_not_exile_for_a_creature_that_dies_next_turn ... ok
+test dsk::spells::waltz_of_rage_exiled_cards_follow_normal_timing ... ok
+test dsk::spells::waltz_of_rage_exiles_a_card_for_each_of_your_creatures_that_dies ... ok
+test dsk::spells::waltz_of_rage_uses_the_power_when_it_resolves ... ok
+test dsk::spells::waltz_of_rage_exiles_for_another_creature_after_the_target_blinks ... ok
+test dsk::spells::winters_intervention_damages_and_gains_life ... ok
+test dsk::spells::waltz_of_rage_with_an_illegal_target_deals_no_damage_and_exiles_nothing ... ok
+test dsk::spells::winters_intervention_with_an_illegal_target_gains_no_life ... ok
+test dsk::spells::withering_torment_destroys_a_creature_or_enchantment_and_costs_two_life ... ok
+test dsk::spells::withering_torment_with_an_illegal_target_costs_no_life ... ok
+
+test result: ok. 79 passed; 0 failed; 0 ignored; 0 measured; 2191 filtered out; finished in 0.19s
+
+     Running tests/h_l.rs (target/debug/deps/h_l-a1ec06623221eb18)
+
+running 13 tests
+test j22::ashcoat_attacking_pumps_other_rats_by_the_number_of_rats ... ok
+test j22::ashcoat_declining_the_mill_returns_nothing ... ok
+test j22::ashcoat_mills_four_then_returns_up_to_two_rats_including_milled_ones ... ok
+test j22::ashcoat_offers_no_mill_from_a_short_library ... ok
+test j22::kogla_returns_the_librarian_only_while_it_is_still_a_human ... ok
+test j22::lita_attacks_without_tapping ... ok
+test j22::lita_creates_a_zeppelin_that_crews_until_end_of_turn ... ok
+test j22::lita_untaps_only_other_artifact_creatures_on_her_controllers_end_step ... ok
+test j22::foundations_spell_deadly_plot ... ok
+test j22::mild_mannered_librarian_still_draws_when_destroyed_in_response ... ok
+test j22::primeval_herald::enters_fetching_a_basic_land_tapped ... ok
+test j22::mild_mannered_librarian_becomes_a_werewolf_only_once ... ok
+test j22::primeval_herald::may_decline_fetches_nothing ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 920 filtered out; finished in 0.07s
+
+     Running tests/m.rs (target/debug/deps/m-0ba8788695b47c11)
+
+running 1 test
+test m13::murder_destroys_target_creature ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1798 filtered out; finished in 0.05s
+

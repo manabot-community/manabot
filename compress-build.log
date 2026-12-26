@@ -1,0 +1,4 @@
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/managym/cards)
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/managym/src)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1m 17s
+  Executable unittests lib.rs (target/debug/deps/managym_engine-8c90d6138d29e3a4)

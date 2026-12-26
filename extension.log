@@ -1,0 +1,21 @@
+🍹 Building a mixed python/rust project
+🐍 Found CPython 3.13 at /Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/.venv/bin/python3
+🔗 Found pyo3 bindings
+📡 Using build options features, bindings from pyproject.toml
+💻 Using `MACOSX_DEPLOYMENT_TARGET=11.0` for aarch64-apple-darwin by default
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/managym/cards)
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/managym/src)
+warning: unused import: `DamageTransform`
+  --> src/policy_input/mod.rs:57:38
+   |
+57 |             CardDefId, DamageSource, DamageTransform, PrintedCharacteristics, RedirectTarget,
+   |                                      ^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `managym-engine` (lib) generated 1 warning (run `cargo fix --lib -p managym-engine` to apply 1 suggestion)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/managym)
+    Finished `release` profile [optimized] target(s) in 1m 09s
+📦 Including files matching "managym/arena_ids.json"
+📦 Including files matching "managym/academy/site/**/*"
+📦 Built wheel for CPython 3.13 to /Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/.cache/managym-extension-ik4mgipy/managym-0.4.1-cp313-cp313-macosx_11_0_arm64.whl
