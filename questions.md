@@ -1,3 +1,5 @@
 Compression keeps the base SLD printing for Palace Jailer. The December 18 bulk refresh dropped it outside the 36 assigned IDs. Use an isolated AnyIO 4.12.1 overlay from uv.lock for the text checks so the checkout dependencies stay intact.
 
 Card-perf uses a git archive of the Workspace base 3ff111fc39 in local scratch for the comparison binaries. For Say Its Name, keep four copies fixed and vary the other graveyard cards. Use the actual printed Gremlin token for Waltz of Rage.
+
+Engine measurement keeps the earlier card-perf comparison and pairs the synced candidate with the new Workspace base 86bc346138, since the sync changed engine code. Keep inherited findings in the engine-performance section of the plan under the no-additional-Work directive.

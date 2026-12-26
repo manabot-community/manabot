@@ -1,0 +1,26 @@
+    let mut e=resolve.fork().unwrap();
+    for (step,&i) in path.iter().enumerate(){
+        let obs=e.step(i).unwrap().0;
+        let ordering=e.action_space_kind()==Some(ActionSpaceKind::OrderTriggers);
+        let pending=if ordering {obs.action_space.actions.len()}else{0};
+        let stacked=obs.stack_objects.len();
+        if pending+stacked>0{
+            let mut bodies=std::collections::HashSet::new();
+            for frame in obs.continuation.iter().take(stacked+pending+usize::from(ordering)).filter(|f| !f.program.is_empty()){
+                bodies.insert((&frame.program,&frame.program_description));
+            }
+            let labels=obs.stack_objects.iter().map(|a|a.description.as_deref()).collect::<std::collections::HashSet<_>>();
+            let offers=obs.action_space.actions.iter().map(|a|a.description.as_deref()).collect::<std::collections::HashSet<_>>();
+            eprintln!("{} pending={pending} stack={stacked} bodies={} frames={} stackLabels={} offerLabels={}",step+1,bodies.len(),obs.continuation.len(),labels.len(),offers.len());
+            if step==0||step==n-1 {eprintln!("stack={labels:?} offers={offers:?}");}
+        }
+        println!("{:?}",e.state_digest().unwrap());
+        println!("{}",obs.to_json_with_history());
+        println!("{:?}",obs.continuation);
+        for viewer in 0..2 {
+            let view=e.observation_for_player(viewer).unwrap();
+            println!("{}",view.to_json_with_history());
+            println!("{:?}",view.continuation);
+        }
+    }
+}

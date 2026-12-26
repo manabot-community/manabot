@@ -1,0 +1,21 @@
+Sampling process 76844 for 2 seconds with 1 millisecond of run time between samples
+index=0 lands=1 grants=16 next=Priority offers=2
+index=1 lands=1 grants=16 next=Priority offers=2
+index=2 lands=1 grants=16 next=Priority offers=2
+index=3 lands=1 grants=16 next=Priority offers=2
+index=4 lands=1 grants=16 next=Priority offers=2
+index=5 lands=1 grants=16 next=Priority offers=2
+index=6 lands=1 grants=16 next=Priority offers=2
+index=7 lands=1 grants=16 next=Priority offers=2
+index=8 lands=1 grants=16 next=Priority offers=2
+index=9 lands=1 grants=16 next=Priority offers=2
+index=10 lands=1 grants=16 next=Priority offers=2
+index=11 lands=1 grants=16 next=Priority offers=2
+index=12 lands=1 grants=16 next=Priority offers=2
+index=13 lands=1 grants=16 next=Priority offers=2
+index=14 lands=1 grants=16 next=Priority offers=2
+index=15 lands=1 grants=16 next=Priority offers=2
+index=16 lands=1 grants=16 next=Priority offers=2
+index=17 lands=0 grants=16 next=Priority offers=2
+Sampling completed, processing symbols...
+Sample analysis of process 76844 written to file /Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/.lf/scratch/perf/measure/land.sample
