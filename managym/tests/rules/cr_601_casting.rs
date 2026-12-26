@@ -1004,7 +1004,7 @@ fn cr_603_3d_an_opponent_chooses_a_trigger_target() {
     use managym::{
         agent::action::ActionSpaceKind,
         state::{
-            ability::{Ability, Actor, TriggerCondition, TurnStep},
+            ability::{Actor, TriggerCondition, TriggeredAbility, TurnStep},
             game_object::PlayerId,
         },
     };
@@ -1016,7 +1016,7 @@ fn cr_603_3d_an_opponent_chooses_a_trigger_target() {
     inject_ability(
         &mut s,
         object,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: None,
             program: vec![creature_chosen_by_an_opponent()].into(),

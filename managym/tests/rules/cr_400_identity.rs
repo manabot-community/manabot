@@ -708,7 +708,7 @@ fn cr_400_7_checked_object_lookup_rejects_a_token_that_ceased_to_exist() {
 fn cr_400_7_permanent_spell_and_copy_mint_distinct_appearances() {
     use crate::support::play::{cast, resolve_top, settle, spend_colorless};
     use managym::state::{
-        ability::{Ability, Actor, Effect, TriggerCondition},
+        ability::{Actor, Effect, TriggerCondition, TriggeredAbility},
         game_object::ObjectKind,
         predicate::CardPredicate,
         stack_object::StackObject,
@@ -719,7 +719,7 @@ fn cr_400_7_permanent_spell_and_copy_mint_distinct_appearances() {
     let source_object = s.game().state.permanents[source].as_ref().unwrap().object;
     s.game_mut().state[source_object]
         .abilities
-        .push(Ability::Triggered {
+        .push(TriggeredAbility {
             condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
             intervening_if: None,
             program: vec![Effect::CopyTriggeringObject].into(),

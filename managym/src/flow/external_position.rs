@@ -626,7 +626,7 @@ impl Game {
                     permanent.history.record_dealt_combat();
                     if game
                         .pool_history_reads
-                        .reads(super::history_reads::HistoryReads::SOURCE_DAMAGE)
+                        .reads(super::history_reads::HistoryMask::SOURCE_DAMAGE)
                     {
                         permanent.history.record_dealt_ever();
                     }

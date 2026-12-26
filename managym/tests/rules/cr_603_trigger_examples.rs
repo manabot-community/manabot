@@ -16,9 +16,9 @@ use managym::{
     flow::turn::StepKind,
     state::{
         ability::{
-            Ability, Condition, DamageKind, DamageRecipientFilter, DelayedEvent, Effect,
-            EffectValue, ObjectClause, ObjectSelector, Per, PlayerSelector, TargetSpec,
-            TriggerCondition, TriggerSubject, TurnStep,
+            Condition, DamageKind, DamageRecipientFilter, DelayedEvent, Effect, EffectValue,
+            ObjectClause, ObjectSelector, Per, PlayerSelector, TargetSpec, TriggerCondition,
+            TriggerSubject, TriggeredAbility, TurnStep,
         },
         card::{
             ActivatedAbilityDefinition, AdditionalTriggers, CardType, StaticAbility, StaticScope,
@@ -39,7 +39,7 @@ fn gain_on(s: &mut Scenario, source: PermanentId, condition: TriggerCondition, l
     inject_ability(
         s,
         card,
-        Ability::Triggered {
+        TriggeredAbility {
             condition,
             intervening_if: None,
             program: vec![Effect::gain_life(life)].into(),
@@ -65,7 +65,7 @@ fn count_source_damage(s: &mut Scenario, source: PermanentId, kind: DamageKind) 
     inject_ability(
         s,
         card,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: source_deals_damage(kind),
             intervening_if: None,
             program: vec![Effect::gain_life(EffectValue::TriggeringAmount)].into(),
@@ -436,7 +436,7 @@ fn cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness() {
     inject_ability(
         &mut s,
         source,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::State(Condition::compare(
                 EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
@@ -503,7 +503,7 @@ fn cr_603_3b_entry_occurrences_keep_source_and_ability_order() {
     inject_ability(
         &mut s,
         hunter,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::OnceEachTurn {
                 max: 1,
                 condition: Box::new(TriggerCondition::EntersTheBattlefield {
@@ -662,7 +662,7 @@ fn cr_603_6a_entrant_sees_a_permanent_moved_earlier_in_the_same_event() {
     inject_ability(
         &mut s,
         watcher,
-        Ability::when_enters(
+        TriggeredAbility::when_enters(
             TriggerSubject::another_you_control(CardPredicate::card_type(CardType::Creature)),
             vec![Effect::gain_life(1)],
         ),
@@ -883,7 +883,7 @@ fn cr_603_10a_doubler_leaving_the_graveyard_doubles_entries_but_not_departures()
     inject_ability(
         &mut s,
         watcher_card,
-        Ability::when_enters(
+        TriggeredAbility::when_enters(
             TriggerSubject::any(CardPredicate::creature()),
             vec![Effect::gain_life(10)],
         ),

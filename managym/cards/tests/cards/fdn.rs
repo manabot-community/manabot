@@ -1869,7 +1869,8 @@ fn attack_batch_each_doubled_occurrence_keeps_its_attacker() {
     };
     use managym::state::{
         ability::{
-            Ability, Condition, Effect, ObjectSelector, Per, TriggerCondition, TriggerSubject,
+            Condition, Effect, ObjectSelector, Per, TriggerCondition, TriggerSubject,
+            TriggeredAbility,
         },
         effect::Modification,
         permanent::CounterKind,
@@ -1879,7 +1880,7 @@ fn attack_batch_each_doubled_occurrence_keeps_its_attacker() {
     };
     let mut s = five_color_setup(&["Katara, the Fearless", "Gray Ogre"]);
     let katara = s.force_permanent_on_battlefield(0, "Katara, the Fearless");
-    let listener = Ability::Triggered {
+    let listener = TriggeredAbility {
         condition: TriggerCondition::While {
             holds: Condition::YourTurn,
             condition: Box::new(TriggerCondition::attacks(
@@ -2228,7 +2229,8 @@ fn power_batch_once_each_turn_checks_each_attacker_before_spending_the_grant() {
         flow::turn::AdditionalCombat,
         state::{
             ability::{
-                Ability, Condition, Effect, ObjectSelector, Per, TriggerCondition, TriggerSubject,
+                Condition, Effect, ObjectSelector, Per, TriggerCondition, TriggerSubject,
+                TriggeredAbility,
             },
             effect::Modification,
             permanent::CounterKind,
@@ -2243,7 +2245,7 @@ fn power_batch_once_each_turn_checks_each_attacker_before_spending_the_grant() {
         clear_summoning_sickness(&mut s, id);
     }
     set_counters(&mut s, angel, CounterKind::PlusOnePlusOne, 1);
-    let listener = Ability::Triggered {
+    let listener = TriggeredAbility {
         condition: TriggerCondition::While {
             holds: Condition::YourTurn,
             condition: Box::new(TriggerCondition::OnceEachTurn {
@@ -2296,8 +2298,8 @@ fn power_batch_wrapped_hits_keep_the_creature_and_damage_of_each_hit() {
     };
     use managym::state::{
         ability::{
-            Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, Per, TriggerCondition,
-            TriggerSubject,
+            Actor, Condition, Effect, EffectValue, ObjectSelector, Per, TriggerCondition,
+            TriggerSubject, TriggeredAbility,
         },
         effect::Modification,
         permanent::CounterKind,
@@ -2313,7 +2315,7 @@ fn power_batch_wrapped_hits_keep_the_creature_and_damage_of_each_hit() {
     until_end_of_turn(
         &mut s,
         katara,
-        Modification::GrantTriggered(Box::new(Ability::Triggered {
+        Modification::GrantTriggered(Box::new(TriggeredAbility {
             condition: TriggerCondition::While {
                 holds: Condition::YourTurn,
                 condition: Box::new(TriggerCondition::DealsCombatDamage {
@@ -2364,8 +2366,8 @@ fn power_batch_printed_intervening_condition_publishes_pending_power() {
         agent::observation::Observation,
         state::{
             ability::{
-                Ability, Aggregate, CompareOp, Condition, Effect, ObjectProperty, ObjectSelector,
-                Per, TriggerCondition, TriggerSubject,
+                Aggregate, CompareOp, Condition, Effect, ObjectProperty, ObjectSelector, Per,
+                TriggerCondition, TriggerSubject, TriggeredAbility,
             },
             permanent::CounterKind,
         },
@@ -2373,7 +2375,7 @@ fn power_batch_printed_intervening_condition_publishes_pending_power() {
     let mut s = five_color_setup(&["Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let card = card_of(&s, ogre);
-    s.game_mut().state[card].abilities = vec![Ability::Triggered {
+    s.game_mut().state[card].abilities = vec![TriggeredAbility {
         condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
         intervening_if: Some(Condition::compare(
             ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
@@ -2410,7 +2412,7 @@ fn power_batch_grantors_with_one_timestamp_have_separate_turn_limits() {
     use managym::{
         agent::observation::Observation,
         state::{
-            ability::{Ability, Effect, Per, TriggerCondition, TriggerSubject},
+            ability::{Effect, Per, TriggerCondition, TriggerSubject, TriggeredAbility},
             card::{StaticAbility, StaticScope, StaticTriggeredGrant},
             effect::{EffectDuration, Modification},
             predicate::CardPredicate,
@@ -2423,7 +2425,7 @@ fn power_batch_grantors_with_one_timestamp_have_separate_turn_limits() {
         let id = s.force_permanent_on_battlefield(0, "Gray Ogre");
         s.game().affected_permanent(id).unwrap()
     });
-    let ability = Ability::Triggered {
+    let ability = TriggeredAbility {
         condition: TriggerCondition::OnceEachTurn {
             max: 1,
             condition: Box::new(TriggerCondition::attacks(TriggerSubject::This, Per::Object)),
@@ -2955,7 +2957,7 @@ fn modal_trigger_rechecks_its_intervening_if_on_resolution() {
     use managym::{
         agent::action::ActionSpaceKind,
         state::{
-            ability::{Ability, Actor, Condition, Effect, TriggerCondition, TurnStep},
+            ability::{Actor, Condition, Effect, TriggerCondition, TriggeredAbility, TurnStep},
             predicate::CardPredicate,
         },
     };
@@ -2966,7 +2968,7 @@ fn modal_trigger_rechecks_its_intervening_if_on_resolution() {
     inject_ability(
         &mut s,
         ogre_card,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: Some(Condition::at_least(
                 ObjectSelector::each_you_control(CardPredicate::creature()).count(),
@@ -3691,7 +3693,7 @@ fn conqueror_drain_loop(
         play::{cast_card, target_opponent},
     };
     use managym::state::{
-        ability::{Ability, Actor, Effect, EffectValue, PlayerSelector, TriggerCondition},
+        ability::{Actor, Effect, EffectValue, PlayerSelector, TriggerCondition, TriggeredAbility},
         permanent::CounterKind,
     };
 
@@ -3707,7 +3709,7 @@ fn conqueror_drain_loop(
     inject_ability(
         &mut s,
         drain_card,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::GainsLife {
                 who: Actor::You,
@@ -3865,7 +3867,7 @@ fn pass_through_trigger_loop(s: &mut Scenario) {
 #[test]
 fn a_state_trigger_loop_draws_while_its_condition_stays_true() {
     use crate::support::game::{inject_ability, set_counters};
-    use managym::state::ability::{Ability, Condition, Effect, TriggerCondition};
+    use managym::state::ability::{Condition, Effect, TriggerCondition, TriggeredAbility};
 
     let mut s = five_color_setup(&["Gray Ogre", "Lightning Bolt"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -3873,7 +3875,7 @@ fn a_state_trigger_loop_draws_while_its_condition_stays_true() {
     inject_ability(
         &mut s,
         card,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::State(Condition::at_least(
                 ObjectSelector::This
@@ -3891,7 +3893,7 @@ fn a_state_trigger_loop_draws_while_its_condition_stays_true() {
 fn an_untap_trigger_loop_draws_when_the_trigger_untaps_its_source() {
     use crate::support::game::inject_ability;
     use managym::state::ability::{
-        Ability, Effect, ObjectSelector, TriggerCondition, TriggerSubject,
+        Effect, ObjectSelector, TriggerCondition, TriggerSubject, TriggeredAbility,
     };
 
     let mut s = five_color_setup(&["Gray Ogre", "Lightning Bolt"]);
@@ -3900,7 +3902,7 @@ fn an_untap_trigger_loop_draws_when_the_trigger_untaps_its_source() {
     inject_ability(
         &mut s,
         card,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::BecomesUntapped {
                 subject: TriggerSubject::This,
@@ -3975,7 +3977,7 @@ fn conqueror_gain_chain(
         game::{clear_hand, force_new_card_in_hand, inject_ability},
         play::{cast_card, target_opponent},
     };
-    use managym::state::ability::{Ability, Actor, TriggerCondition};
+    use managym::state::ability::{Actor, TriggerCondition, TriggeredAbility};
 
     let mut s = five_color_setup(&["Bloodthirsty Conqueror", "Gray Ogre", "Lightning Bolt"]);
     s.force_permanent_on_battlefield(0, "Bloodthirsty Conqueror");
@@ -3984,7 +3986,7 @@ fn conqueror_gain_chain(
     inject_ability(
         &mut s,
         ogre_card,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if,
             condition: TriggerCondition::GainsLife {
                 who: Actor::You,
@@ -7899,7 +7901,7 @@ fn copy_sacrifice_remembers_clones_ability_after_it_returns_to_hand() {
 /// A temporary death trigger distinguishes the exact recipient from its copies.
 fn grant_coil_death_trigger(s: &mut Scenario, coil: managym::state::game_object::PermanentId) {
     use managym::state::{
-        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility},
         effect::{Affected, EffectDuration, Modification},
     };
     let object = card_of(s, coil);
@@ -7907,7 +7909,7 @@ fn grant_coil_death_trigger(s: &mut Scenario, coil: managym::state::game_object:
         None,
         PlayerId(0),
         [Affected::Object(object)],
-        Modification::GrantTriggered(Box::new(Ability::Triggered {
+        Modification::GrantTriggered(Box::new(TriggeredAbility {
             condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
             program: vec![Effect::gain_life(3)].into(),
@@ -8444,8 +8446,8 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
         agent::action::Action,
         state::{
             ability::{
-                Ability, Actor, Effect, ObjectSelector, TargetRequirement, TargetSpec,
-                TriggerCondition,
+                Actor, Effect, ObjectSelector, TargetRequirement, TargetSpec, TriggerCondition,
+                TriggeredAbility,
             },
             game_object::Target,
             player::ManaPayment,
@@ -8479,7 +8481,7 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
             )],
         }
     };
-    s.game_mut().state[object].abilities = vec![Ability::Triggered {
+    s.game_mut().state[object].abilities = vec![TriggeredAbility {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
         intervening_if: None,
         program: Program::from(Modes {

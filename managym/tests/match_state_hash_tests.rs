@@ -540,8 +540,8 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
         flow::trigger::{PendingTrigger, TriggerId},
         state::{
             ability::{
-                Ability, AbilityOrigin, EffectiveTrigger, GrantKey, TriggerCondition,
-                TriggerSubject,
+                AbilityOrigin, EffectiveTrigger, GrantKey, TriggerCondition, TriggerSubject,
+                TriggeredAbility,
             },
             card::{AbilityGrant, AttachedGrant},
             game_object::{AbilitySource, PermanentId},
@@ -633,7 +633,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
         .get("acquired")
         .is_some());
 
-    let once_ability = Ability::Triggered {
+    let once_ability = TriggeredAbility {
         condition: TriggerCondition::OnceEachTurn {
             max: 1,
             condition: Box::new(TriggerCondition::EntersTheBattlefield {
