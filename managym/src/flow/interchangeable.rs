@@ -31,7 +31,7 @@ use crate::{
             ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, Game, GameProcedure,
             GameState, PendingChoice, SpellTargeting,
         },
-        history_reads::HistoryReads,
+        history_reads::HistoryMask,
         payment::{CostComponent, Help, Operation, Payment, PaymentProgress},
         priority::PriorityState,
         proposed_event::{
@@ -642,22 +642,22 @@ impl<'a> ReferenceCensus<'a> {
                 }
             }
         }
-        if reads.reads(HistoryReads::DAMAGE_PAIRS) {
+        if reads.reads(HistoryMask::DAMAGE_PAIRS) {
             damage_pairs.visit_objects(|obj| self.mark_object(obj));
         }
-        if reads.reads(HistoryReads::DAMAGE_CONTROLLERS) {
+        if reads.reads(HistoryMask::DAMAGE_CONTROLLERS) {
             if let Some(controllers) = damage_controllers {
                 for &(_, recipient) in controllers.iter() {
                     self.mark_object(recipient);
                 }
             }
         }
-        if reads.reads(HistoryReads::COMBAT_HITS) {
+        if reads.reads(HistoryMask::COMBAT_HITS) {
             for hit in combat_hit_sources {
                 self.walk_object_lki(&hit.source);
             }
         }
-        if reads.reads(HistoryReads::CREWED) {
+        if reads.reads(HistoryMask::CREWED) {
             for &(crewer, vehicle) in crewed_this_turn {
                 self.mark_object(crewer);
                 self.mark_object(vehicle);
@@ -2607,7 +2607,7 @@ fn spent_activations(
 }
 
 fn distinguishes_damage_history(
-    reads: HistoryReads,
+    reads: HistoryMask,
     left: PermanentHistory,
     right: PermanentHistory,
 ) -> bool {
@@ -3365,7 +3365,7 @@ impl Game {
         if !spent_activations(turn, left.object).eq(spent_activations(turn, right.object)) {
             return false;
         }
-        if reads.reads(HistoryReads::ATTACKS) {
+        if reads.reads(HistoryMask::ATTACKS) {
             if turn.attack_count(left.object) != turn.attack_count(right.object) {
                 return false;
             }
@@ -3375,12 +3375,12 @@ impl Game {
                 return false;
             }
         }
-        if reads.reads(HistoryReads::ENTRY)
+        if reads.reads(HistoryMask::ENTRY)
             && left.entered_this_turn(turn.turn_number) != right.entered_this_turn(turn.turn_number)
         {
             return false;
         }
-        if reads.reads(HistoryReads::ENTERED_PERMANENTS) {
+        if reads.reads(HistoryMask::ENTERED_PERMANENTS) {
             let entered_under = |object| {
                 turn.entered_this_turn
                     .iter()
@@ -3397,8 +3397,8 @@ impl Game {
     /// stacked ability asks for "cards drawn this turn". Closed decklists read
     /// every history fact, so gating on the pool would split every draw.
     fn drawn_this_turn_matters(&self) -> bool {
-        let reads = |facts: HistoryReads| facts.reads(HistoryReads::DRAWN);
-        self.history_reads().reads(HistoryReads::DRAWN)
+        let reads = |facts: HistoryMask| facts.reads(HistoryMask::DRAWN);
+        self.history_reads().reads(HistoryMask::DRAWN)
             && (self
                 .state
                 .permanents
@@ -3413,13 +3413,16 @@ impl Game {
                 })
                 || self.state.stack_objects.iter().any(|object| {
                     object.ability_kind().is_some()
-                        && object
-                            .source_definition_id()
-                            .is_some_and(|id| reads(HistoryReads::definition(id)))
+                        && object.source_definition_id().is_some_and(|id| {
+                            reads(
+                                crate::cards::content_pack::default_content_pack()
+                                    .transitive_history(id),
+                            )
+                        })
                 }))
     }
 
-    pub(crate) fn history_reads(&self) -> HistoryReads {
+    pub(crate) fn history_reads(&self) -> HistoryMask {
         if self.state.disclosure.is_open() {
             self.pool_history_reads.for_pool()
         } else {
@@ -3564,10 +3567,10 @@ impl Game {
         let own = left_view.source_history_reads;
         // A permanent whose own abilities read which source paid for a spell
         // is a distinct mana producer from its twin.
-        if own.reads(HistoryReads::MANA_SOURCES) {
+        if own.reads(HistoryMask::MANA_SOURCES) {
             return false;
         }
-        if (own.reads(HistoryReads::ENTRY)
+        if (own.reads(HistoryMask::ENTRY)
             && left.entered_this_turn(turn.turn_number)
                 != right.entered_this_turn(turn.turn_number))
             || distinguishes_damage_history(own, left.history, right.history)
@@ -3575,13 +3578,13 @@ impl Game {
             return false;
         }
         (turn.counters_put_this_turn.is_empty()
-            || !(self.history_reads().reads(HistoryReads::COUNTERS_PUT)
-                || own.reads(HistoryReads::SOURCE_COUNTERS_PUT))
+            || !(self.history_reads().reads(HistoryMask::COUNTERS_PUT)
+                || own.reads(HistoryMask::SOURCE_COUNTERS_PUT))
             || turn
                 .counters_put_entries(left.object)
                 .eq(turn.counters_put_entries(right.object)))
             && (turn.targeted_this_turn.is_empty()
-                || !self.history_reads().reads(HistoryReads::TARGETED_THIS_TURN)
+                || !self.history_reads().reads(HistoryMask::TARGETED_THIS_TURN)
                 || [PlayerId(0), PlayerId(1)].into_iter().all(|seat| {
                     turn.targeted_by(left.object, seat) == turn.targeted_by(right.object, seat)
                 }))
@@ -3780,8 +3783,7 @@ impl Game {
         if !matches!(zone, ZoneType::Hand | ZoneType::Graveyard | ZoneType::Exile) {
             return None;
         }
-        if zone == ZoneType::Graveyard && self.history_reads().reads(HistoryReads::GRAVEYARD_ORDER)
-        {
+        if zone == ZoneType::Graveyard && self.history_reads().reads(HistoryMask::GRAVEYARD_ORDER) {
             return None;
         }
         if expected.is_some_and(|want| want != zone) {

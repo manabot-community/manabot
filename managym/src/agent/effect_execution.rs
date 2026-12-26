@@ -2053,7 +2053,7 @@ fn shown_contributions(
     })
 }
 
-/// Whether the frame of `source`, an object defined by `definition`, shows
+/// Whether the frame of `source` shows
 /// anything of `spent`, what was paid for it or for the spell that became
 /// it. It does when the payment says something the frame does not: another
 /// object contributed (`shown_contributions`), life was paid, a spend effect
@@ -2062,22 +2062,15 @@ fn shown_contributions(
 /// printed cost, stay on the receipt and out of the observation.
 pub(crate) fn receipt_matters(
     spent: &PaymentReceipt,
-    definition: Option<CardDefId>,
     source: Option<ObjectId>,
+    reads_mana: impl FnOnce() -> bool,
 ) -> bool {
-    if spent.is_empty() {
-        return false;
-    }
-    if spent.mana().iter().any(|unit| unit.effect.is_some())
-        || shown_contributions(spent, source).next().is_some()
-        || spent.life() > 0
-        || spent.cast_keyword().is_some()
-    {
-        return true;
-    }
-    definition
-        .and_then(crate::cards::content_pack::spent_mana_read)
-        .is_some()
+    !spent.is_empty()
+        && (spent.mana().iter().any(|unit| unit.effect.is_some())
+            || shown_contributions(spent, source).next().is_some()
+            || spent.life() > 0
+            || spent.cast_keyword().is_some()
+            || reads_mana())
 }
 
 /// Project the outstanding cost and committed payment onto its announcement frame.
@@ -2427,7 +2420,7 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
             out.summary(|| format!("Additional entry counters: {}.", counters.note()));
         }
     }
-    if let Some(spent) = super::continuation::stack_receipt(object) {
+    if let Some(spent) = super::continuation::stack_receipt(game, object) {
         if game.stack_object_reads(object, ContextRead::SpellManaSources) {
             for origin in spent.mana_sources() {
                 out.object(field::PAID_SOURCE, origin.object);
@@ -2583,14 +2576,16 @@ fn project_frame(
     if effect.countered != 0 {
         out.field(field::COUNTERED_THIS_WAY, &effect.countered);
     }
-    let source_definition = effect
-        .source()
-        .and_then(|object| game.observed_source_definition(object));
-    if receipt_matters(&effect.spent, source_definition, effect.source()) {
-        if source_definition
-            .and_then(crate::cards::content_pack::spent_mana_read)
-            .is_some_and(|read| read.sources)
-        {
+    let mana_read = (!effect.spent.is_empty())
+        .then(|| {
+            effect
+                .source()
+                .and_then(|object| game.observed_source_definition(object))
+                .and_then(|id| game.spent_mana_read(id, effect.source()))
+        })
+        .flatten();
+    if receipt_matters(&effect.spent, effect.source(), || mana_read.is_some()) {
+        if mana_read.is_some_and(|read| read.sources) {
             for origin in effect.spent.mana_sources() {
                 out.object(field::PAID_SOURCE, origin.object);
             }

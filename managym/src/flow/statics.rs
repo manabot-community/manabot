@@ -3,7 +3,8 @@
 //! public view. Activation prices and dynamic mana outputs are finalized afterwards.
 mod board_features;
 use super::effects::ActivationLock;
-pub(super) use board_features::{BoardFeature, BoardFeatures};
+pub(crate) use board_features::BoardFeatures;
+pub(super) use board_features::{BoardFeature, StaticMask};
 
 use crate::state::ability::AbilityKey;
 #[cfg(test)]
@@ -19,7 +20,7 @@ use crate::{
         combat_actions::AttackObligation,
         decision::EffectFrame,
         game::{Game, Revisions, TrackedState},
-        history_reads::HistoryReads,
+        history_reads::HistoryMask,
         layers::{
             evaluate_board, fixed_activation, matches_view, EnteringPermanent, EntryLayers,
             EntryMoment, GraveyardReads, SourceSeed, StateReads,
@@ -221,7 +222,7 @@ pub struct Characteristics {
     /// (CR 208.4, 613.4).
     pub base_power: i32,
     pub toughness: i32,
-    pub(crate) source_history_reads: HistoryReads,
+    pub(crate) source_history_reads: HistoryMask,
     pub(super) details: Arc<CharacteristicDetails>,
 }
 
@@ -252,7 +253,7 @@ impl Default for Characteristics {
             power: 0,
             base_power: 0,
             toughness: 0,
-            source_history_reads: HistoryReads::default(),
+            source_history_reads: HistoryMask::default(),
             details: empty_details(),
         }
     }
@@ -655,78 +656,6 @@ impl StaticSources {
     }
 }
 
-/// Which rarely present static kinds function somewhere on the board, so a
-/// reader that scans every functioning static for one skips the scan when
-/// none exists. Conditions are still read when one does.
-#[derive(Debug, Default, PartialEq)]
-pub(super) struct StaticKinds {
-    /// A creature rule scoped to its own source ("this creature ..."), so a
-    /// reader checks only the creature in question.
-    pub(super) self_creature_rules: bool,
-    /// A creature rule that may reach other permanents.
-    pub(super) shared_creature_rules: bool,
-    /// Makes attacking its controller cost mana (CR 508.1d).
-    pub(super) attack_tax: bool,
-    /// Lets its controller's spells and abilities target hexproof permanents.
-    pub(super) ignore_hexproof: bool,
-    /// Stops ward abilities from triggering (CR 702.21a).
-    pub(super) suppress_ward_triggers: bool,
-    pub(super) entry_trigger_suppression: bool,
-    /// Grants keywords to its controller's spells.
-    pub(super) spell_keyword_grant: bool,
-    /// Grants triggered abilities to its controller's spells.
-    pub(super) spell_trigger_grant: bool,
-    pub(super) spells_have_assist: bool,
-    pub(super) spells_have_conspire: bool,
-    pub(super) spells_have_alternative: bool,
-    pub(super) spells_have_casualty: bool,
-    pub(super) cards_in_hand_have_miracle: bool,
-    /// Makes triggered abilities trigger an additional time (CR 603.2d).
-    pub(super) trigger_doubler: bool,
-    /// Some permanent may be left tapped in its untap step (CR 502.3).
-    pub(super) may_not_untap: bool,
-    /// Some permanent limits how many permanents untap (CR 502.3, 101.2).
-    pub(super) untap_limit: bool,
-    /// Some creature may be exerted as it attacks (CR 701.43a).
-    pub(super) may_exert_as_attacks: bool,
-}
-
-impl StaticKinds {
-    fn note(&mut self, ability: &StaticAbility) {
-        match ability {
-            StaticAbility::CreatureRule {
-                scope: StaticScope::This,
-                ..
-            } => self.self_creature_rules = true,
-            StaticAbility::CreatureRule { .. } => self.shared_creature_rules = true,
-            StaticAbility::AttackTax { .. } => self.attack_tax = true,
-            StaticAbility::IgnoreHexproof(_) => self.ignore_hexproof = true,
-            StaticAbility::SuppressWardTriggers(_) => self.suppress_ward_triggers = true,
-            StaticAbility::SuppressEntersTriggers(_) => self.entry_trigger_suppression = true,
-            StaticAbility::SpellsHaveAssist { .. } => self.spells_have_assist = true,
-            StaticAbility::SpellsHaveCasualty { .. } => self.spells_have_casualty = true,
-            StaticAbility::SpellsHaveConspire { .. } => self.spells_have_conspire = true,
-            StaticAbility::SpellsHaveAlternative { .. } => self.spells_have_alternative = true,
-            StaticAbility::CardsInHandHaveMiracle { .. } => self.cards_in_hand_have_miracle = true,
-            StaticAbility::TriggersAdditionalTime(_) => self.trigger_doubler = true,
-            StaticAbility::MayNotUntap => self.may_not_untap = true,
-            StaticAbility::UntapLimit { .. } => self.untap_limit = true,
-            StaticAbility::MayExertAsAttacks { .. } => self.may_exert_as_attacks = true,
-            StaticAbility::KeywordGrant(grant)
-                if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
-            {
-                self.spell_keyword_grant = true
-            }
-            StaticAbility::TriggeredGrant(grant)
-                if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
-            {
-                self.spell_trigger_grant = true
-            }
-            _ => {}
-        }
-    }
-}
-
 #[derive(Debug, PartialEq)]
 pub(super) struct ScopedBlockRestriction {
     pub source: ObjectId,
@@ -759,7 +688,7 @@ pub(super) struct LayerBoard {
     global_color_sources: Vec<(AbilityOrigin, u8)>,
     has_layer_effects: bool,
     pub(super) has_layers_before_power: bool,
-    pub(super) static_kinds: StaticKinds,
+    pub(super) static_kinds: StaticMask,
     /// State revisions that invalidate this board. Per-node field reads only
     /// order dependencies during layer evaluation.
     reads: StateReads,
@@ -981,11 +910,11 @@ impl DerivedCache {
     fn invalidate(&mut self, state: &TrackedState, stack_changed: bool) {
         let revisions = state.revisions();
         let history = if self.revisions.history == revisions.history {
-            HistoryReads::EMPTY
+            HistoryMask::EMPTY
         } else {
             state
                 .history_writes_since(self.revisions.history)
-                .unwrap_or(HistoryReads::ALL)
+                .unwrap_or(HistoryMask::ALL)
         };
         let state_changed = StateReads {
             hand: self.revisions.hand != revisions.hand,
@@ -1093,7 +1022,7 @@ impl Game {
             let mut player_modifications: [Vec<PlayerRule>; 2] = Default::default();
             let mut play_rules: [PlayerPlayRules; 2] = Default::default();
             let mut dynamic_activations = false;
-            let mut static_kinds = StaticKinds::default();
+            let mut static_kinds = StaticMask::default();
             let mut arithmetic = BoardArithmeticProfile::default();
             // Player-scoped granted play statics ("until end of turn, you may
             // play cards from the top of your library") fold into the same
@@ -4246,10 +4175,10 @@ mod cache_tests {
 
     mod history_writes {
         use super::*;
-        use crate::flow::history_reads::HistoryReads;
+        use crate::flow::history_reads::HistoryMask;
 
         /// A game with a cached board that watches only `reads`.
-        fn watching(reads: HistoryReads) -> (Game, Arc<LayerBoard>) {
+        fn watching(reads: HistoryMask) -> (Game, Arc<LayerBoard>) {
             let players =
                 ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
             let mut game = Game::new(Vec::from(players), 91, true);
@@ -4276,7 +4205,7 @@ mod cache_tests {
                 who: crate::state::ability::Actor::You,
                 spell: CardPredicate::noncreature(),
             };
-            let reads = HistoryReads::program(&condition);
+            let reads = crate::compiler::history(&condition);
             assert!(!reads.is_empty());
             let cast = |game: &mut Game| {
                 let object = game
@@ -4297,7 +4226,7 @@ mod cache_tests {
             let (mut game, _) = watching(reads);
             cast(&mut game);
             assert!(cached(&game).is_none());
-            let (mut game, board) = watching(HistoryReads::ENTRY);
+            let (mut game, board) = watching(HistoryMask::ENTRY);
             cast(&mut game);
             assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
         }
@@ -4359,7 +4288,7 @@ mod cache_tests {
 
         #[test]
         fn unwatched_write_keeps_the_board() {
-            let (mut game, board) = watching(HistoryReads::ENTRY);
+            let (mut game, board) = watching(HistoryMask::ENTRY);
             lose_life(&mut game);
             game.state.record_draw(PlayerId(0));
             assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
@@ -4367,7 +4296,7 @@ mod cache_tests {
 
         #[test]
         fn watched_write_evicts_the_board() {
-            let (mut game, _) = watching(HistoryReads::ENTRY);
+            let (mut game, _) = watching(HistoryMask::ENTRY);
             let object = game
                 .state
                 .zones
@@ -4379,19 +4308,19 @@ mod cache_tests {
 
         #[test]
         fn untyped_write_evicts_a_history_reader() {
-            let (mut game, _) = watching(HistoryReads::ENTRY);
+            let (mut game, _) = watching(HistoryMask::ENTRY);
             game.state.turn.active_drew_this_step = true;
             assert!(cached(&game).is_none());
         }
 
         #[test]
         fn overflowing_the_log_evicts_the_board() {
-            let (mut game, board) = watching(HistoryReads::ENTRY);
+            let (mut game, board) = watching(HistoryMask::ENTRY);
             for _ in 0..16 {
                 lose_life(&mut game);
             }
             assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
-            let (mut game, _) = watching(HistoryReads::ENTRY);
+            let (mut game, _) = watching(HistoryMask::ENTRY);
             for _ in 0..17 {
                 lose_life(&mut game);
             }
@@ -4400,7 +4329,7 @@ mod cache_tests {
 
         #[test]
         fn forks_carry_the_log() {
-            let (mut game, board) = watching(HistoryReads::ENTRY);
+            let (mut game, board) = watching(HistoryMask::ENTRY);
             let mut fork = game.clone();
             lose_life(&mut fork);
             assert!(Arc::ptr_eq(&board, &cached(&fork).unwrap()));
@@ -4687,7 +4616,7 @@ mod cache_tests {
     #[test]
     fn trigger_filter_tracks_conditions_inside_static_grants() {
         use crate::{
-            flow::{event::EventKind, triggers::EventKinds},
+            flow::{event::EventKind, triggers::EventMask},
             state::{ability::TriggeredAbility, card::StaticTriggeredGrant},
         };
 
@@ -4701,7 +4630,7 @@ mod cache_tests {
                 TriggeredAbility::firebending(2),
             ))],
         )];
-        let attacks = EventKinds::of(EventKind::AttackersDeclared);
+        let attacks = EventMask::of(EventKind::AttackersDeclared);
         assert_eq!(game.possible_trigger_kinds(), attacks);
 
         game.state[object]
@@ -4718,12 +4647,12 @@ mod cache_tests {
             Modification::GrantStatic(Box::new(StaticAbility::Vanishing(1))),
             EffectDuration::EndOfTurn,
         );
-        let printed = attacks | EventKinds::of(EventKind::CardDrawn);
+        let printed = attacks | EventMask::of(EventKind::CardDrawn);
         assert_eq!(
             game.possible_trigger_kinds(),
             printed
-                | EventKinds::of(EventKind::StepStarted)
-                | EventKinds::of(EventKind::LastCounterRemoved)
+                | EventMask::of(EventKind::StepStarted)
+                | EventMask::of(EventKind::LastCounterRemoved)
         );
         game.end_turn_effects();
         assert_eq!(game.possible_trigger_kinds(), printed);

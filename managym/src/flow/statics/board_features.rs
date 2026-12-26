@@ -7,7 +7,7 @@ use crate::{
     cards::content_pack::default_content_pack,
     flow::{
         event::EventKind,
-        triggers::{indexed_condition_kinds, EventKinds},
+        triggers::{indexed_condition_kinds, EventMask},
     },
     state::{
         ability::{PlayerSelector, TriggeredAbility},
@@ -20,7 +20,6 @@ use crate::{
         zone::ZoneType,
     },
 };
-use std::sync::LazyLock;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::flow) enum BoardFeature {
@@ -42,21 +41,106 @@ pub(in crate::flow) enum BoardFeature {
     UntapLimit = 1 << 19,
 }
 
+/// Functioning statics on the layered board. Mechanics also used by the
+/// cold board filter share the corresponding BoardFeature bit.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::flow) struct StaticMask(u32);
+
+impl StaticMask {
+    const SELF_CREATURE_RULES: u32 = 1 << 20;
+    const SHARED_CREATURE_RULES: u32 = 1 << 21;
+    const SPELL_TRIGGER_GRANT: u32 = 1 << 22;
+    const SPELLS_HAVE_ASSIST: u32 = 1 << 23;
+    const SPELLS_HAVE_CONSPIRE: u32 = 1 << 24;
+    const SPELLS_HAVE_ALTERNATIVE: u32 = 1 << 25;
+    const SPELLS_HAVE_CASUALTY: u32 = 1 << 26;
+    const CARDS_IN_HAND_HAVE_MIRACLE: u32 = 1 << 27;
+    const TRIGGER_DOUBLER: u32 = 1 << 28;
+    pub(in crate::flow) fn self_creature_rules(self) -> bool {
+        self.0 & Self::SELF_CREATURE_RULES != 0
+    }
+    pub(in crate::flow) fn shared_creature_rules(self) -> bool {
+        self.0 & Self::SHARED_CREATURE_RULES != 0
+    }
+    pub(in crate::flow) fn spell_trigger_grant(self) -> bool {
+        self.0 & Self::SPELL_TRIGGER_GRANT != 0
+    }
+    pub(in crate::flow) fn spells_have_assist(self) -> bool {
+        self.0 & Self::SPELLS_HAVE_ASSIST != 0
+    }
+    pub(in crate::flow) fn spells_have_conspire(self) -> bool {
+        self.0 & Self::SPELLS_HAVE_CONSPIRE != 0
+    }
+    pub(in crate::flow) fn spells_have_alternative(self) -> bool {
+        self.0 & Self::SPELLS_HAVE_ALTERNATIVE != 0
+    }
+    pub(in crate::flow) fn spells_have_casualty(self) -> bool {
+        self.0 & Self::SPELLS_HAVE_CASUALTY != 0
+    }
+    pub(in crate::flow) fn cards_in_hand_have_miracle(self) -> bool {
+        self.0 & Self::CARDS_IN_HAND_HAVE_MIRACLE != 0
+    }
+    pub(in crate::flow) fn trigger_doubler(self) -> bool {
+        self.0 & Self::TRIGGER_DOUBLER != 0
+    }
+
+    pub(super) fn note(&mut self, ability: &StaticAbility) {
+        self.0 |= Self::of(ability).0;
+    }
+    fn of(ability: &StaticAbility) -> Self {
+        Self(match ability {
+            StaticAbility::CreatureRule {
+                scope: StaticScope::This,
+                ..
+            } => Self::SELF_CREATURE_RULES,
+            StaticAbility::CreatureRule { .. } => Self::SHARED_CREATURE_RULES,
+            StaticAbility::AttackTax { .. } => BoardFeature::AttackTax as u32,
+            StaticAbility::IgnoreHexproof(_) => BoardFeature::IgnoreHexproof as u32,
+            StaticAbility::SuppressWardTriggers(_) => BoardFeature::SuppressWardTriggers as u32,
+            StaticAbility::SuppressEntersTriggers(_) => BoardFeature::SuppressEnters as u32,
+            StaticAbility::SpellsHaveAssist { .. } => Self::SPELLS_HAVE_ASSIST,
+            StaticAbility::SpellsHaveCasualty { .. } => Self::SPELLS_HAVE_CASUALTY,
+            StaticAbility::SpellsHaveConspire { .. } => Self::SPELLS_HAVE_CONSPIRE,
+            StaticAbility::SpellsHaveAlternative { .. } => Self::SPELLS_HAVE_ALTERNATIVE,
+            StaticAbility::CardsInHandHaveMiracle { .. } => Self::CARDS_IN_HAND_HAVE_MIRACLE,
+            StaticAbility::TriggersAdditionalTime(_) => Self::TRIGGER_DOUBLER,
+            StaticAbility::MayNotUntap => BoardFeature::MayNotUntap as u32,
+            StaticAbility::UntapLimit { .. } => BoardFeature::UntapLimit as u32,
+            StaticAbility::MayExertAsAttacks { .. } => BoardFeature::MayExertAsAttacks as u32,
+            StaticAbility::KeywordGrant(grant)
+                if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
+            {
+                BoardFeature::SpellKeywordGrant as u32
+            }
+            StaticAbility::TriggeredGrant(grant)
+                if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
+            {
+                Self::SPELL_TRIGGER_GRANT
+            }
+            _ => 0,
+        })
+    }
+
+    pub(in crate::flow) fn ignore_hexproof(self) -> bool {
+        self.0 & BoardFeature::IgnoreHexproof as u32 != 0
+    }
+}
+
 impl BoardFeature {
     fn on_board(self, board: &LayerBoard) -> bool {
         match self {
+            Self::MayNotUntap
+            | Self::UntapLimit
+            | Self::MayExertAsAttacks
+            | Self::SpellKeywordGrant
+            | Self::AttackTax
+            | Self::IgnoreHexproof
+            | Self::SuppressWardTriggers
+            | Self::SuppressEnters => board.static_kinds.0 & self as u32 != 0,
             Self::PlayerDesignation => board.storied != [false; 2] || board.ascend != [false; 2],
             Self::DayNight => !board.day_night_bound.is_empty(),
             Self::Skip => board.arithmetic.skip_replacements,
             Self::Control => !board.control_changes.is_empty(),
-            Self::MayNotUntap => board.static_kinds.may_not_untap,
-            Self::UntapLimit => board.static_kinds.untap_limit,
-            Self::MayExertAsAttacks => board.static_kinds.may_exert_as_attacks,
-            Self::SpellKeywordGrant => board.static_kinds.spell_keyword_grant,
-            Self::AttackTax => board.static_kinds.attack_tax,
-            Self::IgnoreHexproof => board.static_kinds.ignore_hexproof,
-            Self::SuppressWardTriggers => board.static_kinds.suppress_ward_triggers,
-            Self::SuppressEnters => board.static_kinds.entry_trigger_suppression,
             Self::Restriction => board.restriction_bits != 0,
             Self::GlobalColors => board.global_added_colors != 0,
             Self::SearchControl => board.player_modifications.iter().flatten().any(|rule| {
@@ -102,10 +186,10 @@ fn replacement_features(effect: &ReplacementEffect) -> u32 {
     }
 }
 
-#[derive(Clone, Copy, Default)]
-pub(in crate::flow) struct BoardFeatures {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct BoardFeatures {
     mechanics: u32,
-    triggers: EventKinds,
+    triggers: EventMask,
 }
 
 impl BoardFeatures {
@@ -146,11 +230,11 @@ impl BoardFeatures {
                 if !values.definition.printed.replacement_effects.is_empty() {
                     self.mechanics |= Self::PRINTED_REPLACEMENTS;
                 }
-                self.triggers = EventKinds::ALL;
+                self.triggers = EventMask::ALL;
             }
             Modification::HasAbilitiesOfSource => {
                 self.mechanics = u32::MAX;
-                self.triggers = EventKinds::ALL;
+                self.triggers = EventMask::ALL;
             }
             Modification::GrantStatic(ability) => {
                 self.include_static(ability);
@@ -161,7 +245,7 @@ impl BoardFeatures {
             Modification::GrantTriggered(ability) => self.include_trigger(ability),
             Modification::Restriction(_) => self.mechanics |= BoardFeature::Restriction as u32,
             Modification::Firebending(_) => {
-                self.triggers = self.triggers | EventKinds::of(EventKind::AttackersDeclared)
+                self.triggers = self.triggers | EventMask::of(EventKind::AttackersDeclared)
             }
             _ => {}
         }
@@ -172,6 +256,7 @@ impl BoardFeatures {
     }
 
     fn include_static(&mut self, ability: &StaticAbility) {
+        self.mechanics |= StaticMask::of(ability).0;
         match ability {
             StaticAbility::LookAtLibraryTop | StaticAbility::RevealLibraryTop => {
                 self.mechanics |= BoardFeature::Visibility as u32
@@ -180,30 +265,12 @@ impl BoardFeatures {
                 self.mechanics |= Self::ADDS_CREATURE_TYPE;
             }
             StaticAbility::KeywordGrant(grant) => {
-                if matches!(grant.scope, StaticScope::SpellsYouControl(_)) {
-                    self.mechanics |= BoardFeature::SpellKeywordGrant as u32;
-                }
                 self.mechanics |= keyword_features(grant.keywords)
             }
             StaticAbility::PlayerHas { modification, .. } => {
                 self.include_modification(modification)
             }
             StaticAbility::TriggeredGrant(grant) => self.include_trigger(&grant.ability),
-            StaticAbility::MayNotUntap => self.mechanics |= BoardFeature::MayNotUntap as u32,
-            StaticAbility::UntapLimit { .. } => self.mechanics |= BoardFeature::UntapLimit as u32,
-            StaticAbility::MayExertAsAttacks { .. } => {
-                self.mechanics |= BoardFeature::MayExertAsAttacks as u32
-            }
-            StaticAbility::AttackTax { .. } => self.mechanics |= BoardFeature::AttackTax as u32,
-            StaticAbility::IgnoreHexproof(_) => {
-                self.mechanics |= BoardFeature::IgnoreHexproof as u32
-            }
-            StaticAbility::SuppressWardTriggers(_) => {
-                self.mechanics |= BoardFeature::SuppressWardTriggers as u32
-            }
-            StaticAbility::SuppressEntersTriggers(_) => {
-                self.mechanics |= BoardFeature::SuppressEnters as u32
-            }
             StaticAbility::Restriction(_) => self.mechanics |= BoardFeature::Restriction as u32,
             StaticAbility::Continuous(effect) => {
                 for modification in &effect.modifications {
@@ -221,38 +288,29 @@ impl BoardFeatures {
             _ => {}
         }
     }
-}
 
-fn printed_features(face: &PrintedCharacteristics) -> BoardFeatures {
-    let mut features = BoardFeatures {
-        mechanics: keyword_features(face.keywords),
-        triggers: EventKinds::NONE,
-    };
-    for ability in &face.abilities {
-        features.include_trigger(ability);
+    pub(crate) fn of(face: &PrintedCharacteristics) -> Self {
+        let mut features = BoardFeatures {
+            mechanics: keyword_features(face.keywords),
+            triggers: EventMask::NONE,
+        };
+        for ability in &face.abilities {
+            features.include_trigger(ability);
+        }
+        // CR 702.174b: the permanent-spell gift trigger is seeded from the face.
+        if let Some(gift) = face.gift().filter(|_| face.types.is_permanent()) {
+            features.include_trigger(&TriggeredAbility::gift_enters(gift, PlayerSelector::You));
+        }
+        for ability in &face.statics {
+            features.include_static(ability);
+        }
+        for effect in &face.replacement_effects {
+            features.mechanics |=
+                BoardFeatures::PRINTED_REPLACEMENTS | replacement_features(effect);
+        }
+        features
     }
-    // CR 702.174b: the permanent-spell gift trigger is seeded from the face.
-    if let Some(gift) = face.gift().filter(|_| face.types.is_permanent()) {
-        features.include_trigger(&TriggeredAbility::gift_enters(gift, PlayerSelector::You));
-    }
-    for ability in &face.statics {
-        features.include_static(ability);
-    }
-    for effect in &face.replacement_effects {
-        features.mechanics |= BoardFeatures::PRINTED_REPLACEMENTS | replacement_features(effect);
-    }
-    features
 }
-
-// An object can keep its catalog ID when copy exceptions or a scenario edit
-// changes its printed face. Only the identical printing can use the cached features.
-static PRINTINGS: LazyLock<Vec<(&'static PrintedCharacteristics, BoardFeatures)>> =
-    LazyLock::new(|| {
-        default_content_pack()
-            .definitions()
-            .map(|d| (&*d.printed, printed_features(&d.printed)))
-            .collect()
-    });
 
 impl Game {
     #[inline]
@@ -297,7 +355,7 @@ impl Game {
         self.board_features().mechanics & BoardFeatures::PRINTED_REPLACEMENTS != 0
     }
 
-    pub(in crate::flow) fn possible_trigger_kinds(&self) -> EventKinds {
+    pub(in crate::flow) fn possible_trigger_kinds(&self) -> EventMask {
         self.board_features().triggers
     }
 
@@ -309,10 +367,10 @@ impl Game {
     }
 
     fn scan_board_features(&self) -> BoardFeatures {
-        let printings = &*PRINTINGS;
-        let features = |object: &Object| match printings.get(object.definition_id.0 as usize) {
-            Some(&(face, bits)) if std::ptr::eq(face, &**object) => bits,
-            _ => printed_features(object),
+        let pack = default_content_pack();
+        let features = |object: &Object| {
+            pack.compiled(object.definition_id, object)
+                .map_or_else(|| BoardFeatures::of(object), |face| face.board)
         };
         let mut board = BoardFeatures::default();
         for permanent in self.state.permanents.iter().flatten() {
@@ -362,6 +420,15 @@ fn board_feature_masks_are_disjoint() {
         BoardFeature::IgnoreHexproof as u32,
         BoardFeature::SuppressWardTriggers as u32,
         BoardFeature::MayExertAsAttacks as u32,
+        StaticMask::SELF_CREATURE_RULES,
+        StaticMask::SHARED_CREATURE_RULES,
+        StaticMask::SPELL_TRIGGER_GRANT,
+        StaticMask::SPELLS_HAVE_ASSIST,
+        StaticMask::SPELLS_HAVE_CONSPIRE,
+        StaticMask::SPELLS_HAVE_ALTERNATIVE,
+        StaticMask::SPELLS_HAVE_CASUALTY,
+        StaticMask::CARDS_IN_HAND_HAVE_MIRACLE,
+        StaticMask::TRIGGER_DOUBLER,
         BoardFeatures::ADDS_CREATURE_TYPE,
         BoardFeatures::REMOVES_CREATURE_TYPE,
         BoardFeatures::PRINTED_REPLACEMENTS,

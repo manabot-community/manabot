@@ -9,7 +9,7 @@ use crate::{
     flow::{
         combat::AttackTarget,
         game::Game,
-        history_reads::{HistoryReads, PlayerHistoryFact},
+        history_reads::{HistoryMask, PlayerHistoryFact},
         mana::BoardArithmeticProfile,
         proposed_event::{EntryFace, ZoneEntry},
         statics::{Asker, CharacteristicDetails, Characteristics},
@@ -289,7 +289,7 @@ pub(super) struct StateReads {
     pub step: bool,
     pub stack: bool,
     /// History facts the board watches, or facts that changed.
-    pub history: HistoryReads,
+    pub history: HistoryMask,
     pub graveyard: GraveyardReads,
 }
 
@@ -384,7 +384,7 @@ pub(super) struct EvaluatedBoard<'a> {
     objects: &'a mut [Option<LayerObject>],
     owned_views: &'a mut [Option<Characteristics>],
     seeds: &'a [Option<Arc<SourceSeed>>],
-    pool_history_reads: HistoryReads,
+    pool_history_reads: HistoryMask,
     /// Whether a live static ability that can reach an entering permanent
     /// removes abilities (a basic land type overwrite, CR 305.7, or an
     /// ability loss), even when nothing on the battlefield matches yet. Entry
@@ -433,7 +433,7 @@ impl<'a> EvaluatedBoard<'a> {
                     || owned.activated_abilities != seed.view.activated_abilities)
             {
                 owned.source_history_reads =
-                    HistoryReads::source_abilities(&owned, self.pool_history_reads);
+                    HistoryMask::source_abilities(&owned, self.pool_history_reads);
             }
             (Arc::new(owned), shares)
         };
@@ -1011,20 +1011,20 @@ impl ReadSet {
         self.state.counters |=
             !p.counters.is_unconstrained() || p.with_counter.is_some() || p.modified;
         for (read, fact) in [
-            (p.entered_this_turn, HistoryReads::ENTRY),
+            (p.entered_this_turn, HistoryMask::ENTRY),
             (
                 p.put_into_graveyard_this_turn || p.from_battlefield_this_turn,
-                HistoryReads::GRAVEYARD_ARRIVAL,
+                HistoryMask::GRAVEYARD_ARRIVAL,
             ),
-            (p.discarded_this_turn, HistoryReads::DISCARDED),
-            (p.attacked_this_turn, HistoryReads::ATTACKS),
-            (p.dealt_damage_this_turn, HistoryReads::DAMAGE_TAKEN),
-            (p.has_dealt_damage_this_turn, HistoryReads::DAMAGE_DEALT),
+            (p.discarded_this_turn, HistoryMask::DISCARDED),
+            (p.attacked_this_turn, HistoryMask::ATTACKS),
+            (p.dealt_damage_this_turn, HistoryMask::DAMAGE_TAKEN),
+            (p.has_dealt_damage_this_turn, HistoryMask::DAMAGE_DEALT),
             (
                 p.counter_put_by_you_this_turn.is_some(),
-                HistoryReads::COUNTERS_PUT,
+                HistoryMask::COUNTERS_PUT,
             ),
-            (p.crewed_source_this_turn, HistoryReads::CREWED),
+            (p.crewed_source_this_turn, HistoryMask::CREWED),
         ] {
             if read {
                 self.state.history.include(fact);
@@ -1197,16 +1197,16 @@ impl ReadSet {
                 self.distinct_names(predicate);
             }
             EffectValue::PermanentsEnteredThisTurn { predicate, .. } => {
-                self.state.history.include(HistoryReads::ENTERED_PERMANENTS);
+                self.state.history.include(HistoryMask::ENTERED_PERMANENTS);
                 self.predicate(predicate);
             }
             EffectValue::AttackedThisTurn(predicate)
             | EffectValue::AttackedThisTurnBy { predicate, .. } => {
-                self.state.history.include(HistoryReads::ATTACKS);
+                self.state.history.include(HistoryMask::ATTACKS);
                 self.predicate(predicate);
             }
             EffectValue::DamageDealtThisTurn { .. } => {
-                self.state.history.include(HistoryReads::DAMAGE_DEALT_LOG);
+                self.state.history.include(HistoryMask::DAMAGE_DEALT_LOG);
             }
             EffectValue::Devotion { .. } => self.fields |= CONTROL,
             EffectValue::Player { quantity, .. } => match quantity {
@@ -1223,7 +1223,7 @@ impl ReadSet {
                     self.fields |= CONTROL | CARD_TYPES | SUBTYPES;
                 }
                 PlayerQuantity::TurnsTaken | PlayerQuantity::ExtraTurnsBegun => {
-                    self.state.history.include(HistoryReads::TURN)
+                    self.state.history.include(HistoryMask::TURN)
                 }
                 PlayerQuantity::StartingLife => {}
             },
@@ -1271,9 +1271,9 @@ impl ReadSet {
     /// Facts a history-reading condition watches; one the scan cannot name
     /// watches every fact.
     fn condition_history(&mut self, condition: &Condition) {
-        let facts = HistoryReads::program(condition);
+        let facts = crate::compiler::history(condition);
         self.state.history.include(if facts.is_empty() {
-            HistoryReads::ALL
+            HistoryMask::ALL
         } else {
             facts
         });
@@ -1312,7 +1312,7 @@ impl ReadSet {
             Condition::Not(condition) => self.condition(condition),
             Condition::SourceTapped => self.state.tapped = true,
             Condition::SourceOnBattlefield | Condition::RememberedAttackersAtYou(_) => {}
-            Condition::YourTurn => self.state.history.include(HistoryReads::TURN),
+            Condition::YourTurn => self.state.history.include(HistoryMask::TURN),
             Condition::SourceAttacking | Condition::SourceAttackingAlone => self.state.combat = true,
             Condition::AttackingYou(predicate) => {
                 self.state.combat = true;
@@ -1320,7 +1320,7 @@ impl ReadSet {
             }
             Condition::AttackedThisCombat { predicate, .. } => {
                 self.state.combat = true;
-                self.state.history.include(HistoryReads::ATTACKS);
+                self.state.history.include(HistoryMask::ATTACKS);
                 self.predicate(predicate);
             }
             Condition::CastThisTurn {
@@ -1638,7 +1638,7 @@ impl SourcePlan {
                 counters: true,
                 step: true,
                 stack: true,
-                history: HistoryReads::ALL,
+                history: HistoryMask::ALL,
                 graveyard: GraveyardReads {
                     any: true,
                     ..reads.state.graveyard
@@ -2944,12 +2944,9 @@ fn build_seed(
         // The catalog can rule out source-history readers on a shared face.
         // Copies with exceptions and edited faces have their own programs.
         let possible = default_content_pack()
-            .definition(source.definition_id)
-            .filter(|row| Arc::ptr_eq(&row.printed, source.copiable_face()))
-            .map_or(HistoryReads::ALL, |_| {
-                HistoryReads::definition(source.definition_id)
-            });
-        view.source_history_reads = HistoryReads::source_abilities(&view, possible);
+            .compiled(source.definition_id, source)
+            .map_or(HistoryMask::ALL, |face| face.history);
+        view.source_history_reads = HistoryMask::source_abilities(&view, possible);
     }
     let node_source = NodeSource::permanent(permanent.object, id);
     let nodes: Vec<SeedNode> = statics

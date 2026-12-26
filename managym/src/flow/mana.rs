@@ -15,7 +15,7 @@ mod matcher;
 mod preview;
 mod profile;
 use super::ability_coverage::{AbilityKind, CoverageKey};
-use super::history_reads::HistoryReads;
+use super::history_reads::HistoryMask;
 use super::layers::{ReadSet, StateReads};
 use super::payment::SacrificeCandidate;
 use crate::cards::content_pack::{default_content_pack, spell_face};
@@ -4407,11 +4407,11 @@ impl Game {
     /// A live reader exposes the actual producers on the spell or trigger.
     /// Hidden decklists alone must not introduce extra spend decisions.
     fn mana_sources_in_use(&self) -> bool {
-        let reads = |facts: HistoryReads| facts.reads(HistoryReads::MANA_SOURCES);
+        let reads = |facts: HistoryMask| facts.reads(HistoryMask::MANA_SOURCES);
         self.state.stack_objects.last().is_some_and(|object| {
             object
                 .source_definition_id()
-                .is_some_and(|id| reads(HistoryReads::definition(id)))
+                .is_some_and(|id| reads(default_content_pack().transitive_history(id)))
         }) || [PlayerId(0), PlayerId(1)].into_iter().any(|player| {
             self.iter_battlefield_permanents(player)
                 .any(|id| reads(self.characteristics(id).source_history_reads))
@@ -4421,7 +4421,7 @@ impl Game {
     /// Even without a current reader, spending one unit can leave a different
     /// kind of mana for a later spell (for example, mana from a Treasure).
     fn same_mana_source_reads(&self, left: ObjectId, right: ObjectId) -> bool {
-        HistoryReads::mana_source_predicates()
+        HistoryMask::mana_source_predicates()
             .iter()
             .all(|predicate| {
                 self.recorded_object_matches_predicate(left, predicate, Asker::SourceNotKept)
@@ -4445,7 +4445,7 @@ impl Game {
         visible: &crate::flow::selection_sampling::VisibleObjects<'_>,
     ) -> Vec<(ManaOrigin, PooledManaSource)> {
         let pool = &self.state.players[player.0].mana_pool;
-        if pool.total() == 0 || !self.history_reads().reads(HistoryReads::MANA_SOURCES) {
+        if pool.total() == 0 || !self.history_reads().reads(HistoryMask::MANA_SOURCES) {
             return Vec::new();
         }
         let mut sources: Vec<(ManaOrigin, PooledManaSource)> = Vec::new();
@@ -5401,7 +5401,7 @@ impl Game {
             || multipliers.is_some()
             // Releasing a link can change supplies_payment_rules without a board write.
             || !self.state.exile_links.is_empty()
-            || (may_trigger && board.static_kinds.trigger_doubler)
+            || (may_trigger && board.static_kinds.trigger_doubler())
         {
             None
         } else {
@@ -6595,10 +6595,9 @@ impl Game {
     }
 
     fn payment_reads_spent_colors(&self, payment: &Payment) -> bool {
-        use crate::cards::content_pack::spent_mana_read;
         let reads_colors = |object| {
             self.observed_source_definition(object)
-                .and_then(spent_mana_read)
+                .and_then(|id| self.spent_mana_read(id, Some(object)))
                 .is_some_and(|read| read.colors || read.sources)
         };
         self.payment_source_object(&payment.operation)
@@ -10241,7 +10240,7 @@ impl Game {
         } else {
             usize::MAX
         };
-        let source_pool = (limit != 1 && self.history_reads().reads(HistoryReads::MANA_SOURCES))
+        let source_pool = (limit != 1 && self.history_reads().reads(HistoryMask::MANA_SOURCES))
             .then_some(&self.state.players[player.0].mana_pool);
         let choices = pool
             .spending_choices(cost)

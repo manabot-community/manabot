@@ -6070,11 +6070,12 @@ and sideboard counts. Permanent and keyword counter timestamps are inputs to
 layer evaluation. The legacy `CardData.x` field is empty on non-stack
 cards.
 
-`HistoryMask` gates both the turn and card history projected into node
-programs and `Answers` edges and the optional materialized turn-history tables
-maintained by `Game::emit` (computed via `ContentPack::transitive_history` in
-open games, or `HistoryMask::closed` in closed games). Viewer event logs and
-decision-memory recordings stay separate. For cross-turn inference see
+`HistoryMask` gates the turn and card history projected into node programs
+and `Answers` edges. In open games, `ContentPack::transitive_history` includes
+facts read by reachable token, emblem, meld and back-face definitions. Closed
+games use `HistoryMask::closed` regardless of the hidden decklists.
+Viewer event logs and decision-memory recordings stay separate. For
+cross-turn inference see
 [belief and memory](belief-and-memory.md).
 The [field inventory](../managym/src/policy_input/coverage.rs) checks the
 admitted vocabulary for every object history bit and projects each player

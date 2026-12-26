@@ -122,10 +122,10 @@ impl Game {
             }
             std::ops::ControlFlow::Continue(())
         };
-        if kinds.shared_creature_rules {
+        if kinds.shared_creature_rules() {
             return self.try_for_each_functioning_static(None, visit_rule);
         }
-        if !kinds.self_creature_rules {
+        if !kinds.self_creature_rules() {
             return std::ops::ControlFlow::Continue(());
         }
         // Only "this creature" rules function, and those reach only their

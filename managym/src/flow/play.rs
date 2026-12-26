@@ -11,7 +11,7 @@
 // ability functions from its owner's hand or graveyard (cycling, "return
 // this card from your graveyard").
 
-use super::history_reads::{HistoryReads, PlayerHistoryFact};
+use super::history_reads::{HistoryMask, PlayerHistoryFact};
 use crate::flow::spell_program::SpellProgram;
 use crate::state::ability::{AbilityKey, AbilitySet};
 use crate::state::card::{
@@ -1611,7 +1611,7 @@ impl Game {
         cast: &CastChoices,
     ) -> smallvec::SmallVec<[CostGrant; 2]> {
         let mut grants = smallvec::SmallVec::new();
-        if !self.with_layer_board(|board| board.static_kinds.spells_have_conspire) {
+        if !self.with_layer_board(|board| board.static_kinds.spells_have_conspire()) {
             return grants;
         }
         self.for_each_functioning_static(Some(player), |source, ability| {
@@ -3474,7 +3474,7 @@ impl Game {
         cast: &CastChoices,
     ) -> smallvec::SmallVec<[CasualtyInstance; 2]> {
         let mut instances = smallvec::SmallVec::new();
-        if !self.with_layer_board(|board| board.static_kinds.spells_have_casualty) {
+        if !self.with_layer_board(|board| board.static_kinds.spells_have_casualty()) {
             return instances;
         }
         self.for_each_functioning_static(Some(player), |source, ability| {
@@ -3928,7 +3928,7 @@ impl Game {
             .alternative_costs
             .iter()
             .for_each(&mut visit);
-        if self.with_layer_board(|board| board.static_kinds.spells_have_alternative) {
+        if self.with_layer_board(|board| board.static_kinds.spells_have_alternative()) {
             let caster = self.caster_of(object, cast);
             self.for_each_functioning_static(None, |source, ability| {
                 if let StaticAbility::SpellsHaveAlternative {
@@ -4105,7 +4105,7 @@ impl Game {
             .mana_assists
             .iter()
             .for_each(&mut grant);
-        if self.with_layer_board(|board| board.static_kinds.spells_have_assist) {
+        if self.with_layer_board(|board| board.static_kinds.spells_have_assist()) {
             self.for_each_functioning_static(Some(player), |source, ability| {
                 if let StaticAbility::SpellsHaveAssist {
                     predicate,
@@ -5239,7 +5239,7 @@ impl Game {
                         Some(object)
                             if self
                                 .pool_history_reads
-                                .reads(HistoryReads::TARGETED_THIS_TURN) =>
+                                .reads(HistoryMask::TARGETED_THIS_TURN) =>
                         {
                             self.state.record_targeted(object, by_controller)
                         }

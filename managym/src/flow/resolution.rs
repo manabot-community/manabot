@@ -9131,7 +9131,7 @@ impl Game {
         let view = board.view(id);
         let opposing = permanent.controller != controller;
         let ignores_hexproof = || {
-            board.static_kinds.ignore_hexproof
+            board.static_kinds.ignore_hexproof()
                 && self.has_functioning_static_on_board(board, Some(controller), |source, ability| {
                     matches!(ability, StaticAbility::IgnoreHexproof(predicate)
                         if self.permanent_matches_predicate_on_board(id, predicate, Asker::Source(source.object), board))

@@ -957,13 +957,13 @@ fn coarse_filter_admits_cast_graveyard_and_state_triggers() {
     game.state[object].abilities = vec![ability(C::State(Condition::YourTurn))];
     assert!(game
         .possible_trigger_kinds()
-        .intersects(EventKinds::STATE_TRIGGER));
+        .intersects(EventMask::STATE_TRIGGER));
     game.check_state_triggers();
     assert_eq!(game.state.pending_triggers.len(), 3);
     // Two-seat games end before this trigger can fire.
     assert_eq!(
         condition_event_kinds(&C::ChosenPlayerLoses),
-        EventKinds::NONE
+        EventMask::NONE
     );
 }
 
@@ -984,7 +984,7 @@ fn turning_up_an_ordinary_manifest_skips_trigger_matching() {
     assert!(game.turn_permanent_face_up(object));
     assert!(!game.turn_permanent_face_up(object));
     // Debug builds also consult the full index to validate this negative.
-    assert!(!game.may_watch(EventKinds::of(EventKind::PermanentTurnedFaceUp)));
+    assert!(!game.may_watch(EventMask::of(EventKind::PermanentTurnedFaceUp)));
     game.process_game_events();
     assert!(game.state.pending_triggers.is_empty());
 }

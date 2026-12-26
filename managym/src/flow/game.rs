@@ -1,7 +1,7 @@
 // game.rs
 // Core game structs: GameState and Game.
 
-use super::history_reads::{HistoryReads, HistoryWrite, PlayerHistoryFact};
+use super::history_reads::{HistoryMask, HistoryWrite, PlayerHistoryFact};
 use super::layers::StateReads;
 use crate::state::ability::{AbilitySet, AbilitySlot, HistoryTurn};
 use crate::state::card::{SpellProfile, TextSwap};
@@ -1431,13 +1431,13 @@ impl TrackedState {
     /// Union of the facts written after history revision `since`, or `None`
     /// when more than `HISTORY_LOG_LEN` writes (or a revision from another
     /// state) leave the log unable to say.
-    pub(super) fn history_writes_since(&self, since: u32) -> Option<HistoryReads> {
+    pub(super) fn history_writes_since(&self, since: u32) -> Option<HistoryMask> {
         let now = self.revisions.history;
         let count = now.wrapping_sub(since);
         if count as usize > HISTORY_LOG_LEN {
             return None;
         }
-        Some((0..count).fold(HistoryReads::EMPTY, |reads, back| {
+        Some((0..count).fold(HistoryMask::EMPTY, |reads, back| {
             let slot = now.wrapping_sub(back) as usize % HISTORY_LOG_LEN;
             reads.union(self.history_log[slot].reads())
         }))
@@ -2304,8 +2304,8 @@ impl TrackedState {
     /// Record a battlefield entry for "entered under your control this turn".
     pub(crate) fn record_entered(&mut self, object: ObjectId, controller: PlayerId) {
         self.note_turn_or_stack_write();
-        self.log_history(HistoryWrite::object(HistoryReads::ENTRY));
-        self.log_history(HistoryWrite::object(HistoryReads::ENTERED_PERMANENTS));
+        self.log_history(HistoryWrite::object(HistoryMask::ENTRY));
+        self.log_history(HistoryWrite::object(HistoryMask::ENTERED_PERMANENTS));
         self.state.turn.entered_this_turn.push((object, controller));
     }
 
@@ -2313,7 +2313,7 @@ impl TrackedState {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent) {
             if permanent.history.record_dealt() {
-                self.log_history(HistoryWrite::object(HistoryReads::DAMAGE_DEALT));
+                self.log_history(HistoryWrite::object(HistoryMask::DAMAGE_DEALT));
             }
         }
     }
@@ -2324,7 +2324,7 @@ impl TrackedState {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent) {
             if permanent.history.record_dealt_ever() {
-                self.log_history(HistoryWrite::object(HistoryReads::SOURCE_DAMAGE));
+                self.log_history(HistoryWrite::object(HistoryMask::SOURCE_DAMAGE));
             }
         }
     }
@@ -2333,7 +2333,7 @@ impl TrackedState {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent) {
             if permanent.history.record_dealt_combat() {
-                self.log_history(HistoryWrite::object(HistoryReads::SOURCE_COMBAT_DAMAGE));
+                self.log_history(HistoryWrite::object(HistoryMask::SOURCE_COMBAT_DAMAGE));
             }
         }
     }
@@ -2630,9 +2630,9 @@ impl TrackedState {
     /// An appearance arrived in a graveyard this turn.
     pub(crate) fn record_graveyard_arrival(&mut self, object: ObjectId, origin: GraveyardArrival) {
         self.note_turn_or_stack_write();
-        self.log_history(HistoryWrite::object(HistoryReads::GRAVEYARD_ARRIVAL));
+        self.log_history(HistoryWrite::object(HistoryMask::GRAVEYARD_ARRIVAL));
         if origin == GraveyardArrival::Discarded {
-            self.log_history(HistoryWrite::object(HistoryReads::DISCARDED));
+            self.log_history(HistoryWrite::object(HistoryMask::DISCARDED));
         }
         self.state.turn.record_graveyard_arrival(object, origin);
     }
@@ -2640,7 +2640,7 @@ impl TrackedState {
     /// The hand appearance of a card just drawn.
     pub(crate) fn record_drawn_card(&mut self, object: ObjectId) {
         self.note_turn_or_stack_write();
-        self.log_history(HistoryWrite::object(HistoryReads::DRAWN));
+        self.log_history(HistoryWrite::object(HistoryMask::DRAWN));
         self.state.turn.drawn_this_turn.push(object);
     }
 
@@ -2652,22 +2652,22 @@ impl TrackedState {
         kind: crate::state::permanent::CounterKind,
     ) {
         self.note_turn_or_stack_write();
-        self.log_history(HistoryWrite::object(HistoryReads::COUNTERS_PUT));
-        self.log_history(HistoryWrite::object(HistoryReads::SOURCE_COUNTERS_PUT));
+        self.log_history(HistoryWrite::object(HistoryMask::COUNTERS_PUT));
+        self.log_history(HistoryWrite::object(HistoryMask::SOURCE_COUNTERS_PUT));
         self.state.turn.record_counter_put(object, by, kind);
     }
 
     /// `by` targeted `object` this turn; returns the seats that already had.
     pub(crate) fn record_targeted(&mut self, object: ObjectId, by: PlayerId) -> u8 {
         self.note_turn_or_stack_write();
-        self.log_history(HistoryWrite::object(HistoryReads::TARGETED_THIS_TURN));
+        self.log_history(HistoryWrite::object(HistoryMask::TARGETED_THIS_TURN));
         self.state.turn.record_targeted(object, by)
     }
 
     /// `crewer` was tapped to crew `vehicle` this turn.
     pub(crate) fn record_crew(&mut self, crewer: ObjectId, vehicle: ObjectId) {
         self.note_turn_or_stack_write();
-        self.log_history(HistoryWrite::object(HistoryReads::CREWED));
+        self.log_history(HistoryWrite::object(HistoryMask::CREWED));
         self.state.turn.record_crew(crewer, vehicle);
     }
 
@@ -2695,7 +2695,7 @@ impl TrackedState {
     /// `object` was declared as an attacker this turn and this combat.
     pub(crate) fn record_attack(&mut self, object: ObjectId) {
         self.note_turn_or_stack_write();
-        self.log_history(HistoryWrite::object(HistoryReads::ATTACKS));
+        self.log_history(HistoryWrite::object(HistoryMask::ATTACKS));
         self.state.turn.record_attack(object);
         if let Some(combat) = self.state.combat.as_mut() {
             combat.attacked.push(object);
@@ -2707,14 +2707,14 @@ impl TrackedState {
     pub(crate) fn record_combat_hit_source(&mut self, hit: super::turn::CombatHitSource) {
         if !self.state.turn.combat_hit_sources.contains(&hit) {
             self.note_turn_or_stack_write();
-            self.log_history(HistoryWrite::object(HistoryReads::COMBAT_HITS));
+            self.log_history(HistoryWrite::object(HistoryMask::COMBAT_HITS));
             self.state.turn.combat_hit_sources.push(hit);
         }
     }
 
     pub(crate) fn record_damage_dealt_log(&mut self, damage: super::turn::RecordedDamageDealt) {
         self.note_turn_or_stack_write();
-        self.log_history(HistoryWrite::object(HistoryReads::DAMAGE_DEALT_LOG));
+        self.log_history(HistoryWrite::object(HistoryMask::DAMAGE_DEALT_LOG));
         self.state.turn.push_damage_dealt(damage);
     }
 
@@ -2727,7 +2727,7 @@ impl TrackedState {
                 permanent.deathtouch_damage = true;
             }
             if first {
-                self.log_history(HistoryWrite::object(HistoryReads::DAMAGE_TAKEN));
+                self.log_history(HistoryWrite::object(HistoryMask::DAMAGE_TAKEN));
             }
         }
     }
@@ -2742,7 +2742,7 @@ impl TrackedState {
                 permanent.deathtouch_damage = true;
             }
             if first {
-                self.log_history(HistoryWrite::object(HistoryReads::DAMAGE_TAKEN));
+                self.log_history(HistoryWrite::object(HistoryMask::DAMAGE_TAKEN));
             }
         }
     }
@@ -2765,7 +2765,7 @@ impl TrackedState {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             if permanent.history.record_taken() {
-                self.log_history(HistoryWrite::object(HistoryReads::DAMAGE_TAKEN));
+                self.log_history(HistoryWrite::object(HistoryMask::DAMAGE_TAKEN));
             }
         }
     }
@@ -3092,7 +3092,7 @@ impl Game {
 
 #[derive(Debug)]
 pub struct Game {
-    pub(crate) pool_history_reads: super::history_reads::HistoryReads,
+    pub(crate) pool_history_reads: super::history_reads::HistoryMask,
     /// Whether any card in the match may have morph or suspend, so priority
     /// skips scanning each hand card's statics for them. Always set for a
     /// closed decklist, whose hidden cards a sampled world may replace.
@@ -3176,6 +3176,7 @@ const _: () = {
     assert!(size_of::<GameState>() <= 4096);
     assert!(size_of::<TrackedState>() <= 4136);
     assert!(size_of::<Game>() <= 5248);
+    assert!(size_of::<super::statics::StaticMask>() <= 4);
     // Debug's validated write count adds 4 bytes after the ten revisions.
     let cache_limit = if cfg!(debug_assertions) { 120 } else { 112 };
     assert!(size_of::<DerivedCache>() <= cache_limit);

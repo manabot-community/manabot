@@ -414,17 +414,21 @@ pub(crate) fn trigger_damage(event: TriggerCarrier<&TriggerCondition>, amount: i
 
 /// The receipt a stack object carries, when its frame shows any of it
 /// (`effect_execution::receipt_matters`).
-pub(super) fn stack_receipt(object: &StackObject) -> Option<&PaymentReceipt> {
+pub(super) fn stack_receipt<'a>(
+    game: &crate::Game,
+    object: &'a StackObject,
+) -> Option<&'a PaymentReceipt> {
     let spent = match object {
         StackObject::Spell(spell) => &spell.spent,
         StackObject::TriggeredAbility(ability) => &ability.spent,
         StackObject::ActivatedAbility(ability) => &ability.paid,
     };
-    super::effect_execution::receipt_matters(
-        spent,
-        object.source_definition_id(),
-        object.source_object(),
-    )
+    super::effect_execution::receipt_matters(spent, object.source_object(), || {
+        object
+            .source_definition_id()
+            .and_then(|id| game.spent_mana_read(id, object.source_object()))
+            .is_some()
+    })
     .then_some(spent)
 }
 

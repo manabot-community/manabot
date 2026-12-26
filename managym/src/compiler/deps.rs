@@ -1,0 +1,415 @@
+//! Collect catalog and per-face facts together. History is transitive through
+//! created definitions, but a payment receipt belongs to its own spell.
+
+use std::{any::Any, collections::BTreeSet};
+
+use super::CompiledFace;
+use crate::{
+    cards::{
+        content_pack::{ContentPack, SpentManaRead},
+        ContentError,
+    },
+    flow::{
+        history_reads::{HistoryMask, PlayerHistoryFact as Player},
+        statics::BoardFeatures,
+    },
+    state::{
+        ability::{
+            AttackSize, BoundController, Condition, Effect, EffectValue,
+            HistoryTurn::{LastTurn, ThisTurn},
+            ObjectProperty, ObjectSelector, TriggerCondition, TriggerSubject, TurnOccurrence,
+        },
+        card::{
+            AlternativeCost, CardDefId, Keyword, ObjectDefinition, PrintedCharacteristics,
+            ReplacementEffect, TokenReplacement, TransformAction,
+        },
+        effect::Modification,
+        predicate::{CardPredicate, SourceRelation},
+        walk::{Visitor, Walk},
+    },
+};
+
+#[derive(Clone, Default)]
+pub(crate) struct CatalogQueries {
+    pub(crate) graveyard_order: Vec<CardPredicate>,
+    pub(crate) mana_sources: Vec<CardPredicate>,
+    pub(crate) cast_names: BTreeSet<Box<str>>,
+}
+
+fn include(predicates: &mut Vec<CardPredicate>, predicate: &CardPredicate) {
+    if !predicates.contains(predicate) {
+        predicates.push(predicate.clone());
+    }
+}
+
+#[derive(Clone)]
+pub(crate) enum Reference {
+    Token(Box<str>),
+    Emblem(Box<str>),
+    Card(Box<str>),
+}
+
+impl Reference {
+    fn resolve(&self, pack: &ContentPack) -> Option<CardDefId> {
+        match self {
+            Self::Token(key) => pack.token_id(key),
+            Self::Emblem(key) => pack.emblem_id(key),
+            Self::Card(name) => pack.definition_id(name),
+        }
+    }
+}
+
+#[derive(Default)]
+struct Analysis<'a> {
+    catalog: Option<&'a mut CatalogQueries>,
+    references: Option<&'a mut Vec<Reference>>,
+    runtime_op: Option<&'static str>,
+    accesses_outside_game: bool,
+    reads: HistoryMask,
+    amount: bool,
+    colors: bool,
+    sources: bool,
+    // Walk visits the comparison before its operands. Only the exact
+    // operand covered by a turn flag can skip its object-history read.
+    skip_value: Option<*const EffectValue>,
+}
+
+pub(crate) fn spent_mana_read(face: &PrintedCharacteristics) -> Option<SpentManaRead> {
+    let mut analysis = Analysis::default();
+    face.walk(&mut analysis);
+    analysis.spent()
+}
+
+pub(crate) fn history(program: &impl Walk) -> HistoryMask {
+    let mut analysis = Analysis::default();
+    program.walk(&mut analysis);
+    analysis.reads
+}
+
+/// An edited printing can create different tokens from the registered face.
+/// Resolve its references against the same closed catalog as the roster.
+pub(crate) fn face_history(
+    pack: &ContentPack,
+    id: CardDefId,
+    face: &PrintedCharacteristics,
+) -> HistoryMask {
+    if pack.compiled(id, face).is_some() {
+        return pack.transitive_history(id);
+    }
+    let mut references = Vec::new();
+    let mut analysis = Analysis {
+        references: Some(&mut references),
+        ..Default::default()
+    };
+    face.walk(&mut analysis);
+    let mut reads = analysis.reads;
+    let back = pack.definition(id).and_then(|row| row.back_face.as_deref());
+    for child in history_children(pack, &references, back) {
+        reads.include(child.map_or(HistoryMask::ALL, |child| pack.transitive_history(child)));
+    }
+    reads
+}
+
+pub(crate) fn history_children<'a>(
+    pack: &'a ContentPack,
+    references: &'a [Reference],
+    back: Option<&'a str>,
+) -> impl Iterator<Item = Option<CardDefId>> + 'a {
+    references
+        .iter()
+        .map(|r| r.resolve(pack))
+        .chain(back.map(|name| pack.definition_id(name)))
+}
+
+pub(crate) fn analyze_face(
+    face: &PrintedCharacteristics,
+    catalog: Option<&mut CatalogQueries>,
+) -> Result<CompiledFace, ContentError> {
+    let mut references = Vec::new();
+    let mut analysis = Analysis {
+        references: catalog.as_ref().map(|_| &mut references),
+        catalog,
+        ..Default::default()
+    };
+    face.walk(&mut analysis);
+    if let Some(op) = analysis.runtime_op {
+        return Err(ContentError(format!(
+            "{} contains runtime-only Effect::{op}",
+            face.name
+        )));
+    }
+    Ok(CompiledFace {
+        history: analysis.reads,
+        spent: analysis.spent(),
+        board: BoardFeatures::of(face),
+        as_cast: face.as_cast_condition().map(Box::new),
+        #[cfg(any(feature = "python", test))]
+        accesses_outside_game: analysis.accesses_outside_game,
+        references: references.into_boxed_slice(),
+    })
+}
+
+impl Analysis<'_> {
+    fn spent(&self) -> Option<SpentManaRead> {
+        (self.colors || self.amount || self.sources).then_some(SpentManaRead {
+            colors: self.colors,
+            sources: self.sources,
+        })
+    }
+
+    fn reference(&mut self, kind: fn(Box<str>) -> Reference, name: &str) {
+        if let Some(references) = &mut self.references {
+            references.push(kind(name.into()));
+        }
+    }
+
+    fn predicate(&mut self, p: &CardPredicate) {
+        for (read, fact) in [
+            (p.dealt_damage_this_turn, HistoryMask::DAMAGE_TAKEN),
+            (p.has_dealt_damage_this_turn, HistoryMask::DAMAGE_DEALT),
+            (
+                p.counter_put_by_you_this_turn.is_some(),
+                HistoryMask::COUNTERS_PUT,
+            ),
+            (p.crewed_source_this_turn, HistoryMask::CREWED),
+            (p.attacked_this_turn, HistoryMask::ATTACKS),
+            (p.entered_this_turn, HistoryMask::ENTRY),
+            (
+                p.from_battlefield_this_turn || p.put_into_graveyard_this_turn,
+                HistoryMask::GRAVEYARD_ARRIVAL,
+            ),
+            (p.discarded_this_turn, HistoryMask::DISCARDED),
+        ] {
+            if read {
+                self.reads.include(fact);
+            }
+        }
+    }
+
+    fn effect(&mut self, effect: &Effect) {
+        match effect {
+            // compatibility: move to RuntimeOp in Phase 5
+            Effect::BindColor { .. } => self.runtime_op = Some("BindColor"),
+            Effect::RestoreController(_) => self.runtime_op = Some("RestoreController"),
+            Effect::EnterRoom { .. } => self.runtime_op = Some("EnterRoom"),
+            Effect::ChooseRingBearer { .. } => self.runtime_op = Some("ChooseRingBearer"),
+            Effect::Enlist => self.runtime_op = Some("Enlist"),
+            Effect::Learn => self.accesses_outside_game = true,
+            Effect::SetDayNight(_) => self.reads.include(Player::SpellsCast.bit(LastTurn)),
+            Effect::NoteManaTypeSpent => {
+                self.colors = true;
+                self.reads.include(HistoryMask::MANA_SPENT);
+            }
+            Effect::CreateEmblem { key } => self.reference(Reference::Emblem, key),
+            Effect::MeldExiled { result, .. } => self.reference(Reference::Card, result),
+            Effect::Investigate { token }
+            | Effect::CreateToken { token, .. }
+            | Effect::Endure { token, .. }
+            | Effect::Fabricate { token, .. }
+            | Effect::Incubate { token, .. }
+            | Effect::Amass { token, .. } => self.reference(Reference::Token, token),
+            _ => {}
+        }
+    }
+}
+
+fn modification<N>(change: &Modification<N>) -> HistoryMask {
+    match change {
+        Modification::FirstCoinFlipWins => Player::FlippedCoin.bit(ThisTurn),
+        Modification::ReuseExhaustOnceEachTurn => Player::ExhaustActivations.bit(ThisTurn),
+        _ => HistoryMask::EMPTY,
+    }
+}
+
+impl Visitor for Analysis<'_> {
+    fn node(&mut self, node: &dyn Any) {
+        let reads = if let Some(trigger) = node.downcast_ref::<TriggerCondition>() {
+            match trigger {
+                TriggerCondition::Expend(_) => Player::ManaSpentCasting.bit(ThisTurn),
+                TriggerCondition::BecomesTapped {
+                    first_this_turn: true,
+                    ..
+                } => HistoryMask::FIRST_TAP,
+                TriggerCondition::PutsCountersOn {
+                    first_this_turn: true,
+                    ..
+                } => HistoryMask::COUNTERS_PUT,
+                TriggerCondition::BecomesTargeted {
+                    first_this_turn: true,
+                    ..
+                } => HistoryMask::TARGETED_THIS_TURN,
+                TriggerCondition::Attacks {
+                    nth: Some(_),
+                    attackers,
+                    ..
+                } => {
+                    if matches!(attackers, AttackSize::TotalPowerAtLeast(_)) {
+                        HistoryMask::ATTACKS.union(Player::MaxAttackBatchPower.bit(ThisTurn))
+                    } else {
+                        HistoryMask::ATTACKS
+                    }
+                }
+                TriggerCondition::Draws { nth: Some(_), .. } => Player::CardsDrawn.bit(ThisTurn),
+                TriggerCondition::Casts { nth: Some(_), .. } => Player::SpellsCast.bit(ThisTurn),
+                TriggerCondition::GainsLife { nth: Some(_), .. } => Player::LifeGains.bit(ThisTurn),
+                _ => return,
+            }
+        } else if let Some(value) = node.downcast_ref::<EffectValue>() {
+            if self.skip_value == Some(std::ptr::from_ref(value)) {
+                self.skip_value = None;
+                return;
+            }
+            match value {
+                EffectValue::ManaSpentToCast { color } => {
+                    self.amount = true;
+                    self.colors |= color.is_some();
+                    HistoryMask::MANA_SPENT
+                }
+                EffectValue::ColorsSpentToCast => {
+                    self.colors = true;
+                    HistoryMask::MANA_SPENT
+                }
+                EffectValue::PermanentsEnteredThisTurn { .. } => HistoryMask::ENTERED_PERMANENTS,
+                EffectValue::TurnHistory { count, turn, .. } => Player::count_reads(*count, *turn),
+                EffectValue::AttackedThisTurn(_) | EffectValue::AttackedThisTurnBy { .. } => {
+                    HistoryMask::ATTACKS
+                }
+                EffectValue::DamageDealtThisTurn { .. } => HistoryMask::DAMAGE_DEALT_LOG,
+                _ => return,
+            }
+        } else if let Some(condition) = node.downcast_ref::<Condition>() {
+            match condition {
+                Condition::CastAnotherNamedThisGame { named } => {
+                    if let Some(catalog) = &mut self.catalog {
+                        catalog.cast_names.insert(named.clone());
+                    }
+                    Player::SpellsCast.bit(ThisTurn)
+                }
+                Condition::CastThisTurn { .. }
+                | Condition::CastAnotherThisTurn(_)
+                | Condition::FirstSpellOfGame => Player::SpellsCast.bit(ThisTurn),
+                Condition::WarpedThisTurn { .. } => Player::Warped.bit(ThisTurn),
+                Condition::BentAllFourThisTurn => Player::Bent.bit(ThisTurn),
+                Condition::AttackedThisCombat { .. } => HistoryMask::ATTACKS,
+                Condition::DealtCombatDamageBy { .. } => HistoryMask::COMBAT_HITS,
+                Condition::PutCounterOnSourceThisTurn { .. } => HistoryMask::SOURCE_COUNTERS_PUT,
+                Condition::SourceDealtCombatDamage => HistoryMask::SOURCE_COMBAT_DAMAGE,
+                Condition::SourceDealtDamage => HistoryMask::SOURCE_DAMAGE,
+                Condition::SourceDamagedCreatureThisTurn => HistoryMask::DAMAGE_PAIRS,
+                Condition::SpellManaFrom(p) | Condition::TriggeringSpellManaFrom(p) => {
+                    self.sources = true;
+                    let spell = matches!(condition, Condition::SpellManaFrom(_));
+                    if spell || p.source_relation != Some(SourceRelation::This) {
+                        if let Some(catalog) = &mut self.catalog {
+                            include(&mut catalog.mana_sources, p);
+                        }
+                    }
+                    if spell {
+                        HistoryMask::MANA_SPENT.union(HistoryMask::MANA_SOURCES)
+                    } else {
+                        HistoryMask::MANA_SOURCES
+                    }
+                }
+                Condition::PermanentLeftThisTurn { nonland, .. } => if *nonland {
+                    Player::NonlandPermanentsLeft
+                } else {
+                    Player::PermanentsLeft
+                }
+                .bit(ThisTurn),
+                Condition::PerformedThisTurn { any_of, .. } => Player::performed_reads(any_of),
+                Condition::FirstOfTurn(TurnOccurrence::CombatPhase) => {
+                    Player::CombatPhases.bit(ThisTurn)
+                }
+                Condition::FirstOfTurn(TurnOccurrence::EndStep) => Player::EndSteps.bit(ThisTurn),
+                Condition::Compare { left, .. } if condition.is_default_attacked_this_turn() => {
+                    self.skip_value = Some(std::ptr::from_ref(left.as_ref()));
+                    Player::Attacked.bit(ThisTurn)
+                }
+                Condition::Compare { left, .. } if condition.is_land_entered_this_turn() => {
+                    self.skip_value = Some(std::ptr::from_ref(left.as_ref()));
+                    Player::LandEntered.bit(ThisTurn)
+                }
+                _ => return,
+            }
+        } else if let Some(p) = node.downcast_ref::<CardPredicate>() {
+            return self.predicate(p);
+        } else if let Some(effect) = node.downcast_ref::<Effect>() {
+            return self.effect(effect);
+        } else if let Some(selector) = node.downcast_ref::<ObjectSelector>() {
+            match selector {
+                ObjectSelector::OutsideGame => {
+                    self.accesses_outside_game = true;
+                    return;
+                }
+                ObjectSelector::DrawnThisTurn => HistoryMask::DRAWN,
+                ObjectSelector::GraveyardTopMatching { predicate, .. } => {
+                    if let Some(catalog) = &mut self.catalog {
+                        include(&mut catalog.graveyard_order, predicate);
+                    }
+                    HistoryMask::GRAVEYARD_ORDER
+                }
+                _ => return,
+            }
+        } else if let Some(property) = node.downcast_ref::<ObjectProperty>() {
+            match property {
+                ObjectProperty::ManaSpent => HistoryMask::MANA_SPENT,
+                ObjectProperty::ColorsSpent => {
+                    self.colors = true;
+                    HistoryMask::MANA_SPENT
+                }
+                _ => return,
+            }
+        } else if let Some(subject) = node.downcast_ref::<TriggerSubject>() {
+            match subject {
+                TriggerSubject::CrewedByThis { .. } => HistoryMask::CREWED,
+                TriggerSubject::CreatureDamagedByThis => HistoryMask::DAMAGE_PAIRS,
+                _ => return,
+            }
+        } else if let Some(change) = node.downcast_ref::<Modification>() {
+            modification(change)
+        } else if let Some(change) = node.downcast_ref::<Modification<EffectValue>>() {
+            modification(change)
+        } else if let Some(BoundController::DamagedBySourceInCombat) = node.downcast_ref() {
+            HistoryMask::COMBAT_HITS
+        } else if let Some(Keyword::Daybound | Keyword::Nightbound) = node.downcast_ref() {
+            Player::SpellsCast.bit(LastTurn)
+        } else if let Some(AlternativeCost::Surge(_)) = node.downcast_ref() {
+            Player::SpellsCast.bit(ThisTurn)
+        } else if let Some(replacement) = node.downcast_ref::<ReplacementEffect>() {
+            match replacement {
+                ReplacementEffect::ExileIfWouldDie { damaged_by, .. } if !damaged_by.is_any() => {
+                    HistoryMask::DAMAGE_CONTROLLERS
+                }
+                ReplacementEffect::AddTokens { token, .. } => {
+                    return self.reference(Reference::Token, token)
+                }
+                ReplacementEffect::AsEntersCreateEmblem { emblem } => {
+                    return self.reference(Reference::Emblem, emblem)
+                }
+                _ => return,
+            }
+        } else if let Some(TransformAction::CreateEmblem { emblem }) = node.downcast_ref() {
+            return self.reference(Reference::Emblem, emblem);
+        } else if let Some(replacement) = node.downcast_ref::<TokenReplacement>() {
+            match replacement {
+                TokenReplacement::Token(key) => self.reference(Reference::Token, key),
+                TokenReplacement::Each(keys) => {
+                    for key in keys {
+                        self.reference(Reference::Token, key);
+                    }
+                }
+                _ => {}
+            }
+            return;
+        } else if let Some(ObjectDefinition {
+            back_face: Some(name),
+            ..
+        }) = node.downcast_ref()
+        {
+            return self.reference(Reference::Card, name);
+        } else {
+            return;
+        };
+        self.reads.include(reads);
+    }
+}

@@ -742,7 +742,7 @@ mod tests {
 
     #[test]
     fn damage_dealt_log_keeps_controller_colors_and_kind_as_dealt() {
-        use crate::flow::{history_reads::HistoryReads, turn::RecordedDamageDealt};
+        use crate::flow::{history_reads::HistoryMask, turn::RecordedDamageDealt};
         use crate::state::mana::Color;
         let (mut game, baseline) = board();
         let knight = game.state.permanents[PermanentId(0)]
@@ -768,7 +768,7 @@ mod tests {
             "unread log stays empty"
         );
 
-        game.pool_history_reads = HistoryReads::DAMAGE_DEALT_LOG;
+        game.pool_history_reads = HistoryMask::DAMAGE_DEALT_LOG;
         deal(&mut game, knight, 1, false);
         deal(&mut game, elves, 0, true);
         let log = game.state.turn.damage_dealt_this_turn();

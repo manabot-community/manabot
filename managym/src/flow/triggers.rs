@@ -399,9 +399,9 @@ impl From<PermanentLki> for TriggerSourceSnapshot {
 /// One bit per indexed event kind, with separate index bits for per-object entries
 /// and state triggers (CR 603.8).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct EventKinds(u64);
+pub(super) struct EventMask(u64);
 
-impl EventKinds {
+impl EventMask {
     pub(super) const NONE: Self = Self(0);
     pub(super) const ALL: Self = Self(u64::MAX);
     const STATE_TRIGGER: Self = Self(1 << 63);
@@ -435,7 +435,7 @@ impl EventKinds {
 #[test]
 fn unindexed_events_have_no_trigger_bits() {
     for kind in [EventKind::CardRevealed, EventKind::LandPlayedOutsideHand] {
-        assert!(!EventKinds::ALL.contains(kind));
+        assert!(!EventMask::ALL.contains(kind));
     }
 }
 
@@ -443,10 +443,10 @@ fn unindexed_events_have_no_trigger_bits() {
 #[test]
 #[should_panic(expected = "unindexed trigger kind")]
 fn unindexed_trigger_conditions_are_rejected() {
-    EventKinds::of(EventKind::CardRevealed);
+    EventMask::of(EventKind::CardRevealed);
 }
 
-impl std::ops::BitOr for EventKinds {
+impl std::ops::BitOr for EventMask {
     type Output = Self;
 
     fn bitor(self, other: Self) -> Self {
@@ -455,27 +455,27 @@ impl std::ops::BitOr for EventKinds {
 }
 
 /// Per-object entry listeners have separate slots in the source index.
-pub(super) fn indexed_condition_kinds(condition: &TriggerCondition) -> EventKinds {
+pub(super) fn indexed_condition_kinds(condition: &TriggerCondition) -> EventMask {
     match condition.leaf() {
         TriggerCondition::AnyOf(alternatives) => alternatives
             .iter()
-            .fold(EventKinds::NONE, |kinds, alternative| {
+            .fold(EventMask::NONE, |kinds, alternative| {
                 kinds | indexed_condition_kinds(alternative)
             }),
         TriggerCondition::Transforms {
             or_enters: true, ..
-        } => condition_event_kinds(condition) | EventKinds::ENTERS,
+        } => condition_event_kinds(condition) | EventMask::ENTERS,
         TriggerCondition::EntersTheBattlefield {
             subject,
             per: Per::Object,
         } => match subject {
-            TriggerSubject::This => EventKinds::SELF_ENTERS,
+            TriggerSubject::This => EventMask::SELF_ENTERS,
             TriggerSubject::Matching { predicate, .. }
                 if predicate.card_type == Some(CardType::Land) =>
             {
-                EventKinds::LAND_ENTERS
+                EventMask::LAND_ENTERS
             }
-            _ => EventKinds::ENTERS,
+            _ => EventMask::ENTERS,
         },
         _ => condition_event_kinds(condition),
     }
@@ -485,31 +485,31 @@ pub(super) fn indexed_condition_kinds(condition: &TriggerCondition) -> EventKind
 /// the condition they wrap. Debug builds assert, each time a condition
 /// fires, that its event's kind is listed here, so the index below never
 /// leaves out a source that would have fired.
-fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
+fn condition_event_kinds(condition: &TriggerCondition) -> EventMask {
     match condition.leaf() {
         TriggerCondition::AnyOf(alternatives) => alternatives
             .iter()
-            .fold(EventKinds::NONE, |kinds, alternative| {
+            .fold(EventMask::NONE, |kinds, alternative| {
                 kinds | condition_event_kinds(alternative)
             }),
         // The loss that would match it ends a two-seat game first.
-        TriggerCondition::ChosenPlayerLoses => EventKinds::NONE,
+        TriggerCondition::ChosenPlayerLoses => EventMask::NONE,
         TriggerCondition::Sacrificed { .. } | TriggerCondition::Exploits { .. } => {
-            EventKinds::of(EventKind::PermanentSacrificed)
+            EventMask::of(EventKind::PermanentSacrificed)
         }
-        TriggerCondition::Championed { .. } => EventKinds::of(EventKind::PermanentChampioned),
+        TriggerCondition::Championed { .. } => EventMask::of(EventKind::PermanentChampioned),
         TriggerCondition::Casts { .. }
         | TriggerCondition::Expend(_)
         | TriggerCondition::YouCastThis
-        | TriggerCondition::SpellTargetsOnlyThis { .. } => EventKinds::of(EventKind::SpellCast),
-        TriggerCondition::CopiesSpell { .. } => EventKinds::of(EventKind::SpellCopied),
+        | TriggerCondition::SpellTargetsOnlyThis { .. } => EventMask::of(EventKind::SpellCast),
+        TriggerCondition::CopiesSpell { .. } => EventMask::of(EventKind::SpellCopied),
         TriggerCondition::Dies {
             per: Per::Batch, ..
         }
         | TriggerCondition::Dies {
             subject: TriggerSubject::GreatestPower(_),
             ..
-        } => EventKinds::of(EventKind::DeathBatch),
+        } => EventMask::of(EventKind::DeathBatch),
         TriggerCondition::EntersTheBattlefield {
             per: Per::Batch, ..
         }
@@ -527,101 +527,99 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         }
         | TriggerCondition::DealsDamage {
             per: Per::Batch, ..
-        } => EventKinds::of(EventKind::Simultaneous),
+        } => EventMask::of(EventKind::Simultaneous),
         TriggerCondition::EntersTheBattlefield { .. }
         | TriggerCondition::Dies { .. }
-        | TriggerCondition::LeavesTheBattlefield { .. } => EventKinds::of(EventKind::CardMoved),
-        TriggerCondition::TurnedFaceUp { .. } => EventKinds::of(EventKind::PermanentTurnedFaceUp),
+        | TriggerCondition::LeavesTheBattlefield { .. } => EventMask::of(EventKind::CardMoved),
+        TriggerCondition::TurnedFaceUp { .. } => EventMask::of(EventKind::PermanentTurnedFaceUp),
         TriggerCondition::UnlocksDoor { .. } | TriggerCondition::FullyUnlocksRoom { .. } => {
-            EventKinds::of(EventKind::DoorUnlocked)
+            EventMask::of(EventKind::DoorUnlocked)
         }
-        TriggerCondition::BecomesAttached { .. } => EventKinds::of(EventKind::PermanentAttached),
+        TriggerCondition::BecomesAttached { .. } => EventMask::of(EventKind::PermanentAttached),
         TriggerCondition::Transforms { or_enters, .. } => {
-            let transforms = EventKinds::of(EventKind::PermanentTransformed);
+            let transforms = EventMask::of(EventKind::PermanentTransformed);
             if *or_enters {
-                transforms | EventKinds::of(EventKind::CardMoved)
+                transforms | EventMask::of(EventKind::CardMoved)
             } else {
                 transforms
             }
         }
-        TriggerCondition::ControlChanged { .. } => EventKinds::of(EventKind::ControlChanged),
-        TriggerCondition::YouCycleThis => EventKinds::of(EventKind::CardCycled),
-        TriggerCondition::Attacks { .. } => EventKinds::of(EventKind::AttackersDeclared),
-        TriggerCondition::AttacksUnblocked { .. } => EventKinds::of(EventKind::AttackersUnblocked),
-        TriggerCondition::CrewsOrSaddles { .. } => EventKinds::of(EventKind::CrewsOrSaddles),
+        TriggerCondition::ControlChanged { .. } => EventMask::of(EventKind::ControlChanged),
+        TriggerCondition::YouCycleThis => EventMask::of(EventKind::CardCycled),
+        TriggerCondition::Attacks { .. } => EventMask::of(EventKind::AttackersDeclared),
+        TriggerCondition::AttacksUnblocked { .. } => EventMask::of(EventKind::AttackersUnblocked),
+        TriggerCondition::CrewsOrSaddles { .. } => EventMask::of(EventKind::CrewsOrSaddles),
         TriggerCondition::Blocks { .. } | TriggerCondition::BecomesBlocked { .. } => {
-            EventKinds::of(EventKind::BlocksAssigned)
+            EventMask::of(EventKind::BlocksAssigned)
         }
-        TriggerCondition::Discards { per, .. } => EventKinds::of(match per {
+        TriggerCondition::Discards { per, .. } => EventMask::of(match per {
             Per::Batch => EventKind::CardsDiscarded,
             Per::Object => EventKind::CardMoved,
         }),
         TriggerCondition::Performs { any_of, .. } => {
-            any_of.iter().fold(EventKinds::NONE, |kinds, action| {
-                kinds | EventKinds::of(keyword_action_event(*action))
+            any_of.iter().fold(EventMask::NONE, |kinds, action| {
+                kinds | EventMask::of(keyword_action_event(*action))
             })
         }
-        TriggerCondition::PutIntoGraveyard { .. } => EventKinds::of(EventKind::CardMoved),
-        TriggerCondition::LeavesGraveyard { .. } => EventKinds::of(EventKind::CardsLeftGraveyard),
-        TriggerCondition::PutIntoExile { .. } => EventKinds::of(EventKind::CardsExiled),
-        TriggerCondition::PutIntoLibrary => EventKinds::of(EventKind::CardsPutIntoLibrary),
+        TriggerCondition::PutIntoGraveyard { .. } => EventMask::of(EventKind::CardMoved),
+        TriggerCondition::LeavesGraveyard { .. } => EventMask::of(EventKind::CardsLeftGraveyard),
+        TriggerCondition::PutIntoExile { .. } => EventMask::of(EventKind::CardsExiled),
+        TriggerCondition::PutIntoLibrary => EventMask::of(EventKind::CardsPutIntoLibrary),
         TriggerCondition::DealsCombatDamage { to: Some(_), .. } => {
-            EventKinds::of(EventKind::CombatDamageToPlayers)
+            EventMask::of(EventKind::CombatDamageToPlayers)
         }
-        TriggerCondition::DealsDamage { .. } => EventKinds::of(EventKind::DamageDealt),
-        TriggerCondition::IsDealtDamage { .. } => EventKinds::of(EventKind::PermanentDealtDamage),
-        TriggerCondition::PlaysExiledWithThis { .. } => EventKinds::of(EventKind::ExiledCardPlayed),
-        TriggerCondition::PlaysLand { .. } => EventKinds::of(EventKind::LandPlayed),
+        TriggerCondition::DealsDamage { .. } => EventMask::of(EventKind::DamageDealt),
+        TriggerCondition::IsDealtDamage { .. } => EventMask::of(EventKind::PermanentDealtDamage),
+        TriggerCondition::PlaysExiledWithThis { .. } => EventMask::of(EventKind::ExiledCardPlayed),
+        TriggerCondition::PlaysLand { .. } => EventMask::of(EventKind::LandPlayed),
         TriggerCondition::DealsCombatDamage { to: None, .. } => {
-            EventKinds::of(EventKind::CombatDamageTotals)
+            EventMask::of(EventKind::CombatDamageTotals)
         }
         TriggerCondition::BecomesTapped { .. } | TriggerCondition::TappedForMana { .. } => {
-            EventKinds::of(EventKind::PermanentTapped)
+            EventMask::of(EventKind::PermanentTapped)
         }
-        TriggerCondition::BecomesUntapped { .. } => EventKinds::of(EventKind::PermanentUntapped),
+        TriggerCondition::BecomesUntapped { .. } => EventMask::of(EventKind::PermanentUntapped),
         TriggerCondition::BecomesTargeted {
             players, spells, ..
         } => {
-            let mut kinds = EventKinds::of(EventKind::PermanentTargeted);
+            let mut kinds = EventMask::of(EventKind::PermanentTargeted);
             if players.is_some() {
-                kinds = kinds | EventKinds::of(EventKind::PlayerTargeted);
+                kinds = kinds | EventMask::of(EventKind::PlayerTargeted);
             }
             if *spells {
-                kinds = kinds | EventKinds::of(EventKind::SpellTargeted);
+                kinds = kinds | EventMask::of(EventKind::SpellTargeted);
             }
             kinds
         }
-        TriggerCondition::BeginningOf { .. } => EventKinds::of(EventKind::StepStarted),
+        TriggerCondition::BeginningOf { .. } => EventMask::of(EventKind::StepStarted),
         TriggerCondition::YourAttackingCreatureTriggers => {
-            EventKinds::of(EventKind::AbilityTriggered)
+            EventMask::of(EventKind::AbilityTriggered)
         }
         TriggerCondition::GainsLife { .. } | TriggerCondition::LosesLife { .. } => {
-            EventKinds::of(EventKind::LifeChanged)
+            EventMask::of(EventKind::LifeChanged)
         }
-        TriggerCondition::Draws { .. } => EventKinds::of(EventKind::CardDrawn),
+        TriggerCondition::Draws { .. } => EventMask::of(EventKind::CardDrawn),
         TriggerCondition::ActivatesLoyaltyAbility { .. } => {
-            EventKinds::of(EventKind::LoyaltyAbilityActivated)
+            EventMask::of(EventKind::LoyaltyAbilityActivated)
         }
-        TriggerCondition::CommitsCrime { .. } => EventKinds::of(EventKind::CrimeCommitted),
-        TriggerCondition::ActivatesAbility { .. } => EventKinds::of(EventKind::AbilityActivated),
+        TriggerCondition::CommitsCrime { .. } => EventMask::of(EventKind::CrimeCommitted),
+        TriggerCondition::ActivatesAbility { .. } => EventMask::of(EventKind::AbilityActivated),
         TriggerCondition::NthCounter { .. }
         | TriggerCondition::Trains { .. }
-        | TriggerCondition::Chapter { .. } => EventKinds::of(EventKind::CountersPut),
+        | TriggerCondition::Chapter { .. } => EventMask::of(EventKind::CountersPut),
         TriggerCondition::PutsCountersOn { players, .. } => {
-            let kinds = EventKinds::of(EventKind::CountersPut);
+            let kinds = EventMask::of(EventKind::CountersPut);
             if *players {
-                kinds | EventKinds::of(EventKind::PlayerCountersPut)
+                kinds | EventMask::of(EventKind::PlayerCountersPut)
             } else {
                 kinds
             }
         }
-        TriggerCondition::BecomesClassLevel(_) => EventKinds::of(EventKind::ClassLevelGained),
-        TriggerCondition::BecomesMonstrous { .. } => EventKinds::of(EventKind::BecameMonstrous),
-        TriggerCondition::Enlists { .. } => EventKinds::of(EventKind::CreatureEnlisted),
-        TriggerCondition::LastCounterRemoved { .. } => {
-            EventKinds::of(EventKind::LastCounterRemoved)
-        }
-        condition if condition.is_state() => EventKinds::STATE_TRIGGER,
+        TriggerCondition::BecomesClassLevel(_) => EventMask::of(EventKind::ClassLevelGained),
+        TriggerCondition::BecomesMonstrous { .. } => EventMask::of(EventKind::BecameMonstrous),
+        TriggerCondition::Enlists { .. } => EventMask::of(EventKind::CreatureEnlisted),
+        TriggerCondition::LastCounterRemoved { .. } => EventMask::of(EventKind::LastCounterRemoved),
+        condition if condition.is_state() => EventMask::STATE_TRIGGER,
         wrapper => unreachable!("TriggerCondition::leaf left wrapper {wrapper:?}"),
     }
 }
@@ -716,9 +714,9 @@ pub(super) fn turn_step(step: StepKind) -> Option<TurnStep> {
 #[derive(Debug, PartialEq, Eq)]
 struct TriggerSourceEntry {
     object: ObjectId,
-    kinds: EventKinds,
+    kinds: EventMask,
     location: TriggerLocation,
-    watches_others: EventKinds,
+    watches_others: EventMask,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -770,16 +768,16 @@ impl TriggerSourceEntry {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct TriggerIndex {
     sources: Vec<TriggerSourceEntry>,
-    kinds: EventKinds,
+    kinds: EventMask,
 }
 
 impl TriggerIndex {
     pub(super) fn objects_for(&self, kind: EventKind) -> impl Iterator<Item = ObjectId> + '_ {
-        self.sources(EventKinds::for_event(kind))
+        self.sources(EventMask::for_event(kind))
             .map(|entry| entry.object)
     }
 
-    fn sources(&self, kinds: EventKinds) -> impl Iterator<Item = &TriggerSourceEntry> {
+    fn sources(&self, kinds: EventMask) -> impl Iterator<Item = &TriggerSourceEntry> {
         let sources = if self.kinds.intersects(kinds) {
             self.sources.as_slice()
         } else {
@@ -1295,7 +1293,7 @@ impl Game {
         }
         self.emit_targeted(targets, by, controller);
         if self.state.cast_caller.is_some()
-            || self.watches(EventKinds::of(EventKind::CrimeCommitted))
+            || self.watches(EventMask::of(EventKind::CrimeCommitted))
             || self.delayed_watches(EventKind::CrimeCommitted)
         {
             self.emit_crime_if_committed(targets, controller);
@@ -1331,14 +1329,14 @@ impl Game {
 
     pub(super) fn emit_permanent_attached(&mut self, attachment: PermanentId, host: PermanentId) {
         let kind = EventKind::PermanentAttached;
-        if self.may_watch(EventKinds::of(kind)) || self.delayed_watches(kind) {
+        if self.may_watch(EventMask::of(kind)) || self.delayed_watches(kind) {
             self.emit_trigger_event(GameEvent::PermanentAttached { attachment, host });
         }
     }
 
     pub(super) fn emit_attackers_unblocked(&mut self) {
         let kind = EventKind::AttackersUnblocked;
-        if !self.watches(EventKinds::of(kind)) && !self.delayed_watches(kind) {
+        if !self.watches(EventMask::of(kind)) && !self.delayed_watches(kind) {
             return;
         }
         let attackers: Vec<_> = self.unblocked_attackers().collect();
@@ -1361,7 +1359,7 @@ impl Game {
         stack_ability: Option<crate::state::game_object::PublicId>,
         exhaust: impl FnOnce(&Self) -> bool,
     ) {
-        if self.watches(EventKinds::of(EventKind::AbilityActivated)) {
+        if self.watches(EventMask::of(EventKind::AbilityActivated)) {
             let exhaust = exhaust(self);
             self.emit_trigger_event(GameEvent::AbilityActivated {
                 player,
@@ -1376,7 +1374,7 @@ impl Game {
     /// 603.2c). Nothing is recorded unless a "one or more" trigger is watching.
     pub(crate) fn break_simultaneous_batch(&mut self) {
         if !self.state.pending_events.is_empty()
-            && self.watches(EventKinds::of(EventKind::Simultaneous))
+            && self.watches(EventMask::of(EventKind::Simultaneous))
         {
             self.emit_trigger_event(GameEvent::BatchBreak);
         }
@@ -1390,9 +1388,9 @@ impl Game {
     /// Pre-batch watchers for cards leaving a graveyard or entering exile.
     pub(super) fn departure_sources(&self) -> Vec<TriggerSourceSnapshot> {
         self.snapshot_lookback_sources(
-            EventKinds::of(EventKind::CardsLeftGraveyard)
-                | EventKinds::of(EventKind::CardsExiled)
-                | EventKinds::of(EventKind::CardsPutIntoLibrary),
+            EventMask::of(EventKind::CardsLeftGraveyard)
+                | EventMask::of(EventKind::CardsExiled)
+                | EventMask::of(EventKind::CardsPutIntoLibrary),
         )
     }
 
@@ -1419,7 +1417,7 @@ impl Game {
             }
             _ => None,
         });
-        let kind = EventKinds::of(EventKind::CardsExiled);
+        let kind = EventMask::of(EventKind::CardsExiled);
         let Some(first) = cards.next() else { return };
         if departure_sources.is_empty()
             && self.state.delayed_triggers.is_empty()
@@ -1462,7 +1460,7 @@ impl Game {
             }
             _ => None,
         });
-        let kind = EventKinds::of(EventKind::CardsPutIntoLibrary);
+        let kind = EventMask::of(EventKind::CardsPutIntoLibrary);
         let Some(first) = cards.next() else { return };
         if departure_sources.is_empty() && !self.watches(kind) {
             return;
@@ -1497,7 +1495,7 @@ impl Game {
         // The same index serves individual moves and simultaneous departures.
         // DeathBatch is dispatched separately against the full snapshot.
         let departures =
-            EventKinds::of(EventKind::CardMoved) | EventKinds::of(EventKind::Simultaneous);
+            EventMask::of(EventKind::CardMoved) | EventMask::of(EventKind::Simultaneous);
         let mut has_self = false;
         for ability in source.printed_abilities(face) {
             let condition = &ability.condition;
@@ -1602,7 +1600,7 @@ impl Game {
                             // self-death listeners can only fire from the earlier view.
                             let after = after_departures.get_or_insert_with(|| {
                                 let mut after =
-                                    self.indexed_sources(EventKinds::of(EventKind::CardMoved));
+                                    self.indexed_sources(EventMask::of(EventKind::CardMoved));
                                 after.retain(|source| !self.only_self_departure(source));
                                 after
                             });
@@ -1656,7 +1654,7 @@ impl Game {
                 }
             }
             // CR 603.2c: "one or more" triggers see each commit at once.
-            let sources = self.indexed_sources(EventKinds::of(EventKind::Simultaneous));
+            let sources = self.indexed_sources(EventMask::of(EventKind::Simultaneous));
             if sources.is_empty()
                 && before.is_none_or(<[_]>::is_empty)
                 && !self.delayed_watches(EventKind::Simultaneous)
@@ -1723,7 +1721,7 @@ impl Game {
         }) {
             return;
         }
-        let sources = self.indexed_sources(EventKinds::of(EventKind::PermanentDealtDamage));
+        let sources = self.indexed_sources(EventMask::of(EventKind::PermanentDealtDamage));
         if sources.is_empty() {
             return;
         }
@@ -2648,7 +2646,7 @@ impl Game {
                     }
                 }
             }
-            _ if condition_event_kinds(condition) == EventKinds::of(EventKind::Simultaneous) => {
+            _ if condition_event_kinds(condition) == EventMask::of(EventKind::Simultaneous) => {
                 if let GameEvent::Simultaneous { events } = event {
                     let mut fired = events
                         .iter()
@@ -3059,7 +3057,7 @@ impl Game {
             .transition_grantors
             .as_deref()
             .is_some_and(|grantors| !grantors.is_empty());
-        if !captured && !self.layer_board().static_kinds.trigger_doubler {
+        if !captured && !self.layer_board().static_kinds.trigger_doubler() {
             return 0;
         }
         let events = match event {
@@ -3210,7 +3208,7 @@ impl Game {
         controller: PlayerId,
     ) -> usize {
         let counts = self.recorded_additional_trigger_counts(object);
-        if !board.static_kinds.trigger_doubler {
+        if !board.static_kinds.trigger_doubler() {
             return usize::from(counts.any);
         }
         let source = TriggerSourceSnapshot {
@@ -3231,7 +3229,7 @@ impl Game {
         source: &TriggerSourceSnapshot,
     ) -> Option<Arc<[TransitionGrantor]>> {
         use crate::state::card::AdditionalTriggerEvent;
-        if !self.layer_board().static_kinds.trigger_doubler {
+        if !self.layer_board().static_kinds.trigger_doubler() {
             return None;
         }
         let mut captured = Vec::new();
@@ -3254,7 +3252,7 @@ impl Game {
         source: &TriggerSourceSnapshot,
     ) -> AdditionalTriggerCounts {
         let counts = self.recorded_additional_trigger_counts(source.object);
-        if self.layer_board().static_kinds.trigger_doubler {
+        if self.layer_board().static_kinds.trigger_doubler() {
             self.with_static_trigger_counts(source, counts)
         } else {
             counts
@@ -3579,11 +3577,11 @@ impl Game {
     /// occurrence is enqueued. A waiting or stacked occurrence still owns
     /// the snapshot from the check that fired it.
     fn check_state_triggers(&mut self) {
-        if !self.may_watch(EventKinds::STATE_TRIGGER) {
+        if !self.may_watch(EventMask::STATE_TRIGGER) {
             return;
         }
         let mut fired = Vec::new();
-        for source in self.trigger_index().sources(EventKinds::STATE_TRIGGER) {
+        for source in self.trigger_index().sources(EventMask::STATE_TRIGGER) {
             let face = &self.state[source.object];
             let view;
             let (controller, printed, granted) = match source.location {
@@ -4035,7 +4033,7 @@ impl Game {
         caster: PlayerId,
     ) -> Vec<(GrantKey, InlineTrigger)> {
         let mut granted = Vec::new();
-        if !self.layer_board().static_kinds.spell_trigger_grant {
+        if !self.layer_board().static_kinds.spell_trigger_grant() {
             return granted;
         }
         self.for_each_functioning_static(Some(caster), |source, ability| {
@@ -4203,7 +4201,7 @@ impl Game {
     /// already legal activations and use the live event's trigger matching.
     pub(crate) fn usable_floats_without_spend(&self, player: PlayerId, floats: &mut Vec<Action>) {
         let listeners = self.indexed_sources(
-            EventKinds::of(EventKind::PermanentTapped) | EventKinds::of(EventKind::Simultaneous),
+            EventMask::of(EventKind::PermanentTapped) | EventMask::of(EventKind::Simultaneous),
         );
         if !listeners.is_empty() {
             self.append_mana_floats(player, floats);
@@ -4254,10 +4252,10 @@ impl Game {
     /// (CR 603.6c, 603.10a).
     pub(crate) fn snapshot_trigger_sources(&self) -> Vec<TriggerSourceSnapshot> {
         self.snapshot_lookback_sources(
-            EventKinds::of(EventKind::CardMoved)
-                | EventKinds::of(EventKind::PermanentSacrificed)
-                | EventKinds::of(EventKind::DeathBatch)
-                | EventKinds::of(EventKind::Simultaneous),
+            EventMask::of(EventKind::CardMoved)
+                | EventMask::of(EventKind::PermanentSacrificed)
+                | EventMask::of(EventKind::DeathBatch)
+                | EventMask::of(EventKind::Simultaneous),
         )
     }
 
@@ -4265,7 +4263,7 @@ impl Game {
     /// on the board before the event, so a doubler leaving, entering or
     /// changing in the same event neither adds nor removes one (CR 603.2d,
     /// 603.10a).
-    fn snapshot_lookback_sources(&self, kinds: EventKinds) -> Vec<TriggerSourceSnapshot> {
+    fn snapshot_lookback_sources(&self, kinds: EventMask) -> Vec<TriggerSourceSnapshot> {
         let mut sources = self.indexed_sources(kinds);
         for source in &mut sources {
             source.lki = source.fired_lki(self);
@@ -4278,13 +4276,13 @@ impl Game {
 
     /// The indexed objects as they are now with an ability of any of
     /// `kinds`, in object order.
-    fn indexed_sources(&self, kinds: EventKinds) -> Vec<TriggerSourceSnapshot> {
+    fn indexed_sources(&self, kinds: EventMask) -> Vec<TriggerSourceSnapshot> {
         self.indexed_sources_matching(kinds, |_| true)
     }
 
     fn indexed_sources_matching(
         &self,
-        kinds: EventKinds,
+        kinds: EventMask,
         include: impl Fn(&TriggerSourceEntry) -> bool,
     ) -> Vec<TriggerSourceSnapshot> {
         if !self.may_watch(kinds) {
@@ -4309,7 +4307,7 @@ impl Game {
     }
 
     /// Whether any trigger watches any of `kinds`, without sharing the index.
-    fn watches(&self, kinds: EventKinds) -> bool {
+    fn watches(&self, kinds: EventMask) -> bool {
         if !self.may_watch(kinds) {
             return false;
         }
@@ -4327,7 +4325,7 @@ impl Game {
             .intersects(kinds)
     }
 
-    fn may_watch(&self, kinds: EventKinds) -> bool {
+    fn may_watch(&self, kinds: EventMask) -> bool {
         let possible = self.possible_trigger_kinds().intersects(kinds);
         debug_assert!(
             possible || !self.trigger_index().kinds.intersects(kinds),
@@ -4390,7 +4388,7 @@ impl Game {
         sources.sort_by_key(|entry| entry.object);
         let kinds = sources
             .iter()
-            .fold(EventKinds::NONE, |kinds, entry| kinds | entry.kinds);
+            .fold(EventMask::NONE, |kinds, entry| kinds | entry.kinds);
         let graveyard = self.graveyard_event_kinds(|object, condition| {
             self.trigger_condition_functions(object, condition)
         });
@@ -4405,8 +4403,8 @@ impl Game {
     pub(super) fn graveyard_event_kinds(
         &self,
         include: impl Fn(ObjectId, &TriggerCondition) -> bool,
-    ) -> EventKinds {
-        let mut kinds = EventKinds::NONE;
+    ) -> EventMask {
+        let mut kinds = EventMask::NONE;
         if !self.state.graveyard_triggers_absent() {
             let mut present = false;
             for owner in [PlayerId(0), PlayerId(1)] {
@@ -4444,8 +4442,8 @@ impl Game {
         let mut entry = TriggerSourceEntry {
             object,
             location,
-            kinds: EventKinds::NONE,
-            watches_others: EventKinds::NONE,
+            kinds: EventMask::NONE,
+            watches_others: EventMask::NONE,
         };
         for TriggeredAbility { condition, .. } in abilities {
             if !self.trigger_condition_functions(object, condition) {
@@ -4464,35 +4462,35 @@ impl Game {
                 entry.watches_others = entry.watches_others | events;
             }
         }
-        (entry.kinds != EventKinds::NONE).then_some(entry)
+        (entry.kinds != EventMask::NONE).then_some(entry)
     }
 
     fn entry_sources(&self, object: ObjectId, discarded: bool) -> Vec<TriggerSourceSnapshot> {
         // Ordinary entries cannot fire death, departure or discard triggers.
         // A replacement can change a discard's destination (CR 701.8).
-        let mut observers = EventKinds::ENTERS;
+        let mut observers = EventMask::ENTERS;
         if discarded {
-            observers = observers | EventKinds::of(EventKind::CardMoved);
+            observers = observers | EventMask::of(EventKind::CardMoved);
         }
-        if !self.may_watch(observers | EventKinds::LAND_ENTERS | EventKinds::SELF_ENTERS) {
+        if !self.may_watch(observers | EventMask::LAND_ENTERS | EventMask::SELF_ENTERS) {
             return Vec::new();
         }
         let index = self.trigger_index();
         // A simultaneous entrant can change this permanent's type. If the
         // appearance has already moved on, leave matching to the trigger.
-        if index.kinds.intersects(EventKinds::LAND_ENTERS)
+        if index.kinds.intersects(EventMask::LAND_ENTERS)
             && self
                 .state
                 .permanent_of(object)
                 .is_none_or(|id| self.with_layer_view(id, |view| view.is_land()))
         {
-            observers = observers | EventKinds::LAND_ENTERS;
+            observers = observers | EventMask::LAND_ENTERS;
         }
         let mut sources: Vec<_> = index
             .sources(observers)
             .map(|entry| entry.live(self))
             .collect();
-        if !index.kinds.intersects(EventKinds::SELF_ENTERS) {
+        if !index.kinds.intersects(EventMask::SELF_ENTERS) {
             return sources;
         }
         // A self-entry trigger can only see this exact appearance. Merge it
@@ -4502,7 +4500,7 @@ impl Game {
             .binary_search_by_key(&object, |entry| entry.object)
         {
             let entrant = &index.sources[at];
-            if entrant.kinds.intersects(EventKinds::SELF_ENTERS)
+            if entrant.kinds.intersects(EventMask::SELF_ENTERS)
                 && !entrant.kinds.intersects(observers)
             {
                 let at = sources.partition_point(|source| source.object < object);
@@ -4528,7 +4526,7 @@ impl Game {
             GameEvent::PermanentTapped { permanent, .. }
             | GameEvent::DoorUnlocked { permanent, .. } => {
                 let kind = event.kind();
-                self.indexed_sources_matching(EventKinds::for_event(kind), |entry| {
+                self.indexed_sources_matching(EventMask::for_event(kind), |entry| {
                     match entry.location {
                         TriggerLocation::Battlefield(id) => {
                             id == *permanent || entry.watches_others.contains(kind)
@@ -4537,7 +4535,7 @@ impl Game {
                     }
                 })
             }
-            _ => self.indexed_sources(EventKinds::for_event(event.kind())),
+            _ => self.indexed_sources(EventMask::for_event(event.kind())),
         };
         if let GameEvent::CardCycled { object, player, .. } = event {
             if let Ok(card) = self.state.object(*object) {

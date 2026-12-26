@@ -740,7 +740,7 @@ impl Game {
         for cost in self.state[card].miracle_costs() {
             offer(cost);
         }
-        if self.with_layer_board(|board| board.static_kinds.cards_in_hand_have_miracle) {
+        if self.with_layer_board(|board| board.static_kinds.cards_in_hand_have_miracle()) {
             self.for_each_functioning_static(Some(player), |source, ability| {
                 if let StaticAbility::CardsInHandHaveMiracle { predicate, cost } = ability {
                     if self.object_matches_predicate(card, predicate, Asker::Source(source.object))
@@ -882,7 +882,7 @@ impl Game {
         let event = self.state.record_draw(player);
         if self
             .history_reads()
-            .reads(super::history_reads::HistoryReads::DRAWN)
+            .reads(super::history_reads::HistoryMask::DRAWN)
         {
             self.state.record_drawn_card(drawn.arrival.id());
         }
@@ -1102,12 +1102,7 @@ impl Game {
     pub(super) fn add_object(&mut self, object: Object) -> ObjectId {
         if self.state.disclosure.is_open() {
             let (definition, printed) = object.retained_definition();
-            use super::history_reads::HistoryReads;
-            let reads = if definition == CardDefId::ANONYMOUS {
-                HistoryReads::program(printed)
-            } else {
-                HistoryReads::definition(definition)
-            };
+            let reads = crate::compiler::face_history(default_content_pack(), definition, printed);
             let previous = self.pool_history_reads;
             self.pool_history_reads.include(reads);
             if previous != self.pool_history_reads {

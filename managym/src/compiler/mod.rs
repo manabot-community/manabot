@@ -1,14 +1,22 @@
 //! Compile registered faces in place. Objects, tokens and digests all read
 //! the same immutable programs. Only derived facts live beside them.
 
+mod deps;
 mod lower;
 
-pub(crate) use lower::{analyze_face, lower};
+pub(crate) use deps::{
+    analyze_face, face_history, history, history_children, spent_mana_read, CatalogQueries,
+};
+pub(crate) use lower::lower;
 
 use crate::state::ability::Condition;
 
 #[derive(Clone)]
 pub(crate) struct CompiledFace {
+    pub(crate) history: crate::flow::history_reads::HistoryMask,
+    pub(crate) spent: Option<crate::cards::content_pack::SpentManaRead>,
+    pub(crate) board: crate::flow::statics::BoardFeatures,
+    pub(crate) references: Box<[deps::Reference]>,
     pub(crate) as_cast: Option<Box<Condition>>,
     /// Includes inset spells, e.g. the Adventure on Fae of Wishes.
     #[cfg(any(feature = "python", test))]

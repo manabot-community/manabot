@@ -279,33 +279,37 @@ let face = &pack.definition(id).unwrap().printed;
 let compiled = pack.compiled(id, face).expect("registered face");
 assert!(compiled.as_cast.is_some());
 
-// Copy exceptions or edited faces keep CardDefId but fail the pointer check;
-// callers fall back to compiler::analyze_face(&edited).
+// Copy exceptions or edits can keep CardDefId. Recompute the requested
+// facts from the edited face when the pointer check fails.
 let mut edited = Arc::clone(face);
 Arc::make_mut(&mut edited).spell_effects = Default::default();
 assert!(pack.compiled(id, &edited).is_none());
 ```
 
-`ContentPack::register` is the catalog's single compiler spine:
-`compiler::lower` normalizes Ward, Vanishing, and Fading keyword triggers in
-place on `row.definition.printed` and rejects the five runtime-only `Effect`
-variants (`BindColor`, `RestoreController`, `EnterRoom`, `ChooseRingBearer`,
-`Enlist`) with `ContentError` (panicking if a programmatic `register_card` or
-`register_token` call supplies one). `compiler::deps` then walks each
-registered face (printed, inset, and split-left; a back face is its own row)
-once to populate `CompiledFace` with compact bitmasks (`FactMask`,
-`HistoryMask`, `EventMask`, `PaymentMask`, `ContextMask`, `ValueNeeds`,
-`StaticMask`) plus `BoardFeatures`, `as_cast`, `SpentManaRead`, and
-`accesses_outside_game`. There is no lookup by `CardDefId` alone because copy
-exceptions and scenario edits can keep the id on a different face. Late
-`register_card` / `register_token` calls compile the new row and clear the
-pack's lazy catalog-wide `HistoryMask` fixpoint
-(`ContentPack::transitive_history(id)`), which feeds `Game::emit` to pool-gate
-optional materialized turn-history tables. `row.definition.printed` remains
-the one face objects execute and serializers walk: serde names stay the stable
-token IDs (`TriggeredAbility` serializes as `Ability::Triggered` on `0.4.x`),
-so `catalog_tokens`, `content_digest`, public definitions, and replay
-`state_digest`s stay unchanged without adding `token_renames.rs` entries.
+During registration, `compiler::lower` normalizes Ward, Vanishing, and Fading
+keyword triggers in place on `row.definition.printed`. The compiler rejects
+five runtime-only `Effect` variants (`BindColor`, `RestoreController`,
+`EnterRoom`, `ChooseRingBearer`, and `Enlist`) with `ContentError`.
+Programmatic `register_card` and `register_token` calls panic on invalid input.
+
+`compiler::deps` records each face's history reads, payment receipt reads,
+cast condition, outside-game access and possible board mechanics and trigger
+events. Each inset and split-left face gets its own entry. A back face
+gets its own row. The cold board filter and the layered board share the
+same `StaticMask` classification. The former includes possible abilities,
+while the latter counts only functioning ones.
+
+An open match uses `ContentPack::transitive_history(id)` to include history
+readers reached through tokens, emblems, meld results and back faces. Late
+registration clears this cache so previously unresolved references can
+resolve. Closed matches use `HistoryMask::closed` to keep hidden rosters
+private. Payment receipt reads remain local to the source face.
+
+Objects execute the same `row.definition.printed` that serializers walk.
+Serde names serve as stable token IDs. For example, `TriggeredAbility`
+serializes as `Ability::Triggered` on `0.4.x`, preserving `catalog_tokens`,
+`content_digest`, public definitions and replay identities.
+
 In a game every object has a kind (`ObjectKind::Card`, `Token`, `Emblem` or
 `Copy`): a token is never
 a card, every zone change makes a new object with a new `ObjectId` while a

@@ -1,7 +1,7 @@
 //! Board facts that determine whether a frozen payment model is sufficient.
 
 use super::*;
-use crate::flow::history_reads::HistoryReads;
+use crate::flow::history_reads::HistoryMask;
 use crate::flow::layers::{mana_ability_read_set, ReadSet, StateReads};
 use crate::state::card::{DamageTransform, Keyword, Keywords, StaticAbility};
 use crate::state::{
@@ -482,7 +482,7 @@ impl BoardArithmeticProfile {
             && !self.life_replacements
             && !self.counter_or_zone_replacements
             && !self.reads.life
-            && self.reads.history == HistoryReads::default()
+            && self.reads.history == HistoryMask::default()
     }
 
     pub(in crate::flow) fn add_replacement(&mut self, replacement: &ReplacementEffect) {
@@ -624,7 +624,7 @@ impl BoardArithmeticProfile {
             || facts.unverified_suffix
             || facts.life
                 && (reads.life
-                    || reads.history.reads(HistoryReads::LIFE_CHANGE)
+                    || reads.history.reads(HistoryMask::LIFE_CHANGE)
                     || self.stateful_triggers
                     || self.damage_replacements
                     || self.life_replacements)

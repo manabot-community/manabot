@@ -23,6 +23,7 @@ use super::names::{NameCandidate, NameVocabulary};
 use crate::agent::observation::KeywordData;
 use crate::allocator::immortal;
 use crate::compiler::{self, CompiledFace};
+use crate::flow::history_reads::HistoryMask;
 use crate::state::{
     ability::{Condition, PaymentCost},
     card::{
@@ -89,7 +90,8 @@ pub struct ContentPack {
     names: OnceLock<Arc<NameVocabulary>>,
     digest: OnceLock<String>,
     public_definitions: OnceLock<Vec<serde_json::Value>>,
-    watched_cast_names: OnceLock<std::collections::BTreeSet<Box<str>>>,
+    pub(crate) queries: compiler::CatalogQueries,
+    history: OnceLock<Vec<HistoryMask>>,
 }
 
 static DEFAULT_CONTENT_PACK: OnceLock<ContentPack> = OnceLock::new();
@@ -145,24 +147,10 @@ pub(crate) fn accesses_outside_game(id: CardDefId) -> bool {
 }
 
 /// What the definition can read from the mana on its payment receipt.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SpentManaRead {
     pub(crate) colors: bool,
     pub(crate) sources: bool,
-}
-
-pub(crate) fn spent_mana_read(id: CardDefId) -> Option<SpentManaRead> {
-    static READS: OnceLock<Vec<Option<SpentManaRead>>> = OnceLock::new();
-    READS
-        .get_or_init(|| {
-            default_content_pack()
-                .definitions()
-                .map(crate::flow::history_reads::spent_mana_read)
-                .collect()
-        })
-        .get(id.0 as usize)
-        .copied()
-        .flatten()
 }
 
 /// A cast can show a different face from the catalog row (CR 601.2a).
@@ -504,7 +492,8 @@ impl Default for ContentPack {
             names: OnceLock::new(),
             digest: OnceLock::new(),
             public_definitions: OnceLock::new(),
-            watched_cast_names: OnceLock::new(),
+            queries: Default::default(),
+            history: OnceLock::new(),
             rows: Vec::with_capacity(rows.len()),
             definition_digests: Vec::with_capacity(rows.len()),
         };
@@ -608,8 +597,10 @@ impl ContentPack {
 
     /// Index card faces by name and tokens and emblems by key.
     fn register(&mut self, mut definition: ObjectDefinition, kind: DefinitionKind, fixture: bool) {
-        let compiled = compiler::lower(&mut definition).expect("valid card definition");
-        let compile_inset = |face| Box::new(compiler::analyze_face(face).expect("valid inset"));
+        let compiled =
+            compiler::lower(&mut definition, &mut self.queries).expect("valid card definition");
+        let compile_inset =
+            |face| Box::new(compiler::analyze_face(face, None).expect("valid inset"));
         let inset = definition
             .inset
             .as_ref()
@@ -620,7 +611,7 @@ impl ContentPack {
         self.names.take();
         self.digest.take();
         self.public_definitions.take();
-        self.watched_cast_names.take();
+        self.history.take();
         let definition_id = CardDefId(
             self.rows
                 .len()
@@ -730,29 +721,46 @@ impl ContentPack {
     /// (CR 601.2i). Only these names are kept in the cast history, so games
     /// without such a card record and project nothing extra.
     pub fn watches_cast_name(&self, name: &str) -> bool {
-        self.watched_cast_names
-            .get_or_init(|| {
-                use crate::state::{
-                    ability::Condition,
-                    walk::{Visitor, Walk},
-                };
-                struct Names(std::collections::BTreeSet<Box<str>>);
-                impl Visitor for Names {
-                    fn node(&mut self, node: &dyn std::any::Any) {
-                        if let Some(Condition::CastAnotherNamedThisGame { named }) =
-                            node.downcast_ref()
-                        {
-                            self.0.insert(named.clone());
-                        }
-                    }
-                }
-                let mut names = Names(Default::default());
-                for definition in self.definitions() {
-                    definition.printed.walk(&mut names);
-                }
-                names.0
-            })
-            .contains(name)
+        self.queries.cast_names.contains(name)
+    }
+
+    /// A match pool can reach a row through tokens, emblems, melds or
+    /// back faces. Resolve forward references only after registration.
+    pub(crate) fn transitive_history(&self, id: CardDefId) -> HistoryMask {
+        self.history
+            .get_or_init(|| self.catalog_history())
+            .get(id.0 as usize)
+            .copied()
+            .unwrap_or(HistoryMask::ALL)
+    }
+
+    fn catalog_history(&self) -> Vec<HistoryMask> {
+        let mut masks = Vec::with_capacity(self.len());
+        let mut edges = Vec::new();
+        for (id, row) in self.rows() {
+            masks.push(row.compiled.history);
+            let children = compiler::history_children(
+                self,
+                &row.compiled.references,
+                row.definition.back_face.as_deref(),
+            );
+            for child in children {
+                edges.push((id.0 as usize, child.map(|id| id.0 as usize)));
+            }
+        }
+
+        // A cycle stabilizes once no row gains another bit.
+        loop {
+            let mut changed = false;
+            for &(parent, child) in &edges {
+                let reads = masks[parent].union(child.map_or(HistoryMask::ALL, |i| masks[i]));
+                changed |= reads != masks[parent];
+                masks[parent] = reads;
+            }
+            if !changed {
+                return masks;
+            }
+        }
     }
 
     /// Iterate every registered definition in catalog order.
@@ -797,18 +805,20 @@ impl ContentPack {
     pub(crate) fn compiled(
         &self,
         id: CardDefId,
-        face: &Arc<PrintedCharacteristics>,
+        face: &PrintedCharacteristics,
     ) -> Option<&CompiledFace> {
         let row = self.row(id)?;
-        if Arc::ptr_eq(&row.definition.printed, face) {
+        if std::ptr::eq(&*row.definition.printed, face) {
             return Some(&row.compiled);
         }
         let inset = row.definition.inset.as_ref()?;
-        if Arc::ptr_eq(inset.characteristics(), face) {
+        if std::ptr::eq(&**inset.characteristics(), face) {
             return row.inset.as_deref();
         }
         match inset {
-            InsetSpell::Split { left, .. } if Arc::ptr_eq(left, face) => row.split_left.as_deref(),
+            InsetSpell::Split { left, .. } if std::ptr::eq(&**left, face) => {
+                row.split_left.as_deref()
+            }
             _ => None,
         }
     }
@@ -1108,4 +1118,71 @@ mod token_noun_tests {
         assert_eq!(token_noun("Boo"), "Boo token");
         assert_eq!(token_noun("Marit Lage"), "Marit Lage token");
     }
+}
+
+#[test]
+fn late_registration_resolves_history_through_created_tokens() {
+    use crate::state::ability::Effect;
+    let mut pack = default_content_pack().clone();
+    pack.register_card(CardDefinition {
+        key: "test.investigator",
+        scryfall_id: "",
+        printed: PrintedCharacteristics {
+            name: "Late Investigator".into(),
+            spell_effects: vec![Effect::Investigate {
+                token: "token.late".into(),
+            }]
+            .into(),
+            ..Default::default()
+        },
+        back_face: None,
+    });
+    let parent = pack.definition_id("Late Investigator").unwrap();
+    assert_eq!(pack.transitive_history(parent), HistoryMask::ALL);
+    pack.register_token(&TokenDefinition {
+        key: "token.late",
+        scryfall_id: None,
+        printed: PrintedCharacteristics {
+            name: "Late Token".into(),
+            spell_effects: vec![
+                Effect::NoteManaTypeSpent,
+                Effect::Investigate {
+                    token: "token.late".into(),
+                },
+            ]
+            .into(),
+            ..Default::default()
+        },
+        back_face: None,
+    });
+    let child = pack.token_id("token.late").unwrap();
+    for id in [parent, child] {
+        let compiled = pack
+            .compiled(id, &pack.definition(id).unwrap().printed)
+            .unwrap();
+        assert_eq!(compiled.spent.is_some(), id == child);
+        assert_eq!(pack.transitive_history(id), HistoryMask::MANA_SPENT);
+    }
+}
+
+#[test]
+fn edited_face_has_its_own_board_and_history_reads() {
+    use crate::state::ability::{Effect, TriggeredAbility};
+    let pack = default_content_pack();
+    let id = pack.definition_id("Forest").unwrap();
+    let printed = &pack.definition(id).unwrap().printed;
+    let original = pack.compiled(id, printed).unwrap();
+    let mut edited = printed.clone();
+    Arc::make_mut(&mut edited)
+        .abilities
+        .push(TriggeredAbility::enters(vec![Effect::NoteManaTypeSpent]));
+    assert!(pack.compiled(id, &edited).is_none());
+    let changed = compiler::analyze_face(&edited, None).unwrap();
+    assert_ne!(original.board, changed.board);
+    assert_eq!(original.history, HistoryMask::EMPTY);
+    assert_eq!(
+        compiler::face_history(pack, id, &edited),
+        HistoryMask::MANA_SPENT
+    );
+    assert!(crate::compiler::spent_mana_read(&edited).unwrap().colors);
 }
