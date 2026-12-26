@@ -6974,4 +6974,47 @@ mod permanents_part_one {
             s.assert_life(1, if drained { 18 } else { 20 });
         }
     }
+
+    #[test]
+    fn haunted_screen_may_activate_again_after_leaving_and_returning() {
+        let mut s = five_color_setup(&["Haunted Screen"]);
+        let screen = s.force_permanent_on_battlefield(0, "Haunted Screen");
+        s.set_player_mana_pool(0, "7");
+        activate(&mut s, screen, 2);
+        settle(&mut s);
+        let card = card_of(&s, screen);
+        move_and_settle(&mut s, card, ZoneType::Hand);
+        let again = s.force_permanent_on_battlefield(0, "Haunted Screen");
+        s.set_player_mana_pool(0, "7");
+        assert!(crate::support::play::offers_ability(&mut s, again, 2));
+    }
+
+    #[test]
+    fn disturbing_mirth_cannot_sacrifice_itself() {
+        use crate::support::play::resolve_top;
+        let mut s = five_color_setup(&["Disturbing Mirth"]);
+        s.set_player_mana_pool(0, "BR");
+        cast(&mut s, "Disturbing Mirth");
+        let hand_before = crate::support::inspect::hand(&s, 0).len();
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Disturbing Mirth").len(),
+            1
+        );
+        assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand_before);
+    }
+
+    #[test]
+    fn leyline_of_hope_copies_each_add_one_to_a_single_life_gain() {
+        let mut s = five_color_setup(&["Leyline of Hope", "Sami's Curiosity"]);
+        s.force_permanent_on_battlefield(0, "Leyline of Hope");
+        s.force_permanent_on_battlefield(0, "Leyline of Hope");
+        let before = s.life(0);
+        s.set_player_mana_pool(0, "G");
+        cast(&mut s, "Sami's Curiosity");
+        settle(&mut s);
+        s.assert_life(0, before + 4);
+    }
 }

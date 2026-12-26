@@ -9,3 +9,11 @@ dsk.ghost_vacuum
 dsk.exorcise
 dsk.unstoppable_slasher
 dsk.violent_urge
+dsk.baseball_bat
+dsk.bear_trap
+dsk.frantic_strength
+dsk.glimmerlight
+dsk.keys_to_the_house
+dsk.saw
+dsk.shardmages_rescue
+dsk.valgavoths_lair
