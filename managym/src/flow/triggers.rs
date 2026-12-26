@@ -3067,7 +3067,7 @@ impl Game {
             .transition_grantors
             .as_deref()
             .is_some_and(|grantors| !grantors.is_empty());
-        if !captured && !self.layer_board().static_kinds.trigger_doubler() {
+        if !captured && !self.layer_board().has_feature(BoardFeature::TriggerDoubler) {
             return 0;
         }
         let events = match event {
@@ -3218,7 +3218,7 @@ impl Game {
         controller: PlayerId,
     ) -> usize {
         let counts = self.recorded_additional_trigger_counts(object);
-        if !board.static_kinds.trigger_doubler() {
+        if !board.has_feature(BoardFeature::TriggerDoubler) {
             return usize::from(counts.any);
         }
         let source = TriggerSourceSnapshot {
@@ -3239,7 +3239,7 @@ impl Game {
         source: &TriggerSourceSnapshot,
     ) -> Option<Arc<[TransitionGrantor]>> {
         use crate::state::card::AdditionalTriggerEvent;
-        if !self.layer_board().static_kinds.trigger_doubler() {
+        if !self.layer_board().has_feature(BoardFeature::TriggerDoubler) {
             return None;
         }
         let mut captured = Vec::new();
@@ -3262,7 +3262,7 @@ impl Game {
         source: &TriggerSourceSnapshot,
     ) -> AdditionalTriggerCounts {
         let counts = self.recorded_additional_trigger_counts(source.object);
-        if self.layer_board().static_kinds.trigger_doubler() {
+        if self.layer_board().has_feature(BoardFeature::TriggerDoubler) {
             self.with_static_trigger_counts(source, counts)
         } else {
             counts
@@ -4045,7 +4045,10 @@ impl Game {
         caster: PlayerId,
     ) -> Vec<(GrantKey, InlineTrigger)> {
         let mut granted = Vec::new();
-        if !self.layer_board().static_kinds.spell_trigger_grant() {
+        if !self
+            .layer_board()
+            .has_feature(BoardFeature::SpellTriggerGrant)
+        {
             return granted;
         }
         self.for_each_functioning_static(Some(caster), |source, ability| {

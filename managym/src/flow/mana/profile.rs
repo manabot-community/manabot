@@ -49,6 +49,11 @@ impl PaymentMask {
         self.0 |= mask.0;
     }
 
+    fn note_non_pt_write(&mut self, dynamic: bool) {
+        self.include(Self::WRITES_NON_PT);
+        self.include_if(Self::DYNAMIC_WRITES_NON_PT, dynamic);
+    }
+
     fn include_if(&mut self, mask: Self, enabled: bool) {
         if enabled {
             self.include(mask);
@@ -236,23 +241,16 @@ impl PaymentProfileBuilder {
             }
             KeywordGrant(grant) => {
                 reads.scope(&grant.scope, grant.condition.as_ref());
-                profile.flags.include_if(
-                    PaymentMask::WRITES_NON_PT,
-                    grant.keywords.has(Keyword::Haste),
-                );
-                profile.flags.include_if(
-                    PaymentMask::DYNAMIC_WRITES_NON_PT,
-                    profile.flags.has(PaymentMask::WRITES_NON_PT)
-                        && (grant.condition.is_some()
-                            || !static_scope_reads_only_types(&grant.scope)),
-                );
+                if grant.keywords.has(Keyword::Haste) {
+                    profile.flags.note_non_pt_write(
+                        grant.condition.is_some() || !static_scope_reads_only_types(&grant.scope),
+                    );
+                }
                 inert_keywords = keywords_payment_inert(grant.keywords);
             }
             TypeGrant(grant) => {
                 reads.scope(&grant.scope, grant.condition.as_ref());
-                profile.flags.include(PaymentMask::WRITES_NON_PT);
-                profile.flags.include_if(
-                    PaymentMask::DYNAMIC_WRITES_NON_PT,
+                profile.flags.note_non_pt_write(
                     grant.condition.is_some() || !static_scope_reads_only_types(&grant.scope),
                 );
             }
@@ -261,19 +259,15 @@ impl PaymentProfileBuilder {
                 if let Some(condition) = &set.condition {
                     reads.condition(condition);
                 }
-                profile.flags.include(PaymentMask::WRITES_NON_PT);
-                profile.flags.include_if(
-                    PaymentMask::DYNAMIC_WRITES_NON_PT,
+                profile.flags.note_non_pt_write(
                     set.condition.is_some() || !reads_only_types(&set.predicate),
                 );
             }
             GrantsAnyColorManaAbility(predicate) => {
                 reads.predicate(predicate);
-                profile.flags.include(PaymentMask::WRITES_NON_PT);
-                profile.flags.include_if(
-                    PaymentMask::DYNAMIC_WRITES_NON_PT,
-                    !reads_only_types(predicate),
-                );
+                profile
+                    .flags
+                    .note_non_pt_write(!reads_only_types(predicate));
             }
             CostModification(modifier) => {
                 let never_mana = |kind: &Option<ActivatedKind>| {
@@ -282,7 +276,7 @@ impl PaymentProfileBuilder {
                         Some(ActivatedKind::Equip | ActivatedKind::PowerUp | ActivatedKind::Boast)
                     )
                 };
-                let (source, keyword) = match &modifier.subject {
+                let (source, non_mana) = match &modifier.subject {
                     CostSubject::Activated {
                         source,
                         ability,
@@ -299,41 +293,32 @@ impl PaymentProfileBuilder {
                 }
                 // Equip and power-up are never mana abilities, so no payment
                 // step reads their price; exhaust abilities can be.
-                if !keyword {
+                if !non_mana {
                     if let Some(source) = source {
                         reads.predicate(source);
                     }
                     reads.cost_modification(modifier);
+                    profile.flags.note_non_pt_write(true);
                 }
-                profile.flags.include_if(
-                    PaymentMask::WRITES_NON_PT | PaymentMask::DYNAMIC_WRITES_NON_PT,
-                    !keyword,
-                );
             }
             Restriction(rule) if restricts_payment(&rule.kind) => {
                 reads.scope(&rule.scope, rule.unless.as_ref());
-                profile.flags.include(PaymentMask::WRITES_NON_PT);
-                profile.flags.include_if(
-                    PaymentMask::DYNAMIC_WRITES_NON_PT,
+                profile.flags.note_non_pt_write(
                     rule.unless.is_some() || !static_scope_reads_only_types(&rule.scope),
                 );
             }
             HasActivatedAbilitiesOf { predicate, .. } => {
                 reads.inherited_abilities(predicate);
-                profile
-                    .flags
-                    .include(PaymentMask::WRITES_NON_PT | PaymentMask::DYNAMIC_WRITES_NON_PT);
+                profile.flags.note_non_pt_write(true);
             }
             AttachedHas(ability) => {
                 reads = mana_ability_reads(ability).unwrap_or_default();
                 profile.flags.include(PaymentMask::WRITES_NON_PT);
             }
             ActivateAbilitiesAsThoughHaste(predicate) => {
-                profile.flags.include(PaymentMask::WRITES_NON_PT);
-                profile.flags.include_if(
-                    PaymentMask::DYNAMIC_WRITES_NON_PT,
-                    !reads_only_types(predicate),
-                );
+                profile
+                    .flags
+                    .note_non_pt_write(!reads_only_types(predicate));
             }
             HasChosenCreatureType | HasChosenBasicLandType | AttachedSetsCharacteristics(_) => {
                 profile.flags.include(PaymentMask::WRITES_NON_PT);
@@ -488,16 +473,13 @@ impl PaymentProfileBuilder {
                 );
             }
             Copy(_) | HasAbilitiesOfSource => {
-                self.flags
-                    .include(PaymentMask::WRITES_NON_PT | PaymentMask::DYNAMIC_WRITES_NON_PT);
+                self.flags.note_non_pt_write(true);
             }
             GrantStatic(ability) => {
-                self.flags.include(PaymentMask::WRITES_NON_PT);
-                if Self::for_static(ability)
-                    .is_some_and(|inner| inner.flags.has(PaymentMask::DYNAMIC_WRITES_NON_PT))
-                {
-                    self.flags.include(PaymentMask::DYNAMIC_WRITES_NON_PT);
-                }
+                self.flags.note_non_pt_write(
+                    Self::for_static(ability)
+                        .is_some_and(|inner| inner.flags.has(PaymentMask::DYNAMIC_WRITES_NON_PT)),
+                );
             }
             StateBasedActionDoesntApply(_)
             | SetName(_)
@@ -591,10 +573,6 @@ impl PaymentProfileBuilder {
                 self.add_reads(reads);
                 self.add_replacement(effect);
             }
-            ReplacementEffect::ExileInstead | ReplacementEffect::ExileOnResolve { .. } => {
-                self.flags
-                    .include(PaymentMask::COUNTER_OR_ZONE_REPLACEMENTS);
-            }
             ReplacementEffect::Skip { .. } => self.flags.include(PaymentMask::SKIP_REPLACEMENTS),
             // Destruction is no payment event.
             ReplacementEffect::Regenerate
@@ -627,7 +605,9 @@ impl PaymentProfileBuilder {
             ReplacementEffect::ModifyLifeGain { .. } => {
                 self.flags.include(PaymentMask::LIFE_REPLACEMENTS)
             }
-            ReplacementEffect::ExileIfWouldDie { .. }
+            ReplacementEffect::ExileInstead
+            | ReplacementEffect::ExileOnResolve { .. }
+            | ReplacementEffect::ExileIfWouldDie { .. }
             | ReplacementEffect::EnterZoneInstead { .. }
             | ReplacementEffect::GraveyardInstead { .. }
             | ReplacementEffect::ModifyCounters { .. } => self

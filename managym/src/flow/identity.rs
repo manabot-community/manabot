@@ -256,7 +256,7 @@ impl Game {
         &self,
         id: CardDefId,
         source: Option<ObjectId>,
-    ) -> Option<crate::cards::content_pack::SpentManaRead> {
+    ) -> Option<crate::compiler::SpentManaRead> {
         let pack = default_content_pack();
         let face = source
             .and_then(|object| self.source_face(object, id))

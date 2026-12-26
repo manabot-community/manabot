@@ -146,13 +146,6 @@ pub(crate) fn accesses_outside_game(id: CardDefId) -> bool {
         .is_some_and(|row| row.compiled.accesses_outside_game)
 }
 
-/// What the definition can read from the mana on its payment receipt.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct SpentManaRead {
-    pub(crate) colors: bool,
-    pub(crate) sources: bool,
-}
-
 /// A cast can show a different face from the catalog row (CR 601.2a).
 /// Only share the lookup for the exact immutable printing, never its truth value.
 #[inline(never)]
@@ -1134,7 +1127,7 @@ mod token_noun_tests {
 
 #[test]
 fn late_registration_resolves_history_through_created_tokens() {
-    use crate::state::ability::Effect;
+    use crate::state::ability::{Effect, EffectValue};
     let mut pack = default_content_pack().clone();
     pack.register_card(CardDefinition {
         key: "test.investigator",
@@ -1157,7 +1150,7 @@ fn late_registration_resolves_history_through_created_tokens() {
         printed: PrintedCharacteristics {
             name: "Late Token".into(),
             spell_effects: vec![
-                Effect::NoteManaTypeSpent,
+                Effect::draw_cards(EffectValue::ManaSpentToCast { color: None }),
                 Effect::Investigate {
                     token: "token.late".into(),
                 },
@@ -1168,11 +1161,12 @@ fn late_registration_resolves_history_through_created_tokens() {
         back_face: None,
     });
     let child = pack.token_id("token.late").unwrap();
+    assert_eq!(pack.row(parent).unwrap().compiled.spent, None);
+    assert_eq!(
+        pack.row(child).unwrap().compiled.spent,
+        Some(Default::default())
+    );
     for id in [parent, child] {
-        let compiled = pack
-            .compiled(id, &pack.definition(id).unwrap().printed)
-            .unwrap();
-        assert_eq!(compiled.spent.is_some(), id == child);
         assert_eq!(pack.transitive_history(id), HistoryMask::MANA_SPENT);
     }
 }

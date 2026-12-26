@@ -61,7 +61,7 @@ use crate::{
         proposed_event::{
             CounterProvenance, DiscardCause, EventBinding, EventCause, ProposedEvent,
         },
-        statics::{Asker, Characteristics, LayerBoard},
+        statics::{Asker, BoardFeature, Characteristics, LayerBoard},
         turn::StepKind,
     },
     state::{
@@ -5405,7 +5405,7 @@ impl Game {
             || multipliers.is_some()
             // Releasing a link can change supplies_payment_rules without a board write.
             || !self.state.exile_links.is_empty()
-            || (may_trigger && board.static_kinds.trigger_doubler())
+            || (may_trigger && board.has_feature(BoardFeature::TriggerDoubler))
         {
             None
         } else {

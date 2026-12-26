@@ -3,12 +3,9 @@
 
 use std::{any::Any, collections::BTreeSet};
 
-use super::CompiledFace;
+use super::{CompiledFace, SpentManaRead};
 use crate::{
-    cards::{
-        content_pack::{ContentPack, SpentManaRead},
-        ContentError,
-    },
+    cards::{content_pack::ContentPack, ContentError},
     flow::{
         history_reads::{HistoryMask, PlayerHistoryFact as Player},
         statics::BoardFeatures,
@@ -66,9 +63,7 @@ struct Analysis<'a> {
     runtime_op: Option<&'static str>,
     accesses_outside_game: bool,
     reads: HistoryMask,
-    amount: bool,
-    colors: bool,
-    sources: bool,
+    spent: Option<SpentManaRead>,
     // Walk visits the comparison before its operands. Only the exact
     // operand covered by a turn flag can skip its object-history read.
     skip_value: Option<*const EffectValue>,
@@ -77,7 +72,7 @@ struct Analysis<'a> {
 pub(crate) fn spent_mana_read(face: &PrintedCharacteristics) -> Option<SpentManaRead> {
     let mut analysis = Analysis::default();
     face.walk(&mut analysis);
-    analysis.spent()
+    analysis.spent
 }
 
 pub(crate) fn history(program: &impl Walk) -> HistoryMask {
@@ -150,7 +145,7 @@ pub(crate) fn analyze_face(
             .iter()
             .map(|ability| ability.trigger_rule().context_reads())
             .collect(),
-        spent: analysis.spent(),
+        spent: analysis.spent,
         board: BoardFeatures::of(face),
         payment: crate::flow::mana::PaymentProfileBuilder::printed(face),
         as_cast: face.as_cast_condition().map(Box::new),
@@ -161,13 +156,6 @@ pub(crate) fn analyze_face(
 }
 
 impl Analysis<'_> {
-    fn spent(&self) -> Option<SpentManaRead> {
-        (self.colors || self.amount || self.sources).then_some(SpentManaRead {
-            colors: self.colors,
-            sources: self.sources,
-        })
-    }
-
     fn reference(&mut self, kind: fn(Box<str>) -> Reference, name: &str) {
         if let Some(references) = &mut self.references {
             references.push(kind(name.into()));
@@ -185,7 +173,7 @@ impl Analysis<'_> {
             Effect::Learn => self.accesses_outside_game = true,
             Effect::SetDayNight(_) => self.reads.include(Player::SpellsCast.bit(LastTurn)),
             Effect::NoteManaTypeSpent => {
-                self.colors = true;
+                self.spent.get_or_insert_default().colors = true;
                 self.reads.include(HistoryMask::MANA_SPENT);
             }
             Effect::CreateEmblem { key } => self.reference(Reference::Emblem, key),
@@ -284,12 +272,11 @@ impl Visitor for Analysis<'_> {
             }
             match value {
                 EffectValue::ManaSpentToCast { color } => {
-                    self.amount = true;
-                    self.colors |= color.is_some();
+                    self.spent.get_or_insert_default().colors |= color.is_some();
                     HistoryMask::MANA_SPENT
                 }
                 EffectValue::ColorsSpentToCast => {
-                    self.colors = true;
+                    self.spent.get_or_insert_default().colors = true;
                     HistoryMask::MANA_SPENT
                 }
                 _ => value_history(value),
@@ -314,7 +301,7 @@ impl Visitor for Analysis<'_> {
                 Condition::SourceDealtDamage => HistoryMask::SOURCE_DAMAGE,
                 Condition::SourceDamagedCreatureThisTurn => HistoryMask::DAMAGE_PAIRS,
                 Condition::SpellManaFrom(p) | Condition::TriggeringSpellManaFrom(p) => {
-                    self.sources = true;
+                    self.spent.get_or_insert_default().sources = true;
                     let spell = matches!(condition, Condition::SpellManaFrom(_));
                     if spell || p.source_relation != Some(SourceRelation::This) {
                         if let Some(catalog) = &mut self.catalog {
@@ -371,7 +358,7 @@ impl Visitor for Analysis<'_> {
             match property {
                 ObjectProperty::ManaSpent => HistoryMask::MANA_SPENT,
                 ObjectProperty::ColorsSpent => {
-                    self.colors = true;
+                    self.spent.get_or_insert_default().colors = true;
                     HistoryMask::MANA_SPENT
                 }
                 _ => return,

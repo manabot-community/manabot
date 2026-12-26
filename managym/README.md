@@ -268,59 +268,32 @@ its recorded `DefinitionKind` (`Card`, `BackFace`, `MeldResult`, `Token`,
 `Emblem`), `fixture` flag, and precomputed `CompiledFace` metadata. Read the
 row with `row(id)` or iterate `rows()`.
 Pool admission, state edits and Python consumers use this classification.
-Inside the engine, look up compiled facts using both the id and the face.
 
-```rust
-let pack = default_content_pack();
-let id = pack.definition_id("Faerie Fencing").unwrap();
-let face = &pack.definition(id).unwrap().printed;
+At registration, `compiler::lower` adds Ward, Vanishing and Fading triggers
+to `row.definition.printed`. Objects execute the same programs that serializers
+walk. Serde names serve as stable token IDs, so `TriggeredAbility` still
+serializes as `Ability::Triggered` on `0.4.x`. Programmatic registration
+panics on [runtime-only effects](../docs/engine.md#cards-as-programs).
 
-// Exact registered face (printed, inset, or split-left): O(1) lookup.
-let compiled = pack.compiled(id, face).expect("registered face");
-assert!(compiled.as_cast.is_some());
+Use `pack.compiled(id, face)` for the exact registered printing, inset or
+left half of a split card. A back face has its own row. Copy exceptions and
+edits can keep the id while changing the face. When lookup returns `None`,
+compute the requested facts from the actual face.
 
-// Copy exceptions or edits can keep CardDefId. Recompute the requested
-// facts from the edited face when the pointer check fails.
-let mut edited = Arc::clone(face);
-Arc::make_mut(&mut edited).spell_effects = Default::default();
-assert!(pack.compiled(id, &edited).is_none());
-```
-
-During registration, `compiler::lower` normalizes Ward, Vanishing, and Fading
-keyword triggers in place on `row.definition.printed`. The compiler rejects
-five runtime-only `Effect` variants (`BindColor`, `RestoreController`,
-`EnterRoom`, `ChooseRingBearer`, and `Enlist`) with `ContentError`.
-Programmatic `register_card` and `register_token` calls panic on invalid input.
-
-`compiler::deps` records each face's history reads, payment receipt reads,
-cast condition, outside-game access and possible board mechanics and trigger
-events. Each inset and split-left face gets its own entry. A back face
-gets its own row. The cold board filter and the layered board share the
-same `StaticMask` classification. The former includes possible abilities,
-while the latter counts only functioning ones.
-
-`state/src/ability.rs` separates two questions about context. `ValueNeeds`
-checks which bindings an evaluator supplies. `ContextMask` records which
-facts a program reads. For example, both `TimesKicked` and
-`TimesAdditionalCostPaid` read the source's cast payment, but only
-`TimesAdditionalCostPaid` can run during spell pricing.
-
-`compiler::deps` stores a mask for each printed trigger before mode selection
-and for each nonmodal spell. The trigger mask includes the intervening
-condition. Selected modes, spliced instructions, granted abilities and
-edited faces use the same analysis on their actual instructions. A delayed
-program keeps only source reads from its enclosing resolution.
-
-An open match uses `ContentPack::transitive_history(id)` to include history
-readers reached through tokens, emblems, meld results and back faces. Late
-registration clears this cache so previously unresolved references can
-resolve. Closed matches use `HistoryMask::closed` to keep hidden rosters
-private. Payment receipt reads remain local to the source face.
-
-Objects execute the same `row.definition.printed` that serializers walk.
-Serde names serve as stable token IDs. For example, `TriggeredAbility`
-serializes as `Ability::Triggered` on `0.4.x`, preserving `catalog_tokens`,
-`content_digest`, public definitions and replay identities.
+- `BoardFeature` uses the same bits for possible printed rules and
+  functioning rules on the layered board. A positive match on the printing
+  still needs a layer check.
+- Open matches use `ContentPack::transitive_history(id)` to include tokens,
+  emblems, meld results and back faces. Late registration clears the cache.
+  Closed matches use `HistoryMask::closed` to keep rosters private.
+  Payment receipt reads stay local to the source face.
+- `ValueNeeds` checks evaluator bindings. `ContextMask` records which facts a
+  program reads. Both `TimesKicked` and `TimesAdditionalCostPaid` read the
+  source's cast payment, but only the latter can run during spell pricing.
+  The compiler caches context reads for nonmodal spells and printed triggers
+  including their intervening conditions. Analyze chosen modes, splices and
+  grants from the instructions in play. Delayed programs retain only source
+  reads from the enclosing resolution.
 
 In a game every object has a kind (`ObjectKind::Card`, `Token`, `Emblem` or
 `Copy`): a token is never

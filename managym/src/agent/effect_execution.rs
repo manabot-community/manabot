@@ -2053,14 +2053,9 @@ fn shown_contributions(
     })
 }
 
-/// Whether the frame of `source` shows
-/// anything of `spent`, what was paid for it or for the spell that became
-/// it. It does when the payment says something the frame does not: another
-/// object contributed (`shown_contributions`), life was paid, a spend effect
-/// applied (Animal Attendant's counter), or the definition counts the mana
-/// spent (Toph, converge). Mana that no rule reads, and the source's own
-/// printed cost, stay on the receipt and out of the observation.
-pub(crate) fn receipt_matters(
+/// Hide the source's own printed cost and mana no rule reads, unless
+/// another contribution or spend effect makes the receipt visible.
+fn receipt_matters(
     spent: &PaymentReceipt,
     source: Option<ObjectId>,
     reads_mana: impl FnOnce() -> bool,
@@ -2420,13 +2415,24 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
             out.summary(|| format!("Additional entry counters: {}.", counters.note()));
         }
     }
-    if let Some(spent) = super::continuation::stack_receipt(game, object) {
+    let source = object.source_object();
+    let spent = match object {
+        StackObject::Spell(spell) => &spell.spent,
+        StackObject::TriggeredAbility(ability) => &ability.spent,
+        StackObject::ActivatedAbility(ability) => &ability.paid,
+    };
+    if receipt_matters(spent, source, || {
+        object
+            .source_definition_id()
+            .and_then(|id| game.spent_mana_read(id, source))
+            .is_some()
+    }) {
         if context.reads(ContextMask::SPELL_MANA_SOURCES) {
             for origin in spent.mana_sources() {
                 out.object(field::PAID_SOURCE, origin.object);
             }
         }
-        out.receipt(spent, object.source_object(), false, || {
+        out.receipt(spent, source, false, || {
             context.reads(ContextMask::PAID_COST)
         });
     }
@@ -2573,21 +2579,18 @@ fn project_frame(
     if effect.countered != 0 {
         out.field(field::COUNTERED_THIS_WAY, &effect.countered);
     }
-    let mana_read = (!effect.spent.is_empty())
-        .then(|| {
-            effect
-                .source()
-                .and_then(|object| game.observed_source_definition(object))
-                .and_then(|id| game.spent_mana_read(id, effect.source()))
-        })
-        .flatten();
-    if receipt_matters(&effect.spent, effect.source(), || mana_read.is_some()) {
+    let source = effect.source();
+    let mana_read = source
+        .filter(|_| !effect.spent.is_empty())
+        .and_then(|object| game.observed_source_definition(object))
+        .and_then(|id| game.spent_mana_read(id, source));
+    if receipt_matters(&effect.spent, source, || mana_read.is_some()) {
         if mana_read.is_some_and(|read| read.sources) {
             for origin in effect.spent.mana_sources() {
                 out.object(field::PAID_SOURCE, origin.object);
             }
         }
-        out.receipt(&effect.spent, effect.source(), false, || {
+        out.receipt(&effect.spent, source, false, || {
             frame_reads_paid_cost(effect, following)
         });
     }

@@ -43,7 +43,7 @@ use crate::{
             GraveyardExileNeed, Help, HelpSource, Operation, Payment, TappedReturn, FORAGE_CARDS,
         },
         proposed_event::{EntryFace, EventBinding, LibraryDeparture, ZoneEntry},
-        statics::{Asker, CastProhibition, PlayerPlayRules},
+        statics::{Asker, BoardFeature, CastProhibition, PlayerPlayRules},
         turn::{PhaseKind, StepKind},
     },
     state::{
@@ -1612,7 +1612,7 @@ impl Game {
         cast: &CastChoices,
     ) -> smallvec::SmallVec<[CostGrant; 2]> {
         let mut grants = smallvec::SmallVec::new();
-        if !self.with_layer_board(|board| board.static_kinds.spells_have_conspire()) {
+        if !self.with_layer_board(|board| board.has_feature(BoardFeature::SpellsHaveConspire)) {
             return grants;
         }
         self.for_each_functioning_static(Some(player), |source, ability| {
@@ -3476,7 +3476,7 @@ impl Game {
         cast: &CastChoices,
     ) -> smallvec::SmallVec<[CasualtyInstance; 2]> {
         let mut instances = smallvec::SmallVec::new();
-        if !self.with_layer_board(|board| board.static_kinds.spells_have_casualty()) {
+        if !self.with_layer_board(|board| board.has_feature(BoardFeature::SpellsHaveCasualty)) {
             return instances;
         }
         self.for_each_functioning_static(Some(player), |source, ability| {
@@ -3930,7 +3930,7 @@ impl Game {
             .alternative_costs
             .iter()
             .for_each(&mut visit);
-        if self.with_layer_board(|board| board.static_kinds.spells_have_alternative()) {
+        if self.with_layer_board(|board| board.has_feature(BoardFeature::SpellsHaveAlternative)) {
             let caster = self.caster_of(object, cast);
             self.for_each_functioning_static(None, |source, ability| {
                 if let StaticAbility::SpellsHaveAlternative {
@@ -4107,7 +4107,7 @@ impl Game {
             .mana_assists
             .iter()
             .for_each(&mut grant);
-        if self.with_layer_board(|board| board.static_kinds.spells_have_assist()) {
+        if self.with_layer_board(|board| board.has_feature(BoardFeature::SpellsHaveAssist)) {
             self.for_each_functioning_static(Some(player), |source, ability| {
                 if let StaticAbility::SpellsHaveAssist {
                     predicate,

@@ -20,7 +20,7 @@ pub(crate) struct CompiledFace {
     /// Before mode selection, in printed ability slot order.
     pub(crate) triggers: Box<[ContextMask]>,
     pub(crate) history: crate::flow::history_reads::HistoryMask,
-    pub(crate) spent: Option<crate::cards::content_pack::SpentManaRead>,
+    pub(crate) spent: Option<SpentManaRead>,
     pub(crate) payment: Option<crate::flow::mana::PaymentProfileBuilder>,
     pub(crate) board: crate::flow::statics::BoardFeatures,
     pub(crate) references: Box<[deps::Reference]>,
@@ -28,4 +28,11 @@ pub(crate) struct CompiledFace {
     /// Includes inset spells, e.g. the Adventure on Fae of Wishes.
     #[cfg(any(feature = "python", test))]
     pub(crate) accesses_outside_game: bool,
+}
+
+/// A present read with neither flag counts only the amount spent.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SpentManaRead {
+    pub(crate) colors: bool,
+    pub(crate) sources: bool,
 }

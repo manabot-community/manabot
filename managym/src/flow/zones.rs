@@ -21,7 +21,7 @@ use crate::{
             EntryFace, EventBatch, EventBinding, EventResult, LibraryDeparture, MadnessMove,
             MoveContext, PendingEvent, ProposedEvent, ReplacementId, ZoneEntry,
         },
-        statics::{Asker, LayerBoard},
+        statics::{Asker, BoardFeature, LayerBoard},
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
@@ -501,7 +501,7 @@ impl Game {
         use crate::state::ability::{Effect, ObjectSelector};
         use crate::state::card::Restriction;
         use crate::state::effect::{EffectDuration, Modification};
-        if !self.may_have_board_feature(super::statics::BoardFeature::MayNotUntap) {
+        if !self.may_have_board_feature(BoardFeature::MayNotUntap) {
             return None;
         }
         let asked = self
@@ -551,7 +551,7 @@ impl Game {
             ability::{Effect, ObjectSelector},
             predicate::CardPredicate,
         };
-        if !self.may_have_board_feature(super::statics::BoardFeature::UntapLimit) {
+        if !self.may_have_board_feature(BoardFeature::UntapLimit) {
             return None;
         }
         // Each distinct predicate keeps its smallest limit; a source ability
@@ -740,7 +740,7 @@ impl Game {
         for cost in self.state[card].miracle_costs() {
             offer(cost);
         }
-        if self.with_layer_board(|board| board.static_kinds.cards_in_hand_have_miracle()) {
+        if self.with_layer_board(|board| board.has_feature(BoardFeature::CardsInHandHaveMiracle)) {
             self.for_each_functioning_static(Some(player), |source, ability| {
                 if let StaticAbility::CardsInHandHaveMiracle { predicate, cost } = ability {
                     if self.object_matches_predicate(card, predicate, Asker::Source(source.object))

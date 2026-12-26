@@ -30,7 +30,7 @@ use crate::{
             CounterProvenance, DiscardCause, EntryFace, EventBatch, EventBinding, EventCause,
             LibraryDeparture, ProposedDamageTarget, ProposedEvent, TokenSource, ZoneEntry,
         },
-        statics::{Asker, Characteristics, LayerBoard},
+        statics::{Asker, BoardFeature, Characteristics, LayerBoard},
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
         value::{bind_departed_source, evaluate_value, TriggeringContext, ValueEnv},
     },
@@ -9144,7 +9144,7 @@ impl Game {
         let view = board.view(id);
         let opposing = permanent.controller != controller;
         let ignores_hexproof = || {
-            board.static_kinds.ignore_hexproof()
+            board.has_feature(BoardFeature::IgnoreHexproof)
                 && self.has_functioning_static_on_board(board, Some(controller), |source, ability| {
                     matches!(ability, StaticAbility::IgnoreHexproof(predicate)
                         if self.permanent_matches_predicate_on_board(id, predicate, Asker::Source(source.object), board))
