@@ -919,42 +919,8 @@ impl<'a> ReferenceCensus<'a> {
         }
     }
 
-    // A resolving trigger remains stacked through its last instruction (CR 608.2).
-    // Only a rule that inspects mana origins can distinguish those sources after
-    // the spell leaves. Its copyable choices are visited separately.
-    fn walk_trigger_mana_sources(
-        &mut self,
-        context: Option<Target>,
-        reads_sources: impl FnOnce() -> bool,
-    ) {
-        let Some(Target::StackSpell(spell)) = context else {
-            return;
-        };
-        let Some(spell) = self.game.state.spell_lki.get(&spell) else {
-            return;
-        };
-        if reads_sources() {
-            for origin in spell.spent.mana().iter().filter_map(|unit| unit.source) {
-                self.mark_object(origin.object);
-            }
-        }
-    }
-
-    // CR 400.7: a pending or stacked trigger whose context is a departed
-    // permanent can still name the card it became, so that card is not
-    // interchangeable with an identically named card in the same zone.
-    fn walk_trigger_departure_arrivals(
-        &mut self,
-        context: Option<Target>,
-        reads_triggering: impl FnOnce() -> bool,
-    ) {
-        if let Some(Target::Permanent(departed)) = context {
-            if reads_triggering() {
-                self.mark_departure_arrivals(departed);
-            }
-        }
-    }
-
+    // CR 400.7: a departed permanent can still distinguish the card it became
+    // from an identical card in the same zone.
     fn mark_departure_arrivals(&mut self, departed: PermanentId) {
         let game = self.game;
         let Some(object) = game
@@ -977,22 +943,17 @@ impl<'a> ReferenceCensus<'a> {
             id: _,
             source_definition_id: _,
         } = trigger;
-        self.walk_trigger_occurrence(occurrence, answers);
-        self.walk_trigger_mana_sources(trigger.context, || {
-            super::resolution::stacked_trigger_rule(trigger).reads_for_modes(
-                ContextRead::TriggeringSpellManaSources,
-                Some(&trigger.chosen_modes),
-            )
-        });
-        self.walk_trigger_departure_arrivals(trigger.context, || {
+        self.walk_trigger_occurrence(occurrence, answers, |read| {
             super::resolution::stacked_trigger_rule(trigger)
-                .reads_for_modes(ContextRead::TriggeringObject, Some(&trigger.chosen_modes))
+                .reads_for_modes(read, Some(&trigger.chosen_modes))
         });
     }
+
     fn walk_trigger_occurrence(
         &mut self,
         trigger: &crate::state::stack_object::TriggerOccurrence,
         answers: &crate::state::stack_object::TargetAnswers,
+        reads: impl Fn(ContextRead) -> bool,
     ) {
         let crate::state::stack_object::TriggerOccurrence {
             program: _,
@@ -1033,6 +994,24 @@ impl<'a> ReferenceCensus<'a> {
         self.walk_departed(departed.as_deref());
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
         self.mark_opt_grant_key(*acquired);
+
+        // A resolving trigger remains stacked through its last instruction (CR 608.2).
+        match *context {
+            Some(Target::Permanent(id)) if reads(ContextRead::TriggeringObject) => {
+                self.mark_departure_arrivals(id);
+            }
+            Some(Target::StackSpell(id)) => {
+                let Some(spell) = self.game.state.spell_lki.get(&id) else {
+                    return;
+                };
+                if reads(ContextRead::TriggeringSpellManaSources) {
+                    for origin in spell.spent.mana().iter().filter_map(|unit| unit.source) {
+                        self.mark_object(origin.object);
+                    }
+                }
+            }
+            _ => {}
+        }
     }
 
     fn walk_activated_ability_on_stack(&mut self, ability: &ActivatedAbilityOnStack) {
@@ -1079,23 +1058,14 @@ impl<'a> ReferenceCensus<'a> {
             attacker,
             modes_chosen: _,
         } = trigger;
-        self.walk_trigger_occurrence(occurrence, &targets.answers);
         self.mark_opt_permanent(*attacker);
         let game = self.game;
-        self.walk_trigger_mana_sources(trigger.context, || {
-            game.pending_trigger_rule(trigger).is_none_or(|rule| {
-                rule.reads_for_modes(
-                    ContextRead::TriggeringSpellManaSources,
-                    trigger.final_modes(),
-                )
-            })
-        });
-        self.walk_trigger_departure_arrivals(trigger.context, || {
-            game.pending_trigger_rule(trigger).is_none_or(|rule| {
-                rule.reads_for_modes(ContextRead::TriggeringObject, trigger.final_modes())
-            })
+        self.walk_trigger_occurrence(occurrence, &targets.answers, |read| {
+            game.pending_trigger_rule(trigger)
+                .is_none_or(|rule| rule.reads_for_modes(read, trigger.final_modes()))
         });
     }
+
     fn walk_departed(&mut self, departed: Option<&Departed>) {
         match departed {
             Some(Departed::Spell(copy)) => self.walk_spell_on_stack(&copy.spell),

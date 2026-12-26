@@ -2970,30 +2970,26 @@ impl Game {
             .unwrap_or(usize::MAX);
         // CR 202.3e, 601.2b: permission to cast a spell of limited mana
         // value uses its announced X once it is on the stack.
-        let permission_limit = self
-            .cast_play_permission(object, cast)
-            .and_then(|permission| {
-                let controller = match &permission {
-                    PlayPermission::Static(entry) => entry.controller,
-                    _ => player,
-                };
-                permission
-                    .terms()
-                    .max_mana_value
-                    .as_ref()
-                    .map(|limit| self.play_limit(limit, controller))
-            });
-        let permission_floor = self
-            .cast_play_permission(object, cast)
-            .and_then(|permission| permission.terms().predicate.min_mana_value);
+        let permission = self.cast_play_permission(object, cast);
+        let floor = permission
+            .as_ref()
+            .and_then(|p| p.terms().predicate.min_mana_value);
+        let ceiling = permission.as_ref().and_then(|permission| {
+            let limit = permission.terms().max_mana_value.as_ref()?;
+            let controller = match permission {
+                PlayPermission::Static(entry) => entry.controller,
+                _ => player,
+            };
+            Some(self.play_limit(limit, controller))
+        });
         let permission_allows = move |x| {
-            let bounded = permission_limit.is_some() || permission_floor.is_some();
-            !bounded || {
-                let announced = self.announced(object, cast.clone(), x);
-                let value = announced.mana_value(&self.state[object], spell);
-                permission_limit.is_none_or(|limit| i32::from(value) <= limit)
-                    && permission_floor.is_none_or(|floor| value >= floor)
+            if floor.is_none() && ceiling.is_none() {
+                return true;
             }
+            let announced = self.announced(object, cast.clone(), x);
+            let value = announced.mana_value(&self.state[object], spell);
+            floor.is_none_or(|min| value >= min)
+                && ceiling.is_none_or(|max| i32::from(value) <= max)
         };
         let limit = u8::try_from(target_limit.min(cost_limit)).unwrap_or(u8::MAX);
         let min = spell.x_min;
