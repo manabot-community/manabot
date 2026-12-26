@@ -6816,3 +6816,167 @@ mod instants {
         );
     }
 }
+
+mod creatures_part_four {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard, Scenario},
+        inspect::{can_activate, counters, library, permanent_named, zone_of},
+        play::{activate_first, cast, enter_and_settle, settle, spend_colorless},
+    };
+    use managym::state::{
+        game_object::{PermanentId, Target},
+        player::ManaPayment,
+        zone::ZoneType,
+    };
+
+    fn auto(names: &[&str]) -> Scenario {
+        let mut s = five_color_setup(names);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s
+    }
+
+    fn power_toughness(s: &Scenario, id: PermanentId) -> (i32, i32) {
+        let c = s.game().characteristics(id);
+        (c.power, c.toughness)
+    }
+
+    fn graveyard_filler(s: &mut Scenario, count: usize) {
+        for i in 0..count {
+            plant_in_graveyard(s, 0, ["Consider", "Opt"][i % 2]);
+        }
+    }
+
+    #[test]
+    fn sunshower_druid_counters_and_gains_life_or_fizzles_whole() {
+        for fizzle in [false, true] {
+            let mut s = auto(&["Sunshower Druid", "Gray Ogre", "Stab"]);
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            cast(&mut s, "Sunshower Druid");
+            settle_until_target(&mut s);
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            if fizzle {
+                cast(&mut s, "Stab");
+                assert!(s.choose_target(Target::Permanent(ogre)));
+            }
+            settle(&mut s);
+            s.assert_life(0, if fizzle { 20 } else { 21 });
+            if !fizzle {
+                assert_eq!(counters(&s, ogre), 1);
+            }
+        }
+    }
+
+    fn settle_until_target(s: &mut Scenario) {
+        use managym::agent::action::ActionSpaceKind;
+        crate::support::play::pass_until(s, ActionSpaceKind::ChooseTarget);
+    }
+
+    #[test]
+    fn teapot_slinger_deals_two_when_the_fourth_mana_is_spent() {
+        let mut s = auto(&["Teapot Slinger", "Hill Giant", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Teapot Slinger");
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+        s.assert_life(1, 20);
+        cast(&mut s, "Hill Giant");
+        settle(&mut s);
+        s.assert_life(1, 18);
+    }
+
+    #[test]
+    fn wandertale_mentor_grows_on_expend_four() {
+        let mut s = auto(&["Wandertale Mentor", "Hill Giant", "Gray Ogre"]);
+        let mentor = s.force_permanent_on_battlefield(0, "Wandertale Mentor");
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert_eq!(counters(&s, mentor), 0);
+        cast(&mut s, "Hill Giant");
+        settle(&mut s);
+        assert_eq!(counters(&s, mentor), 1);
+        assert_eq!(power_toughness(&s, mentor), (3, 3));
+    }
+
+    #[test]
+    fn tempest_angler_counts_only_noncreature_spells() {
+        let mut s = auto(&["Tempest Angler", "Gray Ogre", "Consider"]);
+        let angler = s.force_permanent_on_battlefield(0, "Tempest Angler");
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert_eq!(counters(&s, angler), 0);
+        cast(&mut s, "Consider");
+        settle(&mut s);
+        assert_eq!(counters(&s, angler), 1);
+    }
+
+    #[test]
+    fn thought_shucker_threshold_works_once_per_permanent() {
+        let mut s = auto(&["Thought Shucker", "Consider", "Opt"]);
+        let shucker = s.force_permanent_on_battlefield(0, "Thought Shucker");
+        graveyard_filler(&mut s, 6);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_activate(&s, shucker), "six cards is not threshold");
+        graveyard_filler(&mut s, 1);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let hand = s.zone_size(0, ZoneType::Hand);
+        activate_first(&mut s, shucker);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(counters(&s, shucker), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_activate(&s, shucker), "only once");
+    }
+
+    #[test]
+    fn tidecaller_mentor_bounces_only_with_threshold() {
+        for filler in [6, 7] {
+            let mut s = auto(&["Tidecaller Mentor", "Gray Ogre", "Consider", "Opt"]);
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            graveyard_filler(&mut s, filler);
+            let ogre_card = crate::support::inspect::card_of(&s, ogre);
+            cast(&mut s, "Tidecaller Mentor");
+            if filler == 7 {
+                settle_until_target(&mut s);
+                assert!(s.choose_target(Target::Permanent(ogre)));
+            }
+            settle(&mut s);
+            let zone = zone_of(&s, crate::support::inspect::now(&s, ogre_card));
+            assert_eq!(zone == Some(ZoneType::Hand), filler == 7, "{filler}");
+        }
+    }
+
+    #[test]
+    fn treeguard_duo_counts_creatures_including_itself() {
+        let mut s = auto(&["Treeguard Duo", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Treeguard Duo");
+        settle_until_target(&mut s);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, ogre), (4, 4));
+    }
+
+    #[test]
+    fn vinereap_mentor_makes_food_entering_and_dying() {
+        let mut s = auto(&["Vinereap Mentor"]);
+        let id = enter_and_settle(&mut s, "Vinereap Mentor");
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+        crate::support::play::move_and_settle(&mut s, id, ZoneType::Graveyard);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 2);
+        let _ = (library(&s, 0), permanent_named);
+    }
+
+    #[test]
+    fn warren_elder_pumps_creatures_you_control() {
+        let mut s = auto(&["Warren Elder", "Gray Ogre"]);
+        let elder = s.force_permanent_on_battlefield(0, "Warren Elder");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        activate_first(&mut s, elder);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, elder), (3, 3));
+        assert_eq!(power_toughness(&s, ogre), (3, 3));
+        assert_eq!(power_toughness(&s, theirs), (2, 2));
+    }
+}

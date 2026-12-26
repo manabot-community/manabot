@@ -3463,6 +3463,37 @@
     "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhen this Class enters, create a 1/1 blue and red Otter creature token with prowess.\n{3}{U}: Level 2\nWhen this Class becomes level 2, return target instant or sorcery card from your graveyard to your hand.\n{5}{U}: Level 3\nWhenever you cast an instant or sorcery spell, create a 1/1 blue and red Otter creature token with prowess."
   },
   {
+    "key": "blb.sunshower_druid",
+    "scryfall_id": "7740abc5-54e1-478d-966e-0fa64e727995",
+    "name": "Sunshower Druid",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Frog", "Druid"],
+    "power": 0,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1},
+                {"effect": "GainLife", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
     "key": "blb.sunspine_lynx",
     "scryfall_id": "8995ceaf-b7e0-423c-8f3e-25212d522502",
     "name": "Sunspine Lynx",
@@ -3554,6 +3585,111 @@
     "text_box": "Take Out the Trash deals 3 damage to target creature or planeswalker. If you control a Raccoon, you may discard a card. If you do, draw a card."
   },
   {
+    "key": "blb.teapot_slinger",
+    "scryfall_id": "30506844-349f-4b68-8cc1-d028c1611cc7",
+    "name": "Teapot Slinger",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Raccoon", "Warrior"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"Expend": 4},
+          "program": [{"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}}]
+        }
+      }
+    ]
+  },
+  {
+    "key": "blb.tempest_angler",
+    "scryfall_id": "850daae4-f0b7-4604-95e7-ad044ec165c3",
+    "name": "Tempest Angler",
+    "mana_cost": "{1}{U/R}{U/R}",
+    "types": ["Creature"],
+    "subtypes": ["Otter", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "key": "blb.thistledown_players",
+    "scryfall_id": "afa8d83f-8586-4127-8b55-9715e9547488",
+    "name": "Thistledown Players",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Mouse", "Bard"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Untap", "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "key": "blb.thought_shucker",
+    "scryfall_id": "44b0d83b-cc41-4f82-892c-ef6d3293228a",
+    "name": "Thought Shucker",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Rat", "Rogue"],
+    "power": 1,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{U}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+              }
+            },
+            "op": "Ge",
+            "right": 7
+          },
+          "once_only": true
+        },
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+          {"effect": "DrawCards", "count": 1}
+        ]
+      }
+    ]
+  },
+  {
     "key": "blb.thought_stalker_warlock",
     "scryfall_id": "42e80284-d489-493b-ae92-95b742d07cb3",
     "name": "Thought-Stalker Warlock",
@@ -3626,6 +3762,34 @@
     "text_box": "Changeling (This card is every creature type.)\n{1}: Add one mana of any color. Activate only once each turn."
   },
   {
+    "key": "blb.three_tree_rootweaver",
+    "scryfall_id": "d1ab6e14-26e0-4174-b5c6-bc0f5c26b177",
+    "name": "Three Tree Rootweaver",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Mole", "Druid"],
+    "power": 1,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
     "key": "blb.thundertrap_trainer",
     "scryfall_id": "54ec3510-c168-4acc-aee8-65529d0f5ad7",
     "name": "Thundertrap Trainer",
@@ -3684,6 +3848,116 @@
     "text_box": "Offspring {4} (You may pay an additional {4} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nWhen this creature enters, look at the top four cards of your library. You may reveal a noncreature, nonland card from among them and put it into your hand. Put the rest on the bottom of your library in a random order."
   },
   {
+    "key": "blb.tidecaller_mentor",
+    "scryfall_id": "fa10ffac-7cc2-41ef-b8a0-9431923c0542",
+    "name": "Tidecaller Mentor",
+    "mana_cost": "{1}{U}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Rat", "Wizard"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+              }
+            },
+            "op": "Ge",
+            "right": 7
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "key": "blb.treeguard_duo",
+    "scryfall_id": "89c8456e-c971-42b7-abf3-ff5ae1320abe",
+    "name": "Treeguard Duo",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Frog", "Rabbit"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["vigilance"]},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {
+                    "ModifyPt": {
+                      "power": {
+                        "value": "Objects",
+                        "of": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "whose": {"controlled_by": "You"},
+                            "card_type": "Creature"
+                          }
+                        }
+                      },
+                      "toughness": {
+                        "value": "Objects",
+                        "of": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "whose": {"controlled_by": "You"},
+                            "card_type": "Creature"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
     "key": "blb.valley_questcaller",
     "scryfall_id": "ba629ca8-a368-4282-8a61-9bf6a5c217f0",
     "name": "Valley Questcaller",
@@ -3724,5 +3998,263 @@
       }
     ],
     "text_box": "Whenever one or more other Rabbits, Bats, Birds, and/or Mice you control enter, scry 1.\nOther Rabbits, Bats, Birds, and Mice you control get +1/+1."
+  },
+  {
+    "key": "blb.veteran_guardmouse",
+    "scryfall_id": "3db43c46-b616-4ef8-80ed-0fab345ab3d0",
+    "name": "Veteran Guardmouse",
+    "mana_cost": "{3}{R/W}",
+    "types": ["Creature"],
+    "subtypes": ["Mouse", "Soldier"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "BecomesTargeted",
+            "subject": "This",
+            "by": "You",
+            "first_this_turn": true
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddKeywords": ["first_strike"]},
+              "duration": "EndOfTurn"
+            },
+            {"effect": "Scry", "count": 1}
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "key": "blb.vinereap_mentor",
+    "scryfall_id": "29b615ba-45c4-42a1-8525-1535f0b55300",
+    "name": "Vinereap Mentor",
+    "mana_cost": "{B}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Squirrel", "Druid"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        }
+      }
+    ]
+  },
+  {
+    "key": "blb.wandertale_mentor",
+    "scryfall_id": "8c399a55-d02e-41ed-b827-8784b738c118",
+    "name": "Wandertale Mentor",
+    "mana_cost": "{R}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Raccoon", "Bard"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"Expend": 4},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "key": "blb.warren_elder",
+    "scryfall_id": "4bf20069-5a20-4f95-976b-6af2b69f3ad0",
+    "name": "Warren Elder",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Rabbit", "Cleric"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}{W}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "key": "blb.waterspout_warden",
+    "scryfall_id": "35898b39-98e2-405b-8f18-0e054bd2c29e",
+    "name": "Waterspout Warden",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Frog", "Soldier"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "PermanentsEnteredThisTurn",
+              "predicate": {"card_type": "Creature"},
+              "another": true
+            },
+            "op": "Gt",
+            "right": 0
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddKeywords": ["flying"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "key": "blb.whiskerquill_scribe",
+    "scryfall_id": "da653996-9bd4-40bd-afb4-48c7e070a269",
+    "name": "Whiskerquill Scribe",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Mouse", "Citizen"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "BecomesTargeted",
+            "subject": "This",
+            "by": "You",
+            "first_this_turn": true
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "Discard"},
+                {
+                  "effect": "If",
+                  "condition": {"if": "CardsThisWayMatch"},
+                  "then": [{"effect": "DrawCards", "count": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "key": "blb.whiskervale_forerunner",
+    "scryfall_id": "60a78d59-af31-4af9-95aa-2573fe553925",
+    "name": "Whiskervale Forerunner",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Mouse", "Bard"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "BecomesTargeted",
+            "subject": "This",
+            "by": "You",
+            "first_this_turn": true
+          },
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 5},
+              "predicate": {"card_type": "Creature", "max_mana_value": 3},
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "If",
+                  "condition": "YourTurn",
+                  "then": [
+                    {
+                      "effect": "May",
+                      "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+                    },
+                    {
+                      "effect": "If",
+                      "condition": "Moved",
+                      "otherwise": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+                    }
+                  ],
+                  "otherwise": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+                },
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
   }
 ]
