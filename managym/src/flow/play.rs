@@ -14,7 +14,9 @@
 use super::history_reads::{HistoryReads, PlayerHistoryFact};
 use crate::flow::spell_program::SpellProgram;
 use crate::state::ability::{AbilityKey, AbilitySet};
-use crate::state::card::{EntryScope, ManaPaymentAssist, ReplacementEffect};
+use crate::state::card::{
+    mana_output_min_spell_mana_value, EntryScope, ManaPaymentAssist, ReplacementEffect,
+};
 use crate::state::stack_object::AdditionalCostKind;
 use crate::state::stack_object::TargetAnswers;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
@@ -3795,25 +3797,17 @@ impl Game {
         let board = self.layer_board();
         let abilities = self
             .iter_battlefield_permanents(player)
-            .filter(|&permanent| {
-                self.state.permanents[permanent]
-                    .as_ref()
-                    .is_some_and(|p| !p.tapped)
+            .filter_map(|permanent| {
+                let tapped = self.state.permanents[permanent].as_ref()?.tapped;
+                Some((board.get(permanent)?, tapped))
             })
-            .filter_map(|permanent| board.get(permanent))
-            .flat_map(|raw| raw.activated_abilities.iter())
+            .flat_map(|(raw, tapped)| {
+                raw.activated_abilities
+                    .iter()
+                    .filter(move |ability| !(tapped && ability.taps_source()))
+            })
             .filter_map(|ability| ability.mana_parts())
-            .filter_map(|(output, _)| match output {
-                Effect::AddOneColorManaValue {
-                    restriction: Some(restriction),
-                    ..
-                }
-                | Effect::AddManaCombination {
-                    restriction: Some(restriction),
-                    ..
-                } => restriction.min_spell_mana_value(),
-                _ => None,
-            })
+            .map(|(output, _)| mana_output_min_spell_mana_value(output))
             .max()
             .unwrap_or(0);
         pooled.max(abilities)

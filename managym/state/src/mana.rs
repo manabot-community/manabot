@@ -3413,6 +3413,35 @@ mod tests {
         assert_eq!(lesson_or_shrine.describe(), "Lesson or Shrine spells");
     }
 
+    /// CR 106.6: a mana-value floor and an {X} requirement each name their own purpose.
+    #[test]
+    fn restriction_describes_mana_value_floor_and_x_spells() {
+        let creature = || CardPredicate {
+            card_type: Some(CardType::Creature),
+            ..CardPredicate::default()
+        };
+        let restriction = ManaRestriction::only_predicates(std::collections::BTreeSet::from([
+            SpendPredicate::Spell(CardPredicate {
+                min_mana_value: Some(4),
+                ..creature()
+            }),
+            SpendPredicate::Spell(CardPredicate {
+                has_x_in_mana_cost: true,
+                ..creature()
+            }),
+        ]));
+        assert_eq!(restriction.min_spell_mana_value(), Some(4));
+        let text = restriction.describe();
+        assert!(
+            text.contains("creature spells with mana value 4 or greater"),
+            "{text}"
+        );
+        assert!(
+            text.contains("creature spells with {X} in their mana costs"),
+            "{text}"
+        );
+    }
+
     /// No subtype vocabulary is privileged: a restriction naming any subtype
     /// keeps it, admits exactly that purpose and never pays a resolving cost.
     #[test]
