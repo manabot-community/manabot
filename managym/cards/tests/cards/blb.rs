@@ -6491,7 +6491,11 @@ mod creatures_1b {
         let card = permanent(&s, mine).object;
         move_card(&mut s, card, ZoneType::Graveyard);
         resolve_everything(&mut s);
-        assert_eq!(s.zone_size(0, ZoneType::Hand), 0, "no draw for an illegal target");
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            0,
+            "no draw for an illegal target"
+        );
     }
 
     #[test]
@@ -6571,5 +6575,235 @@ mod creatures_1b {
         spend_colorless(&mut s);
         resolve_everything(&mut s);
         assert_eq!(zone_of(&s, now(&s, dance)), Some(ZoneType::Hand));
+    }
+
+    #[test]
+    fn essence_channeler_grows_once_per_lifelink_creature_not_per_damage_target() {
+        use crate::support::cards::lifelink_combat;
+        let s = lifelink_combat(&["Essence Channeler"], false);
+        let c = s.battlefield_permanents_named(0, "Essence Channeler")[0];
+        assert_eq!(counters_of(&s, c, CounterKind::PlusOnePlusOne), 2);
+        let s = lifelink_combat(&["Essence Channeler"], true);
+        let c = s.battlefield_permanents_named(0, "Essence Channeler")[0];
+        assert_eq!(
+            counters_of(&s, c, CounterKind::PlusOnePlusOne),
+            1,
+            "one trampling lifelinker splitting damage is one gain of two"
+        );
+    }
+
+    #[test]
+    fn essence_channeler_counts_life_lost_after_life_gained_this_turn() {
+        let mut s = five_color_setup(&["Essence Channeler", "Healer's Hawk", "Lightning Bolt"]);
+        let c = s.force_permanent_on_battlefield(0, "Essence Channeler");
+        let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+        attack(&mut s, hawk);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert_eq!(counters_of(&s, c, CounterKind::PlusOnePlusOne), 1);
+        assert!(!keywords(&s, c).has(Keyword::Flying));
+        s.set_player_mana_pool(0, "R");
+        bolt_at(&mut s, 0);
+        assert!(keywords(&s, c).has(Keyword::Flying), "gained 1, lost 3");
+    }
+
+    #[test]
+    fn essence_channeler_stays_blocked_after_losing_life_gives_it_flying() {
+        use crate::support::play::pass_until;
+        let mut s = five_color_setup(&["Essence Channeler", "Gray Ogre", "Lightning Bolt"]);
+        let c = s.force_permanent_on_battlefield(0, "Essence Channeler");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, c);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, c);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        s.declare_block();
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        s.set_player_mana_pool(0, "R");
+        bolt_at(&mut s, 0);
+        assert!(keywords(&s, c).has(Keyword::Flying));
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert_eq!(s.life(1), 20, "the Ogre's block still stands");
+    }
+
+    #[test]
+    fn essence_channeler_dying_to_combat_damage_gets_no_counter_from_simultaneous_lifelink() {
+        use crate::support::play::{attack_with_group, pass_until};
+        let mut s = five_color_setup(&["Essence Channeler", "Healer's Hawk", "Gray Ogre"]);
+        let c = s.force_permanent_on_battlefield(0, "Essence Channeler");
+        let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        for id in [c, hawk] {
+            clear_summoning_sickness(&mut s, id);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[c, hawk]);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        crate::support::play::choose(
+            &mut s,
+            |a| matches!(a, Action::DeclareBlocker { attacker: Some(x), .. } if *x == c),
+        );
+        resolve_everything(&mut s);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert!(s
+            .battlefield_permanents_named(0, "Essence Channeler")
+            .is_empty());
+        assert_eq!(counters_of(&s, hawk, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    fn die_with_counters(
+        counters: &[(CounterKind, i32)],
+    ) -> (Scenario, managym::state::game_object::PermanentId) {
+        let mut s = five_color_setup(&["Essence Channeler", "Gray Ogre"]);
+        let c = s.force_permanent_on_battlefield(0, "Essence Channeler");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        for &(kind, n) in counters {
+            set_counters(&mut s, c, kind, n);
+        }
+        if let Some(p) = s.game().state.permanents[c].as_ref() {
+            let card = p.object;
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if !s.game().state.pending_triggers.is_empty() {
+            s.pass_priority();
+        }
+        while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        resolve_everything(&mut s);
+        (s, ogre)
+    }
+
+    #[test]
+    fn essence_channeler_hands_over_every_kind_of_counter_it_had() {
+        let (s, ogre) =
+            die_with_counters(&[(CounterKind::PlusOnePlusOne, 2), (CounterKind::Stun, 1)]);
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+        assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 1);
+    }
+
+    #[test]
+    fn essence_channeler_hands_over_minus_counters_too() {
+        let (s, _) = die_with_counters(&[
+            (CounterKind::PlusOnePlusOne, 1),
+            (CounterKind::MinusOneMinusOne, 3),
+        ]);
+        // One +1/+1 and three -1/-1 arrive on the 2/2 Ogre, cancel to two
+        // -1/-1, and the recipient dies.
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
+
+    #[test]
+    fn essence_channeler_triggers_once_for_life_gained_for_each_of_something() {
+        let mut s = five_color_setup(&["Essence Channeler", "Shamanic Revelation", "Hill Giant"]);
+        let c = s.force_permanent_on_battlefield(0, "Essence Channeler");
+        for _ in 0..2 {
+            let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+            set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+        }
+        let life = s.life(0);
+        cast(&mut s, "Shamanic Revelation");
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(s.life(0), life + 8, "two Giants, four life each");
+        assert_eq!(counters_of(&s, c, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    #[test]
+    fn burrowguard_mentor_has_its_size_in_hand_and_graveyard() {
+        let mut s = five_color_setup(&["Burrowguard Mentor", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let mentor = move_to_hand(&mut s, "Burrowguard Mentor");
+        assert_eq!(s.game().object_pt(mentor), (1, 1));
+        let mentor = move_card(&mut s, mentor, ZoneType::Graveyard);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        assert_eq!(s.game().object_pt(now(&s, mentor)), (2, 2));
+    }
+
+    #[test]
+    fn brambleguard_captain_value_is_fixed_when_its_trigger_resolves() {
+        let mut s = five_color_setup(&["Brambleguard Captain", "Gray Ogre"]);
+        let captain = s.force_permanent_on_battlefield(0, "Brambleguard Captain");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_everything(&mut s);
+        set_counters(&mut s, captain, CounterKind::PlusOnePlusOne, 3);
+        assert_eq!(
+            s.game().characteristics(ogre).pt().0,
+            4,
+            "a later Captain pump does not change the amount given"
+        );
+    }
+
+    #[test]
+    fn brambleguard_captain_with_negative_power_gives_nothing() {
+        let mut s = five_color_setup(&["Brambleguard Captain", "Gray Ogre"]);
+        let captain = s.force_permanent_on_battlefield(0, "Brambleguard Captain");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        set_counters(&mut s, captain, CounterKind::MinusOneMinusOne, 5);
+        resolve_everything(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    }
+
+    #[test]
+    fn brambleguard_veteran_ignores_raccoons_that_arrive_after_it_resolves() {
+        let mut s =
+            five_color_setup(&["Brambleguard Veteran", "Brazen Collector", "Sunspine Lynx"]);
+        s.force_permanent_on_battlefield(0, "Brambleguard Veteran");
+        s.set_player_mana_pool(0, "RRRR");
+        let id = move_to_hand(&mut s, "Sunspine Lynx");
+        cast_card(&mut s, id);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        let late = s.force_permanent_on_battlefield(0, "Brazen Collector");
+        assert!(!keywords(&s, late).has(Keyword::Vigilance));
+    }
+
+    #[test]
+    fn bria_prowess_trigger_resolves_even_when_the_spell_is_countered() {
+        use crate::support::cards::counter_pending_spell;
+        let mut s = five_color_setup(&[
+            "Bria, Riptide Rogue",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Counterspell",
+        ]);
+        let bria = s.force_permanent_on_battlefield(0, "Bria, Riptide Rogue");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        pay_rest(&mut s);
+        loop {
+            match s.action_space().kind {
+                ActionSpaceKind::ChooseTarget => assert!(s.choose_target(Target::Permanent(ogre))),
+                ActionSpaceKind::OrderTriggers => s.step_action(0),
+                _ => break,
+            }
+        }
+        let spell = crate::support::inspect::stack_spell_card(&s, "Lightning Bolt");
+        counter_pending_spell(&mut s, spell, 1);
+        resolve_everything(&mut s);
+        assert_eq!(s.life(1), 20);
+        assert_eq!(s.game().characteristics(bria).pt(), (4, 4));
+    }
+
+    #[test]
+    fn bria_granted_prowess_still_triggers_after_bria_leaves() {
+        let mut s = five_color_setup(&["Bria, Riptide Rogue", "Gray Ogre", "Lightning Bolt"]);
+        let bria = s.force_permanent_on_battlefield(0, "Bria, Riptide Rogue");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        pay_rest(&mut s);
+        while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        let card = permanent(&s, bria).object;
+        move_card(&mut s, card, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
     }
 }

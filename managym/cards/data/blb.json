@@ -601,7 +601,12 @@
                   "affected": "Target",
                   "modification": {
                     "ModifyPt": {
-                      "power": {"value": "Property", "of": "This", "property": "Power"},
+                      "power": {
+                        "value": "Arithmetic",
+                        "op": "Max",
+                        "left": 0,
+                        "right": {"value": "Property", "of": "This", "property": "Power"}
+                      },
                       "toughness": 0
                     }
                   },
