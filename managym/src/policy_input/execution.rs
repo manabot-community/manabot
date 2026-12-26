@@ -191,6 +191,7 @@ impl Projection<'_> {
                     GameEvent::Connived { player } => ("GameEvent::Connived", player),
                     GameEvent::Investigated { player } => ("GameEvent::Investigated", player),
                     GameEvent::LibrarySearched { player } => ("GameEvent::LibrarySearched", player),
+                    GameEvent::GaveGift { player } => ("GameEvent::GaveGift", player),
                     _ => return Err(PolicyInputError::projection("unknown operation completion")),
                 };
                 self.nodes[node]
