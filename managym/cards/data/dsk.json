@@ -311,7 +311,7 @@
   },
   {
     "key": "dsk.dazzling_theater",
-    "scryfall_id": "c46a02db-13d6-477f-9da0-822599470168",
+    "scryfall_id": "8e2fae80-60af-44cf-95b4-177837435d1a",
     "name": "Dazzling Theater // Prop Room",
     "types": ["Enchantment"],
     "subtypes": ["Room"],
@@ -2912,7 +2912,7 @@
   },
   {
     "key": "dsk.smoky_lounge",
-    "scryfall_id": "4f70b0ee-c24c-45fa-b878-9ba69266344f",
+    "scryfall_id": "4700987d-fc55-44eb-bc9f-0e0316ca65e2",
     "name": "Smoky Lounge // Misty Salon",
     "types": ["Enchantment"],
     "subtypes": ["Room"],
@@ -3311,7 +3311,7 @@
   },
   {
     "key": "dsk.the_tale_of_tamiyo",
-    "scryfall_id": "98a13f7b-ebe7-4a90-a0b9-95dccfff7fa6",
+    "scryfall_id": "aaeba193-05d3-4c2d-a304-bbe7114c2eef",
     "name": "The Tale of Tamiyo",
     "mana_cost": "{2}{U}",
     "supertypes": ["Legendary"],
