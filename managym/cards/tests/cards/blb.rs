@@ -7094,3 +7094,415 @@ mod creatures_part_3 {
         );
     }
 }
+
+/// Bloomburrow creatures, part 3 (continued): Offspring, flicker, Bat
+/// life-change triggers, Threshold, Expend and the Threaten effect.
+mod creatures_part_3_more {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+            force_new_card_in_hand, pin_top, plant_in_graveyard, Scenario,
+        },
+        inspect::{counters_of, hand, keywords, library, permanent_named, tapped},
+        play::{
+            activate_first, bolt, cast, cast_card, choose, enter_and_settle, pass_until,
+            select_card, settle, settle_answering_may, spend_colorless, target_opponent,
+        },
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            game_object::{PermanentId, PlayerId, Target},
+            permanent::CounterKind,
+            player::ManaPayment,
+            zone::ZoneType,
+        },
+    };
+
+    fn board(names: &[&str]) -> Scenario {
+        let mut s = five_color_setup(names);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s
+    }
+
+    fn power_toughness(s: &Scenario, id: PermanentId) -> (i32, i32) {
+        let c = s.game().characteristics(id);
+        (c.power, c.toughness)
+    }
+
+    /// Gain 3 life through a Cat Collector's Food.
+    fn gain_life(s: &mut Scenario) {
+        enter_and_settle(s, "Cat Collector");
+        let food = permanent_named(s, "Food Token");
+        activate_first(s, food);
+        spend_colorless(s);
+        settle(s);
+    }
+
+    /// Cast `name` from an exactly funded pool, paying or declining Offspring.
+    fn cast_with_offspring(name: &str, pool: &str, pay: bool, extra: &[&str]) -> Scenario {
+        let mut names = vec![name];
+        names.extend_from_slice(extra);
+        let mut s = five_color_unfunded_setup(&names);
+        let card = force_new_card_in_hand(&mut s, 0, name);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.set_player_mana_pool(0, pool);
+        cast_card(&mut s, card);
+        choose(&mut s, |a| {
+            if pay {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        s
+    }
+
+    #[test]
+    fn offspring_bodies_copy_as_one_one_tokens() {
+        for (name, pool) in [
+            ("Rust-Shield Rampager", "GGGGGG"),
+            ("Steampath Charger", "RRRR"),
+        ] {
+            let mut s = cast_with_offspring(name, pool, true, &[]);
+            settle(&mut s);
+            let bodies = s.battlefield_permanents_named(0, name);
+            assert_eq!(bodies.len(), 2, "{name}");
+            let mut sizes: Vec<_> = bodies.iter().map(|b| power_toughness(&s, *b)).collect();
+            sizes.sort();
+            assert_eq!(sizes[0], (1, 1), "{name} token");
+        }
+        let mut s = cast_with_offspring("Rust-Shield Rampager", "GGGGGG", false, &[]);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Rust-Shield Rampager")
+                .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn rust_shield_rampager_cannot_be_blocked_by_power_two_or_less() {
+        use crate::support::play::attack_with;
+        let mut s = board(&["Rust-Shield Rampager", "Moonrise Cleric", "Quaketusk Boar"]);
+        let rampager = s.force_permanent_on_battlefield(0, "Rust-Shield Rampager");
+        clear_summoning_sickness(&mut s, rampager);
+        s.force_permanent_on_battlefield(1, "Moonrise Cleric");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, rampager);
+        settle_blocks(&mut s);
+        // The 2/3 Cleric could not block: all four damage went to the player.
+        s.assert_life(1, 16);
+    }
+
+    /// Pass priority through declare blockers (the defender offers no legal
+    /// block) and damage.
+    fn settle_blocks(s: &mut Scenario) {
+        for _ in 0..30 {
+            if s.current_step() == StepKind::EndOfCombat {
+                return;
+            }
+            if s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+                assert!(
+                    !s.action_space().actions.iter().any(|a| matches!(
+                        a,
+                        Action::DeclareBlocker {
+                            attacker: Some(_),
+                            ..
+                        }
+                    )),
+                    "a power 2 creature may not block"
+                );
+                s.decline_block();
+                continue;
+            }
+            s.pass_priority();
+        }
+    }
+
+    #[test]
+    fn splash_lasher_taps_and_stuns_its_target() {
+        let mut s = cast_with_offspring("Splash Lasher", "UUUUUU", false, &["Moonrise Cleric"]);
+        let cleric = s.force_permanent_on_battlefield(1, "Moonrise Cleric");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(cleric)));
+        settle(&mut s);
+        assert!(tapped(&s, cleric));
+        assert_eq!(counters_of(&s, cleric, CounterKind::Stun), 1);
+    }
+
+    #[test]
+    fn steampath_charger_pings_a_player_when_it_dies() {
+        let mut s = board(&["Steampath Charger", "Lightning Bolt"]);
+        let charger = s.force_permanent_on_battlefield(0, "Steampath Charger");
+        bolt(&mut s, charger);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        target_opponent(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 19);
+    }
+
+    #[test]
+    fn mistbreath_elder_returns_another_creature_and_grows() {
+        let mut s = board(&["Mistbreath Elder", "Moonrise Cleric"]);
+        let elder = s.force_permanent_on_battlefield(0, "Mistbreath Elder");
+        s.force_permanent_on_battlefield(0, "Moonrise Cleric");
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, elder, CounterKind::PlusOnePlusOne), 1);
+        assert!(s
+            .battlefield_permanents_named(0, "Moonrise Cleric")
+            .is_empty());
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Mistbreath Elder").len(),
+            1
+        );
+    }
+
+    #[test]
+    fn mistbreath_elder_alone_may_return_itself() {
+        for accept in [true, false] {
+            let mut s = board(&["Mistbreath Elder"]);
+            s.force_permanent_on_battlefield(0, "Mistbreath Elder");
+            s.advance_to_active_step(0, StepKind::Upkeep);
+            settle_answering_may(&mut s, accept);
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Mistbreath Elder").len(),
+                usize::from(!accept)
+            );
+        }
+    }
+
+    #[test]
+    fn skyskipper_duo_flickers_a_creature_at_the_next_end_step() {
+        let mut s = board(&["Skyskipper Duo", "Moonrise Cleric"]);
+        let cleric = s.force_permanent_on_battlefield(0, "Moonrise Cleric");
+        s.set_player_mana_pool(0, "UUUUU");
+        cast(&mut s, "Skyskipper Duo");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(cleric)));
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Moonrise Cleric")
+            .is_empty());
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Moonrise Cleric").len(),
+            1
+        );
+    }
+
+    #[test]
+    fn salvation_swan_returns_a_flickered_creature_with_a_flying_counter() {
+        let mut s = board(&["Salvation Swan", "Quaketusk Boar"]);
+        let boar = s.force_permanent_on_battlefield(0, "Quaketusk Boar");
+        s.set_player_mana_pool(0, "WWWW");
+        cast(&mut s, "Salvation Swan");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(boar)));
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Quaketusk Boar")
+            .is_empty());
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(0, "Quaketusk Boar");
+        assert_eq!(back.len(), 1);
+        assert!(keywords(&s, back[0]).has(Keyword::Flying));
+    }
+
+    #[test]
+    fn moonstone_harbinger_pumps_bats_once_per_turn_on_your_turn() {
+        let mut s = board(&["Moonstone Harbinger", "Moonrise Cleric", "Cat Collector"]);
+        s.force_permanent_on_battlefield(0, "Moonstone Harbinger");
+        let cleric = s.force_permanent_on_battlefield(0, "Moonrise Cleric");
+        assert_eq!(power_toughness(&s, cleric), (2, 3));
+        gain_life(&mut s);
+        assert_eq!(power_toughness(&s, cleric), (3, 3));
+        assert!(keywords(&s, cleric).has(Keyword::Deathtouch));
+        // A second life change the same turn does not trigger again.
+        gain_life(&mut s);
+        assert_eq!(power_toughness(&s, cleric), (3, 3));
+    }
+
+    #[test]
+    fn end_step_bats_check_that_you_gained_or_lost_life() {
+        // No life change: no trigger.
+        let mut s = board(&["Starlit Soothsayer"]);
+        s.force_permanent_on_battlefield(0, "Starlit Soothsayer");
+        s.advance_to_step(StepKind::End);
+        assert!(s.game().state.stack_objects.is_empty());
+        // With a gain: the trigger goes on the stack.
+        let mut s = board(&["Starlit Soothsayer", "Cat Collector"]);
+        s.force_permanent_on_battlefield(0, "Starlit Soothsayer");
+        gain_life(&mut s);
+        s.advance_to_step(StepKind::End);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+    }
+
+    #[test]
+    fn star_charter_takes_a_small_creature_and_bottoms_the_rest() {
+        let mut s = board(&[
+            "Star Charter",
+            "Cat Collector",
+            "Moonrise Cleric",
+            "Quaketusk Boar",
+        ]);
+        s.force_permanent_on_battlefield(0, "Star Charter");
+        gain_life(&mut s);
+        let top = pin_top(&mut s, &["Quaketusk Boar", "Moonrise Cleric"]);
+        s.advance_to_step(StepKind::End);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let offered = crate::support::inspect::offered_cards(&s);
+        assert!(offered.contains(&top[1]) && !offered.contains(&top[0]));
+        let cards = hand(&s, 0).len();
+        select_card(&mut s, top[1]);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), cards + 1);
+        let bottom = *library(&s, 0).last().unwrap();
+        assert_ne!(s.game().state[bottom].name, "Moonrise Cleric");
+    }
+
+    /// Mentor's end-step trigger resolved: the opponent holds the choice.
+    fn mentor_choice(hand_card: bool, permanent: bool) -> Scenario {
+        let mut s = board(&[
+            "Starseer Mentor",
+            "Cat Collector",
+            "Moonrise Cleric",
+            "Quaketusk Boar",
+        ]);
+        s.force_permanent_on_battlefield(0, "Starseer Mentor");
+        gain_life(&mut s);
+        crate::support::game::clear_hand(&mut s, 1);
+        if permanent {
+            s.force_permanent_on_battlefield(1, "Moonrise Cleric");
+        }
+        if hand_card {
+            force_new_card_in_hand(&mut s, 1, "Moonrise Cleric");
+            force_new_card_in_hand(&mut s, 1, "Quaketusk Boar");
+        }
+        s.advance_to_step(StepKind::End);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        target_opponent(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        s
+    }
+
+    #[test]
+    fn starseer_mentor_opponent_may_discard_sacrifice_or_lose_life() {
+        // Discarding a card avoids the life loss.
+        let mut s = mentor_choice(true, true);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        s.assert_life(1, 20);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 1);
+        // Declining the discard offers the sacrifice.
+        let mut s = mentor_choice(true, true);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        crate::support::play::choose_mode(&mut s, 0);
+        settle(&mut s);
+        s.assert_life(1, 20);
+        assert!(s
+            .battlefield_permanents_named(1, "Moonrise Cleric")
+            .is_empty());
+        // Declining both costs three life.
+        let mut s = mentor_choice(true, true);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        crate::support::play::choose_mode(&mut s, 1);
+        settle(&mut s);
+        s.assert_life(1, 17);
+    }
+
+    #[test]
+    fn threshold_unlocks_nightwhorl_hermit() {
+        let mut s = board(&["Nightwhorl Hermit", "Moonrise Cleric", "Quaketusk Boar"]);
+        let hermit = s.force_permanent_on_battlefield(0, "Nightwhorl Hermit");
+        assert_eq!(power_toughness(&s, hermit), (1, 4));
+        for name in ["Moonrise Cleric", "Quaketusk Boar"] {
+            for _ in 0..if name == "Moonrise Cleric" { 4 } else { 3 } {
+                plant_in_graveyard(&mut s, 0, name);
+            }
+        }
+        assert_eq!(power_toughness(&s, hermit), (2, 4));
+    }
+
+    #[test]
+    fn persistent_marshstalker_counts_other_rats() {
+        let mut s = board(&["Persistent Marshstalker", "Nightwhorl Hermit"]);
+        let stalker = s.force_permanent_on_battlefield(0, "Persistent Marshstalker");
+        assert_eq!(power_toughness(&s, stalker), (3, 1));
+        s.force_permanent_on_battlefield(0, "Nightwhorl Hermit");
+        assert_eq!(power_toughness(&s, stalker), (4, 1));
+    }
+
+    #[test]
+    fn muerra_adds_mana_for_each_raccoon_in_the_first_main_phase() {
+        let mut s = board(&["Muerra, Trash Tactician"]);
+        s.force_permanent_on_battlefield(0, "Muerra, Trash Tactician");
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        let pool = s.game().state.players[0].mana_pool.total();
+        assert_eq!(pool, 1);
+    }
+
+    #[test]
+    fn roughshod_duo_and_muerra_trigger_when_the_fourth_mana_is_spent() {
+        let mut s = board(&["Roughshod Duo", "Muerra, Trash Tactician", "Salvation Swan"]);
+        s.force_permanent_on_battlefield(0, "Muerra, Trash Tactician");
+        let duo = s.force_permanent_on_battlefield(0, "Roughshod Duo");
+        let life = s.life(0);
+        s.set_player_mana_pool(0, "WWWW");
+        cast(&mut s, "Salvation Swan");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(duo)));
+        settle(&mut s);
+        s.assert_life(0, life + 3);
+        assert_eq!(power_toughness(&s, duo), (4, 3));
+        assert!(keywords(&s, duo).has(Keyword::Trample));
+    }
+
+    #[test]
+    fn reptilian_recruiter_steals_only_small_creatures_without_another_lizard() {
+        for (victim, stolen) in [("Moonrise Cleric", true), ("Rust-Shield Rampager", false)] {
+            let mut s = board(&[
+                "Reptilian Recruiter",
+                "Moonrise Cleric",
+                "Rust-Shield Rampager",
+            ]);
+            let target = s.force_permanent_on_battlefield(1, victim);
+            s.set_player_mana_pool(0, "RRRRR");
+            cast(&mut s, "Reptilian Recruiter");
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+            assert!(s.choose_target(Target::Permanent(target)));
+            settle(&mut s);
+            assert_eq!(
+                s.battlefield_permanents_named(0, victim).len(),
+                usize::from(stolen)
+            );
+            if stolen {
+                let id = s.battlefield_permanents_named(0, victim)[0];
+                assert!(keywords(&s, id).has(Keyword::Haste));
+            }
+        }
+    }
+
+    #[test]
+    fn seasoned_warrenguard_gets_bigger_when_it_attacks_with_a_token() {
+        use crate::support::play::attack_with;
+        let mut s = board(&["Seasoned Warrenguard", "Cat Collector"]);
+        let guard = s.force_permanent_on_battlefield(0, "Seasoned Warrenguard");
+        clear_summoning_sickness(&mut s, guard);
+        enter_and_settle(&mut s, "Cat Collector");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, guard);
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, guard), (3, 2));
+    }
+}
