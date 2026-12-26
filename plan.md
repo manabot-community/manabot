@@ -323,3 +323,6 @@ Non-blocking items noted for `ship-review` / future batches:
 - **`departed_card_property` for `*/*` CDA creature cards that leave hand after reveal**: `managym/src/flow/resolution.rs:1770-1787` reads `printing.power.unwrap_or(0)` when a revealed hand card leaves hand before `Monstrous Emergence` resolves. In-hand CDA (tested with `Tarmogoyf`) and fixed-power departures both work; two-step reveal-then-discard of a `*/*` CDA card is a deferred edge case.
 - **`Say Its Name` -> `Altanak, the Thrice-Called` end-to-end retrieval**: Deliberately deferred until `Altanak` is admitted in its DSK creature batch.
 - **`Coordinated Clobbering` redundant `Max(..., 0)` wrapper**: `DealDamage` already clamps non-positive damage; safe to simplify during the fix pass or `compress`.
+
+## Review-fix pass 2 (commit above)
+Done: targets 1–5 (Revealed pin + policy_input witness, Clobbering untapped, Demonic Counsel min/unrevealed + ruling bf9d403ef5e5 tested, Commune unrevealed, Come Back Wrong `whose: You` + Rest in Peace witness). Not done: Come Back Wrong opponent-turn flash/token witness; target 6 (Waltz of Rage XMage row + external_scenarios.jsonl, strengthening Midnight Mayhem, Cathartic Parting, Let's Play a Game, Rite of the Moth, Don't Make a Sound, Say Its Name). Then rebuild extension and rerun handoff checks.
