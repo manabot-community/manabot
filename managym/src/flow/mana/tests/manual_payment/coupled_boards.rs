@@ -3515,7 +3515,7 @@ fn food_chain_with_leyline_publishes_exact_ballista_x_and_skips_noncreature_exil
     game.move_object(ballista, ZoneType::Graveyard);
     for perm in game.iter_battlefield_permanents(PAYER).collect::<Vec<_>>() {
         if game.layer_view(perm).is_land() {
-            game.tap_permanent(perm, false);
+            game.tap_permanent(perm, false, None);
         }
     }
     game.payment_cache.borrow_mut().coupled.states = 0;
@@ -3642,12 +3642,13 @@ fn spending_the_last_mana_can_remove_the_only_tapped_return() {
                     another: false,
                     count: 1,
                     attached_to_source: false,
+                    distinct_names: false,
                 },
             )],
             effects: vec![Effect::gain_life(1)].into(),
             ..Default::default()
         }];
-        assert!(game.tap_permanent(id, false));
+        assert!(game.tap_permanent(id, false, None));
         game.tick().unwrap();
         game.state
             .mana_pool_mut(PAYER)
@@ -4635,7 +4636,7 @@ fn coupled_filter_reserved_mine_keeps_its_swamp_tap() {
     let mine = put(&mut game, "Gemstone Mine");
     game.state.change_counters(mine, CounterKind::Mining, 1);
     let urborg = put(&mut game, "Urborg, Tomb of Yawgmoth");
-    assert!(game.tap_permanent(urborg, false));
+    assert!(game.tap_permanent(urborg, false, None));
     let reservations = [Some(SourceReservation::owed(mine, false, true)), None];
     let model = game.payment_model(PAYER, None);
     assert!(model.coupled.is_none());
@@ -4663,4 +4664,20 @@ fn coupled_filter_reserved_mine_keeps_its_swamp_tap() {
         reservations,
         ..query
     }));
+}
+
+#[test]
+fn grand_abolisher_marks_the_layer_board_as_writing_non_pt() {
+    let mut game = payment_game(367, [("Forest", 30), ("Grand Abolisher", 4)]);
+    game.keep_opening_hands();
+    assert!(
+        !game
+            .with_layer_board(|board| board.arithmetic)
+            .writes_non_pt
+    );
+    put(&mut game, "Grand Abolisher");
+    assert!(
+        game.with_layer_board(|board| board.arithmetic)
+            .writes_non_pt
+    );
 }

@@ -213,13 +213,8 @@ impl<'a> TargetContext<'a> {
         }
     }
 
-    /// CR 702.33: an optional additional cost was paid.
-    fn kicked(self) -> bool {
-        self.announced_costs.has_optional_additional_cost()
-    }
-
     fn minimum(self, clause: TargetClauseRef) -> usize {
-        clause.min_for(self.x, self.kicked())
+        clause.min_for(self.x, self.announced_costs)
     }
 
     fn can_decline(self, clause: TargetClauseRef, count: usize, max: usize) -> bool {
@@ -730,7 +725,7 @@ impl Game {
         context: TargetContext,
         clause: TargetClauseRef,
     ) -> (usize, Option<i32>) {
-        let mut max = clause.max_for(context.x, context.kicked());
+        let mut max = clause.max_for(context.x, context.announced_costs);
         let announcement = || {
             let mut frame = EffectFrame::at_announcement(
                 context.controller,
@@ -1281,7 +1276,9 @@ impl Game {
             TargetRelation::DistinctFromEarlier => {
                 others.all(|(other, chosen)| other >= clause || chosen != target)
             }
-            TargetRelation::OtherThanHost | TargetRelation::OtherThanTargeted => true,
+            TargetRelation::OtherThanHost
+            | TargetRelation::OtherThanTargeted
+            | TargetRelation::OtherThanTriggering => true,
             TargetRelation::AttachedToEarlier(host) => others
                 .filter(|(other, _)| *other == host)
                 .any(|(_, chosen)| self.target_attached_to(target, chosen)),
@@ -1358,7 +1355,11 @@ impl Game {
                             | TargetRelation::OwnedByEarlier(host)
                             | TargetRelation::OwnedByControllerOf(host),
                         ) => host == clause,
-                        Some(TargetRelation::OtherThanHost | TargetRelation::OtherThanTargeted)
+                        Some(
+                            TargetRelation::OtherThanHost
+                            | TargetRelation::OtherThanTargeted
+                            | TargetRelation::OtherThanTriggering,
+                        )
                         | None => false,
                     }
             })

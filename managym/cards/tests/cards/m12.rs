@@ -1244,3 +1244,141 @@ fn garruks_horde_allows_only_the_creature_profile_of_bestow() {
     assert!(cast_profiles(&mut s, hand).contains(&SpellProfile::Swapped(TextSwap::Bestow)));
     assert_eq!(cast_profiles(&mut s, top), [SpellProfile::Front]);
 }
+
+/// Grand Abolisher: during its controller's turn the opponent can't cast
+/// spells or activate abilities of battlefield artifacts, creatures or
+/// enchantments, mana abilities included (CR 602.5, 605.3a); abilities of
+/// cards in other zones and every ability on the opponent's own turn stay open.
+mod grand_abolisher {
+    use crate::support::{
+        game::{five_color_unfunded_setup, Scenario},
+        inspect::{can_activate, can_activate_card, find_owned_card, has_action},
+    };
+    use managym::{agent::action::ActionType, flow::turn::StepKind, state::game_object::PlayerId};
+
+    /// The opponent holds Fuel the Flames (cycling {2}) and a Clue, with
+    /// either a Sol Ring or two Forests as their only mana, an empty pool.
+    fn setup(mana: &[&str]) -> Scenario {
+        let mut s = five_color_unfunded_setup(&["Grand Abolisher", "Sol Ring", "Fuel the Flames"]);
+        s.force_permanent_on_battlefield(0, "Grand Abolisher");
+        for name in mana {
+            s.force_permanent_on_battlefield(1, name);
+        }
+        s.force_card_in_hand(1, "Fuel the Flames");
+        s.game_mut()
+            .create_token("token.clue", PlayerId(1))
+            .unwrap();
+        s
+    }
+
+    fn opponent_has_priority(s: &mut Scenario) {
+        s.pass_priority();
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    }
+
+    fn cycler(s: &Scenario) -> managym::state::game_object::ObjectId {
+        find_owned_card(s, 1, "Fuel the Flames")
+    }
+
+    #[test]
+    fn opponent_cannot_cast_spells_or_activate_permanents_of_those_types() {
+        let mut s = setup(&["Sol Ring"]);
+        s.set_player_mana_pool(1, "5");
+        opponent_has_priority(&mut s);
+        let clue = s.battlefield_permanents_named(1, "Clue Token")[0];
+        assert!(!can_activate(&s, clue));
+        assert!(!has_action(&s, |a| a.action_type() == ActionType::PriorityCastSpell));
+    }
+
+    #[test]
+    fn mana_abilities_of_artifacts_are_barred_but_cards_in_hand_still_cycle_with_lands() {
+        // Ruling: cycling is an ability of a card in hand, not of a permanent.
+        let mut s = setup(&["Forest", "Forest"]);
+        opponent_has_priority(&mut s);
+        assert!(can_activate_card(&s, cycler(&s)));
+
+        // Sol Ring's mana ability can't pay for it (CR 605.3a).
+        let mut s = setup(&["Sol Ring"]);
+        opponent_has_priority(&mut s);
+        assert!(!can_activate_card(&s, cycler(&s)));
+    }
+
+    /// CR 113.6: a static ability of a permanent works only on the
+    /// battlefield, so Grand Abolisher in hand or library bars nothing.
+    #[test]
+    fn grand_abolisher_in_hand_or_library_bars_nothing() {
+        for in_hand in [false, true] {
+            let mut s =
+                five_color_unfunded_setup(&["Grand Abolisher", "Sol Ring", "Fuel the Flames"]);
+            if in_hand {
+                s.force_card_in_hand(0, "Grand Abolisher");
+            }
+            s.force_permanent_on_battlefield(1, "Sol Ring");
+            s.force_card_in_hand(1, "Fuel the Flames");
+            opponent_has_priority(&mut s);
+            assert!(can_activate_card(&s, cycler(&s)), "in_hand={in_hand}");
+        }
+    }
+
+    #[test]
+    fn the_restriction_ends_on_the_opponents_own_turn() {
+        let mut s = setup(&["Sol Ring"]);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_activate_card(&s, cycler(&s)));
+        let clue = s.battlefield_permanents_named(1, "Clue Token")[0];
+        assert!(can_activate(&s, clue));
+    }
+
+    /// Ruling 2011-09-22: only activated abilities and spells are barred;
+    /// the opponent's triggered abilities still fire on the Abolisher's turn.
+    #[test]
+    fn opponent_triggered_abilities_still_fire_on_the_abolishers_turn() {
+        use crate::support::{inspect::library_card, play::move_and_settle};
+        use managym::state::zone::ZoneType;
+        let mut s =
+            five_color_unfunded_setup(&["Grand Abolisher", "Weftstalker Ardent", "Fireshrieker"]);
+        s.force_permanent_on_battlefield(0, "Grand Abolisher");
+        s.force_permanent_on_battlefield(1, "Weftstalker Ardent");
+        let artifact = library_card(&s, 1, "Fireshrieker");
+        move_and_settle(&mut s, artifact, ZoneType::Battlefield);
+        s.assert_life(0, 19);
+    }
+
+    /// Ruling 2011-09-22: static abilities are unaffected too. The
+    /// opponent's Torpor Orb still stops the Abolisher player's own
+    /// Chupacabra trigger on that player's turn.
+    #[test]
+    fn opponent_static_abilities_still_apply_on_the_abolishers_turn() {
+        use crate::support::play::enter_and_settle;
+        let mut s = five_color_unfunded_setup(&[
+            "Grand Abolisher",
+            "Torpor Orb",
+            "Ravenous Chupacabra",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Grand Abolisher");
+        s.force_permanent_on_battlefield(1, "Torpor Orb");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        enter_and_settle(&mut s, "Ravenous Chupacabra");
+        assert!(s.game().state.permanents[ogre].is_some());
+    }
+}
+
+#[test]
+fn titanic_growth_gives_plus_four_plus_four_until_end_of_turn() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::pt_modifications,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Titanic Growth", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Titanic Growth");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(pt_modifications(&s, ogre), (4, 4));
+}

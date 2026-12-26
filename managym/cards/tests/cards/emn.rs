@@ -1523,6 +1523,121 @@ mod cryptbreaker {
     }
 }
 
+mod thalia_heretic_cathar {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card},
+        inspect::{permanent, permanent_of},
+        play::{play_land_as, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    /// Creatures and nonbasic lands an opponent controls enter tapped; basic
+    /// lands do not.
+    #[test]
+    fn opponents_creatures_and_nonbasic_lands_enter_tapped_but_basics_do_not() {
+        let mut s = five_color_setup(&["Thalia, Heretic Cathar", "Gray Ogre", "Rishadan Port"]);
+        s.force_permanent_on_battlefield(0, "Thalia, Heretic Cathar");
+        s.advance_to_active_step(1, StepKind::Main);
+        let basic = play_land_as(&mut s, 1, "Forest");
+        assert!(!permanent(&s, basic).tapped, "basic land enters untapped");
+        // Only one land drop per turn, so move the nonbasic land directly.
+        let cove = force_new_card_in_hand(&mut s, 1, "Rishadan Port");
+        let cove = move_card(&mut s, cove, ZoneType::Battlefield);
+        settle(&mut s);
+        let cove = permanent_of(&s, cove).expect("land entered");
+        assert!(permanent(&s, cove).tapped, "nonbasic land enters tapped");
+        let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let ogre = move_card(&mut s, ogre, ZoneType::Battlefield);
+        settle(&mut s);
+        let ogre = permanent_of(&s, ogre).expect("creature entered");
+        assert!(
+            permanent(&s, ogre).tapped,
+            "opponent creature enters tapped"
+        );
+    }
+
+    /// Thalia only taps opponents' permanents.
+    #[test]
+    fn your_own_creatures_and_nonbasic_lands_enter_untapped() {
+        let mut s = five_color_setup(&["Thalia, Heretic Cathar", "Gray Ogre", "Tranquil Cove"]);
+        s.force_permanent_on_battlefield(0, "Thalia, Heretic Cathar");
+        let cove = force_new_card_in_hand(&mut s, 0, "Tranquil Cove");
+        let cove = move_card(&mut s, cove, ZoneType::Battlefield);
+        settle(&mut s);
+        let cove = permanent_of(&s, cove).expect("land entered");
+        assert!(
+            permanent(&s, cove).tapped,
+            "Tranquil Cove is itself a tapland"
+        );
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let ogre = move_card(&mut s, ogre, ZoneType::Battlefield);
+        settle(&mut s);
+        let ogre = permanent_of(&s, ogre).expect("creature entered");
+        assert!(!permanent(&s, ogre).tapped, "own creature enters untapped");
+    }
+
+    /// Ruling 2a01b6a1: permanents entering at the same time as Thalia are
+    /// not affected by her (Living End returns both graveyards together).
+    #[test]
+    fn permanents_entering_with_thalia_are_not_affected() {
+        use crate::support::{game::plant_in_graveyard, play::spend_colorless};
+        let mut s = five_color_setup(&["Thalia, Heretic Cathar", "Gray Ogre", "Living End"]);
+        plant_in_graveyard(&mut s, 0, "Thalia, Heretic Cathar");
+        plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        force_new_card_in_hand(&mut s, 0, "Living End");
+        s.set_player_mana_pool(0, "2BB");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let suspend = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, managym::agent::action::Action::Suspend { .. }))
+            .expect("Living End can be suspended");
+        s.step_action(suspend);
+        spend_colorless(&mut s);
+        s.advance_until(
+            |s| {
+                s.action_space()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. }))
+            },
+            "free cast never offered".into(),
+        );
+        s.step_action(0);
+        settle(&mut s);
+        let thalia = s.battlefield_permanents_named(0, "Thalia, Heretic Cathar");
+        assert_eq!(thalia.len(), 1);
+        let ogre = s.battlefield_permanents_named(1, "Gray Ogre");
+        assert_eq!(ogre.len(), 1);
+        assert!(!permanent(&s, ogre[0]).tapped, "entered simultaneously");
+    }
+
+    /// A land that enters tapped "unless" its condition holds still enters
+    /// tapped under Thalia even when the condition is true.
+    #[test]
+    fn a_fastland_enters_tapped_even_when_its_condition_holds() {
+        let mut s = five_color_setup(&["Thalia, Heretic Cathar", "Spirebluff Canal"]);
+        s.force_permanent_on_battlefield(0, "Thalia, Heretic Cathar");
+        let own = force_new_card_in_hand(&mut s, 0, "Spirebluff Canal");
+        let own = move_card(&mut s, own, ZoneType::Battlefield);
+        settle(&mut s);
+        let own = permanent_of(&s, own).expect("land entered");
+        assert!(
+            !permanent(&s, own).tapped,
+            "own fastland keeps its condition"
+        );
+        let theirs = force_new_card_in_hand(&mut s, 1, "Spirebluff Canal");
+        let theirs = move_card(&mut s, theirs, ZoneType::Battlefield);
+        settle(&mut s);
+        let theirs = permanent_of(&s, theirs).expect("land entered");
+        assert!(
+            permanent(&s, theirs).tapped,
+            "opponent's fastland enters tapped with no other lands"
+        );
+    }
+}
+
 /// [2016-07-13] The searched creature's mana value may be at most the sacrificed
 /// creature's plus two; Eldritch Evolution exiles itself on resolution.
 #[test]

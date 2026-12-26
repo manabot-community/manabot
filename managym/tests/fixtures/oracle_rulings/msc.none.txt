@@ -6,3 +6,4 @@ msc.archnemesis
 msc.council_of_reeds
 msc.doctor_doom_unrivaled
 msc.sauron_dino_devotee
+msc.queen_mother_ramonda

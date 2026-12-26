@@ -87,12 +87,10 @@ impl Damage {
                 self.add(right, repeat);
             }
             EffectValue::Objects { of, in_zone: None } => {
-                if let ObjectSelector::Each {
-                    clause,
-                    controller: None,
-                    ..
-                } = of.as_ref()
-                {
+                if let Some(clause) = match of.as_ref() {
+                    ObjectSelector::Each(each) if each.controller.is_none() => Some(&each.clause),
+                    _ => None,
+                } {
                     if let Some(predicate) =
                         clause.sole_battlefield_predicate(Whose::controlled_by(Actor::You))
                     {
@@ -288,18 +286,12 @@ impl Effects {
         if names_chosen_target(target) {
             self.polarity.include(polarity);
         }
-        if let ObjectSelector::Each {
-            clause,
-            controller,
-            max_mana_value,
-            ..
-        } = target
-        {
-            if clause.accepts_zone(ZoneType::Battlefield) {
+        if let ObjectSelector::Each(each) = target {
+            if each.clause.accepts_zone(ZoneType::Battlefield) {
                 self.sweep = Some(Sweep {
-                    clause,
-                    controller: *controller,
-                    max_mana_value: max_mana_value.as_deref(),
+                    clause: &each.clause,
+                    controller: each.controller,
+                    max_mana_value: each.max_mana_value.as_deref(),
                 });
             }
         }
@@ -514,6 +506,7 @@ impl Effects {
                 Effect::Suspect { what } => self.mark(what, Polarity::Harmful),
                 Effect::Monstrosity { what, .. } => self.mark(what, Polarity::Beneficial),
                 Effect::Connive { what, .. } => self.mark(what, Polarity::Beneficial),
+                Effect::Explore { what } => self.mark(what, Polarity::Beneficial),
                 Effect::Endure { what, .. } => self.mark(what, Polarity::Beneficial),
                 Effect::Untap { what } => {
                     self.mark(what, Polarity::Beneficial);

@@ -1398,6 +1398,9 @@
           "through_next_turn": {
             "kind": "attribute"
           },
+          "until_next_turn_of": {
+            "kind": "attribute"
+          },
           "until_your_next_end_step": {
             "kind": "attribute"
           },
@@ -2958,6 +2961,9 @@
           "once_each_turn_used": {
             "kind": "attribute"
           },
+          "once_triggers_used": {
+            "kind": "attribute"
+          },
           "opponent_counters_put_this_turn": {
             "kind": "attribute"
           },
@@ -3070,6 +3076,9 @@
             "kind": "attribute"
           },
           "counters": {
+            "kind": "attribute"
+          },
+          "damage_dealt_this_turn": {
             "kind": "attribute"
           },
           "effects": {
@@ -3684,7 +3693,7 @@
           "buyback": {
             "kind": "property"
           },
-          "evidence_collected": {
+          "cast_condition_met": {
             "kind": "property"
           },
           "cast_from_graveyard": {
@@ -3716,6 +3725,9 @@
           },
           "effective_mana_value": {
             "kind": "attribute"
+          },
+          "evidence_collected": {
+            "kind": "property"
           },
           "flash_cleanup_sacrifice": {
             "kind": "property"

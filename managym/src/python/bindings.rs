@@ -1067,6 +1067,12 @@ pub struct PyPlayer {
     /// then: its shown definition's registry key and whether it was legendary.
     #[pyo3(get)]
     pub combat_damage_sources: Vec<(Option<i32>, bool)>,
+    /// Damage this player's sources dealt this turn, summed by whether it was
+    /// combat damage and the source's color bits when it dealt it
+    /// (`(combat, colors, amount)`, CR 120.2, 608.2h). Present only while a
+    /// card in the game reads it.
+    #[pyo3(get)]
+    pub damage_dealt_this_turn: Vec<(bool, u8, u32)>,
     /// Player id whose next turn ends this player's hand-only casting.
     #[pyo3(get)]
     pub hand_only_until: Option<i32>,
@@ -1346,6 +1352,7 @@ impl From<PlayerData> for PyPlayer {
             pooled_mana_sources: value.pooled_mana_sources,
             spent_graveyard_types: value.spent_graveyard_types,
             combat_damage_sources: value.combat_damage_sources,
+            damage_dealt_this_turn: value.damage_dealt_this_turn,
             hand_only_until: value.hand_only_until,
             effects: value.effects.into_iter().map(Into::into).collect(),
         }
@@ -1408,6 +1415,7 @@ impl From<PyPlayer> for PlayerData {
             pooled_mana_sources: value.pooled_mana_sources,
             spent_graveyard_types: value.spent_graveyard_types,
             combat_damage_sources: value.combat_damage_sources,
+            damage_dealt_this_turn: value.damage_dealt_this_turn,
             hand_only_until: value.hand_only_until,
             effects: value.effects.into_iter().map(Into::into).collect(),
         }
@@ -1930,6 +1938,8 @@ pub struct PyCastPermission {
     #[pyo3(get)]
     pub until_your_next_end_step: bool,
     #[pyo3(get)]
+    pub until_next_turn_of: Option<i32>,
+    #[pyo3(get)]
     pub one_of: bool,
     #[pyo3(get)]
     pub condition: Option<String>,
@@ -1968,6 +1978,7 @@ impl From<CastPermissionData> for PyCastPermission {
             pay_life: value.pay_life,
             put_lore_counter_on_source: value.put_lore_counter_on_source,
             until_your_next_end_step: value.until_your_next_end_step,
+            until_next_turn_of: value.until_next_turn_of,
             one_of: value.one_of,
             condition: value.condition,
             cost_increase: value.cost_increase.map(Into::into),
@@ -2275,6 +2286,14 @@ impl PyPermanent {
     #[getter]
     fn further_loyalty_activations_this_turn(&self) -> u8 {
         self.data.further_loyalty_activations_this_turn
+    }
+    #[getter]
+    fn once_triggers_used(&self) -> i32 {
+        self.data.once_triggers_used
+    }
+    #[setter]
+    fn set_once_triggers_used(&mut self, value: i32) {
+        self.data.once_triggers_used = value;
     }
     #[getter]
     fn once_each_turn_used(&self) -> i32 {
@@ -2987,6 +3006,11 @@ impl PyStackObject {
     #[getter]
     fn evidence_collected(&self) -> bool {
         self.data.evidence_collected
+    }
+
+    #[getter]
+    fn cast_condition_met(&self) -> bool {
+        self.data.cast_condition_met
     }
 
     #[getter(from_prepared)]

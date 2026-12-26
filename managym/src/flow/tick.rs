@@ -619,6 +619,15 @@ impl Game {
             }
             StepKind::DeclareAttackers => {
                 let active = self.active_player();
+                if self
+                    .state
+                    .combat
+                    .as_ref()
+                    .is_some_and(|combat| combat.attackers_to_declare.is_empty())
+                    && self.offer_enlist(active)
+                {
+                    return self.suspended_decision_action_space();
+                }
                 if self.state.combat.as_ref().is_some_and(|combat| {
                     combat.attackers_to_declare.is_empty() && !combat.attack_tax_charged
                 }) && self.charge_attack_tax(active)

@@ -12,7 +12,7 @@ use managym::{
 use crate::support::{game::*, inspect::pt_modifications};
 
 #[test]
-fn cr_601_2f_own_reduction_precedes_training_grounds_floor() {
+fn cr_601_2f_training_grounds_floor_allows_further_reduction() {
     use crate::support::{
         inspect::top_activation,
         play::{activate, offers_ability, settle},
@@ -35,20 +35,19 @@ fn cr_601_2f_own_reduction_precedes_training_grounds_floor() {
     set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 11);
     assert_eq!(s.game().characteristics(ogre).power, 14);
 
-    // The Bracelet's {15} ability drops to {1} before Training Grounds
-    // sees it. Applying Training Grounds first would make it free.
-    assert!(!offers_ability(&mut s, ogre, 0));
-    s.set_player_mana_pool(0, "1");
+    // Training Grounds reduces {15} to {13}, then the Bracelet's own
+    // reduction makes the activation free.
+    assert!(offers_ability(&mut s, ogre, 0));
     activate(&mut s, ogre, 0);
     assert!(s.choose_target(Target::Player(PlayerId(1))));
-    assert_eq!(top_activation(&s).paid.total(), 1);
+    assert_eq!(top_activation(&s).paid.total(), 0);
 }
 
 #[test]
 fn cr_602_prices_targeted_activation_after_announcing_x() {
     use crate::support::{
         inspect::{card_of, mode_labels, offered_targets, top_activation},
-        play::{activate, choose_mode, spend_colorless},
+        play::{activate, choose_mode},
     };
     use managym::state::{
         ability::{Effect, EffectValue, TargetRequirement, TargetSpec},
@@ -84,12 +83,11 @@ fn cr_602_prices_targeted_activation_after_announcing_x() {
     s.set_player_mana_pool(0, "0");
     assert_eq!(s.game_mut().step(5).unwrap_err().0, "illegal value of X");
     s.set_player_mana_pool(0, "1");
-    choose_mode(&mut s, 3);
+    choose_mode(&mut s, 4);
     assert!(offered_targets(&s).contains(&Target::Permanent(giant)));
     assert!(s.choose_target(Target::Permanent(giant)));
-    spend_colorless(&mut s);
-    // The ability's own reduction leaves {1} before Training Grounds applies.
-    assert_eq!(top_activation(&s).paid.total(), 1);
+    // At X = 4, Training Grounds and the ability each reduce the cost by {2}.
+    assert_eq!(top_activation(&s).paid.total(), 0);
 }
 
 #[test]

@@ -466,7 +466,7 @@ fn counted_sacrifices_keep_every_remaining_treasure_in_order() {
     for _ in 0..6 {
         let id = game.create_token("token.treasure", player).unwrap();
         if choices.len() < 5 {
-            assert!(game.tap_permanent(id, false));
+            assert!(game.tap_permanent(id, false, None));
         }
         choices.push(game.live_permanent(id).object);
     }
@@ -524,6 +524,7 @@ fn counted_sacrifices_offer_only_cards_that_can_fund_delve() {
             another: false,
             count: 2,
             attached_to_source: false,
+            distinct_names: false,
         }))];
     game.scenario_refresh_priority().unwrap();
     let cast = game
@@ -555,6 +556,7 @@ fn composite_departures_require_distinct_permanents() {
         another: false,
         count: 1,
         attached_to_source: false,
+        distinct_names: false,
     };
     for how in [
         Some(How::Returned),
@@ -632,6 +634,7 @@ fn non_x_activation_can_waterbend_before_committing_multiple_sacrifices() {
             another: true,
             count: 2,
             attached_to_source: false,
+            distinct_names: false,
         })],
         effects: vec![Effect::gain_life(1)].into(),
         ..Default::default()
@@ -1194,7 +1197,7 @@ fn tapped_land_keeps_non_tap_mana_abilities() {
     let can_pay =
         |game: &Game, cost| game.can_pay_with_mana_abilities(player, &ManaCost::parse(cost), None);
     assert!(can_pay(&game, "G"));
-    assert!(game.tap_permanent(land, false));
+    assert!(game.tap_permanent(land, false, None));
     assert!(!can_pay(&game, "G"));
 
     let object = game.permanent_object(land).unwrap();
@@ -1996,6 +1999,7 @@ fn counter_removal_and_source_cost_leave_a_creature_available_for_tapped_return(
                     another: false,
                     count: 1,
                     attached_to_source: false,
+                    distinct_names: false,
                 }),
             ],
             effects: vec![Effect::gain_life(1)].into(),
@@ -2085,6 +2089,7 @@ fn counter_removal_commits_once_when_delve_uses_a_chosen_sacrifice() {
             another: false,
             count: 1,
             attached_to_source: false,
+            distinct_names: false,
         })),
     ];
     game.scenario_refresh_priority().unwrap();
@@ -2661,7 +2666,7 @@ fn chosen_mana_sacrifice_rejects_reserved_and_stale_objects() {
             .unwrap()
     });
     let source_object = game.permanent_object(source).unwrap();
-    assert!(game.tap_permanent(tapped, false));
+    assert!(game.tap_permanent(tapped, false, None));
     let reserved = game.permanent_object(tapped).unwrap();
     let stale = game.permanent_object(leaving).unwrap();
     let exiled = game.move_object(stale, ZoneType::Exile);
@@ -2676,6 +2681,7 @@ fn chosen_mana_sacrifice_rejects_reserved_and_stale_objects() {
             another: true,
             count: 2,
             attached_to_source: false,
+            distinct_names: false,
         })],
         effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
         ..Default::default()
@@ -3552,6 +3558,100 @@ fn modal_activation_discount_applies_to_the_required_pair() {
     );
 }
 
+#[test]
+fn automatic_mana_choice_matches_first_shortest_payment() {
+    use crate::flow::decision::PendingManaBonus;
+    use crate::state::card::TriggeredManaOutput;
+
+    let player = PlayerId(0);
+    for (cost, suffix, bonus, expected_mode, expected_len) in [
+        (None, false, false, 0, 0),
+        (Some("{U}{U}"), false, false, 1, 1),
+        (Some("{U}{U}{U}"), false, false, 1, 2),
+        (Some("{U}{U}"), true, false, 1, 1),
+        (Some("{U}{U}"), false, true, 0, 2),
+    ] {
+        let mut env = Env::new(351, false, false);
+        env.reset(vec![
+            PlayerConfig::new("payer", [("Island".into(), 40)].into()),
+            PlayerConfig::new("opponent", [("Forest".into(), 40)].into()),
+        ])
+        .unwrap();
+        let game = env.fixture_game_mut();
+        game.keep_opening_hands();
+        game.mana_payment[0] = ManaPayment::Manual;
+        let land = game
+            .scenario_force_battlefield(player, "Island", true)
+            .unwrap();
+        game.scenario_force_battlefield(player, "Island", true)
+            .unwrap();
+        let source = game.state.permanents[land].as_ref().unwrap().object;
+        let choices = ["URR", "UUR", "UUG"].map(Mana::parse).to_vec();
+        let production = if bonus {
+            ManaProduction::Bonus {
+                source,
+                tapped: source,
+                produced: Mana::parse("UR"),
+                pending: vec![PendingManaBonus {
+                    source,
+                    output: TriggeredManaOutput::Fixed(Mana::parse("U")),
+                    printed_index: None,
+                }],
+            }
+        } else {
+            ManaProduction::Output {
+                source: Some(source),
+                tapped: None,
+                then: if suffix {
+                    vec![Effect::gain_life(1)]
+                } else {
+                    vec![]
+                },
+            }
+        };
+        let owed = vec![cost.map_or(CostComponent::Life(1), |s| {
+            CostComponent::mana(ManaCost::parse(s))
+        })];
+        let mut payment = PaymentProgress::new(player, owed, vec![], vec![]);
+        payment.committed = true;
+        game.suspend_rule_decision(Decision::ManaChoice {
+            player,
+            choices: choices.clone(),
+            production,
+            resume: Some(Box::new(Decision::Payment(payment))),
+        });
+        game.tick().unwrap();
+        game.mana_payment[0] = ManaPayment::Auto;
+        let space = game.action_space().unwrap();
+        assert_eq!(space.actions.len(), 3);
+        let model = game.payment_model(player, None);
+        let (mode, len) = (0..choices.len())
+            .map(|mode| {
+                let path = game
+                    .mana_choice_plan(player, &model, &choices, mode)
+                    .unwrap();
+                (mode, path.len())
+            })
+            .min_by_key(|&(_, len)| len)
+            .unwrap();
+        assert_eq!((mode, len), (expected_mode, expected_len));
+        let actual = game.automatic_payment_action(space).unwrap().unwrap();
+        let expected = Action::ChooseMode { player, mode };
+        assert_eq!(actual, expected);
+        let mut reference = env.fork().unwrap();
+        step_action(reference.fixture_game_mut(), expected).unwrap();
+        step_action(env.fixture_game_mut(), actual).unwrap();
+        assert_eq!(
+            env.fixture_game_mut().pooled_mana(player),
+            reference.fixture_game_mut().pooled_mana(player)
+        );
+        assert_eq!(
+            env.state_digest().unwrap(),
+            reference.state_digest().unwrap()
+        );
+    }
+}
+
 fn replay(env: &mut Env, action: Action) {
     use crate::decision::Command;
     let slot = action_index(env.fixture_game_mut(), action);
@@ -3685,7 +3785,7 @@ fn rockets_bounds_nested_filters_and_replays_large_splits() {
                 .scenario_force_battlefield(player, "Pentad Prism", true)
                 .unwrap();
             game.state.change_counters(id, CounterKind::Charge, count);
-            assert!(game.tap_permanent(id, false));
+            assert!(game.tap_permanent(id, false, None));
             prisms.push(id);
             max_x += count as usize;
         }
@@ -3693,7 +3793,7 @@ fn rockets_bounds_nested_filters_and_replays_large_splits() {
             let tapped = game
                 .scenario_force_battlefield(player, "Mountain", true)
                 .unwrap();
-            assert!(game.tap_permanent(tapped, false));
+            assert!(game.tap_permanent(tapped, false, None));
             *game.state.mana_pool_mut(player) = Mana::parse("UU").into();
             max_x += 2;
         }

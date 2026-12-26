@@ -271,10 +271,12 @@ impl BoardArithmeticProfile {
             | Miracle(_)
             | Companion(_)
             | Plot(_)
+            | Dredge(_)
             | Morph(_)
             | Suspend { .. }
             | Ward(_)
             | Toxic(_)
+            | Enlist
             | Vanishing(_)
             | Fading(_)
             | Reconfigure
@@ -360,14 +362,17 @@ impl BoardArithmeticProfile {
             AddKeywords(keywords) | LoseKeywords(keywords) => {
                 self.writes_non_pt |= keywords.has(Keyword::Haste);
             }
-            LifeTotalCantChange | CantGainLife => self.life_replacements = true,
+            LifeTotalCantChange | CantGainLife | ExileLibraryInsteadOfPayLife => {
+                self.life_replacements = true
+            }
             FirstCoinFlipWins
             | ReuseExhaustOnceEachTurn
             | ExtraPowerUpActivation
             | ExtraLoyaltyActivations(_)
             | ExtraBoastActivation
             | PayLifeForMana(_)
-            | CantCastOrActivate => self.writes_non_pt = true,
+            | CantCastOrActivate
+            | CantActivate(_) => self.writes_non_pt = true,
             CantActivatePowerUp
             | CantDraw
             | CantDrawMoreThan(_)
@@ -450,6 +455,7 @@ impl BoardArithmeticProfile {
             | CantCast(_)
             | CantCastMoreThan { .. }
             | CastOnlyFromHand
+            | CantPlayFromHand
             | CastOnlyAsSorcery
             | CantCastOrActivateNonmana
             | HandRevealed

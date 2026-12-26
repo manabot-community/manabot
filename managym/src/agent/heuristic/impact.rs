@@ -797,8 +797,8 @@ impl EffectContext<'_, '_> {
     fn counter_tax_x(&self, effects: &Effects) -> i32 {
         match effects.counter_tax_x {
             Some(EffectValue::Objects { of, in_zone: None })
-                if matches!(of.as_ref(), ObjectSelector::Each { clause, controller: None, .. }
-                    if clause.sole_zone_owner_predicate(ZoneType::Graveyard)
+                if matches!(of.as_ref(), ObjectSelector::Each(each) if each.controller.is_none()
+                    && each.clause.sole_zone_owner_predicate(ZoneType::Graveyard)
                         .is_some_and(|(owner, predicate)| owner == Actor::You && predicate.is_default())) =>
             {
                 self.board.agent.zone_counts[ZoneType::Graveyard as usize]
@@ -1186,6 +1186,7 @@ fn observed_predicate_atoms(
         crewed_source_this_turn,
         equipped,
         enchanted,
+        enchanted_by_you,
         power_greater_than_base_power,
         modified,
         card_type: _,
@@ -1199,6 +1200,7 @@ fn observed_predicate_atoms(
     // Whether an Equipment is attached needs the other permanents' rows.
     let unknown = *equipped
         || *enchanted
+        || *enchanted_by_you
         || *power_greater_than_base_power
         || *modified
         || max_power_plus_toughness.is_some()

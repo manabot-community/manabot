@@ -25,7 +25,7 @@ use super::tokens::{definition_tokens_unchecked, name_value, TokenKind};
 use crate::agent::observation::KeywordData;
 use crate::allocator::immortal;
 use crate::state::{
-    ability::{Ability, PaymentCost},
+    ability::{Ability, Condition, PaymentCost},
     card::{
         AdditionalCost, CardDefId, CardDefinition, CardSets, EmblemDefinition, InsetSpell,
         MeldResultDefinition, ObjectDefinition, PrintedCharacteristics, SpellProfile,
@@ -177,6 +177,72 @@ pub(crate) fn spent_mana_read(id: CardDefId) -> Option<SpentManaRead> {
         .get(id.0 as usize)
         .copied()
         .flatten()
+}
+
+/// A cast can show a different face from the catalog row (CR 601.2a).
+/// Only share the lookup for the exact immutable printing, never its truth value.
+#[inline(never)]
+pub(crate) fn as_cast_condition(
+    id: CardDefId,
+    face: &Arc<PrintedCharacteristics>,
+) -> Option<std::borrow::Cow<'static, Condition>> {
+    use std::borrow::Cow;
+
+    type Conditions = Vec<OnceLock<Option<Box<Condition>>>>;
+    static PRINTED: OnceLock<Conditions> = OnceLock::new();
+    static INSET: OnceLock<Conditions> = OnceLock::new();
+    static LEFT: OnceLock<Conditions> = OnceLock::new();
+
+    let pack = default_content_pack();
+    let cache = pack.definition(id).and_then(|row| {
+        if Arc::ptr_eq(face, &row.printed) {
+            return Some(&PRINTED);
+        }
+        let inset = row.printed.inset.as_ref()?;
+        if Arc::ptr_eq(face, inset.characteristics()) {
+            return Some(&INSET);
+        }
+        match inset {
+            InsetSpell::Split { left, .. } if Arc::ptr_eq(face, left) => Some(&LEFT),
+            _ => None,
+        }
+    });
+    let Some(cache) = cache else {
+        return face.as_cast_condition().map(Cow::Owned);
+    };
+    let entries = cache.get_or_init(|| vec![OnceLock::new(); pack.rows.len()]);
+    entries[id.0 as usize]
+        .get_or_init(|| face.as_cast_condition().map(Box::new))
+        .as_deref()
+        .map(Cow::Borrowed)
+}
+
+#[test]
+fn as_cast_condition_matches_each_printing_and_changed_text() {
+    let pack = default_content_pack();
+    for (id, row) in pack.definition_entries() {
+        let check = |face: &Arc<PrintedCharacteristics>| {
+            assert_eq!(
+                as_cast_condition(id, face).as_deref(),
+                face.as_cast_condition().as_ref(),
+                "{}",
+                face.name
+            );
+        };
+        check(&row.printed);
+        if let Some(inset) = &row.printed.inset {
+            check(inset.characteristics());
+            if let InsetSpell::Split { left, .. } = inset {
+                check(left);
+            }
+        }
+    }
+    let id = pack.definition_id("Faerie Fencing").unwrap();
+    let face = &pack.definition(id).unwrap().printed;
+    let mut changed = Arc::clone(face);
+    Arc::make_mut(&mut changed).spell_effects = Default::default();
+    assert!(as_cast_condition(id, &changed).is_none());
+    assert!(as_cast_condition(id, face).is_some());
 }
 
 /// Whether the visible face has a prototype card's alternative mana cost.

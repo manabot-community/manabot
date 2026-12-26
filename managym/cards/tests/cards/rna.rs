@@ -926,3 +926,115 @@ mod judith {
         assert_eq!(s.life(1), 20, "Judith's ping never happened");
     }
 }
+
+/// Growth Spiral: draw a card, then may put a land from hand onto the battlefield.
+mod growth_spiral {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest, settle},
+    };
+
+    #[test]
+    fn puts_a_land_from_hand_onto_the_battlefield() {
+        let mut s = five_color_setup(&["Growth Spiral", "Forest"]);
+        let before = s.battlefield_permanents_named(0, "Forest").len();
+        let land = force_new_card_in_hand(&mut s, 0, "Forest");
+        let spell = force_new_card_in_hand(&mut s, 0, "Growth Spiral");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        crate::support::play::resolve_top(&mut s);
+        crate::support::play::select_card(&mut s, land);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Forest").len(),
+            before + 1
+        );
+    }
+
+    /// Ruling 2019-01-25: it isn't a land play, so the turn's land drop stays.
+    #[test]
+    fn does_not_use_the_land_play() {
+        let mut s = five_color_setup(&["Growth Spiral", "Forest"]);
+        let land = force_new_card_in_hand(&mut s, 0, "Forest");
+        let spell = force_new_card_in_hand(&mut s, 0, "Growth Spiral");
+        let played = s.game().state.turn.lands_played;
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        crate::support::play::resolve_top(&mut s);
+        crate::support::play::select_card(&mut s, land);
+        settle(&mut s);
+        assert_eq!(s.game().state.turn.lands_played, played);
+    }
+}
+
+/// Frilled Mystic has flash and may counter a spell when it enters.
+mod frilled_mystic {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, resolve_everything},
+    };
+
+    #[test]
+    fn flashed_in_response_it_counters_the_spell() {
+        let mut s = five_color_setup(&["Frilled Mystic", "Lightning Bolt"]);
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        crate::support::play::target_opponent(&mut s);
+        let mystic = force_new_card_in_hand(&mut s, 0, "Frilled Mystic");
+        cast_card(&mut s, mystic);
+        resolve_everything(&mut s);
+        assert_eq!(s.life(1), 20, "Lightning Bolt was countered");
+    }
+}
+
+mod hydroid_krasis {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, hand, permanent_named},
+        play::{cast, choose_mode, settle, spend_colorless},
+    };
+
+    /// Ruling 2019-01-25: the cast trigger resolves before the spell, even
+    /// if the spell is countered.
+    #[test]
+    fn cast_trigger_resolves_when_the_spell_is_countered() {
+        use crate::support::{
+            game::force_new_card_in_hand,
+            inspect::{stack_spell_card, zone_of},
+            play::pay_rest,
+        };
+        use managym::state::{game_object::Target, zone::ZoneType};
+        let mut s = five_color_setup(&["Hydroid Krasis", "Counterspell"]);
+        let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+        let krasis = cast(&mut s, "Hydroid Krasis");
+        choose_mode(&mut s, 4);
+        spend_colorless(&mut s);
+        s.pass_priority();
+        crate::support::play::cast_card(&mut s, counter);
+        assert!(s.choose_target(Target::StackSpell(stack_spell_card(&s, "Hydroid Krasis"))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, krasis), Some(ZoneType::Graveyard));
+        s.assert_life(0, 22);
+    }
+
+    /// The cast trigger gains and draws half X rounded down, and the creature
+    /// enters with X counters.
+    #[test]
+    fn cast_trigger_halves_x_rounding_down() {
+        for (x, half) in [(4, 2), (5, 2)] {
+            let mut s = five_color_setup(&["Hydroid Krasis"]);
+            cast(&mut s, "Hydroid Krasis");
+            choose_mode(&mut s, x);
+            spend_colorless(&mut s);
+            let before = hand(&s, 0).len();
+            settle(&mut s);
+            s.assert_life(0, 20 + half);
+            assert_eq!(hand(&s, 0).len(), before + half as usize, "X={x}");
+            assert_eq!(
+                counters(&s, permanent_named(&s, "Hydroid Krasis")),
+                x as i32
+            );
+        }
+    }
+}

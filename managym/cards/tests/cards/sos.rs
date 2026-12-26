@@ -3382,6 +3382,7 @@ fn tester_of_the_tangential_reflexive_move_counters() {
             effects_only: true,
             who: managym::state::ability::Actor::AnyPlayer,
             players: false,
+            divisor: 1,
         },
     );
     doubled.advance_to_active_step(0, StepKind::BeginningOfCombat);
@@ -6099,6 +6100,7 @@ fn slumbering_trudge_enters_tapped_when_its_stun_counter_is_removed_from_entry()
         additional: 0,
         who: Actor::Opponent,
         players: false,
+        divisor: 1,
     }];
     let trudge = move_to_hand(&mut s, "Slumbering Trudge");
     only_pool(&mut s, "CCG");

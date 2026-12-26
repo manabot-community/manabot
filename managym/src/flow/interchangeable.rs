@@ -533,8 +533,17 @@ impl<'a> ReferenceCensus<'a> {
             }
             self.mark_opt_object(*source_object);
             if let Modification::Replacement(replacement) = modification {
-                if let Some((dest, _)) = replacement.redirection() {
+                if let Some((crate::state::card::RedirectTarget::Exact(dest), _)) =
+                    replacement.redirection()
+                {
                     self.mark_object(dest);
+                }
+                if let crate::state::card::ReplacementEffect::ModifyDamage {
+                    source: crate::state::card::DamageSource::Exact(chosen),
+                    ..
+                } = &**replacement
+                {
+                    self.mark_object(*chosen);
                 }
             }
             if let Some(target) = modification.required_defender() {
@@ -574,7 +583,8 @@ impl<'a> ReferenceCensus<'a> {
             damage_pairs,
             damage_controllers,
             combat_hit_sources,
-            attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
+            damage_dealt_this_turn: _, // seats and colors only, no object identities
+            attacks_this_turn: _,      // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
             counters_put_this_turn: _, // per-object entries compared in `post_census_permanents_equivalent` for readers
             targeted_this_turn: _, // per-object entries compared beside `counters_put_this_turn`
@@ -692,6 +702,7 @@ impl<'a> ReferenceCensus<'a> {
             declined_blockers: _,    // vouched symmetry-breaking list for DeclareBlockers
             detached_declarers: _,   // already excluded from declaration candidates
             attack_tax_charged: _,   // the pending payment is the decision itself
+            enlist_asked: _,         // the pending enlist choice is the decision itself
         } = combat;
         for &id in first_strikers {
             self.mark_permanent(id);
@@ -753,6 +764,7 @@ impl<'a> ReferenceCensus<'a> {
                 fixed_cost: _,
                 keyword: _,
                 group: _,
+                expires_on_turn_of: _,
             } = grant;
             self.mark_object(*object);
             self.mark_opt_object(*source);
@@ -866,6 +878,7 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_spell_on_stack(&mut self, spell: &SpellOnStack) {
         let SpellOnStack {
+            cast_condition_met: _,
             flash_cleanup_sacrifice: _,
             leave_stack: _,
             cast_from: _,
@@ -906,24 +919,18 @@ impl<'a> ReferenceCensus<'a> {
         }
     }
 
-    // A resolving trigger remains stacked through its last instruction (CR 608.2).
-    // Only a rule that inspects mana origins can distinguish those sources after
-    // the spell leaves. Its copyable choices are visited separately.
-    fn walk_trigger_mana_sources(
-        &mut self,
-        context: Option<Target>,
-        reads_sources: impl FnOnce() -> bool,
-    ) {
-        let Some(Target::StackSpell(spell)) = context else {
+    // CR 400.7: a departed permanent can still distinguish the card it became
+    // from an identical card in the same zone.
+    fn mark_departure_arrivals(&mut self, departed: PermanentId) {
+        let game = self.game;
+        let Some(object) = game
+            .permanent_object(departed)
+            .or_else(|| game.departed_permanent_lki(departed).map(|lki| lki.object))
+        else {
             return;
         };
-        let Some(spell) = self.game.state.spell_lki.get(&spell) else {
-            return;
-        };
-        if reads_sources() {
-            for origin in spell.spent.mana().iter().filter_map(|unit| unit.source) {
-                self.mark_object(origin.object);
-            }
+        for arrival in game.departure_arrivals(object) {
+            self.mark_object(arrival);
         }
     }
 
@@ -936,18 +943,17 @@ impl<'a> ReferenceCensus<'a> {
             id: _,
             source_definition_id: _,
         } = trigger;
-        self.walk_trigger_occurrence(occurrence, answers);
-        self.walk_trigger_mana_sources(trigger.context, || {
-            super::resolution::stacked_trigger_rule(trigger).reads_for_modes(
-                ContextRead::TriggeringSpellManaSources,
-                Some(&trigger.chosen_modes),
-            )
+        self.walk_trigger_occurrence(occurrence, answers, |read| {
+            super::resolution::stacked_trigger_rule(trigger)
+                .reads_for_modes(read, Some(&trigger.chosen_modes))
         });
     }
+
     fn walk_trigger_occurrence(
         &mut self,
         trigger: &crate::state::stack_object::TriggerOccurrence,
         answers: &crate::state::stack_object::TargetAnswers,
+        reads: impl Fn(ContextRead) -> bool,
     ) {
         let crate::state::stack_object::TriggerOccurrence {
             program: _,
@@ -988,6 +994,24 @@ impl<'a> ReferenceCensus<'a> {
         self.walk_departed(departed.as_deref());
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
         self.mark_opt_grant_key(*acquired);
+
+        // A resolving trigger remains stacked through its last instruction (CR 608.2).
+        match *context {
+            Some(Target::Permanent(id)) if reads(ContextRead::TriggeringObject) => {
+                self.mark_departure_arrivals(id);
+            }
+            Some(Target::StackSpell(id)) => {
+                let Some(spell) = self.game.state.spell_lki.get(&id) else {
+                    return;
+                };
+                if reads(ContextRead::TriggeringSpellManaSources) {
+                    for origin in spell.spent.mana().iter().filter_map(|unit| unit.source) {
+                        self.mark_object(origin.object);
+                    }
+                }
+            }
+            _ => {}
+        }
     }
 
     fn walk_activated_ability_on_stack(&mut self, ability: &ActivatedAbilityOnStack) {
@@ -1034,18 +1058,14 @@ impl<'a> ReferenceCensus<'a> {
             attacker,
             modes_chosen: _,
         } = trigger;
-        self.walk_trigger_occurrence(occurrence, &targets.answers);
         self.mark_opt_permanent(*attacker);
         let game = self.game;
-        self.walk_trigger_mana_sources(trigger.context, || {
-            game.pending_trigger_rule(trigger).is_none_or(|rule| {
-                rule.reads_for_modes(
-                    ContextRead::TriggeringSpellManaSources,
-                    trigger.final_modes(),
-                )
-            })
+        self.walk_trigger_occurrence(occurrence, &targets.answers, |read| {
+            game.pending_trigger_rule(trigger)
+                .is_none_or(|rule| rule.reads_for_modes(read, trigger.final_modes()))
         });
     }
+
     fn walk_departed(&mut self, departed: Option<&Departed>) {
         match departed {
             Some(Departed::Spell(copy)) => self.walk_spell_on_stack(&copy.spell),
@@ -1114,6 +1134,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::Connived { .. }
             | GameEvent::RingTempted { .. }
             | GameEvent::Investigated { .. }
+            | GameEvent::GaveGift { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::CardsExiled { .. }
@@ -1169,6 +1190,7 @@ impl<'a> ReferenceCensus<'a> {
                 target,
                 amount: _,
                 combat: _,
+                only_target: _,
             } => {
                 self.mark_opt_object(*source);
                 match target {
@@ -1245,6 +1267,10 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::ClassLevelGained { permanent, .. }
             | GameEvent::BecameMonstrous { permanent, .. }
             | GameEvent::LastCounterRemoved { permanent, .. } => self.mark_permanent(*permanent),
+            GameEvent::CreatureEnlisted { attacker, enlisted } => {
+                self.mark_permanent(*attacker);
+                self.mark_permanent(*enlisted);
+            }
             GameEvent::PermanentTargeted {
                 permanent,
                 by,
@@ -1608,6 +1634,7 @@ impl<'a> ReferenceCensus<'a> {
             triggering_amount: _,
             triggering_modes: _,
             announced_costs: _,
+            cast_condition_met: _,
             x: _,
             times_paid: _,
             spent,
@@ -1635,6 +1662,7 @@ impl<'a> ReferenceCensus<'a> {
             departed_pt,
             selected_revealed: _,
             selected_library_top: _,
+            selected_by_each: _,
             heads: _,
             die_result: _,
             counters_put: _,
@@ -1731,6 +1759,9 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_target(*target);
         }
         self.mark_opt_target(*context);
+        if let Some(Target::Permanent(departed)) = *context {
+            self.mark_departure_arrivals(departed);
+        }
         self.mark_opt_object(*attached);
         self.mark_opt_object(*entered_attached_to);
         self.mark_opt_object(*grantor);
@@ -2014,7 +2045,20 @@ impl<'a> ReferenceCensus<'a> {
                 assigned: _,
             } => {
                 self.mark_object(*attacker);
-                self.mark_object(*blocker);
+                if let Some(blocker) = blocker {
+                    self.mark_object(*blocker);
+                }
+            }
+            Decision::AllocateRedirection(allocation) => {
+                self.mark_object(allocation.source);
+                if let ProposedDamageTarget::Object(dest) = allocation.destination {
+                    self.mark_object(dest);
+                }
+                for recipient in &allocation.recipients {
+                    if let ProposedDamageTarget::Object(object) = recipient.target {
+                        self.mark_object(object);
+                    }
+                }
             }
             Decision::OrderReplacement {
                 player: _,
@@ -2022,7 +2066,9 @@ impl<'a> ReferenceCensus<'a> {
             } => {
                 for candidate in candidates {
                     self.mark_object(candidate.source());
-                    if let Some((dest, _)) = candidate.redirect_destination() {
+                    if let Some((crate::state::card::RedirectTarget::Exact(dest), _)) =
+                        candidate.redirect_destination()
+                    {
                         self.mark_object(dest);
                     }
                 }
@@ -2276,6 +2322,7 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(object);
                 }
             }
+            Decision::ChooseRoomDoor { room, .. } => self.mark_object(*room),
             Decision::OrderGraveyard {
                 object_ids, rest, ..
             } => {
@@ -2367,6 +2414,7 @@ impl<'a> ReferenceCensus<'a> {
             } => self.mark_opt_object(*source),
             Decision::PartitionPiles {
                 player: _,
+                owner: _,
                 chooser: _,
                 looked,
                 next: _,
@@ -3514,6 +3562,11 @@ impl Game {
         }
         let turn = &self.state.turn;
         let own = left_view.source_history_reads;
+        // A permanent whose own abilities read which source paid for a spell
+        // is a distinct mana producer from its twin.
+        if own.reads(HistoryReads::MANA_SOURCES) {
+            return false;
+        }
         if (own.reads(HistoryReads::ENTRY)
             && left.entered_this_turn(turn.turn_number)
                 != right.entered_this_turn(turn.turn_number))
@@ -3622,6 +3675,7 @@ impl Game {
             | Decision::OrderMeldedCards { .. }
             | Decision::AssignCombatDamage { .. }
             | Decision::OrderReplacement { .. }
+            | Decision::AllocateRedirection(_)
             | Decision::NameCard { .. }
             | Decision::ChoosePaymentX { .. }
             | Decision::ManaSpend { .. }
@@ -3632,6 +3686,7 @@ impl Game {
             | Decision::Surveil { .. }
             | Decision::OrderLibrary { .. }
             | Decision::OrderGraveyard { .. }
+            | Decision::ChooseRoomDoor { .. }
             | Decision::OrderSpellCopies { .. }
             | Decision::PartitionPiles { .. }
             | Decision::ChoosePile { .. }

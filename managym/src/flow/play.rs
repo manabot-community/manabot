@@ -14,7 +14,10 @@
 use super::history_reads::{HistoryReads, PlayerHistoryFact};
 use crate::flow::spell_program::SpellProgram;
 use crate::state::ability::{AbilityKey, AbilitySet};
-use crate::state::card::{EntryScope, ManaPaymentAssist, ReplacementEffect};
+use crate::state::card::{
+    mana_output_min_spell_mana_value, EntryScope, ManaPaymentAssist, ReplacementEffect,
+    TriggeredManaOutput,
+};
 use crate::state::stack_object::AdditionalCostKind;
 use crate::state::stack_object::TargetAnswers;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
@@ -109,6 +112,7 @@ impl CasualtyInstance {
             },
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         }
     }
 }
@@ -805,6 +809,23 @@ impl Game {
         self.player_has(player, &Modification::CastOnlyFromHand)
     }
 
+    /// Whether `player` can't play lands or cast spells from their hand.
+    pub(crate) fn cant_play_from_hand(&self, player: PlayerId) -> bool {
+        self.cant_play_from_hand_on(&self.layer_board(), player)
+    }
+
+    pub(super) fn cant_play_from_hand_on(
+        &self,
+        board: &super::statics::LayerBoard,
+        player: PlayerId,
+    ) -> bool {
+        self.player_effects(player)
+            .any(|effect| effect.modification == Modification::CantPlayFromHand)
+            || board.player_modifications[player.0].iter().any(|rule| {
+                rule.modification == Modification::CantPlayFromHand && rule.applies(self)
+            })
+    }
+
     /// CR 116.2g, 702.139a: the revealed outside-game card may be put into hand
     /// as a special action during the owner's main phase with an empty stack.
     pub(super) fn take_companion_offer(&self, player: PlayerId) -> Option<ObjectId> {
@@ -1005,6 +1026,11 @@ impl Game {
         self.priority_activation_lock(player, Some(&board))
             .max(self.source_activation_lock_on(&board, object))
             .prohibits(ability)
+            || (self.has_activation_bars(&board, player)
+                && self
+                    .state
+                    .permanent_of(object)
+                    .is_some_and(|id| self.activation_barred_for(&board, player, id)))
     }
 
     pub(super) fn split_second_on_stack(&self) -> bool {
@@ -1064,12 +1090,23 @@ impl Game {
             && !self.aftermath_prohibits(object, face)
             && Self::play_terms_cast(profile, Some(terms)).is_some()
             && (!face.types.is_land() || terms.play_lands)
-            && (terms.predicate.is_default()
-                || (CastChoices {
-                    profile,
-                    ..CastChoices::default()
-                })
-                .matches_spell(self, object, &terms.predicate, asker))
+            && {
+                // CR 202.3e, 601.2b: a lower bound on the mana value of an
+                // {X} spell is met by its announced X, so `legal_x_values`
+                // enforces it.
+                let mut predicate = Cow::Borrowed(&terms.predicate);
+                if face.mana_cost.as_ref().is_some_and(|cost| cost.x > 0)
+                    && predicate.min_mana_value.is_some()
+                {
+                    predicate.to_mut().min_mana_value = None;
+                }
+                predicate.is_default()
+                    || (CastChoices {
+                        profile,
+                        ..CastChoices::default()
+                    })
+                    .matches_spell(self, object, &predicate, asker)
+            }
     }
 
     /// Fix the cost required by the face and the route. Refuse a cost-replacing
@@ -1150,11 +1187,12 @@ impl Game {
         object: ObjectId,
         profile: SpellProfile,
         rules: &PlayerPlayRules,
+        hand_barred: bool,
     ) -> impl Iterator<Item = CastChoices> + '_ {
         let zone = self.state.zones.zone_of(object);
         let routes = self.play_routes(player, object, profile, zone, rules);
         let card = &self.state[object];
-        let spell = (!routes.is_empty())
+        let spell = (!routes.is_empty() && (zone != Some(ZoneType::Hand) || !hand_barred))
             .then(|| crate::cards::content_pack::spell_face(card, profile))
             .flatten()
             .filter(|face| {
@@ -1267,7 +1305,13 @@ impl Game {
     ) -> Result<CastChoices, AgentError> {
         let board = self.layer_board();
         let mut casts = self
-            .permitted_priority_casts(player, object, profile, &board.play_rules[player.0])
+            .permitted_priority_casts(
+                player,
+                object,
+                profile,
+                &board.play_rules[player.0],
+                self.cant_play_from_hand_on(&board, player),
+            )
             .filter(|cast| cast.flash_cleanup_sacrifice == flash_cleanup_sacrifice);
         match selected {
             Some(route) => casts.find(|cast| cast.route.unwrap_or(PlayRoute::Hand) == route),
@@ -1978,13 +2022,22 @@ impl Game {
     pub(crate) fn cast_needs_x_before_costs(&self, object: ObjectId, cast: &CastChoices) -> bool {
         let card = cast.spell(&self.state[object]);
         let printed_x = card.mana_cost.as_ref().is_some_and(|cost| cost.x > 0);
-        let selected_x = self
-            .casting_mana_cost(object, cast)
-            .is_some_and(|cost| cost.x > 0);
+        let selected_x = if cast.alternative.is_none() {
+            printed_x
+        } else {
+            self.casting_mana_cost(object, cast)
+                .is_some_and(|cost| cost.x > 0)
+        };
+        if selected_x {
+            return true;
+        }
         // CR 107.3a/b: additional X applies to a free cast when the printed
         // cost has no X; a replaced printed X is zero. Replicate announces
         // its count at the same boundary (CR 702.56a).
-        let additional_x = card.payment_costs().any(PaymentCost::announces_x)
+        if printed_x {
+            return card.replicate().is_some();
+        }
+        card.payment_costs().any(PaymentCost::announces_x)
             || self
                 .cast_play_permission(object, cast)
                 .is_some_and(|permission| {
@@ -1993,8 +2046,8 @@ impl Game {
                         .additional_costs
                         .iter()
                         .any(PaymentCost::announces_x)
-                });
-        selected_x || (!printed_x && additional_x) || card.replicate().is_some()
+                })
+            || card.replicate().is_some()
     }
 
     /// Whether the alternative costs open to this cast are settled before X:
@@ -2674,7 +2727,9 @@ impl Game {
         // order, so each card a discard or sacrifice puts into the graveyard
         // is one more card delve may exile (CR 702.66a): it pays {1} of the
         // generic part and nothing else.
-        let payable = |game: &Game, arrivals: usize, sacrifice: Option<(&[PermanentId], usize)>| {
+        let payable = |game: &Game,
+                       arrivals: usize,
+                       sacrifice: Option<(&[PermanentId], usize, bool)>| {
             let cost = help.cost_after_arrivals(cost, arrivals);
             game.payable_with_help_and_life(
                 player,
@@ -2699,7 +2754,7 @@ impl Game {
             )
         };
         if let SpellPaymentProbe::Sacrifices(ids, count) = probe {
-            return count <= ids.len() && payable(self, 0, Some((ids, count)));
+            return count <= ids.len() && payable(self, 0, Some((ids, count, false)));
         }
         let discards = extra
             .iter()
@@ -2790,12 +2845,20 @@ impl Game {
             let Some(first) = candidates.next() else {
                 return false;
             };
-            if payable(self, discarded, Some((&[first], 1))) {
+            if payable(
+                self,
+                discarded,
+                Some((&[first], 1, sacrifice.distinct_names)),
+            ) {
                 return true;
             }
         }
         let candidates: Vec<_> = candidates.collect();
-        payable(self, discarded, Some((&candidates, owed)))
+        payable(
+            self,
+            discarded,
+            Some((&candidates, owed, sacrifice.distinct_names)),
+        )
     }
 
     /// Whether `player` can forage for `spell` by exiling three graveyard
@@ -2809,7 +2872,7 @@ impl Game {
         spell: ObjectId,
         discarded: usize,
         delve: bool,
-        payable: &dyn Fn(&Game, usize, Option<(&[PermanentId], usize)>) -> bool,
+        payable: &dyn Fn(&Game, usize, Option<(&[PermanentId], usize, bool)>) -> bool,
     ) -> bool {
         let graveyard = self.graveyard_payers(player, spell);
         let needed = usize::from(FORAGE_CARDS);
@@ -2914,24 +2977,26 @@ impl Game {
             .unwrap_or(usize::MAX);
         // CR 202.3e, 601.2b: permission to cast a spell of limited mana
         // value uses its announced X once it is on the stack.
-        let permission_limit = self
-            .cast_play_permission(object, cast)
-            .and_then(|permission| {
-                let controller = match &permission {
-                    PlayPermission::Static(entry) => entry.controller,
-                    _ => player,
-                };
-                permission
-                    .terms()
-                    .max_mana_value
-                    .as_ref()
-                    .map(|limit| self.play_limit(limit, controller))
-            });
+        let permission = self.cast_play_permission(object, cast);
+        let floor = permission
+            .as_ref()
+            .and_then(|p| p.terms().predicate.min_mana_value);
+        let ceiling = permission.as_ref().and_then(|permission| {
+            let limit = permission.terms().max_mana_value.as_ref()?;
+            let controller = match permission {
+                PlayPermission::Static(entry) => entry.controller,
+                _ => player,
+            };
+            Some(self.play_limit(limit, controller))
+        });
         let permission_allows = move |x| {
-            permission_limit.is_none_or(|limit| {
-                let announced = self.announced(object, cast.clone(), x);
-                i32::from(announced.mana_value(&self.state[object], spell)) <= limit
-            })
+            if floor.is_none() && ceiling.is_none() {
+                return true;
+            }
+            let announced = self.announced(object, cast.clone(), x);
+            let value = announced.mana_value(&self.state[object], spell);
+            floor.is_none_or(|min| value >= min)
+                && ceiling.is_none_or(|max| i32::from(value) <= max)
         };
         let limit = u8::try_from(target_limit.min(cost_limit)).unwrap_or(u8::MAX);
         let min = spell.x_min;
@@ -3499,6 +3564,16 @@ impl Game {
         object: ObjectId,
         cast: &CastChoices,
     ) -> Option<ManaCost> {
+        // CR 601.2b: the announced X must reach a permission's minimum.
+        if let Some(floor) = self
+            .cast_play_permission(object, cast)
+            .and_then(|permission| permission.terms().predicate.min_mana_value)
+        {
+            let spell = cast.spell(&self.state[object]);
+            if cast.mana_value(&self.state[object], spell) < floor {
+                return None;
+            }
+        }
         self.cast_tail_cost_from(player, object, cast, 0)
             .or_else(|| {
                 self.payable_alternative_branches(player, object, cast, 0)
@@ -3681,83 +3756,99 @@ impl Game {
         let prohibitions = &board.play_rules[player.0].cast_prohibitions;
         let free = cast.clone().without_mana_cost()?;
         if self
-            .free_cast_branch_cost(player, object, &free, prohibitions)
+            .cast_branch_cost(player, object, &free, prohibitions)
             .is_none()
         {
             return Some(cast);
         }
-        self.free_cast_branch_cost(player, object, &cast, prohibitions)
+        self.cast_branch_cost(player, object, &cast, prohibitions)
             .is_none()
             .then_some(free)
     }
 
     /// Whether a free-cast or paid-cast answer has a legal continuation.
     /// Declining the free cast still allows other alternative costs.
-    pub(super) fn free_cast_branch_cost(
+    pub(super) fn cast_branch_cost(
         &self,
         player: PlayerId,
         object: ObjectId,
         cast: &CastChoices,
         prohibitions: &[CastProhibition],
     ) -> Option<ManaCost> {
-        let price = |cast: CastChoices| {
-            if cast.prohibited_by(self, object, prohibitions) {
+        let price = |cast: &CastChoices| {
+            if !prohibitions.is_empty() && cast.prohibited_by(self, object, prohibitions) {
                 return None;
             }
-            self.payable_cast_cost(player, object, &cast)
+            self.payable_cast_cost(player, object, cast)
         };
-        price(cast.clone()).or_else(|| {
-            if prohibitions.is_empty() && !self.nonzero_x_can_help(player, object, cast) {
+        price(cast).or_else(|| {
+            // Rule out fixed costs before scanning the board for restricted mana.
+            // A prohibition can itself make a higher X the first legal choice.
+            if !self.cast_needs_x_before_costs(object, cast)
+                || (prohibitions.is_empty() && !self.nonzero_x_can_help(player, object, cast))
+            {
                 return None;
             }
-            self.nonzero_x_cost(player, object, cast.clone(), price)
+            self.legal_x_values(player, object, cast, XAnnouncements::Scan(1..=u8::MAX))
+                .find_map(|x| price(&self.announced(object, cast.clone(), x)))
         })
     }
 
     /// The mana value a spell must reach before all of `player`'s mana can
-    /// pay for it (CR 106.6), 0 when none is restricted this way. Only pooled
-    /// mana counts: `mana_value_restricted_mana_is_pooled_before_casting`
-    /// keeps the restriction off mana abilities, which could make it mid-cast.
+    /// pay for it (CR 106.6), 0 when none is restricted this way. Pooled mana
+    /// counts, and so does mana an untapped permanent's mana ability could
+    /// still add mid-cast (CR 605.3b).
     pub(super) fn restricted_spend_mana_value(&self, player: PlayerId) -> u8 {
-        self.state.players[player.0]
+        let pooled = self.state.players[player.0]
             .mana_pool
             .mana()
-            .max_spell_min_mana_value()
+            .max_spell_min_mana_value();
+        let board = self.layer_board();
+        let mut board_max = 0;
+        for permanent in self.iter_battlefield_permanents(player) {
+            let Some(tapped) = self.state.permanents[permanent].as_ref().map(|p| p.tapped) else {
+                continue;
+            };
+            let Some(raw) = board.get(permanent) else {
+                continue;
+            };
+            if !tapped {
+                for ability in &raw.mana_abilities {
+                    board_max = board_max.max(ability.mana.max_spell_min_mana_value());
+                }
+            }
+            for ability in &raw.activated_abilities {
+                if tapped && ability.taps_source() {
+                    continue;
+                }
+                if let Some((output, _)) = ability.mana_parts() {
+                    board_max = board_max.max(mana_output_min_spell_mana_value(output));
+                }
+            }
+            for ability in &raw.triggered_mana_abilities {
+                if let TriggeredManaOutput::Fixed(mana)
+                | TriggeredManaOutput::FixedIfProduced { mana, .. } = &ability.output
+                {
+                    board_max = board_max.max(mana.max_spell_min_mana_value());
+                }
+            }
+        }
+        pooled.max(board_max)
     }
 
     /// An otherwise uncastable spell may gain a legal target (CR 601.2c)
     /// or access to restricted mana as X increases.
-    pub(super) fn nonzero_x_can_help(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        cast: &CastChoices,
-    ) -> bool {
+    fn nonzero_x_can_help(&self, player: PlayerId, object: ObjectId, cast: &CastChoices) -> bool {
         self.restricted_spend_mana_value(player) > 0
+            || self
+                .cast_play_permission(object, cast)
+                .is_some_and(|permission| permission.terms().predicate.min_mana_value.is_some())
             || (cast
                 .spell(&self.state[object])
                 .mana_cost
                 .as_ref()
                 .is_some_and(|cost| cost.x > 0)
                 && self.x_target_clauses(object, cast).is_some())
-    }
-
-    /// `price` of the first legal nonzero X. A spell unpayable at X=0 can
-    /// still be cast with mana restricted to large mana values (CR 106.6).
-    pub(super) fn nonzero_x_cost(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        cast: CastChoices,
-        price: impl Fn(CastChoices) -> Option<ManaCost>,
-    ) -> Option<ManaCost> {
-        if !self.cast_needs_x_before_costs(object, &cast) {
-            return None;
-        }
-        let result = self
-            .legal_x_values(player, object, &cast, XAnnouncements::Scan(1..=u8::MAX))
-            .find_map(|x| price(self.announced(object, cast.clone(), x)));
-        result
     }
 
     /// Offer the alternative costs from `start` on. `Fixed` continues to the
@@ -4073,7 +4164,16 @@ impl Game {
                     ModeSelection::Impossible
                 }
             }
-            _ => self.mode_selection(player, rule, chosen, i32::from(cast.x), 0, 0, mode_legal),
+            _ => self.mode_selection(
+                player,
+                rule,
+                chosen,
+                i32::from(cast.x),
+                0,
+                0,
+                cast.announced_costs.has_optional_additional_cost(),
+                mode_legal,
+            ),
         }
     }
 
@@ -5001,8 +5101,9 @@ impl Game {
                 _ => None,
             })
             .collect();
-        let printed_storm = self.spell_keywords(object, player).has(Keyword::Storm);
-        let storm = u8::from(printed_storm) + granted_storm.len() as u8;
+        let storm = self
+            .spell_storm_instances(object, player)
+            .saturating_add(granted_storm.len() as u8);
         if storm > 0 {
             self.announced_spell_mut(object)?.storm = storm;
         }
@@ -5075,6 +5176,17 @@ impl Game {
         let paid = u32::from(receipt.total());
         let targets = spell.answers.chosen.clone();
         spell.spent = receipt;
+        // CR 601.2i: judged now, after costs were paid, and kept (CR 608.2h).
+        let card = &self.state[object];
+        let face = cast.spell(card);
+        if !face.spell_effects.is_empty() {
+            if let Some(condition) =
+                crate::cards::content_pack::as_cast_condition(card.definition_id, face)
+            {
+                let held = self.condition_holds(&condition, player, None, Some(object), None);
+                self.announced_spell_mut(object)?.cast_condition_met = held;
+            }
+        }
         let history = self.state.record_players(
             player,
             &[
@@ -5956,7 +6068,7 @@ impl Game {
             }
             subtotal
         };
-        let mut selection = self.mode_selection(player, rule, chosen, x, 0, 0, |mode| {
+        let mut selection = self.mode_selection(player, rule, chosen, x, 0, 0, false, |mode| {
             if let ActivationSource::Permanent(id) = source {
                 if rule.unchosen || rule.unchosen_this_turn {
                     let permanent = self.live_permanent(id);
@@ -6176,7 +6288,7 @@ impl Game {
             if !self.permanent_can_pay_tap_cost(permanent_id) {
                 return Err(AgentError("source cannot pay tap cost".into()));
             }
-            self.tap_permanent(permanent_id, false);
+            self.tap_permanent(permanent_id, false, Some(player));
         }
         self.record_activation(permanent_id, &ability, &chosen_modes);
 

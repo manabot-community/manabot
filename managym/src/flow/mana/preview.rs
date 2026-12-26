@@ -9,6 +9,7 @@ use crate::flow::{
     payment::CostComponent,
 };
 use crate::state::card::AdditionalCost;
+use crate::state::stack_object::AnnouncedCosts;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -284,10 +285,7 @@ impl Game {
                         && targeting.targets.current_count() + 1
                             >= requirements[targeting.targets.clause].max_for(
                                 i32::from(targeting.cast.x),
-                                targeting
-                                    .cast
-                                    .announced_costs
-                                    .has_optional_additional_cost(),
+                                &targeting.cast.announced_costs,
                             );
                     if self.spell_priced_by_targets(targeting.object, &targeting.cast) && !completes
                     {
@@ -311,7 +309,8 @@ impl Game {
                         ability.target_requirements_for_modes(&targeting.chosen_modes);
                     let completes = targeting.targets.clause + 1 == requirements.len()
                         && targeting.targets.current_count() + 1
-                            >= requirements[targeting.targets.clause].max_for(targeting.x, false);
+                            >= requirements[targeting.targets.clause]
+                                .max_for(targeting.x, &AnnouncedCosts::NONE);
                     if !completes {
                         return Ok(PaymentPreview::message(
                             PaymentPreviewState::NeedsChoice,

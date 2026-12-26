@@ -955,6 +955,77 @@
     "text_box": "Draw a card.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
   },
   {
+    "key": "stx.prismari_command",
+    "scryfall_id": "866b7fd4-86e3-4b42-b1ea-33bad0db1f9f",
+    "name": "Prismari Command",
+    "mana_cost": "{1}{U}{R}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "players": "AnyPlayer",
+                  "zones": ["Battlefield"],
+                  "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "DealDamage", "amount": 2, "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [
+                    {"effect": "DrawCards", "count": 2},
+                    {"effect": "Discard", "count": 2}
+                  ]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    },
+    "text_box": "Choose two —\n• Prismari Command deals 2 damage to any target.\n• Target player draws two cards, then discards two cards.\n• Target player creates a Treasure token.\n• Destroy target artifact."
+  },
+  {
     "key": "stx.professor_of_symbology",
     "scryfall_id": "f427cf73-9f5e-4ef5-bc4f-29ffbfda9d57",
     "name": "Professor of Symbology",
@@ -1351,6 +1422,37 @@
       }
     ],
     "text_box": "Exile target monocolored permanent."
+  },
+  {
+    "key": "stx.velomachus_lorehold",
+    "scryfall_id": "04ea9067-ad50-4c43-ae4d-3f66890cd898",
+    "name": "Velomachus Lorehold",
+    "mana_cost": "{5}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elder", "Dragon"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying", "haste", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "MayCast",
+              "from": {"LookLibraryTop": 7},
+              "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+              "mana_value": {
+                "TotalAtMost": {"value": "Property", "of": "This", "property": "Power"}
+              },
+              "cost": "WithoutPayingManaCost"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, vigilance, haste\nWhenever Velomachus Lorehold attacks, look at the top seven cards of your library. You may cast an instant or sorcery spell with mana value less than or equal to Velomachus Lorehold's power from among them without paying its mana cost. Put the rest on the bottom of your library in a random order."
   },
   {
     "key": "stx.waterfall_aerialist",

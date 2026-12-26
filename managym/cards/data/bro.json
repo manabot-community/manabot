@@ -327,6 +327,37 @@
     "text_box": "Target opponent reveals their hand. You choose an artifact or creature card from it, then choose an artifact or creature card from their graveyard. Exile the chosen cards."
   },
   {
+    "key": "bro.fallaji_archaeologist",
+    "scryfall_id": "b0eab397-25a6-4377-8e12-e8acef9675cf",
+    "name": "Fallaji Archaeologist",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scout"],
+    "power": 0,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "MillCards", "count": 3},
+            {
+              "effect": "SelectCards",
+              "from": "CardsThisWay",
+              "predicate": {"none_of": [{"card_type": "Creature"}, {"card_type": "Land"}]},
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}],
+              "if_declined": [
+                {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, mill three cards. You may put a noncreature, nonland card from among the cards milled this way into your hand. If you don't, put a +1/+1 counter on this creature."
+  },
+  {
     "key": "bro.giant_cindermaw",
     "scryfall_id": "1349465f-d29f-4d4b-a653-f4388574c336",
     "name": "Giant Cindermaw",

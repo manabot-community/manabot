@@ -1341,17 +1341,13 @@ fn target_player_binding_intersects_the_batch_clause() {
         .unwrap();
     let buried = game.permanent_object(buried).unwrap();
     game.move_object(buried, ZoneType::Graveyard);
-    let selector = ObjectSelector::Each {
-        clause: Box::new(ObjectClause::any_of(vec![
+    let selector = ObjectSelector::Each(Box::new(crate::state::ability::EachSelector {
+        controller: Some(BoundController::TargetPlayer),
+        ..crate::state::ability::EachSelector::new(ObjectClause::any_of(vec![
             ObjectClause::creature_opponent_controls(),
             ObjectClause::graveyard_card_by(Actor::Opponent, CardPredicate::creature()),
-        ])),
-        controller: Some(BoundController::TargetPlayer),
-        except: None,
-        max_mana_value: None,
-        exact_mana_value: None,
-        max_toughness: None,
-    };
+        ]))
+    }));
     assert_eq!(selector.declared_target(), Some(&TargetSpec::player()));
     let mut frame = EffectFrame::new(you, vec![]);
     frame.targets.push(ResolutionTarget {
@@ -4973,6 +4969,7 @@ fn additional_count_can_sacrifice_lands_after_tapping_them_for_mana() {
             predicate: CardPredicate::land(),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         },
     ))];
     for _ in 0..2 {
@@ -5257,6 +5254,7 @@ fn casualty_x_menu_matches_scan_at_power_and_announcement_limits() {
         predicate: CardPredicate::creature(),
         another: false,
         attached_to_source: false,
+        distinct_names: false,
     };
     let casualty = AdditionalCost::Casualty {
         cost: PaymentCost::SacrificePowerX(sacrifice.clone()),

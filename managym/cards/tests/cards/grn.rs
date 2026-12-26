@@ -1019,3 +1019,185 @@ fn pelt_collector_with_negative_power_grows_for_a_zero_power_creature() {
     enter_and_settle(&mut s, "Gray Ogre");
     assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 1);
 }
+
+/// Knight of Autumn's modes: counters, or four life (CR 700.2).
+mod knight_of_autumn {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters,
+        play::{cast, choose_mode, pass_until, settle},
+    };
+
+    #[test]
+    fn can_gain_four_life() {
+        let mut s = five_color_setup(&["Knight of Autumn"]);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        cast(&mut s, "Knight of Autumn");
+        pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        choose_mode(&mut s, 2);
+        settle(&mut s);
+        assert_eq!(s.life(0), 24);
+    }
+
+    #[test]
+    fn can_put_two_counters_on_itself() {
+        let mut s = five_color_setup(&["Knight of Autumn"]);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        cast(&mut s, "Knight of Autumn");
+        pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        let knight = s.battlefield_permanents_named(0, "Knight of Autumn")[0];
+        assert_eq!(counters(&s, knight), 2);
+    }
+}
+
+/// Goblin Cratermaker's second mode targets only colorless nonland permanents.
+#[test]
+fn goblin_cratermaker_destroys_only_colorless_nonland_permanents() {
+    use crate::support::play::{activate, choose_mode, resolve_everything};
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Goblin Cratermaker", "Gray Ogre", "Sol Ring", "Mountain"]);
+    let maker = s.force_permanent_on_battlefield(0, "Goblin Cratermaker");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Mountain");
+    s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    activate(&mut s, maker, 0);
+    choose_mode(&mut s, 1);
+    let targets = s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::ChooseTarget { .. }))
+        .count();
+    assert_eq!(targets, 1, "only the colorless nonland Sol Ring is legal");
+    s.choose_target_named("Sol Ring");
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(1, "Mountain").len(), 1);
+}
+
+/// Goblin Cratermaker sacrifices itself to deal 2 damage to a creature.
+#[test]
+fn goblin_cratermaker_sacrifice_deals_two_damage() {
+    use crate::support::play::{activate, choose_mode, resolve_everything};
+    let mut s = five_color_setup(&["Goblin Cratermaker", "Gray Ogre"]);
+    let maker = s.force_permanent_on_battlefield(0, "Goblin Cratermaker");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    activate(&mut s, maker, 0);
+    choose_mode(&mut s, 0);
+    s.choose_target_named("Gray Ogre");
+    resolve_everything(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Goblin Cratermaker")
+        .is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+mod trostani_discordant {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+
+    /// Entering makes two lifelink Soldiers, each pumped by Trostani's anthem.
+    #[test]
+    fn enters_with_two_lifelink_soldiers_that_get_the_anthem() {
+        let mut s = five_color_setup(&["Trostani Discordant", "Control Magic"]);
+        cast(&mut s, "Trostani Discordant");
+        settle(&mut s);
+        let soldiers = s.battlefield_permanents_named(0, "Soldier Token");
+        assert_eq!(soldiers.len(), 2);
+        for id in soldiers {
+            assert!(crate::support::inspect::keywords(&s, id)
+                .has(managym::state::card::Keyword::Lifelink));
+        }
+    }
+
+    /// Player 1 casts Control Magic on `target` during their own turn.
+    fn opponent_steals(
+        s: &mut crate::support::game::Scenario,
+        target: managym::state::game_object::PermanentId,
+    ) {
+        use crate::support::{game::force_new_card_in_hand, play::cast_card};
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.set_player_mana_pool(1, "2UU");
+        let card = force_new_card_in_hand(s, 1, "Control Magic");
+        cast_card(s, card);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(target)));
+        settle(s);
+    }
+
+    /// Ruling c70bcbf9: a creature that returns to its owner during the end
+    /// step does not trigger its "beginning of your end step" ability.
+    #[test]
+    fn a_creature_regained_at_the_end_step_misses_its_own_end_step_trigger() {
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Trostani Discordant", "Biogenic Ooze", "Control Magic"]);
+        s.force_permanent_on_battlefield(0, "Trostani Discordant");
+        let ooze = s.force_permanent_on_battlefield(0, "Biogenic Ooze");
+        opponent_steals(&mut s, ooze);
+        assert!(s.battlefield_permanents_named(1, "Biogenic Ooze").len() == 1);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Biogenic Ooze").len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Ooze Token").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Ooze Token").is_empty());
+    }
+
+    /// Ruling e29f2592: a token's owner is the player who created it, so
+    /// Trostani returns a stolen token to its creator.
+    #[test]
+    fn a_stolen_token_returns_to_the_player_who_created_it() {
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Trostani Discordant", "Control Magic"]);
+        cast(&mut s, "Trostani Discordant");
+        settle(&mut s);
+        let soldier = s.battlefield_permanents_named(0, "Soldier Token")[0];
+        opponent_steals(&mut s, soldier);
+        assert_eq!(s.battlefield_permanents_named(1, "Soldier Token").len(), 1);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 2);
+        assert!(s
+            .battlefield_permanents_named(1, "Soldier Token")
+            .is_empty());
+    }
+
+    /// Ruling fa5832cc: damage stays marked, so a creature that survived only
+    /// because of Trostani's +1/+1 dies once Trostani leaves.
+    #[test]
+    fn damage_marked_under_the_anthem_turns_lethal_when_trostani_leaves() {
+        use crate::support::play::{cast, settle};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[
+            "Trostani Discordant",
+            "Hill Giant",
+            "Lightning Bolt",
+            "Go for the Throat",
+        ]);
+        let trostani = s.force_permanent_on_battlefield(0, "Trostani Discordant");
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "Lightning Bolt");
+        let ogre = s.battlefield_permanents_named(0, "Hill Giant")[0];
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Hill Giant").len(),
+            1,
+            "4/4 survives 3"
+        );
+        cast(&mut s, "Go for the Throat");
+        assert!(s.choose_target(Target::Permanent(trostani)));
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Trostani Discordant")
+            .is_empty());
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    }
+}

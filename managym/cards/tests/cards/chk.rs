@@ -1488,3 +1488,46 @@ fn senseis_divining_top_still_goes_on_top_when_hullbreacher_replaces_the_draw() 
         "Sensei's Divining Top"
     );
 }
+
+/// Commune with Nature puts a chosen creature from the top five into hand
+/// and the rest on the bottom; declining puts all five on the bottom.
+#[test]
+fn commune_with_nature_takes_a_creature_and_bottoms_the_rest() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, pin_top},
+        inspect::{library, now, offered_cards, zone_of},
+        play::{cast_card, choose, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+    for take in [true, false] {
+        let mut s = five_color_setup(&["Commune with Nature", "Gray Ogre", "Hill Giant"]);
+        let top = pin_top(
+            &mut s,
+            &["Gray Ogre", "Hill Giant", "Forest", "Forest", "Forest"],
+        );
+        let card = force_new_card_in_hand(&mut s, 0, "Commune with Nature");
+        cast_card(&mut s, card);
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert_eq!(offered_cards(&s).len(), 2);
+        if take {
+            select_card(&mut s, top[0]);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        let lib = library(&s, 0);
+        for (i, id) in top.iter().enumerate() {
+            let object = now(&s, *id);
+            if take && i == 0 {
+                assert_eq!(zone_of(&s, object), Some(ZoneType::Hand));
+            } else {
+                assert_eq!(zone_of(&s, object), Some(ZoneType::Library));
+                assert!(lib[lib.len() - 5..].contains(&object) || lib[..5].contains(&object));
+            }
+        }
+    }
+}

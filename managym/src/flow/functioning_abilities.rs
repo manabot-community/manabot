@@ -142,6 +142,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
             FunctionZones::InZone(ZoneType::Stack)
         }
         StaticAbility::OffBattlefieldCharacteristics { .. } => FunctionZones::NotBattlefield,
+        StaticAbility::Dredge(_) => FunctionZones::InZone(ZoneType::Graveyard),
         StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
         StaticAbility::Companion(_) => FunctionZones::OutsideGame,
         StaticAbility::BeginOnBattlefield
@@ -181,6 +182,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CostModification(_)
         | StaticAbility::Ward(_)
         | StaticAbility::Toxic(_)
+        | StaticAbility::Enlist
         | StaticAbility::Vanishing(_)
         | StaticAbility::Fading(_)
         | StaticAbility::Reconfigure
@@ -233,6 +235,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         TriggerCondition::WasCast { condition }
         | TriggerCondition::WasCreated { condition }
         | TriggerCondition::OnceEachTurn { condition, .. }
+        | TriggerCondition::Once { condition }
         | TriggerCondition::FromZone { condition, .. }
         | TriggerCondition::EnteredOrCastFrom { condition, .. }
         | TriggerCondition::Prepared { condition }
@@ -268,6 +271,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::Chapter { .. }
         | TriggerCondition::BecomesClassLevel(_)
         | TriggerCondition::BecomesMonstrous { .. }
+        | TriggerCondition::Enlists { .. }
         | TriggerCondition::NthCounter { .. }
         | TriggerCondition::LastCounterRemoved { .. }
         | TriggerCondition::PutsCountersOn { .. }
@@ -1021,6 +1025,41 @@ mod tests {
         assert_eq!(trigger.controller, controller);
         assert_eq!(trigger.ability_index, 0);
         assert!(trigger.source_lki.is_none() && trigger.inline.is_none());
+    }
+
+    #[test]
+    fn wide_ward_grants_keep_slots_local_to_each_effect_and_restart_after_loss() {
+        use crate::state::ability::PaymentCost;
+
+        let mut game = test_game();
+        let ogre = game
+            .scenario_force_battlefield(PlayerId(0), "Gray Ogre", false)
+            .unwrap();
+        let source = game
+            .scenario_force_battlefield(PlayerId(0), "Mountain", false)
+            .unwrap();
+        let object = game.permanent_object(source).unwrap();
+        let ward = Modification::GrantStatic(Box::new(StaticAbility::Ward(PaymentCost::Life(1))));
+        let grant = |mods| {
+            StaticAbility::continuous(
+                StaticScope::you_control(CardPredicate::creature()),
+                None,
+                mods,
+            )
+        };
+        let mut renewed = vec![ward.clone(); 12];
+        renewed.push(Modification::LoseAllAbilities);
+        renewed.extend(vec![ward.clone(); 12]);
+        game.state[object].statics = vec![grant(renewed), grant(vec![ward; 3])];
+
+        let view = game.characteristics(ogre);
+        let triggers = &view.triggered_abilities;
+        assert_eq!(
+            triggers.iter().map(|t| t.slot).collect::<Vec<_>>(),
+            (0..12).chain(0..3).collect::<Vec<_>>()
+        );
+        assert!(triggers.iter().all(|t| t.ability.is_ward()));
+        assert_ne!(triggers[0].acquired, triggers[12].acquired);
     }
 
     #[test]

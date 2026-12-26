@@ -14,3 +14,4 @@ mkm.underground_mortuary
 mkm.no_more_lies
 mkm.aftermath_analyst
 mkm.worldsouls_rage
+mkm.hard_hitting_question

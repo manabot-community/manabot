@@ -1179,7 +1179,7 @@ fn public_facts_sacrificed_source_has_no_commit_board_role() {
     let treasure = game.create_token("token.treasure", player).unwrap();
     let treasure_id = game.permanent_event_ref(treasure).unwrap().entity;
     let mountain = game.battlefield_permanents(player)[0];
-    game.tap_permanent(mountain, false);
+    game.tap_permanent(mountain, false, None);
     game.scenario_force_card_in_hand(player, "Lightning Bolt")
         .unwrap();
     game.scenario_refresh_priority().unwrap();
@@ -1300,6 +1300,7 @@ fn public_facts_resolution_sacrifice_records_the_committed_board() {
                 predicate: CardPredicate::creature(),
                 another: false,
                 attached_to_source: false,
+                distinct_names: false,
             })),
             repeat: false,
             if_paid: Vec::new(),

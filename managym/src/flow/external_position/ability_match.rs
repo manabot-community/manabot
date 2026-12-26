@@ -12,6 +12,7 @@ use crate::{
         card::{ActivatedAbilityDefinition, CardDefId, PrintedCharacteristics},
         mana::ManaCost,
         payment::Toward,
+        stack_object::AnnouncedCosts,
         zone::ZoneType,
     },
 };
@@ -228,6 +229,7 @@ impl StackItem {
         let face = &default_content_pack().definition(source)?.printed;
         // Establish uniqueness before checking provenance. Dropping candidates
         // with missing state first could make the wrong slot look unique.
+        let costs = announced.costs(face);
         let index = match self.kind {
             StackKind::Ability => {
                 let (index, ability) =
@@ -236,6 +238,7 @@ impl StackItem {
                             && clauses_match(
                                 &ability.target_requirements_for_modes(&announced.modes),
                                 announced,
+                                &costs,
                             )
                     }))?;
                 if (ability.announces_x() && announced.x.is_none())
@@ -257,7 +260,7 @@ impl StackItem {
                 let modes = Some(announced.modes.as_slice());
                 let index = identity.trigger_slot(face, |rule| {
                     valid_modes(rule.modes(), announced)
-                        && clauses_match(&rule.target_requirements(modes), announced)
+                        && clauses_match(&rule.target_requirements(modes), announced, &costs)
                 })?;
                 let rule = face.abilities[index].trigger_rule();
                 if !provenance_complete(
@@ -303,15 +306,18 @@ fn provenance_complete(
         && (has_x || !reads(ContextRead::AnnouncedX))
 }
 
-fn clauses_match(clauses: &[TargetRequirement], announced: &Announced) -> bool {
+fn clauses_match(
+    clauses: &[TargetRequirement],
+    announced: &Announced,
+    costs: &AnnouncedCosts,
+) -> bool {
     let x = i32::from(announced.x.unwrap_or_default());
     clauses.len() == announced.target_groups.len()
         && clauses
             .iter()
             .zip(&announced.target_groups)
             .all(|(clause, targets)| {
-                clause.division.is_none()
-                    && (clause.min_for(x, announced.kicked)..=clause.max_for(x, announced.kicked))
-                        .contains(&targets.len())
+                let (min, max) = (clause.min_for(x, costs), clause.max_for(x, costs));
+                clause.division.is_none() && (min..=max).contains(&targets.len())
             })
 }

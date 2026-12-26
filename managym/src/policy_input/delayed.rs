@@ -4,6 +4,7 @@ use super::{
     answer, nodes::EffectNode, program, AnswerLabel, EventWord, NodeData, PolicyInputError,
     Program, Projection,
 };
+use crate::decision_view::VisibleReference;
 use crate::flow::trigger::DelayedTriggerEvent;
 
 /// Use the printed rule's vocabulary. The exception is earthbend, whose
@@ -46,7 +47,16 @@ impl Projection<'_> {
                 self.object_edge(node, watched, answer(AnswerLabel::Watched));
             }
             for binding in &trigger.remembered {
-                self.object_edge(node, binding.object, answer(AnswerLabel::Remembered));
+                if self.cards.contains_key(&binding.object) {
+                    self.object_edge(node, binding.object, answer(AnswerLabel::Remembered));
+                } else {
+                    // A departed object keeps its last known information (CR 608.2h).
+                    let reference = self.game.visible_reference(binding.object, self.viewer);
+                    if reference != VisibleReference::default() {
+                        let target = self.reference_node(binding.object, reference);
+                        self.edge(node, target, answer(AnswerLabel::Remembered));
+                    }
+                }
             }
         }
         Ok(())

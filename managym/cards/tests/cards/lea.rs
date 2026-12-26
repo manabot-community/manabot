@@ -220,7 +220,7 @@ fn cr_120_5_lightning_bolt_marks_damage_before_state_based_destruction() {
 
     let events = s.drain_events();
     let damage = events.iter().position(|event| matches!(event,
-        GameEvent::DamageDealt { source: Some(source), target: DamageTarget::Permanent(target), amount: 3, combat: false }
+        GameEvent::DamageDealt { source: Some(source), target: DamageTarget::Permanent(target), amount: 3, combat: false, .. }
         if *source == bolt && *target == bear
     )).expect("Bolt dealt three to the Bear");
     let resolved = events

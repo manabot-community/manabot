@@ -233,6 +233,7 @@ fn krrik_cannot_be_sacrificed_to_fund_a_selected_life_substitution() {
             predicate: CardPredicate::creature(),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         })],
         effects: vec![Effect::add_mana(Mana::parse("2"))].into(),
         ..Default::default()

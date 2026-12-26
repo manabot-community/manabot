@@ -206,7 +206,7 @@ pub(crate) fn public_replacement(
     let pinned_dest = matches!(
         transform,
         DamageTransform::RedirectNext {
-            to: RedirectTarget::Exact(_),
+            to: RedirectTarget::Exact(_) | RedirectTarget::ExactPlayer(_),
             ..
         }
     );
@@ -826,9 +826,9 @@ impl<'a, 'p, N: TokenNames> ser::Serializer for &'a mut TokenWriter<'p, N> {
         name: &'static str,
         _: usize,
     ) -> Result<Compound<'a, 'p, N>, ContentError> {
-        // A modal variant already delimits these fields. Keep the printed
+        // A modal or each-selector variant already delimits these fields. Keep the printed
         // program identical when a spell or trigger still chooses one mode.
-        if name != "Modes" {
+        if !matches!(name, "Modes" | "EachSelector") {
             self.open(name);
         }
         self.depth += 1;
@@ -903,7 +903,7 @@ impl<'a, 'p, N: TokenNames> Compound<'a, 'p, N> {
 
     fn end_struct(self) -> Result<(), ContentError> {
         self.writer.depth -= 1;
-        if self.name != "Modes" {
+        if !matches!(self.name, "Modes" | "EachSelector") {
             self.writer.close(self.name, self.variant);
         }
         Ok(())

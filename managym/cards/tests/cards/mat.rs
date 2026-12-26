@@ -356,3 +356,93 @@ fn karn_legacy_reforged_is_as_big_as_the_greatest_artifact_in_every_zone() {
         assert_eq!(s.game().object_pt(karn), (2, 2), "{zone:?}");
     }
 }
+
+mod pia_nalaar_consul_of_revival {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, pin_top},
+        inspect::{keywords, now},
+        play::{cast, cast_card, enter_and_settle, settle},
+    };
+    use managym::state::card::Keyword;
+
+    #[test]
+    fn thopters_you_control_have_haste() {
+        let mut s = five_color_setup(&["Pia Nalaar, Consul of Revival", "Pia and Kiran Nalaar"]);
+        s.force_permanent_on_battlefield(0, "Pia Nalaar, Consul of Revival");
+        enter_and_settle(&mut s, "Pia and Kiran Nalaar");
+        let thopters = s.battlefield_permanents_named(0, "Thopter Token");
+        assert_eq!(thopters.len(), 2);
+        for thopter in thopters {
+            assert!(keywords(&s, thopter).has(Keyword::Haste));
+        }
+    }
+
+    /// Ruling c6df7146: removing Pia after a Thopter attacked does not take
+    /// that Thopter out of combat.
+    #[test]
+    fn an_attacking_thopter_stays_in_combat_after_pia_leaves() {
+        use crate::support::play::attack_with;
+        use managym::{flow::turn::StepKind, state::game_object::Target};
+        let mut s = five_color_setup(&[
+            "Pia Nalaar, Consul of Revival",
+            "Pia and Kiran Nalaar",
+            "Lightning Bolt",
+        ]);
+        let pia = s.force_permanent_on_battlefield(0, "Pia Nalaar, Consul of Revival");
+        enter_and_settle(&mut s, "Pia and Kiran Nalaar");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        // Identical Thopters are offered as one interchangeable attacker.
+        let thopter = match s.action_space().actions[0] {
+            managym::agent::action::Action::DeclareAttacker { permanent, .. } => permanent,
+            _ => panic!("attackers offered"),
+        };
+        attack_with(&mut s, thopter);
+        s.set_player_mana_pool(0, "RR");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(pia)));
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Pia Nalaar, Consul of Revival")
+            .is_empty());
+        assert!(!keywords(&s, thopter).has(Keyword::Haste));
+        let combat = s.game().state.combat.as_ref().expect("still in combat");
+        assert!(combat.attack_targets.iter().any(|(id, _)| *id == thopter));
+    }
+
+    #[test]
+    fn casting_from_hand_makes_no_thopter() {
+        let mut s = five_color_setup(&["Pia Nalaar, Consul of Revival", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Pia Nalaar, Consul of Revival");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        s.set_player_mana_pool(0, "2R");
+        cast_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert!(s
+            .battlefield_permanents_named(0, "Thopter Token")
+            .is_empty());
+    }
+
+    #[test]
+    fn casting_from_exile_makes_a_thopter() {
+        let mut s = five_color_setup(&[
+            "Pia Nalaar, Consul of Revival",
+            "Reckless Impulse",
+            "Gray Ogre",
+            "Mountain",
+        ]);
+        s.force_permanent_on_battlefield(0, "Pia Nalaar, Consul of Revival");
+        let cards = pin_top(&mut s, &["Mountain", "Gray Ogre"]);
+        s.set_player_mana_pool(0, "RR");
+        cast(&mut s, "Reckless Impulse");
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Thopter Token")
+            .is_empty());
+        s.set_player_mana_pool(0, "2R");
+        let ogre = now(&s, cards[1]);
+        cast_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 1);
+    }
+}

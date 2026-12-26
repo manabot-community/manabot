@@ -2950,6 +2950,7 @@ fn composition_honor_illegal_target_stops_draw() {
             additional: 0,
             who: managym::state::ability::Actor::AnyPlayer,
             players: false,
+            divisor: 1,
         }];
     settle(&mut prevented);
     assert_eq!(hand(&prevented, 0).len(), 1);
@@ -3073,6 +3074,7 @@ fn station_payment_preserves_a_pilots_granted_trigger_for_another_creature() {
                 toward: None,
                 per: Per::Object,
                 first_this_turn: false,
+                by: Actor::AnyPlayer,
             },
             intervening_if: None,
             program: vec![Effect::gain_life(1)].into(),
