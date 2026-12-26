@@ -546,6 +546,9 @@ pub(crate) enum LibraryTopAccess {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct PlayerPlayRules {
     pub library_top: LibraryTopAccess,
+    /// CR 708.5: this player may look at face-down creatures their
+    /// opponents control.
+    pub look_at_opponent_face_down_creatures: bool,
     pub cast_prohibitions: Vec<CastProhibition>,
     /// Creatures that pay {T} costs as though they had haste, per source.
     activation_haste: Vec<(CardPredicate, ObjectId)>,
@@ -1204,6 +1207,9 @@ impl Game {
                     StaticAbility::RevealLibraryTop => {
                         permissions.library_top = LibraryTopAccess::Public;
                     }
+                    StaticAbility::LookAtOpponentFaceDownCreatures => {
+                        permissions.look_at_opponent_face_down_creatures = true;
+                    }
                     StaticAbility::CostModification(modifier) => {
                         for (seat, rules) in play_rules.iter_mut().enumerate() {
                             if modifier.who.includes(controller, PlayerId(seat)) {
@@ -1479,6 +1485,30 @@ impl Game {
     pub(super) fn reveals_opponent_hand(&self, viewer: PlayerId) -> bool {
         self.player_has(viewer, &Modification::SeesOpponentsHands)
             || self.player_has(self.next_player(viewer), &Modification::HandRevealed)
+    }
+
+    /// CR 708.5: whether `viewer`, or a seat whose information they share,
+    /// may look at the face-down creature `permanent`.
+    pub(crate) fn looks_at_opponent_face_down_creature(
+        &self,
+        viewer: PlayerId,
+        permanent: &crate::state::permanent::Permanent,
+    ) -> bool {
+        if !self.may_have_board_feature(BoardFeature::Visibility) {
+            return false;
+        }
+        let may_look = self.with_layer_board(|board| {
+            (0..self.state.players.len()).any(|seat| {
+                let seat = PlayerId(seat);
+                seat != permanent.controller
+                    && self.shares_information(viewer, seat)
+                    && board.play_rules[seat.0].look_at_opponent_face_down_creatures
+            })
+        });
+        may_look
+            && self
+                .lookup_current_permanent(permanent.object)
+                .is_ok_and(|id| self.characteristics(id).is_creature())
     }
 
     pub(crate) fn library_top_access(&self) -> [LibraryTopAccess; 2] {

@@ -281,6 +281,7 @@ impl BoardArithmeticProfile {
             | Fading(_)
             | Reconfigure
             | LookAtLibraryTop
+            | LookAtOpponentFaceDownCreatures
             | RevealLibraryTop
             | Restriction(_)
             | CreatureRule { .. }

@@ -262,6 +262,9 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::LookAtLibraryTop => {
             "You may look at the top card of your library any time".into()
         }
+        StaticAbility::LookAtOpponentFaceDownCreatures => {
+            "You may look at face-down creatures your opponents control any time".into()
+        }
         StaticAbility::RevealLibraryTop => "Play with the top card of your library revealed".into(),
         StaticAbility::AttachedHas(ability) => format!(
             "The permanent this is attached to has ‘{}’",

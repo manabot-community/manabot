@@ -2787,6 +2787,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             Seen::Via("both viewers see the top card only"),
             "Melek, Izzet Paragon", "dgm", "cr_601_3e_melek_and_garruks_horde_adventure_faces",
         ),
+        StaticAbility::LookAtOpponentFaceDownCreatures => witnessed(
+            "StaticAbility::LookAtOpponentFaceDownCreatures",
+            Seen::Via("the opponent's face-down permanent row publishes its printing"),
+            "Found Footage",
+            "dsk",
+            "found_footage_shows_only_its_controller_the_opponents_face_down_creatures",
+        ),
         StaticAbility::LookAtLibraryTop => witnessed(
             "StaticAbility::LookAtLibraryTop",
             Seen::Via("the controller's library top is a visible CardData row"),
@@ -3282,6 +3289,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         },
         StaticAbility::Morph(ManaCost::parse("{B}")),
         StaticAbility::LookAtLibraryTop,
+        StaticAbility::LookAtOpponentFaceDownCreatures,
         StaticAbility::RevealLibraryTop,
         StaticAbility::ActivateAbilitiesAsThoughHaste(CardPredicate::creature()),
         StaticAbility::AttachedHas(ActivatedAbilityDefinition::default()),

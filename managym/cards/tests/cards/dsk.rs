@@ -85,6 +85,49 @@ fn manifest_projections_match(disclosure: DecklistDisclosure) {
     assert_eq!(projections[0], projections[1]);
 }
 
+/// CR 708.5: Found Footage lets its controller, not the manifest's, read the
+/// face-down creature, and the permission ends when the artifact leaves.
+#[test]
+fn found_footage_shows_only_its_controller_the_opponents_face_down_creatures() {
+    let mut s = five_color_setup(&["Found Footage", "Gray Ogre"]);
+    let footage = s.force_permanent_on_battlefield(0, "Found Footage");
+    let cards = pin_top(&mut s, &["Gray Ogre"]);
+    let printing = s.game().state[cards[0]].definition_id;
+    let mine = pin_top(&mut s, &["Gray Ogre"]);
+    s.game_mut().manifest(cards[0], PlayerId(1));
+    s.game_mut().manifest(mine[0], PlayerId(0));
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    let looker = Observation::for_player(s.game(), PlayerId(0));
+    let theirs = &looker.opponent_permanents[0];
+    assert_eq!(theirs.registry_key, printing.0 as i32);
+    assert!(
+        theirs.characteristics.name.is_empty(),
+        "still a nameless 2/2"
+    );
+    assert_eq!(
+        (
+            theirs.characteristics.power,
+            theirs.characteristics.toughness
+        ),
+        (2, 2)
+    );
+
+    let other = Observation::for_player(s.game(), PlayerId(1));
+    let hidden = other
+        .opponent_permanents
+        .iter()
+        .find(|row| row.characteristics.name.is_empty())
+        .expect("the opponent's manifest");
+    assert_eq!(hidden.registry_key, -1, "the permission is not symmetric");
+
+    let footage = s.game().state.permanents[footage].as_ref().unwrap().object;
+    s.game_mut().move_object(footage, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let after = Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(after.opponent_permanents[0].registry_key, -1);
+}
+
 #[test]
 fn manifest_dread_restores_both_private_commands() {
     use crate::support::{

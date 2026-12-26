@@ -68,10 +68,10 @@ impl BoardFeature {
             }),
             Self::Visibility => {
                 board.has_hand_reveal_effect
-                    || board
-                        .play_rules
-                        .iter()
-                        .any(|p| p.library_top != LibraryTopAccess::Hidden)
+                    || board.play_rules.iter().any(|p| {
+                        p.library_top != LibraryTopAccess::Hidden
+                            || p.look_at_opponent_face_down_creatures
+                    })
                     || board.player_modifications.iter().flatten().any(|rule| {
                         matches!(
                             rule.modification,
@@ -174,9 +174,9 @@ impl BoardFeatures {
 
     fn include_static(&mut self, ability: &StaticAbility) {
         match ability {
-            StaticAbility::LookAtLibraryTop | StaticAbility::RevealLibraryTop => {
-                self.mechanics |= BoardFeature::Visibility as u32
-            }
+            StaticAbility::LookAtLibraryTop
+            | StaticAbility::LookAtOpponentFaceDownCreatures
+            | StaticAbility::RevealLibraryTop => self.mechanics |= BoardFeature::Visibility as u32,
             StaticAbility::TypeGrant(grant) if grant.types.contains(&CardType::Creature) => {
                 self.mechanics |= Self::ADDS_CREATURE_TYPE;
             }
