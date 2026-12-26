@@ -6149,3 +6149,190 @@ mod composition_instants {
         assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 3);
     }
 }
+
+/// Oracle-ruling witnesses for the BLB instants: illegal targets on
+/// resolution, ties, and new-object returns.
+mod instant_ruling_witnesses {
+    use super::*;
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{card_of, permanent_of},
+    };
+
+    fn resolve(s: &mut Scenario) {
+        resolve_top(s);
+        settle(s);
+    }
+
+    /// c813f85197d7: a creature token may be both of Conduct Electricity's targets.
+    #[test]
+    fn conduct_electricity_may_target_one_token_twice() {
+        let mut s = five_color_setup(&["Conduct Electricity", "Parting Gust", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Parting Gust");
+        pay_or_decline(&mut s, true);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        resolve(&mut s);
+        let fish = s.battlefield_permanents_named(1, "Fish Token")[0];
+        cast(&mut s, "Conduct Electricity");
+        assert!(s.choose_target(Target::Permanent(fish)));
+        assert!(s.choose_target(Target::Permanent(fish)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Fish Token").is_empty());
+    }
+
+    /// f6fb0dfb9181: with tied greatest power the opponent picks; one is sacrificed.
+    #[test]
+    fn consumed_by_greed_tie_sacrifices_exactly_one() {
+        let mut s = five_color_setup(&["Consumed by Greed", "Gray Ogre", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Consumed by Greed");
+        crate::support::play::target_opponent(&mut s);
+        spend_colorless(&mut s);
+        resolve(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    }
+
+    /// f041bae3a1c9: counters on the exiled permanent are gone when it returns.
+    #[test]
+    fn parting_gust_return_drops_old_counters() {
+        let mut s = five_color_setup(&["Parting Gust", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        crate::support::game::set_counters(
+            &mut s,
+            ogre,
+            managym::state::permanent::CounterKind::PlusOnePlusOne,
+            3,
+        );
+        cast(&mut s, "Parting Gust");
+        pay_or_decline(&mut s, false);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        resolve(&mut s);
+        s.advance_to_step(managym::flow::turn::StepKind::End);
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(1, "Gray Ogre");
+        assert_eq!(counters(&s, back[0]), 1);
+    }
+
+    /// e57283270ca7: two Birds still tax only {4}.
+    #[test]
+    fn dazzling_denial_with_two_birds_taxes_four() {
+        use crate::support::{game::five_color_unfunded_setup, inspect::stack_spell_card};
+        let mut s =
+            five_color_unfunded_setup(&["Dazzling Denial", "Gray Ogre", "Clinquant Skymage"]);
+        s.force_permanent_on_battlefield(0, "Clinquant Skymage");
+        s.force_permanent_on_battlefield(0, "Clinquant Skymage");
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Gray Ogre");
+        let ogre = stack_spell_card(&s, "Gray Ogre");
+        s.set_player_mana_pool(0, "1U");
+        cast(&mut s, "Dazzling Denial");
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        s.set_player_mana_pool(0, "4");
+        resolve_top(&mut s);
+        assert!(s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. })));
+        crate::support::play::pay_or_decline(&mut s, true);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+    }
+
+    /// 4914c0ad7565: the target's owner, not the caster, picks top or bottom.
+    #[test]
+    fn dire_downdraft_lets_the_owner_choose() {
+        let mut s = five_color_setup(&["Dire Downdraft", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        cast(&mut s, "Dire Downdraft");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+    }
+
+    /// d359748ac9fe: no targets still drains; all targets illegal does nothing.
+    #[test]
+    fn hazels_nocturne_drains_untargeted_and_fizzles_when_all_targets_vanish() {
+        let mut s = five_color_setup(&["Hazel's Nocturne", "Gray Ogre"]);
+        let lives = (s.life(0), s.life(1));
+        cast(&mut s, "Hazel's Nocturne");
+        settle(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (lives.0 + 2, lives.1 - 2));
+
+        let mut s = five_color_setup(&["Hazel's Nocturne", "Gray Ogre"]);
+        let a = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let lives = (s.life(0), s.life(1));
+        cast(&mut s, "Hazel's Nocturne");
+        assert!(s.choose_target(Target::GraveyardCard(a)));
+        spend_colorless(&mut s);
+        crate::support::game::move_card(&mut s, a, ZoneType::Exile);
+        resolve(&mut s);
+        assert_eq!((s.life(0), s.life(1)), lives);
+    }
+
+    /// cd4fb84f8cfa and 01bf3f808517: an illegal side stops the damage; Rabid
+    /// Gnaw still pumps when only the victim is gone.
+    #[test]
+    fn polliwallop_and_rabid_gnaw_with_an_illegal_target() {
+        for spell in ["Polliwallop", "Rabid Gnaw"] {
+            for victim_gone in [true, false] {
+                let mut s = five_color_setup(&[spell, "Gray Ogre", "Serra Angel"]);
+                let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+                let theirs = s.force_permanent_on_battlefield(1, "Serra Angel");
+                let base = s.game().characteristics(mine).power;
+                cast(&mut s, spell);
+                assert!(s.choose_target(Target::Permanent(mine)));
+                assert!(s.choose_target(Target::Permanent(theirs)));
+                spend_colorless(&mut s);
+                let gone = if victim_gone { theirs } else { mine };
+                let obj = card_of(&s, gone);
+                crate::support::game::move_card(&mut s, obj, ZoneType::Exile);
+                resolve(&mut s);
+                if victim_gone {
+                    let pumped = s.game().characteristics(mine).power;
+                    assert_eq!(pumped, base + i32::from(spell == "Rabid Gnaw"));
+                } else {
+                    let angel = permanent_of(&s, card_of_perm(&s, theirs)).unwrap();
+                    assert_eq!(s.game().state.permanents[angel].as_ref().unwrap().damage, 0);
+                }
+            }
+        }
+    }
+
+    fn card_of_perm(
+        s: &Scenario,
+        id: managym::state::game_object::PermanentId,
+    ) -> managym::state::game_object::ObjectId {
+        card_of(s, id)
+    }
+
+    /// bc90c9f300eb: Sonar Strike fizzles on an illegal target; no life even with a Bat.
+    #[test]
+    fn sonar_strike_fizzles_without_gaining_life_even_with_a_bat() {
+        let mut s = five_color_setup(&["Sonar Strike", "Hill Giant", "Starscape Cleric"]);
+        s.force_permanent_on_battlefield(0, "Starscape Cleric");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.game_mut().state.permanents[giant]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        let life = s.life(0);
+        cast(&mut s, "Sonar Strike");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        let obj = card_of(&s, giant);
+        crate::support::game::move_card(&mut s, obj, ZoneType::Exile);
+        resolve(&mut s);
+        assert_eq!(s.life(0), life);
+    }
+}

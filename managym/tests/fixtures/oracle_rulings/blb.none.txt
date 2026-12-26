@@ -1,7 +1,15 @@
 blb.diresight
+blb.early_winter
+blb.eddymurk_crab
 blb.fell
 blb.fountainport
+blb.high_stride
 blb.hop_to_it
+blb.mabels_mettle
+blb.overprotect
+blb.rabbit_response
 blb.repel_calamity
-blb.eddymurk_crab
 blb.rockface_village
+blb.scales_of_shale
+blb.spellgyre
+blb.take_out_the_trash
