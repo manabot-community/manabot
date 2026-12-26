@@ -326,3 +326,4 @@ Non-blocking items noted for `ship-review` / future batches:
 
 ## Review-fix pass 2 (commit above)
 Done: targets 1–5 (Revealed pin + policy_input witness, Clobbering untapped, Demonic Counsel min/unrevealed + ruling bf9d403ef5e5 tested, Commune unrevealed, Come Back Wrong `whose: You` + Rest in Peace witness). Not done: Come Back Wrong opponent-turn flash/token witness; target 6 (Waltz of Rage XMage row + external_scenarios.jsonl, strengthening Midnight Mayhem, Cathartic Parting, Let's Play a Game, Rite of the Moth, Don't Make a Sound, Say Its Name). Then rebuild extension and rerun handoff checks.
+Review-fix pass 2 done: commit 05a0faa0f3; handoff checks pass (coverage report no problems, census ok); Come Back Wrong opponent-turn/token witnesses, and Cathartic/Let's Play/Don't Make a Sound/Say Its Name strengthening not done.
