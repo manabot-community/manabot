@@ -5835,6 +5835,29 @@ fn an_opponents_life_loss_this_turn_survives_a_later_life_gain() {
     assert_eq!(counters(&s, id), 1);
 }
 
+/// 2024-07-26 ruling (CR 614.12): creatures entering at the same time as Gev
+/// do not see his replacement effect, even when an opponent already lost life.
+#[test]
+fn gev_returned_together_with_another_creature_gives_it_no_counter() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_setup(&["Gev, Scaled Scorch", "Llanowar Elves", "Raise the Past"]);
+    opponent_lost_life(&mut s);
+    let gev = plant_in_graveyard(&mut s, 0, "Gev, Scaled Scorch");
+    let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    cast(&mut s, "Raise the Past");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    for entrant in [gev, elves] {
+        assert_eq!(zone_of(&s, entrant), Some(ZoneType::Battlefield));
+    }
+    settle(&mut s);
+    assert_eq!(counters(&s, permanent_named(&s, "Llanowar Elves")), 0);
+    assert_eq!(counters(&s, permanent_named(&s, "Gev, Scaled Scorch")), 0);
+    crate::support::play::enter_and_settle(&mut s, "Llanowar Elves");
+    let later = s.battlefield_permanents_named(0, "Llanowar Elves");
+    assert!(later.iter().any(|&e| counters(&s, e) == 1));
+}
+
 #[test]
 fn gev_gives_other_creatures_a_counter_and_pings_when_a_lizard_is_cast() {
     use crate::support::play::enter_and_settle;
