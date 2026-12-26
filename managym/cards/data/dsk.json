@@ -336,7 +336,16 @@
           "mana_cost": "{2}{W}",
           "types": ["Enchantment"],
           "subtypes": ["Room"],
-          "statics": [{"UntapsPermanentsDuringOtherUntapSteps": {"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}}}],
+          "statics": [
+            {
+              "UntapsPermanentsDuringOtherUntapSteps": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"card_type": "Creature"}
+                }
+              }
+            }
+          ],
           "text_box": "Untap each creature you control during each other player's untap step.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
         }
       }
@@ -2960,31 +2969,32 @@
                     "effect": "CreateToken",
                     "token": "token.spirit_x_u_flying",
                     "count": 1,
-                    "base_pt": [{
-                      "value": "Property",
-                      "of": {
-                        "select": "Each",
-                        "clause": {
-                          "zones": ["Battlefield"],
-                          "whose": {"controlled_by": "You"},
-                          "subtype": "Room"
-                        }
+                    "base_pt": [
+                      {
+                        "value": "Property",
+                        "of": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "whose": {"controlled_by": "You"},
+                            "subtype": "Room"
+                          }
+                        },
+                        "property": "UnlockedDoors"
                       },
-                      "property": "UnlockedDoors",
-                      "aggregate": "Sum"
-                    }, {
-                      "value": "Property",
-                      "of": {
-                        "select": "Each",
-                        "clause": {
-                          "zones": ["Battlefield"],
-                          "whose": {"controlled_by": "You"},
-                          "subtype": "Room"
-                        }
-                      },
-                      "property": "UnlockedDoors",
-                      "aggregate": "Sum"
-                    }]
+                      {
+                        "value": "Property",
+                        "of": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "whose": {"controlled_by": "You"},
+                            "subtype": "Room"
+                          }
+                        },
+                        "property": "UnlockedDoors"
+                      }
+                    ]
                   }
                 ]
               }
@@ -3326,7 +3336,15 @@
               "effect": "RepeatWhile",
               "effects": [
                 {"effect": "MillCards", "count": 2},
-                {"effect": "If", "condition": {"if": "ObjectsShareCardType", "of": "CardsThisWay", "any_pair": true}, "then": [{"effect": "DrawCards", "count": 1}]}
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "ObjectsShareCardType",
+                    "of": "CardsThisWay",
+                    "any_pair": true
+                  },
+                  "then": [{"effect": "DrawCards", "count": 1}]
+                }
               ],
               "condition": {"if": "ObjectsShareCardType", "of": "CardsThisWay", "any_pair": true}
             }
@@ -3341,7 +3359,15 @@
               "effect": "RepeatWhile",
               "effects": [
                 {"effect": "MillCards", "count": 2},
-                {"effect": "If", "condition": {"if": "ObjectsShareCardType", "of": "CardsThisWay", "any_pair": true}, "then": [{"effect": "DrawCards", "count": 1}]}
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "ObjectsShareCardType",
+                    "of": "CardsThisWay",
+                    "any_pair": true
+                  },
+                  "then": [{"effect": "DrawCards", "count": 1}]
+                }
               ],
               "condition": {"if": "ObjectsShareCardType", "of": "CardsThisWay", "any_pair": true}
             }
@@ -3356,7 +3382,15 @@
               "effect": "RepeatWhile",
               "effects": [
                 {"effect": "MillCards", "count": 2},
-                {"effect": "If", "condition": {"if": "ObjectsShareCardType", "of": "CardsThisWay", "any_pair": true}, "then": [{"effect": "DrawCards", "count": 1}]}
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "ObjectsShareCardType",
+                    "of": "CardsThisWay",
+                    "any_pair": true
+                  },
+                  "then": [{"effect": "DrawCards", "count": 1}]
+                }
               ],
               "condition": {"if": "ObjectsShareCardType", "of": "CardsThisWay", "any_pair": true}
             }
@@ -3379,7 +3413,6 @@
                     {"card_type": "Planeswalker", "subtype": "Tamiyo"}
                   ]
                 },
-                "min": 0,
                 "max": 2147483647
               },
               "effects": [
