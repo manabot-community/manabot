@@ -1087,12 +1087,23 @@ impl Game {
             && !self.aftermath_prohibits(object, face)
             && Self::play_terms_cast(profile, Some(terms)).is_some()
             && (!face.types.is_land() || terms.play_lands)
-            && (terms.predicate.is_default()
-                || (CastChoices {
-                    profile,
-                    ..CastChoices::default()
-                })
-                .matches_spell(self, object, &terms.predicate, asker))
+            && {
+                // CR 202.3e, 601.2b: a lower bound on the mana value of an
+                // {X} spell is met by its announced X, so `legal_x_values`
+                // enforces it.
+                let mut predicate = Cow::Borrowed(&terms.predicate);
+                if face.mana_cost.as_ref().is_some_and(|cost| cost.x > 0)
+                    && predicate.min_mana_value.is_some()
+                {
+                    predicate.to_mut().min_mana_value = None;
+                }
+                predicate.is_default()
+                    || (CastChoices {
+                        profile,
+                        ..CastChoices::default()
+                    })
+                    .matches_spell(self, object, &predicate, asker)
+            }
     }
 
     /// Fix the cost required by the face and the route. Refuse a cost-replacing
@@ -2969,11 +2980,17 @@ impl Game {
                     .as_ref()
                     .map(|limit| self.play_limit(limit, controller))
             });
+        let permission_floor = self
+            .cast_play_permission(object, cast)
+            .and_then(|permission| permission.terms().predicate.min_mana_value);
         let permission_allows = move |x| {
-            permission_limit.is_none_or(|limit| {
+            let bounded = permission_limit.is_some() || permission_floor.is_some();
+            !bounded || {
                 let announced = self.announced(object, cast.clone(), x);
-                i32::from(announced.mana_value(&self.state[object], spell)) <= limit
-            })
+                let value = announced.mana_value(&self.state[object], spell);
+                permission_limit.is_none_or(|limit| i32::from(value) <= limit)
+                    && permission_floor.is_none_or(|floor| value >= floor)
+            }
         };
         let limit = u8::try_from(target_limit.min(cost_limit)).unwrap_or(u8::MAX);
         let min = spell.x_min;
@@ -3541,6 +3558,16 @@ impl Game {
         object: ObjectId,
         cast: &CastChoices,
     ) -> Option<ManaCost> {
+        // CR 601.2b: the announced X must reach a permission's minimum.
+        if let Some(floor) = self
+            .cast_play_permission(object, cast)
+            .and_then(|permission| permission.terms().predicate.min_mana_value)
+        {
+            let spell = cast.spell(&self.state[object]);
+            if cast.mana_value(&self.state[object], spell) < floor {
+                return None;
+            }
+        }
         self.cast_tail_cost_from(player, object, cast, 0)
             .or_else(|| {
                 self.payable_alternative_branches(player, object, cast, 0)
@@ -3757,14 +3784,35 @@ impl Game {
     }
 
     /// The mana value a spell must reach before all of `player`'s mana can
-    /// pay for it (CR 106.6), 0 when none is restricted this way. Only pooled
-    /// mana counts: `mana_value_restricted_mana_is_pooled_before_casting`
-    /// keeps the restriction off mana abilities, which could make it mid-cast.
+    /// pay for it (CR 106.6), 0 when none is restricted this way. Pooled mana
+    /// counts, and so does mana an untapped permanent's mana ability could
+    /// still add mid-cast (CR 605.3b).
     pub(super) fn restricted_spend_mana_value(&self, player: PlayerId) -> u8 {
-        self.state.players[player.0]
+        let pooled = self.state.players[player.0]
             .mana_pool
             .mana()
-            .max_spell_min_mana_value()
+            .max_spell_min_mana_value();
+        let board = self.layer_board();
+        let abilities = self
+            .iter_battlefield_permanents(player)
+            .filter(|&permanent| self.state.permanents[permanent].as_ref().is_some_and(|p| !p.tapped))
+            .filter_map(|permanent| board.get(permanent))
+            .flat_map(|raw| raw.activated_abilities.iter())
+            .filter_map(|ability| ability.mana_parts())
+            .filter_map(|(output, _)| match output {
+                Effect::AddOneColorManaValue {
+                    restriction: Some(restriction),
+                    ..
+                }
+                | Effect::AddManaCombination {
+                    restriction: Some(restriction),
+                    ..
+                } => restriction.min_spell_mana_value(),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0);
+        pooled.max(abilities)
     }
 
     /// An otherwise uncastable spell may gain a legal target (CR 601.2c)
@@ -3776,6 +3824,9 @@ impl Game {
         cast: &CastChoices,
     ) -> bool {
         self.restricted_spend_mana_value(player) > 0
+            || self
+                .cast_play_permission(object, cast)
+                .is_some_and(|permission| permission.terms().predicate.min_mana_value.is_some())
             || (cast
                 .spell(&self.state[object])
                 .mana_cost

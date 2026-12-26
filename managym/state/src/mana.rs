@@ -569,6 +569,16 @@ impl ManaRestriction {
         .flatten()
     }
 
+    /// The largest N of any "spells with mana value N or greater" (CR 106.6).
+    pub fn min_spell_mana_value(&self) -> Option<u8> {
+        self.predicates()
+            .filter_map(|predicate| match predicate {
+                SpendPredicate::Spell(spell) => spell.min_mana_value,
+                SpendPredicate::Activated { .. } => None,
+            })
+            .max()
+    }
+
     /// "Lesson or Shrine spells", "Ally spells or abilities of Ally sources",
     /// "anything but nonartifact spells", "anything but spells from hand".
     pub fn describe(&self) -> String {
@@ -625,6 +635,12 @@ impl ManaRestriction {
             }
             if chosen {
                 words.push("of the chosen type".into());
+            }
+            if let Some(min) = predicate.min_mana_value {
+                words.push(format!("with mana value {min} or greater"));
+            }
+            if predicate.has_x_in_mana_cost {
+                words.push("with {X} in their mana costs".into());
             }
             words.join(" ")
         };
@@ -1878,12 +1894,7 @@ impl Mana {
     pub fn max_spell_min_mana_value(&self) -> u8 {
         self.classes()
             .iter()
-            .filter_map(|(class, _)| class.restriction.as_ref())
-            .flat_map(ManaRestriction::predicates)
-            .filter_map(|predicate| match predicate {
-                SpendPredicate::Spell(spell) => spell.min_mana_value,
-                SpendPredicate::Activated { .. } => None,
-            })
+            .filter_map(|(class, _)| class.restriction.as_ref()?.min_spell_mana_value())
             .max()
             .unwrap_or(0)
     }

@@ -6452,3 +6452,123 @@ fn huskburster_swarm_counts_owned_face_up_creature_cards_in_graveyard_and_exile(
     assert!(castable_with_pool(&mut s, "5B", swarm), "exile counts too");
     assert!(!castable_with_pool(&mut s, "4B", swarm));
 }
+
+/// The X values offered once `id` is cast, read from the announcement.
+fn announced_x_offers(s: &mut Scenario, id: ObjectId) -> Vec<usize> {
+    cast_card(s, id);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect()
+}
+
+/// CR 202.3e, 601.2b: Glarb's "mana value 4 or greater" is met by an {X}
+/// spell's announced X, so only the X reaching four is offered.
+#[test]
+fn glarb_casts_a_top_x_spell_only_with_an_x_that_reaches_mana_value_four() {
+    use crate::support::inspect::can_cast;
+    let mut s = five_color_unfunded_setup(&[
+        "Glarb, Calamity's Augur",
+        "Slumbering Trudge",
+        "Hugs, Grisly Guardian",
+    ]);
+    s.force_permanent_on_battlefield(0, "Glarb, Calamity's Augur");
+    let [trudge] = pin_top(&mut s, &["Slumbering Trudge"]).try_into().unwrap();
+    s.set_player_mana_pool(0, "GGG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, trudge), "X = 2 only reaches mana value 3");
+    s.set_player_mana_pool(0, "GGGG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, trudge));
+    s.set_player_mana_pool(0, "GGGGGG");
+    assert_eq!(announced_x_offers(&mut s.clone(), trudge), vec![3, 4, 5]);
+    let [hugs] = pin_top(&mut s, &["Hugs, Grisly Guardian"])
+        .try_into()
+        .unwrap();
+    s.set_player_mana_pool(0, "RRGG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, hugs), "X = 0 is mana value 4");
+}
+
+/// CR 601.3: a top-of-library cast needs mana value four or more; lands are
+/// playable on the same terms as from hand.
+#[test]
+fn glarb_plays_top_lands_and_casts_only_mana_value_four_or_greater() {
+    use crate::support::inspect::can_cast;
+    let mut s = five_color_unfunded_setup(&["Glarb, Calamity's Augur", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Glarb, Calamity's Augur");
+    s.set_player_mana_pool(0, "RRRRR");
+    let [ogre] = pin_top(&mut s, &["Gray Ogre"]).try_into().unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, ogre), "mana value 3");
+    let [giant] = pin_top(&mut s, &["Hill Giant"]).try_into().unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, giant), "mana value 4");
+}
+
+/// Helga's mana pays for a creature spell of mana value four or more or with
+/// {X} in its cost, and for nothing else (CR 106.6; Helga ruling 1).
+#[test]
+fn helga_mana_pays_only_for_large_or_x_creature_spells() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        inspect::can_cast,
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Helga, Skittish Seer",
+        "Slumbering Trudge",
+        "Hill Giant",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let helga = s.force_permanent_on_battlefield(0, "Helga, Skittish Seer");
+    clear_summoning_sickness(&mut s, helga);
+    let trudge = force_new_card_in_hand(&mut s, 0, "Slumbering Trudge");
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, trudge), "Helga's one mana pays {{G}} at X = 0");
+    assert!(!can_cast(&s, bolt), "noncreature");
+    s.set_player_mana_pool(0, "RRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, giant), "mana value 4 with Helga's mana");
+    s.set_player_mana_pool(0, "RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, ogre), "mana value 3 without {{X}}");
+    assert!(!can_cast(&s, giant));
+}
+
+/// CR 202.3e, 603.4: Helga's trigger reads the announced X, and her tap
+/// ability pays for the whole {X} creature spell (Helga rulings 1 and 3).
+#[test]
+fn helga_pays_an_x_creature_and_triggers_only_when_the_announced_x_reaches_four() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand, set_counters},
+        inspect::{counters, hand},
+    };
+    use managym::state::permanent::CounterKind;
+    for (x, triggers) in [(3, true), (2, false)] {
+        let mut s = five_color_unfunded_setup(&["Helga, Skittish Seer", "Slumbering Trudge"]);
+        let helga = s.force_permanent_on_battlefield(0, "Helga, Skittish Seer");
+        clear_summoning_sickness(&mut s, helga);
+        set_counters(&mut s, helga, CounterKind::PlusOnePlusOne, 3);
+        let trudge = force_new_card_in_hand(&mut s, 0, "Slumbering Trudge");
+        s.set_player_mana_pool(0, "");
+        let (hand_before, life_before) = (hand(&s, 0).len(), s.life(0));
+        assert_eq!(announced_x_offers(&mut s.clone(), trudge), vec![0, 1, 2, 3]);
+        cast_card(&mut s, trudge);
+        choose_mode(&mut s, x);
+        settle(&mut s);
+        let drew = hand(&s, 0).len() == hand_before;
+        assert_eq!(drew, triggers, "X = {x}");
+        assert_eq!(s.life(0), life_before + i32::from(triggers));
+        assert_eq!(counters(&s, helga), 3 + i32::from(triggers));
+    }
+}

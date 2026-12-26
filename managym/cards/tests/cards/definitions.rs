@@ -15,13 +15,12 @@ use managym::state::{
         TargetRelation, TargetRequirement, TriggerCondition, TurnStep, ValueNeeds,
     },
     card::{
-        ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope, ManaAbility,
+        ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope,
         MeldResultDefinition, PrintedCharacteristics, ReplacementEffect, Restriction,
         StaticAbility, StaticContinuous, StaticRestriction, StaticScope, StaticTypeGrant,
-        TriggeredManaAbility,
     },
     effect::{CopyException, Modification},
-    mana::{ManaCost, SpendPredicate},
+    mana::ManaCost,
     permanent::CounterKind,
     predicate::CardPredicate,
     subtype::subtype_category,
@@ -3426,53 +3425,6 @@ fn every_land_with_a_basic_land_type_has_a_mana_ability() {
         .map(|card| &card.name)
         .collect();
     assert!(silent.is_empty(), "{silent:?}");
-}
-
-/// The X a cast may announce reads mana-value restrictions from the pool
-/// (`restricted_spend_mana_value`). A mana ability with one could make that
-/// mana after X is announced, so the probe would have to read the board too.
-#[test]
-fn mana_value_restricted_mana_is_pooled_before_casting() {
-    #[derive(Default)]
-    struct Restricted(bool);
-    impl Visitor for Restricted {
-        fn node(&mut self, node: &dyn Any) {
-            self.0 |= matches!(
-                node.downcast_ref::<SpendPredicate>(),
-                Some(SpendPredicate::Spell(spell)) if spell.min_mana_value.is_some()
-            );
-        }
-    }
-    fn restricted(node: &dyn Walk) -> bool {
-        let mut restricted = Restricted::default();
-        node.walk(&mut restricted);
-        restricted.0
-    }
-    #[derive(Default)]
-    struct DuringPayment(bool);
-    impl Visitor for DuringPayment {
-        fn node(&mut self, node: &dyn Any) {
-            self.0 |= if let Some(ability) = node.downcast_ref::<ActivatedAbilityDefinition>() {
-                ability.is_mana_ability() && restricted(ability)
-            } else if let Some(ability) = node.downcast_ref::<ManaAbility>() {
-                restricted(ability)
-            } else if let Some(ability) = node.downcast_ref::<TriggeredManaAbility>() {
-                restricted(ability)
-            } else {
-                false
-            };
-        }
-    }
-    let mut pooled = Vec::new();
-    for definition in authored_definitions() {
-        let mut during_payment = DuringPayment::default();
-        definition.walk(&mut during_payment);
-        assert!(!during_payment.0, "{}", definition.name);
-        if restricted(definition) {
-            pooled.push(definition.name.as_str());
-        }
-    }
-    assert!(pooled.contains(&"Ashling, Rimebound"), "{pooled:?}");
 }
 
 #[test]

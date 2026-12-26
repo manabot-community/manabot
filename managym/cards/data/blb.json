@@ -1367,6 +1367,41 @@
     "text_box": "Ward—Pay 2 life.\nOther creatures you control enter with an additional +1/+1 counter on them for each opponent who lost life this turn.\nWhenever you cast a Lizard spell, Gev deals 1 damage to target opponent."
   },
   {
+    "key": "blb.glarb_calamitys_augur",
+    "scryfall_id": "ffc70b2d-5a3a-49ea-97db-175a62248302",
+    "name": "Glarb, Calamity's Augur",
+    "mana_cost": "{U}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Frog", "Wizard", "Noble"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["deathtouch"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "Surveil", "count": 2}]
+      }
+    ],
+    "statics": [
+      "LookAtLibraryTop",
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "LibraryTop", "owner": "You"},
+        "who": "You",
+        "terms": {"predicate": {"card_type": "Land"}, "play_lands": true}
+      },
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "LibraryTop", "owner": "You"},
+        "who": "You",
+        "terms": {"predicate": {"min_mana_value": 4}}
+      }
+    ],
+    "text_box": "Deathtouch\nYou may look at the top card of your library any time.\nYou may play lands and cast spells with mana value 4 or greater from the top of your library.\n{T}: Surveil 2."
+  },
+  {
     "key": "blb.glidedive_duo",
     "scryfall_id": "4831e7ae-54e3-4bd9-b5af-52dc29f81715",
     "name": "Glidedive Duo",
@@ -1626,6 +1661,52 @@
       }
     ],
     "text_box": "Haste\nWhenever a player casts their second spell each turn, this creature deals 2 damage to target opponent."
+  },
+  {
+    "key": "blb.helga_skittish_seer",
+    "scryfall_id": "40339715-22d0-4f99-822b-a00d9824f27a",
+    "name": "Helga, Skittish Seer",
+    "mana_cost": "{W}{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Frog", "Druid"],
+    "power": 1,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_type": "Creature", "min_mana_value": 4}
+          },
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {"effect": "GainLife", "amount": 1},
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddOneColorManaValue",
+            "amount": {"value": "Property", "of": "This", "property": "Power"},
+            "restriction": {
+              "Only": [
+                {"Spell": {"card_type": "Creature", "min_mana_value": 4}},
+                {"Spell": {"has_x_in_mana_cost": true, "card_type": "Creature"}}
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever you cast a creature spell with mana value 4 or greater, you draw a card, gain 1 life, and put a +1/+1 counter on Helga.\n{T}: Add X mana of any one color, where X is Helga's power. Spend this mana only to cast creature spells with mana value 4 or greater or creature spells with {X} in their mana costs."
   },
   {
     "key": "blb.hired_claw",
