@@ -1632,7 +1632,8 @@
     "subtypes": ["Elemental", "Elk"],
     "power": 6,
     "toughness": 6,
-    "keywords": ["reach", "flash", "vigilance", "trample"]
+    "keywords": ["reach", "flash", "vigilance", "trample"],
+    "text_box": "Flash\nReach, vigilance, trample"
   },
   {
     "key": "blb.gev_scaled_scorch",
@@ -1731,7 +1732,8 @@
           ]
         }
       }
-    ]
+    ],
+    "text_box": "Flying\nWhen this creature enters, each opponent loses 2 life and you gain 2 life."
   },
   {
     "key": "blb.harnesser_of_storms",
@@ -1925,7 +1927,8 @@
           "program": [{"effect": "CreateToken", "token": "token.rabbit", "count": 2}]
         }
       }
-    ]
+    ],
+    "text_box": "When this creature enters, create two 1/1 white Rabbit creature tokens."
   },
   {
     "key": "blb.heartfire_hero",
@@ -2772,7 +2775,8 @@
           ]
         }
       }
-    ]
+    ],
+    "text_box": "Trample\nWhenever you expend 4, this creature gets +2/+1 until end of turn."
   },
   {
     "key": "blb.kastral_the_windcrested",
@@ -3010,7 +3014,8 @@
           "program": [{"effect": "CreateToken", "token": "token.fish", "count": 1}]
         }
       }
-    ]
+    ],
+    "text_box": "Flying\nWhenever another nontoken Bird you control enters, create a 1/1 blue Fish creature token."
   },
   {
     "key": "blb.lifecreed_duo",
@@ -3038,7 +3043,8 @@
           "program": [{"effect": "GainLife", "amount": 1}]
         }
       }
-    ]
+    ],
+    "text_box": "Flying\nWhenever another creature you control enters, you gain 1 life."
   },
   {
     "key": "blb.lilysplash_mentor",
@@ -3554,7 +3560,8 @@
         },
         "modifications": [{"ModifyPt": {"power": 3, "toughness": 0}}]
       }
-    ]
+    ],
+    "text_box": "Threshold — As long as there are seven or more cards in your graveyard, this creature gets +3/+0.\n{2}{U/B}: Surveil 1."
   },
   {
     "key": "blb.mindwhisker",
@@ -3596,7 +3603,8 @@
         },
         "modifications": [{"ModifyPt": {"power": -1, "toughness": 0}}]
       }
-    ]
+    ],
+    "text_box": "At the beginning of your upkeep, surveil 1.\nThreshold — As long as there are seven or more cards in your graveyard, creatures your opponents control get -1/-0."
   },
   {
     "key": "blb.mockingbird",
