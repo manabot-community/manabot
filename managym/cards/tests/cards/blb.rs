@@ -6663,4 +6663,176 @@ mod review_witnesses {
         pay_or_decline(&mut s, true);
         assert!(!s.choose_target(Target::Permanent(fish)), "tokens are illegal");
     }
+    /// Pawpatch Formation modes 0 and 1: destroy a flyer / an enchantment.
+    #[test]
+    fn pawpatch_formation_destroys_a_flyer_or_an_enchantment() {
+        let mut s = five_color_setup(&["Pawpatch Formation", "Serra Angel", "Gray Ogre"]);
+        let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Pawpatch Formation");
+        choose_mode(&mut s, 0);
+        assert!(!s.choose_target(Target::Permanent(ogre)), "no flying");
+        assert!(s.choose_target(Target::Permanent(angel)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Serra Angel").is_empty());
+
+        let mut s = five_color_setup(&["Pawpatch Formation", "Bitterblossom", "Gray Ogre"]);
+        let blossom = s.force_permanent_on_battlefield(1, "Bitterblossom");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Pawpatch Formation");
+        choose_mode(&mut s, 1);
+        assert!(!s.choose_target(Target::Permanent(ogre)), "not an enchantment");
+        assert!(s.choose_target(Target::Permanent(blossom)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Bitterblossom").is_empty());
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    }
+
+    #[test]
+    fn spellgyre_counters_a_target_spell() {
+        let mut s = five_color_setup(&["Spellgyre", "Gray Ogre"]);
+        cast(&mut s, "Gray Ogre");
+        spend_colorless(&mut s);
+        let ogre = stack_spell_card(&s, "Gray Ogre");
+        cast(&mut s, "Spellgyre");
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    }
+
+    /// DistinctFromEarlier: the "other" creature cannot repeat the first;
+    /// the second target is optional.
+    #[test]
+    fn mabels_mettle_second_target_is_distinct_and_optional() {
+        let mut s = five_color_setup(&["Mabel's Mettle", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let base = s.game().characteristics(ogre).power;
+        cast(&mut s, "Mabel's Mettle");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(!s.choose_target(Target::Permanent(ogre)), "must be another creature");
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).power, base + 2);
+    }
+
+    /// Dawn's Truce with the gift survives Wrath of God; without it, doesn't.
+    #[test]
+    fn dawns_truce_gift_indestructible_survives_wrath() {
+        for gift in [false, true] {
+            let mut s = five_color_setup(&["Dawn's Truce", "Gray Ogre", "Wrath of God"]);
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let card = card_of(&s, ogre);
+            cast_gifted(&mut s, "Dawn's Truce", gift, &[]);
+            resolve_top(&mut s);
+            settle(&mut s);
+            cast(&mut s, "Wrath of God");
+            spend_colorless(&mut s);
+            resolve_top(&mut s);
+            settle(&mut s);
+            let alive = zone_of(&s, card) == Some(ZoneType::Battlefield);
+            assert_eq!(alive, gift, "gift={gift}");
+        }
+    }
+
+    /// Peerless Recycling returns only permanent cards; with exactly one in
+    /// the graveyard the two-card gift mode cannot be completed.
+    #[test]
+    fn peerless_recycling_rejects_nonpermanent_cards() {
+        let mut s = five_color_setup(&["Peerless Recycling", "Gray Ogre", "Lightning Bolt"]);
+        let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        cast(&mut s, "Peerless Recycling");
+        assert_eq!(
+            s.action_space().kind,
+            ActionSpaceKind::ChooseTarget,
+            "one permanent card: no gift offered"
+        );
+        assert!(!s.choose_target(Target::GraveyardCard(bolt)), "instants are not permanent cards");
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    }
+
+    /// Sazacap's Brew: the discard is paid and the player really draws two;
+    /// partial illegality still draws and still gifts.
+    #[test]
+    fn sazacaps_brew_discards_draws_two_and_survives_a_missing_creature() {
+        use crate::support::game::clear_hand;
+        let mut s = five_color_setup(&["Sazacap's Brew", "Gray Ogre", "Island"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_hand(&mut s, 0);
+        crate::support::game::force_new_card_in_hand(&mut s, 0, "Sazacap's Brew");
+        let spare = crate::support::game::force_new_card_in_hand(&mut s, 0, "Island");
+        let ev0 = s.game().state.events.len();
+        cast(&mut s, "Sazacap's Brew");
+        pay_or_decline(&mut s, true);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        select_card(&mut s, spare);
+        spend_colorless(&mut s);
+        let obj = card_of(&s, ogre);
+        crate::support::game::move_card(&mut s, obj, ZoneType::Exile);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, spare), Some(ZoneType::Graveyard), "discard is a cost");
+        let draws = s
+            .game()
+            .state
+            .events
+            .iter()
+            .skip(ev0)
+            .filter(|e| matches!(e, GameEvent::CardDrawn { .. }))
+            .count();
+        assert_eq!(draws, 2, "drew two");
+        assert_eq!(s.battlefield_permanents_named(1, "Fish Token").len(), 1);
+    }
+
+    /// Without another card to discard, Sazacap's Brew cannot be cast.
+    #[test]
+    fn sazacaps_brew_needs_a_card_to_discard() {
+        use crate::support::game::clear_hand;
+        let mut s = five_color_setup(&["Sazacap's Brew"]);
+        clear_hand(&mut s, 0);
+        let brew = crate::support::game::force_new_card_in_hand(&mut s, 0, "Sazacap's Brew");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!crate::support::inspect::can_cast(&s, brew));
+    }
+
+    /// 39688066a60a and a2c8860b84ae: the gift is a single optional cast
+    /// choice, offered once, and the promised opponent draws before the
+    /// spell's other effects.
+    #[test]
+    fn gift_is_offered_once_and_given_before_the_other_effects() {
+        for promise in [true, false] {
+            let mut s = five_color_setup(&["Consumed by Greed", "Gray Ogre"]);
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let dead = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            cast(&mut s, "Consumed by Greed");
+            assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+            pay_or_decline(&mut s, promise);
+            assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot, "no second offer");
+            crate::support::play::target_opponent(&mut s);
+            if promise {
+                assert!(s.choose_target(Target::GraveyardCard(dead)));
+            }
+            spend_colorless(&mut s);
+            assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot, "no second offer");
+            let before = s.game().state.events.len();
+            settle(&mut s);
+            let events: Vec<_> = s.game().state.events.iter().skip(before).collect();
+            let draw = events.iter().position(|e| {
+                matches!(e, GameEvent::CardMoved { from: Some(ZoneType::Library), to: ZoneType::Hand, .. })
+            });
+            let sacrifice = events.iter().position(|e| {
+                matches!(e, GameEvent::CardMoved { from: Some(ZoneType::Battlefield), to: ZoneType::Graveyard, .. })
+            });
+            assert_eq!(draw.is_some(), promise);
+            if promise {
+                assert!(draw.unwrap() < sacrifice.unwrap(), "gift before the sacrifice");
+            }
+        }
+    }
 }
