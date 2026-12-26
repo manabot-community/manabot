@@ -5851,4 +5851,92 @@ mod creatures_1a {
         s.force_permanent_on_battlefield(0, "Gray Ogre");
         assert_eq!(s.game().characteristics(mentor).pt(), (2, 2));
     }
+    fn baylen_with_tokens(count: usize) -> (Scenario, managym::state::game_object::PermanentId) {
+        let mut s = five_color_setup(&["Baylen, the Haymaker"]);
+        let baylen = s.force_permanent_on_battlefield(0, "Baylen, the Haymaker");
+        clear_summoning_sickness(&mut s, baylen);
+        for _ in 0..count {
+            s.game_mut()
+                .create_token("token.food", managym::state::game_object::PlayerId(0));
+        }
+        (s, baylen)
+    }
+
+    /// Activate one of Baylen's abilities and choose the tokens to tap.
+    fn tap_tokens_for(
+        s: &mut Scenario,
+        baylen: managym::state::game_object::PermanentId,
+        i: usize,
+    ) {
+        activate(s, baylen, i);
+        while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            s.step_action(0);
+        }
+    }
+
+    fn untapped_food(s: &Scenario) -> usize {
+        s.battlefield_permanents_named(0, "Food Token")
+            .into_iter()
+            .filter(|&t| !crate::support::inspect::tapped(s, t))
+            .count()
+    }
+
+    #[test]
+    fn baylen_draws_by_tapping_three_tokens_even_noncreature_ones() {
+        let (mut s, baylen) = baylen_with_tokens(3);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        tap_tokens_for(&mut s, baylen, 1);
+        resolve_everything(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(untapped_food(&s), 0);
+    }
+
+    #[test]
+    fn baylen_needs_the_full_token_count_for_each_ability() {
+        let (mut s, baylen) = baylen_with_tokens(2);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let offered = |s: &Scenario, i: usize| {
+            has_action(s, |a| {
+                matches!(a, Action::ActivateAbility { permanent, ability_index, .. }
+                    if *permanent == baylen && *ability_index == i)
+            })
+        };
+        assert!(!offered(&s, 1), "three tokens are needed to draw");
+        assert!(!offered(&s, 2), "four tokens are needed for counters");
+    }
+
+    #[test]
+    fn baylen_taps_summoning_sick_tokens() {
+        let (mut s, baylen) = baylen_with_tokens(4);
+        // Tokens placed this turn are summoning-sick; tapping them as a cost is still legal.
+        tap_tokens_for(&mut s, baylen, 2);
+        resolve_everything(&mut s);
+        assert_eq!(crate::support::inspect::counters(&s, baylen), 3);
+        assert_eq!(untapped_food(&s), 0);
+    }
+
+    #[test]
+    fn baylen_four_tokens_make_it_a_seven_four_trampler() {
+        let (mut s, baylen) = baylen_with_tokens(4);
+        tap_tokens_for(&mut s, baylen, 2);
+        resolve_everything(&mut s);
+        assert_eq!(s.game().characteristics(baylen).pt(), (7, 6));
+        assert!(keywords(&s, baylen).has(Keyword::Trample));
+    }
+
+    #[test]
+    fn baylen_two_tokens_pay_for_a_spell_as_a_mana_ability() {
+        let mut s =
+            crate::support::game::five_color_unfunded_setup(&["Baylen, the Haymaker", "Sol Ring"]);
+        let baylen = s.force_permanent_on_battlefield(0, "Baylen, the Haymaker");
+        clear_summoning_sickness(&mut s, baylen);
+        for _ in 0..2 {
+            s.game_mut().create_token("token.food", PlayerId(0));
+        }
+        let ring = crate::support::game::force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        crate::support::play::cast_card(&mut s, ring);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+        assert_eq!(untapped_food(&s), 0, "both tokens were tapped for the mana");
+    }
 }
