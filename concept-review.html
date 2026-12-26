@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept &amp;amp; Card Review (Pass 2) — bff300 (BLB 6: Bloomburrow creatures part 3 of 4, 33 cards)</title>
+<title>Concept &amp;amp; Card Review (Pass 3) — bff300 (BLB 6: Bloomburrow creatures part 3 of 4, 33 cards)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -1077,62 +1077,50 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept &amp; Card Review (Pass 2) — bff300 (BLB 6: Bloomburrow creatures part 3 of 4, 33 cards)</h1>
+<h1>Concept &amp; Card Review (Pass 3) — bff300 (BLB 6: Bloomburrow creatures part 3 of 4, 33 cards)</h1>
 
 <p>
-  <strong>Area &amp; setup:</strong> <code>managym</code> rules engine, card catalog (<code>blb.json</code>, <code>dmu.json</code>),
-  Oracle ruling ledgers, and Python/policy/text consumers serving Standard play and training on <code>mini-heart</code>
-  at <code>2e1921012</code> (merged <code>origin/main</code> <code>3ff111fc3</code>; 32 BLB creatures + 1 DMU reprint
+  <strong>Area &amp; setup:</strong> <code>managym</code> rules engine (<code>src/flow/{action,mana,payment,play}.rs</code>),
+  card catalog (<code>blb.json</code>, <code>dmu.json</code>), Oracle ruling ledgers, and Python/policy/text consumers
+  serving Standard play and training on <code>mini-heart</code> at <code>ab4545216</code> (32 BLB creatures + 1 DMU reprint
   <code>Serra Redeemer</code>, 33/33 assigned Oracle IDs admitted).
 </p>
 
-<h2>Pass 1 Review Targets — Status</h2>
+<h2>Pass 2 Review Targets — Status</h2>
 
 <table>
   <thead>
     <tr>
       <th>#</th>
-      <th>Pass 1 target</th>
+      <th>Pass 2 target</th>
       <th>Status</th>
-      <th>Evidence at <code>2e1921012</code></th>
+      <th>Evidence at <code>ab4545216</code></th>
     </tr>
   </thead>
   <tbody>
     <tr>
       <td>1</td>
-      <td>Forage + Discard payment deadlock (<code>payment.rs</code>)</td>
-      <td><strong>Met</strong></td>
-      <td><code>b58ffc81b</code> adds <code>graveyard_arrivals</code> to <code>forage_objects</code>, routes arrival picks through <code>choose_graveyard_exile</code>, and handles <code>CostComponent::Forage</code> in <code>reserve_graveyard_exile</code>; <code>blb::osteomancer_adept::forage_composes_with_a_creature_sacrifice_and_a_discard</code> now resolves <code>Lesser Masticore</code> with a finality counter.</td>
+      <td>Trailing-<code>Forage</code> guard in <code>mana.rs</code> &amp; remaining <code>play.rs</code> composition edges</td>
+      <td><strong>Partially met (blocking deadlock remains)</strong></td>
+      <td><code>d29350c05</code> added <code>forage_survives_sacrifice</code> in <code>mana.rs</code> and <code>blb::osteomancer_adept::the_creature_sacrifice_leaves_a_food_for_the_forage</code>. However: (a) <code>play.rs:2816</code> (<code>else if forage</code>) still passes <code>help.delve.is_some()</code> without <code>|| graveyard.is_some()</code>, causing a hard deadlock on Standard-legal <code>dsk.abhorrent_oculus</code> (<code>ExileFromGraveyard(6)</code>) + <code>blb.osteomancer_adept</code> with 6–8 graveyard cards and 0 Foods; (b) <code>mana.rs:7847</code> unconditionally adds <code>sacrifice_feeds_graveyard(chosen)</code> and checks only <code>paid_as(How::Sacrificed)</code> even when <code>how == How::Returned</code>; (c) <code>play.rs:2878-2889</code> does not reserve <code>food</code> as a departure on <code>CostPermissionContext</code>.</td>
     </tr>
     <tr>
       <td>2</td>
-      <td>Forage + Sacrifice/Return/ExileFromGraveyard composition (<code>play.rs</code>, <code>mana.rs</code>)</td>
-      <td><strong>Unmet</strong></td>
-      <td><code>40b8984ec</code> replaced the union count in <code>play.rs</code> and added <code>one_food_never_pays_for_both_the_sacrifice_and_the_forage</code>, but: (a) <code>mana.rs::sacrifice_payment_choices</code> still lacks a trailing-<code>Forage</code> guard (deadlocks on 1 Food creature + 1 non-Food creature); (b) <code>play.rs:2816</code> (<code>else if forage</code>) still passes <code>help.delve.is_some()</code> without <code>|| graveyard.is_some()</code>; (c) <code>play.rs:2878-2889</code> filters <code>food</code> out of <code>candidates</code> without reserving <code>food</code> as a departure in <code>payable</code>.</td>
+      <td>Graveyard Forage route label on <code>PlayScope::Zone(Graveyard)</code> (<code>action.rs:355</code>)</td>
+      <td><strong>Met</strong></td>
+      <td><code>d29350c05</code> merged <code>PlayScope::Zone { zone: ZoneType::Graveyard, .. }</code> into <code>action.rs:356-364</code> and asserted <code>"Cast Arbiter of Woe from graveyard by foraging"</code> in <code>blb::osteomancer_adept::the_creature_sacrifice_leaves_a_food_for_the_forage</code>.</td>
     </tr>
     <tr>
       <td>3</td>
-      <td>Graveyard Forage route label (<code>action.rs</code>)</td>
-      <td><strong>Unmet</strong></td>
-      <td><code>b58ffc81b</code> placed <code>[PaymentCost::Forage] =&gt; "from graveyard by foraging"</code> under <code>PlayScope::ThisCard(ZoneType::Graveyard)</code> (<code>action.rs:355</code>), whereas <code>blb.osteomancer_adept</code> uses <code>PlayScope::Zone { zone: ZoneType::Graveyard, .. }</code>. Its offer still renders <code>"from graveyard"</code>.</td>
+      <td>Sync Oracle ruling witnesses (<code data-no-check>6bedff282313</code> and <code data-no-check>ac988901aa96</code>)</td>
+      <td><strong>Met</strong></td>
+      <td><code>d29350c05</code> updated <code>blb.jsonl:351</code> to <code>cards::blb::ruling_witnesses::persistent_marshstalker_chooses_its_own_defender</code> and added <code>blb::osteomancer_adept::creature_spells_keep_their_timing_during_combat</code> witnessing CR 307.1 timing restrictions during combat.</td>
     </tr>
     <tr>
       <td>4</td>
-      <td>Canonical <code>OptionalPayment</code> on <code>blb.starseer_mentor</code></td>
-      <td><strong>Met</strong></td>
-      <td><code>e8f23b3aa</code> replaced the 55-line bespoke tree with <code>Effect::OptionalPayment { cost: AnyOf([Sacrifice(nonland), Discard]), if_declined: [LoseLife(3)] }</code> and updated its test.</td>
-    </tr>
-    <tr>
-      <td>5</td>
-      <td>Close witness &amp; scenario gaps (<code>blb.rs</code>, <code>dmu.rs</code>)</td>
-      <td><strong>Mostly met (2 ledger/witness fixes left)</strong></td>
-      <td><code>89270bfc0</code> added all 7 tests (Marshstalker multi-defender with planeswalker, Serra Redeemer anthem + response pump, Nightwhorl unblockable toggle, Reptilian Recruiter big creature with Lizard, Raccoon Rallier sorcery timing, Moonstone Harbinger life-loss + opponent turn, Mistbreath token). However, <code>blb.jsonl:351</code> (<code data-no-check>6bedff282313</code>) still points to the old single-defender test instead of <code>persistent_marshstalker_chooses_its_own_defender</code>, and <code>blb.jsonl:346</code> (<code data-no-check>ac988901aa96</code>, timing) points to an EOT-expiry test rather than a same-turn non-main timing test.</td>
-    </tr>
-    <tr>
-      <td>6</td>
-      <td>Pass C native &amp; cross-consumer handoff checks on final commit</td>
-      <td><strong>Unmet</strong></td>
-      <td><code>cargo fmt --check</code>, <code>rulings_census.py --set blb --set dmu</code>, <code>judge_qa_census.py check</code>, <code>coverage.py report --batch</code>, <code>public_api.py check</code>, and Python handoff pytest (349 passed) pass, but Pass C native checks (<code>clippy</code>, full <code>a_c blb::</code>, <code>d_g dmu::</code>, <code>conformance_tests</code>, <code>printings::</code>, <code>catalog</code>, <code>observability</code>, <code>rules_tests</code>, <code>state_edit</code>) remain unrun after Pass 7 and the <code>origin/main</code> merge.</td>
+      <td>Complete Pass C native &amp; cross-consumer handoff checks on the final commit</td>
+      <td><strong>Mostly met (rerun after Target 1 + <code>state_edit</code>)</strong></td>
+      <td>Verified passing at <code>ab4545216</code>: <code>cargo fmt --check</code>, <code>cargo clippy --workspace --all-targets --all-features</code> (with <code>PYO3_PYTHON</code>, 0 new warnings in touched hunks), <code>a_c blb::</code> (342), <code>d_g dmu::serra_redeemer</code>, <code>conformance_tests</code>, <code>managym-cards --lib printings::</code> (4/4), <code>catalog</code>, <code>observability</code>, <code>rules_tests --features fixtures,managym-test-support/fixtures -- oracle_rulings mechanic_rulings cr_citations</code> (6/6), extension rebuild, <code>coverage.py report --batch</code> (33/33 ready, 0 blocked), <code>rulings_census.py --set blb --set dmu</code> (0 missing, 0 stale), <code>judge_qa_census.py check</code> (0 missing, 0 stale), <code>public_api.py check</code>, and Python handoff pytest (349 passed). Remaining: <code>managym-engine --lib state_edit</code> (hit 290s alarm during cold unit-test compile; needs <code>--no-run</code> pre-build under locks first) and final rerun after fixing Target 1.</td>
     </tr>
   </tbody>
 </table>
@@ -1150,18 +1138,18 @@ button.lf-btn-quiet[aria-pressed="true"] {
   <tbody>
     <tr>
       <td>Granted graveyard cast with Forage + finality counter (CR 701.61a, 122.1h, 305.9)</td>
-      <td><code>StaticAbility::PlayPermission</code> (<code>PlayScope::Zone(Graveyard)</code>) + <code>action.rs</code> route description</td>
-      <td><strong>Data model aligned; route label mismatched:</strong> <code>action.rs:355</code> checks <code>[PaymentCost::Forage]</code> only on <code>PlayScope::ThisCard(ZoneType::Graveyard)</code>, missing <code>PlayScope::Zone { zone: ZoneType::Graveyard, .. }</code> used by <code>Osteomancer Adept</code>.</td>
+      <td><code>StaticAbility::PlayPermission</code> (<code>PlayScope::Zone(Graveyard)</code>) + <code>action.rs:356-364</code></td>
+      <td><strong>Aligned:</strong> Zero new AST/state/schema fields; route label distinguishes <code>"from graveyard by foraging"</code>; finality counter, timing, and land-creature rules match CR.</td>
     </tr>
     <tr>
-      <td>Sequential payment of combined Sacrifice/Return + Forage (CR 601.2g–h)</td>
-      <td><code>play.rs::can_pay_priced_spell</code> &amp; <code>mana.rs::sacrifice_payment_choices</code></td>
-      <td><strong>Mismatch (blocking):</strong> Pre-check (<code>play.rs</code>) reserves a Food per candidate pair (minus mana departure reservation), while payment-time <code>sacrifice_payment_choices</code> ignores any trailing <code>CostComponent::Forage</code> in <code>payment.owed[1..]</code>, letting the chooser sacrifice the sole Food creature for <code>Sacrifice</code> and deadlock on <code>Forage</code>. Also <code>play.rs:2816</code> drops <code>graveyard.is_some()</code> when no sacrifice is present.</td>
+      <td>Joint affordability &amp; payment of <code>Forage</code> + another additional cost (CR 601.2g–h)</td>
+      <td><code>play.rs::can_pay_priced_spell</code> &amp; <code>mana.rs::forage_survives_sacrifice</code></td>
+      <td><strong>Mismatch (blocking):</strong> Two Standard-legal cards — <code>dsk.abhorrent_oculus</code> (<code>ExileFromGraveyard(6)</code>) + <code>blb.osteomancer_adept</code> (<code>Forage</code>) — take <code>play.rs:2810</code> (<code>else if forage</code>), where <code>help.delve.is_some()</code> omits <code>|| graveyard.is_some()</code>, double-counting the same 6 graveyard cards and deadlocking mid-payment. Separately, <code>forage_survives_sacrifice</code> treats <code>How::Returned</code> as feeding the graveyard and ignores <code>paid_as(How::Returned)</code>, and <code>play.rs:2878-2889</code> does not reserve the forage Food as a departure.</td>
     </tr>
     <tr>
-      <td>All 33 card definitions &amp; Oracle rulings</td>
-      <td><code>blb.json</code>, <code>dmu.json</code>, <code>oracle_rulings/{blb,dmu}.jsonl</code></td>
-      <td><strong>Aligned</strong> after unifying <code>blb.starseer_mentor</code> onto <code>OptionalPayment</code>. Two witness links in <code>blb.jsonl</code> need pointing at exact witnesses (<code data-no-check>6bedff282313</code> and <code data-no-check>ac988901aa96</code>).</td>
+      <td>All 33 card definitions, Oracle rulings, printings &amp; cross-consumer contracts</td>
+      <td><code>blb.json</code>, <code>dmu.json</code>, <code>oracle_rulings/{blb,dmu}.jsonl</code>, <code>printings/{blb,dmu}.tsv</code></td>
+      <td><strong>Aligned:</strong> 33/33 Oracle IDs admitted and verified; all 71 WotC rulings closed (67 tested, 4 informational notes); <code>public_api.py check</code>, <code>judge_qa_census.py check</code>, and <code>test_pinned_pilot.py</code> pass with zero drift.</td>
     </tr>
   </tbody>
 </table>
@@ -1169,57 +1157,18 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <h2>Biggest Mismatch &amp; Recommendation</h2>
 
 <p>
-  <strong>1. Mid-payment Sacrifice still ignores trailing Forage (<code>mana.rs::sacrifice_payment_choices</code>) and <code>play.rs</code> skips departure reservation / non-sacrifice <code>graveyard.is_some()</code>:</strong>
-  Pass 6 fixed the pre-check union count for <code>Arbiter of Woe</code> with 0 creatures + 2 Foods, but skipped Target 2(c). With 1 Food creature (<code>Gingerbrute</code>) + 1 non-Food creature (<code>Gray Ogre</code>) and &lt;3 graveyard cards, <code>can_pay_priced_spell</code> offers <code>Arbiter of Woe</code>, then <code>sacrifice_payment_choices</code> offers both creatures; picking <code>Gingerbrute</code> first leaves 0 Foods and 0 graveyard cards when <code>Forage</code> runs, deadlocking with 0 legal actions.
+  <strong><code>play.rs:2816</code> omits <code>|| graveyard.is_some()</code>, causing a Standard-legal deadlock on <code>Abhorrent Oculus</code> + <code>Osteomancer Adept</code>:</strong>
+  Pass 9 skipped the <code>play.rs</code> edges noting the existing <code>Arbiter of Woe</code> test passed, but <code>Arbiter of Woe</code> has a <code>Sacrifice</code> cost and therefore enters <code>play.rs:2845</code> (which already passes <code>help.delve.is_some() || graveyard.is_some()</code>). A graveyard creature with <code>ExileFromGraveyard</code> and no sacrifice cost — specifically Standard-legal <code>dsk.abhorrent_oculus</code> (<code>ExileFromGraveyard(6)</code>) — enters <code>play.rs:2810</code> instead. With 6–8 other cards in graveyard and 0 Foods, <code>forage_by_exile_payable</code> does not fork without the 3 forage cards, so <code>can_pay_priced_spell</code> double-counts the 6 cards for both costs, offers the cast, and deadlocks with 0 legal actions mid-payment.
 </p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <h4>Current (no trailing-Forage guard; wrong PlayScope arm in <code>action.rs</code>)</h4>
-    <div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana.rs</span><span class="lf-codeblock-range">:7765-7790</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="7765"><td class="lf-ln lf-ln-single">7765</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="7766"><td class="lf-ln lf-ln-single">7766</td><td>            let (model, competes) = model.as_ref()?;</td></tr>
-<tr class="lf-code-row" data-line="7767"><td class="lf-ln lf-ln-single">7767</td><td>            let fed = usize::from(feeds.as_ref().is_some_and(|feeds| feeds(permanent)));</td></tr>
-<tr class="lf-code-row" data-line="7768"><td class="lf-ln lf-ln-single">7768</td><td>            let can_choose = |model: &amp;PaymentModel&lt;&#39;_&gt;| {</td></tr>
-<tr class="lf-code-row" data-line="7769"><td class="lf-ln lf-ln-single">7769</td><td>                let payable = |model: &amp;PaymentModel&lt;&#39;_&gt;, arrivals| {</td></tr>
-<tr class="lf-code-row" data-line="7770"><td class="lf-ln lf-ln-single">7770</td><td>                    self.announced_cost_payable(</td></tr>
-<tr class="lf-code-row" data-line="7771"><td class="lf-ln lf-ln-single">7771</td><td>                        player,</td></tr>
-<tr class="lf-code-row" data-line="7772"><td class="lf-ln lf-ln-single">7772</td><td>                        payment,</td></tr>
-<tr class="lf-code-row" data-line="7773"><td class="lf-ln lf-ln-single">7773</td><td>                        model,</td></tr>
-<tr class="lf-code-row" data-line="7774"><td class="lf-ln lf-ln-single">7774</td><td>                        [None; 2],</td></tr>
-<tr class="lf-code-row" data-line="7775"><td class="lf-ln lf-ln-single">7775</td><td>                        None,</td></tr>
-<tr class="lf-code-row" data-line="7776"><td class="lf-ln lf-ln-single">7776</td><td>                        fed + arrivals,</td></tr>
-<tr class="lf-code-row" data-line="7777"><td class="lf-ln lf-ln-single">7777</td><td>                    )</td></tr>
-<tr class="lf-code-row" data-line="7778"><td class="lf-ln lf-ln-single">7778</td><td>                };</td></tr>
-<tr class="lf-code-row" data-line="7779"><td class="lf-ln lf-ln-single">7779</td><td>                if cost.count == 1 {</td></tr>
-<tr class="lf-code-row" data-line="7780"><td class="lf-ln lf-ln-single">7780</td><td>                    return payable(model, 0);</td></tr>
-<tr class="lf-code-row" data-line="7781"><td class="lf-ln lf-ln-single">7781</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="7782"><td class="lf-ln lf-ln-single">7782</td><td>                let rest = candidates.iter().copied().filter(|other| {</td></tr>
-<tr class="lf-code-row" data-line="7783"><td class="lf-ln lf-ln-single">7783</td><td>                    other.id != permanent &amp;&amp; (name.is_none() || other.name != name)</td></tr>
-<tr class="lf-code-row" data-line="7784"><td class="lf-ln lf-ln-single">7784</td><td>                });</td></tr>
-<tr class="lf-code-row" data-line="7785"><td class="lf-ln lf-ln-single">7785</td><td>                self.sacrifices_payable(model, rest, cost.count - 1, feeds.as_ref(), payable)</td></tr>
-<tr class="lf-code-row" data-line="7786"><td class="lf-ln lf-ln-single">7786</td><td>            };</td></tr>
-<tr class="lf-code-row" data-line="7787"><td class="lf-ln lf-ln-single">7787</td><td>            // Only noncompeting picks excluding the same name and feeding</td></tr>
-<tr class="lf-code-row" data-line="7788"><td class="lf-ln lf-ln-single">7788</td><td>            // delve equally leave interchangeable completions.</td></tr>
-<tr class="lf-code-row" data-line="7789"><td class="lf-ln lf-ln-single">7789</td><td>            let mut solve = || {</td></tr>
-<tr class="lf-code-row" data-line="7790"><td class="lf-ln lf-ln-single">7790</td><td>                if competes(permanent) {</td></tr>
-</tbody></table></div></div>
-    <div class="lf-codeblock" data-path="managym/src/flow/action.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/action.rs</span><span class="lf-codeblock-range">:346-367</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -355,6 +355,9 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="355" data-line="355"><td class="lf-ln lf-ln-old">355</td><td class="lf-ln lf-ln-new">355</td><td class="lf-sign"> </td><td>                            }</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code>Osteomancer Adept</code> uses <code>PlayScope::Zone { zone: ZoneType::Graveyard, .. }</code>, so this arm under <code>PlayScope::ThisCard</code> never fires.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="356" data-line="356"><td class="lf-ln lf-ln-old">356</td><td class="lf-ln lf-ln-new">356</td><td class="lf-sign"> </td><td>                            (_, PlayScope::ThisCard(ZoneType::Graveyard), _) =&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="357" data-line="357"><td class="lf-ln lf-ln-old">357</td><td class="lf-ln lf-ln-new">357</td><td class="lf-sign"> </td><td>                                match play.terms.additional_costs.as_slice() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="358"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">358</td><td class="lf-sign">+</td><td>                                    [crate::state::ability::PaymentCost::Forage] =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="359"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">359</td><td class="lf-sign">+</td><td>                                        &quot;from graveyard by foraging&quot;.into()</td></tr>
-<tr class="lf-add lf-code-row" data-line="360"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">360</td><td class="lf-sign">+</td><td>                                    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="358" data-line="361"><td class="lf-ln lf-ln-old">358</td><td class="lf-ln lf-ln-new">361</td><td class="lf-sign"> </td><td>                                    [crate::state::ability::PaymentCost::RemoveCounters {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="359" data-line="362"><td class="lf-ln lf-ln-old">359</td><td class="lf-ln lf-ln-new">362</td><td class="lf-sign"> </td><td>                                        count,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="360" data-line="363"><td class="lf-ln lf-ln-old">360</td><td class="lf-ln lf-ln-new">363</td><td class="lf-sign"> </td><td>                                        ..</td></tr>
-</tbody></table></div></div>
-    <div class="lf-codeblock" data-path="managym/src/flow/play.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/play.rs</span><span class="lf-codeblock-range">:2810-2824</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+    <h4>Current (<code>play.rs:2810-2824</code>, <code>play.rs:2870-2890</code>, <code>mana.rs:7835-7866</code>)</h4>
+    <div class="lf-codeblock" data-path="managym/src/flow/play.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/play.rs</span><span class="lf-codeblock-range">:2808-2825</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2808"><td class="lf-ln lf-ln-single">2808</td><td>        let (how, sacrifice, toward, asker) = if let Some((how, cost, toward)) = sacrifice {</td></tr>
+<tr class="lf-code-row" data-line="2809"><td class="lf-ln lf-ln-single">2809</td><td>            (how, cost, toward, Asker::Source(object))</td></tr>
 <tr class="lf-code-row" data-line="2810"><td class="lf-ln lf-ln-single">2810</td><td>        } else if forage {</td></tr>
 <tr class="lf-code-row" data-line="2811"><td class="lf-ln lf-ln-single">2811</td><td>            // Forage can instead exile three cards, including discards.</td></tr>
 <tr class="lf-code-row" data-line="2812"><td class="lf-ln lf-ln-single">2812</td><td>            if self.forage_by_exile_payable(</td></tr>
@@ -1227,7 +1176,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <tr class="lf-code-row" data-line="2814"><td class="lf-ln lf-ln-single">2814</td><td>                object,</td></tr>
 <tr class="lf-code-row" data-line="2815"><td class="lf-ln lf-ln-single">2815</td><td>                discarded,</td></tr>
 <tr class="lf-code-row" data-line="2816"><td class="lf-ln lf-ln-single">2816</td><td>                help.delve.is_some(),</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="2">Passes <code>help.delve.is_some()</code> without <code>|| graveyard.is_some()</code>, double-counting graveyard cards on <code>ExileFromGraveyard + Forage</code> spells.</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="2">Missing <code>|| graveyard.is_some()</code>: <code>dsk.abhorrent_oculus</code> + <code>blb.osteomancer_adept</code> double-counts 6 graveyard cards and deadlocks mid-payment.</td></tr>
 <tr class="lf-code-row" data-line="2817"><td class="lf-ln lf-ln-single">2817</td><td>                &amp;payable,</td></tr>
 <tr class="lf-code-row" data-line="2818"><td class="lf-ln lf-ln-single">2818</td><td>            ) {</td></tr>
 <tr class="lf-code-row" data-line="2819"><td class="lf-ln lf-ln-single">2819</td><td>                return true;</td></tr>
@@ -1236,17 +1185,79 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <tr class="lf-code-row" data-line="2822"><td class="lf-ln lf-ln-single">2822</td><td>            (How::Sacrificed, &amp;food, Toward::Forage, Asker::Rules)</td></tr>
 <tr class="lf-code-row" data-line="2823"><td class="lf-ln lf-ln-single">2823</td><td>        } else {</td></tr>
 <tr class="lf-code-row" data-line="2824"><td class="lf-ln lf-ln-single">2824</td><td>            return payable(self, discarded, None);</td></tr>
+<tr class="lf-code-row" data-line="2825"><td class="lf-ln lf-ln-single">2825</td><td>        };</td></tr>
+</tbody></table></div></div>
+    <div class="lf-codeblock" data-path="managym/src/flow/play.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/play.rs</span><span class="lf-codeblock-range">:2870-2891</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2870"><td class="lf-ln lf-ln-single">2870</td><td>                    player,</td></tr>
+<tr class="lf-code-row" data-line="2871"><td class="lf-ln lf-ln-single">2871</td><td>                    How::Sacrificed,</td></tr>
+<tr class="lf-code-row" data-line="2872"><td class="lf-ln lf-ln-single">2872</td><td>                    &amp;forage_food_cost(),</td></tr>
+<tr class="lf-code-row" data-line="2873"><td class="lf-ln lf-ln-single">2873</td><td>                    Toward::Forage,</td></tr>
+<tr class="lf-code-row" data-line="2874"><td class="lf-ln lf-ln-single">2874</td><td>                    Asker::Rules,</td></tr>
+<tr class="lf-code-row" data-line="2875"><td class="lf-ln lf-ln-single">2875</td><td>                    None,</td></tr>
+<tr class="lf-code-row" data-line="2876"><td class="lf-ln lf-ln-single">2876</td><td>                )</td></tr>
+<tr class="lf-code-row" data-line="2877"><td class="lf-ln lf-ln-single">2877</td><td>                .collect();</td></tr>
+<tr class="lf-code-row" data-line="2878"><td class="lf-ln lf-ln-single">2878</td><td>            return foods.into_iter().any(|food| {</td></tr>
+<tr class="lf-code-row" data-line="2879"><td class="lf-ln lf-ln-single">2879</td><td>                let rest: Vec&lt;_&gt; = candidates</td></tr>
+<tr class="lf-code-row" data-line="2880"><td class="lf-ln lf-ln-single">2880</td><td>                    .iter()</td></tr>
+<tr class="lf-code-row" data-line="2881"><td class="lf-ln lf-ln-single">2881</td><td>                    .copied()</td></tr>
+<tr class="lf-code-row" data-line="2882"><td class="lf-ln lf-ln-single">2882</td><td>                    .filter(|permanent| *permanent != food)</td></tr>
+<tr class="lf-code-row" data-line="2883"><td class="lf-ln lf-ln-single">2883</td><td>                    .collect();</td></tr>
+<tr class="lf-code-row" data-line="2884"><td class="lf-ln lf-ln-single">2884</td><td>                payable(</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="2">Checks <code>payable</code> on <code>rest</code> without reserving <code>food</code> via <code>with_reserved_departure</code>.</td></tr>
+<tr class="lf-code-row" data-line="2885"><td class="lf-ln lf-ln-single">2885</td><td>                    self,</td></tr>
+<tr class="lf-code-row" data-line="2886"><td class="lf-ln lf-ln-single">2886</td><td>                    discarded,</td></tr>
+<tr class="lf-code-row" data-line="2887"><td class="lf-ln lf-ln-single">2887</td><td>                    Some((&amp;rest[..], owed, sacrifice.distinct_names)),</td></tr>
+<tr class="lf-code-row" data-line="2888"><td class="lf-ln lf-ln-single">2888</td><td>                )</td></tr>
+<tr class="lf-code-row" data-line="2889"><td class="lf-ln lf-ln-single">2889</td><td>            });</td></tr>
+<tr class="lf-code-row" data-line="2890"><td class="lf-ln lf-ln-single">2890</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="2891"><td class="lf-ln lf-ln-single">2891</td><td>        if granter.is_some() &amp;&amp; owed == 1 &amp;&amp; pool.can_pay(cost) {</td></tr>
+</tbody></table></div></div>
+    <div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana.rs</span><span class="lf-codeblock-range">:7835-7866</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="7835"><td class="lf-ln lf-ln-single">7835</td><td>    /// counting what the choices so far and `chosen` put there, or a</td></tr>
+<tr class="lf-code-row" data-line="7836"><td class="lf-ln lf-ln-single">7836</td><td>    /// different Food.</td></tr>
+<tr class="lf-code-row" data-line="7837"><td class="lf-ln lf-ln-single">7837</td><td>    fn forage_survives_sacrifice(</td></tr>
+<tr class="lf-code-row" data-line="7838"><td class="lf-ln lf-ln-single">7838</td><td>        &amp;self,</td></tr>
+<tr class="lf-code-row" data-line="7839"><td class="lf-ln lf-ln-single">7839</td><td>        player: PlayerId,</td></tr>
+<tr class="lf-code-row" data-line="7840"><td class="lf-ln lf-ln-single">7840</td><td>        payment: &amp;Payment,</td></tr>
+<tr class="lf-code-row" data-line="7841"><td class="lf-ln lf-ln-single">7841</td><td>        exiled: u8,</td></tr>
+<tr class="lf-code-row" data-line="7842"><td class="lf-ln lf-ln-single">7842</td><td>        chosen: PermanentId,</td></tr>
+<tr class="lf-code-row" data-line="7843"><td class="lf-ln lf-ln-single">7843</td><td>    ) -&gt; bool {</td></tr>
+<tr class="lf-code-row" data-line="7844"><td class="lf-ln lf-ln-single">7844</td><td>        let Some(spell) = payment.operation.spell() else {</td></tr>
+<tr class="lf-code-row" data-line="7845"><td class="lf-ln lf-ln-single">7845</td><td>            return true;</td></tr>
+<tr class="lf-code-row" data-line="7846"><td class="lf-ln lf-ln-single">7846</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="7847"><td class="lf-ln lf-ln-single">7847</td><td>        let cards = self.graveyard_payers_count(player, spell)</td></tr>
+<tr class="lf-code-row" data-line="7848"><td class="lf-ln lf-ln-single">7848</td><td>            + self.graveyard_arrivals(player, payment).len()</td></tr>
+<tr class="lf-code-row" data-line="7849"><td class="lf-ln lf-ln-single">7849</td><td>            + usize::from(self.sacrifice_feeds_graveyard(player)(chosen));</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="2">Counts <code>sacrifice_feeds_graveyard(chosen)</code> and checks only <code>paid_as(How::Sacrificed)</code> even when <code>how == How::Returned</code>.</td></tr>
+<tr class="lf-code-row" data-line="7850"><td class="lf-ln lf-ln-single">7850</td><td>        if cards &gt;= usize::from(FORAGE_CARDS - exiled) {</td></tr>
+<tr class="lf-code-row" data-line="7851"><td class="lf-ln lf-ln-single">7851</td><td>            return true;</td></tr>
+<tr class="lf-code-row" data-line="7852"><td class="lf-ln lf-ln-single">7852</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="7853"><td class="lf-ln lf-ln-single">7853</td><td>        let spent: Vec&lt;_&gt; = payment.receipt.paid_as(How::Sacrificed).collect();</td></tr>
+<tr class="lf-code-row" data-line="7854"><td class="lf-ln lf-ln-single">7854</td><td>        self.component_candidates(</td></tr>
+<tr class="lf-code-row" data-line="7855"><td class="lf-ln lf-ln-single">7855</td><td>            player,</td></tr>
+<tr class="lf-code-row" data-line="7856"><td class="lf-ln lf-ln-single">7856</td><td>            How::Sacrificed,</td></tr>
+<tr class="lf-code-row" data-line="7857"><td class="lf-ln lf-ln-single">7857</td><td>            &amp;forage_food_cost(),</td></tr>
+<tr class="lf-code-row" data-line="7858"><td class="lf-ln lf-ln-single">7858</td><td>            Toward::Forage,</td></tr>
+<tr class="lf-code-row" data-line="7859"><td class="lf-ln lf-ln-single">7859</td><td>            Asker::Rules,</td></tr>
+<tr class="lf-code-row" data-line="7860"><td class="lf-ln lf-ln-single">7860</td><td>            None,</td></tr>
+<tr class="lf-code-row" data-line="7861"><td class="lf-ln lf-ln-single">7861</td><td>        )</td></tr>
+<tr class="lf-code-row" data-line="7862"><td class="lf-ln lf-ln-single">7862</td><td>        .filter(|&amp;food| food != chosen)</td></tr>
+<tr class="lf-code-row" data-line="7863"><td class="lf-ln lf-ln-single">7863</td><td>        .any(|food| {</td></tr>
+<tr class="lf-code-row" data-line="7864"><td class="lf-ln lf-ln-single">7864</td><td>            self.permanent_object(food)</td></tr>
+<tr class="lf-code-row" data-line="7865"><td class="lf-ln lf-ln-single">7865</td><td>                .is_some_and(|object| !spent.contains(&amp;object))</td></tr>
+<tr class="lf-code-row" data-line="7866"><td class="lf-ln lf-ln-single">7866</td><td>        })</td></tr>
 </tbody></table></div></div>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <h4>Recommended</h4>
+    <h4>Recommended (small, surgical fix)</h4>
     <ul>
-      <li><strong><code>mana.rs::sacrifice_payment_choices</code>:</strong> When <code>payment.owed[1..]</code> contains <code>CostComponent::Forage { exiled }</code> (zero overhead otherwise), require each offered sacrifice/return choice (plus its remaining <code>count - 1</code> picks) to leave either another unreserved Food (reserved as a departure on <code>model</code>) or at least <code>FORAGE_CARDS - exiled</code> graveyard payers + arrivals (accounting for whether the chosen sacrifices feed the graveyard).</li>
-      <li><strong><code>play.rs:2816</code> &amp; <code>2878-2889</code>:</strong> Pass <code>help.delve.is_some() || graveyard.is_some()</code> to <code>forage_by_exile_payable</code> in the <code>else if forage</code> branch too, and reserve each candidate <code>food</code> as a departure when testing <code>payable</code> on <code>rest</code> (so a mana-sacrificing Food cannot pay both Forage and mana).</li>
-      <li><strong><code>action.rs:355</code>:</strong> Match <code>PlayScope::Zone { zone: ZoneType::Graveyard, .. } | PlayScope::ThisCard(ZoneType::Graveyard)</code> (right after the granted-flashback arm) so <code>Osteomancer Adept</code> renders <code>"from graveyard by foraging"</code>, and assert the action description in <code>blb::osteomancer_adept</code>.</li>
+      <li><strong><code>play.rs:2816</code>:</strong> Pass <code>help.delve.is_some() || graveyard.is_some()</code> to <code>forage_by_exile_payable</code> (matching <code>play.rs:2861</code>).</li>
+      <li><strong><code>play.rs:2734,2878-2889</code>:</strong> Accept an optional extra departure (<code>reserved_food: Option&lt;PermanentId&gt;</code>) in <code>payable</code> and pass <code>.with_reserved_departure(emerged.or(reserved_food))</code> so a self-sacrificing mana-producing Food cannot pay both mana and Forage.</li>
+      <li><strong><code>mana.rs:7837-7866</code>:</strong> Pass <code>how: How</code> into <code>forage_survives_sacrifice</code>; add <code>sacrifice_feeds_graveyard(chosen)</code> only when <code>how == How::Sacrificed</code>, and treat both <code>How::Sacrificed</code> and <code>How::Returned</code> receipts as spent departures.</li>
+      <li><strong>Test (<code>blb::osteomancer_adept</code>):</strong> Cast Standard-legal <code>Abhorrent Oculus</code> via <code>Osteomancer Adept</code>: refused with 6 other graveyard cards and 0 Foods; castable and resolves with a finality counter with 6 other cards + 1 Food (or 9 other cards and 0 Foods).</li>
     </ul>
   
   </div>
@@ -1256,18 +1267,24 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <h2>Remaining Review Targets (return <code>iterate</code>)</h2>
 
 <ol>
-  <li><strong>[This work] Guard trailing <code>Forage</code> in <code>mana.rs::sacrifice_payment_choices</code> and close the remaining <code>play.rs</code> edges:</strong> Add the trailing-<code>Forage</code> guard in <code>sacrifice_payment_choices</code>; pass <code>help.delve.is_some() || graveyard.is_some()</code> at <code>play.rs:2816</code>; reserve <code>food</code> as a departure at <code>play.rs:2878-2889</code>; add a directed test in <code>blb::osteomancer_adept</code> with <code>1 Gingerbrute (Food creature) + 1 Gray Ogre (non-Food creature)</code> + <code>Arbiter of Woe</code> proving <code>Gingerbrute</code> is not offered for the creature sacrifice and the cast completes by sacrificing <code>Gray Ogre</code> and foraging <code>Gingerbrute</code>.</li>
-  <li><strong>[This work] Match <code>PlayScope::Zone(Graveyard)</code> in <code>action.rs:355</code>:</strong> Merge <code>PlayScope::Zone { zone: ZoneType::Graveyard, .. }</code> with <code>PlayScope::ThisCard(ZoneType::Graveyard)</code> (after the granted-flashback arm) so <code>Osteomancer Adept</code> renders <code>"from graveyard by foraging"</code>, and assert the cast action description in <code>blb::osteomancer_adept</code>.</li>
-  <li><strong>[This work] Point <code>blb.jsonl</code> witnesses to exact scenarios:</strong> Update <code>blb.jsonl:351</code> (<code>blb.persistent_marshstalker</code>, <code data-no-check>6bedff282313</code>) to <code>cards::blb::ruling_witnesses::persistent_marshstalker_chooses_its_own_defender</code>, and add a same-turn combat-step timing assertion (non-flash creature refused, flash creature allowed) in <code>blb::osteomancer_adept</code> for <code data-no-check>ac988901aa96</code>.</li>
-  <li><strong>[This work] Run Pass C native &amp; cross-consumer handoff checks on the final commit:</strong> Under both locks (<code>CARGO_BUILD_JOBS=1</code>, <code>alarm 290</code> after locks), rebuild the native extension and run <code>cargo fmt --check</code>, <code>cargo clippy --workspace --all-targets --all-features</code>, <code>a_c blb::</code>, <code>d_g dmu::serra_redeemer</code>, <code>conformance_tests</code>, <code>printings::</code>, <code>catalog</code>, <code>observability</code>, <code>rules_tests</code> (<code>oracle_rulings</code>, <code>mechanic_rulings -- --nocapture</code>, <code>cr_citations</code>), <code>state_edit</code>, plus the Python handoff checks, and record the final commit SHA and results in <code>plan.md</code>.</li>
+  <li><strong>[This work] Close the remaining <code>Forage</code> composition edges in <code>play.rs</code> &amp; <code>mana.rs</code> with a Standard-legal <code>Abhorrent Oculus</code> witness:</strong>
+    <ul>
+      <li>At <code>managym/src/flow/play.rs:2816</code>, pass <code>help.delve.is_some() || graveyard.is_some()</code> to <code>forage_by_exile_payable</code>.</li>
+      <li>At <code>managym/src/flow/play.rs:2878-2889</code>, reserve <code>food</code> as a departure on <code>CostPermissionContext</code> (<code>emerged.or(reserved_food)</code>) when checking <code>payable</code> on <code>rest</code>.</li>
+      <li>In <code>managym/src/flow/mana.rs::forage_survives_sacrifice</code>, pass <code>how: How</code> so <code>sacrifice_feeds_graveyard(chosen)</code> only applies when <code>how == How::Sacrificed</code> and already-returned permanents (<code>paid_as(How::Returned)</code>) are also excluded from remaining Foods.</li>
+      <li>Add a directed test in <code>blb::osteomancer_adept</code> with <code>Abhorrent Oculus</code> in graveyard + 6 other graveyard cards + 0 Foods (must NOT be castable) and then with 1 Food or 3 more graveyard cards (casts cleanly and enters with a finality counter).</li>
+    </ul>
+  </li>
+  <li><strong>[This work] Run final verification on the post-fix commit:</strong> Under both locks (<code>CARGO_BUILD_JOBS=1</code>), pre-build <code>managym-engine --lib</code> with <code>--no-run</code> and run bounded <code>state_edit</code>, re-run <code>cargo fmt --check</code>, <code>cargo clippy --workspace --all-targets --all-features</code> (with <code>PYO3_PYTHON="$PWD/.venv/bin/python"</code>), <code>a_c blb::osteomancer_adept</code>, <code>conformance_tests</code>, <code>rules_tests --features fixtures,managym-test-support/fixtures -- oracle_rulings mechanic_rulings cr_citations</code>, rebuild the extension, and confirm <code>coverage.py report --batch .lf/scratch/batch.tsv</code> + <code>rulings_census.py --set blb --set dmu</code> + <code>judge_qa_census.py check</code> + Python handoff pytest pass on the final SHA; record commit SHA and results in <code>plan.md</code>.</li>
 </ol>
 
 <h2>Deferred Findings (Notes for <code>ship-review</code>)</h2>
 <ul>
   <li><strong>Note (non-blocking):</strong> Re-check the <code>.lf/scratch/questions.md</code> note about <code>Hellrider</code> not pinging for <code>Nightwhorl Hermit</code> in an earlier fixture attempt and clean <code>questions.md</code> once verified. CR 508.4 (<code data-no-check>8ea4e5844a9f</code>) is already faithfully witnessed by <code>bng::brimaz::the_attacking_cat_soldier_does_not_trigger_attack_abilities</code>.</li>
+  <li><strong>Note (non-blocking):</strong> <code>forage_by_exile_payable</code> probes a single prefix <code>&amp;graveyard[..from_graveyard]</code> when forking; if a future creature combines <code>Forage</code> with a predicate-filtered <code>ExileFromGraveyard</code> (e.g. non-Standard <code>vow.cobbled_lancer</code> with 1 creature + 3 lands), preferring non-matching cards in the prefix avoids a false negative. Not needed for Standard or any BLB card.</li>
 </ul>
 </main>
-<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/bff300-blb-6-bloomburrow","work":{"kind":"task","issue":"bff300"},"steer":{"kind":"work","work_id":"bff3007e-3d03-852c-af8d-21ab6c667700"},"operations":[],"base":"3ff111fc3918a2bc3ca52b3e201f86e3754babb2","head":"2e1921012","path":".lf/scratch/concept-review.html","build_id":"8884c6aca875a63a","controls":[],"protocol":{"revision":37,"min_revision":37}}</script>
+<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/bff300-blb-6-bloomburrow","work":{"kind":"task","issue":"bff300"},"steer":{"kind":"work","work_id":"bff3007e-3d03-852c-af8d-21ab6c667700"},"operations":[],"base":"3ff111fc3918a2bc3ca52b3e201f86e3754babb2","head":"ab4545216","path":".lf/scratch/concept-review.html","build_id":"921e0993b1261d86","controls":[],"protocol":{"revision":37,"min_revision":37}}</script>
 <script>
 (function () {
   "use strict";
