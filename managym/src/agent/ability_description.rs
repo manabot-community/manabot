@@ -7515,6 +7515,19 @@ mod tests {
     }
 
     #[test]
+    fn split_name_threshold_describes_unlocked_doors() {
+        let condition = Condition::ControlsDistinctNamesAtLeast {
+            count: 8,
+            predicate: CardPredicate::subtype("Room"),
+            split_names: true,
+        };
+        assert_eq!(
+            condition_text("permanent", &condition),
+            "8 or more different names among the unlocked doors of Room permanents you control"
+        );
+    }
+
+    #[test]
     fn comparisons_read_as_prose() {
         let lands =
             ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land)).count();
