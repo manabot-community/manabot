@@ -6606,21 +6606,91 @@ mod review_witnesses {
     }
 
     /// {1} less for an attacking or tapped target, applied once (never {2})
-    /// even when the target is both.
+    /// even when the target is both; Sonar Strike accepts an attacker too.
     #[test]
-    fn dire_downdraft_discounts_one_for_a_tapped_attacker() {
-        for (tapped, pool) in [(true, "2U"), (false, "3U")] {
-            let mut s = five_color_unfunded_setup(&["Dire Downdraft", "Gray Ogre"]);
-            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-            s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = tapped;
-            s.set_player_mana_pool(0, pool);
-            cast(&mut s, "Dire Downdraft");
-            assert!(s.choose_target(Target::Permanent(ogre)));
+    fn dire_downdraft_discounts_one_for_an_attacker_tapped_or_not() {
+        use crate::support::{
+            game::{clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand},
+            play::attack_with,
+        };
+        for (creature, tapped_attacker) in [("Serra Angel", false), ("Gray Ogre", true)] {
+            let mut s = combat_priority_setup(&["Dire Downdraft", "Sonar Strike", creature]);
+            let attacker = s.force_permanent_on_battlefield(0, creature);
+            clear_summoning_sickness(&mut s, attacker);
+            s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+            attack_with(&mut s, attacker);
+            assert_eq!(
+                s.game().state.permanents[attacker].as_ref().unwrap().tapped,
+                tapped_attacker
+            );
+            let mut strike = s.clone();
+            let spell = force_new_card_in_hand(&mut strike, 0, "Sonar Strike");
+            strike.set_player_mana_pool(0, "1W");
+            cast_card(&mut strike, spell);
+            pay_or_decline(&mut strike, true);
+            // The attacker is the only legal target, so the cast folds it in.
+            crate::support::inspect::top_spell(&strike);
+
+            let spell = force_new_card_in_hand(&mut s, 0, "Dire Downdraft");
+            s.set_player_mana_pool(0, "2U");
+            cast_card(&mut s, spell);
+            pay_or_decline(&mut s, true);
+            crate::support::inspect::top_spell(&s);
             assert_eq!(
                 s.game().state.players[0].mana_pool.total(),
                 0,
-                "tapped={tapped}"
+                "{creature}: one {{1}} discount, never {{2}}"
             );
+        }
+    }
+
+    /// 4914c0ad7565: the owner of a melded permanent picks top or bottom and
+    /// then orders both component cards at that end.
+    #[test]
+    fn dire_downdraft_orders_both_melded_cards_at_the_chosen_end() {
+        use crate::support::{cards::meld_chittering_host, inspect::now};
+        let mut arrangements = Vec::new();
+        for (mode, top) in [(0, true), (1, false)] {
+            for order in [0, 1] {
+                let mut s =
+                    five_color_setup(&["Dire Downdraft", "Graf Rats", "Midnight Scavengers"]);
+                let (host, cards) = meld_chittering_host(&mut s, 1);
+                let spell =
+                    crate::support::game::force_new_card_in_hand(&mut s, 0, "Dire Downdraft");
+                s.set_player_mana_pool(0, "3U");
+                if s.action_space().player != Some(PlayerId(0)) {
+                    s.pass_priority();
+                }
+                cast_card(&mut s, spell);
+                assert!(s.choose_target(Target::Permanent(host)));
+                spend_colorless(&mut s);
+                resolve_top(&mut s);
+                assert_eq!(s.action_space().player, Some(PlayerId(1)));
+                choose_mode(&mut s, mode);
+                assert!(matches!(
+                    s.game().state.suspended_decision.as_ref().unwrap().decision,
+                    managym::flow::decision::Decision::OrderMeldedCards { .. }
+                ));
+                assert_eq!(s.action_space().player, Some(PlayerId(1)));
+                choose_mode(&mut s, order);
+                settle(&mut s);
+                let lib = library(&s, 1);
+                let end: Vec<_> = if top {
+                    lib[lib.len() - 2..].iter().rev().copied().collect()
+                } else {
+                    lib[..2].to_vec()
+                };
+                let end: Vec<_> = end.into_iter().map(|id| now(&s, id)).collect();
+                let mut sorted = end.clone();
+                sorted.sort();
+                let mut expected: Vec<_> = cards.iter().map(|&id| now(&s, id)).collect();
+                expected.sort();
+                assert_eq!(sorted, expected, "top={top}");
+                arrangements.push((top, end));
+            }
+        }
+        for pair in arrangements.chunks(2) {
+            assert_ne!(pair[0].1, pair[1].1, "owner order changes the result");
         }
     }
 
@@ -6629,17 +6699,40 @@ mod review_witnesses {
     /// is a legal target.
     #[test]
     fn parting_gust_return_unattaches_equipment_and_rejects_tokens() {
+        use managym::state::game_object::AttachmentTarget;
         let mut s = five_color_setup(&["Parting Gust", "Gray Ogre", "Pacifism", "Bonesplitter"]);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
         let card = card_of(&s, ogre);
-        s.force_permanent_on_battlefield(1, "Bonesplitter");
+        let aura = s.force_permanent_on_battlefield(1, "Pacifism");
+        let aura_card = card_of(&s, aura);
+        let equipment = s.force_permanent_on_battlefield(1, "Bonesplitter");
+        for attached in [aura, equipment] {
+            s.game_mut().state.permanents[attached]
+                .as_mut()
+                .unwrap()
+                .attached_to = Some(AttachmentTarget::Permanent(card));
+        }
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 3);
         cast_gifted(&mut s, "Parting Gust", false, &[Target::Permanent(ogre)]);
         resolve_top(&mut s);
         settle(&mut s);
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, aura_card), Some(ZoneType::Graveyard));
+        assert_eq!(
+            s.game().state.permanents[equipment]
+                .as_ref()
+                .unwrap()
+                .attached_to,
+            None
+        );
         s.advance_to_step(managym::flow::turn::StepKind::End);
         settle(&mut s);
-        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+        let back = s.battlefield_permanents_named(1, "Gray Ogre");
+        assert_eq!(back.len(), 1);
+        assert_eq!(
+            crate::support::inspect::counters_of(&s, back[0], CounterKind::PlusOnePlusOne),
+            1
+        );
         assert_eq!(s.battlefield_permanents_named(1, "Bonesplitter").len(), 1);
 
         let mut s = five_color_setup(&["Parting Gust", "Gray Ogre", "Hill Giant"]);
@@ -6713,6 +6806,23 @@ mod review_witnesses {
         );
         settle(&mut s);
         assert_eq!(s.game().characteristics(ogre).power, base + 2);
+    }
+
+    /// Dawn's Truce gives its controller hexproof: the opponent's Bolt cannot
+    /// target them, but can still target the opponent.
+    #[test]
+    fn dawns_truce_gives_its_controller_hexproof_from_the_opponent() {
+        let mut s = five_color_setup(&["Dawn's Truce", "Lightning Bolt"]);
+        cast(&mut s, "Dawn's Truce");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let bolt = crate::support::game::force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        s.set_player_mana_pool(1, "R");
+        s.pass_priority();
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        cast_card(&mut s, bolt);
+        assert!(!s.choose_target(Target::Player(PlayerId(0))), "hexproof");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
     }
 
     /// Dawn's Truce with the gift survives Wrath of God; without it, doesn't.
