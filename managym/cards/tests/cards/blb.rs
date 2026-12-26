@@ -6805,6 +6805,21 @@ fn huskburster_swarm_counts_owned_face_up_creature_cards_in_graveyard_and_exile(
         .place_object(ogre, PlayerId(0), ZoneType::Exile);
     assert!(castable_with_pool(&mut s, "5B", swarm), "exile counts too");
     assert!(!castable_with_pool(&mut s, "4B", swarm));
+    // CR 406.3, 708.2: a creature card exiled face down has no
+    // characteristics, so it no longer counts.
+    let ogre = crate::support::inspect::now(&s, ogre);
+    s.game_mut()
+        .state
+        .cast_permissions
+        .face_down
+        .push(managym::flow::cast_permission::FaceDownExile {
+            object: ogre,
+            viewer: None,
+            condition: None,
+            ends_this_turn: false,
+        });
+    assert!(!castable_with_pool(&mut s, "5B", swarm), "face down");
+    assert!(castable_with_pool(&mut s, "6B", swarm));
 }
 
 /// The X values offered once `id` is cast, read from the announcement.
