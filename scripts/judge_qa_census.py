@@ -426,16 +426,21 @@ def ignored_witnesses(rows: list[dict]) -> dict[str, str]:
     sources = {}
     reasons = {}
     for path in sorted({row["test"] for row in rows if row["status"] == "tested"}):
-        suite, module, function = path.split("::")
-        if suite not in modules or not all(
-            re.fullmatch(r"[a-z][a-z0-9_]*", name) for name in (module, function)
+        suite, module, *nested, function = path.split("::")
+        if (
+            suite not in modules
+            or not module
+            or not all(
+                re.fullmatch(r"[a-z][a-z0-9_]*", name)
+                for name in (module, *nested, function)
+            )
         ):
             raise ValueError(f"invalid witness path {path}")
         file = ROOT / "managym" / modules[suite] / f"{module}.rs"
         if file not in sources:
             sources[file] = file.read_text(encoding="utf-8")
         attributes = re.search(
-            rf"^((?:#\[[^\n]+\]\s*\n)+)fn {function}\b", sources[file], re.M
+            rf"^((?:[ \t]*#\[[^\n]+\]\s*\n)+)[ \t]*fn {function}\b", sources[file], re.M
         )
         if attributes and (
             ignored := re.search(r'^#\[ignore\s*=\s*"(.+)"\]', attributes[1], re.M)
