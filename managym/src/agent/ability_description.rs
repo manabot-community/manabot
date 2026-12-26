@@ -2116,6 +2116,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         tapped,
         designation,
         untapped,
+        face_down,
         entered_this_turn,
         from_battlefield_this_turn,
         put_into_graveyard_this_turn,
@@ -2166,6 +2167,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *untapped {
         terms.push("untapped".into());
+    }
+    if *face_down {
+        terms.push("face-down".into());
     }
     if *equipped {
         terms.push("equipped".into());

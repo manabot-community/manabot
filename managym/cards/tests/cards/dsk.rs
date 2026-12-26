@@ -6470,4 +6470,41 @@ mod permanents_part_one {
         assert_eq!(forests.len(), 1, "only the milled land entered");
         assert!(tapped(&s, forests[0]));
     }
+
+    #[test]
+    fn threats_around_every_corner_fetches_a_land_for_its_own_manifest() {
+        use crate::support::{
+            inspect::offered_cards,
+            play::{cast, resolve_top, select_card},
+        };
+        let mut s = five_color_setup(&["Threats Around Every Corner", "Gray Ogre", "Forest"]);
+        let cards = pin_top(&mut s, &["Gray Ogre", "Forest"]);
+        s.set_player_mana_pool(0, "3G");
+        cast(&mut s, "Threats Around Every Corner");
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(offered_cards(&s), cards, "manifest dread offers the top two");
+        select_card(&mut s, cards[0]);
+        resolve_top(&mut s);
+        let lands = offered_cards(&s);
+        assert!(!lands.is_empty(), "the face-down entry searched for a basic land");
+        let before = s.battlefield_permanents_named(0, "Forest").len();
+        select_card(&mut s, lands[0]);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), before + 1);
+    }
+
+    #[test]
+    fn threats_around_every_corner_ignores_face_up_entries() {
+        let mut s = five_color_setup(&["Threats Around Every Corner", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Threats Around Every Corner");
+        s.force_card_in_hand(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "2R");
+        crate::support::play::cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert!(!crate::support::inspect::has_action(&s, |a| matches!(
+            a,
+            Action::SelectCard { .. }
+        )));
+    }
 }

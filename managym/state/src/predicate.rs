@@ -454,6 +454,10 @@ pub struct CardPredicate {
     /// "untapped" (CR 701.26): only permanents that are not tapped.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub untapped: bool,
+    /// "face-down" (CR 110.5, 708.2): a permanent status, so a card in any
+    /// other zone never matches (a face-down spell is not a permanent).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub face_down: bool,
     /// "That entered this turn": the exact battlefield incarnation (CR 400.7).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub entered_this_turn: bool,
@@ -663,6 +667,7 @@ impl CardPredicate {
                 attacking_you: false,
                 tapped: false,
                 untapped: false,
+                face_down: false,
                 entered_this_turn: false,
                 from_battlefield_this_turn: false,
                 put_into_graveyard_this_turn: false,
@@ -1136,6 +1141,7 @@ impl CardPredicate {
                 && p.designation.is_none()
                 && !p.tapped
                 && !p.untapped
+                && !p.face_down
                 && !p.entered_this_turn
                 && (!p.from_battlefield_this_turn || arrival == Some(GraveyardArrival::Battlefield))
                 && (!p.put_into_graveyard_this_turn || arrival.is_some())

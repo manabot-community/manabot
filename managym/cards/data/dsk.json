@@ -3116,6 +3116,43 @@
     }
   },
   {
+    "key": "dsk.threats_around_every_corner",
+    "scryfall_id": "7201ee12-9104-48d8-aeec-08a318c8ee10",
+    "name": "Threats Around Every Corner",
+    "mana_cost": "{3}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": ["ManifestDread"]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"face_down": true}}}
+          },
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"supertype": "basic", "card_type": "Land"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)\nWhenever a face-down permanent you control enters, search your library for a basic land card, put it onto the battlefield tapped, then shuffle."
+  },
+  {
     "key": "dsk.unidentified_hovership",
     "scryfall_id": "426b1aa9-e94f-4654-88c7-9cea52f1bc0a",
     "name": "Unidentified Hovership",
