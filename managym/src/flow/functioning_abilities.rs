@@ -1030,6 +1030,41 @@ mod tests {
     }
 
     #[test]
+    fn wide_ward_grants_keep_slots_local_to_each_effect_and_restart_after_loss() {
+        use crate::state::ability::PaymentCost;
+
+        let mut game = test_game();
+        let ogre = game
+            .scenario_force_battlefield(PlayerId(0), "Gray Ogre", false)
+            .unwrap();
+        let source = game
+            .scenario_force_battlefield(PlayerId(0), "Mountain", false)
+            .unwrap();
+        let object = game.permanent_object(source).unwrap();
+        let ward = Modification::GrantStatic(Box::new(StaticAbility::Ward(PaymentCost::Life(1))));
+        let grant = |mods| {
+            StaticAbility::continuous(
+                StaticScope::you_control(CardPredicate::creature()),
+                None,
+                mods,
+            )
+        };
+        let mut renewed = vec![ward.clone(); 12];
+        renewed.push(Modification::LoseAllAbilities);
+        renewed.extend(vec![ward.clone(); 12]);
+        game.state[object].statics = vec![grant(renewed), grant(vec![ward; 3])];
+
+        let view = game.characteristics(ogre);
+        let triggers = &view.triggered_abilities;
+        assert_eq!(
+            triggers.iter().map(|t| t.slot).collect::<Vec<_>>(),
+            (0..12).chain(0..3).collect::<Vec<_>>()
+        );
+        assert!(triggers.iter().all(|t| t.ability.is_ward()));
+        assert_ne!(triggers[0].acquired, triggers[12].acquired);
+    }
+
+    #[test]
     fn two_triggers_granted_by_one_effect_are_distinct_abilities() {
         let mut game = test_game();
         let ogre = game

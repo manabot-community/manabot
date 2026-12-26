@@ -3426,6 +3426,7 @@ impl Observation {
             | GameEvent::Connived { .. }
             | GameEvent::RingTempted { .. }
             | GameEvent::Investigated { .. }
+            | GameEvent::GaveGift { .. }
             | GameEvent::AttackersDeclared { .. }
             | GameEvent::AttackersUnblocked { .. }
             | GameEvent::BlocksAssigned(_)
