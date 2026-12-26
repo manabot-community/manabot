@@ -55,7 +55,7 @@
 
 ## Slices
 
-### `slice-1` — 16 composing cards: Evergreen, Valiant, Bird/Frog ETB & combat, Mentor statics (15 `blb` + 1 `dmu`)
+### `slice-1` — DONE (see git log, 'Add 16 Bloomburrow and Serra Redeemer creatures'; printings/fixtures refresh deferred to slice-3; note: prowess is a Casts trigger not a keyword, 'another' on a TargetClause requirement not spec, mana order {1}{W}{R}) — 16 composing cards: Evergreen, Valiant, Bird/Frog ETB & combat, Mentor statics (15 `blb` + 1 `dmu`)
 
 - **Cards (16):**
   - `blb` (`managym/cards/data/blb.json`, `managym/cards/tests/cards/blb.rs`, test root `a_c`):
