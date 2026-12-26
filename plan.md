@@ -165,25 +165,7 @@ Batch manifest: `.lf/scratch/batch.tsv` (36 assigned Oracle IDs, 0 already admit
   ```
 - **Deleted symbols**: None.
 
-### `slice-4` — `How::Revealed` & departed paid-card inspection + `Monstrous Emergence` & `Grab the Prize` (2 cards)
-
-- **Engine edits**:
-  - `managym/state/src/payment.rs`: append `How::Revealed`.
-  - `managym/src/flow/payment.rs`: `CostComponent::Reveal(_)` records `receipt.contribute(object, How::Revealed, Toward::Printed)`; add `How::Revealed` to `CostComponent::Source` exhaustive match.
-  - `managym/src/flow/resolution.rs`:
-    - `GameValueEnv::property`: handle `ObjectSelector::Union` over `ObjectSelector::Paid(_)` via `paid_property` (live / LKI / `departed_card_property`, CR 608.2h).
-    - `GameValueEnv::objects`: handle `ObjectSelector::Matching { of: Paid(How::Discarded), in_zone: None, .. }` falling back to `retained_base` when the discarded card already left graveyard/exile before resolution (CR 608.2h).
-  - Projections: `managym/src/agent/ability_description.rs`, `managym/src/agent/effect_execution.rs`, `managym/src/agent/effect_execution/execution_note.rs`, `managym/src/agent/record_vocabulary.rs`, `managym/src/policy_input/mod.rs`, `managym/src/policy_input/words.rs`.
-- **Cards (2)**:
-  - `dsk.grab_the_prize` — Grab the Prize (`dsk #138`, `50895202-f1a1-4840-a11a-55b78b8b5929`)
-  - `dsk.monstrous_emergence` — Monstrous Emergence (`dsk #191`, `b999eb47-b842-47f1-be91-c79fc46e1896`)
-- **Card test roots**: `d_g`, `catalog`, `observability`, plus `managym-engine` `record_vocabulary` / `effect_execution` / `policy_input` tests.
-- **Focused `cargo test` filters**:
-  ```bash
-  /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 \
-    sh -c 'cd managym && cargo test -p managym-engine --lib "record_vocabulary|effect_execution" -- --test-threads 2 && cargo test -p managym-cards --test observability -- --test-threads 2 && MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog && cargo test -p managym-cards --test d_g dsk::dsk3_slice4 -- --test-threads 2'
-  ```
-- **Deleted symbols**: None.
+### `slice-4` — DONE: `How::Revealed` (appended; `Reveal` cost now contributes it), `property` reads `Union` of `Paid` members via `paid_property`, `objects` counts `Matching{Paid(Discarded)}` from the printing once the discard left the graveyard. Monstrous Emergence + Grab the Prize authored; `dsk3_slice4` (4 tests) + catalog (66) + observability (120) + engine agent/policy_input pass. Untested: copy of Monstrous Emergence retaining the contribution (CR 707.10), protection-from-green source check, Rest in Peace replacement. Next: slice 5.
 
 ### `slice-5` — `ExileFromGraveyard { another }` + `Say Its Name` (1 card) + Handoff Checks
 
