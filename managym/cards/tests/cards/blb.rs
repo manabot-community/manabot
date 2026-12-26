@@ -7628,6 +7628,52 @@ mod osteomancer_adept {
         assert!(!can_cast(&s, ogre));
     }
 
+    /// CR 601.2h: one Food can't pay both the spell's own creature sacrifice and
+    /// the forage.
+    #[test]
+    fn one_food_never_pays_for_both_the_sacrifice_and_the_forage() {
+        let leave = |s: &mut Scenario| {
+            let adept = s.battlefield_permanents_named(0, "Osteomancer Adept")[0];
+            let adept = s.game().state.permanents[adept].as_ref().unwrap().object;
+            move_card(s, adept, ZoneType::Graveyard);
+            s.game_mut().scenario_refresh_priority().unwrap();
+        };
+        // Two plain Foods are no creature to sacrifice.
+        let mut s = adept_board(&["Arbiter of Woe"]);
+        let arbiter = plant_in_graveyard(&mut s, 0, "Arbiter of Woe");
+        food(&mut s);
+        food(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s);
+        leave(&mut s);
+        assert!(!can_cast(&s, arbiter), "no creature to sacrifice");
+
+        // A Food creature can be the sacrifice or the forage, not both.
+        let mut s = adept_board(&["Arbiter of Woe"]);
+        let arbiter = plant_in_graveyard(&mut s, 0, "Arbiter of Woe");
+        let brute = s
+            .game_mut()
+            .create_token("token.gingerbrute", PlayerId(0))
+            .unwrap();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s);
+        leave(&mut s);
+        assert!(!can_cast(&s, arbiter), "the sole Food can't pay twice");
+
+        // With a second Food it can.
+        let plain = food(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, arbiter));
+        let brute = s.game().state.permanents[brute].as_ref().unwrap().object;
+        cast_card(&mut s, arbiter);
+        select_card(&mut s, brute);
+        select_card(&mut s, plain);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let arbiter = permanent_of(&s, now(&s, arbiter)).expect("Arbiter resolved");
+        assert_eq!(counters_of(&s, arbiter, CounterKind::Finality), 1);
+    }
+
     #[test]
     fn forage_composes_with_a_creature_sacrifice_and_a_discard() {
         // Arbiter of Woe: sacrifice a creature, and the Food pays the forage.

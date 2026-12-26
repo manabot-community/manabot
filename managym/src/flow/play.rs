@@ -2835,36 +2835,35 @@ impl Game {
                 player,
                 object,
                 discarded,
-                help.delve.is_some(),
+                help.delve.is_some() || graveyard.is_some(),
                 &by_exile,
             ) {
                 return true;
             }
-            let food = forage_food_cost();
-            let mut either = candidates.clone();
-            let mut foods = self
+            // One Food can't pay both: reserve each Food as the forage and
+            // pay the spell's own sacrifice from the others.
+            let foods: Vec<_> = self
                 .component_candidates(
                     player,
                     How::Sacrificed,
-                    &food,
+                    &forage_food_cost(),
                     Toward::Forage,
                     Asker::Rules,
                     None,
                 )
-                .peekable();
-            if foods.peek().is_none() {
-                return false;
-            }
-            for permanent in foods {
-                if !either.contains(&permanent) {
-                    either.push(permanent);
-                }
-            }
-            return payable(
-                self,
-                discarded,
-                Some((&either, owed + 1, sacrifice.distinct_names)),
-            );
+                .collect();
+            return foods.into_iter().any(|food| {
+                let rest: Vec<_> = candidates
+                    .iter()
+                    .copied()
+                    .filter(|permanent| *permanent != food)
+                    .collect();
+                payable(
+                    self,
+                    discarded,
+                    Some((&rest[..], owed, sacrifice.distinct_names)),
+                )
+            });
         }
         if granter.is_some() && owed == 1 && pool.can_pay(cost) {
             // One payable return proves the cast can be offered. Payment itself
