@@ -3326,7 +3326,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             unless: None,
         }),
         StaticAbility::UntapsDuringOtherUntapSteps,
-        StaticAbility::UntapsPermanentsDuringOtherUntapSteps(CardPredicate::default()),
+        StaticAbility::UntapsPermanentsDuringOtherUntapSteps(StaticScope::This),
         StaticAbility::MayNotUntap,
         StaticAbility::MayExertAsAttacks { when_you_do: None },
         StaticAbility::SpellsHaveCasualty {

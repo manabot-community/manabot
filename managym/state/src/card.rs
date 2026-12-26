@@ -4419,11 +4419,12 @@ pub enum StaticAbility {
     TriggeredGrant(StaticTriggeredGrant),
     /// "Untap this during each other player's untap step" (CR 502.3): it
     /// untaps in its controller's opponents' untap steps as well as theirs.
+    // compatibility: remove in 0.5.0 (merge into `UntapsPermanentsDuringOtherUntapSteps` with `StaticScope::This`)
     UntapsDuringOtherUntapSteps,
     /// "Untap each [predicate] you control during each other player's untap
     /// step" (CR 502.3, Prop Room). The static lives on the source, so losing
     /// its abilities stops the untap, unlike a granted ability on the matches.
-    UntapsPermanentsDuringOtherUntapSteps(CardPredicate),
+    UntapsPermanentsDuringOtherUntapSteps(StaticScope),
     /// "You may choose not to untap this during your untap step" (CR 502.3):
     /// asked of its controller each untap step it is tapped.
     MayNotUntap,

@@ -6795,6 +6795,23 @@ mod richer_rooms {
         assert!(tapped(&s, theirs));
     }
 
+    /// CR 122.1d: a stunned permanent that would untap loses a stun counter
+    /// instead, even when Prop Room is what would untap it.
+    #[test]
+    fn prop_room_does_not_untap_a_stunned_creature_but_removes_its_stun_counter() {
+        let mut s = five_color_unfunded_setup(&[THEATER, "Gray Ogre", "Hill Giant"]);
+        room(&mut s, SpellProfile::SplitRight);
+        let plain = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let stunned = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        set_counters(&mut s, stunned, CounterKind::Stun, 1);
+        set_tapped(&mut s, plain);
+        set_tapped(&mut s, stunned);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(!tapped(&s, plain));
+        assert!(tapped(&s, stunned));
+        assert_eq!(counters_of(&s, stunned, CounterKind::Stun), 0);
+    }
+
     #[test]
     fn a_locked_prop_room_untaps_nothing() {
         let mut s = five_color_unfunded_setup(&[THEATER, "Gray Ogre"]);
@@ -6852,6 +6869,15 @@ mod richer_rooms {
         let dart = move_to_hand(&mut s, "Lava Dart");
         assert!(castable(&mut s, furnace), "RR casts a Room spell");
         assert!(!castable(&mut s, dart), "RR casts nothing else");
+        let observation =
+            managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+        let [class] = &observation.agent.pooled_mana_classes[..] else {
+            panic!("the Lounge's mana is one restricted class")
+        };
+        assert_eq!(
+            class.restriction.as_deref(),
+            Some("Room spells or unlocking doors")
+        );
     }
 
     #[test]

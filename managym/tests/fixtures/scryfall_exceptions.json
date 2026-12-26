@@ -11,6 +11,18 @@
       "reason": "Creator-set N/N token: endure N creates an N/N white Spirit creature token (CR 701.63a) and sets its base over the 0/0 definition (CR 111.3, not a CDA); ttdm #9 prints */* with no CDA text."
     }
   },
+  "90f6d606-55ca-4431-ae61-5d4f05259403": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set N/N token: endure N creates an N/N white Spirit creature token (CR 701.63a) and sets its base over the 0/0 definition (CR 111.3, not a CDA); ttdm #9 prints */* with no CDA text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set N/N token: endure N creates an N/N white Spirit creature token (CR 701.63a) and sets its base over the 0/0 definition (CR 111.3, not a CDA); ttdm #9 prints */* with no CDA text."
+    }
+  },
   "d791c7af-1ba7-45ab-ad0c-be9ebc9e51f9": {
     "power": {
       "engine": "0",

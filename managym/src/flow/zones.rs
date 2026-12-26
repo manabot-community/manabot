@@ -660,13 +660,13 @@ impl Game {
             for ability in &view.static_abilities {
                 match ability {
                     StaticAbility::UntapsDuringOtherUntapSteps => untapping.push(source),
-                    StaticAbility::UntapsPermanentsDuringOtherUntapSteps(predicate) => {
+                    StaticAbility::UntapsPermanentsDuringOtherUntapSteps(scope) => {
                         let asker = Asker::Source(self.live_permanent(source).object);
-                        untapping.extend(
-                            self.iter_battlefield_permanents(other).filter(|&id| {
-                                self.permanent_matches_predicate(id, predicate, asker)
-                            }),
-                        );
+                        untapping.extend(self.iter_battlefield_permanents(other).filter(|&id| {
+                            self.matches_static_scope(scope, Some(source), other, id, other, |p| {
+                                self.permanent_matches_predicate(id, p, asker)
+                            })
+                        }));
                     }
                     _ => {}
                 }

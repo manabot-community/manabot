@@ -682,6 +682,7 @@ impl ManaRestriction {
                 SpendPredicate::Activated { source, .. } if source.sole_subtype().is_none() => {
                     format!("abilities of {}", subject(source, "sources"))
                 }
+                SpendPredicate::UnlockDoor => "unlocking doors".into(),
                 _ => continue,
             };
             parts.push(part);
@@ -3449,6 +3450,11 @@ mod tests {
             text.contains("creature spells with {X} in their mana costs"),
             "{text}"
         );
+        assert!(text.contains("unlocking doors"), "{text}");
+        let door_only = ManaRestriction::only_predicates(std::collections::BTreeSet::from([
+            SpendPredicate::UnlockDoor,
+        ]));
+        assert_eq!(door_only.describe(), "unlocking doors");
     }
 
     /// No subtype vocabulary is privileged: a restriction naming any subtype

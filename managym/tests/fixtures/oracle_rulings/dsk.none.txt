@@ -9,3 +9,4 @@ dsk.ghost_vacuum
 dsk.exorcise
 dsk.unstoppable_slasher
 dsk.violent_urge
+dsk.raucous_carnival

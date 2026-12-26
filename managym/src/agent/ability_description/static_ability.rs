@@ -450,9 +450,9 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::UntapsDuringOtherUntapSteps => {
             "Untap this during each other player's untap step".into()
         }
-        StaticAbility::UntapsPermanentsDuringOtherUntapSteps(predicate) => format!(
-            "Untap each {} you control during each other player's untap step",
-            predicate_description(predicate, "permanent")
+        StaticAbility::UntapsPermanentsDuringOtherUntapSteps(scope) => format!(
+            "Untap {} during each other player's untap step",
+            scope_subject(scope).0
         ),
         StaticAbility::SpellsHaveCasualty { predicate, power } => format!(
             "{} you cast have casualty {power}",
