@@ -338,7 +338,7 @@
     "scryfall_id": "f77049a6-0f22-415b-bc89-20bcb32accf6",
     "name": "Barkform Harvester",
     "mana_cost": "{3}",
-    "types": ["Creature"],
+    "types": ["Artifact", "Creature"],
     "subtypes": ["Shapeshifter"],
     "power": 2,
     "toughness": 3,
@@ -2018,17 +2018,27 @@
                 {
                   "effect": "If",
                   "condition": {
-                    "if": "Compare",
-                    "left": {"value": "Property", "of": "Moved", "property": "Power"},
-                    "op": "Le",
-                    "right": 2
+                    "if": "MovedMatching",
+                    "whose": {"controlled_by": "Opponent"},
+                    "predicate": {"card_type": "Creature"}
                   },
                   "then": [
                     {
-                      "effect": "PutCounters",
-                      "on": "This",
-                      "kind": "plus_one_plus_one",
-                      "amount": 1
+                      "effect": "If",
+                      "condition": {
+                        "if": "Compare",
+                        "left": {"value": "Property", "of": "Moved", "property": "Power"},
+                        "op": "Le",
+                        "right": 2
+                      },
+                      "then": [
+                        {
+                          "effect": "PutCounters",
+                          "on": "This",
+                          "kind": "plus_one_plus_one",
+                          "amount": 1
+                        }
+                      ]
                     }
                   ]
                 }
