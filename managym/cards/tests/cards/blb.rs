@@ -6808,7 +6808,6 @@ mod creatures_1b {
     }
 }
 
-
 mod instants {
     use super::*;
     use crate::support::{
