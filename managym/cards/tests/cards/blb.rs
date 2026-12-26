@@ -8572,6 +8572,39 @@ mod alania_divergent_storm {
     }
 
     #[test]
+    #[ignore = "blb.alania_divergent_storm: SourceRelation::Other does not exclude the spell Alania became; needs the cast-self link (plan.md M-Alania)"]
+    fn alania_herself_cast_this_turn_does_not_use_up_the_first_otter() {
+        // Alania entered by being cast; "other than Alania" leaves the next
+        // Otter as the first one counted.
+        let mut s = five_color_setup(&[ALANIA, "Coruscation Mage"]);
+        let opp_hand = s.zone_size(1, ZoneType::Hand);
+        cast(&mut s, ALANIA);
+        crate::support::play::spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, ALANIA).len(), 1);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand, "no trigger yet");
+        cast(&mut s, "Coruscation Mage");
+        settle_answering_may(&mut s, true);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand + 1);
+    }
+
+    #[test]
+    fn a_player_who_cannot_draw_gets_no_copy() {
+        let mut s = five_color_setup(&[ALANIA, "Consider", "Mornsong Aria"]);
+        s.force_permanent_on_battlefield(0, ALANIA);
+        s.force_permanent_on_battlefield(1, "Mornsong Aria");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let opp_hand = s.zone_size(1, ZoneType::Hand);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast(&mut s, "Consider");
+        settle_answering_may(&mut s, true);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand, "no draw");
+        // Consider leaves the hand and draws one; a copy would draw another.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "no copy resolved");
+    }
+
+    #[test]
     fn a_non_otter_creature_never_triggers_it() {
         let mut s = alania();
         let opp_hand = s.zone_size(1, ZoneType::Hand);
