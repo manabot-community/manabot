@@ -3527,6 +3527,12 @@ mod rooms {
             lock_offers(&mut s),
             vec![(RoomDoor::Left, false), (RoomDoor::Right, true)]
         );
+        let labels = crate::support::inspect::offer_labels(&s);
+        assert!(
+            labels.contains(&"Lock Ritual Chamber".to_string())
+                && labels.contains(&"Unlock Unholy Annex".to_string()),
+            "{labels:?}"
+        );
         choose(&mut s, |a| {
             matches!(
                 a,
@@ -3544,6 +3550,38 @@ mod rooms {
         assert!(s
             .battlefield_permanents_named(0, "Keys to the House")
             .is_empty());
+    }
+
+    /// CR 709.5e: a door locked by Keys can be unlocked again, and that
+    /// second unlock fires "when you unlock this door" again.
+    #[test]
+    fn relocking_then_unlocking_a_door_fires_its_unlock_trigger_again() {
+        use crate::support::{game::put_onto_battlefield, play::activate};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[ANNEX, "Keys to the House", "Keys to the House"]);
+        let first = put_onto_battlefield(&mut s, 0, "Keys to the House");
+        let second = put_onto_battlefield(&mut s, 0, "Keys to the House");
+        let card = move_to_hand(&mut s, ANNEX);
+        cast_profile(&mut s, card, SpellProfile::SplitRight);
+        settle(&mut s);
+        let room = permanent_of(&s, card).unwrap();
+        for (keys, locking) in [(first, true), (second, false)] {
+            s.game_mut().state.permanents[keys].as_mut().unwrap().tapped = false;
+            s.set_player_mana_pool(0, "3");
+            activate(&mut s, keys, 1);
+            assert!(s.choose_target(Target::Permanent(room)));
+            pay_rest(&mut s);
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            choose(&mut s, |a| match a {
+                Action::LockDoor { door, .. } => locking && *door == RoomDoor::Right,
+                Action::UnlockDoor { door, .. } => !locking && *door == RoomDoor::Right,
+                _ => false,
+            });
+            settle(&mut s);
+        }
+        let permanent = s.game().state.permanents[room].as_ref().unwrap();
+        assert!(permanent.has_designation(Designation::RightDoorUnlocked));
+        assert_eq!(demons(&s), 2, "re-unlocking made another Demon");
     }
 }
 

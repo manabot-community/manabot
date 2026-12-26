@@ -571,6 +571,11 @@ impl Game {
                     cost_description(half.mana_cost.as_ref()?)
                 ))
             }
+            Action::LockDoor { object, door, .. } => {
+                let (left, right) = self.state[*object].copiable_face().split_halves()?;
+                let half = if *door == RoomDoor::Left { left } else { right };
+                Some(format!("Lock {}", half.name))
+            }
             Action::TakeCompanion { object, .. } => {
                 Some(format!("Put {} into your hand for {{3}}", self.state[*object].name))
             }
