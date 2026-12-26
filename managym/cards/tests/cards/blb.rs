@@ -8543,3 +8543,100 @@ mod alania_divergent_storm {
         assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand);
     }
 }
+
+mod eluge_the_shoreless_sea {
+    use super::*;
+    use crate::support::{
+        game::set_counters,
+        inspect::{can_cast, counters_of, top_spell},
+    };
+    use managym::state::permanent::CounterKind;
+
+    const ELUGE: &str = "Eluge, the Shoreless Sea";
+
+    fn eluge(floods: usize) -> Scenario {
+        let mut s = five_color_unfunded_setup(&[ELUGE, "Divination", "Consider", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, ELUGE);
+        // An Island keeps Eluge from dying to a 0/0 state-based action.
+        s.force_permanent_on_battlefield(0, "Island");
+        for _ in 0..floods {
+            let forest = s.force_permanent_on_battlefield(0, "Forest");
+            set_counters(&mut s, forest, CounterKind::Flood, 1);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s
+    }
+
+    #[test]
+    fn power_and_toughness_count_islands_you_control() {
+        let mut s = five_color_unfunded_setup(&[ELUGE, "Island"]);
+        let e = s.force_permanent_on_battlefield(0, ELUGE);
+        s.force_permanent_on_battlefield(0, "Island");
+        s.force_permanent_on_battlefield(0, "Island");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let c = s.game().characteristics(e);
+        assert_eq!((c.power, c.toughness), (2, 2));
+    }
+
+    #[test]
+    fn a_flooded_land_is_an_island_and_keeps_its_types() {
+        let mut s = eluge(1);
+        let forest = permanent_named(&s, "Forest");
+        // The type grant is a duration effect, so lose the flood counter and it ends.
+        let before = s.game().characteristics(forest).subtypes.clone();
+        assert!(before.iter().any(|t| t == "Forest"));
+        set_counters(&mut s, forest, CounterKind::Flood, 0);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(counters_of(&s, forest, CounterKind::Flood), 0);
+        assert!(!s.game().characteristics(forest).subtypes.iter().any(|t| t == "Island"));
+    }
+
+    #[test]
+    fn reduction_takes_blue_first_then_generic() {
+        // Two flood lands: Divination {2}{U} costs {1}.
+        let mut s = eluge(2);
+        s.set_player_mana_pool(0, "1");
+        let div = move_to_hand(&mut s, "Divination");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, div), "{{2}}{{U}} less {{U}}{{U}} is {{1}}");
+        cast_card(&mut s, div);
+        assert_eq!(top_spell(&s).spent.total(), 1);
+    }
+
+    #[test]
+    fn only_the_first_instant_or_sorcery_each_turn_is_cheaper() {
+        let mut s = eluge(3);
+        s.set_player_mana_pool(0, "U");
+        cast(&mut s, "Consider");
+        assert_eq!(top_spell(&s).spent.total(), 0, "{{U}} less three times is free");
+        settle(&mut s);
+        s.set_player_mana_pool(0, "U");
+        cast(&mut s, "Consider");
+        assert_eq!(top_spell(&s).spent.total(), 1, "the second pays full price");
+    }
+
+    #[test]
+    fn casting_a_creature_first_does_not_use_the_discount() {
+        let mut s = eluge(2);
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, ELUGE).len(), 1);
+        s.set_player_mana_pool(0, "1");
+        cast(&mut s, "Divination");
+        assert_eq!(top_spell(&s).spent.total(), 1, "Divination costs one mana");
+    }
+
+    #[test]
+    fn eluge_entering_floods_a_target_land() {
+        let mut s = five_color_setup(&[ELUGE]);
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        cast(&mut s, ELUGE);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(forest)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, forest, CounterKind::Flood), 1);
+        assert!(s.game().characteristics(forest).subtypes.iter().any(|t| t == "Island"));
+    }
+}

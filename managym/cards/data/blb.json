@@ -23,41 +23,26 @@
     "scryfall_id": "63d50d5e-56de-44c4-b906-b2a21a56e3f3",
     "name": "Alania, Divergent Storm",
     "mana_cost": "{3}{U}{R}",
-    "supertypes": [
-      "Legendary"
-    ],
-    "types": [
-      "Creature"
-    ],
-    "subtypes": [
-      "Otter",
-      "Wizard"
-    ],
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Otter", "Wizard"],
     "power": 3,
     "toughness": 5,
     "abilities": [
       {
         "Triggered": {
-          "condition": {
-            "when": "Casts",
-            "who": "You"
-          },
+          "condition": {"when": "Casts", "who": "You"},
           "intervening_if": {
             "AnyOf": [
               {
                 "AllOf": [
-                  {
-                    "if": "TriggeringSpellMatches",
-                    "card_type": "Instant"
-                  },
+                  {"if": "TriggeringSpellMatches", "card_type": "Instant"},
                   {
                     "if": "Compare",
                     "left": {
                       "value": "SpellsCastBeforeTriggering",
                       "who": "You",
-                      "spells": {
-                        "card_type": "Instant"
-                      }
+                      "spells": {"card_type": "Instant"}
                     },
                     "op": "Eq",
                     "right": 0
@@ -66,18 +51,13 @@
               },
               {
                 "AllOf": [
-                  {
-                    "if": "TriggeringSpellMatches",
-                    "card_type": "Sorcery"
-                  },
+                  {"if": "TriggeringSpellMatches", "card_type": "Sorcery"},
                   {
                     "if": "Compare",
                     "left": {
                       "value": "SpellsCastBeforeTriggering",
                       "who": "You",
-                      "spells": {
-                        "card_type": "Sorcery"
-                      }
+                      "spells": {"card_type": "Sorcery"}
                     },
                     "op": "Eq",
                     "right": 0
@@ -86,20 +66,13 @@
               },
               {
                 "AllOf": [
-                  {
-                    "if": "TriggeringSpellMatches",
-                    "subtype": "Otter",
-                    "source_relation": "Other"
-                  },
+                  {"if": "TriggeringSpellMatches", "source_relation": "Other", "subtype": "Otter"},
                   {
                     "if": "Compare",
                     "left": {
                       "value": "SpellsCastBeforeTriggering",
                       "who": "You",
-                      "spells": {
-                        "subtype": "Otter",
-                        "source_relation": "Other"
-                      }
+                      "spells": {"source_relation": "Other", "subtype": "Otter"}
                     },
                     "op": "Eq",
                     "right": 0
@@ -111,30 +84,15 @@
           "program": [
             {
               "effect": "TargetClause",
-              "requirement": {
-                "spec": {
-                  "players": "Opponent"
-                },
-                "min": 1,
-                "max": 1
-              },
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
               "effects": [
                 {
                   "effect": "May",
                   "effects": [
                     {
                       "effect": "ForPlayer",
-                      "player": {
-                        "Target": {
-                          "players": "Opponent"
-                        }
-                      },
-                      "effects": [
-                        {
-                          "effect": "DrawCards",
-                          "count": 1
-                        }
-                      ]
+                      "player": {"Target": {"players": "Opponent"}},
+                      "effects": [{"effect": "DrawCards", "count": 1}]
                     },
                     {
                       "effect": "If",
@@ -145,11 +103,7 @@
                         "right": 1
                       },
                       "then": [
-                        {
-                          "effect": "CopySpell",
-                          "what": "Triggering",
-                          "targets": "MayChooseNew"
-                        }
+                        {"effect": "CopySpell", "what": "Triggering", "targets": "MayChooseNew"}
                       ]
                     }
                   ]
@@ -2538,6 +2492,112 @@
     ],
     "replacement_effects": [{"EntersTappedUnless": {"Condition": "YourTurn"}}],
     "text_box": "Flash\nThis spell costs {1} less to cast for each instant and sorcery card in your graveyard.\nThis creature enters tapped if it's not your turn.\nWhen this creature enters, tap up to two target creatures."
+  },
+  {
+    "key": "blb.eluge_the_shoreless_sea",
+    "scryfall_id": "1f2bf6ba-cd1a-4382-9572-6dfbcf6ed0c6",
+    "name": "Eluge, the Shoreless Sea",
+    "mana_cost": "{1}{U}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Fish"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Land"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": {"ClauseTarget": 0}, "kind": "flood", "amount": 1},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {"ClauseTarget": 0},
+                  "modification": {"AddSubtypes": ["Island"]},
+                  "duration": {"WhileAffectedHasCounter": "flood"}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Island"
+                  }
+                }
+              },
+              "toughness": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Island"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+          "origin": "Any"
+        },
+        "condition": {"Not": {"if": "CastThisTurn", "card_types_any": ["Instant", "Sorcery"]}},
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Repeated": {
+                "mana": "{U}",
+                "count": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "with_counter": "flood",
+                      "card_type": "Land"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Eluge's power and toughness are each equal to the number of Islands you control.\nWhenever Eluge enters or attacks, put a flood counter on target land. It's an Island in addition to its other types for as long as it has a flood counter on it.\nThe first instant or sorcery spell you cast each turn costs {U} (or {1}) less to cast for each land you control with a flood counter on it."
   },
   {
     "key": "blb.emberheart_challenger",
