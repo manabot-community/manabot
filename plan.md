@@ -183,4 +183,28 @@ Boards to benchmark in `card-perf` across sizes `N = 4, 8, 16`:
 
 ## Handoff Record
 
-- `card-batch` plan written at base `c2478ed91` (2026-12-26). No source files modified yet; implementation begins at `slice-1`.
+- `card-batch` plan written at base `c2478ed91` (2026-12-26).
+- `card-review` pass 1 at `520bf4931` (2026-12-26): **iterate** — all 33 assigned Oracle IDs admitted and Python cross-consumer checks pass (`coverage.py --batch`, `rulings_census.py --set blb --set dmu`, `judge_qa_census.py check`, `public_api.py check`, `cargo fmt --check`, `test_check_scryfall.py`, `test_card_coverage_audit.py`, `test_text_observation.py`, `test_input_readings.py`, `test_admission.py`, `test_pinned_pilot.py`), but real engine composition bugs in `play.rs`/`payment.rs`, a bespoke tree on `Starseer Mentor`, witness gaps, and unrun Pass C native checks block advance. See `.lf/scratch/concept-review.html`.
+
+## Review targets
+
+1. **Forage + Discard payment deadlock (`managym/src/flow/payment.rs`):** `play.rs:2747` counts discards toward Forage-by-exile, but `payment.rs::forage_objects` reads only `graveyard_payers` and ignores `graveyard_arrivals(player, payment)` (cards reserved on `payment.receipt` before `CostStage::ChosenCostsMade`), so actually casting `Lesser Masticore` with 2 graveyard cards + 1 card in hand deadlocks with 0 legal choices. Include `graveyard_arrivals` in `forage_objects` (committing chosen arrivals via `choose_graveyard_exile` / `resume_cost_step` like `ExileFromGraveyard`) and extend `blb::osteomancer_adept::forage_composes_with_a_creature_sacrifice_and_a_discard` to complete the `Lesser Masticore` cast to resolution with a finality counter.
+2. **Forage + Sacrifice/Return/ExileFromGraveyard composition (`managym/src/flow/{play,payment,mana}.rs`):**
+   - Replace the union heuristic in `play.rs:2822-2867` (`either = candidates ∪ foods`, `owed + 1`) with an exact disjoint Food check: try `forage_by_exile_payable` first (deducting 3 graveyard cards whenever `delve || graveyard.is_some()` so `ExileFromGraveyard` cannot double-count them), then iterate each `f ∈ foods`, reserve `f` as a departure, and test `candidates \ {f}` for `owed` permanents.
+   - Ensure `mana.rs::sacrifice_payment_choices` preserves a trailing `CostComponent::Forage` in `payment.owed[1..]` (cannot sacrifice the sole Food for an earlier `Sacrifice` cost when <3 graveyard cards/arrivals remain).
+   - Add directed tests in `blb::osteomancer_adept`: (a) 0 creatures + 2 Foods must NOT offer `Arbiter of Woe`; (b) 1 Food-creature (`Gingerbrute`) + 0 other creatures/Foods must NOT offer `Arbiter of Woe` (cannot double-spend one Food); (c) 1 Food + 1 non-Food artifact with a nonland/artifact sacrifice must not allow picking the sole Food first and deadlocking Forage.
+3. **Graveyard Forage route label (`managym/src/flow/action.rs:348-362`):** Render `PlayScope::Zone { zone: ZoneType::Graveyard, .. }` with `[PaymentCost::Forage]` as `"from graveyard by foraging"` so coexisting graveyard permissions stay distinguishable.
+4. **Canonical `OptionalPayment` on `blb.starseer_mentor` (`managym/cards/data/blb.json:4575`):** Replace the 55-line bespoke `SelectCards -> If -> May(Sacrifice) -> If(Not Moved)` tree with `Effect::OptionalPayment { cost: AnyOf([Sacrifice(nonland), Discard]), if_declined: [LoseLife(3)] }` (matching `dft.json`, `bng.json`, `ecl.json`) and update `starseer_mentor_opponent_may_discard_sacrifice_or_lose_life`.
+5. **Close witness & scenario gaps (`managym/cards/tests/cards/{blb,dmu}.rs`):**
+   - `blb.persistent_marshstalker` (`6bedff282313`): witness independent defender choice with an opponent planeswalker (cf. `bng::brimaz_cat_soldier_chooses_its_own_defender`).
+   - `dmu.serra_redeemer` (`0a5d4a47ba81`): witness (a) 2/2 entering with a +1/+1 counter or anthem does NOT trigger, and (b) 2/2 pumped above 2 power in response to the trigger STILL gets two +1/+1 counters.
+   - `blb.nightwhorl_hermit`: assert `CantBeBlocked` actually prevents blocking at Threshold >= 7 and allows blocking at < 7.
+   - `blb.reptilian_recruiter`: test stealing a power > 2 creature while controlling another Lizard.
+   - `blb.raccoon_rallier`: test sorcery-speed restriction rejects activation at instant speed / opponent's turn.
+   - `blb.moonstone_harbinger`: test life-loss branch and opponent's-turn non-trigger.
+   - `blb.mistbreath_elder`: test returning a token creature still puts a +1/+1 counter on Mistbreath Elder.
+6. **Complete Pass C native & cross-consumer handoff checks on the fixed commit:** Under both locks (`CARGO_BUILD_JOBS=1`, `alarm 290` after locks), rebuild the native extension and run `cargo fmt --check`, `cargo clippy --workspace --all-targets --all-features`, `a_c blb::`, `d_g dmu::serra_redeemer`, `conformance_tests`, `printings::`, `catalog`, `observability`, `rules_tests` (`oracle_rulings`, `mechanic_rulings -- --nocapture`, `cr_citations`), `state_edit`, plus the Python handoff suite, and record the commit SHA and results in `plan.md`.
+
+## Deferred findings
+
+- Re-verify the `.lf/scratch/questions.md` note about `Hellrider` not pinging in a fixture once `persistent_marshstalker`'s multi-defender witness lands, and clear `questions.md` if it was just a fixture setup issue (CR 508.4 ruling `8ea4e5844a9f` is already witnessed by `bng::brimaz::the_attacking_cat_soldier_does_not_trigger_attack_abilities`).

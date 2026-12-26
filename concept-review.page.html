@@ -1,0 +1,122 @@
+<h1>Concept &amp; Card Review — bff300 (BLB 6: Bloomburrow creatures part 3 of 4, 33 cards)</h1>
+
+<p>
+  <strong>Area &amp; setup:</strong> <code>managym</code> rules engine, card catalog (<code>blb.json</code>, <code>dmu.json</code>),
+  Oracle ruling ledgers, and Python/policy/text consumers serving Standard play and training on <code>mini-heart</code>
+  (32 BLB creatures + 1 DMU reprint <code>Serra Redeemer</code>, 33/33 assigned Oracle IDs admitted).
+</p>
+
+<h2>Domain vs. Code Concepts</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Domain concept (CR)</th>
+      <th>Code owner</th>
+      <th>Alignment</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Granted graveyard cast with Forage + finality counter (CR 701.61a, 122.1h, 305.9)</td>
+      <td><code>StaticAbility::PlayPermission</code> (<code>PlayScope::Zone(Graveyard)</code>, <code>PaymentCost::Forage</code>, <code>enters_with: Finality</code>)</td>
+      <td><strong>Aligned in data model</strong> (zero new AST variants or observation columns), but <strong>broken in payment composition</strong> across <code>play.rs</code> and <code>payment.rs</code> (see biggest mismatch below) and missing the <code>"from graveyard by foraging"</code> route label in <code>action.rs</code>.</td>
+    </tr>
+    <tr>
+      <td>Combined spell additional costs: Forage + Sacrifice / Discard / ExileFromGraveyard (CR 601.2a, 601.2g–h)</td>
+      <td><code>play.rs::can_pay_priced_spell</code>, <code>payment.rs::forage_objects</code>, <code>mana.rs::sacrifice_payment_choices</code></td>
+      <td><strong>Mismatch (blocking):</strong> (1) <code>play.rs</code> counts discards toward Forage-by-exile, but <code>payment.rs::forage_objects</code> ignores <code>graveyard_arrivals</code>, deadlocking actual casts of Discard+Forage spells (<code>Lesser Masticore</code>); (2) <code>play.rs</code> unions sacrifice candidates with Foods into one flat slice of size <code>owed + 1</code>, falsely offering casts with 0 creatures + 2 Foods; (3) mid-payment <code>Sacrifice</code> does not reserve a Food for a trailing <code>Forage</code>; (4) <code>forage_by_exile_payable</code> double-counts graveyard cards against <code>ExileFromGraveyard</code> when <code>!delve</code>.</td>
+    </tr>
+    <tr>
+      <td>"Loses 3 life unless they sacrifice a nonland permanent of their choice or discard a card" (CR 118.12)</td>
+      <td><code>Effect::OptionalPayment</code> + <code>PaymentCost::AnyOf</code> (used by <code>dft.json</code>, <code>bng.json</code>, <code>ecl.json</code>)</td>
+      <td><strong>Mismatch (blocking):</strong> <code>blb.starseer_mentor</code> re-implements this as a bespoke 55-line 3-stage <code>SelectCards -&gt; If -&gt; May(Sacrifice) -&gt; If(Not Moved)</code> tree instead of one <code>OptionalPayment { cost: AnyOf([Sacrifice(nonland), Discard]), if_declined: [LoseLife(3)] }</code>.</td>
+    </tr>
+    <tr>
+      <td>Evergreen, Valiant, Offspring, Expend, Threshold, Flicker, Mentor statics (remaining 31 cards)</td>
+      <td>Existing shared AST primitives (<code>BecomesTargeted</code>, <code>AdditionalCost::Offspring</code>, <code>Expend</code>, <code>AddManaCombination</code>, <code>CreateDelayedTrigger</code>, <code>ThisOr</code>, <code>CostModification</code>)</td>
+      <td><strong>Aligned.</strong> All 33 cards match Scryfall stats and Oracle text; Python cross-consumer checks (<code>coverage.py --batch</code>, <code>rulings_census.py</code>, <code>judge_qa_census.py</code>, <code>public_api.py</code>, <code>test_pinned_pilot.py</code>, <code>test_text_observation.py</code>, <code>test_check_scryfall.py</code>, <code>test_card_coverage_audit.py</code>) pass. Witness coverage has specific gaps listed below and Pass C native checks remain unrun.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Biggest Mismatch &amp; Recommendation</h2>
+
+<p>
+  <strong>1. Split cost composition for <code>Forage</code> across pre-check (<code>play.rs</code>) and payment (<code>payment.rs</code>):</strong>
+  <code>play.rs</code> added a local union shortcut for <code>Sacrifice + Forage</code> and counted <code>discarded</code> toward Forage-by-exile,
+  while <code>payment.rs::forage_objects</code> stayed on the single-cost path (<code>graveyard_payers</code> only, no <code>graveyard_arrivals</code>, no reservation against sibling <code>Sacrifice</code>/<code>ExileFromGraveyard</code>).
+  Two concrete deadlocks result: casting <code>Lesser Masticore</code> with 2 graveyard cards + 1 card in hand (which the current test checks with <code>can_cast</code> but never casts), and casting <code>Arbiter of Woe</code> with 0 creatures + 2 Foods.
+</p>
+
+<lf-component name="before-after">
+  <div slot="before">
+    <h4>Current (unfaithful union + pre-check/payment split)</h4>
+    <lf-diff path="managym/src/flow/play.rs" lines="2822-2867">
+      <lf-note line="2844">Unioning <code>candidates</code> and <code>foods</code> into <code>either</code> accepts 0 creatures + 2 Foods for <code>Sacrifice(Creature) + Forage</code>, deadlocking during payment.</lf-note>
+      <lf-note line="2862">Also allows the mana solver to satisfy <code>owed + 1</code> using 2 Foods while keeping the sole mana-dork creature untapped for mana.</lf-note>
+    </lf-diff>
+    <lf-file path="managym/src/flow/payment.rs" lines="2928-2956"></lf-file>
+  </div>
+  <div slot="after">
+    <h4>Recommended (exact disjoint matching + shared <code>graveyard_arrivals</code>)</h4>
+    <ul>
+      <li><strong><code>play.rs::can_pay_priced_spell</code>:</strong> For <code>forage &amp;&amp; toward != Toward::Forage</code>, test the exile-3 branch (deducting 3 graveyard cards whenever <code>delve || graveyard.is_some()</code>) first; otherwise iterate each Food <code>f</code> in <code>foods</code>, reserve <code>f</code> as a departure, and test <code>candidates \ {f}</code> for <code>owed</code> permanents. Zero extra cost when <code>!forage</code>.</li>
+      <li><strong><code>payment.rs::forage_objects</code> &amp; <code>pay_with_object</code>:</strong> Include <code>graveyard_arrivals(player, payment)</code> on the exile-3 path (reusing the existing <code>choose_graveyard_exile</code> / <code>resume_cost_step</code> arrival commitment used by <code>ExileFromGraveyard</code>) so discarded/sacrificed cards actually pay Forage.</li>
+      <li><strong><code>mana.rs::sacrifice_payment_choices</code>:</strong> When a trailing <code>CostComponent::Forage</code> remains in <code>payment.owed[1..]</code>, reject sacrificing a candidate that leaves neither 3 graveyard cards (including arrivals) nor another unreserved Food.</li>
+      <li><strong><code>action.rs:348-362</code>:</strong> Label <code>PlayScope::Zone(Graveyard)</code> with <code>[PaymentCost::Forage]</code> as <code>"from graveyard by foraging"</code> so coexisting graveyard cast routes remain distinguishable.</li>
+    </ul>
+  </div>
+</lf-component>
+
+<p>
+  <strong>2. Bespoke 3-stage tree on <code>blb.starseer_mentor</code> instead of canonical <code>OptionalPayment</code>:</strong>
+</p>
+
+<lf-component name="before-after">
+  <div slot="before">
+    <h4>Current (<code>managym/cards/data/blb.json</code>)</h4>
+    <lf-diff path="managym/cards/data/blb.json" lines="4605-4668">
+      <lf-note line="4613">Splits one CR 118.12 optional payment into <code>SelectCards(Hand)</code> -&gt; <code>If(count &gt;= 1)</code> -&gt; <code>May(Sacrifice)</code> -&gt; <code>If(Not Moved)</code>, bypassing payment legality checks (e.g. "can't sacrifice").</lf-note>
+    </lf-diff>
+  </div>
+  <div slot="after">
+    <h4>Recommended (matches <code>dft.json</code>, <code>bng.json</code>, <code>ecl.json</code>)</h4>
+    <pre><code>{
+  "effect": "OptionalPayment",
+  "cost": {
+    "AnyOf": [
+      {"cost": "Sacrifice", "predicate": {"none_of": [{"card_type": "Land"}]}},
+      "Discard"
+    ]
+  },
+  "if_declined": [{"effect": "LoseLife", "player": "You", "amount": 3}]
+}</code></pre>
+  </div>
+</lf-component>
+
+<h2>Review Targets (all unmet — return <code>iterate</code>)</h2>
+
+<ol>
+  <li><strong>[This work] Fix Forage + Discard payment deadlock:</strong> Include <code>graveyard_arrivals</code> in <code>forage_objects</code> (committing chosen arrivals via <code>choose_graveyard_exile</code> / <code>resume_cost_step</code>) and extend the <code>Lesser Masticore</code> test in <code>blb.rs</code> to actually cast and resolve it with a finality counter.</li>
+  <li><strong>[This work] Fix Forage + Sacrifice/Return/ExileFromGraveyard composition:</strong> Replace the union heuristic in <code>play.rs:2822-2867</code> with exact disjoint Food reservation, deduct Forage's 3 cards when <code>graveyard.is_some()</code> in <code>forage_by_exile_payable</code>, ensure <code>sacrifice_payment_choices</code> preserves a trailing <code>Forage</code>, and add negative/positive tests (0 creatures + 2 Foods refused for <code>Arbiter of Woe</code>; 1 Food creature refused as double-payment; 1 Food + 1 non-Food artifact cannot deadlock by sacrificing the sole Food first).</li>
+  <li><strong>[This work] Add distinguishable graveyard Forage route label:</strong> Render <code>"from graveyard by foraging"</code> in <code>managym/src/flow/action.rs</code> for <code>PlayScope::Zone(Graveyard)</code> with <code>[PaymentCost::Forage]</code>.</li>
+  <li><strong>[This work] Unify <code>blb.starseer_mentor</code> onto <code>Effect::OptionalPayment</code> + <code>PaymentCost::AnyOf</code>:</strong> Replace the bespoke <code>SelectCards</code>/<code>May</code>/<code>If Not Moved</code> tree in <code>managym/cards/data/blb.json</code> and update its test in <code>blb.rs</code>.</li>
+  <li><strong>[This work] Close witness &amp; edge-case gaps:</strong>
+    <ul>
+      <li><code>blb.persistent_marshstalker</code> (<code data-no-check>6bedff282313</code>): witness independent defender choice with an opponent planeswalker (cf. <code>bng::brimaz_cat_soldier_chooses_its_own_defender</code>).</li>
+      <li><code>dmu.serra_redeemer</code> (<code data-no-check>0a5d4a47ba81</code>): witness entry-counter/anthem exclusion (2/2 entering as 3/3 does not trigger) and response-pump resilience (2/2 pumped to 4/4 in response still gets two +1/+1 counters).</li>
+      <li><code>blb.nightwhorl_hermit</code>: test <code>CantBeBlocked</code> directly with Threshold active (&gt;= 7) vs inactive (&lt; 7).</li>
+      <li><code>blb.reptilian_recruiter</code>: test the "control another Lizard" branch stealing a power &gt; 2 creature.</li>
+      <li><code>blb.raccoon_rallier</code>: test sorcery-only timing rejection (instant window / opponent's turn).</li>
+      <li><code>blb.moonstone_harbinger</code>: test life-loss trigger branch and opponent-turn non-trigger.</li>
+      <li><code>blb.mistbreath_elder</code>: test returning a token creature still puts a +1/+1 counter on Mistbreath Elder.</li>
+    </ul>
+  </li>
+  <li><strong>[This work] Complete Pass C native &amp; cross-consumer handoff checks on the fixed commit:</strong> Rebuild extension under both locks, run <code>cargo fmt --check</code>, <code>cargo clippy --workspace --all-targets --all-features</code>, <code>a_c blb::</code>, <code>d_g dmu::serra_redeemer</code>, <code>conformance_tests</code>, <code>printings::</code>, <code>catalog</code>, <code>observability</code>, <code>rules_tests</code> (<code>oracle_rulings</code>, <code>mechanic_rulings</code>, <code>cr_citations</code>), <code>state_edit</code>, and Python handoff checks.</li>
+</ol>
+
+<h2>Deferred Findings (Notes for <code>ship-review</code>)</h2>
+<ul>
+  <li><strong>Note (non-blocking):</strong> Re-check the note in <code>.lf/scratch/questions.md</code> about <code>Hellrider</code> not pinging for <code>Nightwhorl Hermit</code> in an earlier fixture attempt, and clean <code>questions.md</code> once resolved. CR 508.4 (<code data-no-check>8ea4e5844a9f</code>) is already faithfully witnessed by <code>bng::brimaz::the_attacking_cat_soldier_does_not_trigger_attack_abilities</code>.</li>
+</ul>
