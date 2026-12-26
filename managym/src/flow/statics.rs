@@ -2650,7 +2650,7 @@ impl Game {
                 false,
                 source.as_ref(),
                 self.recorded_predicate_colors(object, predicate),
-                &[],
+                &self.recorded_predicate_subtypes(object),
             )
         })
     }
@@ -2664,6 +2664,22 @@ impl Game {
         asker: Asker<'_>,
     ) -> bool {
         self.recorded_spell_matches_predicate(cast.object, cast.profile, predicate, asker)
+    }
+
+    /// Creature types a global addition gives a spell or card (CR 613.1d);
+    /// a departed spell keeps its controller's.
+    fn recorded_predicate_subtypes(&self, object: ObjectId) -> Vec<String> {
+        if self.state.live(object).is_some() {
+            self.effective_off_battlefield_subtypes(object)
+                .map(|all| {
+                    all.into_iter()
+                        .filter(|t| !self.state[object].has_subtype(t))
+                        .collect()
+                })
+                .unwrap_or_default()
+        } else {
+            self.spell_creature_types(object)
+        }
     }
 
     /// Departed spells keep their stack colors (CR 608.2h).
@@ -2732,7 +2748,7 @@ impl Game {
                 kind,
                 source.as_ref(),
                 self.recorded_predicate_colors(object, predicate),
-                &[],
+                &self.recorded_predicate_subtypes(object),
             )
         })
     }

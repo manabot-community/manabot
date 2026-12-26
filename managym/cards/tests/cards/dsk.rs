@@ -7025,6 +7025,23 @@ mod permanents_part_one {
         assert!(ally_cards(&s, ZoneType::Graveyard).contains(&("Gray Ogre".to_string(), true)));
     }
 
+    /// CR 613.1d: a creature spell on the stack has the type, in the
+    /// observation and in the tribal mana-spending snapshot.
+    #[test]
+    fn leyline_of_transformation_types_a_creature_spell_on_the_stack() {
+        use crate::support::play::cast;
+        let mut s = five_color_setup(&["Leyline of Transformation", "Gray Ogre"]);
+        leyline_choosing(&mut s, 0, "Ally");
+        cast(&mut s, "Gray Ogre");
+        let obs = Observation::new(s.game(), &[]);
+        let spell = obs
+            .stack_objects
+            .iter()
+            .find_map(|o| o.spell.as_ref())
+            .expect("spell on the stack");
+        assert!(spell.characteristics.is_ally);
+    }
+
     #[test]
     fn leyline_of_transformation_leaves_the_opponents_creature_cards_alone() {
         let mut s = five_color_setup(&["Leyline of Transformation", "Gray Ogre"]);

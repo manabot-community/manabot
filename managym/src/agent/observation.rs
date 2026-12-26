@@ -2297,6 +2297,10 @@ impl Observation {
                 CharacteristicsData {
                     power,
                     toughness,
+                    is_ally: object.has_subtype("Ally")
+                        || game
+                            .effective_off_battlefield_subtypes(spell.object)
+                            .is_some_and(|all| all.iter().any(|t| t == "Ally")),
                     ..Self::printed_characteristics_data(
                         game,
                         spell.object,

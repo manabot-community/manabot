@@ -1674,6 +1674,26 @@ impl Game {
         self.unpriced_spell_cost_with(object, cast, &self.spell_extra_costs(object, cast))
     }
 
+    /// The spell as announced (CR 601.2), with the creature types a global
+    /// addition gives it (CR 613.1d; Leyline of Transformation).
+    fn announced_spell_snapshot(
+        &self,
+        object: ObjectId,
+        card: &Arc<PrintedCharacteristics>,
+    ) -> SpellSnapshot {
+        let added: Vec<_> = self
+            .spell_creature_types(object)
+            .into_iter()
+            .filter(|t| !card.has_subtype(t))
+            .collect();
+        if added.is_empty() || !card.types.is_creature() {
+            return SpellSnapshot(Arc::clone(card));
+        }
+        let mut printed = (**card).clone();
+        printed.subtypes.extend(added);
+        SpellSnapshot(Arc::new(printed))
+    }
+
     /// [`Game::unpriced_spell_cost`] with `extra`, the selected branch of
     /// [`Game::spell_cost_branches`], already computed by the caller.
     fn unpriced_spell_cost_with(
@@ -1686,7 +1706,7 @@ impl Game {
         let mut cost = self.casting_mana_cost(object, cast)?;
         cost.announce_x(cast.x);
         cost.purpose = SpendingContext::Cast {
-            spell: SpellSnapshot(Arc::clone(card_ref)),
+            spell: self.announced_spell_snapshot(object, card_ref),
             from: self.casting_zone(object),
             x: cast.x,
             added_colors: self.global_added_colors(),
