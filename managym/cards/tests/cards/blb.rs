@@ -5693,6 +5693,39 @@ mod creatures_1a {
     }
 
     #[test]
+    fn alanias_pathmaker_card_stays_playable_through_your_next_turn_then_expires() {
+        let mut s = five_color_setup(&["Alania's Pathmaker", "Mountain"]);
+        let top = pin_top(&mut s, &["Mountain"])[0];
+        enter_and_settle(&mut s, "Alania's Pathmaker");
+        let main_of_next_own_turn = |s: &mut crate::support::game::Scenario| {
+            let turn = s.game().state.turn.turn_number;
+            s.advance_until(
+                |s| {
+                    s.game().state.turn.turn_number > turn
+                        && s.current_step() == StepKind::Main
+                        && s.active_player() == 0
+                },
+                "no next own turn".into(),
+            );
+            s.game_mut().scenario_refresh_priority().unwrap();
+        };
+        main_of_next_own_turn(&mut s);
+        assert_eq!(zone_of(&s, now(&s, top)), Some(ZoneType::Exile));
+        let exiled = now(&s, top);
+        assert!(
+            has_action(&s, |a| matches!(a, Action::PlayLand { object, .. } if *object == exiled)),
+            "still playable on your next turn"
+        );
+        main_of_next_own_turn(&mut s);
+        let exiled = now(&s, top);
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+        assert!(
+            !has_action(&s, |a| matches!(a, Action::PlayLand { object, .. } if *object == exiled)),
+            "permission ended with your next turn"
+        );
+    }
+
+    #[test]
     fn barkform_harvester_is_a_changeling_with_reach_and_buries_a_graveyard_card() {
         let mut s = five_color_setup(&["Barkform Harvester", "Gray Ogre"]);
         let harvester = s.force_permanent_on_battlefield(0, "Barkform Harvester");
