@@ -328,10 +328,9 @@ pub(crate) fn stacked_trigger_reads(trigger: &TriggeredAbilityOnStack) -> Contex
 /// The program a catalog join and the projected mode cannot recover.
 pub(crate) fn stacked_trigger_program(
     trigger: &TriggeredAbilityOnStack,
-) -> Option<crate::state::ability::TriggerRuleBody> {
+) -> Option<TriggerRule<'_>> {
     let rule = stacked_trigger_rule(trigger);
-    let modes = Some(trigger.chosen_modes.as_slice());
-    stacked_trigger_needs_program(trigger, rule).then(|| rule.shown(modes))
+    stacked_trigger_needs_program(trigger, rule).then_some(rule)
 }
 
 fn stacked_trigger_needs_program(trigger: &TriggeredAbilityOnStack, rule: TriggerRule<'_>) -> bool {
