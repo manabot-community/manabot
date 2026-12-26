@@ -231,8 +231,8 @@ are in the [README](../README.md#contracts-the-code-enforces).
    printing indexes through that provider.
    **`src/cards/`** also holds rules fixtures, authored setups, pool support and
    learning tokens
-5. **`src/compiler/`**: Definition lowering (`lower.rs`) and single-pass
-   dependency analysis (`deps.rs`), run once per row by
+5. **`src/compiler/`**: Definition lowering (`lower.rs`) and dependency
+   analysis (`deps.rs`, `facts.rs`), run once per row by
    `ContentPack::register` to normalize keyword triggers, reject
    runtime-only ops, and precompute per-face `CompiledFace` bitmasks
 6. **`src/format/`**: Format construction rules, card selection, and pack
@@ -1576,10 +1576,22 @@ type when it cannot change in the relevant direction. For example, animating
 a land still lets a mass placement count printed creatures without rebuilding
 the layer board for each one.
 
-The cached raw layer board tracks discovered reads of mana pools and tapped
-state, including nested predicates and granted statics. Independent pool/tap
-writes retain the board and fixed activations; dynamic activation outputs and
-costs refresh separately. While the ability layer reads one unchanged board,
+Layers and payments share `compiler::facts`. Within a `FactMask`, characteristic
+reads order layer instructions, zone selectors track what can change during
+delve, and revision bits determine when to evict the board. A granted ability
+can invalidate a cached result without changing the order of the grant itself.
+Independent pool and tap writes retain the board and fixed activations.
+Dynamic activation outputs and costs refresh separately.
+
+The compiler records each printed face's payment dependencies. Entry choices
+that fix mana output, edited faces and changed abilities use the same analysis
+on their live characteristics. The board combines these dependencies before
+deciding which keyword grants matter for payment. For example, tapping a
+creature to give it indestructible matters if a mana ability counts
+indestructible creatures. The finished profile keeps the resulting reads and
+a `PaymentMask` of rules that can affect payment.
+
+While the ability layer reads one unchanged board,
 it remembers the last simple card-type threshold it checked. Copies of
 Hallowed Haunting reuse the seven-enchantment result until a different
 controller, card type or count replaces it.

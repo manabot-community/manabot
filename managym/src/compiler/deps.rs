@@ -142,6 +142,7 @@ pub(crate) fn analyze_face(
         history: analysis.reads,
         spent: analysis.spent(),
         board: BoardFeatures::of(face),
+        payment: crate::flow::mana::PaymentProfileBuilder::printed(face),
         as_cast: face.as_cast_condition().map(Box::new),
         #[cfg(any(feature = "python", test))]
         accesses_outside_game: analysis.accesses_outside_game,
@@ -160,29 +161,6 @@ impl Analysis<'_> {
     fn reference(&mut self, kind: fn(Box<str>) -> Reference, name: &str) {
         if let Some(references) = &mut self.references {
             references.push(kind(name.into()));
-        }
-    }
-
-    fn predicate(&mut self, p: &CardPredicate) {
-        for (read, fact) in [
-            (p.dealt_damage_this_turn, HistoryMask::DAMAGE_TAKEN),
-            (p.has_dealt_damage_this_turn, HistoryMask::DAMAGE_DEALT),
-            (
-                p.counter_put_by_you_this_turn.is_some(),
-                HistoryMask::COUNTERS_PUT,
-            ),
-            (p.crewed_source_this_turn, HistoryMask::CREWED),
-            (p.attacked_this_turn, HistoryMask::ATTACKS),
-            (p.entered_this_turn, HistoryMask::ENTRY),
-            (
-                p.from_battlefield_this_turn || p.put_into_graveyard_this_turn,
-                HistoryMask::GRAVEYARD_ARRIVAL,
-            ),
-            (p.discarded_this_turn, HistoryMask::DISCARDED),
-        ] {
-            if read {
-                self.reads.include(fact);
-            }
         }
     }
 
@@ -217,6 +195,41 @@ fn modification<N>(change: &Modification<N>) -> HistoryMask {
     match change {
         Modification::FirstCoinFlipWins => Player::FlippedCoin.bit(ThisTurn),
         Modification::ReuseExhaustOnceEachTurn => Player::ExhaustActivations.bit(ThisTurn),
+        _ => HistoryMask::EMPTY,
+    }
+}
+
+pub(super) fn predicate_history(reads: &mut HistoryMask, p: &CardPredicate) {
+    for (read, fact) in [
+        (p.dealt_damage_this_turn, HistoryMask::DAMAGE_TAKEN),
+        (p.has_dealt_damage_this_turn, HistoryMask::DAMAGE_DEALT),
+        (
+            p.counter_put_by_you_this_turn.is_some(),
+            HistoryMask::COUNTERS_PUT,
+        ),
+        (p.crewed_source_this_turn, HistoryMask::CREWED),
+        (p.attacked_this_turn, HistoryMask::ATTACKS),
+        (p.entered_this_turn, HistoryMask::ENTRY),
+        (
+            p.from_battlefield_this_turn || p.put_into_graveyard_this_turn,
+            HistoryMask::GRAVEYARD_ARRIVAL,
+        ),
+        (p.discarded_this_turn, HistoryMask::DISCARDED),
+    ] {
+        if read {
+            reads.include(fact);
+        }
+    }
+}
+
+pub(super) fn value_history(value: &EffectValue) -> HistoryMask {
+    match value {
+        EffectValue::PermanentsEnteredThisTurn { .. } => HistoryMask::ENTERED_PERMANENTS,
+        EffectValue::TurnHistory { count, turn, .. } => Player::count_reads(*count, *turn),
+        EffectValue::AttackedThisTurn(_) | EffectValue::AttackedThisTurnBy { .. } => {
+            HistoryMask::ATTACKS
+        }
+        EffectValue::DamageDealtThisTurn { .. } => HistoryMask::DAMAGE_DEALT_LOG,
         _ => HistoryMask::EMPTY,
     }
 }
@@ -269,13 +282,7 @@ impl Visitor for Analysis<'_> {
                     self.colors = true;
                     HistoryMask::MANA_SPENT
                 }
-                EffectValue::PermanentsEnteredThisTurn { .. } => HistoryMask::ENTERED_PERMANENTS,
-                EffectValue::TurnHistory { count, turn, .. } => Player::count_reads(*count, *turn),
-                EffectValue::AttackedThisTurn(_) | EffectValue::AttackedThisTurnBy { .. } => {
-                    HistoryMask::ATTACKS
-                }
-                EffectValue::DamageDealtThisTurn { .. } => HistoryMask::DAMAGE_DEALT_LOG,
-                _ => return,
+                _ => value_history(value),
             }
         } else if let Some(condition) = node.downcast_ref::<Condition>() {
             match condition {
@@ -332,7 +339,7 @@ impl Visitor for Analysis<'_> {
                 _ => return,
             }
         } else if let Some(p) = node.downcast_ref::<CardPredicate>() {
-            return self.predicate(p);
+            return predicate_history(&mut self.reads, p);
         } else if let Some(effect) = node.downcast_ref::<Effect>() {
             return self.effect(effect);
         } else if let Some(selector) = node.downcast_ref::<ObjectSelector>() {

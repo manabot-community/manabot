@@ -2,11 +2,13 @@
 //! the same immutable programs. Only derived facts live beside them.
 
 mod deps;
+pub(crate) mod facts;
 mod lower;
 
 pub(crate) use deps::{
     analyze_face, face_history, history, history_children, spent_mana_read, CatalogQueries,
 };
+pub(crate) use facts::{FactMask, StateReads};
 pub(crate) use lower::lower;
 
 use crate::state::ability::Condition;
@@ -15,6 +17,7 @@ use crate::state::ability::Condition;
 pub(crate) struct CompiledFace {
     pub(crate) history: crate::flow::history_reads::HistoryMask,
     pub(crate) spent: Option<crate::cards::content_pack::SpentManaRead>,
+    pub(crate) payment: Option<crate::flow::mana::PaymentProfileBuilder>,
     pub(crate) board: crate::flow::statics::BoardFeatures,
     pub(crate) references: Box<[deps::Reference]>,
     pub(crate) as_cast: Option<Box<Condition>>,

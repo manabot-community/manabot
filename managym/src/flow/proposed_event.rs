@@ -16,7 +16,7 @@ use super::{
     identity::{DepartedObject, LatestAppearance, Transition},
     layers::{EnteringPermanent, EntryMoment},
     priority::MandatoryLoopWatch,
-    statics::{Asker, BoardFeature, Characteristics},
+    statics::{Asker, Characteristics},
 };
 use crate::state::{
     ability::{DamageKind, DayNight, EffectValue, LibraryEnd, ObjectClause, TurnStep},
@@ -5313,8 +5313,7 @@ impl Game {
         {
             return true;
         }
-        self.may_have_board_feature(BoardFeature::Skip)
-            && self.with_layer_board(|board| board.arithmetic.skip_replacements)
+        self.has_printed_skip_replacement()
             && self
                 .matching_replacements(None, |_, you, effect| effect.skips(you, player, what))
                 .next()

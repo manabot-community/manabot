@@ -259,7 +259,7 @@ impl HistoryMask {
     }
 
     /// Only rollover (or a conservative ALL write) changes the turn owner and counts.
-    pub(super) const TURN: Self = Self::from_bit(TURN_BIT);
+    pub(crate) const TURN: Self = Self::from_bit(TURN_BIT);
     const SOURCE_FACTS: Self = Self::SOURCE_COMBAT_DAMAGE
         .union(Self::SOURCE_COUNTERS_PUT)
         .union(Self::SOURCE_DAMAGE);
@@ -696,9 +696,9 @@ mod tests {
             ),
         ] {
             let bit = fact.bit(HistoryTurn::ThisTurn);
-            let mut scan = crate::flow::layers::ReadSet::default();
+            let mut scan = crate::compiler::StateReads::default();
             scan.condition(&flag);
-            assert_eq!(scan.state.history, bit);
+            assert_eq!(scan.history, bit);
             assert_eq!(crate::compiler::history(&flag), bit);
             assert_eq!(crate::compiler::history(&filtered), objects);
             let two = Condition::at_least(flag.at_least_one_value().unwrap().clone(), 2);

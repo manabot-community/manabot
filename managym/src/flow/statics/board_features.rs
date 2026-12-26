@@ -139,7 +139,10 @@ impl BoardFeature {
             | Self::SuppressEnters => board.static_kinds.0 & self as u32 != 0,
             Self::PlayerDesignation => board.storied != [false; 2] || board.ascend != [false; 2],
             Self::DayNight => !board.day_night_bound.is_empty(),
-            Self::Skip => board.arithmetic.skip_replacements,
+            Self::Skip => board
+                .arithmetic
+                .flags
+                .has(crate::flow::mana::PaymentMask::SKIP_REPLACEMENTS),
             Self::Control => !board.control_changes.is_empty(),
             Self::Restriction => board.restriction_bits != 0,
             Self::GlobalColors => board.global_added_colors != 0,
@@ -337,6 +340,11 @@ impl Game {
             "cold board feature filter missed a layered rule"
         );
         possible
+    }
+
+    pub(in crate::flow) fn has_printed_skip_replacement(&self) -> bool {
+        self.may_have_board_feature(BoardFeature::Skip)
+            && self.with_layer_board(|board| BoardFeature::Skip.on_board(board))
     }
 
     // Copies (CR 613.1a) can change either way. Layer 4 (CR 613.1d)

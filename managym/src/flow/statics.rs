@@ -15,6 +15,7 @@ use crate::state::permission::{PlayDuration, PlayTerms};
 
 use super::{cast_permission::StaticPlaySource, cost_modification::CostModifierSource};
 use crate::{
+    compiler::{FactMask, StateReads},
     flow::{
         combat::AttackTarget,
         combat_actions::AttackObligation,
@@ -23,9 +24,9 @@ use crate::{
         history_reads::HistoryMask,
         layers::{
             evaluate_board, fixed_activation, matches_view, EnteringPermanent, EntryLayers,
-            EntryMoment, GraveyardReads, SourceSeed, StateReads,
+            EntryMoment, SourceSeed,
         },
-        mana::BoardArithmeticProfile,
+        mana::{BoardArithmeticProfile, PaymentProfileBuilder},
         triggers::TriggerIndex,
         turn::RecordedCast,
     },
@@ -756,10 +757,10 @@ impl LayerBoard {
     pub(super) fn sba_reads_turn_or_stack(&self) -> bool {
         self.has_auras
             || !self.final_chapters.is_empty()
-            || self.reads.mana
-            || self.reads.tapped
-            || self.reads.step
-            || self.reads.stack
+            || self
+                .reads
+                .facts
+                .has(FactMask::MANA | FactMask::TAPPED | FactMask::STEP | FactMask::STACK)
             || !self.reads.history.is_empty()
             || self
                 .player_modifications
@@ -916,23 +917,33 @@ impl DerivedCache {
                 .history_writes_since(self.revisions.history)
                 .unwrap_or(HistoryMask::ALL)
         };
-        let state_changed = StateReads {
-            hand: self.revisions.hand != revisions.hand,
-            mana: self.revisions.mana_pools != revisions.mana_pools,
-            tapped: self.revisions.tapped_and_combat != revisions.tapped_and_combat,
-            life: self.revisions.life != revisions.life,
-            combat: self.revisions.tapped_and_combat != revisions.tapped_and_combat,
-            speed: self.revisions.speed_and_step != revisions.speed_and_step,
-            counters: self.revisions.counters != revisions.counters,
-            step: self.revisions.speed_and_step != revisions.speed_and_step,
-            stack: stack_changed,
-            history,
-            graveyard: GraveyardReads::changed(
-                self.revisions.graveyard_and_exile != revisions.graveyard_and_exile,
-            ),
-        };
+        let mut facts = FactMask::default();
+        facts.include_if(FactMask::HAND, self.revisions.hand != revisions.hand);
+        facts.include_if(
+            FactMask::MANA,
+            self.revisions.mana_pools != revisions.mana_pools,
+        );
+        facts.include_if(
+            FactMask::TAPPED | FactMask::COMBAT,
+            self.revisions.tapped_and_combat != revisions.tapped_and_combat,
+        );
+        facts.include_if(FactMask::LIFE, self.revisions.life != revisions.life);
+        facts.include_if(
+            FactMask::SPEED | FactMask::STEP,
+            self.revisions.speed_and_step != revisions.speed_and_step,
+        );
+        facts.include_if(
+            FactMask::COUNTERS,
+            self.revisions.counters != revisions.counters,
+        );
+        facts.include_if(FactMask::STACK, stack_changed);
+        facts.include_if(
+            FactMask::GRAVEYARD,
+            self.revisions.graveyard_and_exile != revisions.graveyard_and_exile,
+        );
+        let state_changed = StateReads { facts, history };
         #[cfg(feature = "benchmark")]
-        if state_changed.mana {
+        if state_changed.facts.has(FactMask::MANA) {
             crate::benchmark_layers::record(|m| m.mana_invalidations += 1);
         }
         let board_changed = self.revisions.characteristics != revisions.characteristics
@@ -1023,7 +1034,7 @@ impl Game {
             let mut play_rules: [PlayerPlayRules; 2] = Default::default();
             let mut dynamic_activations = false;
             let mut static_kinds = StaticMask::default();
-            let mut arithmetic = BoardArithmeticProfile::default();
+            let mut arithmetic = PaymentProfileBuilder::default();
             // Player-scoped granted play statics ("until end of turn, you may
             // play cards from the top of your library") fold into the same
             // rules a permanent's static would, keyed to the granting source.
@@ -1219,7 +1230,7 @@ impl Game {
                     has_auras = has_auras || entry.view.has_subtype("Aura");
                     dynamic_activations =
                         dynamic_activations || entry.view.has_dynamic_activations();
-                    arithmetic.merge(BoardArithmeticProfile::of(
+                    arithmetic.merge(PaymentProfileBuilder::of(
                         &entry.view,
                         &self.copiable_printed(permanent.object).replacement_effects,
                     ));
@@ -1352,9 +1363,9 @@ impl Game {
                     }
                 }
             }
-            arithmetic.finish(evaluated.reads, evaluated.keyword_reads);
+            let arithmetic = arithmetic.finish(evaluated.reads, evaluated.keyword_reads);
             let mut reads = evaluated.reads;
-            reads.merge(evaluated.keyword_reads);
+            reads.merge_state(evaluated.keyword_reads);
             let activation_modifiers = std::array::from_fn(|seat| {
                 play_rules[seat].has_activation_price_modifiers()
                     || player_modifications[seat].iter().any(|rule| {
@@ -1367,7 +1378,10 @@ impl Game {
                 has_hand_reveal_effect,
                 control_changes,
                 reads,
-                stack_revision: reads.stack.then_some(self.state.stack_revision),
+                stack_revision: reads
+                    .facts
+                    .has(FactMask::STACK)
+                    .then_some(self.state.stack_revision),
                 dynamic_activations,
                 shared_activations,
                 arithmetic,
@@ -4105,7 +4119,6 @@ mod cache_tests {
 
     mod speed_and_life_reads {
         use super::*;
-        use crate::flow::layers::ReadSet;
         use crate::state::ability::{PlayerQuantity, PlayerSelector};
 
         /// A game with a cached board that reads only `reads`.
@@ -4128,11 +4141,11 @@ mod cache_tests {
         #[test]
         fn speed_and_life_revisions_are_independent() {
             let life = StateReads {
-                life: true,
+                facts: FactMask::LIFE,
                 ..StateReads::default()
             };
             let speed = StateReads {
-                speed: true,
+                facts: FactMask::SPEED,
                 ..StateReads::default()
             };
 
@@ -4151,25 +4164,25 @@ mod cache_tests {
 
         #[test]
         fn speed_reads_come_from_speed_conditions_and_quantities() {
-            let mut reads = ReadSet::default();
+            let mut reads = StateReads::default();
             reads.condition(&Condition::HasMaxSpeed);
-            assert!(reads.state.speed && !reads.state.life);
+            assert!(reads.facts.has(FactMask::SPEED) && !reads.facts.has(FactMask::LIFE));
 
-            let mut reads = ReadSet::default();
+            let mut reads = StateReads::default();
             reads.value(&EffectValue::Player {
                 who: PlayerSelector::You,
                 quantity: PlayerQuantity::Speed,
                 aggregate: Default::default(),
             });
-            assert!(reads.state.speed && !reads.state.life);
+            assert!(reads.facts.has(FactMask::SPEED) && !reads.facts.has(FactMask::LIFE));
 
-            let mut reads = ReadSet::default();
+            let mut reads = StateReads::default();
             reads.value(&EffectValue::Player {
                 who: PlayerSelector::You,
                 quantity: PlayerQuantity::LifeTotal,
                 aggregate: Default::default(),
             });
-            assert!(reads.state.life && !reads.state.speed);
+            assert!(reads.facts.has(FactMask::LIFE) && !reads.facts.has(FactMask::SPEED));
         }
     }
 
@@ -4350,7 +4363,7 @@ mod cache_tests {
     #[cfg(debug_assertions)]
     fn with_stale_board(game: &Game) {
         let mut board = game.compute_board(None);
-        board.reads.mana = !board.reads.mana;
+        board.reads.facts.include(FactMask::MANA);
         game.derived.borrow_mut().at(&game.state).board = Some(Arc::new(board));
     }
 
@@ -6260,7 +6273,7 @@ mod cache_tests {
             .keywords
             .has(Keyword::Trample));
 
-        // Counter-reading statics set reads.counters and evict on non-P/T counter writes.
+        // Counter-reading statics evict on non-P/T counter writes.
         let mut quest_branch = game.clone();
         grant_pt_static(
             &mut quest_branch,

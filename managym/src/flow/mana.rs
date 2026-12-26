@@ -16,9 +16,9 @@ mod preview;
 mod profile;
 use super::ability_coverage::{AbilityKind, CoverageKey};
 use super::history_reads::HistoryMask;
-use super::layers::{ReadSet, StateReads};
 use super::payment::SacrificeCandidate;
 use crate::cards::content_pack::{default_content_pack, spell_face};
+use crate::compiler::{FactMask, StateReads};
 use crate::fast_hash::{FastHashMap, FastHashSet, FastHasher};
 pub(crate) use autotapper::{choose_fixed_taps, PaymentProbe, Reluctance, FOLLOWUPS};
 use coupled::{CoupledPayment, HelpedCost, PaymentCandidate};
@@ -27,7 +27,8 @@ pub use preview::PaymentPreview;
 #[cfg(test)]
 pub(crate) use preview::{preview as preview_action, PaymentPreviewState};
 use profile::ActivationFacts;
-pub(super) use profile::{keywords_payment_inert, BoardArithmeticProfile};
+pub(crate) use profile::PaymentProfileBuilder;
+pub(super) use profile::{keywords_payment_inert, BoardArithmeticProfile, PaymentMask};
 use smallvec::SmallVec;
 
 use crate::state::player::{ManaFloats, ManaPayment};
@@ -115,7 +116,7 @@ pub(super) fn is_payment_inert_mana_suffix(suffix: &[Effect]) -> bool {
 
 /// CR 605.3b. The sole trailing instruction tests this source after
 /// removal. The source scan can price that departure from its own counters.
-pub(super) fn last_counter_sacrifice(suffix: &[Effect]) -> Option<CounterKind> {
+pub(crate) fn last_counter_sacrifice(suffix: &[Effect]) -> Option<CounterKind> {
     use crate::state::ability::{CompareOp, Condition, ObjectProperty};
     let [Effect::If {
         condition,
@@ -2253,7 +2254,9 @@ impl ScannedSources {
         scan.refresh_totals();
         // A non-tapping activation may remain usable after its source taps.
         if let Some(reads) = &mut scan.reads {
-            reads.tapped |= scan.tap_ceiling.is_none();
+            reads
+                .facts
+                .include_if(FactMask::TAPPED, scan.tap_ceiling.is_none());
         }
         scan
     }
@@ -5388,7 +5391,8 @@ impl Game {
         });
         let multipliers = board
             .arithmetic
-            .mana_multipliers
+            .flags
+            .has(PaymentMask::MANA_MULTIPLIERS)
             .then(|| self.tap_multipliers(player, &board).collect::<Vec<_>>());
         let kind = crate::state::card::Restriction::CantActivateAbilities;
         let barred = self.has_activation_bars(&board, player);
@@ -5638,11 +5642,11 @@ impl Game {
         }
 
         if let (true, Some(reads)) = (may_trigger, &mut reads) {
-            let mut bonuses = ReadSet::default();
+            let mut bonuses = StateReads::default();
             for trigger in triggers.iter() {
                 bonuses.predicate(trigger.predicate);
             }
-            reads.merge(bonuses.state);
+            reads.merge_state(bonuses);
         }
         ScannedSources::new(sources, reads)
     }
@@ -8230,7 +8234,7 @@ impl Game {
             return false;
         }
         if self.offers_extra_payment_taps(player)
-            || self.with_layer_board(|board| board.arithmetic.reads().mana)
+            || self.with_layer_board(|board| board.arithmetic.reads.facts.has(FactMask::MANA))
         {
             return false;
         }
@@ -8802,7 +8806,7 @@ impl Game {
             .get(*ability_index)?;
         if board.arithmetic.stateful_tap()
             || board.arithmetic.sensitive_tap()
-            || board.arithmetic.mana_multipliers
+            || board.arithmetic.flags.has(PaymentMask::MANA_MULTIPLIERS)
             || !self.state.delayed_triggers.is_empty()
             || board
                 .mana_trigger_sources
@@ -8839,8 +8843,11 @@ impl Game {
                 || !definition.restrictions.is_none()
                 || definition.has_dynamic_mana_output()
                 || !matches!(definition.mana_parts(), Some((_, [])))
-                || board.arithmetic.reads().counters
-                || board.arithmetic.counter_or_zone_replacements
+                || board.arithmetic.reads.facts.has(FactMask::COUNTERS)
+                || board
+                    .arithmetic
+                    .flags
+                    .has(PaymentMask::COUNTER_OR_ZONE_REPLACEMENTS)
                 || producer.outputs.is_empty()
                 || producer
                     .outputs
@@ -9607,7 +9614,8 @@ impl Game {
     ) -> impl Iterator<Item = (&CardPredicate, u8)> {
         board
             .arithmetic
-            .mana_multipliers
+            .flags
+            .has(PaymentMask::MANA_MULTIPLIERS)
             .then(|| self.functioning_replacements(None))
             .into_iter()
             .flatten()

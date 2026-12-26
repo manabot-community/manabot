@@ -2,7 +2,8 @@
 // Core game structs: GameState and Game.
 
 use super::history_reads::{HistoryMask, HistoryWrite, PlayerHistoryFact};
-use super::layers::StateReads;
+use super::mana::PaymentProfileBuilder;
+use crate::compiler::{FactMask, StateReads};
 use crate::state::ability::{AbilitySet, AbilitySlot, HistoryTurn};
 use crate::state::card::{SpellProfile, TextSwap};
 use crate::state::player::{ManaFloats, ManaPayment};
@@ -1462,18 +1463,18 @@ impl TrackedState {
 
     #[inline(always)]
     fn note_turn_or_stack_write(&mut self) {
-        self.note_turn_write(|_| false);
+        self.note_turn_write(FactMask::default());
     }
 
-    fn note_turn_write(&mut self, changed: impl Fn(&StateReads) -> bool) {
+    fn note_turn_write(&mut self, changed: FactMask) {
         if self.stable_sba == Some(SbaReads::TurnOrStack) {
             self.stable_sba = None;
         }
-        self.invalidate_payment_reads(changed);
+        self.invalidate_payment_reads(|reads| reads.facts.has(changed));
         self.note_decision_write();
     }
 
-    fn note_sba_write(&mut self, changed: impl Fn(&StateReads) -> bool) {
+    fn note_sba_write(&mut self, changed: FactMask) {
         self.stable_sba = None;
         self.note_turn_write(changed);
     }
@@ -1496,8 +1497,7 @@ impl TrackedState {
         timestamp: crate::state::game_object::Timestamp,
         moved: u32,
     ) {
-        use super::mana::BoardArithmeticProfile;
-        let mut removed = BoardArithmeticProfile::default();
+        let mut removed = PaymentProfileBuilder::default();
         self.state
             .effects
             .deplete_redirection(timestamp, moved, |effect| removed.add_effect(effect));
@@ -1511,20 +1511,18 @@ impl TrackedState {
         timestamp: crate::state::game_object::Timestamp,
         prevented: u32,
     ) {
-        use super::mana::BoardArithmeticProfile;
-        let mut removed = BoardArithmeticProfile::default();
+        let mut removed = PaymentProfileBuilder::default();
         self.state
             .effects
             .spend_prevention(timestamp, prevented, |effect| removed.add_effect(effect));
         self.note_shield_removed(removed);
     }
 
-    fn note_shield_removed(&mut self, removed: super::mana::BoardArithmeticProfile) {
-        use super::mana::BoardArithmeticProfile;
+    fn note_shield_removed(&mut self, removed: PaymentProfileBuilder) {
         // ModifyDamage contributes no BoardFeatures. Its payment reads are
         // still covered as soon as the remaining profile subsumes them.
-        if removed != BoardArithmeticProfile::default() {
-            let mut remaining = BoardArithmeticProfile::default();
+        if removed != PaymentProfileBuilder::default() {
+            let mut remaining = PaymentProfileBuilder::default();
             for effect in self.state.effects.as_slice() {
                 remaining.add_effect(&effect.modification);
                 let mut combined = remaining;
@@ -1541,7 +1539,7 @@ impl TrackedState {
     }
 
     fn note_source_write(&mut self, id: PermanentId) {
-        self.note_turn_write(|reads| reads.tapped);
+        self.note_turn_write(FactMask::TAPPED);
         if let Some(source) = self.state.permanents.get(id.0).and_then(Option::as_ref) {
             self.payment_sources[source.controller.0].take();
         }
@@ -1760,7 +1758,7 @@ impl TrackedState {
     }
 
     pub(crate) fn stack_objects_mut(&mut self) -> &mut Vec<StackObject> {
-        self.note_turn_write(|reads| reads.stack);
+        self.note_turn_write(FactMask::STACK);
         self.stack_revision += 1;
         &mut self.state.stack_objects
     }
@@ -1823,7 +1821,7 @@ impl TrackedState {
     }
 
     fn note_combat_write(&mut self) {
-        self.note_sba_write(|reads| reads.combat);
+        self.note_sba_write(FactMask::COMBAT);
         self.revisions.tapped_and_combat += 1;
     }
 
@@ -1842,14 +1840,14 @@ impl TrackedState {
     // Cached rules read the phase from the turn and combat facts from the
     // record. An absent record and a fresh one supply the same facts.
     pub(super) fn begin_combat(&mut self) {
-        self.note_sba_write(|reads| reads.combat);
+        self.note_sba_write(FactMask::COMBAT);
         if self.state.combat.replace(Box::default()).is_some() {
             self.revisions.tapped_and_combat += 1;
         }
     }
 
     pub(super) fn finish_combat(&mut self) {
-        self.note_sba_write(|reads| reads.combat);
+        self.note_sba_write(FactMask::COMBAT);
         // Removed attackers and orphaned blockers can outlive the attack rows.
         let mut changed = self
             .state
@@ -2010,7 +2008,7 @@ impl TrackedState {
     }
 
     pub(crate) fn life_mut(&mut self, player: PlayerId) -> Option<&mut i32> {
-        self.note_sba_write(|reads| reads.life);
+        self.note_sba_write(FactMask::LIFE);
         self.revisions.life += 1;
         self.state
             .players
@@ -2043,7 +2041,7 @@ impl TrackedState {
         &mut self,
         player: PlayerId,
     ) -> &mut crate::state::dungeon::PlayerDungeon {
-        self.note_sba_write(|_| true);
+        self.note_write();
         self.revisions.speed_and_step += 1;
         &mut self.state.players[player.0].dungeon
     }
@@ -2056,7 +2054,7 @@ impl TrackedState {
         old: i32,
         new: i32,
     ) -> Option<u32> {
-        self.note_sba_write(|reads| reads.life);
+        self.note_sba_write(FactMask::LIFE);
         if new == old {
             return None;
         }
@@ -2093,7 +2091,7 @@ impl TrackedState {
 
     /// Leave the current step for a new cleanup step (CR 725.1d).
     pub(super) fn start_cleanup(&mut self) {
-        self.note_turn_write(|reads| reads.step);
+        self.note_turn_write(FactMask::STEP);
         self.revisions.speed_and_step += 1;
         self.state.turn.start_cleanup();
     }
@@ -2101,7 +2099,7 @@ impl TrackedState {
     /// Advance to the next step; a new turn changes the active player and
     /// resets the turn histories conditions read.
     pub(super) fn advance_step_from(&mut self, step: usize) {
-        self.note_turn_write(|reads| reads.step);
+        self.note_turn_write(FactMask::STEP);
         self.revisions.speed_and_step += 1;
         let turn_number = self.state.turn.turn_number;
         self.state.turn.current_step = step;
@@ -2145,7 +2143,7 @@ impl TrackedState {
 
     /// Returns whether the permanent was untapped.
     pub(crate) fn tap(&mut self, permanent_id: PermanentId) -> bool {
-        self.note_turn_write(|reads| reads.tapped);
+        self.note_turn_write(FactMask::TAPPED);
         self.revisions.tapped_and_combat += 1;
         match self.permanent_untracked(permanent_id) {
             Some(permanent) if !permanent.tapped => {
@@ -2171,7 +2169,7 @@ impl TrackedState {
         let removes_stun = permanent.tapped && permanent.counter_count(CounterKind::Stun) > 0;
         let untapped = permanent.untap();
         if removes_stun {
-            self.invalidate_payment_reads(|reads| reads.counters);
+            self.invalidate_payment_reads(|reads| reads.facts.has(FactMask::COUNTERS));
             self.stable_sba = None;
             self.revisions.counters += 1;
         }
@@ -2247,7 +2245,7 @@ impl TrackedState {
     }
 
     pub(super) fn set_damage(&mut self, permanent: PermanentId, damage: i32) {
-        self.note_sba_write(|_| false);
+        self.note_sba_write(FactMask::default());
         let permanent = self.permanent_untracked(permanent).expect("live permanent");
         permanent.damage = damage;
         if damage == 0 {
@@ -2719,7 +2717,7 @@ impl TrackedState {
     }
 
     pub(crate) fn mark_damage(&mut self, permanent_id: PermanentId, amount: i32, deathtouch: bool) {
-        self.note_sba_write(|_| false);
+        self.note_sba_write(FactMask::default());
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             let first = amount > 0 && !permanent.history.taken_this_turn();
             permanent.take_damage(amount);
@@ -2735,7 +2733,7 @@ impl TrackedState {
     /// CR 120.3d: wither and infect damage mark nothing, but the creature was still
     /// dealt damage (and deathtouch damage) this turn.
     pub(crate) fn mark_wither_damage(&mut self, permanent_id: PermanentId, deathtouch: bool) {
-        self.note_sba_write(|_| false);
+        self.note_sba_write(FactMask::default());
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             let first = permanent.history.record_taken();
             if deathtouch {
@@ -2757,7 +2755,7 @@ impl TrackedState {
             }
         }
         if cleared {
-            self.note_sba_write(|_| false);
+            self.note_sba_write(FactMask::default());
         }
     }
 
@@ -2813,7 +2811,7 @@ impl TrackedState {
     }
 
     pub(crate) fn clear_damage(&mut self, permanent_id: PermanentId) {
-        self.note_sba_write(|_| false);
+        self.note_sba_write(FactMask::default());
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             permanent.clear_damage();
         }
@@ -2852,7 +2850,7 @@ impl TrackedState {
     // Mana pools feed `mana_pools` only.
 
     pub(crate) fn mana_pool_mut(&mut self, player: PlayerId) -> &mut ManaPool {
-        self.note_turn_write(|reads| reads.mana);
+        self.note_turn_write(FactMask::MANA);
         self.revisions.mana_pools += 1;
         &mut self.state.players[player.0].mana_pool
     }
@@ -2908,7 +2906,10 @@ impl TrackedState {
             self.note_write();
             self.revisions.characteristics += 1;
         } else {
-            self.note_sba_write(|reads| (reads.hand && hand) || (reads.graveyard.any && graveyard));
+            let mut changed = FactMask::default();
+            changed.include_if(FactMask::HAND, hand);
+            changed.include_if(FactMask::GRAVEYARD, graveyard);
+            self.note_sba_write(changed);
         }
         let listener_left = from_zone == Some(ZoneType::Graveyard)
             && !self.graveyard_triggers_absent.get()
@@ -3161,6 +3162,16 @@ pub struct Game {
     pub(crate) skipped_priority_passes: usize,
 }
 
+#[cfg(target_pointer_width = "64")]
+const _: () = {
+    use std::mem::size_of;
+    assert!(size_of::<super::statics::StaticMask>() <= 4);
+    assert!(size_of::<FactMask>() <= 4);
+    assert!(size_of::<StateReads>() <= 32);
+    assert!(size_of::<super::mana::PaymentMask>() <= 2);
+    assert!(size_of::<super::mana::BoardArithmeticProfile>() <= 40);
+};
+
 // Inline footprint on 64-bit hosts. Remeasure heap traffic and live banks
 // with bench_footprint before raising a ceiling. Object and Permanent repeat
 // for each occupied row. TrackedState holds the revision counters beside
@@ -3176,7 +3187,6 @@ const _: () = {
     assert!(size_of::<GameState>() <= 4096);
     assert!(size_of::<TrackedState>() <= 4136);
     assert!(size_of::<Game>() <= 5248);
-    assert!(size_of::<super::statics::StaticMask>() <= 4);
     // Debug's validated write count adds 4 bytes after the ten revisions.
     let cache_limit = if cfg!(debug_assertions) { 120 } else { 112 };
     assert!(size_of::<DerivedCache>() <= cache_limit);
