@@ -399,6 +399,27 @@
     "text_box": "When Beza enters, create a Treasure token if an opponent controls more lands than you. You gain 4 life if an opponent has more life than you. Create two 1/1 blue Fish creature tokens if an opponent controls more creatures than you. Draw a card if an opponent has more cards in hand than you."
   },
   {
+    "key": "blb.blooming_blast",
+    "scryfall_id": "0cd92a83-cec3-4085-a929-3f204e3e0140",
+    "name": "Blooming Blast",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "additional_costs": [{"Gift": "Treasure"}],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 2,
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {
+        "effect": "If",
+        "condition": "GiftPromised",
+        "then": [{"effect": "DealDamage", "amount": 3, "what": {"Players": "TargetController"}}]
+      }
+    ],
+    "text_box": "Gift a Treasure (You may promise an opponent a gift as you cast this spell. If you do, they create a Treasure token before its other effects. It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nBlooming Blast deals 2 damage to target creature. If the gift was promised, Blooming Blast also deals 3 damage to that creature's controller."
+  },
+  {
     "key": "blb.cache_grab",
     "scryfall_id": "dfd977dc-a7c3-4d0a-aca7-b25bd154e963",
     "name": "Cache Grab",
@@ -561,6 +582,81 @@
     "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhenever one or more tokens you control enter, draw a card. This ability triggers only once each turn.\n{W}: Level 2\nWhen this Class becomes level 2, create a token that's a copy of target token you control.\n{3}{W}: Level 3\nCreature tokens you control get +2/+2."
   },
   {
+    "key": "blb.consumed_by_greed",
+    "scryfall_id": "e50acc41-3517-42db-b1d3-1bdfd7294d84",
+    "name": "Consumed by Greed",
+    "mana_cost": "{1}{B}{B}",
+    "types": ["Instant"],
+    "additional_costs": [{"Gift": "Card"}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "ForPlayer",
+              "player": {"Target": {"players": "Opponent"}},
+              "effects": [
+                {
+                  "effect": "EachPlayerChooses",
+                  "from": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+                  },
+                  "own": true,
+                  "chooser": "You",
+                  "min": 1,
+                  "max": 1,
+                  "greatest": "Power",
+                  "effects": [{"effect": "Sacrifice", "what": "Selected"}]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1}
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              }
+            },
+            {
+              "effect": "ForPlayer",
+              "player": {"TargetClause": 0},
+              "effects": [
+                {
+                  "effect": "EachPlayerChooses",
+                  "from": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+                  },
+                  "own": true,
+                  "chooser": "You",
+                  "min": 1,
+                  "max": 1,
+                  "greatest": "Power",
+                  "effects": [{"effect": "Sacrifice", "what": "Selected"}]
+                }
+              ]
+            },
+            {"effect": "Move", "what": {"ClauseTarget": 1}, "to": "Hand"}
+          ]
+        ],
+        "when_kicked": "Instead"
+      }
+    },
+    "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nTarget opponent sacrifices a creature with the greatest power among creatures they control. If the gift was promised, return target creature card from your graveyard to your hand."
+  },
+  {
     "key": "blb.cruelclaws_heist",
     "scryfall_id": "cab4539a-0157-4cbe-b50f-6e2575df74e9",
     "name": "Cruelclaw's Heist",
@@ -605,6 +701,40 @@
     "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nTarget opponent reveals their hand. You choose a nonland card from it. Exile that card. If the gift was promised, you may cast that card for as long as it remains exiled, and mana of any type can be spent to cast it."
   },
   {
+    "key": "blb.crumb_and_get_it",
+    "scryfall_id": "3c7b3b25-d4b3-4451-9f5c-6eb369541175",
+    "name": "Crumb and Get It",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "additional_costs": [{"Gift": "Food"}],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        },
+        "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "If",
+        "condition": "GiftPromised",
+        "then": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["indestructible"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Gift a Food (You may promise an opponent a gift as you cast this spell. If you do, they create a Food token before its other effects. It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nTarget creature you control gets +2/+2 until end of turn. If the gift was promised, that creature also gains indestructible until end of turn."
+  },
+  {
     "key": "blb.darkstar_augur",
     "scryfall_id": "1c603751-1e2b-4c8e-a8d2-5c0876e7254f",
     "name": "Darkstar Augur",
@@ -645,6 +775,47 @@
       }
     ],
     "text_box": "Offspring {B} (You may pay an additional {B} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nFlying\nAt the beginning of your upkeep, reveal the top card of your library and put that card into your hand. You lose life equal to its mana value."
+  },
+  {
+    "key": "blb.dawns_truce",
+    "scryfall_id": "8f72bfa0-efef-48ce-aff8-d5818ed71ba6",
+    "name": "Dawn's Truce",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "additional_costs": [{"Gift": "Card"}],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": "Hexproof",
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+        },
+        "modification": {"AddKeywords": ["hexproof"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "If",
+        "condition": "GiftPromised",
+        "then": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+            },
+            "modification": {"AddKeywords": ["indestructible"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nYou and permanents you control gain hexproof until end of turn. If the gift was promised, permanents you control also gain indestructible until end of turn."
   },
   {
     "key": "blb.diresight",
@@ -1879,6 +2050,69 @@
     "text_box": "Flying\nYou may have this creature enter as a copy of any creature on the battlefield with mana value less than or equal to the amount of mana spent to cast this creature, except it's a Bird in addition to its other types and it has flying."
   },
   {
+    "key": "blb.nocturnal_hunger",
+    "scryfall_id": "742c0409-9abd-4559-b52e-932cc90c531a",
+    "name": "Nocturnal Hunger",
+    "mana_cost": "{2}{B}",
+    "types": ["Instant"],
+    "additional_costs": [{"Gift": "Food"}],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {
+        "effect": "If",
+        "condition": {"Not": "GiftPromised"},
+        "then": [{"effect": "LoseLife", "player": "You", "amount": 2}]
+      }
+    ],
+    "text_box": "Gift a Food (You may promise an opponent a gift as you cast this spell. If you do, they create a Food token before its other effects. It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nDestroy target creature. If the gift wasn't promised, you lose 2 life."
+  },
+  {
+    "key": "blb.parting_gust",
+    "scryfall_id": "1086e826-94b8-4398-8a38-d8eacca56a43",
+    "name": "Parting Gust",
+    "mana_cost": "{W}{W}",
+    "types": ["Instant"],
+    "additional_costs": [{"Gift": "TappedFish"}],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "none_of": [{"token": true}],
+          "card_type": "Creature"
+        },
+        "to": "Exile"
+      },
+      {
+        "effect": "If",
+        "condition": {"Not": "GiftPromised"},
+        "then": [
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [
+              {
+                "effect": "Move",
+                "what": "Remembered",
+                "to": "Battlefield",
+                "under": "Owner",
+                "with_counters": [{"kind": "plus_one_plus_one"}]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Gift a tapped Fish (You may promise an opponent a gift as you cast this spell. If you do, they create a tapped 1/1 blue Fish creature token before its other effects.)\nExile target nontoken creature. If the gift wasn't promised, return that card to the battlefield under its owner's control with a +1/+1 counter on it at the beginning of the next end step."
+  },
+  {
     "key": "blb.pawpatch_recruit",
     "scryfall_id": "7d4d88ba-0ee4-4f66-995b-2e50614f50ee",
     "name": "Pawpatch Recruit",
@@ -1942,6 +2176,66 @@
       }
     ],
     "text_box": "Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nTrample\nWhenever a creature you control becomes the target of a spell or ability an opponent controls, put a +1/+1 counter on target creature you control other than that creature."
+  },
+  {
+    "key": "blb.peerless_recycling",
+    "scryfall_id": "5f72466c-505b-4371-9366-0fde525a37e6",
+    "name": "Peerless Recycling",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "additional_costs": [{"Gift": "Card"}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": [
+                    "Artifact",
+                    "Battle",
+                    "Creature",
+                    "Enchantment",
+                    "Land",
+                    "Planeswalker"
+                  ]
+                },
+                "min": 1,
+                "max": 1
+              }
+            },
+            {"effect": "Move", "what": {"ClauseTarget": 0}, "to": "Hand"}
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": [
+                    "Artifact",
+                    "Battle",
+                    "Creature",
+                    "Enchantment",
+                    "Land",
+                    "Planeswalker"
+                  ]
+                },
+                "min": 2,
+                "max": 2
+              }
+            },
+            {"effect": "Move", "what": {"ClauseTarget": 0}, "to": "Hand"}
+          ]
+        ],
+        "when_kicked": "Instead"
+      }
+    },
+    "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nReturn target permanent card from your graveyard to your hand. If the gift was promised, instead return two target permanent cards from your graveyard to your hand."
   },
   {
     "key": "blb.ral_crackling_wit",
@@ -2268,6 +2562,58 @@
       {"effect": "CreateToken", "token": "token.food", "count": 1}
     ],
     "text_box": "Target creature gets -2/-2 until end of turn. Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")"
+  },
+  {
+    "key": "blb.sazacaps_brew",
+    "scryfall_id": "6d963080-b3ec-467d-82f7-39db6ecd6bbc",
+    "name": "Sazacap's Brew",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "additional_costs": [{"Gift": "TappedFish"}, {"Pay": "Discard"}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "ForPlayer",
+              "player": {"Target": {"players": "AnyPlayer"}},
+              "effects": [{"effect": "DrawCards", "count": 2}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1}
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              }
+            },
+            {
+              "effect": "ForPlayer",
+              "player": {"TargetClause": 0},
+              "effects": [{"effect": "DrawCards", "count": 2}]
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {"ClauseTarget": 1},
+              "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        ],
+        "when_kicked": "Instead"
+      }
+    },
+    "text_box": "Gift a tapped Fish (You may promise an opponent a gift as you cast this spell. If you do, they create a tapped 1/1 blue Fish creature token before its other effects.)\nAs an additional cost to cast this spell, discard a card.\nTarget player draws two cards. If the gift was promised, target creature you control gets +2/+0 until end of turn."
   },
   {
     "key": "blb.scavengers_talent",

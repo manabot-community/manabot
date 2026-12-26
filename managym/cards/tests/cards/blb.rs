@@ -5653,3 +5653,234 @@ mod sunspine_lynx {
         }
     }
 }
+
+mod gift_instants {
+    use super::*;
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{card_of, hand, tapped},
+    };
+    use managym::state::card::Keyword as KW;
+
+    /// Cast `name` promising (or declining) the gift, then pick `targets`.
+    fn cast_gifted(s: &mut Scenario, name: &str, gift: bool, targets: &[Target]) {
+        cast(s, name);
+        pay_or_decline(s, gift);
+        for t in targets {
+            assert!(s.choose_target(*t), "{name}: target refused");
+        }
+        spend_colorless(s);
+    }
+
+    /// CR 702.174d: the promised opponent creates a Food before the other
+    /// effects; Crumb and Get It adds indestructible only with the gift.
+    #[test]
+    fn crumb_and_get_it_gift_gives_food_and_indestructible() {
+        for gift in [false, true] {
+            let mut s = five_color_setup(&["Crumb and Get It", "Gray Ogre"]);
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            cast_gifted(&mut s, "Crumb and Get It", gift, &[Target::Permanent(ogre)]);
+            assert!(s.battlefield_permanents_named(1, "Food Token").is_empty());
+            resolve_top(&mut s);
+            settle(&mut s);
+            let c = s.game().characteristics(ogre);
+            assert_eq!((c.power, c.toughness), (4, 4));
+            assert_eq!(c.keywords.has(KW::Indestructible), gift);
+            assert_eq!(
+                s.battlefield_permanents_named(1, "Food Token").len(),
+                usize::from(gift)
+            );
+        }
+    }
+
+    /// Ruling ae087cefcf0a: a spell whose only target is gone gives no gift.
+    #[test]
+    fn crumb_and_get_it_fizzled_gives_no_food() {
+        use crate::support::{game::force_new_card_in_hand, play::cast_card};
+        use managym::state::player::ManaPayment;
+        let mut s = five_color_setup(&["Crumb and Get It", "Gray Ogre", "Unsummon"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let bounce = force_new_card_in_hand(&mut s, 1, "Unsummon");
+        cast(&mut s, "Crumb and Get It");
+        pay_or_decline(&mut s, true);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        s.pass_priority();
+        s.set_player_mana_pool(1, "U");
+        cast_card(&mut s, bounce);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Food Token").is_empty());
+    }
+
+    #[test]
+    fn nocturnal_hunger_costs_two_life_only_without_the_gift() {
+        for gift in [false, true] {
+            let mut s = five_color_setup(&["Nocturnal Hunger", "Gray Ogre"]);
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let life = s.life(0);
+            cast_gifted(&mut s, "Nocturnal Hunger", gift, &[Target::Permanent(ogre)]);
+            resolve_top(&mut s);
+            settle(&mut s);
+            assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+            assert_eq!(s.life(0), life - if gift { 0 } else { 2 });
+            assert_eq!(
+                s.battlefield_permanents_named(1, "Food Token").len(),
+                usize::from(gift)
+            );
+        }
+    }
+
+    /// Blooming Blast: 2 to the creature, 3 more to its controller (even
+    /// when that is the caster) only with the gift; the opponent gets a
+    /// Treasure.
+    #[test]
+    fn blooming_blast_gift_hits_the_creatures_controller() {
+        for (seat, gift) in [(1usize, true), (0, true), (1, false)] {
+            let mut s = five_color_setup(&["Blooming Blast", "Gray Ogre"]);
+            let ogre = s.force_permanent_on_battlefield(seat, "Gray Ogre");
+            let lives = (s.life(0), s.life(1));
+            cast_gifted(&mut s, "Blooming Blast", gift, &[Target::Permanent(ogre)]);
+            resolve_top(&mut s);
+            settle(&mut s);
+            let hit = if gift { 3 } else { 0 };
+            let expect = if seat == 0 {
+                (lives.0 - hit, lives.1)
+            } else {
+                (lives.0, lives.1 - hit)
+            };
+            assert_eq!((s.life(0), s.life(1)), expect);
+            assert_eq!(
+                s.battlefield_permanents_named(1, "Treasure Token").len(),
+                usize::from(gift)
+            );
+        }
+    }
+
+    /// Dawn's Truce: hexproof for you and your permanents; gift adds
+    /// indestructible and gives the opponent a card first.
+    #[test]
+    fn dawns_truce_gift_adds_indestructible_and_draws_a_card() {
+        for gift in [false, true] {
+            let mut s = five_color_setup(&["Dawn's Truce", "Gray Ogre"]);
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let cards = hand(&s, 1).len();
+            cast_gifted(&mut s, "Dawn's Truce", gift, &[]);
+            resolve_top(&mut s);
+            settle(&mut s);
+            let c = s.game().characteristics(ogre);
+            use KW::{Hexproof, Indestructible};
+            assert!(c.keywords.has(Hexproof));
+            assert_eq!(c.keywords.has(Indestructible), gift);
+            assert_eq!(hand(&s, 1).len(), cards + usize::from(gift));
+        }
+    }
+
+    /// Parting Gust: without the gift the creature returns at the next end
+    /// step as a new object with a +1/+1 counter; with it, it stays exiled
+    /// and the opponent gets a tapped Fish. Tokens are not legal targets.
+    #[test]
+    fn parting_gust_returns_as_new_object_unless_gifted() {
+        for gift in [false, true] {
+            let mut s = five_color_setup(&["Parting Gust", "Gray Ogre"]);
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let card = card_of(&s, ogre);
+            cast_gifted(&mut s, "Parting Gust", gift, &[Target::Permanent(ogre)]);
+            resolve_top(&mut s);
+            settle(&mut s);
+            assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+            let fish = s.battlefield_permanents_named(1, "Fish Token");
+            assert_eq!(fish.len(), usize::from(gift));
+            if gift {
+                assert!(tapped(&s, fish[0]));
+                assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+            } else {
+                s.advance_to_step(managym::flow::turn::StepKind::End);
+                settle(&mut s);
+                let back = s.battlefield_permanents_named(1, "Gray Ogre");
+                assert_eq!(back.len(), 1);
+                assert_eq!(counters(&s, back[0]), 1);
+            }
+        }
+    }
+
+    /// Peerless Recycling: one permanent card, or two with the gift.
+    #[test]
+    fn peerless_recycling_returns_two_permanent_cards_with_the_gift() {
+        for gift in [false, true] {
+            let mut s = five_color_setup(&["Peerless Recycling", "Gray Ogre", "Sol Ring"]);
+            let a = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            let b = plant_in_graveyard(&mut s, 0, "Sol Ring");
+            cast(&mut s, "Peerless Recycling");
+            pay_or_decline(&mut s, gift);
+            assert!(s.choose_target(Target::GraveyardCard(a)));
+            assert_eq!(s.choose_target(Target::GraveyardCard(b)), gift);
+            spend_colorless(&mut s);
+            resolve_top(&mut s);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, a), Some(ZoneType::Hand));
+            assert_eq!(
+                zone_of(&s, b),
+                Some(if gift {
+                    ZoneType::Hand
+                } else {
+                    ZoneType::Graveyard
+                })
+            );
+        }
+    }
+
+    /// Consumed by Greed: the targeted opponent sacrifices a creature with
+    /// the greatest power; the gift also returns a creature card.
+    #[test]
+    fn consumed_by_greed_sacrifices_the_greatest_power_creature() {
+        for gift in [false, true] {
+            let mut s = five_color_setup(&["Consumed by Greed", "Gray Ogre", "Giant Cindermaw"]);
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+            s.force_permanent_on_battlefield(1, "Giant Cindermaw");
+            let dead = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            let mut targets = vec![Target::Player(PlayerId(1))];
+            if gift {
+                targets.push(Target::GraveyardCard(dead));
+            }
+            cast_gifted(&mut s, "Consumed by Greed", gift, &targets);
+            resolve_top(&mut s);
+            settle(&mut s);
+            assert!(s
+                .battlefield_permanents_named(1, "Giant Cindermaw")
+                .is_empty());
+            assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+            assert_eq!(
+                zone_of(&s, dead),
+                Some(if gift {
+                    ZoneType::Hand
+                } else {
+                    ZoneType::Graveyard
+                })
+            );
+        }
+    }
+
+    /// Sazacap's Brew: discard is a real cost; the gift adds a Fish and a
+    /// +2/+0 target.
+    #[test]
+    fn sazacaps_brew_discards_and_pumps_only_with_the_gift() {
+        for gift in [false, true] {
+            let mut s = five_color_setup(&["Sazacap's Brew", "Gray Ogre", "Island"]);
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            s.force_card_in_hand(0, "Island");
+            let mut targets = vec![Target::Player(PlayerId(0))];
+            if gift {
+                targets.push(Target::Permanent(ogre));
+            }
+            cast_gifted(&mut s, "Sazacap's Brew", gift, &targets);
+            settle(&mut s);
+            let c = s.game().characteristics(ogre);
+            assert_eq!(c.power, if gift { 4 } else { 2 });
+            assert_eq!(
+                s.battlefield_permanents_named(1, "Fish Token").len(),
+                usize::from(gift)
+            );
+        }
+    }
+}

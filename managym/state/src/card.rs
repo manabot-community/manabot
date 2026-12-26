@@ -6214,6 +6214,8 @@ pub enum GiftKind {
     /// "Gift a tapped Fish": the opponent creates a tapped 1/1 blue Fish
     /// token (CR 702.174f).
     TappedFish,
+    /// "Gift a Food": the opponent creates a Food token (CR 702.174d).
+    Food,
 }
 
 impl GiftKind {
@@ -6229,6 +6231,7 @@ impl GiftKind {
                 }
                 fish
             }
+            Self::Food => Effect::create_tokens("token.food", 1),
         }
     }
 
@@ -6238,6 +6241,7 @@ impl GiftKind {
             Self::Treasure => "a Treasure",
             Self::Card => "a card",
             Self::TappedFish => "a tapped Fish",
+            Self::Food => "a Food",
         }
     }
 }
