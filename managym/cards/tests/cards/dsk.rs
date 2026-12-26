@@ -6483,15 +6483,25 @@ mod permanents_part_one {
         cast(&mut s, "Threats Around Every Corner");
         resolve_top(&mut s);
         resolve_top(&mut s);
-        assert_eq!(offered_cards(&s), cards, "manifest dread offers the top two");
+        assert_eq!(
+            offered_cards(&s),
+            cards,
+            "manifest dread offers the top two"
+        );
         select_card(&mut s, cards[0]);
         resolve_top(&mut s);
         let lands = offered_cards(&s);
-        assert!(!lands.is_empty(), "the face-down entry searched for a basic land");
+        assert!(
+            !lands.is_empty(),
+            "the face-down entry searched for a basic land"
+        );
         let before = s.battlefield_permanents_named(0, "Forest").len();
         select_card(&mut s, lands[0]);
         settle(&mut s);
-        assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), before + 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Forest").len(),
+            before + 1
+        );
     }
 
     #[test]
