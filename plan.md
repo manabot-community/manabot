@@ -102,47 +102,7 @@ Batch manifest: `.lf/scratch/batch.tsv` (36 assigned Oracle IDs, 0 already admit
 
 ## Slices
 
-### `slice-1` — Core composing DSK instants/sorceries & `Murder` (20 cards + 2 tokens)
-
-- **Cards (20)**:
-  - `dsk.beastie_beatdown` — Beastie Beatdown (`dsk #210`, `5f889c95-46af-4fd9-aff2-573d5384fd58`)
-  - `dsk.commune_with_evil` — Commune with Evil (`dsk #87`, `9ab94ebe-b51b-4c6f-af43-0ed80e2808a3`)
-  - `dsk.coordinated_clobbering` — Coordinated Clobbering (`dsk #173`, `d498cd5d-5807-4297-bc8a-c0941f2f5ce2`)
-  - `dsk.demonic_counsel` — Demonic Counsel (`dsk #92`, `ff79c845-4115-4fbf-b20f-37470f2bf7fb`)
-  - `dsk.dont_make_a_sound` — Don't Make a Sound (`dsk #49`, `b5f42e59-7315-41cb-9c41-346e44f0c5fb`)
-  - `dsk.drag_to_the_roots` — Drag to the Roots (`dsk #213`, `46f46095-6479-46b0-9e59-194d83f86a46`)
-  - `dsk.emerge_from_the_cocoon` — Emerge from the Cocoon (`dsk #5`, `3ba16fbf-2d44-4337-87cb-6ff6b84a258a`)
-  - `dsk.enter_the_enigma` — Enter the Enigma (`dsk #52`, `cf5479c7-9e46-4a57-abe7-8cc670de89e4`)
-  - `dsk.final_vengeance` — Final Vengeance (`dsk #99`, `648da934-71f6-4945-a08f-09698414417b`)
-  - `dsk.give_in_to_violence` — Give In to Violence (`dsk #101`, `00ac1759-d4cc-41d5-a9b7-a89b80d2190c`)
-  - `dsk.glimmerburst` — Glimmerburst (`dsk #62`, `fe1ab8db-3994-4b6d-9eaf-75243a78b715`) + `token.glimmer` (`tdsk #4`, `475c7449-2c95-4873-94de-68a5e06cdfb8`)
-  - `dsk.horrid_vigor` — Horrid Vigor (`dsk #184`, `c175c998-7b80-4187-bdbc-5b6e0d7eac91`)
-  - `dsk.impossible_inferno` — Impossible Inferno (`dsk #140`, `a35248f9-9a4e-4758-a4c1-0e0c83e3fd75`)
-  - `dsk.jump_scare` — Jump Scare (`dsk #17`, `a2dd8903-31ca-470d-b2ff-280f6d40c794`)
-  - `dsk.live_or_die` — Live or Die (`dsk #107`, `cd81e438-e38f-42a1-b677-202dbcb3837c`)
-  - `dsk.midnight_mayhem` — Midnight Mayhem (`dsk #222`, `4fc0b94f-08b3-4fb6-9b09-2f3a215203ca`) + `token.gremlin` (`tdsk #11`, `d948b503-890a-49d5-a3cf-cb6e604851b8`)
-  - `m13.murder` — Murder (`m13 #101`, `c8676f02-cf1e-4d40-a0c5-6e5a97417898`) in `managym/cards/data/m13.json`
-  - `dsk.peer_past_the_veil` — Peer Past the Veil (`dsk #226`, `874eadb6-602e-47dc-8094-82e37ac89c94`)
-  - `dsk.winters_intervention` — Winter's Intervention (`dsk #123`, `b33d38fa-bbcf-4bcc-93a8-adbfd9c93faa`)
-  - `dsk.withering_torment` — Withering Torment (`dsk #124`, `38048d14-3463-4157-951f-1d68ec78a64e`)
-- **Non-trivial external/rules scenarios to reproduce**:
-  - `Beastie Beatdown`: requires both targets to cast; if either becomes illegal at resolution, no damage is dealt; if your creature becomes illegal, no counters placed even with Delirium (WotC rulings); with Delirium, counters apply BEFORE damage so damage uses boosted power.
-  - `Coordinated Clobbering`: 1 or 2 untapped creatures; if one becomes tapped/removed in response, it becomes an illegal target and deals 0 while the remaining legal creature still taps and deals its power; if opponent's creature becomes illegal, no damage is dealt (WotC ruling); multi-creature simultaneous damage batch with distinct powers (`DealDamage` with `by: ClauseTarget(0)` + `Property(Affected, Power)`).
-  - `Demonic Counsel`: without Delirium, searches for Demon and REVEALS it (opponent's `known_hand` sees it); with Delirium, searches for ANY card and does NOT reveal it (opponent's `known_hand` stays empty; WotC ruling); always shuffles even on fail-to-find.
-  - `Don't Make a Sound`: opponent pays `{2}` -> spell stays on stack AND caster surveils 2; opponent declines/can't pay -> spell countered and NO surveil.
-  - `Drag to the Roots`: Delirium discount locks during casting (CR 601.2f, WotC ruling); targets any nonland permanent (cannot target lands).
-  - `Midnight Mayhem`: only Gremlins controlled at resolution gain menace/lifelink/haste (a Gremlin entering later in the turn does not; WotC ruling).
-  - `Peer Past the Veil`: discards entire hand first, THEN counts distinct card types in graveyard (so discarded cards count, while `Peer Past the Veil` itself on the stack does NOT count; WotC ruling, XMage `DeliriumTest::noDeliriumTest`).
-  - `Impossible Inferno`: Delirium impulse play window lasts until end of your next turn and respects normal land/spell timing (WotC ruling).
-  - `Enter the Enigma`, `Winter's Intervention`, `Withering Torment`: illegal target fizzles the entire spell (no draw / no life gain / no life loss; WotC rulings).
-  - `Jump Scare`: layer 4 adds Enchantment + Creature + Horror in addition to existing types; layer 6 adds flying; layer 7c adds +2/+2; all expire at cleanup (triggers Eerie? No, permanent didn't enter; interacts with `Withering Torment` enchantment targeting).
-- **Card test roots**: `d_g` (`managym/cards/tests/cards/dsk.rs`), `m` (`managym/cards/tests/cards/m13.rs`), `catalog`.
-- **Focused `cargo test` filters**:
-  ```bash
-  /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 \
-    sh -c 'cd managym && MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog && cargo test -p managym-cards --test d_g dsk::dsk3_slice1 -- --test-threads 2 && cargo test -p managym-cards --test m m13::murder -- --test-threads 2'
-  ```
-- **Deleted symbols**: None.
+### `slice-1` — DONE (commit pending hash below): 20 cards + token.glimmer/token.gremlin authored via /tmp-free JSON edits; tests in `dsk.rs` `mod dsk3_slice1` (21 pass) and `m13.rs` murder. Findings: gold cost must be canonical order ({2}{W}{R}); Beastie Beatdown keeps counters when only the opponent's creature is illegal; use `Hill Giant` (not the battlefield Gray Ogre) to plant graveyard types; `spend_colorless` after `cast` before `pass_until(LookAndSelect)`. Rulings witnesses/handoff checks (refresh_printings, fixtures, rulings census) still deferred to final slice.
 
 ### `slice-2` — Complex composing DSK spells (12 cards)
 
