@@ -8740,9 +8740,9 @@ mod eluge_the_shoreless_sea {
     use super::*;
     use crate::support::{
         game::set_counters,
-        inspect::{can_cast, counters_of, top_spell},
+        inspect::{can_cast, counters_of, now, top_spell},
     };
-    use managym::state::permanent::CounterKind;
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
 
     const ELUGE: &str = "Eluge, the Shoreless Sea";
 
@@ -8776,24 +8776,39 @@ mod eluge_the_shoreless_sea {
         s.game_mut().scenario_refresh_priority().unwrap();
         let c = s.game().characteristics(e);
         assert_eq!((c.power, c.toughness), (2, 2));
+        // The characteristic-defining ability works in every zone.
+        let card = s.game().state.permanents[e].as_ref().unwrap().object;
+        let e = move_card(&mut s, card, ZoneType::Hand);
+        assert_eq!(s.game().object_pt(now(&s, e)), (2, 2));
+        let in_hand = now(&s, e);
+        let e = move_card(&mut s, in_hand, ZoneType::Graveyard);
+        s.force_permanent_on_battlefield(0, "Island");
+        assert_eq!(s.game().object_pt(now(&s, e)), (3, 3));
     }
 
     #[test]
     fn a_flooded_land_is_an_island_and_keeps_its_types() {
-        let mut s = eluge(1);
-        let forest = permanent_named(&s, "Forest");
-        // The type grant is a duration effect, so lose the flood counter and it ends.
-        let before = s.game().characteristics(forest).subtypes.clone();
-        assert!(before.iter().any(|t| t == "Forest"));
+        let mut s = five_color_setup(&[ELUGE, "Doom Blade"]);
+        s.force_permanent_on_battlefield(0, "Island");
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        cast(&mut s, ELUGE);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(forest)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, forest, CounterKind::Flood), 1);
+        let has = |s: &Scenario, t: &str| {
+            s.game()
+                .characteristics(forest)
+                .subtypes
+                .iter()
+                .any(|x| x == t)
+        };
+        assert!(has(&s, "Forest") && has(&s, "Island"), "both land types");
+        // The type grant lasts as long as the flood counter does.
         set_counters(&mut s, forest, CounterKind::Flood, 0);
         s.game_mut().scenario_refresh_priority().unwrap();
-        assert_eq!(counters_of(&s, forest, CounterKind::Flood), 0);
-        assert!(!s
-            .game()
-            .characteristics(forest)
-            .subtypes
-            .iter()
-            .any(|t| t == "Island"));
+        assert!(has(&s, "Forest") && !has(&s, "Island"));
     }
 
     #[test]
