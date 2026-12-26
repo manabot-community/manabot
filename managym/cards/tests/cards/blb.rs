@@ -8572,7 +8572,6 @@ mod alania_divergent_storm {
     }
 
     #[test]
-    #[ignore = "blb.alania_divergent_storm: SourceRelation::Other does not exclude the spell Alania became; needs the cast-self link (plan.md M-Alania)"]
     fn alania_herself_cast_this_turn_does_not_use_up_the_first_otter() {
         // Alania entered by being cast; "other than Alania" leaves the next
         // Otter as the first one counted.
@@ -8587,6 +8586,29 @@ mod alania_divergent_storm {
         cast(&mut s, "Coruscation Mage");
         settle_answering_may(&mut s, true);
         assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand + 1);
+    }
+
+    #[test]
+    fn a_blinked_alania_counts_her_own_earlier_cast() {
+        // The returned Alania is a new object that was never cast, so the
+        // spell that became her no longer sits outside "other than Alania".
+        let mut s = five_color_setup(&[ALANIA, "Ephemerate", "Coruscation Mage"]);
+        cast(&mut s, ALANIA);
+        crate::support::play::spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        let first = s.battlefield_permanents_named(0, ALANIA)[0];
+        cast(&mut s, "Ephemerate");
+        assert!(s.choose_target(Target::Permanent(first)));
+        // Ephemerate is the first instant: decline the copy.
+        settle_answering_may(&mut s, false);
+        let blinked = s.battlefield_permanents_named(0, ALANIA);
+        assert_eq!(blinked.len(), 1);
+        assert_ne!(blinked[0], first, "a new object");
+        let opp_hand = s.zone_size(1, ZoneType::Hand);
+        cast(&mut s, "Coruscation Mage");
+        settle_answering_may(&mut s, true);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand, "not the first Otter");
     }
 
     #[test]
