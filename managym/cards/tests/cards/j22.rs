@@ -281,7 +281,11 @@ fn mild_mannered_librarian_still_draws_when_destroyed_in_response() {
     resolve_top(&mut s);
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
-    assert_eq!(s.battlefield_permanents_named(0, "Mild-Mannered Librarian").len(), 0);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Mild-Mannered Librarian")
+            .len(),
+        0
+    );
 }
 
 /// Cranial Insertion 3912#q1: Kogla's ability needs a Human, so it only saves
@@ -312,7 +316,9 @@ fn kogla_returns_the_librarian_only_while_it_is_still_a_human() {
             kogla_ability(&mut s);
         }
         settle(&mut s);
-        let back = s.battlefield_permanents_named(0, "Mild-Mannered Librarian").is_empty();
+        let back = s
+            .battlefield_permanents_named(0, "Mild-Mannered Librarian")
+            .is_empty();
         assert_eq!(back, !kogla_first, "kogla_first={kogla_first}");
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1 + usize::from(back));
     }

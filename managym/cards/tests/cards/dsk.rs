@@ -6750,9 +6750,7 @@ mod dsk3_slice2 {
 
 mod dsk3_slice4 {
     use crate::support::{
-        game::{
-            five_color_setup, force_new_card_in_hand, move_card, until_end_of_turn, Scenario,
-        },
+        game::{five_color_setup, force_new_card_in_hand, move_card, until_end_of_turn, Scenario},
         inspect::{card_of, find_owned_card_off_battlefield, zone_of},
         play::{cast_card, castable, settle},
     };
@@ -6892,7 +6890,12 @@ mod dsk3_slice5 {
 
     const NAME: &str = "Say Its Name";
 
-    fn in_graveyard(copies: usize) -> (crate::support::game::Scenario, Vec<managym::state::game_object::ObjectId>) {
+    fn in_graveyard(
+        copies: usize,
+    ) -> (
+        crate::support::game::Scenario,
+        Vec<managym::state::game_object::ObjectId>,
+    ) {
         let mut s = five_color_setup(&[NAME, "Gray Ogre"]);
         let ids = (0..copies)
             .map(|_| {
@@ -6925,7 +6928,10 @@ mod dsk3_slice5 {
 
     #[test]
     fn the_spell_mills_three_then_may_return_a_creature_or_land() {
-        use crate::support::{game::pin_library_top, play::{cast_card, select_card}};
+        use crate::support::{
+            game::pin_library_top,
+            play::{cast_card, select_card},
+        };
         let mut s = five_color_setup(&[NAME, "Gray Ogre", "Forest", "Plains"]);
         let top = pin_library_top(&mut s, 0, &["Plains", "Gray Ogre", "Forest"]);
         let spell = force_new_card_in_hand(&mut s, 0, NAME);
@@ -6952,5 +6958,361 @@ mod dsk3_slice5 {
         {
             s.step_action(0);
         }
+    }
+}
+
+/// WotC rulings on the DSK 3 instants and sorceries (CR 608.2b fizzling,
+/// CR 601.2c target counts, CR 117.1c timing of permissions).
+mod dsk3_rulings {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, pin_top, plant_in_graveyard, Scenario},
+        inspect::{card_of, library, permanent, zone_of},
+        play::{cast, castable, resolve_top, settle, settle_answering_may, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    fn setup(spell: &str, extra: &[&str]) -> Scenario {
+        let mut names = vec![spell];
+        names.extend_from_slice(extra);
+        names.extend_from_slice(&["Hill Giant", "Gray Ogre", "Forest", "Sol Ring"]);
+        five_color_setup(&names)
+    }
+
+    /// Cast `spell` at one creature, then remove the creature before resolution.
+    fn fizzled(spell: &str, controller: usize) -> Scenario {
+        let mut s = setup(spell, &[]);
+        let target = s.force_permanent_on_battlefield(controller, "Gray Ogre");
+        cast(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(target)), "{spell}");
+        spend_colorless(&mut s);
+        let card = card_of(&s, target);
+        s.game_mut().move_object(card, ZoneType::Exile);
+        settle(&mut s);
+        s
+    }
+
+    #[test]
+    fn unwanted_remake_with_an_illegal_target_manifests_nothing() {
+        let s = fizzled("Unwanted Remake", 1);
+        assert!(s
+            .game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .all(|p| !p.entered_face_down));
+    }
+
+    #[test]
+    fn vanish_from_sight_with_an_illegal_target_does_nothing() {
+        let s = fizzled("Vanish from Sight", 1);
+        assert_eq!(s.zone_size(1, ZoneType::Library), library(&s, 1).len());
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 1);
+    }
+
+    #[test]
+    fn vengeful_possession_with_an_illegal_target_steals_nothing() {
+        let s = fizzled("Vengeful Possession", 1);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
+
+    #[test]
+    fn waltz_of_rage_with_an_illegal_target_deals_no_damage_and_exiles_nothing() {
+        let mut s = setup("Waltz of Rage", &[]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let other = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Waltz of Rage");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        let card = card_of(&s, giant);
+        s.game_mut().move_object(card, ZoneType::Exile);
+        settle(&mut s);
+        assert_eq!(permanent(&s, other).damage, 0);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+    }
+
+    #[test]
+    fn winters_intervention_with_an_illegal_target_gains_no_life() {
+        let s = fizzled("Winter's Intervention", 1);
+        s.assert_life(0, 20);
+    }
+
+    #[test]
+    fn withering_torment_with_an_illegal_target_costs_no_life() {
+        let s = fizzled("Withering Torment", 1);
+        s.assert_life(0, 20);
+    }
+
+    #[test]
+    fn beastie_beatdown_cannot_be_cast_without_both_targets() {
+        for opponent_creature in [false, true] {
+            let mut s = setup("Beastie Beatdown", &[]);
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+            if opponent_creature {
+                s.force_permanent_on_battlefield(1, "Hill Giant");
+            }
+            let spell = move_to_hand(&mut s, "Beastie Beatdown");
+            s.set_player_mana_pool(0, "RG");
+            assert_eq!(castable(&mut s, spell), opponent_creature);
+        }
+    }
+
+    #[test]
+    fn cathartic_parting_may_shuffle_with_no_graveyard_target() {
+        let mut s = setup("Cathartic Parting", &["Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let ring_card = card_of(&s, ring);
+        cast(&mut s, "Cathartic Parting");
+        assert!(s.choose_target(Target::Permanent(ring)));
+        spend_colorless(&mut s);
+        settle_answering_may(&mut s, true);
+        assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Library));
+    }
+
+    #[test]
+    fn come_back_wrong_leaves_no_priority_between_destroy_and_return() {
+        let mut s = setup("Come Back Wrong", &[]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        cast(&mut s, "Come Back Wrong");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        // The first priority after resolution already shows the creature back.
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert_ne!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn coordinated_clobbering_with_one_illegal_creature_still_taps_and_hits_with_the_other() {
+        let mut s = setup("Coordinated Clobbering", &["Serra Angel"]);
+        let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let b = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Serra Angel");
+        cast(&mut s, "Coordinated Clobbering");
+        for t in [a, b, theirs] {
+            assert!(s.choose_target(Target::Permanent(t)));
+        }
+        spend_colorless(&mut s);
+        let gone = card_of(&s, a);
+        s.game_mut().move_object(gone, ZoneType::Exile);
+        settle(&mut s);
+        assert!(crate::support::inspect::tapped(&s, b));
+        assert_eq!(
+            permanent(&s, theirs).damage,
+            s.game().characteristics(b).power
+        );
+    }
+
+    #[test]
+    fn trial_of_agony_with_one_illegal_target_picks_the_remaining_creature() {
+        let mut s = setup("Trial of Agony", &[]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let giant_card = card_of(&s, giant);
+        cast(&mut s, "Trial of Agony");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        let gone = card_of(&s, ogre);
+        s.game_mut().move_object(gone, ZoneType::Exile);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn vengeful_possession_targets_untapped_and_own_creatures() {
+        for owner in [0, 1] {
+            let mut s = setup("Vengeful Possession", &[]);
+            let ogre = s.force_permanent_on_battlefield(owner, "Gray Ogre");
+            cast(&mut s, "Vengeful Possession");
+            assert!(s.choose_target(Target::Permanent(ogre)), "owner={owner}");
+        }
+    }
+
+    #[test]
+    fn impossible_inferno_exiled_cards_follow_normal_timing() {
+        let mut s = setup(
+            "Impossible Inferno",
+            &["Serra Angel", "Lightning Bolt", "Plains"],
+        );
+        let theirs = s.force_permanent_on_battlefield(1, "Serra Angel");
+        for name in ["Hill Giant", "Lightning Bolt", "Plains", "Sol Ring"] {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        let top = pin_top(&mut s, &["Gray Ogre"]);
+        cast(&mut s, "Impossible Inferno");
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+        s.set_player_mana_pool(0, "2R");
+        assert!(castable(&mut s, top[0]), "castable in the main phase");
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        s.set_player_mana_pool(0, "2R");
+        assert!(!castable(&mut s, top[0]), "a creature is sorcery speed");
+    }
+
+    #[test]
+    #[ignore = "dsk.demonic_counsel bf9d403ef5e5: the delirium search emits CardRevealed although no Reveal instruction runs"]
+    fn demonic_counsel_reveals_a_demon_but_not_a_card_found_with_delirium() {
+        use managym::flow::event::GameEvent;
+        for d in [false, true] {
+            let mut s = setup(
+                "Demonic Counsel",
+                &["Abyssal Harvester", "Lightning Bolt", "Plains"],
+            );
+            if d {
+                for name in ["Hill Giant", "Lightning Bolt", "Plains", "Sol Ring"] {
+                    plant_in_graveyard(&mut s, 0, name);
+                }
+            }
+            cast(&mut s, "Demonic Counsel");
+            spend_colorless(&mut s);
+            let cursor = s.game().state.events.len();
+            crate::support::play::search_select(&mut s, |n| n == "Abyssal Harvester");
+            let revealed = s
+                .game()
+                .state
+                .events
+                .iter()
+                .skip(cursor)
+                .any(|e| matches!(e, GameEvent::CardRevealed { .. }));
+            assert_eq!(revealed, !d, "delirium={d}");
+        }
+    }
+
+    #[test]
+    fn untimely_malfunction_chooses_the_new_target_on_resolution() {
+        let mut s = setup("Untimely Malfunction", &["Giant Growth"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let growth = cast(&mut s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        s.set_player_mana_pool(0, "1R");
+        cast(&mut s, "Untimely Malfunction");
+        crate::support::play::choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::StackSpell(growth)));
+        s.advance_until(
+            |s| s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget,
+            "no new target".into(),
+        );
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).power, 2);
+        assert_eq!(s.game().characteristics(giant).power, 6);
+    }
+
+    #[test]
+    fn untimely_malfunction_cannot_retarget_a_spell_with_two_targets() {
+        let mut s = setup("Untimely Malfunction", &["Trial of Agony"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let trial = cast(&mut s, "Trial of Agony");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        s.set_player_mana_pool(0, "1R");
+        cast(&mut s, "Untimely Malfunction");
+        assert!(!s.action_space().actions.iter().any(|a| matches!(
+            a,
+            managym::agent::action::Action::ChooseMode { mode: 1, .. }
+        )));
+        let _ = trial;
+    }
+
+    #[test]
+    fn untimely_malfunction_does_not_remove_a_creature_from_combat() {
+        use managym::{agent::action::Action, flow::turn::StepKind};
+        let mut s = setup("Untimely Malfunction", &[]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre_card = card_of(&s, ogre);
+        crate::support::game::clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        s.declare_attack();
+        s.advance_until(
+            |s| {
+                s.action_space().actions.iter().any(|a| {
+                    matches!(
+                        a,
+                        Action::DeclareBlocker {
+                            attacker: Some(_),
+                            ..
+                        }
+                    )
+                })
+            },
+            "no block offered".into(),
+        );
+        s.declare_block();
+        s.advance_until(
+            |s| s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority,
+            "no priority".into(),
+        );
+        s.set_player_mana_pool(0, "1R");
+        cast(&mut s, "Untimely Malfunction");
+        crate::support::play::choose_mode(&mut s, 2);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        s.advance_to_step(StepKind::CombatDamage);
+        s.advance_to_step(StepKind::EndOfCombat);
+        s.assert_life(1, 20);
+        assert_eq!(
+            zone_of(&s, ogre_card),
+            Some(ZoneType::Graveyard),
+            "the blocker still blocked"
+        );
+    }
+
+    #[test]
+    fn waltz_of_rage_uses_the_power_when_it_resolves() {
+        let mut s = setup("Waltz of Rage", &[]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        cast(&mut s, "Waltz of Rage");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        crate::support::game::set_counters(
+            &mut s,
+            ogre,
+            managym::state::permanent::CounterKind::PlusOnePlusOne,
+            1,
+        );
+        let card = card_of(&s, giant);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn waltz_of_rage_damage_comes_from_the_creature() {
+        let mut s = setup("Waltz of Rage", &["Typhoid Rats"]);
+        let rats = s.force_permanent_on_battlefield(0, "Typhoid Rats");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let card = card_of(&s, giant);
+        cast(&mut s, "Waltz of Rage");
+        assert!(s.choose_target(Target::Permanent(rats)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        // One point of deathtouch damage is lethal only from a deathtouch source.
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn waltz_of_rage_exiled_cards_follow_normal_timing() {
+        let mut s = setup("Waltz of Rage", &[]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let top = pin_top(&mut s, &["Gray Ogre"]);
+        cast(&mut s, "Waltz of Rage");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+        s.set_player_mana_pool(0, "2R");
+        assert!(castable(&mut s, top[0]));
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        s.set_player_mana_pool(0, "2R");
+        assert!(!castable(&mut s, top[0]));
     }
 }

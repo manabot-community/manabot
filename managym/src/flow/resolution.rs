@@ -1063,14 +1063,14 @@ impl ValueEnv for GameValueEnv<'_> {
                     frame
                         .spent
                         .referred_as(How::Discarded)
-                        .filter(|&object| {
-                            match self.game.paid_appearance(object, How::Discarded) {
+                        .filter(
+                            |&object| match self.game.paid_appearance(object, How::Discarded) {
                                 Some(now) => self.matches(now, predicate),
                                 None => self
                                     .game
                                     .printing_matches_predicate(object, predicate, self.asker),
-                            }
-                        })
+                            },
+                        )
                         .count() as i32,
                 );
             }
