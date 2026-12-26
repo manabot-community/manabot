@@ -6067,6 +6067,56 @@ mod thirteen_life_duals {
             tapped_dual_land_pays_either_color(name, colors, |_, _| {});
         }
     }
+
+    /// Genesis Wave puts a shock land and a thirteen-life dual onto the
+    /// battlefield in one event: the dual reads life totals from before the
+    /// shock land's payment (CR 614.12, 616.1).
+    fn enter_with_shock_land(life: i32, pay: bool, shock_first: bool) -> (i32, bool) {
+        use crate::support::{
+            game::five_color_unfunded_setup,
+            play::{cast, choose_mode, pay_or_decline, select_card},
+        };
+
+        let dual = "Abandoned Campground";
+        let mut s = five_color_unfunded_setup(&["Genesis Wave", dual, "Watery Grave"]);
+        s.set_player_mana_pool(0, "4GGG");
+        s.game_mut().state.players[0].life = life;
+        s.game_mut().state.players[1].life = life;
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let order = if shock_first {
+            ["Watery Grave", dual]
+        } else {
+            [dual, "Watery Grave"]
+        };
+        let top = pin_top(&mut s, &order);
+        cast(&mut s, "Genesis Wave");
+        choose_mode(&mut s, 2);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        for &card in &top {
+            select_card(&mut s, card);
+        }
+        for _ in 0..8 {
+            if s.action_space().kind == ActionSpaceKind::PayOrNot {
+                pay_or_decline(&mut s, pay);
+            } else {
+                break;
+            }
+        }
+        settle(&mut s);
+        let land = permanent_named(&s, dual);
+        (s.life(0), tapped(&s, land))
+    }
+
+    #[test]
+    fn dual_entering_with_a_shock_land_uses_life_before_the_shock_payment() {
+        for shock_first in [true, false] {
+            // 14 life: the dual enters tapped even though paying 2 leaves 12.
+            assert_eq!(enter_with_shock_land(14, true, shock_first), (12, true));
+            assert_eq!(enter_with_shock_land(14, false, shock_first), (14, true));
+            // 13 life: the dual enters untapped.
+            assert_eq!(enter_with_shock_land(13, false, shock_first), (13, false));
+        }
+    }
 }
 
 /// Eight Duskmourn Rooms whose doors compose existing effects: each is cast
