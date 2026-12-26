@@ -1015,6 +1015,41 @@
     "text_box": "Deathtouch\nWhenever you draw a card, you gain 2 life.\nWhenever an opponent draws a card, they lose 2 life."
   },
   {
+    "key": "dmu.shore_up",
+    "scryfall_id": "9d933bf1-14f0-4150-a0d2-6b845b9624cf",
+    "name": "Shore Up",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"ClauseTarget": 0},
+        "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"ClauseTarget": 0},
+        "modification": {"AddKeywords": ["hexproof"]},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "Untap", "what": {"ClauseTarget": 0}}
+    ],
+    "text_box": "Target creature you control gets +1/+1 and gains hexproof until end of turn. Untap it. (It can't be the target of spells or abilities your opponents control.)"
+  },
+  {
     "key": "dmu.take_up_the_shield",
     "scryfall_id": "851e842e-a497-4c36-90ee-8d64f806c378",
     "name": "Take Up the Shield",
