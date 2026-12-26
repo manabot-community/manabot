@@ -6063,7 +6063,11 @@ fn harvestrite_host_fizzled_trigger_does_not_count_as_a_resolution() {
     assert!(s.choose_target(Target::Permanent(survivor)));
     settle(&mut s);
     assert_eq!(s.game().characteristics(survivor).power, 3);
-    assert_eq!(hand(&s, 0).len(), before, "the fizzled trigger was not the first resolution");
+    assert_eq!(
+        hand(&s, 0).len(),
+        before,
+        "the fizzled trigger was not the first resolution"
+    );
 }
 
 #[test]
@@ -6726,6 +6730,42 @@ fn helga_pays_hill_giant_by_manual_and_auto_spends_but_never_gray_ogre() {
             "auto={auto}"
         );
     }
+}
+
+/// CR 106.6: Helga's restricted mana need not all go to one spell: with
+/// power 6, Hill Giant takes four and the two left in the pool pay a
+/// Walking Ballista at X = 1 (Helga ruling 4).
+#[test]
+fn helga_mana_splits_across_two_creature_spells() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand, set_counters},
+        inspect::can_cast,
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s =
+        five_color_unfunded_setup(&["Helga, Skittish Seer", "Hill Giant", "Walking Ballista"]);
+    let helga = s.force_permanent_on_battlefield(0, "Helga, Skittish Seer");
+    clear_summoning_sickness(&mut s, helga);
+    set_counters(&mut s, helga, CounterKind::PlusOnePlusOne, 5);
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    let ballista = force_new_card_in_hand(&mut s, 0, "Walking Ballista");
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, giant);
+    let mut guard = 0;
+    while s.action_space().kind == ActionSpaceKind::PayOrNot && guard < 4 {
+        guard += 1;
+        crate::support::play::choose(
+            &mut s,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == helga),
+        );
+    }
+    settle(&mut s);
+    assert!(s.game().state.permanents[helga].as_ref().unwrap().tapped);
+    assert!(
+        can_cast(&s, ballista),
+        "Helga's two leftover mana still pay the second creature spell"
+    );
 }
 
 /// CR 106.4: Helga adds mana equal to her power, so a power of zero or less

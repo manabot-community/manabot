@@ -3988,9 +3988,12 @@ fn gift_completion_projects_while_the_delivery_order_is_pending() {
     );
     for _ in 0..8 {
         let space = game.action_space().unwrap();
-        if game.state.suspended_decision.as_ref().is_some_and(|d| {
-            matches!(d.decision, Decision::OrderReplacement { .. })
-        }) {
+        if game
+            .state
+            .suspended_decision
+            .as_ref()
+            .is_some_and(|d| matches!(d.decision, Decision::OrderReplacement { .. }))
+        {
             break;
         }
         let slot = space
