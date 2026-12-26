@@ -6190,7 +6190,7 @@ pub enum Effect {
     ForEachColor {
         effects: Vec<Effect>,
     },
-    // compatibility: move to RuntimeOp in Phase 5
+    // Runtime-only until Phase 5 (move to RuntimeOp).
     /// Internal cursor emitted by `ForEachColor`: the color the following
     /// instructions read, and whether the iteration is still running.
     #[author(runtime)]

@@ -164,7 +164,7 @@ impl Analysis<'_> {
 
     fn effect(&mut self, effect: &Effect) {
         match effect {
-            // compatibility: move to RuntimeOp in Phase 5
+            // Runtime-only until Phase 5 (move to RuntimeOp).
             Effect::BindColor { .. } => self.runtime_op = Some("BindColor"),
             Effect::RestoreController(_) => self.runtime_op = Some("RestoreController"),
             Effect::EnterRoom { .. } => self.runtime_op = Some("EnterRoom"),
