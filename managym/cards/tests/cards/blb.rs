@@ -537,7 +537,7 @@ fn lunar_convocation_counts_equal_gain_and_loss_then_resets() {
 #[test]
 fn bakersbane_duo_triggers_once_per_listener_at_committed_spell_payment() {
     use crate::support::{
-        game::plant_in_graveyard,
+        game::{force_new_card_in_hand, plant_in_graveyard},
         inspect::top_spell,
         play::{activate_first, cast_card, enter_and_settle, pass_until, play_and_settle},
     };
