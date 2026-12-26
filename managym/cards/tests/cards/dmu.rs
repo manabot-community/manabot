@@ -2647,3 +2647,23 @@ fn crystal_grotto_scries_when_it_enters() {
     s.game_mut().scenario_refresh_priority().unwrap();
     pass_until(&mut s, ActionSpaceKind::Scry);
 }
+
+/// Shore Up pumps and untaps only your own creature, which gains hexproof.
+#[test]
+fn shore_up_pumps_untaps_and_protects_your_creature() {
+    use crate::support::play::{cast, settle};
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_setup(&["Shore Up", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    let base = s.game().characteristics(ogre).power;
+    cast(&mut s, "Shore Up");
+    assert!(!s.choose_target(Target::Permanent(theirs)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let c = s.game().characteristics(ogre);
+    assert_eq!(c.power, base + 1);
+    assert!(c.keywords.has(Keyword::Hexproof));
+    assert!(!s.game().state.permanents[ogre].as_ref().unwrap().tapped);
+}

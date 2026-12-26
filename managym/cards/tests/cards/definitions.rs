@@ -3213,6 +3213,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Nine-Lives Familiar",
             "Old Hob, Alleycat Blues",
             "Otherworldly Journey",
+            "Parting Gust",
             "Phelia, Exuberant Shepherd",
             "Phyrexian Dragon Engine",
             "Priest of Fell Rites",
