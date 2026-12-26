@@ -1,5 +1,44 @@
 [
   {
+    "key": "dsk.abandoned_campground",
+    "scryfall_id": "ee0565f5-ebdb-43f9-bbb4-0485b1968937",
+    "name": "Abandoned Campground",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Player",
+              "who": "EachPlayer",
+              "quantity": "LifeTotal",
+              "aggregate": "Min"
+            },
+            "op": "Le",
+            "right": 13
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless a player has 13 or less life.\n{T}: Add {W} or {U}."
+  },
+  {
     "key": "dsk.abhorrent_oculus",
     "scryfall_id": "5f89402a-ef5c-47c1-8cef-f40920f98fac",
     "name": "Abhorrent Oculus",
@@ -135,6 +174,45 @@
     "text_box": "{T}: Add {B}.\n{T}: Add {R}. Activate only if you control a Swamp or a Mountain."
   },
   {
+    "key": "dsk.bleeding_woods",
+    "scryfall_id": "cb224874-aff5-461f-82ee-89b06663231a",
+    "name": "Bleeding Woods",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Player",
+              "who": "EachPlayer",
+              "quantity": "LifeTotal",
+              "aggregate": "Min"
+            },
+            "op": "Le",
+            "right": 13
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless a player has 13 or less life.\n{T}: Add {R} or {G}."
+  },
+  {
     "key": "dsk.chainsaw",
     "scryfall_id": "54e0c2cd-fa5f-427d-8e15-6066f002a8e3",
     "name": "Chainsaw",
@@ -230,6 +308,133 @@
       }
     ],
     "text_box": "Haste\nWhen this creature dies, exile the top card of your library. You may play it until the end of your next turn."
+  },
+  {
+    "key": "dsk.defiled_crypt",
+    "scryfall_id": "d94fb4da-0d3f-4d84-966b-914b84b23289",
+    "name": "Defiled Crypt // Cadaver Lab",
+    "types": ["Enchantment"],
+    "subtypes": ["Room"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Defiled Crypt",
+          "mana_cost": "{3}{B}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {
+                  "when": "OnceEachTurn",
+                  "condition": {"when": "LeavesGraveyard", "whose": "You", "per": "Batch"}
+                },
+                "program": [
+                  {"effect": "CreateToken", "token": "token.horror_2_2_b_enchantment", "count": 1}
+                ]
+              }
+            }
+          ],
+          "text_box": "Whenever one or more cards leave your graveyard, create a 2/2 black Horror enchantment creature token. This ability triggers only once each turn.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        },
+        "right": {
+          "name": "Cadaver Lab",
+          "mana_cost": "{B}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "UnlocksDoor", "door": "right_door_unlocked"},
+                "program": [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Graveyard"],
+                        "whose": {"owned_by": "You"},
+                        "card_type": "Creature"
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+                  }
+                ]
+              }
+            }
+          ],
+          "text_box": "When you unlock this door, return target creature card from your graveyard to your hand.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        }
+      }
+    }
+  },
+  {
+    "key": "dsk.derelict_attic",
+    "scryfall_id": "2cae24c1-53f1-4f3f-8795-b634c46a17c4",
+    "name": "Derelict Attic // Widow's Walk",
+    "types": ["Enchantment"],
+    "subtypes": ["Room"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Derelict Attic",
+          "mana_cost": "{2}{B}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "UnlocksDoor", "door": "left_door_unlocked"},
+                "program": [
+                  {"effect": "DrawCards", "count": 2},
+                  {"effect": "LoseLife", "player": "You", "amount": 2}
+                ]
+              }
+            }
+          ],
+          "text_box": "When you unlock this door, you draw two cards and you lose 2 life.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        },
+        "right": {
+          "name": "Widow's Walk",
+          "mana_cost": "{3}{B}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {
+                  "when": "Attacks",
+                  "subject": {
+                    "Matching": {
+                      "whose": {"controlled_by": "You"},
+                      "predicate": {"card_type": "Creature"}
+                    }
+                  },
+                  "per": "Object",
+                  "attackers": "Alone"
+                },
+                "program": [
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "Triggering",
+                    "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+                    "duration": "EndOfTurn"
+                  },
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "Triggering",
+                    "modification": {"AddKeywords": ["deathtouch"]},
+                    "duration": "EndOfTurn"
+                  }
+                ]
+              }
+            }
+          ],
+          "text_box": "Whenever a creature you control attacks alone, it gets +1/+0 and gains deathtouch until end of turn.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        }
+      }
+    }
   },
   {
     "key": "dsk.dissection_tools",
@@ -500,6 +705,45 @@
       }
     ],
     "text_box": "Flash\nEerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, draw a card."
+  },
+  {
+    "key": "dsk.etched_cornfield",
+    "scryfall_id": "f8900b89-0e10-4602-bba2-da8d60ea5885",
+    "name": "Etched Cornfield",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Player",
+              "who": "EachPlayer",
+              "quantity": "LifeTotal",
+              "aggregate": "Min"
+            },
+            "op": "Le",
+            "right": 13
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless a player has 13 or less life.\n{T}: Add {G} or {W}."
   },
   {
     "key": "dsk.exorcise",
@@ -824,6 +1068,63 @@
     "text_box": "Flying\nWhen this creature enters, return an enchantment card from your graveyard to your hand or unlock a locked door of a Room you control.\nEerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, create a 3/1 white Spirit creature token with flying."
   },
   {
+    "key": "dsk.glassworks",
+    "scryfall_id": "fe32f667-8d9f-4414-913e-256cbc2fbc45",
+    "name": "Glassworks // Shattered Yard",
+    "types": ["Enchantment"],
+    "subtypes": ["Room"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Glassworks",
+          "mana_cost": "{2}{R}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "UnlocksDoor", "door": "left_door_unlocked"},
+                "program": [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "Opponent"},
+                        "card_type": "Creature"
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [{"effect": "DealDamage", "amount": 4, "what": "Target"}]
+                  }
+                ]
+              }
+            }
+          ],
+          "text_box": "When you unlock this door, this Room deals 4 damage to target creature an opponent controls.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        },
+        "right": {
+          "name": "Shattered Yard",
+          "mana_cost": "{4}{R}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+                "program": [
+                  {"effect": "DealDamage", "amount": 1, "what": {"Players": "EachOpponent"}}
+                ]
+              }
+            }
+          ],
+          "text_box": "At the beginning of your end step, this Room deals 1 damage to each opponent.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        }
+      }
+    }
+  },
+  {
     "key": "dsk.gloomlake_verge",
     "scryfall_id": "83f510b7-4cbd-4883-9c26-c8824bc668ac",
     "name": "Gloomlake Verge",
@@ -859,6 +1160,65 @@
       }
     ],
     "text_box": "{T}: Add {U}.\n{T}: Add {B}. Activate only if you control an Island or a Swamp."
+  },
+  {
+    "key": "dsk.grand_entryway",
+    "scryfall_id": "ef8a8ba7-f955-425d-9a16-816fc48a2a83",
+    "name": "Grand Entryway // Elegant Rotunda",
+    "types": ["Enchantment"],
+    "subtypes": ["Room"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Grand Entryway",
+          "mana_cost": "{1}{W}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "UnlocksDoor", "door": "left_door_unlocked"},
+                "program": [
+                  {"effect": "CreateToken", "token": "token.glimmer_1_1_w_enchantment", "count": 1}
+                ]
+              }
+            }
+          ],
+          "text_box": "When you unlock this door, create a 1/1 white Glimmer enchantment creature token.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        },
+        "right": {
+          "name": "Elegant Rotunda",
+          "mana_cost": "{2}{W}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "UnlocksDoor", "door": "right_door_unlocked"},
+                "program": [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                      "max": 2
+                    },
+                    "effects": [
+                      {
+                        "effect": "PutCounters",
+                        "on": "AllTargets",
+                        "kind": "plus_one_plus_one",
+                        "amount": 1
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ],
+          "text_box": "When you unlock this door, put a +1/+1 counter on each of up to two target creatures.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        }
+      }
+    }
   },
   {
     "key": "dsk.hushwood_verge",
@@ -978,6 +1338,45 @@
     "text_box": "Ninjutsu {1}{U}{B}\nDuring your turn, as long as Kaito has one or more loyalty counters on him, he's a 3/4 Ninja creature and has hexproof.\n+1: You get an emblem with \"Ninjas you control get +1/+1.\"\n0: Surveil 2. Then draw a card for each opponent who lost life this turn.\n−2: Tap target creature. Put two stun counters on it."
   },
   {
+    "key": "dsk.lakeside_shack",
+    "scryfall_id": "a9367acd-393a-4966-ba60-af2ecd4e7596",
+    "name": "Lakeside Shack",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Player",
+              "who": "EachPlayer",
+              "quantity": "LifeTotal",
+              "aggregate": "Min"
+            },
+            "op": "Le",
+            "right": 13
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless a player has 13 or less life.\n{T}: Add {G} or {U}."
+  },
+  {
     "key": "dsk.leyline_of_resonance",
     "scryfall_id": "92c5f0e3-345a-40a8-9cda-565a62156692",
     "name": "Leyline of Resonance",
@@ -1017,6 +1416,198 @@
     "types": ["Sorcery"],
     "spell_effects": ["ManifestDread"],
     "text_box": "Manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
+    "key": "dsk.meat_locker",
+    "scryfall_id": "b3c773f0-9e65-48de-a362-a9a943198693",
+    "name": "Meat Locker // Drowned Diner",
+    "types": ["Enchantment"],
+    "subtypes": ["Room"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Meat Locker",
+          "mana_cost": "{2}{U}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "UnlocksDoor", "door": "left_door_unlocked"},
+                "program": [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                      "max": 1
+                    },
+                    "effects": [
+                      {"effect": "Tap", "what": "Target"},
+                      {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 2}
+                    ]
+                  }
+                ]
+              }
+            }
+          ],
+          "text_box": "When you unlock this door, tap up to one target creature and put two stun counters on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        },
+        "right": {
+          "name": "Drowned Diner",
+          "mana_cost": "{3}{U}{U}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "UnlocksDoor", "door": "right_door_unlocked"},
+                "program": [{"effect": "DrawCards", "count": 3}, {"effect": "Discard"}]
+              }
+            }
+          ],
+          "text_box": "When you unlock this door, draw three cards, then discard a card.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        }
+      }
+    }
+  },
+  {
+    "key": "dsk.moldering_gym",
+    "scryfall_id": "245d5a61-c40c-4039-aea8-3ad61415b8f0",
+    "name": "Moldering Gym // Weight Room",
+    "types": ["Enchantment"],
+    "subtypes": ["Room"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Moldering Gym",
+          "mana_cost": "{2}{G}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "UnlocksDoor", "door": "left_door_unlocked"},
+                "program": [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Library"},
+                    "predicate": {"supertype": "basic", "card_type": "Land"},
+                    "max": 1,
+                    "effects": [
+                      {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                      "ShuffleLibrary"
+                    ],
+                    "if_declined": ["ShuffleLibrary"]
+                  }
+                ]
+              }
+            }
+          ],
+          "text_box": "When you unlock this door, search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        },
+        "right": {
+          "name": "Weight Room",
+          "mana_cost": "{5}{G}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "UnlocksDoor", "door": "right_door_unlocked"},
+                "program": [
+                  "ManifestDread",
+                  {
+                    "effect": "PutCounters",
+                    "on": "Moved",
+                    "kind": "plus_one_plus_one",
+                    "amount": 3
+                  }
+                ]
+              }
+            }
+          ],
+          "text_box": "When you unlock this door, manifest dread, then put three +1/+1 counters on that creature.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        }
+      }
+    }
+  },
+  {
+    "key": "dsk.murky_sewer",
+    "scryfall_id": "6098d8be-4e3f-455d-8799-91435bf45a1c",
+    "name": "Murky Sewer",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Player",
+              "who": "EachPlayer",
+              "quantity": "LifeTotal",
+              "aggregate": "Min"
+            },
+            "op": "Le",
+            "right": 13
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless a player has 13 or less life.\n{T}: Add {U} or {B}."
+  },
+  {
+    "key": "dsk.neglected_manor",
+    "scryfall_id": "11cf1531-8a3c-4e28-a114-d3a342b33bb6",
+    "name": "Neglected Manor",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Player",
+              "who": "EachPlayer",
+              "quantity": "LifeTotal",
+              "aggregate": "Min"
+            },
+            "op": "Le",
+            "right": 13
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless a player has 13 or less life.\n{T}: Add {W} or {B}."
   },
   {
     "key": "dsk.nowhere_to_run",
@@ -1416,6 +2007,84 @@
     "text_box": "Delirium — This creature can't attack or block unless there are four or more card types among cards in your graveyard.\nAt the beginning of your upkeep, you may mill a card. (You may put the top card of your library into your graveyard.)"
   },
   {
+    "key": "dsk.peculiar_lighthouse",
+    "scryfall_id": "3a6e40c0-e70e-4353-a920-9851cfac71dd",
+    "name": "Peculiar Lighthouse",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Player",
+              "who": "EachPlayer",
+              "quantity": "LifeTotal",
+              "aggregate": "Min"
+            },
+            "op": "Le",
+            "right": 13
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless a player has 13 or less life.\n{T}: Add {U} or {R}."
+  },
+  {
+    "key": "dsk.raucous_carnival",
+    "scryfall_id": "3604a211-9bf7-474e-bd78-32a862f4259c",
+    "name": "Raucous Carnival",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Player",
+              "who": "EachPlayer",
+              "quantity": "LifeTotal",
+              "aggregate": "Min"
+            },
+            "op": "Le",
+            "right": 13
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless a player has 13 or less life.\n{T}: Add {R} or {W}."
+  },
+  {
     "key": "dsk.razorkin_needlehead",
     "scryfall_id": "bc73b963-23c0-46d2-853a-34a8b463994e",
     "name": "Razorkin Needlehead",
@@ -1443,6 +2112,45 @@
       }
     ],
     "text_box": "This creature has first strike during your turn.\nWhenever an opponent draws a card, this creature deals 1 damage to them."
+  },
+  {
+    "key": "dsk.razortrap_gorge",
+    "scryfall_id": "98d0d067-b52d-47ec-ba7b-8cfcd716c0e5",
+    "name": "Razortrap Gorge",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Player",
+              "who": "EachPlayer",
+              "quantity": "LifeTotal",
+              "aggregate": "Min"
+            },
+            "op": "Le",
+            "right": 13
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless a player has 13 or less life.\n{T}: Add {B} or {R}."
   },
   {
     "key": "dsk.roaring_furnace",
@@ -1725,6 +2433,45 @@
     "text_box": "When this creature enters, draw a card. Then discard a card unless you control another creature with power 2 or less."
   },
   {
+    "key": "dsk.strangled_cemetery",
+    "scryfall_id": "c1ce9250-bdbe-4c77-9243-6db9ffffe69b",
+    "name": "Strangled Cemetery",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Player",
+              "who": "EachPlayer",
+              "quantity": "LifeTotal",
+              "aggregate": "Min"
+            },
+            "op": "Le",
+            "right": 13
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless a player has 13 or less life.\n{T}: Add {B} or {G}."
+  },
+  {
     "key": "dsk.the_jolly_balloon_man",
     "scryfall_id": "594df270-02d0-438b-a758-c32d71e8d4ff",
     "name": "The Jolly Balloon Man",
@@ -1816,6 +2563,78 @@
       }
     ],
     "text_box": "{T}: Add {R}.\n{T}: Add {G}. Activate only if you control a Mountain or a Forest."
+  },
+  {
+    "key": "dsk.ticket_booth",
+    "scryfall_id": "058ffe36-ed2d-4b67-83cd-162db8383a32",
+    "name": "Ticket Booth // Tunnel of Hate",
+    "types": ["Enchantment"],
+    "subtypes": ["Room"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Ticket Booth",
+          "mana_cost": "{2}{R}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "UnlocksDoor", "door": "left_door_unlocked"},
+                "program": ["ManifestDread"]
+              }
+            }
+          ],
+          "text_box": "When you unlock this door, manifest dread.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        },
+        "right": {
+          "name": "Tunnel of Hate",
+          "mana_cost": "{4}{R}{R}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {
+                  "when": "Attacks",
+                  "subject": {
+                    "Matching": {
+                      "whose": {"controlled_by": "You"},
+                      "predicate": {"card_type": "Creature"}
+                    }
+                  },
+                  "per": "Batch",
+                  "attackers": "Any"
+                },
+                "program": [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "attacking": true,
+                        "card_type": "Creature"
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"AddKeywords": ["double_strike"]},
+                        "duration": "EndOfTurn"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ],
+          "text_box": "Whenever you attack, target attacking creature gains double strike until end of turn.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        }
+      }
+    }
   },
   {
     "key": "dsk.toby_beastie_befriender",
@@ -2083,6 +2902,55 @@
       }
     ],
     "text_box": "Manifest dread.\nYou may return a permanent card from your graveyard to your hand. (To manifest dread, look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
+    "key": "dsk.underwater_tunnel",
+    "scryfall_id": "2dd69f2d-8c9c-41fc-93ea-48fc7a6d5272",
+    "name": "Underwater Tunnel // Slimy Aquarium",
+    "types": ["Enchantment"],
+    "subtypes": ["Room"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Underwater Tunnel",
+          "mana_cost": "{U}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "UnlocksDoor", "door": "left_door_unlocked"},
+                "program": [{"effect": "Surveil", "count": 2}]
+              }
+            }
+          ],
+          "text_box": "When you unlock this door, surveil 2.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        },
+        "right": {
+          "name": "Slimy Aquarium",
+          "mana_cost": "{3}{U}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "UnlocksDoor", "door": "right_door_unlocked"},
+                "program": [
+                  "ManifestDread",
+                  {
+                    "effect": "PutCounters",
+                    "on": "Moved",
+                    "kind": "plus_one_plus_one",
+                    "amount": 1
+                  }
+                ]
+              }
+            }
+          ],
+          "text_box": "When you unlock this door, manifest dread, then put a +1/+1 counter on that creature.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        }
+      }
+    }
   },
   {
     "key": "dsk.unholy_annex",

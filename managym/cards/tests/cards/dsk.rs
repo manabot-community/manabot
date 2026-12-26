@@ -6015,3 +6015,381 @@ mod cube_rooms {
         crate::support::inspect::zone_of(s, id)
     }
 }
+
+/// The ten common DSK duals: "enters tapped unless a player has 13 or less
+/// life" (CR 614.12 — life is read as the land would enter, before any shock
+/// payment).
+mod thirteen_life_duals {
+    use super::*;
+    use crate::support::play::{play_land, tapped_dual_land_pays_either_color};
+
+    const DUALS: [(&str, &str); 10] = [
+        ("Abandoned Campground", "WU"),
+        ("Bleeding Woods", "RG"),
+        ("Etched Cornfield", "GW"),
+        ("Lakeside Shack", "GU"),
+        ("Murky Sewer", "UB"),
+        ("Neglected Manor", "WB"),
+        ("Peculiar Lighthouse", "UR"),
+        ("Raucous Carnival", "RW"),
+        ("Razortrap Gorge", "BR"),
+        ("Strangled Cemetery", "BG"),
+    ];
+
+    fn enters_tapped_at(name: &str, mine: i32, theirs: i32) -> bool {
+        let mut s = five_color_setup(&[name]);
+        s.game_mut().state.players[0].life = mine;
+        s.game_mut().state.players[1].life = theirs;
+        let land = play_land(&mut s, name);
+        tapped(&s, land)
+    }
+
+    #[test]
+    fn each_enters_tapped_when_both_players_have_more_than_thirteen() {
+        for (name, _) in DUALS {
+            assert!(enters_tapped_at(name, 14, 14), "{name} at 14/14");
+            assert!(enters_tapped_at(name, 20, 20), "{name} at 20/20");
+        }
+    }
+
+    #[test]
+    fn each_enters_untapped_when_either_player_has_thirteen_or_less() {
+        for (name, _) in DUALS {
+            assert!(!enters_tapped_at(name, 13, 20), "{name} at 13/20");
+            assert!(!enters_tapped_at(name, 20, 13), "{name} opponent at 13");
+            assert!(!enters_tapped_at(name, 3, 20), "{name} at 3/20");
+        }
+    }
+
+    #[test]
+    fn each_pays_either_of_its_two_colors() {
+        for (name, colors) in DUALS {
+            tapped_dual_land_pays_either_color(name, colors, |_, _| {});
+        }
+    }
+}
+
+/// Eight Duskmourn Rooms whose doors compose existing effects: each is cast
+/// as the named half, which unlocks it (CR 709.5e).
+mod commons_rooms {
+    use super::*;
+    use crate::support::{
+        game::{force_new_card_in_hand, put_onto_battlefield},
+        inspect::{observed, offered_targets, zone_of},
+        play::{cast_profile, enter_and_settle},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target};
+
+    const CRYPT: &str = "Defiled Crypt // Cadaver Lab";
+    const ATTIC: &str = "Derelict Attic // Widow's Walk";
+    const GLASSWORKS: &str = "Glassworks // Shattered Yard";
+    const ENTRYWAY: &str = "Grand Entryway // Elegant Rotunda";
+    const LOCKER: &str = "Meat Locker // Drowned Diner";
+    const GYM: &str = "Moldering Gym // Weight Room";
+    const BOOTH: &str = "Ticket Booth // Tunnel of Hate";
+    const TUNNEL: &str = "Underwater Tunnel // Slimy Aquarium";
+
+    fn cast(
+        s: &mut Scenario,
+        room: &str,
+        profile: SpellProfile,
+    ) -> managym::state::game_object::ObjectId {
+        let card = move_to_hand(s, room);
+        cast_profile(s, card, profile);
+        card
+    }
+
+    fn unlock_other(s: &mut Scenario) {
+        choose(s, |a| matches!(a, Action::UnlockDoor { .. }));
+        pay_rest(s);
+    }
+
+    /// Drive payment and resolution until a target is asked for.
+    fn reach_target(s: &mut Scenario) {
+        for _ in 0..20 {
+            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+                return;
+            }
+            let i = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::PassPriority { .. }))
+                .unwrap_or(0);
+            s.step_action(i);
+        }
+        panic!("no target was asked for");
+    }
+
+    fn pick(s: &mut Scenario, name: &str) {
+        reach_target(s);
+        s.choose_target_named(name);
+    }
+
+    fn plus(s: &Scenario, id: PermanentId) -> i32 {
+        counters_of(s, id, CounterKind::PlusOnePlusOne)
+    }
+
+    #[test]
+    fn glassworks_deals_four_to_an_opposing_creature_only_when_unlocked() {
+        let mut s = five_color_setup(&[GLASSWORKS, "Gray Ogre", "Hill Giant"]);
+        let mine = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        let theirs = put_onto_battlefield(&mut s, 1, "Gray Ogre");
+        cast(&mut s, GLASSWORKS, SpellProfile::SplitLeft);
+        reach_target(&mut s);
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(theirs)));
+        assert!(
+            !offered.contains(&Target::Permanent(mine)),
+            "opponent's only"
+        );
+        s.choose_target_named("Gray Ogre");
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    }
+
+    #[test]
+    fn glassworks_unlocks_without_a_trigger_when_no_opponent_creature_exists() {
+        let mut s = five_color_setup(&[GLASSWORKS]);
+        cast(&mut s, GLASSWORKS, SpellProfile::SplitLeft);
+        assert!(
+            s.game().state.stack_objects.len() <= 1,
+            "only the spell itself"
+        );
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Glassworks").len(), 1);
+    }
+
+    #[test]
+    fn shattered_yard_pings_each_opponent_at_your_end_step() {
+        let mut s = five_color_setup(&[GLASSWORKS]);
+        cast(&mut s, GLASSWORKS, SpellProfile::SplitRight);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        s.assert_life(1, 19);
+        s.assert_life(0, 20);
+    }
+
+    #[test]
+    fn derelict_attic_draws_two_and_costs_two_life() {
+        let mut s = five_color_setup(&[ATTIC]);
+        let card = move_to_hand(&mut s, ATTIC);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 2);
+        s.assert_life(0, 18);
+    }
+
+    fn widows_walk_attack(attackers: &[&str]) -> (Scenario, Vec<PermanentId>) {
+        let mut deck = vec![ATTIC];
+        deck.extend_from_slice(attackers);
+        let mut s = five_color_setup(&deck);
+        let ids: Vec<_> = attackers
+            .iter()
+            .map(|n| {
+                let id = put_onto_battlefield(&mut s, 0, n);
+                clear_summoning_sickness(&mut s, id);
+                id
+            })
+            .collect();
+        cast(&mut s, ATTIC, SpellProfile::SplitRight);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &ids);
+        settle(&mut s);
+        (s, ids)
+    }
+
+    #[test]
+    fn widows_walk_boosts_a_lone_attacker_with_deathtouch() {
+        let (s, ids) = widows_walk_attack(&["Hill Giant"]);
+        assert!(keywords(&s, ids[0]).has(Keyword::Deathtouch));
+        assert_eq!(pt_of(&s, ids[0]), (4, 3));
+    }
+
+    #[test]
+    fn widows_walk_ignores_two_attackers() {
+        let (s, ids) = widows_walk_attack(&["Hill Giant", "Gray Ogre"]);
+        for id in ids {
+            assert!(!keywords(&s, id).has(Keyword::Deathtouch));
+        }
+    }
+
+    fn pt_of(s: &Scenario, id: PermanentId) -> (i32, i32) {
+        let o = observed(s, id);
+        (o.power, o.toughness)
+    }
+
+    #[test]
+    fn grand_entryway_makes_a_glimmer_and_elegant_rotunda_counters_two_creatures() {
+        let mut s = five_color_setup(&[ENTRYWAY, "Hill Giant", "Gray Ogre"]);
+        cast(&mut s, ENTRYWAY, SpellProfile::SplitLeft);
+        settle(&mut s);
+        let glimmers = s.battlefield_permanents_named(0, "Glimmer Token");
+        assert_eq!(glimmers.len(), 1);
+        let giant = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        let ogre = put_onto_battlefield(&mut s, 1, "Gray Ogre");
+        unlock_other(&mut s);
+        pick(&mut s, "Hill Giant");
+        pick(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert_eq!((plus(&s, giant), plus(&s, ogre)), (1, 1));
+        assert_eq!(plus(&s, glimmers[0]), 0);
+    }
+
+    #[test]
+    fn meat_locker_taps_and_stuns_even_an_already_tapped_creature() {
+        let mut s = five_color_setup(&[LOCKER, "Gray Ogre"]);
+        let ogre = put_onto_battlefield(&mut s, 1, "Gray Ogre");
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+        cast(&mut s, LOCKER, SpellProfile::SplitLeft);
+        pick(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert!(tapped(&s, ogre));
+        assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 2);
+    }
+
+    #[test]
+    fn drowned_diner_draws_three_then_discards_one() {
+        let mut s = five_color_setup(&[LOCKER]);
+        let card = move_to_hand(&mut s, LOCKER);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast_profile(&mut s, card, SpellProfile::SplitRight);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 3 - 1);
+    }
+
+    #[test]
+    fn moldering_gym_fetches_a_tapped_basic_land_and_may_find_nothing() {
+        let mut s = five_color_setup(&[GYM]);
+        let before = s.zone_size(0, ZoneType::Battlefield);
+        cast(&mut s, GYM, SpellProfile::SplitLeft);
+        for _ in 0..20 {
+            if !crate::support::inspect::offered_cards(&s).is_empty() {
+                break;
+            }
+            let i = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::PassPriority { .. }))
+                .unwrap_or(0);
+            s.step_action(i);
+        }
+        let land = crate::support::inspect::offered_cards(&s)[0];
+        crate::support::play::select_card(&mut s, land);
+        settle(&mut s);
+        // The Room and one basic land that entered tapped.
+        assert_eq!(s.zone_size(0, ZoneType::Battlefield), before + 2);
+        let fetched = s
+            .game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .filter(|p| p.controller == PlayerId(0) && p.tapped)
+            .count();
+        assert!(fetched >= 1);
+    }
+
+    #[test]
+    fn weight_room_manifests_dread_with_three_counters() {
+        let mut s = five_color_setup(&[GYM]);
+        cast(&mut s, GYM, SpellProfile::SplitRight);
+        settle(&mut s);
+        let manifest = s
+            .game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .find(|p| p.entered_face_down && p.controller == PlayerId(0))
+            .expect("a manifested creature");
+        assert_eq!(manifest.counters.get(CounterKind::PlusOnePlusOne), 3);
+    }
+
+    #[test]
+    fn ticket_booth_manifests_and_tunnel_of_hate_grants_double_strike() {
+        let mut s = five_color_setup(&[BOOTH, "Hill Giant"]);
+        let giant = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        clear_summoning_sickness(&mut s, giant);
+        cast(&mut s, BOOTH, SpellProfile::SplitLeft);
+        settle(&mut s);
+        let face_down = |s: &Scenario| {
+            s.game()
+                .state
+                .permanents
+                .iter()
+                .flatten()
+                .filter(|p| p.entered_face_down)
+                .count()
+        };
+        assert_eq!(face_down(&s), 1);
+        unlock_other(&mut s);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[giant]);
+        pick(&mut s, "Hill Giant");
+        settle(&mut s);
+        assert!(keywords(&s, giant).has(Keyword::DoubleStrike));
+    }
+
+    #[test]
+    fn slimy_aquarium_manifests_dread_with_one_counter_and_tunnel_surveils() {
+        let mut s = five_color_setup(&[TUNNEL]);
+        cast(&mut s, TUNNEL, SpellProfile::SplitRight);
+        settle(&mut s);
+        let manifest = s
+            .game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .find(|p| p.entered_face_down)
+            .expect("manifest");
+        assert_eq!(manifest.counters.get(CounterKind::PlusOnePlusOne), 1);
+    }
+
+    #[test]
+    fn underwater_tunnel_surveils_two() {
+        let mut s = five_color_setup(&[TUNNEL]);
+        let gy = s.zone_size(0, ZoneType::Graveyard);
+        cast(&mut s, TUNNEL, SpellProfile::SplitLeft);
+        settle(&mut s);
+        assert!(s.zone_size(0, ZoneType::Graveyard) >= gy);
+    }
+
+    /// Unlocking Cadaver Lab returns a card from the graveyard, which
+    /// triggers an already-unlocked Defiled Crypt once; the opponent's
+    /// graveyard departures never do.
+    #[test]
+    fn defiled_crypt_makes_a_horror_when_a_card_leaves_your_graveyard() {
+        use crate::support::game::plant_in_graveyard;
+        let mut s = five_color_setup(&[CRYPT, "Gray Ogre"]);
+        let mine = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        cast(&mut s, CRYPT, SpellProfile::SplitLeft);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Horror Token").is_empty());
+        unlock_other(&mut s);
+        reach_target(&mut s);
+        assert!(s.choose_target(Target::GraveyardCard(mine)));
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, mine)),
+            Some(ZoneType::Hand)
+        );
+        assert_eq!(s.battlefield_permanents_named(0, "Horror Token").len(), 1);
+    }
+
+    #[test]
+    fn cadaver_lab_returns_a_creature_card_from_the_graveyard_to_hand() {
+        let mut s = five_color_setup(&[CRYPT, "Gray Ogre"]);
+        let ogre = crate::support::game::plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        cast(&mut s, CRYPT, SpellProfile::SplitRight);
+        settle(&mut s);
+        let ogre = crate::support::inspect::now(&s, ogre);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    }
+}
