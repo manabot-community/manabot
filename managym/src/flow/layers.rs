@@ -1353,7 +1353,7 @@ impl ReadSet {
             Condition::AnyGraveyardAtLeast { .. } => self.state.graveyard.any = true,
             Condition::ObjectsShareColor { of }
             | Condition::ObjectsShareName { of }
-            | Condition::ObjectsShareCardType { of } => {
+            | Condition::ObjectsShareCardType { of, .. } => {
                 let field = match condition {
                     Condition::ObjectsShareColor { .. } => COLORS,
                     Condition::ObjectsShareName { .. } => NAME,

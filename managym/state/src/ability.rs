@@ -1482,11 +1482,15 @@ pub enum Condition {
     ObjectsShareName {
         of: Box<ObjectSelector>,
     },
-    /// Resolution only: one card type (CR 205.2) is common to every object
+    /// Resolution only: one card type (CR 205.2a) is common to every object
     /// selected by `of`; true of none or one ("all cards exiled with this
-    /// Saga share a card type").
+    /// Saga share a card type"). With `any_pair`, two distinct objects
+    /// share a card type instead ("two cards that share a card type").
     ObjectsShareCardType {
         of: Box<ObjectSelector>,
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        any_pair: bool,
     },
     /// Rechecked as the trigger resolves (CR 603.4): at least this many of
     /// the attackers it remembers are attacking you and/or planeswalkers you
@@ -2034,7 +2038,7 @@ impl Condition {
             Self::Compare { left, right, .. } => left.reads(read) || right.reads(read),
             Self::ObjectsShareColor { of }
             | Self::ObjectsShareName { of }
-            | Self::ObjectsShareCardType { of } => of.reads(read),
+            | Self::ObjectsShareCardType { of, .. } => of.reads(read),
             Self::RememberedAttackersAtYou(_) => read == ContextRead::Remembered,
             Self::AttachedTo { attachment, .. } => {
                 (attachment.is_this() && read == ContextRead::SourceAttachment)
@@ -2132,7 +2136,7 @@ impl Condition {
             Self::Not(condition) => condition.needs(),
             Self::ObjectsShareColor { of }
             | Self::ObjectsShareName { of }
-            | Self::ObjectsShareCardType { of } => Needs::FRAME.union(of.needs()),
+            | Self::ObjectsShareCardType { of, .. } => Needs::FRAME.union(of.needs()),
             Self::AttachedTo {
                 attachment,
                 predicate,

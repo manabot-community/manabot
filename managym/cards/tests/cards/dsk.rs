@@ -6884,4 +6884,79 @@ mod richer_rooms {
         // Painter's Studio and Misty Salon each have one door unlocked.
         assert_eq!(pt_of(&s, spirits[0]), (2, 2));
     }
+
+    const TALE: &str = "The Tale of Tamiyo";
+
+    /// Cast the Saga over a library whose top cards are `top`, in order, and
+    /// return the scenario with chapter I resolved and the hand size without
+    /// the Saga or anything chapter I drew.
+    fn tale_chapter_one(top: &[&str]) -> (Scenario, usize) {
+        let mut deck = vec![TALE, "Forest"];
+        deck.extend_from_slice(top);
+        let mut s = five_color_unfunded_setup(&deck);
+        pin_library_top(&mut s, 0, top);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let card = move_to_hand(&mut s, TALE);
+        s.set_player_mana_pool(0, "2U");
+        cast_card(&mut s, card);
+        settle(&mut s);
+        (s, hand)
+    }
+
+    fn graveyard(s: &Scenario) -> usize {
+        s.zone_size(0, ZoneType::Graveyard)
+    }
+
+    /// CR 701.13a: each pass mills two, draws one when the pair shares a card
+    /// type, and repeats; the pass that finds no pair ends it.
+    #[test]
+    fn tale_of_tamiyo_repeats_while_the_milled_pair_shares_a_card_type() {
+        let (s, hand) = tale_chapter_one(&[
+            "Hill Giant",
+            "Gray Ogre",
+            "Mountain",
+            "Forest",
+            "Plains",
+            "Island",
+            "Lava Dart",
+            "Divination",
+        ]);
+        assert_eq!(graveyard(&s), 6);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+        assert_eq!(s.battlefield_permanents_named(0, TALE).len(), 1);
+    }
+
+    /// An artifact creature shares Artifact with an artifact (CR 205.2a), so
+    /// the pass draws and repeats; the instant and sorcery then end it.
+    #[test]
+    fn tale_of_tamiyo_sees_each_of_a_dual_typed_cards_types() {
+        let (s, hand) =
+            tale_chapter_one(&["Walking Ballista", "Sol Ring", "Lava Dart", "Divination"]);
+        assert_eq!(graveyard(&s), 4);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    /// Wizards ruling: a pair sharing no card type draws nothing and stops.
+    #[test]
+    fn tale_of_tamiyo_stops_when_the_pair_shares_no_card_type() {
+        let (s, hand) = tale_chapter_one(&["Hill Giant", "Forest", "Gray Ogre", "Gray Ogre"]);
+        assert_eq!(graveyard(&s), 2);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    }
+
+    /// Chapter IV exiles the chosen instants, sorceries and Tamiyo
+    /// planeswalkers, and the copies may be cast.
+    #[test]
+    fn tale_of_tamiyo_chapter_four_casts_copies_of_the_exiled_spells() {
+        let mut s = five_color_unfunded_setup(&[TALE, "Lava Dart", "Hill Giant", "Gray Ogre"]);
+        let dart = plant_in_graveyard(&mut s, 0, "Lava Dart");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let saga = s.force_permanent_on_battlefield(0, TALE);
+        set_counters(&mut s, saga, CounterKind::Lore, 3);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        reach_target(&mut s);
+        let offered = crate::support::inspect::offered_targets(&s);
+        assert_eq!(offered, vec![Target::GraveyardCard(dart)], "{giant:?}");
+    }
 }

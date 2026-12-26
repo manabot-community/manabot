@@ -2024,8 +2024,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "at least two of {} have the same name",
             selector_description(triggering, of)
         ),
-        Condition::ObjectsShareCardType { of } => format!(
-            "all of {} share a card type",
+        Condition::ObjectsShareCardType { of, any_pair } => format!(
+            "{} of {} share a card type",
+            if *any_pair { "at least two" } else { "all" },
             selector_description(triggering, of)
         ),
         Condition::SpellManaFrom(predicate) => format!(

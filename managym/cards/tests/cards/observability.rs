@@ -2480,6 +2480,11 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::ObjectsShareCardType {
             of: Box::new(ObjectSelector::CardsThisWay),
+            any_pair: false,
+        },
+        Condition::ObjectsShareCardType {
+            of: Box::new(ObjectSelector::CardsThisWay),
+            any_pair: true,
         },
         Condition::TriggeringSpellMatches(CardPredicate::subtype("Lesson")),
         Condition::SpellManaFrom(CardPredicate::subtype("Treasure")),

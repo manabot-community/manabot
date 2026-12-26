@@ -3310,6 +3310,90 @@
     "text_box": "Delirium — If a source you control would deal noncombat damage to a permanent or player while there are four or more card types among cards in your graveyard, it deals double that damage instead.\nWhen The Rollercrusher Ride enters, it deals X damage to each of up to X target creatures."
   },
   {
+    "key": "dsk.the_tale_of_tamiyo",
+    "scryfall_id": "98a13f7b-ebe7-4a90-a0b9-95dccfff7fa6",
+    "name": "The Tale of Tamiyo",
+    "mana_cost": "{2}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "RepeatWhile",
+              "effects": [
+                {"effect": "MillCards", "count": 2},
+                {"effect": "If", "condition": {"if": "ObjectsShareCardType", "of": "CardsThisWay", "any_pair": true}, "then": [{"effect": "DrawCards", "count": 1}]}
+              ],
+              "condition": {"if": "ObjectsShareCardType", "of": "CardsThisWay", "any_pair": true}
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "RepeatWhile",
+              "effects": [
+                {"effect": "MillCards", "count": 2},
+                {"effect": "If", "condition": {"if": "ObjectsShareCardType", "of": "CardsThisWay", "any_pair": true}, "then": [{"effect": "DrawCards", "count": 1}]}
+              ],
+              "condition": {"if": "ObjectsShareCardType", "of": "CardsThisWay", "any_pair": true}
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "RepeatWhile",
+              "effects": [
+                {"effect": "MillCards", "count": 2},
+                {"effect": "If", "condition": {"if": "ObjectsShareCardType", "of": "CardsThisWay", "any_pair": true}, "then": [{"effect": "DrawCards", "count": 1}]}
+              ],
+              "condition": {"if": "ObjectsShareCardType", "of": "CardsThisWay", "any_pair": true}
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 4},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "any_of": [
+                    {"card_type": "Instant"},
+                    {"card_type": "Sorcery"},
+                    {"card_type": "Planeswalker", "subtype": "Tamiyo"}
+                  ]
+                },
+                "min": 0,
+                "max": 2147483647
+              },
+              "effects": [
+                {"effect": "Move", "what": "Targets", "to": "Exile"},
+                {"effect": "MayCast", "from": {"CopiesOf": "Moved"}, "any_number": true}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, II, III — Mill two cards. If two cards that share a card type were milled this way, draw a card and repeat this process.\nIV — Exile any number of target instant, sorcery, and/or Tamiyo planeswalker cards from your graveyard. Copy them. You may cast any number of the copies."
+  },
+  {
     "key": "dsk.thornspire_verge",
     "scryfall_id": "7e1cdc03-6faa-4138-9a52-caafbe34fb59",
     "name": "Thornspire Verge",
