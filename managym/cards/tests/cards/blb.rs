@@ -8513,6 +8513,35 @@ fn hearthborn_battler_pings_for_the_opponents_second_spell() {
     s.assert_life(0, 14);
 }
 
+#[test]
+fn long_river_lurker_printed_and_granted_wards_resolve_independently() {
+    let mut s = five_color_unfunded_setup(&["Long River Lurker", "Lightning Bolt"]);
+    let frog = s.force_permanent_on_battlefield(1, "Long River Lurker");
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(1, "Long River Lurker");
+    }
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, bolt);
+    s.assert_exact_restore(|s| {
+        assert!(s.choose_target(Target::Permanent(frog)));
+        while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        }
+        for (remaining, pay) in [(3, true), (2, true), (1, false)] {
+            for viewer in [PlayerId(0), PlayerId(1)] {
+                let obs = Observation::for_player(s.game(), viewer);
+                assert_eq!(obs.stack_objects.len(), remaining + 1);
+            }
+            resolve_top(s);
+            pay_or_decline(s, pay);
+            spend_colorless(s);
+        }
+        settle(s);
+        assert_eq!(crate::support::inspect::permanent(s, frog).damage, 0);
+    });
+}
+
 /// Ruling `fc21dc1054b6`: a ward trigger already on the stack keeps working
 /// after Long River Lurker leaves and its Frog loses ward.
 #[test]

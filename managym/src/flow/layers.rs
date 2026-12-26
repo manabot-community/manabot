@@ -43,7 +43,7 @@ use smallvec::SmallVec;
 use std::{
     borrow::Cow,
     cell::{Cell, LazyCell, OnceCell, RefCell},
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     ops::Range,
     sync::Arc,
 };
@@ -729,6 +729,9 @@ struct Eval<'b, 's, I> {
     seeds: &'s [Option<Arc<SourceSeed>>],
     objects: Vec<Option<LayerObject>>,
     owned_views: Vec<Option<Characteristics>>,
+    // Only wide trigger lists need an index. Dependency probes seed their
+    // own counts from the abilities in their copy of the board.
+    trigger_slots: Vec<Option<TriggerSlots>>,
     live: &'b [PermanentId],
     has_attachments: bool,
     // Dependency probes share attachment identities, never intermediate characteristics.
@@ -2551,6 +2554,7 @@ pub(super) fn evaluate_board<T>(
     let seeds_slice: &[Option<Arc<SourceSeed>>] = seeds.as_slice();
     let mut global_color_sources = Vec::new();
     let mut eval = Eval {
+        trigger_slots: Vec::new(),
         input,
         targets: live,
         seeds: seeds_slice,
@@ -2788,26 +2792,42 @@ pub(super) fn evaluate_board<T>(
     })
 }
 
+/// A strictly newer timestamp proves the grant key has never occurred.
+/// Repeated timestamps or dependency reordering require full CR 607.5 keys.
+enum TriggerSlots {
+    Latest(Timestamp),
+    Counts(HashMap<GrantKey, usize>),
+}
+
+impl TriggerSlots {
+    fn next(&mut self, triggers: &[EffectiveTrigger], key: GrantKey) -> usize {
+        match self {
+            Self::Latest(latest) if key.timestamp > *latest => {
+                *latest = key.timestamp;
+                0
+            }
+            Self::Latest(_) => {
+                let mut counts = HashMap::with_capacity(triggers.len());
+                for held in triggers.iter().filter_map(|held| held.acquired) {
+                    *counts.entry(held.key).or_default() += 1;
+                }
+                *self = Self::Counts(counts);
+                self.next(triggers, key)
+            }
+            Self::Counts(counts) => {
+                let count = counts.entry(key).or_default();
+                let slot = *count;
+                *count += 1;
+                slot
+            }
+        }
+    }
+}
+
 /// The slot of the next ability `key` grants, given the grants `held` by
 /// abilities of the same kind: one effect can grant several under one key.
 fn next_slot(held: impl Iterator<Item = Option<AbilityGrant>>, key: GrantKey) -> usize {
     held.flatten().filter(|grant| grant.key == key).count()
-}
-
-fn push_granted_trigger(
-    triggers: &mut Vec<EffectiveTrigger>,
-    origin: AbilityOrigin,
-    grant: AbilityGrant,
-    ability: Ability,
-    program: bool,
-) {
-    let slot = next_slot(triggers.iter().map(|held| held.acquired), grant.key);
-    triggers.push(EffectiveTrigger {
-        origin,
-        acquired: Some(grant),
-        program,
-        ..EffectiveTrigger::printed(slot, ability)
-    });
 }
 
 /// A printed or acquired set's activated abilities, each stamped with its slot.
@@ -3663,7 +3683,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
     }
 
     #[inline]
-    fn view_mut(&mut self, id: PermanentId) -> &mut Characteristics {
+    fn owned_view_index(&mut self, id: PermanentId) -> usize {
         let object = self.objects[id.0].as_mut().unwrap();
         let idx = if object.view_index == SEED_VIEW {
             let idx = self.owned_views.len() as u32;
@@ -3674,7 +3694,13 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         } else {
             object.view_index
         };
-        self.owned_views[idx as usize].as_mut().unwrap()
+        idx as usize
+    }
+
+    #[inline]
+    fn view_mut(&mut self, id: PermanentId) -> &mut Characteristics {
+        let idx = self.owned_view_index(id);
+        self.owned_views[idx].as_mut().unwrap()
     }
 
     #[inline]
@@ -3839,6 +3865,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 probe_views.clone_from(&self.owned_views);
             }
             let mut after = Eval {
+                trigger_slots: Vec::new(),
                 seeds: self.seeds,
                 objects: std::mem::take(probe_objects),
                 owned_views: std::mem::take(probe_views),
@@ -4738,6 +4765,50 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         }
     }
 
+    fn reset_trigger_slots(&mut self, id: PermanentId) {
+        let idx = self.object(id).view_index;
+        if let Some(slots) = self.trigger_slots.get_mut(idx as usize) {
+            *slots = None;
+        }
+    }
+
+    fn push_granted_trigger(
+        &mut self,
+        id: PermanentId,
+        origin: AbilityOrigin,
+        grant: AbilityGrant,
+        ability: Ability,
+        program: bool,
+    ) {
+        let idx = self.owned_view_index(id);
+        let triggers = &mut self.owned_views[idx]
+            .as_mut()
+            .unwrap()
+            .details_mut()
+            .triggered_abilities;
+        let slot = if triggers.len() < 8 {
+            next_slot(triggers.iter().map(|held| held.acquired), grant.key)
+        } else {
+            if idx >= self.trigger_slots.len() {
+                self.trigger_slots.resize_with(idx + 1, || None);
+            }
+            let slots = self.trigger_slots[idx].get_or_insert_with(|| {
+                let latest = triggers
+                    .iter()
+                    .filter_map(|t| t.acquired.map(|g| g.key.timestamp))
+                    .max();
+                TriggerSlots::Latest(latest.unwrap_or(Timestamp(0)))
+            });
+            slots.next(triggers, grant.key)
+        };
+        triggers.push(EffectiveTrigger {
+            origin,
+            acquired: Some(grant),
+            program,
+            ..EffectiveTrigger::printed(slot, ability)
+        });
+    }
+
     fn apply_operation<N>(
         &mut self,
         ctx: NodeContext<'_>,
@@ -4804,6 +4875,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     definition.activated_abilities.len(),
                 );
                 let has_activated = tap.is_some() || !definition.activated_abilities.is_empty();
+                self.reset_trigger_slots(id);
                 let details = self.view_mut(id).details_mut();
                 details.activated_abilities.extend(
                     slotted(&definition.activated_abilities)
@@ -4903,13 +4975,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
             }
             Operation::CatalogTrigger(ability) => {
-                push_granted_trigger(
-                    &mut self.view_mut(id).details_mut().triggered_abilities,
-                    origin,
-                    grant,
-                    (**ability).clone(),
-                    false,
-                );
+                self.push_granted_trigger(id, origin, grant, (**ability).clone(), false);
             }
             Operation::Modify(modification) => match modification {
                 Modification::StateBasedActionDoesntApply(action) => {
@@ -5167,13 +5233,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Modification::Firebending(n) => {
                     let view = self.view_mut(id);
                     view.firebending = view.firebending.saturating_add(*n);
-                    push_granted_trigger(
-                        &mut view.details_mut().triggered_abilities,
-                        origin,
-                        grant,
-                        Ability::firebending(*n),
-                        true,
-                    );
+                    self.push_granted_trigger(id, origin, grant, Ability::firebending(*n), true);
                 }
                 Modification::SetEnchant(enchant) => {
                     if let crate::state::effect::EnchantCreature::Exact(host) = enchant.as_ref() {
@@ -5181,28 +5241,17 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     }
                 }
                 Modification::GrantTriggered(ability) => {
-                    push_granted_trigger(
-                        &mut self.view_mut(id).details_mut().triggered_abilities,
-                        origin,
-                        grant,
-                        (**ability).clone(),
-                        true,
-                    );
+                    self.push_granted_trigger(id, origin, grant, (**ability).clone(), true);
                 }
                 Modification::GrantStatic(ability) => {
                     self.object_mut(id).dirty |= DIRTY_STATICS;
-                    let details = self.view_mut(id).details_mut();
                     if let StaticAbility::Ward(cost) = ability.as_ref() {
-                        details.ward = Some(cost.clone());
-                    }
-                    for trigger in ability.keyword_triggers() {
-                        push_granted_trigger(
-                            &mut details.triggered_abilities,
-                            origin,
-                            grant,
-                            trigger,
-                            true,
-                        );
+                        self.view_mut(id).details_mut().ward = Some(cost.clone());
+                        self.push_granted_trigger(id, origin, grant, Ability::ward(cost.clone()), true);
+                    } else {
+                        for trigger in ability.keyword_triggers() {
+                            self.push_granted_trigger(id, origin, grant, trigger, true);
+                        }
                     }
                     let key = ctx.key.extended(id.0, ordinal);
                     let entry = StaticEntry {
@@ -5267,6 +5316,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
     }
 
     fn lose_nonmana_abilities(&mut self, id: PermanentId) {
+        self.reset_trigger_slots(id);
         let view = self.view_mut(id);
         view.abilities_lost = true;
         view.keywords = Keywords::default();
@@ -6123,6 +6173,7 @@ fn turn_entry_thresholds_count_arrivals_after_replacements() {
         };
         evaluate_board(input, None, |board| {
             let eval = Eval {
+                trigger_slots: Vec::new(),
                 input,
                 targets: &[entry.id],
                 seeds: board.seeds,
@@ -6170,6 +6221,7 @@ fn effect_value_respects_layer_bindings() {
     );
     let object = game.state.zones.zone_objects(ZoneType::Library, controller)[0];
     let eval = Eval {
+        trigger_slots: Vec::new(),
         input: &game,
         targets: &[],
         seeds: &[],
