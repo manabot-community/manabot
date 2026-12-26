@@ -5093,11 +5093,7 @@
               "player": "You",
               "until": {"Card": {"none_of": [{"card_type": "Land"}]}},
               "effects": [
-                {
-                  "effect": "MayCast",
-                  "from": {"Objects": "Selected"},
-                  "cost": "Discard"
-                }
+                {"effect": "MayCast", "from": {"Objects": "Selected"}, "cost": "Discard"}
               ]
             }
           ]
