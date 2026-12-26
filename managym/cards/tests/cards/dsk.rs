@@ -6741,6 +6741,24 @@ mod permanents_part_one {
         assert!(ally_cards(&s, ZoneType::Hand).iter().all(|(_, ally)| !ally));
     }
 
+    /// CR 614.12, ruling #2: the Leyline's type is already in effect as a
+    /// creature enters, so Metallic Mimic naming it adds its counter.
+    #[test]
+    fn leyline_of_transformation_types_a_creature_as_it_enters() {
+        use crate::support::{
+            inspect::{counters, permanent_named},
+            play::{cast, choose_entry_value, enter_and_settle, resolve_top, spend_colorless},
+        };
+        let mut s = five_color_setup(&["Leyline of Transformation", "Metallic Mimic", "Gray Ogre"]);
+        leyline_choosing(&mut s, 0, "Ally");
+        cast(&mut s, "Metallic Mimic");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose_entry_value(&mut s, "Ally");
+        enter_and_settle(&mut s, "Gray Ogre");
+        assert_eq!(counters(&s, permanent_named(&s, "Gray Ogre")), 1);
+    }
+
     /// A card milled into the graveyard is the chosen type there (Dawnhand
     /// Eulogist reads Elf cards in the graveyard).
     #[test]
