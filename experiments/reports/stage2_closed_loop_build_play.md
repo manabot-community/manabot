@@ -1,6 +1,10 @@
 # Stage 2 Test 1: Sequential vs. Closed-Loop Build<->Play vs. Cold Global Loop
 
-**Keep the warm-start `closed-loop-warm` (`Play -> Build <-> Play`) architecture on shared `CatalogTokens` as the foundation for Stage 2.1, drop `cold-global-loop` for matched-compute play, and fix two deckbuilder bottlenecks before Stage 3A: unlimited-basic argmax flooding and 4-color pile convergence.** Across 7 completed Colab G4 runs (`~$8.20` of `$15.00` cap, `0` failed seeds, `0` orphan rentals) and `28,032` local `$0` M4 Max MLX `bf16` games (`12,672` pre-committed greedy referee games, `12,672` diagnostic `T=1.0` referee games, and `2,688` Etude pilot-vs-`native-v4` games), warm Closed-Loop `Build <-> Play` beat frozen-pilot `sequential` and the 21D `yardstick-21d` under every independent external referee with **zero Goodharting**, preserved overall pilot strength (`72.40%` vs `72.92%` frozen `geo-fast u2500`, `+3.90 pp` on `TLA` in both seeds), and beat `sequential` in full-system cross-play (`75.33%` greedy; `52.34%` overall / `53.81%` across 4 unseen sets at `T=1.0`). At the same time, the run exposed two clear architectural defects that keep absolute whole-deck win rate at `~20%` vs. 7-win human builds: (1) single-head autoregressive selection over 5 unlimited basic lands and ~40 singleton spells inflates basic-land logits at `T=1.0` and floods greedy argmax decks with `29–40` lands, and (2) pure game-outcome RL in 4 hours (~430–600 cycles) never learned 2-color discipline (`4.1–4.2` spell colors across all arms).
+**Short answer: closing the loop helped a little and did no harm, but every learned builder still loses about four games in five to a 7-win human build from the same pool.** With the pool sampled the way it was during training (`T=1.0`), warm `closed-loop-warm` decks won `20.2%` against human builds under the two external pilots, against `16.5%` for frozen-pilot `sequential` (`+3.7 pp`, approx. 95% CI `[-0.5, +7.9]`) and `13.5%` for the 21D yardstick. Its own pilot scored `19.1%` with them, so there is no sign of a builder fooling its pilot. Co-training kept pilot strength flat (`72.4%` vs `72.9%` vs `native-v4`). The cold `u0` loop built the *best* decks (`21.7%` external) but its pilot only reached `37%` vs `native-v4`, so as a whole system it lost cross-play about two games in three. Two builder defects explain most of the gap to human builds: greedy decoding floods decks with unlimited basics (`24–40` lands), and no arm learned to stay in two colors (`~4.1–4.2` spell colors everywhere).
+
+**Best guess:** use warm `Play -> Build <-> Play` on the shared `CatalogTokens` encoder for Stage 2.1, but only after fixing the builder's action structure: a separate land-count / basic-land decision and a behavioral-cloning warm start from human builds. Keep the current `CardSetModel` internal and off defaults. Nothing here gets promoted to defaults yet. The warm-vs-sequential edge is small and the two seeds disagree in cross-play (`57.2%` / `47.5%`), so the case for the closed loop rests on preserved pilot strength and better role structure, not on a decisive deck-quality win.
+
+Cost: `~$8.20` of the `$15.00` Colab cap (7 runs on one G4, no failed seeds) plus `28,032` local MLX games at `$0`. Uncertainty: the intervals here are unpaired normal approximations over per-cell 95% CIs (2 seeds × 3 sets, 32 pools × 4 legs per cell). The two referees share decks, so the larger referee SE is used.
 
 ## Question and Design
 
@@ -36,7 +40,7 @@ We tested **three matched-compute primary arms** (`seeds=(92001, 92002)`, `4.0h`
 | `cold-global-loop` | `27.7 / 21.1 / 23.4%` (`24.1%`) | `20.3 / 12.5 / 11.3%` (`14.7%`) | `12.9 / 18.4 / 9.8%` (`13.7%`) | **`14.2%`** | `24.3` / `0.0%` / `3.78` |
 | `yardstick-21d` *(1 seed)* | `0.0 / 0.0 / 0.0%` (`0.0%`) | `0.0 / 0.0 / 0.0%` (`0.0%`) | `0.0 / 0.0 / 0.0%` (`0.0%`) | **`0.0%`** | `39.8` / `100.0%` / `0.16` |
 
-**Root-cause diagnostic (`greedy=False, T=1.0`, matching the training build distribution, `12,672` paired games on the identical 32 pools/set):** Sampling at training temperature `T=1.0` immediately restored realistic Limited land counts (`15.8–19.9` lands) across every arm and jumped external-referee win rates by `+13–16 pp`. Under `T=1.0`, purely learned `CatalogTokens` (`closed-loop-warm` `20.2%`, `cold-global-loop` `21.7%`, `sequential` `16.5%`) beat the 21D `yardstick-21d` (`13.5%`), and **`closed-loop-warm` beat `sequential` by `+3.7 pp` under independent external referees (`20.2%` vs `16.5%`) with zero Goodharting** (`19.1%` self-pilot vs `20.2%` external).
+**Root-cause diagnostic (`greedy=False, T=1.0`, matching the training build distribution, `12,672` paired games on the identical 32 pools/set):** Sampling at training temperature `T=1.0` immediately restored realistic Limited land counts (`15.8–19.9` lands) across every arm and jumped external-referee win rates by `+13–16 pp`. Under `T=1.0`, purely learned `CatalogTokens` (`closed-loop-warm` `20.2%`, `cold-global-loop` `21.7%`, `sequential` `16.5%`) beat the 21D `yardstick-21d` (`13.5%`), and `closed-loop-warm` led `sequential` by `+3.7 pp` under the external referees (`20.2%` vs `16.5%`, approx. 95% CI `[-0.5, +7.9]`). The self-pilot score (`19.1%`) matches the external one, so nothing suggests Goodharting. `cold-global-loop` decks were the strongest of all (`+1.6 pp [-3.0, +6.1]` over warm). It ran `25–30%` more build cycles in the same clock (`572–617` vs `438–465`), which confounds that edge with builder exposure.
 
 | Arm (2-Seed Mean, Diagnostic `T=1.0`) | Self-Pilot (`TLA / FDN / DFT`) | Ref `geo-fast u2500` (`TLA / FDN / DFT`) | Ref `tla-pure-rl-s91002` (`TLA / FDN / DFT`) | Mean External | Mean Lands / Stop@40 / Colors |
 | --- | --- | --- | --- | ---: | --- |
@@ -95,12 +99,19 @@ Running matched baselines (`frozen-rl-scene` and `yardstick-21d`) on the exact s
 
 ## Recommendation and Revisit Triggers
 
-- **Keep** warm-start `closed-loop-warm` (`Play -> Build <-> Play` on shared `CatalogTokens`, `BuiltDecks` `eps=0.25`) as the Stage 2.1 base loop; **do not promote** the current v1 `CardSetModel` to default or Stage 3A yet.
-- **Drop** cold `u0` end-to-end co-learning (`cold-global-loop`) under matched compute — warm-starting from the multi-set RL champion wins full-system cross-play by `+17.5 pp` (`67.5%`) while giving stronger unseen-set representations (`80.7%` vs `74.7%` role Macro-F1, `4.117` vs `4.288` unseen `DFT` E0).
+- **Use** warm-start `closed-loop-warm` (`Play -> Build <-> Play` on shared `CatalogTokens`, `BuiltDecks` `eps=0.25`) as the Stage 2.1 base loop; **do not promote** the current v1 `CardSetModel` to default or Stage 3A yet.
+- **Drop** cold `u0` end-to-end co-learning (`cold-global-loop`) as a whole system under matched compute. Its builder is worth keeping in mind: it built the best decks, but it also ran the most build cycles. Warm-starting from the multi-set RL champion wins full-system cross-play by `+17.5 pp` (`67.5%`) while giving stronger unseen-set representations (`80.7%` vs `74.7%` role Macro-F1, `4.117` vs `4.288` unseen `DFT` E0).
 - **Next concrete fix (Stage 2.1 before Stage 3A):**
   1. Separate basic-land allocation from nonbasic spell selection (e.g., two-stage `[spell vs. basic]` gate or explicit land-budget head / `T=1.0` nucleus decoding) so greedy decoding never floods basic lands.
   2. Warm-start `CardSetModel` with `5!` WUBRG-augmented behavioral cloning on training `human_build` pools (fixing the 4-color pile cold start to 2-color Limited decks immediately) before closed-loop Build RL + Play RL refinement.
   3. Always evaluate E0 transfer on a **strictly held-out set (`DFT` / `EOE`)** never touched by `masked_deck_aux_loss`.
+- **Revisit if:**
+  - a builder with a separate land decision and a BC warm start still shows warm closed-loop within `±2 pp` of `sequential` under external referees. Then the shared encoder is not paying for itself, so prefer the simpler frozen-pilot `sequential`.
+  - a cold-loop builder given the warm pilot (a build-cycle-matched rerun) beats warm closed-loop decks. Then the deck gain comes from builder exposure, not from co-training.
+  - masked-deck aux trained with held-out-set validation beats `frozen-rl-scene` on unseen `DFT` E0.
+
+<details>
+<summary>Appendix: provenance, run receipts and operational log</summary>
 
 ## Provenance and Operational Log
 
@@ -125,3 +136,5 @@ Running matched baselines (`frozen-rl-scene` and `yardstick-21d`) on the exact s
 - **2026-12-25 (`29678cfc6d62`):** `cold-global-loop@92002` hit CUDA OOM at `u11` when another closed-loop process hoarded `26.97 GiB` of fragmented CUDA cache. Added `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` + `torch.cuda.empty_cache()` between Build and Play phases (zero math change) and resumed all 4 closed-loop runs onto the same `colab-g4-s8-380dbca2f849`.
 - **2026-12-25 (`af29e12e5057`):** `sequential@92001` hit `_managym.PyAgentError: cannot read a poisoned slot` at `u178` on a rare isolated game error in `_play_paired_arena`. Updated `_play_paired_arena` to inspect `vec.get_last_info()[s].get("game_error")` and refill errored slots cleanly, then resumed `sequential@92001` from its 15-min resume checkpoint.
 - **2026-12-25–26 (`$0` M4 Max scoring):** Completed all 4 checks (`28,032` MLX `bf16` games + 21/21 Etude pilot benchmarks + matched E0 & strictly-unseen `DFT` zero-shot E0 checks + 199-card unseen role clustering) with zero failed matches; added diagnostic `T=1.0` referee pass and strictly unseen `DFT` E0 control to isolate the greedy-argmax basic-land flooding defect and seen-set aux overlap.
+
+</details>

@@ -1172,15 +1172,15 @@ def report() -> Report:
     return Report(
         title="Stage 2 Test 1: Sequential vs. Closed-Loop Build<->Play vs. Cold Global Loop",
         summary=(
-            "Matched-compute 4h Colab G4 comparison (~$8.20 of $15 cap, 7/7 runs, 28,032 "
-            "$0 M4 Max MLX games): warm Closed-Loop Build<->Play on shared CatalogTokens "
-            "beat Sequential and 21D under independent external referees with zero "
-            "Goodharting and preserved pilot strength (72.4% vs 72.9% frozen anchor, "
-            "+3.9 pp on TLA), while exposing unlimited-basic argmax flooding and 4-color "
-            "pile bottlenecks to fix in Stage 2.1 before Stage 3A."
+            "Matched 4h Colab G4 arms (~$8.20 of $15): warm closed-loop Build<->Play "
+            "decks won 20.2% vs 7-win human builds under external pilots at T=1.0, "
+            "vs 16.5% sequential (+3.7 pp [-0.5, +7.9]) and 13.5% 21D, with pilot "
+            "strength preserved (72.4% vs 72.9%). Cold u0 built the best decks (21.7%) "
+            "but lost 2/3 of cross-play on a 37% pilot. Greedy basic-land flooding and "
+            "4-color piles cap every builder; fix both before promoting anything."
         ),
         tier="experiment",
-        verdict="kept",
+        verdict="deferred",
         baseline="sequential",
         clock="training_seconds",
         score=Score(table="plays", value="score", reference=0.5, range=(0, 1)),
@@ -1195,11 +1195,13 @@ def report() -> Report:
             "dft",
         ),
         revisit=(
-            "Arm 2 beats Arm 1 under independent external referees (geo-fast u2500 and "
-            "tla-pure-rl-s91002) and improves E0 cross-set belief over frozen-rl-scene "
-            "without losing unseen role Macro-F1 -> promote shared Build<->Play loop",
-            "Cold Global Loop stalls on credit assignment while warm Closed-Loop succeeds "
-            "-> retain warm-start Play->Build<->Play bootstrapping",
+            "A builder with a separate land decision and BC warm start shows warm "
+            "closed-loop within 2 pp of sequential under external referees -> prefer "
+            "frozen-pilot sequential",
+            "A build-cycle-matched cold-loop builder beats warm closed-loop decks -> "
+            "deck gain is builder exposure, not co-training",
+            "Masked-deck aux with held-out-set validation beats frozen-rl-scene on "
+            "unseen DFT E0 -> promote the shared encoder for deck belief",
         ),
         body=markdown_file("reports/stage2_closed_loop_build_play.md"),
         evals=(
