@@ -6044,6 +6044,28 @@ fn harvestrite_host_draws_on_its_second_resolution_each_turn() {
     assert_eq!(hand(&s, 0).len(), before + 1, "second resolution");
 }
 
+/// aa353f75531e: a trigger whose only target became illegal does not resolve,
+/// so it neither pumps nor counts as one of the turn's resolutions.
+#[test]
+fn harvestrite_host_fizzled_trigger_does_not_count_as_a_resolution() {
+    use crate::support::{inspect::hand, play::enter_until_target};
+    let mut s = five_color_setup(&["Harvestrite Host", "Finneas, Ace Archer", "Gray Ogre"]);
+    let doomed = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let survivor = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let before = hand(&s, 0).len();
+    enter_until_target(&mut s, "Harvestrite Host");
+    assert!(s.choose_target(Target::Permanent(doomed)));
+    let doomed_card = crate::support::inspect::card_of(&s, doomed);
+    move_card(&mut s, doomed_card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(survivor).power, 2, "no pump");
+    enter_until_target(&mut s, "Finneas, Ace Archer");
+    assert!(s.choose_target(Target::Permanent(survivor)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(survivor).power, 3);
+    assert_eq!(hand(&s, 0).len(), before, "the fizzled trigger was not the first resolution");
+}
+
 #[test]
 fn hazardroot_herbalist_pumps_and_gives_deathtouch_only_to_tokens() {
     use crate::support::{game::clear_summoning_sickness, inspect::keywords, play::attack_with};
