@@ -5768,3 +5768,124 @@ fn galewind_moose_is_a_six_six_with_flash_reach_vigilance_and_trample() {
     let c = s.game().characteristics(moose);
     assert_eq!((c.power, c.toughness), (6, 6));
 }
+
+fn opponent_lost_life(s: &mut Scenario) {
+    s.game_mut().state.turn.history[1].life_lost = 1;
+}
+
+#[test]
+fn finch_formation_and_intrepid_rabbit_enter_triggers_buff_a_creature_you_control() {
+    use crate::support::play::enter_until_target;
+    let mut s = five_color_setup(&["Finch Formation", "Intrepid Rabbit", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_until_target(&mut s, "Finch Formation");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(managym::state::card::Keyword::Flying));
+    enter_until_target(&mut s, "Intrepid Rabbit");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+}
+
+#[test]
+fn flamecache_gecko_adds_black_and_red_only_if_an_opponent_lost_life() {
+    use crate::support::play::enter_and_settle;
+    for lost in [false, true] {
+        let mut s = five_color_setup(&["Flamecache Gecko"]);
+        s.set_player_mana_pool(0, "");
+        if lost {
+            opponent_lost_life(&mut s);
+        }
+        enter_and_settle(&mut s, "Flamecache Gecko");
+        let total = s.game().state.players[0].mana_pool.total();
+        assert_eq!(total, if lost { 2 } else { 0 });
+    }
+}
+
+#[test]
+fn frilled_sparkshooter_enters_with_a_counter_only_if_an_opponent_lost_life() {
+    use crate::support::play::enter_and_settle;
+    for lost in [false, true] {
+        let mut s = five_color_setup(&["Frilled Sparkshooter"]);
+        if lost {
+            opponent_lost_life(&mut s);
+        }
+        enter_and_settle(&mut s, "Frilled Sparkshooter");
+        let id = permanent_named(&s, "Frilled Sparkshooter");
+        assert_eq!(counters(&s, id), i32::from(lost));
+    }
+}
+
+#[test]
+fn gev_gives_other_creatures_a_counter_and_pings_when_a_lizard_is_cast() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Gev, Scaled Scorch", "Gray Ogre", "Frilled Sparkshooter"]);
+    enter_and_settle(&mut s, "Gev, Scaled Scorch");
+    let gev = permanent_named(&s, "Gev, Scaled Scorch");
+    assert_eq!(counters(&s, gev), 0, "Gev does not buff itself");
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(counters(&s, permanent_named(&s, "Gray Ogre")), 0);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    cast(&mut s, "Frilled Sparkshooter");
+    // The two entry replacements (CR 616.1) are ordered by the controller.
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 19);
+    let lizard = permanent_named(&s, "Frilled Sparkshooter");
+    assert_eq!(counters(&s, lizard), 2, "own condition plus Gev's");
+    opponent_lost_life(&mut s);
+    enter_and_settle(&mut s, "Gray Ogre");
+    let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert!(ogres.iter().any(|&o| counters(&s, o) == 1));
+}
+
+#[test]
+fn hearthborn_battler_pings_on_the_second_spell_each_turn() {
+    use crate::support::play::{play_and_settle, settle_targeting_opponent};
+    let mut s = five_color_setup(&["Hearthborn Battler", "Gray Ogre", "Hill Giant", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Hearthborn Battler");
+    play_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(1, 20);
+    cast(&mut s, "Hill Giant");
+    spend_colorless(&mut s);
+    settle_targeting_opponent(&mut s);
+    s.assert_life(1, 18);
+    play_and_settle(&mut s, "Craw Wurm");
+    s.assert_life(1, 18);
+}
+
+#[test]
+fn kindlespark_duo_pings_by_tapping_and_untaps_on_a_noncreature_spell() {
+    use crate::support::play::{activate_first, settle_targeting_opponent};
+    let mut s = five_color_setup(&["Kindlespark Duo", "Consider"]);
+    let duo = s.force_permanent_on_battlefield(0, "Kindlespark Duo");
+    crate::support::game::clear_summoning_sickness(&mut s, duo);
+    activate_first(&mut s, duo);
+    settle_targeting_opponent(&mut s);
+    s.assert_life(1, 19);
+    assert!(crate::support::inspect::tapped(&s, duo));
+    cast(&mut s, "Consider");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(!crate::support::inspect::tapped(&s, duo));
+}
+
+#[test]
+fn flowerfoot_swordmaster_valiant_pumps_mice_until_end_of_turn() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Flowerfoot Swordmaster", "Heartfire Hero", "Giant Growth"]);
+    enter_and_settle(&mut s, "Flowerfoot Swordmaster");
+    let sword = permanent_named(&s, "Flowerfoot Swordmaster");
+    let hero = s.force_permanent_on_battlefield(0, "Heartfire Hero");
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(sword)));
+    settle(&mut s);
+    // Hero's own Valiant isn't triggered; it only gets the Mice pump.
+    assert_eq!(s.game().characteristics(hero).power, 2);
+    assert_eq!(s.game().characteristics(sword).power, 5);
+}
