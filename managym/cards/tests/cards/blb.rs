@@ -7382,4 +7382,46 @@ mod creatures_part_four_interactions {
         assert_eq!(crate::support::inspect::library(&s, 0).len(), 0);
         assert_eq!(pt(&s, wurm), (6, 4));
     }
+
+    #[test]
+    fn wick_makes_one_snail_then_grows_it_for_each_other_rat() {
+        let mut s = auto(&["Wick, the Whorled Mind", "Wick's Patrol"]);
+        enter_and_settle(&mut s, "Wick, the Whorled Mind");
+        settle(&mut s);
+        let snails = s.battlefield_permanents_named(0, "Snail Token");
+        assert_eq!(snails.len(), 1);
+        assert_eq!(pt(&s, snails[0]), (1, 1));
+        enter_and_settle(&mut s, "Wick's Patrol");
+        settle(&mut s);
+        let snails = s.battlefield_permanents_named(0, "Snail Token");
+        assert_eq!(
+            snails.len(),
+            1,
+            "a second Rat grows the Snail, not a new one"
+        );
+        assert_eq!(pt(&s, snails[0]), (2, 2));
+    }
+
+    #[test]
+    fn wick_sacrifices_a_snail_to_deal_and_draw_its_power() {
+        let mut s = auto(&["Wick, the Whorled Mind", "Wick's Patrol"]);
+        let wick = s.force_permanent_on_battlefield(0, "Wick, the Whorled Mind");
+        clear_summoning_sickness(&mut s, wick);
+        s.game_mut()
+            .create_token("token.snail", managym::state::game_object::PlayerId(0))
+            .unwrap();
+        enter_and_settle(&mut s, "Wick's Patrol");
+        settle(&mut s);
+        let hand_before = crate::support::inspect::hand(&s, 0).len();
+        s.set_player_mana_pool(0, "UBR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == wick),
+        );
+        settle(&mut s);
+        s.assert_life(1, 18);
+        assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand_before + 2);
+        assert!(s.battlefield_permanents_named(0, "Snail Token").is_empty());
+    }
 }

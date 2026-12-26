@@ -4611,6 +4611,90 @@
     ]
   },
   {
+    "key": "blb.wick_the_whorled_mind",
+    "scryfall_id": "29089810-d7fb-4abe-b729-bfabed6aed2b",
+    "name": "Wick, the Whorled Mind",
+    "mana_cost": "{U}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Rat", "Wizard"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "ThisOr": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"subtype": "Rat"},
+                  "another": true
+                }
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "subtype": "Snail"
+                    }
+                  }
+                },
+                "op": "Eq",
+                "right": 0
+              },
+              "then": [{"effect": "CreateToken", "token": "token.snail", "count": 1}],
+              "otherwise": [
+                {
+                  "effect": "PutCounters",
+                  "on": {
+                    "select": "Chosen",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "subtype": "Snail"
+                    }
+                  },
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"subtype": "Snail"}}],
+        "mana_cost": "{U}{B}{R}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": {"value": "Property", "of": {"Paid": "Sacrificed"}, "property": "Power"},
+            "what": {"Players": "EachOpponent"}
+          },
+          {
+            "effect": "DrawCards",
+            "count": {"value": "Property", "of": {"Paid": "Sacrificed"}, "property": "Power"}
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever Wick or another Rat you control enters, create a 1/1 black Snail creature token if you don't control a Snail. Otherwise, put a +1/+1 counter on a Snail you control.\n{U}{B}{R}, Sacrifice a Snail: Wick deals damage equal to the Snail's power to each opponent. You draw that many cards."
+  },
+  {
     "key": "blb.wicks_patrol",
     "scryfall_id": "5fa0c53d-fe7b-4b8b-ad81-7967ca318ff7",
     "name": "Wick's Patrol",
