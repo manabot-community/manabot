@@ -6071,12 +6071,12 @@
     "key": "blb.wick_the_whorled_mind",
     "scryfall_id": "29089810-d7fb-4abe-b729-bfabed6aed2b",
     "name": "Wick, the Whorled Mind",
-    "mana_cost": "{U}{B}{R}",
+    "mana_cost": "{3}{B}",
     "supertypes": ["Legendary"],
     "types": ["Creature"],
-    "subtypes": ["Rat", "Wizard"],
-    "power": 3,
-    "toughness": 3,
+    "subtypes": ["Rat", "Warlock"],
+    "power": 2,
+    "toughness": 4,
     "abilities": [
       {
         "Triggered": {
@@ -6149,7 +6149,7 @@
         ]
       }
     ],
-    "text_box": "Whenever Wick or another Rat you control enters, create a 1/1 black Snail creature token if you don't control a Snail. Otherwise, put a +1/+1 counter on a Snail you control.\n{U}{B}{R}, Sacrifice a Snail: Wick deals damage equal to the Snail's power to each opponent. You draw that many cards."
+    "text_box": "Whenever Wick or another Rat you control enters, create a 1/1 black Snail creature token if you don't control a Snail. Otherwise, put a +1/+1 counter on a Snail you control.\n{U}{B}{R}, Sacrifice a Snail: Wick deals damage equal to the sacrificed creature's power to each opponent. Then draw cards equal to the sacrificed creature's power."
   },
   {
     "key": "blb.wicks_patrol",
