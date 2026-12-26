@@ -6816,6 +6816,25 @@ mod creatures_1b {
     }
 
     #[test]
+    fn bria_granted_prowess_stacks_with_printed_prowess() {
+        let mut s = five_color_setup(&["Bria, Riptide Rogue", "Monastery Swiftspear", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Bria, Riptide Rogue");
+        let spear = s.force_permanent_on_battlefield(0, "Monastery Swiftspear");
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        pay_rest(&mut s);
+        while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(spear)));
+        }
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.game().characteristics(spear).pt(),
+            (3, 3),
+            "printed and granted prowess each trigger once"
+        );
+    }
+
+    #[test]
     fn bria_granted_prowess_still_triggers_after_bria_leaves() {
         let mut s = five_color_setup(&["Bria, Riptide Rogue", "Gray Ogre", "Lightning Bolt"]);
         let bria = s.force_permanent_on_battlefield(0, "Bria, Riptide Rogue");
