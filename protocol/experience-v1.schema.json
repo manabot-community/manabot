@@ -2396,6 +2396,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "creatures_exiled": {
+          "description": "Creatures that left the battlefield for exile under this player's\ncontrol (CR 406.1).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "creatures_left": {
           "description": "Creatures that left the battlefield under this player's control, to\nany zone (CR 400.7).",
           "type": "integer",

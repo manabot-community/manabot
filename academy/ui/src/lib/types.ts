@@ -318,6 +318,7 @@ export interface PlayerTurnHistory {
   life_gains?: number;
   life_gained?: number;
   creatures_died?: number;
+  creatures_exiled?: number;
   nontoken_creatures_died?: number;
   permanents_left?: number;
   nonland_permanents_left?: number;
