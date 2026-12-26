@@ -6296,6 +6296,35 @@ fn jolly_gerbils_draws_when_a_permanent_gift_is_given() {
     assert_eq!(hand(&s, 0).len(), after_cast + 1, "Gerbils drew once");
 }
 
+/// CR 702.174d: a gift whose draw is replaced was still given, so Gerbils draws.
+#[test]
+fn jolly_gerbils_draws_when_the_gift_draw_is_replaced() {
+    use crate::support::inspect::hand;
+    use managym::state::{
+        ability::{Actor, Effect},
+        card::ReplacementEffect,
+    };
+
+    let mut s = five_color_setup(&["Scrapshooter", "Gray Ogre", "Jolly Gerbils"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    s.force_permanent_on_battlefield(0, "Jolly Gerbils");
+    let id = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let object = s.game().state.permanents[id].as_ref().unwrap().object;
+    s.game_mut().state[object].replacement_effects = vec![ReplacementEffect::DrawInstead {
+        who: Actor::You,
+        except_first_in_draw_step: false,
+        effects: vec![Effect::gain_life(1)],
+    }];
+    let life = s.life(1);
+    cast_scrapshooter(&mut s, true);
+    let after_cast = hand(&s, 0).len();
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), 0, "the recipient's draw was replaced");
+    assert_eq!(s.life(1), life + 1, "the replacement ran");
+    assert_eq!(hand(&s, 0).len(), after_cast + 1, "Gerbils still drew");
+}
+
 /// CR 702.174d: with the gift not promised nothing is given.
 #[test]
 fn jolly_gerbils_ignores_an_unpromised_gift() {
