@@ -7308,4 +7308,20 @@ mod creatures_part_four_interactions {
             s.assert_life(1, expected);
         }
     }
+
+    #[test]
+    fn thornplate_intimidator_drains_an_opponent_with_nothing_to_give() {
+        let mut s = auto(&["Thornplate Intimidator"]);
+        enter_and_settle(&mut s, "Thornplate Intimidator");
+        s.assert_life(1, 17);
+        s.assert_life(0, 20);
+    }
+
+    #[test]
+    fn thornplate_intimidator_cannot_be_paid_with_a_land() {
+        let mut s = auto(&["Thornplate Intimidator"]);
+        s.force_permanent_on_battlefield(1, "Forest");
+        enter_and_settle(&mut s, "Thornplate Intimidator");
+        s.assert_life(1, 17);
+    }
 }
