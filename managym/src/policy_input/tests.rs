@@ -3965,7 +3965,6 @@ fn gift_completion_projects_while_the_delivery_order_is_pending() {
     };
     let (active, opponent) = (PlayerId(0), PlayerId(1));
     let mut game = priority_fixture(&["Dawn's Truce", "Gray Ogre", "Gray Ogre"]);
-    game.skip_trivial = false;
     for _ in 0..2 {
         let ogre = game
             .scenario_force_battlefield(opponent, "Gray Ogre", true)
