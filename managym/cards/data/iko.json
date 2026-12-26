@@ -848,7 +848,8 @@
           "program": [{"effect": "DrawCards", "count": 1}]
         }
       }
-    ]
+    ],
+    "text_box": "Whenever this creature deals damage to an opponent, draw a card."
   },
   {
     "key": "iko.umori_the_collector",

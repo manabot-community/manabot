@@ -4879,7 +4879,8 @@
           ]
         }
       }
-    ]
+    ],
+    "text_box": "When this creature enters, put a +1/+1 counter on target creature and you gain 1 life."
   },
   {
     "key": "blb.sunspine_lynx",
@@ -4989,7 +4990,8 @@
           "program": [{"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}}]
         }
       }
-    ]
+    ],
+    "text_box": "Menace\nWhenever you expend 4, this creature deals 2 damage to each opponent."
   },
   {
     "key": "blb.tempest_angler",
@@ -5013,7 +5015,8 @@
           ]
         }
       }
-    ]
+    ],
+    "text_box": "Whenever you cast a noncreature spell, put a +1/+1 counter on this creature."
   },
   {
     "key": "blb.tender_wildguide",
@@ -5128,7 +5131,8 @@
           ]
         }
       }
-    ]
+    ],
+    "text_box": "Whenever this creature attacks, untap target nonland permanent."
   },
   {
     "key": "blb.thornplate_intimidator",
@@ -5218,7 +5222,8 @@
           {"effect": "DrawCards", "count": 1}
         ]
       }
-    ]
+    ],
+    "text_box": "Threshold — {1}{U}: Put a +1/+1 counter on this creature and draw a card. Activate only if there are seven or more cards in your graveyard and only once."
   },
   {
     "key": "blb.thought_stalker_warlock",
@@ -5318,7 +5323,8 @@
           }
         ]
       }
-    ]
+    ],
+    "text_box": "{T}: Add one mana of any color."
   },
   {
     "key": "blb.three_tree_scribe",
@@ -5460,7 +5466,8 @@
           ]
         }
       }
-    ]
+    ],
+    "text_box": "Menace\nThreshold — When this creature enters, if there are seven or more cards in your graveyard, return up to one target nonland permanent to its owner's hand."
   },
   {
     "key": "blb.treeguard_duo",
@@ -5530,7 +5537,8 @@
           ]
         }
       }
-    ]
+    ],
+    "text_box": "When this creature enters, until end of turn, target creature you control gains vigilance and gets +X/+X, where X is the number of creatures you control."
   },
   {
     "key": "blb.valley_flamecaller",
@@ -5768,7 +5776,8 @@
           ]
         }
       }
-    ]
+    ],
+    "text_box": "Valiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, it gets +1/+0 and gains first strike until end of turn. Scry 1."
   },
   {
     "key": "blb.vinereap_mentor",
@@ -5792,7 +5801,8 @@
           "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
         }
       }
-    ]
+    ],
+    "text_box": "When this creature enters or dies, create a Food token."
   },
   {
     "key": "blb.vren_the_relentless",
@@ -5861,7 +5871,8 @@
           }
         ]
       }
-    ]
+    ],
+    "text_box": "Whenever you expend 4, put a +1/+1 counter on this creature.\n{T}: Add {R} or {G}."
   },
   {
     "key": "blb.warren_elder",
@@ -5891,7 +5902,8 @@
           }
         ]
       }
-    ]
+    ],
+    "text_box": "{3}{W}: Creatures you control get +1/+1 until end of turn."
   },
   {
     "key": "blb.waterspout_warden",
@@ -5926,7 +5938,8 @@
           ]
         }
       }
-    ]
+    ],
+    "text_box": "Whenever this creature attacks, if another creature entered the battlefield under your control this turn, this creature gains flying until end of turn."
   },
   {
     "key": "blb.wax_wane_witness",
@@ -6009,7 +6022,8 @@
           ]
         }
       }
-    ]
+    ],
+    "text_box": "Valiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, you may discard a card. If you do, draw a card."
   },
   {
     "key": "blb.whiskervale_forerunner",
@@ -6071,7 +6085,8 @@
           ]
         }
       }
-    ]
+    ],
+    "text_box": "Valiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, look at the top five cards of your library. You may reveal a creature card with mana value 3 or less from among them. You may put it onto the battlefield if it's your turn. If you don't put it onto the battlefield, put it into your hand. Put the rest on the bottom of your library in a random order."
   },
   {
     "key": "blb.wick_the_whorled_mind",
