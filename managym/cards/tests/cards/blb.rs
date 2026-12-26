@@ -5821,6 +5821,20 @@ fn frilled_sparkshooter_enters_with_a_counter_only_if_an_opponent_lost_life() {
     }
 }
 
+/// Four Oracle rulings (Fireglass Mentor, Flamecache Gecko, Frilled
+/// Sparkshooter, Gev): the condition asks whether an opponent lost life this
+/// turn, so a later gain does not undo it.
+#[test]
+fn an_opponents_life_loss_this_turn_survives_a_later_life_gain() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Frilled Sparkshooter"]);
+    opponent_lost_life(&mut s);
+    s.game_mut().state.turn.history[1].life_gained = 2;
+    enter_and_settle(&mut s, "Frilled Sparkshooter");
+    let id = permanent_named(&s, "Frilled Sparkshooter");
+    assert_eq!(counters(&s, id), 1);
+}
+
 #[test]
 fn gev_gives_other_creatures_a_counter_and_pings_when_a_lizard_is_cast() {
     use crate::support::play::enter_and_settle;
