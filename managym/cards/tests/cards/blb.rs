@@ -6204,6 +6204,19 @@ fn honored_dreyleader_counts_other_squirrels_and_food_on_entry_and_afterwards() 
     assert_eq!(counters(&s, leader), before, "an Ogre is neither");
 }
 
+/// Ruling `a2be1bb7648b`: a permanent that is both a Squirrel and a Food is
+/// counted once for Honored Dreyleader's entry counters.
+#[test]
+fn honored_dreyleader_counts_a_squirrel_food_permanent_once() {
+    use crate::support::{game::grant_subtype, play::enter_and_settle};
+    let mut s = five_color_setup(&["Honored Dreyleader", "Bakersbane Duo"]);
+    let duo = s.force_permanent_on_battlefield(0, "Bakersbane Duo");
+    grant_subtype(&mut s, duo, "Food");
+    enter_and_settle(&mut s, "Honored Dreyleader");
+    let leader = permanent_named(&s, "Honored Dreyleader");
+    assert_eq!(counters(&s, leader), 1, "the Squirrel Food counts once");
+}
+
 #[test]
 fn hugs_exiles_x_cards_playable_through_next_turn_with_an_extra_land_drop() {
     use crate::support::{
