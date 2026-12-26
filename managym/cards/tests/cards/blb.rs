@@ -8474,7 +8474,7 @@ mod alania_divergent_storm {
     const ALANIA: &str = "Alania, Divergent Storm";
 
     fn alania() -> Scenario {
-        let mut s = five_color_setup(&[ALANIA, "Coruscation Mage", "Consider", "Gray Ogre"]);
+        let mut s = five_color_setup(&[ALANIA, "Coruscation Mage", "Consider", "Gray Ogre", "Divination"]);
         s.force_permanent_on_battlefield(0, ALANIA);
         s.game_mut().scenario_refresh_priority().unwrap();
         s
@@ -8520,6 +8520,18 @@ mod alania_divergent_storm {
         cast(&mut s, "Consider");
         settle_answering_may(&mut s, true);
         assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand + 1, "second instant is not");
+    }
+
+    #[test]
+    fn a_sorcery_counts_as_the_first_spell_and_is_copied() {
+        let mut s = alania();
+        let opp_hand = s.zone_size(1, ZoneType::Hand);
+        cast(&mut s, "Divination");
+        settle_answering_may(&mut s, true);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand + 1, "first sorcery copied");
+        cast(&mut s, "Divination");
+        settle_answering_may(&mut s, true);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand + 1, "second sorcery is not");
     }
 
     #[test]
