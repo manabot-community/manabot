@@ -5968,10 +5968,7 @@
                       "effect": "OptionalPayment",
                       "cost": {
                         "AnyOf": [
-                          {
-                            "cost": "Sacrifice",
-                            "predicate": {"none_of": [{"card_type": "Land"}]}
-                          },
+                          {"cost": "Sacrifice", "predicate": {"none_of": [{"card_type": "Land"}]}},
                           "Discard"
                         ]
                       },
