@@ -7917,3 +7917,108 @@ mod instants {
         );
     }
 }
+
+/// Ruling `d352d3a4beef`, `9625f257100b`: Kindlespark Duo's untap resolves
+/// before the spell that caused it, even when that spell is then countered,
+/// leaving a window to tap the Duo again.
+#[test]
+fn kindlespark_duo_untap_resolves_before_the_spell_and_allows_a_tap_in_between() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        inspect::tapped,
+        play::{activate_first, cast_card, settle_targeting_opponent},
+    };
+    for countered in [false, true] {
+        let mut s = five_color_setup(&["Kindlespark Duo", "Consider", "Counterspell"]);
+        s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+        let duo = s.force_permanent_on_battlefield(0, "Kindlespark Duo");
+        clear_summoning_sickness(&mut s, duo);
+        activate_first(&mut s, duo);
+        settle_targeting_opponent(&mut s);
+        assert!(tapped(&s, duo));
+        s.set_player_mana_pool(0, "U");
+        let consider = force_new_card_in_hand(&mut s, 0, "Consider");
+        cast_card(&mut s, consider);
+        // Resolve until only the untap has left the stack.
+        for _ in 0..8 {
+            if !tapped(&s, duo) {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert!(!tapped(&s, duo), "untap resolved first");
+        assert_eq!(zone_of(&s, consider), Some(ZoneType::Stack));
+        if countered {
+            s.pass_priority();
+            let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+            s.set_player_mana_pool(1, "UU");
+            cast_card(&mut s, counter);
+            let target = crate::support::inspect::now(&s, consider);
+            assert!(s.choose_target(Target::StackSpell(target)));
+            settle(&mut s);
+            assert_eq!(zone_of(&s, consider), Some(ZoneType::Graveyard));
+            assert!(!tapped(&s, duo), "the untap did not depend on the spell");
+        } else {
+            activate_first(&mut s, duo);
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            assert!(tapped(&s, duo), "tapped again before the spell resolved");
+            assert_eq!(zone_of(&s, consider), Some(ZoneType::Stack));
+        }
+    }
+}
+
+/// Ruling `aa77fd381ef5`: Hearthborn Battler's second-spell trigger fires for
+/// an opponent's second spell and may target that same player.
+#[test]
+fn hearthborn_battler_pings_for_the_opponents_second_spell() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, settle_targeting_opponent},
+    };
+    let mut s = five_color_setup(&["Hearthborn Battler", "Lightning Bolt"]);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(0, "Hearthborn Battler");
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(1, "RR");
+    for _ in 0..2 {
+        let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+    }
+    settle_targeting_opponent(&mut s);
+    s.assert_life(1, 18);
+    s.assert_life(0, 14);
+}
+
+/// Ruling `fc21dc1054b6`: a ward trigger already on the stack keeps working
+/// after Long River Lurker leaves and its Frog loses ward.
+#[test]
+fn long_river_lurker_ward_trigger_survives_the_lurker_leaving() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card},
+        inspect::permanent,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&[
+        "Long River Lurker",
+        "Glarb, Calamity's Augur",
+        "Lightning Bolt",
+    ]);
+    let lurker = s.force_permanent_on_battlefield(0, "Long River Lurker");
+    let frog = s.force_permanent_on_battlefield(0, "Glarb, Calamity's Augur");
+    assert!(s.game().characteristics(frog).ward.is_some());
+    s.advance_to_active_step(1, StepKind::Main);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    crate::support::play::cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(frog)));
+    let lurker_card = crate::support::inspect::card_of(&s, lurker);
+    move_card(&mut s, lurker_card, ZoneType::Graveyard);
+    assert!(s.game().characteristics(frog).ward.is_none());
+    s.pass_priority();
+    s.pass_priority();
+    pay_or_decline(&mut s, false);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&s, frog).damage, 0, "countered by the old ward");
+}
