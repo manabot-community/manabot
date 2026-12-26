@@ -1,10 +1,10 @@
 use super::{
     actions, advance_to, before_resolution, combat, fin_history::unblocked_damage, follow,
-    hob::distinct_cards, msh::choose, settle, Action, ActionSpaceKind, CounterKind, Env, PlayerId,
-    Recipe, Seat, State, ZoneType,
+    hob::distinct_cards, msh::choose, settle, until, Action, ActionSpaceKind, CounterKind, Env,
+    PlayerId, Recipe, Seat, State, ZoneType,
 };
 use managym::{
-    flow::cast_permission::FaceDownExile,
+    flow::{cast_permission::FaceDownExile, turn::StepKind},
     state::{mana::Mana, player::ManaPayment},
 };
 
@@ -143,6 +143,15 @@ pub(super) fn seats(name: &str, n: usize, [a, b]: &mut [Seat; 2]) {
 }
 
 pub(super) fn prepare(r: &Recipe, env: &mut Env) {
+    // With no playable opening hand, trivial skipping can reach the
+    // opponent's turn. Float mana only once the Lurkers can be cast.
+    if r.state == "lurker-damage" {
+        env.scenario_refresh().unwrap();
+        *env = until(env.fork().unwrap(), "Lurker main phase", |e| {
+            let turn = &e.fixture_game_mut().state.turn;
+            turn.active_player == PlayerId(0) && turn.current_step_kind() == StepKind::Main
+        });
+    }
     let g = env.fixture_game_mut();
     g.state.players[1].life = 500;
     g.mana_payment[0] = if r.state == "helga-manual" {
