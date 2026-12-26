@@ -3001,3 +3001,22 @@ fn kogla_the_titan_ape_attack_destroys_and_bounce_grants_indestructible() {
     assert_eq!(zone_of(&s, human_card), Some(ZoneType::Hand));
     assert!(keywords(&s, kogla).has(Keyword::Indestructible));
 }
+
+mod thieving_otter {
+    use super::*;
+
+    #[test]
+    fn thieving_otter_draws_when_it_damages_an_opponent_only() {
+        let mut s = five_color_setup(&["Thieving Otter", "Gray Ogre"]);
+        let otter = s.force_permanent_on_battlefield(0, "Thieving Otter");
+        clear_summoning_sickness(&mut s, otter);
+        let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with(&mut s, otter);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.assert_life(1, 18);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        let _ = blocker;
+    }
+}

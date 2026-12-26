@@ -6980,3 +6980,157 @@ mod creatures_part_four {
         assert_eq!(power_toughness(&s, theirs), (2, 2));
     }
 }
+
+mod creatures_part_four_valiant_and_attacks {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+            force_new_card_in_hand, pin_top, Scenario,
+        },
+        inspect::{keywords, now, zone_of},
+        play::{
+            attack_with, cast, enter_and_settle, pass_until, select_card, settle,
+            settle_answering_may,
+        },
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            game_object::{PermanentId, Target},
+            player::ManaPayment,
+            zone::ZoneType,
+        },
+    };
+
+    fn auto(names: &[&str]) -> Scenario {
+        let mut s = five_color_setup(names);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s
+    }
+
+    fn growth_on(s: &mut Scenario, target: PermanentId) {
+        cast(s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+
+    #[test]
+    fn veteran_guardmouse_valiant_gives_first_strike_once_per_turn() {
+        let mut s = auto(&["Veteran Guardmouse", "Giant Growth"]);
+        let mouse = s.force_permanent_on_battlefield(0, "Veteran Guardmouse");
+        growth_on(&mut s, mouse);
+        settle(&mut s);
+        let c = s.game().characteristics(mouse);
+        assert_eq!(c.power, 3 + 3 + 1);
+        assert!(c.keywords.has(Keyword::FirstStrike));
+        growth_on(&mut s, mouse);
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(mouse).power, 3 + 3 + 3 + 1, "once");
+    }
+
+    #[test]
+    fn whiskerquill_scribe_valiant_loots_only_when_discarding() {
+        for accept in [true, false] {
+            let mut s = auto(&["Whiskerquill Scribe", "Giant Growth", "Gray Ogre"]);
+            let scribe = s.force_permanent_on_battlefield(0, "Whiskerquill Scribe");
+            let spare = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+            growth_on(&mut s, scribe);
+            let hand = s.zone_size(0, ZoneType::Hand);
+            crate::support::play::resolve_top(&mut s);
+            crate::support::play::choose_mode(&mut s, usize::from(!accept));
+            if accept {
+                select_card(&mut s, spare);
+            }
+            settle(&mut s);
+            if accept {
+                assert_eq!(zone_of(&s, now(&s, spare)), Some(ZoneType::Graveyard));
+                assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+            } else {
+                assert_eq!(zone_of(&s, now(&s, spare)), Some(ZoneType::Hand));
+            }
+        }
+    }
+
+    #[test]
+    fn three_tree_rootweaver_pays_for_any_color() {
+        for spell in ["Giant Growth", "Stab", "Unsummon", "Shock", "Opt"] {
+            let mut s = five_color_unfunded_setup(&["Three Tree Rootweaver", "Gray Ogre", spell]);
+            s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+            let weaver = s.force_permanent_on_battlefield(0, "Three Tree Rootweaver");
+            clear_summoning_sickness(&mut s, weaver);
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            cast(&mut s, spell);
+            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+                assert!(s.choose_target(Target::Permanent(ogre)), "{spell}");
+            }
+            assert!(crate::support::inspect::tapped(&s, weaver), "{spell}");
+        }
+    }
+
+    #[test]
+    fn thistledown_players_untap_target_nonland_permanent() {
+        let mut s = auto(&["Thistledown Players", "Gray Ogre"]);
+        let players = s.force_permanent_on_battlefield(0, "Thistledown Players");
+        clear_summoning_sickness(&mut s, players);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, players);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        let lands: Vec<_> = crate::support::inspect::offered_targets(&s)
+            .into_iter()
+            .filter(|t| matches!(t, Target::Permanent(p) if s.game().characteristics(*p).types.is_land()))
+            .collect();
+        assert!(lands.is_empty(), "lands are not offered");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(!crate::support::inspect::tapped(&s, ogre));
+    }
+
+    #[test]
+    fn waterspout_warden_flies_only_if_another_creature_entered() {
+        for entered in [false, true] {
+            let mut s = auto(&["Waterspout Warden", "Gray Ogre"]);
+            let warden = s.force_permanent_on_battlefield(0, "Waterspout Warden");
+            clear_summoning_sickness(&mut s, warden);
+            s.advance_to_active_step(0, StepKind::Main);
+            if entered {
+                enter_and_settle(&mut s, "Gray Ogre");
+            }
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, warden);
+            settle(&mut s);
+            assert_eq!(keywords(&s, warden).has(Keyword::Flying), entered);
+        }
+    }
+
+    #[test]
+    fn whiskervale_forerunner_valiant_puts_a_cheap_creature_onto_battlefield_or_hand() {
+        for (accept, expected) in [(true, ZoneType::Battlefield), (false, ZoneType::Hand)] {
+            let mut s = auto(&[
+                "Whiskervale Forerunner",
+                "Gray Ogre",
+                "Hill Giant",
+                "Giant Growth",
+            ]);
+            let forerunner = s.force_permanent_on_battlefield(0, "Whiskervale Forerunner");
+            let top = pin_top(
+                &mut s,
+                &[
+                    "Hill Giant",
+                    "Gray Ogre",
+                    "Hill Giant",
+                    "Hill Giant",
+                    "Hill Giant",
+                ],
+            );
+            let ogre = top[1];
+            growth_on(&mut s, forerunner);
+            crate::support::play::resolve_top(&mut s);
+            select_card(&mut s, ogre);
+            settle_answering_may(&mut s, accept);
+            assert_eq!(zone_of(&s, now(&s, ogre)), Some(expected));
+        }
+    }
+}
