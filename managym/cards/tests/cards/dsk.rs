@@ -6605,6 +6605,42 @@ mod permanents_part_one {
         );
     }
 
+    /// CR 614.12: the pregame "as this enters" choice is visible to the
+    /// chooser's Observation and capture, the opponent is only waiting, and a
+    /// fork taking the choice leaves the original at the choice with the same
+    /// digest as replaying it.
+    #[test]
+    fn leyline_of_transformation_pregame_choice_reaches_consumers_and_forks() {
+        use crate::support::{
+            game::{deck, Scenario},
+            play::{choose_entry_value, choose_mode},
+        };
+        use managym::{agent::observation::Observation, state::game_object::PlayerId};
+        let mut s = Scenario::opening(
+            deck(&[("Leyline of Transformation", 2), ("Gray Ogre", 2)]),
+            deck(&[("Mountain", 2)]),
+            4,
+        );
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 0);
+        begin_with_leylines(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        let chooser = s.action_space().player.unwrap().0;
+        let waiting = 1 - chooser;
+        assert!(Observation::for_player(s.game(), PlayerId(chooser as _))
+            .decision
+            .is_some());
+        let capture = s.game().capture_decision(PlayerId(chooser as _), 0).unwrap();
+        assert!(serde_json::to_string(&capture).unwrap().contains("Ogre"));
+        assert!(s.game().capture_decision(PlayerId(waiting as _), 0).is_err());
+        let before = s.snapshot().state_digest().to_owned();
+        let mut fork = s.clone();
+        choose_entry_value(&mut fork, "Ogre");
+        assert_eq!(s.snapshot().state_digest(), before.as_str());
+        choose_entry_value(&mut s, "Ogre");
+        assert_eq!(s.snapshot().state_digest(), fork.snapshot().state_digest());
+    }
+
     fn leyline_choosing(
         s: &mut crate::support::game::Scenario,
         seat: usize,
