@@ -7655,15 +7655,25 @@ mod osteomancer_adept {
         // Lesser Masticore: discard a card, which can be the third forage card.
         let mut s = adept_board(&["Lesser Masticore", "Gray Ogre", "Hill Giant", "Elixir"]);
         let masticore = plant_in_graveyard(&mut s, 0, "Lesser Masticore");
-        plant_in_graveyard(&mut s, 0, "Hill Giant");
-        plant_in_graveyard(&mut s, 0, "Elixir");
-        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let elixir = plant_in_graveyard(&mut s, 0, "Elixir");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
         s.game_mut().scenario_refresh_priority().unwrap();
         activate(&mut s);
         assert!(
             can_cast(&s, masticore),
             "two graveyard cards plus the discard"
         );
+        cast_card(&mut s, masticore);
+        select_card(&mut s, ogre);
+        for card in [giant, elixir] {
+            select_card(&mut s, card);
+        }
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let masticore = permanent_of(&s, now(&s, masticore)).expect("Masticore resolved");
+        assert_eq!(counters_of(&s, masticore, CounterKind::Finality), 1);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
     }
 }
 

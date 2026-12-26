@@ -1353,6 +1353,14 @@ impl<A> Payment<A> {
             } else {
                 self.owed.remove(0);
             }
+        } else if let CostComponent::Forage { exiled } = self.owed[0] {
+            self.receipt
+                .contribute(object, How::Exiled, Toward::Forage);
+            if exiled + 1 < FORAGE_CARDS {
+                self.owed[0] = CostComponent::Forage { exiled: exiled + 1 };
+            } else {
+                self.owed.remove(0);
+            }
         } else {
             self.help_paid(object, How::Exiled, Toward::Delve, Color::Generic);
         }
@@ -2946,8 +2954,13 @@ impl Game {
         let Operation::Spell { object: spell, .. } = payment.operation else {
             unreachable!("forage pays for a spell")
         };
-        let cards =
-            self.graveyard_choices(self.graveyard_payers(player, spell), FORAGE_CARDS - exiled);
+        // CR 601.2h: a chosen discard or sacrifice can supply a forage card.
+        let cards = self.graveyard_choices(
+            self.graveyard_payers(player, spell)
+                .into_iter()
+                .chain(self.graveyard_arrivals(player, payment)),
+            FORAGE_CARDS - exiled,
+        );
         if !cards.is_empty() && self.can_pay_with_mana_abilities(player, payment.mana().0, None) {
             objects.extend(cards);
         }
@@ -4298,6 +4311,9 @@ impl Game {
                     return Err(AgentError(
                         "not a Food or graveyard card to forage with".into(),
                     ));
+                }
+                if self.graveyard_arrivals(player, &payment).contains(&object) {
+                    return self.choose_graveyard_exile(player, payment, object);
                 }
                 if permanent.is_some() {
                     payment

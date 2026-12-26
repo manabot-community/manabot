@@ -355,6 +355,9 @@ impl Game {
                             }
                             (_, PlayScope::ThisCard(ZoneType::Graveyard), _) => {
                                 match play.terms.additional_costs.as_slice() {
+                                    [crate::state::ability::PaymentCost::Forage] => {
+                                        "from graveyard by foraging".into()
+                                    }
                                     [crate::state::ability::PaymentCost::RemoveCounters {
                                         count,
                                         ..
