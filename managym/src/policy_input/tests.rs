@@ -14068,3 +14068,85 @@ fn harms_way_allocation_projects_to_its_controller_only() {
         assert_eq!(offers(&waiting).count(), 0, "frames={card_frames}");
     }
 }
+
+/// CR 702.174d: a Food gift is named on the promise decision, recorded on the
+/// stack spell for both viewers and both policy layouts, and the Food the
+/// opponent creates is a real, activatable Food.
+#[test]
+fn a_food_gift_projects_to_every_consumer_and_the_food_activates() {
+    use crate::state::{card::GiftKind, stack_object::StackObject};
+    let [caster, opponent] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["Crumb and Get It", "Gray Ogre"]);
+    let spell = hand_card(&mut game, caster, "Crumb and Get It");
+    let ogre = game
+        .scenario_force_battlefield(caster, "Gray Ogre", true)
+        .unwrap();
+    *game.state.mana_pool_mut(caster) = Mana::parse("W").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
+    );
+    let context = game.decision_context(caster).unwrap();
+    assert!(
+        context.instruction.contains("a Food"),
+        "{}",
+        context.instruction
+    );
+    step_offer(&mut game, |a| matches!(a, Action::PayCost { .. }));
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == ogre),
+    );
+    while !matches!(game.state.stack_objects.last(), Some(StackObject::Spell(_))) {
+        step_offer(&mut game, |_| true);
+    }
+    let Some(StackObject::Spell(on_stack)) = game.state.stack_objects.last() else {
+        panic!("Crumb and Get It should be on the stack");
+    };
+    assert_eq!(
+        on_stack.announced_costs.gift_promised(),
+        Some(GiftKind::Food)
+    );
+    for viewer in [caster, opponent] {
+        let observation = Observation::for_player(&game, viewer);
+        let seen = observation.stack_objects.last().unwrap();
+        assert_eq!(seen.gift_recipient, Some(opponent.0 as i32));
+        for card_frames in [false, true] {
+            let input = project_for_player(&game, viewer, usize::MAX, card_frames).unwrap();
+            input.admit().unwrap();
+        }
+    }
+    while !game.stack_is_empty() {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    let food = game
+        .iter_battlefield_permanents(opponent)
+        .find(|&p| {
+            game.state[game.permanent_object(p).unwrap()]
+                .name
+                .contains("Food")
+        })
+        .expect("the promised opponent creates a Food");
+    while !game.can_cast_sorceries(opponent) {
+        step_offer(&mut game, |a| {
+            matches!(
+                a,
+                Action::PassPriority { .. } | Action::DeclareAttacker { attack: None, .. }
+            )
+        });
+    }
+    *game.state.mana_pool_mut(opponent) = Mana::parse("2").into();
+    game.scenario_refresh_priority().unwrap();
+    let life = game.state.players[opponent.0].life;
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == food),
+    );
+    while !game.stack_is_empty() || game.state.players[opponent.0].life == life {
+        step_offer(&mut game, |a| {
+            matches!(a, Action::PassPriority { .. } | Action::PayCost { .. })
+        });
+    }
+    assert_eq!(game.state.players[opponent.0].life, life + 3);
+}
