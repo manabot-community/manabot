@@ -22,7 +22,7 @@ mod replay;
 pub struct GameSnapshot {
     digest: OnceLock<String>,
     state: GameState,
-    pool_history_reads: crate::flow::history_reads::HistoryReads,
+    pool_history_reads: crate::flow::history_reads::HistoryMask,
     pool_morph_or_suspend: bool,
     pool_has_rooms: bool,
     hypothesized_for: crate::known_decklist::HypothesisSeat,

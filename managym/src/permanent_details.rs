@@ -13,7 +13,8 @@ use crate::{
     flow::statics::Characteristics,
     state::{
         ability::{
-            Ability, AbilityOrigin, Effect, EffectValue, Per, TriggerCondition, TriggerSubject,
+            AbilityOrigin, Effect, EffectValue, Per, TriggerCondition, TriggerSubject,
+            TriggeredAbility,
         },
         card::{ActivatedAbilityDefinition, EffectiveActivation, Keywords, Restriction},
         game_object::PlayerId,
@@ -24,12 +25,12 @@ use crate::{
 
 /// A keyword trigger's public name. Intervening "if" and other trigger shapes
 /// are distinct rules.
-fn keyword_label(ability: &Ability) -> Option<String> {
-    static PROWESS: LazyLock<Ability> = LazyLock::new(Ability::prowess);
+fn keyword_label(ability: &TriggeredAbility) -> Option<String> {
+    static PROWESS: LazyLock<TriggeredAbility> = LazyLock::new(TriggeredAbility::prowess);
     if ability == &*PROWESS {
         return Some("Prowess".into());
     }
-    let Ability::Triggered {
+    let TriggeredAbility {
         condition,
         intervening_if: None,
         program: Program::Effects(effects),
@@ -308,7 +309,7 @@ mod tests {
 
     #[test]
     fn ward_badge_names_what_is_sacrificed() {
-        let ward = Ability::ward(PaymentCost::Sacrifice(SacrificeCost {
+        let ward = TriggeredAbility::ward(PaymentCost::Sacrifice(SacrificeCost {
             count: 1,
             predicate: CardPredicate::land(),
             another: false,

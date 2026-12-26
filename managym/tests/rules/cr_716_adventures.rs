@@ -140,7 +140,7 @@ mod battlefield_adventurer {
         play::cast_clone_as,
     };
     use managym::state::{
-        ability::{Ability, EffectValue},
+        ability::{EffectValue, TriggeredAbility},
         card::{
             CardType, CardTypes, PrintedCharacteristics, StaticAbility, StaticContinuous,
             StaticScope,
@@ -153,7 +153,7 @@ mod battlefield_adventurer {
 
     /// An enchantment giving +10/+10 to every battlefield permanent whose
     /// card has an Adventure.
-    fn adventure_lord(s: &mut crate::support::game::Scenario, extra: Vec<Ability>) {
+    fn adventure_lord(s: &mut crate::support::game::Scenario, extra: Vec<TriggeredAbility>) {
         let definition = PrintedCharacteristics {
             name: "Adventure lord".into(),
             types: CardTypes::new([CardType::Enchantment]),
@@ -254,7 +254,7 @@ mod battlefield_adventurer {
         inject_ability(
             &mut s,
             watcher,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition: TriggerCondition::dies(TriggerSubject::any(CardPredicate {
                     has_adventure: true,
                     ..Default::default()

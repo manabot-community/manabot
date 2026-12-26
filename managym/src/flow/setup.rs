@@ -272,11 +272,11 @@ impl Game {
             }
         }
 
-        use super::history_reads::HistoryReads;
+        use super::history_reads::HistoryMask;
         let pool_history_reads = if disclosure.is_open() {
-            let mut reads = HistoryReads::default();
+            let mut reads = HistoryMask::default();
             for card in &cards {
-                reads.include(HistoryReads::definition(card.definition));
+                reads.include(content.transitive_history(card.definition));
             }
             reads
         } else {
@@ -284,8 +284,8 @@ impl Game {
                 || player_configs
                     .sealed_packs
                     .as_deref()
-                    .is_some_and(HistoryReads::sealed_cube_reads_graveyard_order);
-            HistoryReads::closed(closed_order)
+                    .is_some_and(HistoryMask::sealed_cube_reads_graveyard_order);
+            HistoryMask::closed(closed_order)
         };
 
         let pool_has_rooms = !disclosure.is_open()

@@ -21,7 +21,7 @@ use crate::{
             EntryFace, EventBatch, EventBinding, EventResult, LibraryDeparture, MadnessMove,
             MoveContext, PendingEvent, ProposedEvent, ReplacementId, ZoneEntry,
         },
-        statics::{Asker, LayerBoard},
+        statics::{Asker, BoardFeature, LayerBoard},
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
@@ -501,7 +501,7 @@ impl Game {
         use crate::state::ability::{Effect, ObjectSelector};
         use crate::state::card::Restriction;
         use crate::state::effect::{EffectDuration, Modification};
-        if !self.may_have_board_feature(super::statics::BoardFeature::MayNotUntap) {
+        if !self.may_have_board_feature(BoardFeature::MayNotUntap) {
             return None;
         }
         let asked = self
@@ -551,7 +551,7 @@ impl Game {
             ability::{Effect, ObjectSelector},
             predicate::CardPredicate,
         };
-        if !self.may_have_board_feature(super::statics::BoardFeature::UntapLimit) {
+        if !self.may_have_board_feature(BoardFeature::UntapLimit) {
             return None;
         }
         // Each distinct predicate keeps its smallest limit; a source ability
@@ -740,7 +740,7 @@ impl Game {
         for cost in self.state[card].miracle_costs() {
             offer(cost);
         }
-        if self.with_layer_board(|board| board.static_kinds.cards_in_hand_have_miracle) {
+        if self.with_layer_board(|board| board.has_feature(BoardFeature::CardsInHandHaveMiracle)) {
             self.for_each_functioning_static(Some(player), |source, ability| {
                 if let StaticAbility::CardsInHandHaveMiracle { predicate, cost } = ability {
                     if self.object_matches_predicate(card, predicate, Asker::Source(source.object))
@@ -882,7 +882,7 @@ impl Game {
         let event = self.state.record_draw(player);
         if self
             .history_reads()
-            .reads(super::history_reads::HistoryReads::DRAWN)
+            .reads(super::history_reads::HistoryMask::DRAWN)
         {
             self.state.record_drawn_card(drawn.arrival.id());
         }
@@ -1102,12 +1102,7 @@ impl Game {
     pub(super) fn add_object(&mut self, object: Object) -> ObjectId {
         if self.state.disclosure.is_open() {
             let (definition, printed) = object.retained_definition();
-            use super::history_reads::HistoryReads;
-            let reads = if definition == CardDefId::ANONYMOUS {
-                HistoryReads::program(printed)
-            } else {
-                HistoryReads::definition(definition)
-            };
+            let reads = crate::compiler::face_history(default_content_pack(), definition, printed);
             let previous = self.pool_history_reads;
             self.pool_history_reads.include(reads);
             if previous != self.pool_history_reads {
@@ -2399,7 +2394,7 @@ impl Game {
                     holder,
                     [Affected::Object(object_id)],
                     Modification::GrantTriggered(Box::new(
-                        crate::state::ability::Ability::blitz_dies(),
+                        crate::state::ability::TriggeredAbility::blitz_dies(),
                     )),
                     EffectDuration::Indefinite,
                 );

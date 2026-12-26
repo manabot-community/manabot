@@ -37,7 +37,6 @@ use crate::{
         },
         game_object::{ObjectId, PlayerId, PublicId, Target},
         mana::ManaCost,
-        payment::PaymentReceipt,
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -410,22 +409,6 @@ pub(crate) fn trigger_damage(event: TriggerCarrier<&TriggerCondition>, amount: i
         }
         _ => 0,
     }
-}
-
-/// The receipt a stack object carries, when its frame shows any of it
-/// (`effect_execution::receipt_matters`).
-pub(super) fn stack_receipt(object: &StackObject) -> Option<&PaymentReceipt> {
-    let spent = match object {
-        StackObject::Spell(spell) => &spell.spent,
-        StackObject::TriggeredAbility(ability) => &ability.spent,
-        StackObject::ActivatedAbility(ability) => &ability.paid,
-    };
-    super::effect_execution::receipt_matters(
-        spent,
-        object.source_definition_id(),
-        object.source_object(),
-    )
-    .then_some(spent)
 }
 
 impl<'a> VisibleObjects<'a> {

@@ -9,10 +9,11 @@ use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::subtype::is_basic_land_type;
 use managym::state::{
     ability::{
-        clause_requirements, effect_target_requirements, Ability, Actor, Aggregate, Condition,
-        ContextRead, DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, ExileStop,
-        Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, Program,
-        TargetRelation, TargetRequirement, TriggerCondition, TurnStep, ValueNeeds,
+        clause_requirements, effect_target_requirements, Actor, Aggregate, Condition, ContextMask,
+        DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, ExileStop, Modes,
+        ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, Program,
+        TargetRelation, TargetRequirement, TriggerCondition, TriggeredAbility, TurnStep,
+        ValueNeeds,
     },
     card::{
         ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope,
@@ -1990,9 +1991,9 @@ fn values_and_conditions_read_only_the_context_available_to_them() {
 
 #[test]
 fn announced_x_is_bound_only_for_cast_and_self_entry_checks() {
-    let Ability::Triggered {
+    let TriggeredAbility {
         condition: enters, ..
-    } = Ability::enters(vec![]);
+    } = TriggeredAbility::enters(vec![]);
     for (condition, allowed) in [
         (TriggerCondition::YouCastThis, true),
         (
@@ -2008,7 +2009,7 @@ fn announced_x_is_bound_only_for_cast_and_self_entry_checks() {
         ),
     ] {
         let definition = PrintedCharacteristics {
-            abilities: vec![Ability::Triggered {
+            abilities: vec![TriggeredAbility {
                 condition,
                 intervening_if: Some(Condition::at_least(EffectValue::X, 5)),
                 program: vec![Effect::discard()].into(),
@@ -2045,7 +2046,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_while() {
 
     let intervening = PrintedCharacteristics {
         name: "Witness".into(),
-        abilities: vec![Ability::Triggered {
+        abilities: vec![TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: Some(Condition::target_controlled_by(Actor::You)),
             program: vec![Effect::discard()].into(),
@@ -2056,7 +2057,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_while() {
 
     let active = PrintedCharacteristics {
         name: "Witness".into(),
-        abilities: vec![Ability::Triggered {
+        abilities: vec![TriggeredAbility {
             condition: TriggerCondition::While {
                 holds: Condition::AnyOf(vec![Condition::Kicked, compares_x]),
                 condition: Box::new(TriggerCondition::beginning_of(TurnStep::End, Actor::You)),
@@ -2073,7 +2074,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_while() {
 
     let source_intervening = PrintedCharacteristics {
         name: "Witness".into(),
-        abilities: vec![Ability::Triggered {
+        abilities: vec![TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: Some(Condition::SourceTapped),
             program: vec![Effect::discard()].into(),
@@ -2084,7 +2085,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_while() {
 
     let source_active = PrintedCharacteristics {
         name: "Witness".into(),
-        abilities: vec![Ability::Triggered {
+        abilities: vec![TriggeredAbility {
             condition: TriggerCondition::While {
                 holds: Condition::SourceTapped,
                 condition: Box::new(TriggerCondition::beginning_of(TurnStep::End, Actor::You)),
@@ -3084,7 +3085,7 @@ fn rejects_modes_headers_their_position_ignores() {
     assert_eq!(silent_fields(&spell), ["ignored Modes.unchosen"]);
 
     let mut trigger = PrintedCharacteristics::default();
-    trigger.abilities = vec![Ability::Triggered {
+    trigger.abilities = vec![TriggeredAbility {
         condition: TriggerCondition::Chapter { chapter: 1 },
         intervening_if: None,
         program: Program::from(rule()),
@@ -3121,9 +3122,9 @@ fn life_and_counter_triggers_read_no_x() {
     }
     impl Visitor for Triggers<'_> {
         fn node(&mut self, node: &dyn Any) {
-            let Some(Ability::Triggered {
+            let Some(TriggeredAbility {
                 condition, program, ..
-            }) = node.downcast_ref::<Ability>()
+            }) = node.downcast_ref::<TriggeredAbility>()
             else {
                 return;
             };
@@ -3141,7 +3142,7 @@ fn life_and_counter_triggers_read_no_x() {
                     | TriggerCondition::Trains { .. }
             ) {
                 self.seen += 1;
-                if program.reads(ContextRead::AnnouncedX) {
+                if program.context_reads().reads(ContextMask::ANNOUNCED_X) {
                     self.reading_x.push(self.card.to_string());
                 }
             }

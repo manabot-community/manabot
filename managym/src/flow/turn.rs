@@ -753,7 +753,7 @@ pub struct TurnState {
     /// damage to a permanent (CR 608.2h), read by "dealt damage this turn by
     /// a source you controlled". Derived from the same events as
     /// `damage_pairs`, recorded only when a card in the match reads it
-    /// (`HistoryReads::DAMAGE_CONTROLLERS`). Boxed to stay within
+    /// (`HistoryMask::DAMAGE_CONTROLLERS`). Boxed to stay within
     /// `TrackedState`'s inline footprint ceiling.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub damage_controllers: Option<Box<Vec<(PlayerId, ObjectId)>>>,

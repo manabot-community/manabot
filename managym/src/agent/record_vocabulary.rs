@@ -352,10 +352,11 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         state::{
             ability::{
-                Ability, AbilityOrigin, AbilityTarget, Actor, BoundController, Condition,
-                DamageKind, DamageRecipientFilter, DayNight, Effect, EffectValue, EffectiveTrigger,
+                AbilityOrigin, AbilityTarget, Actor, BoundController, Condition, DamageKind,
+                DamageRecipientFilter, DayNight, Effect, EffectValue, EffectiveTrigger,
                 HistoryTurn, KeywordAction, LibraryEnd, ObjectClause, ObjectSelector, PaymentCost,
-                StackAbilityKind, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, Whose,
+                StackAbilityKind, TargetSpec, TriggerCondition, TriggerSubject, TriggeredAbility,
+                TurnCount, Whose,
             },
             binding::ZoneSelection,
             card::{
@@ -408,7 +409,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         distinct_names: true,
     };
     let activated = || Box::new(ActivatedAbilityDefinition::default());
-    let triggered = || Box::new(Ability::enters(Vec::new()));
+    let triggered = || Box::new(TriggeredAbility::enters(Vec::new()));
     let static_ability = || Box::new(StaticAbility::CantBeCountered);
     let help = Help {
         waterbend: 1,
