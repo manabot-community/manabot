@@ -78422,6 +78422,34 @@
    "sha256": "c290fb0291eead15321fc51540e0f356dd3900fa609b21c0e5644f044b8f6f5b",
    "bytes": 21830724
   },
+  "experiments/data/stage2_closed_loop_build_play/baselines_check.json": {
+   "sha256": "c58bd90ce20b25031d53f2a49909f0ef4b2888c499cb707ad3ca670615555527",
+   "bytes": 1702
+  },
+  "experiments/data/stage2_closed_loop_build_play/pilot_eval_summary.json": {
+   "sha256": "7adaf877ed8a4d6cd61b41abe042443f3037a1b1e99fc53a5b9e968ea3fec356",
+   "bytes": 3444
+  },
+  "experiments/data/stage2_closed_loop_build_play/referees_summary.json": {
+   "sha256": "338785d0d886d32747d190145d7b23fa9db0dfe80c58633427fc3ef3aead7b0c",
+   "bytes": 34534
+  },
+  "experiments/data/stage2_closed_loop_build_play/referees_t1_summary.json": {
+   "sha256": "8428390a4985f005d8c07a8088e95c45542d1704ac6c2175ac321502e5a003b7",
+   "bytes": 24097
+  },
+  "experiments/data/stage2_closed_loop_build_play/representation_check.json": {
+   "sha256": "f1faead9fbb3a10cdc3fd6db18fa29a251a87778e72c64833ff2cf594d4baea0",
+   "bytes": 5842
+  },
+  "experiments/data/stage2_closed_loop_build_play/training_summary.json": {
+   "sha256": "81379643fd9c942a0018945052f94f7d3514ba240d84da32d081ddad517c6070",
+   "bytes": 21942
+  },
+  "experiments/data/stage2_closed_loop_build_play/unseen_dft_e0.json": {
+   "sha256": "f9c4fab3288283e28746b463f1b6fe41485c0665aed32e5ded6998127aa040ff",
+   "bytes": 1295
+  },
   "experiments/data/state-representation-5da5f4/allocation.json": {
    "sha256": "b4e386ed185f149b27cfe013452cdd1863c08bcf368939863e9d113bbfa807c4",
    "bytes": 1107
