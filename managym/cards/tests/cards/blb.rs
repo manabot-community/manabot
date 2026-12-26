@@ -537,7 +537,7 @@ fn lunar_convocation_counts_equal_gain_and_loss_then_resets() {
 #[test]
 fn bakersbane_duo_triggers_once_per_listener_at_committed_spell_payment() {
     use crate::support::{
-        game::{force_new_card_in_hand, plant_in_graveyard},
+        game::plant_in_graveyard,
         inspect::top_spell,
         play::{activate_first, cast_card, enter_and_settle, pass_until, play_and_settle},
     };
@@ -5888,10 +5888,7 @@ mod gift_instants {
 /// Composition instants: pure catalog programs over existing primitives.
 mod composition_instants {
     use super::*;
-    use crate::support::{
-        game::{force_new_card_in_hand, plant_in_graveyard},
-        inspect::tapped,
-    };
+    use crate::support::{game::plant_in_graveyard, inspect::tapped};
     use managym::state::card::Keyword as KW;
 
     /// Cast `name`, choose each target in order, and resolve it.
@@ -6357,7 +6354,7 @@ mod review_witnesses {
     use super::*;
     use crate::support::{
         game::{plant_in_graveyard, set_counters},
-        inspect::{card_of, hand, library_top, stack_spell_card},
+        inspect::{card_of, hand, stack_spell_card},
     };
     use managym::state::permanent::CounterKind;
 
@@ -6381,10 +6378,6 @@ mod review_witnesses {
         let fish = s.battlefield_permanents_named(1, "Fish Token")[0];
         set_counters(s, fish, CounterKind::PlusOnePlusOne, 6);
         fish
-    }
-
-    fn damage(s: &Scenario, id: managym::state::game_object::PermanentId) -> i32 {
-        s.game().state.permanents[id].as_ref().unwrap().damage
     }
 
     /// c813f85197d7: one token that is both targets takes 6 + 2 = 8, which
