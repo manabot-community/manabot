@@ -3705,6 +3705,48 @@ fn tap_and_sacrifice_offers_require_an_independent_payer() {
 }
 
 #[test]
+fn tap_and_sacrifice_reuses_only_independent_chosen_tokens() {
+    for land in [false, true] {
+        let cache = std::cell::RefCell::new(super::PaymentCache::default());
+        let mut model = forests(0);
+        model.cache = Some(&cache);
+        let mut payer = tapping_ability(vec![Mana::parse("U")]);
+        payer.tap_source = false;
+        payer.chosen = Some(ChosenObjects {
+            how: How::Tapped,
+            remaining: 2,
+            candidates: vec![PermanentId(1), PermanentId(2)].into(),
+        });
+        model.sources = Arc::new(vec![
+            source(0, None, vec![payer]),
+            source(1, None, vec![]),
+            source(2, None, vec![]),
+            source(3, None, vec![]),
+            source(4, land.then_some("G"), vec![]),
+        ]);
+        let pool = Mana::default();
+        let cost = [pay(if land { "GU" } else { "U" })];
+        let check = |id| {
+            let mut query = PaymentQuery::new(&pool, &cost);
+            query.reservations[0] =
+                Some(super::SourceReservation::owed(PermanentId(id), true, true));
+            model.payable(query)
+        };
+        assert!(check(3));
+        {
+            let cache = cache.borrow();
+            assert_eq!(cache.entries.len(), 1);
+            assert!(Arc::ptr_eq(&cache.entries[0].sources, &model.sources));
+        }
+        assert!(!check(1));
+        assert_eq!(cache.borrow().entries.len(), 2);
+        if land {
+            assert!(!check(4));
+        }
+    }
+}
+
+#[test]
 fn convoke_hybrid_with_and_without_mana() {
     use crate::state::mana::Color;
     let mut model = forests(0);

@@ -3876,14 +3876,14 @@ impl PaymentModel<'_> {
             })
     }
 
-    // CR 602.2b. On independent activation-only boards, reserving a
-    // source cannot change the direct (pool and fixed mana) answer.
+    // CR 602.2b. On an independent board, reserving a source
+    // without fixed mana cannot change the direct (pool and fixed mana) answer.
     // Defer the reservation until we know whether the witness uses it.
     fn deferred_reservation(
         &self,
         query: &PaymentQuery<'_>,
         obligations: &[Obligation],
-    ) -> Option<PermanentId> {
+    ) -> Option<&ManaSource> {
         let [Some(SourceReservation::Owed {
             permanent,
             tap: true,
@@ -3903,12 +3903,14 @@ impl PaymentModel<'_> {
                     ..
                 }]
             )
-            && self.sources.iter().all(|source| source.fixed.is_none())
             && self
                 .sources
                 .iter()
                 .any(|source| source.permanent != permanent && !source.abilities.is_empty()))
-        .then_some(permanent)
+        .then_some(())?;
+        self.sources
+            .iter()
+            .find(|source| source.permanent == permanent && source.fixed.is_none())
     }
 
     fn exact_payable(
@@ -4050,19 +4052,22 @@ impl PaymentModel<'_> {
             };
             let mut path = search(model);
             if let Some(owed) = deferred {
-                let independent = path.as_ref().is_some_and(|steps| {
-                    steps.iter().all(|step| match step {
-                        PaymentStep::Fixed(id) | PaymentStep::Activate(id, _) => *id != owed,
+                // Reserving can only remove options. A failed search stays
+                // failed, and a witness avoiding the owed object still works.
+                let uses_owed = path.as_ref().is_some_and(|steps| {
+                    steps.iter().any(|step| match step {
+                        PaymentStep::Fixed(id)
+                        | PaymentStep::Activate(id, _)
+                        | PaymentStep::Waterbend(id)
+                        | PaymentStep::Convoke(id) => *id == owed.permanent,
+                        PaymentStep::Choose(object) => *object == owed.object,
                         PaymentStep::Spend
                         | PaymentStep::Output(_)
                         | PaymentStep::PayLife(_)
-                        | PaymentStep::PayLifeToAddMana => true,
-                        PaymentStep::Choose(_)
-                        | PaymentStep::Waterbend(_)
-                        | PaymentStep::Convoke(_) => false,
+                        | PaymentStep::PayLifeToAddMana => false,
                     })
                 });
-                if !independent {
+                if uses_owed {
                     path = search(&reserved_model());
                 }
             }
@@ -4070,10 +4075,13 @@ impl PaymentModel<'_> {
             crate::benchmark_payments::end_plan(&path);
             #[cfg(debug_assertions)]
             if share || deferred.is_some() {
-                debug_assert_eq!(
-                    path,
-                    reserved_model().search(query.pool.clone(), obligations.to_vec(), query.policy)
-                );
+                let reserved =
+                    reserved_model().search(query.pool.clone(), obligations.to_vec(), query.policy);
+                if share {
+                    debug_assert_eq!(path, reserved);
+                } else {
+                    debug_assert_eq!(path.is_some(), reserved.is_some());
+                }
             }
             path.is_some()
         };
