@@ -16,7 +16,8 @@ use managym::{
     flow::turn::StepKind,
     state::{
         ability::{
-            Ability, Effect, Modes, ObjectSelector, Program, TriggerCondition, TriggerSubject,
+            Effect, Modes, ObjectSelector, Program, TriggerCondition, TriggerSubject,
+            TriggeredAbility,
         },
         effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId, Target},
@@ -566,8 +567,8 @@ fn delney_doubles_ardents_trigger_when_a_manifest_enters() {
     s.assert_life(1, 18);
 }
 
-fn face_up_trigger(subject: TriggerSubject, program: impl Into<Program>) -> Ability {
-    Ability::Triggered {
+fn face_up_trigger(subject: TriggerSubject, program: impl Into<Program>) -> TriggeredAbility {
+    TriggeredAbility {
         condition: TriggerCondition::TurnedFaceUp { subject },
         intervening_if: None,
         program: program.into(),
@@ -625,7 +626,7 @@ fn turn_manifest_up(s: &mut Scenario, object: ObjectId, cost: &str) {
     assert_eq!(s.game().permanent_object(permanent), Some(object));
     assert!(s.game().state[object].abilities.iter().any(|a| matches!(
         a,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::TurnedFaceUp { .. },
             ..
         }

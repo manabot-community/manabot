@@ -1351,7 +1351,7 @@ fn surplus_sources_stay_available_only_with_manual_floats() {
 
 #[test]
 fn usable_priority_requires_a_spend_or_a_trigger_on_that_source() {
-    use managym::state::ability::{Ability, Effect, TriggerCondition, TriggerSubject};
+    use managym::state::ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility};
     let mut game = game(&["Mountain", "Forest", "Forest"]);
     game.mana_floats = [ManaFloats::Usable, ManaFloats::Off];
     game.scenario_refresh_priority().unwrap();
@@ -1368,7 +1368,7 @@ fn usable_priority_requires_a_spend_or_a_trigger_on_that_source() {
         .map(|permanent| permanent.object)
         .find(|object| game.state[*object].name == "Mountain")
         .unwrap();
-    game.state[mountain].abilities.push(Ability::Triggered {
+    game.state[mountain].abilities.push(TriggeredAbility {
         condition: TriggerCondition::TappedForMana {
             subject: TriggerSubject::This,
         },

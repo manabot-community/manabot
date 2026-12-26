@@ -490,7 +490,7 @@ fn koma_remains_on_stack_when_a_counterspell_draws_its_card() {
 fn koma_locks_mana_abilities_of_a_tapped_permanent_but_keeps_its_static_and_trigger() {
     use crate::support::{game::clear_summoning_sickness, inspect::permanent};
     use managym::state::{
-        ability::{Ability, Actor, Effect, TriggerCondition, TurnStep},
+        ability::{Actor, Effect, TriggerCondition, TriggeredAbility, TurnStep},
         card::ActivatedAbilityDefinition,
         mana::Mana,
     };
@@ -506,7 +506,7 @@ fn koma_locks_mana_abilities_of_a_tapped_permanent_but_keeps_its_static_and_trig
             effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
             ..Default::default()
         });
-    s.game_mut().state[object].abilities = vec![Ability::Triggered {
+    s.game_mut().state[object].abilities = vec![TriggeredAbility {
         condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
         intervening_if: None,
         program: vec![Effect::gain_life(1)].into(),

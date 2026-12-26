@@ -13,7 +13,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use managym::{
     flow::turn::StepKind,
     state::{
-        ability::{Ability, EffectValue, ObjectSelector},
+        ability::{EffectValue, ObjectSelector, TriggeredAbility},
         card::{PrintedCharacteristics, SourceQuality, StaticAbility, StaticScope},
         effect::{Affected, EffectDuration, Modification},
         game_object::{Object, ObjectId, PermanentId, PlayerId},
@@ -651,7 +651,7 @@ pub fn controlled_permanents_named(name: &str) -> ObjectSelector {
     })
 }
 
-pub fn inject_ability(s: &mut Scenario, object_id: ObjectId, ability: Ability) {
+pub fn inject_ability(s: &mut Scenario, object_id: ObjectId, ability: TriggeredAbility) {
     s.game_mut().state[object_id].abilities.push(ability);
 }
 
