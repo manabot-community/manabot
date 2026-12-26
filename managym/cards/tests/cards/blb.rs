@@ -6155,6 +6155,56 @@ mod creatures_1b {
         assert_eq!(s.zone_size(0, ZoneType::Hand), 2);
     }
 
+    /// Camellia's `{2}, Forage` puts a +1/+1 counter on each *other* Squirrel
+    /// you control, whether the forage sacrifices a Food or exiles three cards
+    /// (CR 701.61a); other Squirrels have menace, Camellia has its own.
+    #[test]
+    fn camellia_forages_for_counters_on_each_other_squirrel() {
+        use crate::support::{
+            game::plant_in_graveyard,
+            play::{select_card, settle},
+        };
+        use managym::state::game_object::PlayerId;
+        for by_food in [true, false] {
+            let mut s = five_color_setup(&["Camellia, the Seedmiser", "Hill Giant"]);
+            let camellia = s.force_permanent_on_battlefield(0, "Camellia, the Seedmiser");
+            let squirrel = s
+                .game_mut()
+                .create_token("token.squirrel_1_1_g", PlayerId(0))
+                .unwrap();
+            let rival = s
+                .game_mut()
+                .create_token("token.squirrel_1_1_g", PlayerId(1))
+                .unwrap();
+            assert!(keywords(&s, camellia).has(Keyword::Menace));
+            assert!(keywords(&s, squirrel).has(Keyword::Menace));
+            let picks = if by_food {
+                let food = s
+                    .game_mut()
+                    .create_token("token.food", PlayerId(0))
+                    .unwrap();
+                vec![s.game().state.permanents[food].as_ref().unwrap().object]
+            } else {
+                (0..3)
+                    .map(|_| {
+                        let card = plant_in_graveyard(&mut s, 0, "Hill Giant");
+                        now(&s, card)
+                    })
+                    .collect()
+            };
+            s.set_player_mana_pool(0, "RR");
+            activate(&mut s, camellia, 0);
+            for pick in picks {
+                select_card(&mut s, pick);
+            }
+            settle(&mut s);
+            resolve_everything(&mut s);
+            assert_eq!(counters_of(&s, camellia, CounterKind::PlusOnePlusOne), 0);
+            assert_eq!(counters_of(&s, squirrel, CounterKind::PlusOnePlusOne), 1);
+            assert_eq!(counters_of(&s, rival, CounterKind::PlusOnePlusOne), 0);
+        }
+    }
+
     #[test]
     fn cindering_cutthroat_enters_with_a_counter_only_if_an_opponent_lost_life() {
         let mut s = five_color_setup(&["Cindering Cutthroat", "Lightning Bolt"]);

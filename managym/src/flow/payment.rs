@@ -2943,11 +2943,16 @@ impl Game {
                 .filter_map(|id| self.permanent_object(id)),
             );
         }
-        let Operation::Spell { object: spell, .. } = payment.operation else {
-            unreachable!("forage pays for a spell")
-        };
-        let cards =
-            self.graveyard_choices(self.graveyard_payers(player, spell), FORAGE_CARDS - exiled);
+        let (_, excluded) = self.graveyard_exile_source(&payment.operation);
+        let reserved: Vec<ObjectId> = reserved_graveyard_exiles(&payment.receipt).collect();
+        let cards = self.graveyard_choices(
+            self.state
+                .zone_cards(ZoneType::Graveyard, player)
+                .map(|card| self.state.object_of(card))
+                .filter(|object| Some(*object) != excluded && !reserved.contains(object))
+                .collect::<Vec<_>>(),
+            FORAGE_CARDS - exiled,
+        );
         if !cards.is_empty() && self.can_pay_with_mana_abilities(player, payment.mana().0, None) {
             objects.extend(cards);
         }
