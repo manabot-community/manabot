@@ -6241,4 +6241,140 @@ mod permanents_part_one {
             managym::state::mana::Mana::parse("R")
         );
     }
+
+    fn manifest_on_cast(
+        s: &mut Scenario,
+        name: &str,
+        mana: &str,
+    ) -> managym::state::game_object::ObjectId {
+        use crate::support::{inspect::now, play::resolve_top};
+        let [kept, _] = pin_top(s, &["Gray Ogre", "Forest"]).try_into().unwrap();
+        s.set_player_mana_pool(0, mana);
+        cast(s, name);
+        resolve_top(s);
+        resolve_top(s);
+        select_card(s, kept);
+        settle(s);
+        now(s, kept)
+    }
+
+    #[test]
+    fn manifest_dread_equipment_attaches_to_its_manifest_and_grants_its_bonus() {
+        use crate::support::inspect::permanent;
+        for (name, mana, pt, keyword) in [
+            ("Conductive Machete", "4", (4, 3), None),
+            ("Cursed Windbreaker", "2U", (2, 2), Some(Keyword::Flying)),
+            ("Killer's Mask", "2B", (2, 2), Some(Keyword::Menace)),
+        ] {
+            let mut s = five_color_setup(&[name, "Gray Ogre"]);
+            let object = manifest_on_cast(&mut s, name, mana);
+            let id = s.game().lookup_current_permanent(object).unwrap();
+            assert!(s.game().state[object].is_face_down());
+            let gear = permanent_named(&s, name);
+            assert_eq!(
+                permanent(&s, gear).attached_object(),
+                Some(object),
+                "{name}"
+            );
+            let c = s.game().characteristics(id);
+            assert_eq!(c.pt(), pt, "{name}");
+            if let Some(keyword) = keyword {
+                assert!(c.keywords.has(keyword), "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn disturbing_mirth_sacrifices_another_permanent_to_draw_two() {
+        use crate::support::play::resolve_top;
+        let mut s = five_color_setup(&["Disturbing Mirth", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre_card = crate::support::inspect::card_of(&s, ogre);
+        let hand_before = crate::support::inspect::hand(&s, 0).len();
+        s.set_player_mana_pool(0, "BR");
+        cast(&mut s, "Disturbing Mirth");
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        select_card(&mut s, ogre_card);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Disturbing Mirth").len(),
+            1
+        );
+        assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand_before + 2);
+    }
+
+    #[test]
+    fn growing_dread_counters_only_your_permanents_turned_face_up() {
+        use crate::support::inspect::permanent;
+        let mut s = five_color_setup(&["Growing Dread", "Gray Ogre", "Hill Giant"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Growing Dread");
+        let card = pin_top(&mut s, &["Hill Giant"])[0];
+        let object = s.game_mut().manifest(card, PlayerId(0));
+        let id = s.game().lookup_current_permanent(object).unwrap();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.set_player_mana_pool(0, "3R");
+        choose(
+            &mut s,
+            |a| matches!(a, Action::TurnFaceUp { object: o, .. } if *o == object),
+        );
+        settle(&mut s);
+        assert!(!s.game().state[object].is_face_down());
+        assert_eq!(s.game().characteristics(id).pt(), (4, 4));
+        assert_eq!(permanent(&s, id).tapped, false);
+    }
+
+    #[test]
+    fn stay_hidden_stay_silent_taps_holds_and_shuffles_away_into_a_manifest() {
+        use crate::support::{inspect::card_of, play::activate};
+        let mut s = five_color_setup(&["Stay Hidden, Stay Silent", "Gray Ogre", "Forest"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        s.set_player_mana_pool(0, "1U");
+        cast(&mut s, "Stay Hidden, Stay Silent");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(s.game().state.permanents[ogre].as_ref().unwrap().tapped);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(s.game().state.permanents[ogre].as_ref().unwrap().tapped);
+        s.advance_to_active_step(0, StepKind::Main);
+        let aura = permanent_named(&s, "Stay Hidden, Stay Silent");
+        s.set_player_mana_pool(0, "4UU");
+        let top = pin_top(&mut s, &["Forest", "Forest"]);
+        activate(&mut s, aura, 0);
+        crate::support::play::resolve_top(&mut s);
+        select_card(&mut s, top[0]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Library));
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    }
+
+    #[test]
+    fn leyline_of_hope_adds_one_to_life_gain_and_pumps_at_plus_seven() {
+        let mut s = five_color_setup(&["Leyline of Hope", "Sami's Curiosity", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Leyline of Hope");
+        let before = s.life(0);
+        s.set_player_mana_pool(0, "G");
+        cast(&mut s, "Sami's Curiosity");
+        settle(&mut s);
+        s.assert_life(0, before + 3);
+        assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+        s.game_mut().state.players[0].life = 27;
+        assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+        s.game_mut().state.players[0].life = 26;
+        assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    }
+
+    #[test]
+    fn leyline_of_mutation_lets_five_colors_pay_for_any_spell() {
+        let mut s = five_color_setup(&["Leyline of Mutation", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Leyline of Mutation");
+        s.set_player_mana_pool(0, "WUBRG");
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
 }

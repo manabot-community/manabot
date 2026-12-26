@@ -398,6 +398,49 @@
     "text_box": "Haste\nWhen this creature dies, exile the top card of your library. You may play it until the end of your next turn."
   },
   {
+    "key": "dsk.conductive_machete",
+    "scryfall_id": "1cf37c1a-096b-4306-97cf-bc4d4c47d4a1",
+    "name": "Conductive Machete",
+    "mana_cost": "{4}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": ["ManifestDread", {"effect": "Attach", "attachment": "This", "what": "Moved"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{4}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 1}}]
+      }
+    ],
+    "text_box": "When this Equipment enters, manifest dread, then attach this Equipment to that creature.\nEquipped creature gets +2/+1.\nEquip {4}"
+  },
+  {
     "key": "dsk.cracked_skull",
     "scryfall_id": "7616ad5e-ed30-4876-8743-6f0f9f143ea1",
     "name": "Cracked Skull",
@@ -505,6 +548,45 @@
     "text_box": "Whenever you cast an instant or sorcery spell, put a time counter on this artifact. Then if there are seven or more time counters on it, remove those counters and it deals 20 damage to you.\n{T}: When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy."
   },
   {
+    "key": "dsk.cursed_windbreaker",
+    "scryfall_id": "f651e216-f9da-4696-8a1d-6d674e9044c0",
+    "name": "Cursed Windbreaker",
+    "mana_cost": "{2}{U}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": ["ManifestDread", {"effect": "Attach", "attachment": "This", "what": "Moved"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{3}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {"static": "Continuous", "scope": "Attached", "modifications": [{"AddKeywords": ["flying"]}]}
+    ],
+    "text_box": "When this Equipment enters, manifest dread, then attach this Equipment to that creature.\nEquipped creature has flying.\nEquip {3}"
+  },
+  {
     "key": "dsk.dissection_tools",
     "scryfall_id": "048bb2c6-91bd-4d6a-a070-c73d8277c264",
     "name": "Dissection Tools",
@@ -550,6 +632,43 @@
       }
     ],
     "text_box": "When this Equipment enters, manifest dread, then attach this Equipment to that creature.\nEquipped creature gets +2/+2 and has deathtouch and lifelink.\nEquip—Sacrifice a creature."
+  },
+  {
+    "key": "dsk.disturbing_mirth",
+    "scryfall_id": "f79b0c5d-6823-439c-a011-8b9bf424bdad",
+    "name": "Disturbing Mirth",
+    "mana_cost": "{B}{R}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_types_any": ["Creature", "Enchantment"]
+                },
+                "except": "This"
+              },
+              "optional": true
+            },
+            {"effect": "If", "condition": "Moved", "then": [{"effect": "DrawCards", "count": 2}]}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Sacrificed", "subject": "This"},
+          "program": ["ManifestDread"]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, you may sacrifice another enchantment or creature. If you do, draw two cards.\nWhen you sacrifice this enchantment, manifest dread."
   },
   {
     "key": "dsk.duskmourns_domination",
@@ -1229,6 +1348,34 @@
     "text_box": "{T}: Add {U}.\n{T}: Add {B}. Activate only if you control an Island or a Swamp."
   },
   {
+    "key": "dsk.growing_dread",
+    "scryfall_id": "5479ac50-8335-4c6a-be99-750a44e24f25",
+    "name": "Growing Dread",
+    "mana_cost": "{U}{G}",
+    "types": ["Enchantment"],
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": ["ManifestDread"]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "TurnedFaceUp",
+            "subject": {"Matching": {"whose": {"controlled_by": "You"}}}
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "Triggering", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen this enchantment enters, manifest dread.\nWhenever you turn a permanent face up, put a +1/+1 counter on it."
+  },
+  {
     "key": "dsk.haunted_screen",
     "scryfall_id": "5e7d552f-a7ac-4a49-a582-9d378137005f",
     "name": "Haunted Screen",
@@ -1406,6 +1553,87 @@
       }
     ],
     "text_box": "Ninjutsu {1}{U}{B}\nDuring your turn, as long as Kaito has one or more loyalty counters on him, he's a 3/4 Ninja creature and has hexproof.\n+1: You get an emblem with \"Ninjas you control get +1/+1.\"\n0: Surveil 2. Then draw a card for each opponent who lost life this turn.\n−2: Tap target creature. Put two stun counters on it."
+  },
+  {
+    "key": "dsk.killers_mask",
+    "scryfall_id": "f1fc02ae-77b8-4e5e-94b4-22ecf7ae40ae",
+    "name": "Killer's Mask",
+    "mana_cost": "{2}{B}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": ["ManifestDread", {"effect": "Attach", "attachment": "This", "what": "Moved"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {"static": "Continuous", "scope": "Attached", "modifications": [{"AddKeywords": ["menace"]}]}
+    ],
+    "text_box": "When this Equipment enters, manifest dread, then attach this Equipment to that creature.\nEquipped creature has menace.\nEquip {2}"
+  },
+  {
+    "key": "dsk.leyline_of_hope",
+    "scryfall_id": "40960e47-3065-485e-aede-29a62411034e",
+    "name": "Leyline of Hope",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Enchantment"],
+    "statics": [
+      "BeginOnBattlefield",
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Player", "who": "You", "quantity": "LifeTotal"},
+          "op": "Ge",
+          "right": {
+            "value": "Arithmetic",
+            "op": "Add",
+            "left": {"value": "Player", "who": "You", "quantity": "StartingLife"},
+            "right": 7
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      }
+    ],
+    "replacement_effects": [{"replace": "ModifyLifeGain", "who": "You", "additional": 1}],
+    "text_box": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nIf you would gain life, you gain that much life plus 1 instead.\nAs long as you have at least 7 life more than your starting life total, creatures you control get +2/+2."
+  },
+  {
+    "key": "dsk.leyline_of_mutation",
+    "scryfall_id": "2359b670-41f0-4ec7-8db9-3f87f7577bc3",
+    "name": "Leyline of Mutation",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Enchantment"],
+    "statics": [
+      "BeginOnBattlefield",
+      {"static": "SpellsHaveAlternative", "cost": {"Pay": {"cost": {"Mana": "{W}{U}{B}{R}{G}"}}}}
+    ],
+    "text_box": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nYou may pay {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast."
   },
   {
     "key": "dsk.leyline_of_resonance",
@@ -2188,6 +2416,41 @@
       }
     ],
     "text_box": "When this creature enters, draw a card. Then discard a card unless you control another creature with power 2 or less."
+  },
+  {
+    "key": "dsk.stay_hidden_stay_silent",
+    "scryfall_id": "9fdd7bdd-2ba8-4658-9825-741aecad5f42",
+    "name": "Stay Hidden, Stay Silent",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Tap", "what": "Attached"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{4}{U}{U}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "ShuffleIntoLibrary", "player": {"OwnerOf": "Attached"}, "what": "Attached"},
+          "ManifestDread"
+        ]
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "Attached", "kind": "DoesntUntap"}],
+    "text_box": "Enchant creature\nWhen this Aura enters, tap enchanted creature.\nEnchanted creature doesn't untap during its controller's untap step.\n{4}{U}{U}: Shuffle enchanted creature into its owner's library, then manifest dread. Activate only as a sorcery."
   },
   {
     "key": "dsk.the_jolly_balloon_man",

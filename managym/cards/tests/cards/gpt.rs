@@ -256,3 +256,22 @@ fn repeal_fizzles_without_drawing_when_its_target_is_gone() {
     assert_eq!(hand(&s, 0).len(), before);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
 }
+
+#[test]
+fn leyline_of_the_void_exiles_opponent_cards_but_not_your_own() {
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::bolt,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Leyline of the Void", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Leyline of the Void");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let theirs_card = card_of(&s, theirs);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let mine_card = card_of(&s, mine);
+    bolt(&mut s, theirs);
+    assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Exile));
+    bolt(&mut s, mine);
+    assert_eq!(zone_of(&s, mine_card), Some(ZoneType::Graveyard));
+}
