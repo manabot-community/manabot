@@ -6586,6 +6586,58 @@ fn helga_mana_pays_only_for_large_or_x_creature_spells() {
     assert!(!can_cast(&s, giant));
 }
 
+/// CR 106.6: Helga's restricted mana pays the last pip of Hill Giant in both
+/// payment modes, and Gray Ogre (mana value 3) is never castable with it.
+#[test]
+fn helga_pays_hill_giant_by_manual_and_auto_spends_but_never_gray_ogre() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        inspect::can_cast,
+    };
+    use managym::state::player::ManaPayment;
+    for auto in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Helga, Skittish Seer",
+            "Hill Giant",
+            "Gray Ogre",
+        ]);
+        let helga = s.force_permanent_on_battlefield(0, "Helga, Skittish Seer");
+        clear_summoning_sickness(&mut s, helga);
+        let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        s.game_mut().mana_payment[0] = if auto {
+            ManaPayment::Auto
+        } else {
+            ManaPayment::Manual
+        };
+        s.set_player_mana_pool(0, "RR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, ogre), "auto={auto}: Helga cannot pay Gray Ogre");
+        assert!(!can_cast(&s, giant), "auto={auto}: {{3}}{{R}} needs four mana");
+        s.set_player_mana_pool(0, "RRR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, giant);
+        let mut guard = 0;
+        while s.game().state.stack_objects.is_empty() && guard < 4 {
+            guard += 1;
+            assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+            crate::support::play::choose(
+                &mut s,
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == helga),
+            );
+        }
+        // Hill Giant and Helga's own trigger for casting a mana value 4 creature.
+        assert_eq!(s.game().state.stack_objects.len(), 2, "auto={auto}");
+        assert!(s.game().state.permanents[helga].as_ref().unwrap().tapped);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Hill Giant").len(),
+            1,
+            "auto={auto}"
+        );
+    }
+}
+
 /// CR 106.4: Helga adds mana equal to her power, so a power of zero or less
 /// adds none and her restricted mana cannot pay for anything.
 #[test]
