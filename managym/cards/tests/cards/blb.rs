@@ -8994,9 +8994,12 @@ mod creatures_part_four_valiant_and_attacks {
 #[cfg(test)]
 mod creatures_part_four_interactions {
     use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup, Scenario},
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand, Scenario},
         inspect::{counters, keywords},
-        play::{attack_with, cast, choose, enter_and_settle, move_and_settle, pass_until, settle},
+        play::{
+            attack_with, cast, choose, enter_and_settle, enter_until_target, move_and_settle,
+            pass_until, settle,
+        },
     };
     use managym::{
         agent::action::{Action, ActionSpaceKind},
@@ -9217,11 +9220,10 @@ mod creatures_part_four_interactions {
     fn wicks_patrol_mills_three_then_shrinks_by_the_greatest_graveyard_mana_value() {
         let mut s = auto(&["Wick's Patrol", "Gray Ogre", "Craw Wurm"]);
         let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
         keep_only_in_library(&mut s, 0, "Gray Ogre", 4);
-        enter_and_settle(&mut s, "Wick's Patrol");
-        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
-            assert!(s.choose_target(Target::Permanent(wurm)));
-        }
+        enter_until_target(&mut s, "Wick's Patrol");
+        assert!(s.choose_target(Target::Permanent(wurm)));
         settle(&mut s);
         assert_eq!(crate::support::inspect::library(&s, 0).len(), 1);
         assert_eq!(pt(&s, wurm), (3, 1), "Gray Ogre is mana value 3");
@@ -9726,5 +9728,132 @@ mod creatures_part_four_interactions {
         let s = cruelclaw_hit(0);
         assert!(!ogre_window(&s));
         assert_eq!(s.zone_size(0, ZoneType::Exile), 2);
+    }
+
+    fn drain_choosing_first_target(s: &mut Scenario) {
+        for _ in 0..40 {
+            match s.action_space().kind {
+                ActionSpaceKind::ChooseTarget | ActionSpaceKind::OrderTriggers => s.step_action(0),
+                ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => return,
+                _ => s.pass_priority(),
+            }
+        }
+        panic!("did not settle");
+    }
+
+    #[test]
+    fn thornplate_intimidator_opponent_may_lose_life_despite_cards_and_permanents() {
+        let mut s = auto(&["Thornplate Intimidator", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let hand_before = s.zone_size(1, ZoneType::Hand);
+        cast(&mut s, "Thornplate Intimidator");
+        let opponent = managym::state::game_object::PlayerId(1);
+        for _ in 0..20 {
+            let space = s.action_space();
+            let declinable = space
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::Decline { .. }));
+            if space.player == Some(opponent) && declinable {
+                break;
+            }
+            match space.kind {
+                _ if declinable => choose(&mut s, |a| matches!(a, Action::Decline { .. })),
+                ActionSpaceKind::ChooseTarget | ActionSpaceKind::OrderTriggers => s.step_action(0),
+                _ => s.pass_priority(),
+            }
+        }
+        assert_eq!(
+            s.action_space().player,
+            Some(managym::state::game_object::PlayerId(1)),
+            "the target opponent makes the choice"
+        );
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        s.assert_life(1, 17);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), hand_before);
+    }
+
+    #[test]
+    fn three_tree_scribe_triggers_once_per_creature_leaving_together_including_itself() {
+        let mut s = auto(&["Three Tree Scribe", "Gray Ogre", "Sunderflock"]);
+        s.force_permanent_on_battlefield(0, "Three Tree Scribe");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "UUUUUUUUU");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast(&mut s, "Sunderflock");
+        drain_choosing_first_target(&mut s);
+        let flock = s.battlefield_permanents_named(0, "Sunderflock")[0];
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 2);
+        assert_eq!(
+            counters(&s, flock),
+            2,
+            "one trigger each for the Scribe and the Ogre"
+        );
+    }
+
+    #[test]
+    fn vren_still_exiles_opposing_creatures_dying_as_it_leaves() {
+        let mut s = auto(&["Vren, the Relentless", "Gray Ogre", "Wrath of God"]);
+        s.force_permanent_on_battlefield(0, "Vren, the Relentless");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "2WW");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast(&mut s, "Wrath of God");
+        drain_choosing_first_target(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Vren, the Relentless")
+            .is_empty());
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 1);
+    }
+
+    #[test]
+    fn valley_floodcaller_lets_a_flashback_sorcery_be_cast_at_instant_speed() {
+        for (caller, expected) in [(true, true), (false, false)] {
+            let mut s = auto(&["Valley Floodcaller", "Faithless Looting"]);
+            if caller {
+                s.force_permanent_on_battlefield(0, "Valley Floodcaller");
+            }
+            let card = force_new_card_in_hand(&mut s, 0, "Faithless Looting");
+            let card = move_and_settle(&mut s, card, ZoneType::Graveyard);
+            s.advance_to_active_step(1, StepKind::Upkeep);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            s.pass_priority();
+            s.set_player_mana_pool(0, "RRR");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let castable = s
+                .action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::CastSpell { object, .. } if *object == card));
+            assert_eq!(
+                castable,
+                expected,
+                "caller present: {caller}: {:?}",
+                s.action_space()
+            );
+        }
+    }
+
+    #[test]
+    fn valley_floodcaller_does_not_open_sorcery_speed_abilities() {
+        let mut s = auto(&["Valley Floodcaller", "Bonesplitter", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Valley Floodcaller");
+        let splitter = s.force_permanent_on_battlefield(0, "Bonesplitter");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "R");
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        assert_eq!(
+            s.action_space().player,
+            Some(managym::state::game_object::PlayerId(0))
+        );
+        assert!(!s.action_space().actions.iter().any(
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == splitter)
+        ));
     }
 }
