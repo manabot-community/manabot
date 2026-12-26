@@ -3354,13 +3354,20 @@ impl Game {
                     }
                 }
                 if let Some((object_id, controller)) = pending.sacrifice {
-                    super::turn::saturating_bump(
-                        &mut self
-                            .state
-                            .record_player(controller, PlayerHistoryFact::PermanentsSacrificed)
-                            .permanents_sacrificed,
-                        1,
+                    let was_food = self.recorded_object_matches_predicate(
+                        object_id,
+                        &CardPredicate::subtype("Food"),
+                        Asker::Rules,
                     );
+                    let history = self.state.record_players(
+                        controller,
+                        &[
+                            PlayerHistoryFact::PermanentsSacrificed,
+                            PlayerHistoryFact::FoodsSacrificed,
+                        ],
+                    );
+                    super::turn::saturating_bump(&mut history.permanents_sacrificed, 1);
+                    super::turn::saturating_bump(&mut history.foods_sacrificed, u16::from(was_food));
                     self.emit(GameEvent::PermanentSacrificed {
                         object_id,
                         controller,

@@ -3269,6 +3269,9 @@
           "flipped_coin": {
             "kind": "attribute"
           },
+          "foods_sacrificed": {
+            "kind": "attribute"
+          },
           "land_entered": {
             "kind": "attribute"
           },

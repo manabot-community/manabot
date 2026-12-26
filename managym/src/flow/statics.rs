@@ -2497,7 +2497,7 @@ impl Game {
 
     /// A recorded event can still ask what its departed card was. Read the
     /// retained base and LKI independently of the object's later appearances.
-    pub(super) fn recorded_object_matches_predicate(
+    pub(crate) fn recorded_object_matches_predicate(
         &self,
         object: ObjectId,
         predicate: &CardPredicate,

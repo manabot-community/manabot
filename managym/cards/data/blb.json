@@ -592,6 +592,42 @@
     "text_box": "{3}{B}, Exile this card from your graveyard: Return another target creature card from your graveyard to your hand."
   },
   {
+    "key": "blb.bonecache_overseer",
+    "scryfall_id": "82defb87-237f-4b77-9673-5bf00607148f",
+    "name": "Bonecache Overseer",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Squirrel", "Warlock"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Life": 1}],
+        "mana_cost": "{0}",
+        "restrictions": {
+          "condition": {
+            "AnyOf": [
+              {
+                "if": "Compare",
+                "left": {"value": "TurnHistory", "who": "You", "count": "CardsLeftGraveyard"},
+                "op": "Ge",
+                "right": 3
+              },
+              {
+                "if": "Compare",
+                "left": {"value": "TurnHistory", "who": "You", "count": "FoodsSacrificed"},
+                "op": "Ge",
+                "right": 1
+              }
+            ]
+          }
+        },
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "{T}, Pay 1 life: Draw a card. Activate only if three or more cards left your graveyard this turn or if you've sacrificed a Food this turn."
+  },
+  {
     "key": "blb.brambleguard_captain",
     "scryfall_id": "e200b8bf-f2f3-4157-8e04-02baf07a963e",
     "name": "Brambleguard Captain",

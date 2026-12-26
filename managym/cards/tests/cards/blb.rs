@@ -8376,3 +8376,93 @@ mod instants {
         );
     }
 }
+
+/// `{T}, Pay 1 life: Draw a card`, gated on three cards leaving your graveyard
+/// or a Food sacrificed this turn. Rulings: the Food may be a token or a
+/// nontoken artifact with the Food subtype, and a card that leaves the
+/// graveyard twice counts twice.
+mod bonecache_overseer {
+    use super::*;
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card, plant_in_graveyard},
+        inspect::now,
+        play::{activate_first, offers_ability, resolve_everything},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+
+    const OVERSEER: &str = "Bonecache Overseer";
+
+    fn overseer() -> (Scenario, managym::state::game_object::PermanentId) {
+        let mut s = five_color_setup(&[OVERSEER, "Hill Giant"]);
+        let id = s.force_permanent_on_battlefield(0, OVERSEER);
+        clear_summoning_sickness(&mut s, id);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        (s, id)
+    }
+
+    fn sacrifice_token(s: &mut Scenario, kind: &str) {
+        let token = s.game_mut().create_token(kind, PlayerId(0)).unwrap();
+        s.set_player_mana_pool(0, "2");
+        activate_first(s, token);
+        settle(s);
+        resolve_everything(s);
+    }
+
+    #[test]
+    fn it_is_locked_on_a_fresh_turn() {
+        let (mut s, id) = overseer();
+        assert!(!offers_ability(&mut s, id, 0));
+    }
+
+    #[test]
+    fn sacrificing_a_food_unlocks_it_and_it_draws() {
+        let (mut s, id) = overseer();
+        sacrifice_token(&mut s, "token.food");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        assert!(offers_ability(&mut s, id, 0));
+        activate_first(&mut s, id);
+        settle(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(s.life(0), 20 + 3 - 1, "Food gained 3, the draw cost 1");
+    }
+
+    #[test]
+    fn sacrificing_a_non_food_does_not_unlock_it() {
+        let (mut s, id) = overseer();
+        sacrifice_token(&mut s, "token.clue");
+        assert!(!offers_ability(&mut s, id, 0));
+    }
+
+    /// Three departures unlock it, even when one card leaves twice
+    /// (ruling `3a238b32cc89`); two do not.
+    #[test]
+    fn three_graveyard_departures_unlock_it_counting_a_card_twice() {
+        let (mut s, id) = overseer();
+        let a = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let b = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let card = now(&s, a);
+        move_card(&mut s, card, ZoneType::Hand);
+        let card = now(&s, b);
+        move_card(&mut s, card, ZoneType::Hand);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!offers_ability(&mut s, id, 0), "two departures");
+        let card = now(&s, b);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        let card = now(&s, b);
+        move_card(&mut s, card, ZoneType::Exile);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(offers_ability(&mut s, id, 0), "b left twice, a once");
+    }
+
+    #[test]
+    fn the_unlock_ends_with_the_turn() {
+        let (mut s, id) = overseer();
+        sacrifice_token(&mut s, "token.food");
+        assert!(offers_ability(&mut s, id, 0));
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!offers_ability(&mut s, id, 0));
+    }
+}

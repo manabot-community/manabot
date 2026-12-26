@@ -2581,6 +2581,9 @@ pub enum TurnCount {
     /// Creatures that left the battlefield under the player's control to any
     /// zone, tokens included (CR 400.7, 603.10a).
     CreaturesLeft,
+    /// Food permanents sacrificed under the player's control (CR 701.21a,
+    /// 111.10b), judged by last known information (CR 608.2h).
+    FoodsSacrificed,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).
