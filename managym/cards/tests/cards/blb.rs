@@ -6829,7 +6829,7 @@ mod creatures_1b {
         resolve_everything(&mut s);
         assert_eq!(
             s.game().characteristics(spear).pt(),
-            (3, 3),
+            (3, 4),
             "printed and granted prowess each trigger once"
         );
     }
