@@ -2574,6 +2574,9 @@ pub enum TurnCount {
     /// Creatures that left the battlefield under the player's control to any
     /// zone, tokens included (CR 400.7, 603.10a).
     CreaturesLeft,
+    /// Creatures put into exile from the battlefield while under the
+    /// player's control, tokens included (CR 406.1, 111.7, 603.10a).
+    CreaturesExiled,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).

@@ -333,6 +333,11 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub creatures_left: u16,
+    /// Creatures that left the battlefield for exile under this player's
+    /// control (CR 406.1).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub creatures_exiled: u16,
 }
 
 impl PlayerTurnHistory {
@@ -363,6 +368,7 @@ impl PlayerTurnHistory {
             TurnCount::DilemmasFaced => u32::from(self.dilemmas_faced),
             TurnCount::PermanentsReturnedToHand => u32::from(self.permanents_returned_to_hand),
             TurnCount::CreaturesLeft => u32::from(self.creatures_left),
+            TurnCount::CreaturesExiled => u32::from(self.creatures_exiled),
         })
     }
 

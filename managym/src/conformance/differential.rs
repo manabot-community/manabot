@@ -246,6 +246,8 @@ impl HistoryFold {
                     history.permanents_left += 1;
                     history.nonland_permanents_left += u16::from(!lki.was_land());
                     history.creatures_left += u16::from(lki.was_creature());
+                    history.creatures_exiled +=
+                        u16::from(lki.was_creature() && to == ZoneType::Exile);
                     history.creatures_died +=
                         u16::from(lki.was_creature() && to == ZoneType::Graveyard);
                     history.nontoken_creatures_died += u16::from(
@@ -601,6 +603,7 @@ impl TurnHistory {
                 dilemmas_faced: actual.dilemmas_faced,
                 permanents_returned_to_hand: actual.permanents_returned_to_hand,
                 creatures_left: actual.creatures_left,
+                creatures_exiled: actual.creatures_exiled,
                 land_entered: false,
                 plus_one_counters_put_on_creatures: 0,
                 counters_put_on_creatures: 0,

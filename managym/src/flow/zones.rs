@@ -2041,12 +2041,17 @@ impl Game {
                     PlayerHistoryFact::CreaturesDied,
                     PlayerHistoryFact::NontokenCreaturesDied,
                     PlayerHistoryFact::CreaturesLeft,
+                    PlayerHistoryFact::CreaturesExiled,
                 ],
             );
             super::turn::saturating_bump(&mut history.permanents_left, 1);
             super::turn::saturating_bump(
                 &mut history.creatures_left,
                 u16::from(lki.was_creature()),
+            );
+            super::turn::saturating_bump(
+                &mut history.creatures_exiled,
+                u16::from(to_zone == ZoneType::Exile && lki.was_creature()),
             );
             super::turn::saturating_bump(
                 &mut history.nonland_permanents_left,
