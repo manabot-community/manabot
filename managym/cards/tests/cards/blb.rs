@@ -8571,6 +8571,19 @@ mod alania_divergent_storm {
         );
     }
 
+    /// Ruling 4bc92129d272: the ability triggers up to three times a turn,
+    /// once each for the first instant, sorcery and Otter spell.
+    #[test]
+    fn it_triggers_up_to_three_times_in_a_turn() {
+        let mut s = alania();
+        let opp_hand = s.zone_size(1, ZoneType::Hand);
+        for name in ["Consider", "Divination", "Coruscation Mage"] {
+            cast(&mut s, name);
+            settle_answering_may(&mut s, true);
+        }
+        assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand + 3);
+    }
+
     #[test]
     fn alania_herself_cast_this_turn_does_not_use_up_the_first_otter() {
         // Alania entered by being cast; "other than Alania" leaves the next
