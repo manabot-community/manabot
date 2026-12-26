@@ -1639,6 +1639,42 @@ fn payment_search_bounds_modal_and_restricted_bottlenecks() {
 }
 
 #[test]
+fn chosen_candidates_preserve_source_order_and_live_cost_reservations() {
+    let mut model = forests(96);
+    // A Food reserved for its own tap and sacrifice cannot also tap for Baylen.
+    model.reserve(super::SourceReservation::owed(PermanentId(63), true, true));
+    model.reserve(super::SourceReservation::owed(PermanentId(64), false, true));
+    let mut resources = model.resources();
+    resources.present[65] = false;
+    resources.untapped[66] = false;
+    for count in [8, 36] {
+        let ids: Vec<_> = (60..60 + count)
+            .rev()
+            .filter(|&i| i != 62)
+            .map(PermanentId)
+            .collect();
+        let candidates = super::ChosenCandidates::from(ids.clone());
+        for how in [How::Tapped, How::Sacrificed, How::Exiled] {
+            let choice = ChosenObjects {
+                how,
+                remaining: 2,
+                candidates: candidates.clone(),
+            };
+            let unavailable = if how == How::Tapped { 66 } else { 64 };
+            let expected: Vec<_> = (0..96)
+                .filter(|&i| ids.contains(&PermanentId(i)) && ![63, 65, unavailable].contains(&i))
+                .collect();
+            assert_eq!(
+                model
+                    .chosen_candidates(&resources, &choice)
+                    .collect::<Vec<_>>(),
+                expected
+            );
+        }
+    }
+}
+
+#[test]
 fn payment_search_bounds_counted_taps_competing_with_mana() {
     for count in [8, 24] {
         let model = forests(count);

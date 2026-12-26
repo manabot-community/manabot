@@ -482,7 +482,7 @@ impl PurposeProjection {
         projection: impl FnOnce() -> Option<&'a mut PurposeProjection>,
         a: &ManaSource,
         b: &ManaSource,
-        candidates: &[&Arc<Vec<PermanentId>>],
+        candidates: &[&ChosenCandidates],
     ) -> bool {
         if a.waterbend != b.waterbend
             || a.keyword != b.keyword
@@ -560,7 +560,7 @@ struct SourceClassCache<'a, V, K = u8> {
     model: &'a PaymentModel<'a>,
     obligations: &'a [Obligation],
     extra: &'a [SpendingContext],
-    candidates: Vec<&'a Arc<Vec<PermanentId>>>,
+    candidates: Vec<&'a ChosenCandidates>,
     projection: Option<PurposeProjection>,
     classes: Vec<(usize, K, V)>,
 }
@@ -759,13 +759,64 @@ impl CostBudget {
     }
 }
 
+/// Keep choice order for payment witnesses. Reservations share the same
+/// membership index, but change which sources are available to pay.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct ChosenCandidates(Arc<CandidateList>);
+
+#[derive(Debug, PartialEq, Eq, Hash)]
+struct CandidateList {
+    ordered: Vec<PermanentId>,
+    membership: Vec<u64>,
+}
+
+impl From<Vec<PermanentId>> for ChosenCandidates {
+    fn from(ordered: Vec<PermanentId>) -> Self {
+        let mut membership = Vec::new();
+        if ordered.len() >= 16 {
+            let words = ordered.iter().map(|id| id.0 / 64).max().unwrap_or(0) + 1;
+            // Sparse IDs must never allocate more than the list itself.
+            if words <= ordered.len() {
+                membership.resize(words, 0);
+                for id in &ordered {
+                    membership[id.0 / 64] |= 1 << (id.0 % 64);
+                }
+            }
+        }
+        Self(Arc::new(CandidateList {
+            ordered,
+            membership,
+        }))
+    }
+}
+
+impl ChosenCandidates {
+    fn contains(&self, id: &PermanentId) -> bool {
+        if self.0.membership.is_empty() {
+            return self.0.ordered.contains(id);
+        }
+        self.0
+            .membership
+            .get(id.0 / 64)
+            .is_some_and(|word| word & (1 << (id.0 % 64)) != 0)
+    }
+
+    fn iter(&self) -> std::slice::Iter<'_, PermanentId> {
+        self.0.ordered.iter()
+    }
+
+    fn len(&self) -> usize {
+        self.0.ordered.len()
+    }
+}
+
 /// "Tap N untapped [predicate] you control" or "Sacrifice [another]
 /// [predicate]" on a mana ability or an unpaid obligation.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct ChosenObjects {
     how: How,
     remaining: usize,
-    candidates: Arc<Vec<PermanentId>>,
+    candidates: ChosenCandidates,
 }
 
 impl ChosenObjects {
@@ -848,7 +899,7 @@ impl Obligation {
 }
 
 impl<C> Obligation<C> {
-    fn chosen_candidates(&self) -> Option<&Arc<Vec<PermanentId>>> {
+    fn chosen_candidates(&self) -> Option<&ChosenCandidates> {
         match self {
             Self::Choose(choice) => Some(&choice.candidates),
             _ => None,
@@ -1715,7 +1766,7 @@ impl SourcePolicy {
 struct PaymentSearch {
     /// Chosen-object sets of the root obligations; with the abilities' own sets
     /// they decide which sources are interchangeable.
-    root_chosen: Vec<Arc<Vec<PermanentId>>>,
+    root_chosen: Vec<ChosenCandidates>,
     /// Exact visited states (all states before `GROWTH`, and restriction-free
     /// canonical states after `GROWTH`).
     visited: FastHashSet<Arc<PaymentSearchState>>,
@@ -2678,8 +2729,8 @@ impl PaymentModel<'_> {
     /// obligations; membership in these sets is part of source identity.
     fn chosen_candidate_sets<'a>(
         &'a self,
-        extra: impl IntoIterator<Item = &'a Arc<Vec<PermanentId>>>,
-    ) -> Vec<&'a Arc<Vec<PermanentId>>> {
+        extra: impl IntoIterator<Item = &'a ChosenCandidates>,
+    ) -> Vec<&'a ChosenCandidates> {
         self.sources
             .iter()
             .flat_map(|source| &source.abilities)
