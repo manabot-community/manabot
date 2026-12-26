@@ -5940,3 +5940,94 @@ mod creatures_1a {
         assert_eq!(untapped_food(&s), 0, "both tokens were tapped for the mana");
     }
 }
+
+mod creatures_1b {
+    use super::*;
+    use crate::support::{
+        game::clear_hand,
+        inspect::{counters_of, keywords, now, tapped},
+        play::{enter_and_settle, enter_until_target, resolve_everything},
+    };
+    use managym::state::{card::Keyword, permanent::CounterKind};
+
+    #[test]
+    fn clifftop_lookout_puts_the_first_land_onto_the_battlefield_tapped() {
+        let mut s = five_color_setup(&["Clifftop Lookout", "Gray Ogre", "Mountain"]);
+        let revealed = pin_top(&mut s, &["Gray Ogre", "Mountain"]);
+        enter_and_settle(&mut s, "Clifftop Lookout");
+        let (ogre, mountain) = (revealed[0], revealed[1]);
+        assert_eq!(zone_of(&s, now(&s, mountain)), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Library));
+        let lib = library(&s, 0);
+        assert_eq!(
+            lib.first().copied(),
+            Some(now(&s, ogre)),
+            "the revealed nonland went to the bottom (index 0)"
+        );
+        let land = s.battlefield_permanents_named(0, "Mountain");
+        assert!(tapped(&s, *land.last().unwrap()));
+    }
+
+    #[test]
+    fn druid_of_the_spade_gets_plus_two_and_trample_only_while_you_control_a_token() {
+        let mut s = five_color_setup(&["Druid of the Spade"]);
+        let druid = s.force_permanent_on_battlefield(0, "Druid of the Spade");
+        assert_eq!(s.game().characteristics(druid).pt(), (2, 3));
+        assert!(!keywords(&s, druid).has(Keyword::Trample));
+        s.game_mut().create_token("token.food", PlayerId(0));
+        assert_eq!(s.game().characteristics(druid).pt(), (4, 3));
+        assert!(keywords(&s, druid).has(Keyword::Trample));
+    }
+
+    #[test]
+    fn druid_of_the_spade_ignores_a_token_only_the_opponent_controls() {
+        let mut s = five_color_setup(&["Druid of the Spade"]);
+        let druid = s.force_permanent_on_battlefield(0, "Druid of the Spade");
+        s.game_mut().create_token("token.food", PlayerId(1));
+        assert_eq!(s.game().characteristics(druid).pt(), (2, 3));
+    }
+
+    #[test]
+    fn daggerfang_duo_has_deathtouch_and_may_mill_two_on_entering() {
+        let mut s = five_color_setup(&["Daggerfang Duo"]);
+        let yard = s.zone_size(0, ZoneType::Graveyard);
+        let library_size = library(&s, 0).len();
+        enter_and_settle(&mut s, "Daggerfang Duo");
+        // The optional mill is offered; accept it.
+        s.step_action(0);
+        resolve_everything(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), yard + 2);
+        assert_eq!(library(&s, 0).len(), library_size - 3);
+        let duo = s.battlefield_permanents_named(0, "Daggerfang Duo")[0];
+        assert!(keywords(&s, duo).has(Keyword::Deathtouch));
+    }
+
+    #[test]
+    fn dreamdew_entrancer_stuns_an_opposing_creature_and_draws_nothing() {
+        let mut s = five_color_setup(&["Dreamdew Entrancer", "Gray Ogre"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_hand(&mut s, 0);
+        enter_until_target(&mut s, "Dreamdew Entrancer");
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        resolve_everything(&mut s);
+        assert!(tapped(&s, theirs));
+        assert_eq!(counters_of(&s, theirs, CounterKind::Stun), 3);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            0,
+            "no draw for their creature"
+        );
+    }
+
+    #[test]
+    fn dreamdew_entrancer_stunning_your_own_creature_draws_two() {
+        let mut s = five_color_setup(&["Dreamdew Entrancer", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_hand(&mut s, 0);
+        enter_until_target(&mut s, "Dreamdew Entrancer");
+        assert!(s.choose_target(Target::Permanent(mine)));
+        resolve_everything(&mut s);
+        assert_eq!(counters_of(&s, mine, CounterKind::Stun), 3);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 2);
+    }
+}

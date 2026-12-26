@@ -1037,6 +1037,40 @@
     "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhenever one or more tokens you control enter, draw a card. This ability triggers only once each turn.\n{W}: Level 2\nWhen this Class becomes level 2, create a token that's a copy of target token you control.\n{3}{W}: Level 3\nCreature tokens you control get +2/+2."
   },
   {
+    "key": "blb.clifftop_lookout",
+    "scryfall_id": "662d3bcc-65f3-4c69-8ea1-446870a1193d",
+    "name": "Clifftop Lookout",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Frog", "Scout"],
+    "power": 1,
+    "toughness": 2,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "RevealUntil",
+              "predicate": {"card_type": "Land"},
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Reach\nWhen this creature enters, reveal cards from the top of your library until you reveal a land card. Put that card onto the battlefield tapped and the rest on the bottom of your library in a random order."
+  },
+  {
     "key": "blb.cruelclaws_heist",
     "scryfall_id": "cab4539a-0157-4cbe-b50f-6e2575df74e9",
     "name": "Cruelclaw's Heist",
@@ -1079,6 +1113,26 @@
       }
     ],
     "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nTarget opponent reveals their hand. You choose a nonland card from it. Exile that card. If the gift was promised, you may cast that card for as long as it remains exiled, and mana of any type can be spent to cast it."
+  },
+  {
+    "key": "blb.daggerfang_duo",
+    "scryfall_id": "cea2bb34-e328-44fb-918a-72208c9457e4",
+    "name": "Daggerfang Duo",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Rat", "Squirrel"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "May", "effects": [{"effect": "MillCards", "count": 2}]}]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nWhen this creature enters, you may mill two cards. (You may put the top two cards of your library into your graveyard.)"
   },
   {
     "key": "blb.darkstar_augur",
@@ -1256,6 +1310,77 @@
       }
     ],
     "text_box": "Flying\nWhenever Dragonhawk enters or attacks, exile the top X cards of your library, where X is the number of creatures you control with power 4 or greater. You may play those cards until your next end step. At the beginning of your next end step, Dragonhawk deals 2 damage to each opponent for each of those cards that are still exiled."
+  },
+  {
+    "key": "blb.dreamdew_entrancer",
+    "scryfall_id": "1f2efb27-c181-43f7-93fe-a8c4d286f8ad",
+    "name": "Dreamdew Entrancer",
+    "mana_cost": "{2}{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Frog", "Wizard"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Tap", "what": "Target"},
+                {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 3},
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "whose": {"controlled_by": "You"}},
+                  "then": [{"effect": "DrawCards", "count": 2}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Reach\nWhen this creature enters, tap up to one target creature and put three stun counters on it. If you control that creature, draw two cards."
+  },
+  {
+    "key": "blb.druid_of_the_spade",
+    "scryfall_id": "6b485cf7-bad0-4824-9ba7-cb112ce4769f",
+    "name": "Druid of the Spade",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Rabbit", "Druid"],
+    "power": 2,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "token": true
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 0}}, {"AddKeywords": ["trample"]}]
+      }
+    ],
+    "text_box": "As long as you control a token, this creature gets +2/+0 and has trample."
   },
   {
     "key": "blb.eddymurk_crab",
