@@ -7071,6 +7071,18 @@ mod creatures_1b {
     }
 
     #[test]
+    fn essence_channeler_hands_over_both_counter_kinds_which_net_out_on_the_recipient() {
+        let (s, ogre) = die_with_counters(&[
+            (CounterKind::PlusOnePlusOne, 3),
+            (CounterKind::MinusOneMinusOne, 1),
+        ]);
+        // Three +1/+1 and one -1/-1 arrive together; they cancel (CR 704.5q)
+        // to two +1/+1 on the surviving Ogre.
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+        assert_eq!(counters_of(&s, ogre, CounterKind::MinusOneMinusOne), 0);
+    }
+
+    #[test]
     fn essence_channeler_triggers_once_for_life_gained_for_each_of_something() {
         let mut s = five_color_setup(&["Essence Channeler", "Shamanic Revelation", "Hill Giant"]);
         let c = s.force_permanent_on_battlefield(0, "Essence Channeler");
