@@ -6397,9 +6397,9 @@ mod commons_rooms {
 mod richer_rooms {
     use super::*;
     use crate::support::{
-        game::{plant_in_graveyard, pin_library_top, put_onto_battlefield},
+        game::{pin_library_top, plant_in_graveyard, put_onto_battlefield},
         inspect::{observed, offered_cards, zone_of},
-        play::{choose_mode, pay_life, cast_profile, select_card},
+        play::{cast_profile, choose_mode, pay_life, select_card},
     };
     use managym::state::{card::SpellProfile, game_object::Target};
 
@@ -6522,7 +6522,11 @@ mod richer_rooms {
     #[test]
     fn greenhouse_and_rickety_gazebo_mill_four_and_return_only_permanents() {
         let mut s = five_color_setup(&[GREENHOUSE, "Hill Giant", "Gray Ogre", "Lava Dart"]);
-        pin_library_top(&mut s, 0, &["Lava Dart", "Hill Giant", "Gray Ogre", "Lava Dart"]);
+        pin_library_top(
+            &mut s,
+            0,
+            &["Lava Dart", "Hill Giant", "Gray Ogre", "Lava Dart"],
+        );
         let hand = s.zone_size(0, ZoneType::Hand);
         cast(&mut s, GREENHOUSE, SpellProfile::SplitRight);
         for _ in 0..20 {
@@ -6665,7 +6669,14 @@ mod richer_rooms {
     #[test]
     fn rollercrusher_ride_doubles_its_own_damage_only_with_delirium() {
         for (delirium, dies) in [(false, false), (true, true)] {
-            let mut s = five_color_unfunded_setup(&[RIDE, "Gray Ogre", "Walking Ballista", "Lava Dart", "Forest", "Hill Giant"]);
+            let mut s = five_color_unfunded_setup(&[
+                RIDE,
+                "Gray Ogre",
+                "Walking Ballista",
+                "Lava Dart",
+                "Forest",
+                "Hill Giant",
+            ]);
             if delirium {
                 for n in ["Hill Giant", "Walking Ballista", "Lava Dart", "Forest"] {
                     plant_in_graveyard(&mut s, 0, n);
@@ -6679,7 +6690,10 @@ mod richer_rooms {
             reach_target(&mut s);
             s.choose_target_named("Gray Ogre");
             settle(&mut s);
-            assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty(), dies);
+            assert_eq!(
+                s.battlefield_permanents_named(1, "Gray Ogre").is_empty(),
+                dies
+            );
         }
     }
 
@@ -6692,7 +6706,7 @@ mod richer_rooms {
         cast_card(&mut s, card);
         choose_mode(&mut s, 1);
         settle_paying(&mut s);
-                s.assert_life(0, 17);
+        s.assert_life(0, 17);
         let giants = s.battlefield_permanents_named(0, "Hill Giant");
         assert_eq!(giants.len(), 1);
         assert_eq!(counters_of(&s, giants[0], CounterKind::Finality), 1);
@@ -6721,9 +6735,10 @@ mod richer_rooms {
             let food = s.battlefield_permanents_named(0, "Food Token")[0];
             s.set_player_mana_pool(0, "2");
             s.game_mut().scenario_refresh_priority().unwrap();
-            command(s, |a| {
-                matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == food)
-            });
+            command(
+                s,
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == food),
+            );
             spend_colorless(s);
             settle(s);
         };
@@ -6743,5 +6758,72 @@ mod richer_rooms {
         settle(&mut s);
         eat(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Cat Token").len(), 2);
+    }
+
+    const THEATER: &str = "Dazzling Theater // Prop Room";
+
+    fn room(s: &mut Scenario, profile: SpellProfile) {
+        let card = move_to_hand(s, THEATER);
+        s.set_player_mana_pool(0, "3W");
+        cast_profile(s, card, profile);
+        settle(s);
+        s.set_player_mana_pool(0, "");
+    }
+
+    fn set_tapped(s: &mut Scenario, id: PermanentId) {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+
+    #[test]
+    fn prop_room_untaps_creatures_you_control_in_the_other_players_untap_step() {
+        let mut s = five_color_unfunded_setup(&[THEATER, "Gray Ogre", "Hill Giant"]);
+        room(&mut s, SpellProfile::SplitRight);
+        let mine = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let theirs = put_onto_battlefield(&mut s, 1, "Hill Giant");
+        let land = put_onto_battlefield(&mut s, 0, "Forest");
+        for id in [mine, theirs, land] {
+            set_tapped(&mut s, id);
+        }
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(!tapped(&s, mine), "Prop Room untaps your creature");
+        assert!(!tapped(&s, theirs), "their own untap step untaps theirs");
+        assert!(tapped(&s, land), "only creatures untap");
+
+        // Their creature stays tapped through your untap step under your Prop Room.
+        set_tapped(&mut s, theirs);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert!(tapped(&s, theirs));
+    }
+
+    #[test]
+    fn a_locked_prop_room_untaps_nothing() {
+        let mut s = five_color_unfunded_setup(&[THEATER, "Gray Ogre"]);
+        room(&mut s, SpellProfile::SplitLeft);
+        let mine = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        set_tapped(&mut s, mine);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(tapped(&s, mine));
+    }
+
+    #[test]
+    fn dazzling_theater_lets_summoning_sick_creatures_convoke_creature_spells_only() {
+        let mut s = five_color_unfunded_setup(&[THEATER, "Hill Giant", "Gray Ogre", "Lava Dart"]);
+        room(&mut s, SpellProfile::SplitLeft);
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        for _ in 0..3 {
+            put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        }
+        let dart = move_to_hand(&mut s, "Lava Dart");
+        assert!(!castable(&mut s, dart), "an instant gets no convoke");
+        let giant = move_to_hand(&mut s, "Hill Giant");
+        assert!(
+            castable(&mut s, giant),
+            "a summoning-sick creature convokes a creature spell"
+        );
+        cast_card(&mut s, giant);
+        assert!(crate::support::inspect::has_action(
+            &s,
+            |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == ogre),
+        ));
     }
 }

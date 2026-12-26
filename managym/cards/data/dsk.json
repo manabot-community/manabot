@@ -310,6 +310,39 @@
     "text_box": "Haste\nWhen this creature dies, exile the top card of your library. You may play it until the end of your next turn."
   },
   {
+    "key": "dsk.dazzling_theater",
+    "scryfall_id": "c46a02db-13d6-477f-9da0-822599470168",
+    "name": "Dazzling Theater // Prop Room",
+    "types": ["Enchantment"],
+    "subtypes": ["Room"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Dazzling Theater",
+          "mana_cost": "{3}{W}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "statics": [
+            {
+              "static": "SpellsHaveAssist",
+              "predicate": {"card_type": "Creature"},
+              "assist": "Convoke"
+            }
+          ],
+          "text_box": "Creature spells you cast have convoke. (Your creatures can help cast those spells. Each creature you tap while casting a creature spell pays for {1} or one mana of that creature's color.)\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        },
+        "right": {
+          "name": "Prop Room",
+          "mana_cost": "{2}{W}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "statics": [{"static": "UntapsPermanentsDuringOtherUntapSteps", "card_type": "Creature"}],
+          "text_box": "Untap each creature you control during each other player's untap step.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        }
+      }
+    }
+  },
+  {
     "key": "dsk.defiled_crypt",
     "scryfall_id": "d94fb4da-0d3f-4d84-966b-914b84b23289",
     "name": "Defiled Crypt // Cadaver Lab",

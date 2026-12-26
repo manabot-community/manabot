@@ -655,14 +655,25 @@ impl Game {
     /// ability.
     pub(crate) fn untap_during_other_untap_steps(&mut self, active: PlayerId) {
         let other = PlayerId(1 - active.0);
-        let untapping: Vec<PermanentId> = self
-            .layer_views(self.iter_battlefield_permanents(other))
-            .filter(|(_, view)| {
-                view.static_abilities
-                    .contains(&StaticAbility::UntapsDuringOtherUntapSteps)
-            })
-            .map(|(id, _)| id)
-            .collect();
+        let mut untapping: Vec<PermanentId> = Vec::new();
+        for (source, view) in self.layer_views(self.iter_battlefield_permanents(other)) {
+            for ability in &view.static_abilities {
+                match ability {
+                    StaticAbility::UntapsDuringOtherUntapSteps => untapping.push(source),
+                    StaticAbility::UntapsPermanentsDuringOtherUntapSteps(predicate) => {
+                        let asker = Asker::Source(self.live_permanent(source).object);
+                        untapping.extend(
+                            self.iter_battlefield_permanents(other).filter(|&id| {
+                                self.permanent_matches_predicate(id, predicate, asker)
+                            }),
+                        );
+                    }
+                    _ => {}
+                }
+            }
+        }
+        untapping.sort_unstable();
+        untapping.dedup();
         for permanent_id in untapping {
             self.untap_permanent(permanent_id);
         }
