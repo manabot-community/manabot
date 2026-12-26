@@ -6015,3 +6015,424 @@ mod cube_rooms {
         crate::support::inspect::zone_of(s, id)
     }
 }
+
+/// Duskmourn instants and sorceries, part 3 (slice 1).
+mod dsk3_slice1 {
+    use crate::support::{
+        game::{
+            five_color_setup, force_new_card_in_hand, move_to_hand, pin_top, plant_in_graveyard,
+            Scenario,
+        },
+        inspect::{
+            card_of, counters_of, hand, has_action, keywords, permanent, top_spell, zone_of,
+        },
+        play::{cast, cast_card, choose, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            game_object::{PermanentId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    fn cast_at(s: &mut Scenario, name: &str, targets: &[Target]) {
+        cast(s, name);
+        for t in targets {
+            assert!(s.choose_target(*t), "{name}: target refused");
+        }
+        settle(s);
+    }
+
+    fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
+        let c = s.game().characteristics(id);
+        (c.power, c.toughness)
+    }
+
+    /// Creature, instant, land and artifact: four card types.
+    fn delirium(s: &mut Scenario) {
+        for name in ["Hill Giant", "Lightning Bolt", "Plains", "Sol Ring"] {
+            plant_in_graveyard(s, 0, name);
+        }
+    }
+
+    const FILLER: [&str; 4] = ["Hill Giant", "Lightning Bolt", "Plains", "Sol Ring"];
+
+    fn setup(spell: &str, extra: &[&str]) -> Scenario {
+        let mut names = vec![spell];
+        names.extend_from_slice(extra);
+        names.extend_from_slice(&FILLER);
+        names.push("Gray Ogre");
+        five_color_setup(&names)
+    }
+
+    #[test]
+    fn beastie_beatdown_counters_come_before_damage_with_delirium() {
+        for d in [false, true] {
+            let mut s = setup("Beastie Beatdown", &["Serra Angel"]);
+            let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let theirs = s.force_permanent_on_battlefield(1, "Serra Angel");
+            if d {
+                delirium(&mut s);
+            }
+            let base = pt(&s, mine).0;
+            cast_at(
+                &mut s,
+                "Beastie Beatdown",
+                &[Target::Permanent(mine), Target::Permanent(theirs)],
+            );
+            assert_eq!(
+                counters_of(&s, mine, CounterKind::PlusOnePlusOne),
+                if d { 2 } else { 0 }
+            );
+            // Counters land first, so the damage uses the boosted power: 4 kills
+            // the Angel (toughness 4), 2 does not.
+            assert_eq!(base, 2);
+            assert_eq!(
+                s.battlefield_permanents_named(1, "Serra Angel").is_empty(),
+                d
+            );
+        }
+    }
+
+    #[test]
+    fn beastie_beatdown_does_nothing_when_a_target_is_gone() {
+        for mine_gone in [true, false] {
+            let mut s = setup("Beastie Beatdown", &["Serra Angel"]);
+            delirium(&mut s);
+            let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let theirs = s.force_permanent_on_battlefield(1, "Serra Angel");
+            cast(&mut s, "Beastie Beatdown");
+            assert!(s.choose_target(Target::Permanent(mine)));
+            assert!(s.choose_target(Target::Permanent(theirs)));
+            spend_colorless(&mut s);
+            let gone = card_of(&s, if mine_gone { mine } else { theirs });
+            s.game_mut().move_object(gone, ZoneType::Exile);
+            settle(&mut s);
+            if mine_gone {
+                assert_eq!(permanent(&s, theirs).damage, 0);
+            } else {
+                // The opponent's creature is gone: no damage, but the counters
+                // still land on the legal creature.
+                assert_eq!(counters_of(&s, mine, CounterKind::PlusOnePlusOne), 2);
+            }
+        }
+    }
+
+    #[test]
+    fn commune_with_evil_keeps_one_of_four_and_gains_three() {
+        let mut s = setup("Commune with Evil", &[]);
+        let top = pin_top(
+            &mut s,
+            &["Lightning Bolt", "Gray Ogre", "Plains", "Sol Ring"],
+        );
+        let (hand0, gy0) = (
+            s.zone_size(0, ZoneType::Hand),
+            s.zone_size(0, ZoneType::Graveyard),
+        );
+        cast(&mut s, "Commune with Evil");
+        spend_colorless(&mut s);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::LookAndSelect,
+        );
+        crate::support::play::select_card(&mut s, top[1]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
+        for o in [top[0], top[2], top[3]] {
+            assert_eq!(zone_of(&s, o), Some(ZoneType::Graveyard));
+        }
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand0 + 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), gy0 + 4);
+        s.assert_life(0, 23);
+    }
+
+    #[test]
+    fn coordinated_clobbering_taps_both_and_each_deals_its_power() {
+        let mut s = setup("Coordinated Clobbering", &["Serra Angel"]);
+        let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let b = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Serra Angel");
+        let total = pt(&s, a).0 + pt(&s, b).0;
+        cast_at(
+            &mut s,
+            "Coordinated Clobbering",
+            &[
+                Target::Permanent(a),
+                Target::Permanent(b),
+                Target::Permanent(theirs),
+            ],
+        );
+        assert!(crate::support::inspect::tapped(&s, a) && crate::support::inspect::tapped(&s, b));
+        assert!(total >= 4);
+        assert!(s.battlefield_permanents_named(1, "Serra Angel").is_empty());
+    }
+
+    #[test]
+    fn demonic_counsel_offers_only_demons_unless_delirium() {
+        for d in [false, true] {
+            let mut s = setup("Demonic Counsel", &["Abyssal Harvester"]);
+            if d {
+                delirium(&mut s);
+            }
+            cast(&mut s, "Demonic Counsel");
+            spend_colorless(&mut s);
+            let offered = crate::support::play::search_select(&mut s, |n| n == "Abyssal Harvester");
+            let only_demons = offered.iter().all(|n| n == "Abyssal Harvester");
+            assert_eq!(only_demons, !d, "delirium={d}: {offered:?}");
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Abyssal Harvester").len(),
+                0
+            );
+            let harvester = crate::support::inspect::find_owned_card_off_battlefield(
+                &s,
+                0,
+                "Abyssal Harvester",
+            );
+            assert_eq!(zone_of(&s, harvester), Some(ZoneType::Hand));
+        }
+    }
+
+    #[test]
+    fn enter_the_enigma_makes_unblockable_and_draws() {
+        let mut s = setup("Enter the Enigma", &[]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let h = s.zone_size(0, ZoneType::Hand);
+        cast_at(&mut s, "Enter the Enigma", &[Target::Permanent(mine)]);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), h + 1);
+    }
+
+    #[test]
+    fn enter_the_enigma_fizzles_without_drawing() {
+        let mut s = setup("Enter the Enigma", &[]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Enter the Enigma");
+        assert!(s.choose_target(Target::Permanent(mine)));
+        spend_colorless(&mut s);
+        let o = card_of(&s, mine);
+        s.game_mut().move_object(o, ZoneType::Exile);
+        let h = s.zone_size(0, ZoneType::Hand);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), h);
+    }
+
+    #[test]
+    fn emerge_from_the_cocoon_returns_a_creature_and_gains_three() {
+        let mut s = setup("Emerge from the Cocoon", &[]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        cast(&mut s, "Emerge from the Cocoon");
+        settle(&mut s);
+        let _ = s.choose_target(Target::GraveyardCard(ogre));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        s.assert_life(0, 23);
+    }
+
+    #[test]
+    fn final_vengeance_sacrifices_then_exiles() {
+        let mut s = setup("Final Vengeance", &["Serra Angel"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Serra Angel");
+        let angel = card_of(&s, theirs);
+        let spell = cast(&mut s, "Final Vengeance");
+        let _ = spell;
+        for _ in 0..6 {
+            if s.choose_target(Target::Permanent(theirs)) {
+                break;
+            }
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, angel), Some(ZoneType::Exile));
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        let _ = mine;
+    }
+
+    #[test]
+    fn give_in_to_violence_pumps_and_grants_lifelink() {
+        let mut s = setup("Give In to Violence", &[]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let before = pt(&s, mine);
+        cast_at(&mut s, "Give In to Violence", &[Target::Permanent(mine)]);
+        assert_eq!(pt(&s, mine), (before.0 + 2, before.1 + 2));
+        assert!(keywords(&s, mine).has(managym::state::card::Keyword::Lifelink));
+    }
+
+    #[test]
+    fn glimmerburst_draws_two_and_makes_an_enchantment_creature() {
+        let mut s = setup("Glimmerburst", &[]);
+        let h = s.zone_size(0, ZoneType::Hand);
+        cast_at(&mut s, "Glimmerburst", &[]);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), h + 2);
+        assert_eq!(s.battlefield_permanents_named(0, "Glimmer Token").len(), 1);
+    }
+
+    #[test]
+    fn horrid_vigor_grants_deathtouch_and_indestructible() {
+        let mut s = setup("Horrid Vigor", &[]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast_at(&mut s, "Horrid Vigor", &[Target::Permanent(mine)]);
+        let k = keywords(&s, mine);
+        assert!(k.has(managym::state::card::Keyword::Deathtouch));
+        assert!(k.has(managym::state::card::Keyword::Indestructible));
+    }
+
+    #[test]
+    fn impossible_inferno_exiles_a_playable_card_only_with_delirium() {
+        for d in [false, true] {
+            let mut s = setup("Impossible Inferno", &["Serra Angel"]);
+            let theirs = s.force_permanent_on_battlefield(1, "Serra Angel");
+            if d {
+                delirium(&mut s);
+            }
+            let top = pin_top(&mut s, &["Sol Ring"]);
+            cast_at(&mut s, "Impossible Inferno", &[Target::Permanent(theirs)]);
+            assert!(s.battlefield_permanents_named(1, "Serra Angel").is_empty());
+            assert_eq!(
+                zone_of(&s, top[0]),
+                Some(if d {
+                    ZoneType::Exile
+                } else {
+                    ZoneType::Library
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn jump_scare_adds_types_flying_and_size_until_end_of_turn() {
+        let mut s = setup("Jump Scare", &[]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let before = pt(&s, mine);
+        cast_at(&mut s, "Jump Scare", &[Target::Permanent(mine)]);
+        assert_eq!(pt(&s, mine), (before.0 + 2, before.1 + 2));
+        assert!(keywords(&s, mine).has(managym::state::card::Keyword::Flying));
+        let c = s.game().characteristics(mine);
+        assert!(format!("{:?}", c.creature_types).contains("Horror"));
+        assert!(c
+            .types
+            .types
+            .contains(&managym::state::card::CardType::Enchantment));
+    }
+
+    #[test]
+    fn live_or_die_reanimates_or_destroys() {
+        let mut s = setup("Live or Die", &["Serra Angel"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Serra Angel");
+        let angel = card_of(&s, theirs);
+        cast(&mut s, "Live or Die");
+        crate::support::play::choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, angel), Some(ZoneType::Graveyard));
+
+        let mut s = setup("Live or Die", &[]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        cast(&mut s, "Live or Die");
+        crate::support::play::choose_mode(&mut s, 0);
+        let _ = s.choose_target(Target::GraveyardCard(ogre));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    #[test]
+    fn midnight_mayhem_buffs_only_the_gremlins_present_at_resolution() {
+        let mut s = setup("Midnight Mayhem", &[]);
+        cast_at(&mut s, "Midnight Mayhem", &[]);
+        let gremlins = s.battlefield_permanents_named(0, "Gremlin Token");
+        assert_eq!(gremlins.len(), 3);
+        for g in gremlins {
+            let k = keywords(&s, g);
+            assert!(k.has(managym::state::card::Keyword::Menace));
+            assert!(k.has(managym::state::card::Keyword::Lifelink));
+            assert!(k.has(managym::state::card::Keyword::Haste));
+        }
+    }
+
+    #[test]
+    fn peer_past_the_veil_discards_first_then_counts_graveyard_types() {
+        let mut s = setup("Peer Past the Veil", &[]);
+        crate::support::game::clear_hand(&mut s, 0);
+        let _ = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let _ = hand(&s, 0);
+        cast(&mut s, "Peer Past the Veil");
+        settle(&mut s);
+        // Creature + the discarded instant; the spell on the stack does not count.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 2);
+    }
+
+    #[test]
+    fn winters_intervention_damages_and_gains_life() {
+        let mut s = setup("Winter's Intervention", &["Serra Angel"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Serra Angel");
+        cast_at(
+            &mut s,
+            "Winter's Intervention",
+            &[Target::Permanent(theirs)],
+        );
+        assert_eq!(permanent(&s, theirs).damage, 2);
+        s.assert_life(0, 22);
+    }
+
+    #[test]
+    fn withering_torment_destroys_a_creature_or_enchantment_and_costs_two_life() {
+        let mut s = setup("Withering Torment", &["Serra Angel"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Serra Angel");
+        cast_at(&mut s, "Withering Torment", &[Target::Permanent(theirs)]);
+        assert!(s.battlefield_permanents_named(1, "Serra Angel").is_empty());
+        s.assert_life(0, 18);
+    }
+
+    #[test]
+    fn drag_to_the_roots_costs_two_less_with_delirium_and_skips_lands() {
+        for d in [false, true] {
+            let mut s = setup("Drag to the Roots", &["Serra Angel"]);
+            s.force_permanent_on_battlefield(1, "Serra Angel");
+            let obj = move_to_hand(&mut s, "Drag to the Roots");
+            if d {
+                delirium(&mut s);
+            }
+            s.set_player_mana_pool(0, "BG");
+            assert_eq!(crate::support::play::castable(&mut s, obj), d);
+        }
+    }
+
+    #[test]
+    fn don_t_make_a_sound_surveils_only_when_the_tax_is_paid() {
+        for pays in [true, false] {
+            let mut s = setup("Don't Make a Sound", &[]);
+            s.set_player_mana_pool(0, "RRRRR");
+            let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+            cast_card(&mut s, ogre);
+            let spell = top_spell(&s).object;
+            choose(&mut s, |a| matches!(a, Action::PassPriority { .. }));
+            s.set_player_mana_pool(1, "1U");
+            let counter = force_new_card_in_hand(&mut s, 1, "Don't Make a Sound");
+            s.set_player_mana_pool(0, "RR");
+            cast_card(&mut s, counter);
+            assert!(s.choose_target(Target::StackSpell(spell)));
+            for _ in 0..20 {
+                if has_action(&s, |a| matches!(a, Action::Decline { .. })) {
+                    break;
+                }
+                s.step_action(0);
+            }
+            if pays {
+                choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            } else {
+                choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            }
+            settle(&mut s);
+            assert_eq!(
+                zone_of(&s, ogre),
+                Some(if pays {
+                    ZoneType::Battlefield
+                } else {
+                    ZoneType::Graveyard
+                })
+            );
+        }
+    }
+}

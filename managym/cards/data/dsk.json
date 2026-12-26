@@ -65,6 +65,71 @@
     "text_box": "This spell can't be countered.\nTrample, haste\nDelirium — {2}{G}{G}: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only if there are four or more card types among cards in your graveyard and only as a sorcery."
   },
   {
+    "key": "dsk.beastie_beatdown",
+    "scryfall_id": "5f889c95-46af-4fd9-aff2-573d5384fd58",
+    "name": "Beastie Beatdown",
+    "mana_cost": "{R}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+            },
+            "property": "CardTypes",
+            "aggregate": "Distinct"
+          },
+          "op": "Ge",
+          "right": 4
+        },
+        "then": [
+          {
+            "effect": "PutCounters",
+            "on": {"ClauseTarget": 0},
+            "kind": "plus_one_plus_one",
+            "amount": 2
+          }
+        ]
+      },
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "Property", "of": {"ClauseTarget": 0}, "property": "Power"},
+        "what": {"ClauseTarget": 1},
+        "by": {"ClauseTarget": 0}
+      }
+    ],
+    "text_box": "Choose target creature you control and target creature an opponent controls.\nDelirium — If there are four or more card types among cards in your graveyard, put two +1/+1 counters on the creature you control.\nThe creature you control deals damage equal to its power to the creature an opponent controls."
+  },
+  {
     "key": "dsk.betrayers_bargain",
     "scryfall_id": "7956ae00-8f0c-48f0-8110-19ff53863876",
     "name": "Betrayer's Bargain",
@@ -232,6 +297,125 @@
     "text_box": "Haste\nWhen this creature dies, exile the top card of your library. You may play it until the end of your next turn."
   },
   {
+    "key": "dsk.commune_with_evil",
+    "scryfall_id": "9ab94ebe-b51b-4c6f-af43-0ed80e2808a3",
+    "name": "Commune with Evil",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 4},
+        "min": 1,
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Hand"},
+          {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+        ]
+      },
+      {"effect": "GainLife", "amount": 3}
+    ],
+    "text_box": "Look at the top four cards of your library. Put one of them into your hand and the rest into your graveyard. You gain 3 life."
+  },
+  {
+    "key": "dsk.coordinated_clobbering",
+    "scryfall_id": "d498cd5d-5807-4297-bc8a-c0941f2f5ce2",
+    "name": "Coordinated Clobbering",
+    "mana_cost": "{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 2
+        },
+        "effects": [{"effect": "Tap", "what": "Targets"}]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": {
+              "value": "Arithmetic",
+              "op": "Max",
+              "left": {"value": "Property", "of": "Affected", "property": "Power"},
+              "right": 0
+            },
+            "what": {"ClauseTarget": 1},
+            "by": {"ClauseTarget": 0}
+          }
+        ]
+      }
+    ],
+    "text_box": "Tap one or two target untapped creatures you control. They each deal damage equal to their power to target creature an opponent controls."
+  },
+  {
+    "key": "dsk.demonic_counsel",
+    "scryfall_id": "ff79c845-4115-4fbf-b20f-37470f2bf7fb",
+    "name": "Demonic Counsel",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+            },
+            "property": "CardTypes",
+            "aggregate": "Distinct"
+          },
+          "op": "Ge",
+          "right": 4
+        },
+        "then": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ],
+        "otherwise": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtype": "Demon"},
+            "max": 1,
+            "effects": [
+              {"effect": "Reveal", "what": "Selected"},
+              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "Search your library for a Demon card, reveal it, put it into your hand, then shuffle.\nDelirium — If there are four or more card types among cards in your graveyard, instead search your library for any card, put it into your hand, then shuffle."
+  },
+  {
     "key": "dsk.dissection_tools",
     "scryfall_id": "048bb2c6-91bd-4d6a-a070-c73d8277c264",
     "name": "Dissection Tools",
@@ -277,6 +461,78 @@
       }
     ],
     "text_box": "When this Equipment enters, manifest dread, then attach this Equipment to that creature.\nEquipped creature gets +2/+2 and has deathtouch and lifelink.\nEquip—Sacrifice a creature."
+  },
+  {
+    "key": "dsk.dont_make_a_sound",
+    "scryfall_id": "b5f42e59-7315-41cb-9c41-346e44f0c5fb",
+    "name": "Don't Make a Sound",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CounterUnlessPays",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "cost": {"Mana": "{2}"},
+        "if_paid": [{"effect": "Surveil", "count": 2}]
+      }
+    ],
+    "text_box": "Counter target spell unless its controller pays {2}. If they do, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
+  },
+  {
+    "key": "dsk.drag_to_the_roots",
+    "scryfall_id": "46f46095-6479-46b0-9e59-194d83f86a46",
+    "name": "Drag to the Roots",
+    "mana_cost": "{2}{B}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]}
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+            },
+            "property": "CardTypes",
+            "aggregate": "Distinct"
+          },
+          "op": "Ge",
+          "right": 4
+        },
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "Delirium — This spell costs {2} less to cast as long as there are four or more card types among cards in your graveyard.\nDestroy target nonland permanent."
+  },
+  {
+    "key": "dsk.emerge_from_the_cocoon",
+    "scryfall_id": "3ba16fbf-2d44-4337-87cb-6ff6b84a258a",
+    "name": "Emerge from the Cocoon",
+    "mana_cost": "{4}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_type": "Creature"
+        },
+        "to": "Battlefield"
+      },
+      {"effect": "GainLife", "amount": 3}
+    ],
+    "text_box": "Return target creature card from your graveyard to the battlefield. You gain 3 life."
   },
   {
     "key": "dsk.enduring_curiosity",
@@ -469,6 +725,33 @@
     "text_box": "Vigilance\nCreatures you control have \"{T}: Add one mana of any color.\"\nWhen Enduring Vitality dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment. (It's not a creature.)"
   },
   {
+    "key": "dsk.enter_the_enigma",
+    "scryfall_id": "cf5479c7-9e46-4a57-abe7-8cc670de89e4",
+    "name": "Enter the Enigma",
+    "mana_cost": "{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"Restriction": "CantBeBlocked"},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Target creature can't be blocked this turn.\nDraw a card."
+  },
+  {
     "key": "dsk.entity_tracker",
     "scryfall_id": "ae54d697-6d06-4af1-a617-8a47a6ab9c01",
     "name": "Entity Tracker",
@@ -574,6 +857,24 @@
       }
     ],
     "text_box": "When this creature enters, discard a card, then draw a card.\nDelirium — Whenever this creature attacks for the first time each turn, if there are four or more card types among cards in your graveyard, untap target creature. After this phase, there is an additional combat phase."
+  },
+  {
+    "key": "dsk.final_vengeance",
+    "scryfall_id": "648da934-71f6-4945-a08f-09698414417b",
+    "name": "Final Vengeance",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [
+      {"Pay": {"cost": "Sacrifice", "predicate": {"card_types_any": ["Creature", "Enchantment"]}}}
+    ],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "to": "Exile"
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice a creature or enchantment.\nExile target creature."
   },
   {
     "key": "dsk.floodfarm_verge",
@@ -824,6 +1125,40 @@
     "text_box": "Flying\nWhen this creature enters, return an enchantment card from your graveyard to your hand or unlock a locked door of a Room you control.\nEerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, create a 3/1 white Spirit creature token with flying."
   },
   {
+    "key": "dsk.give_in_to_violence",
+    "scryfall_id": "00ac1759-d4cc-41d5-a9b7-a89b80d2190c",
+    "name": "Give In to Violence",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["lifelink"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Target creature gets +2/+2 and gains lifelink until end of turn."
+  },
+  {
+    "key": "dsk.glimmerburst",
+    "scryfall_id": "fe1ab8db-3994-4b6d-9eaf-75243a78b715",
+    "name": "Glimmerburst",
+    "mana_cost": "{3}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 2},
+      {"effect": "CreateToken", "token": "token.glimmer", "count": 1}
+    ],
+    "text_box": "Draw two cards. Create a 1/1 white Glimmer enchantment creature token."
+  },
+  {
     "key": "dsk.gloomlake_verge",
     "scryfall_id": "83f510b7-4cbd-4883-9c26-c8824bc668ac",
     "name": "Gloomlake Verge",
@@ -861,6 +1196,22 @@
     "text_box": "{T}: Add {U}.\n{T}: Add {B}. Activate only if you control an Island or a Swamp."
   },
   {
+    "key": "dsk.horrid_vigor",
+    "scryfall_id": "c175c998-7b80-4187-bdbc-5b6e0d7eac91",
+    "name": "Horrid Vigor",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"AddKeywords": ["deathtouch", "indestructible"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Target creature gains deathtouch and indestructible until end of turn."
+  },
+  {
     "key": "dsk.hushwood_verge",
     "scryfall_id": "ec288d76-c1f5-471b-8a53-504f88469c1b",
     "name": "Hushwood Verge",
@@ -896,6 +1247,81 @@
       }
     ],
     "text_box": "{T}: Add {G}.\n{T}: Add {W}. Activate only if you control a Forest or a Plains."
+  },
+  {
+    "key": "dsk.impossible_inferno",
+    "scryfall_id": "a35248f9-9a4e-4758-a4c1-0e0c83e3fd75",
+    "name": "Impossible Inferno",
+    "mana_cost": "{4}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 6,
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+            },
+            "property": "CardTypes",
+            "aggregate": "Distinct"
+          },
+          "op": "Ge",
+          "right": 4
+        },
+        "then": [
+          {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+          {
+            "effect": "GrantPlay",
+            "what": "Moved",
+            "until": "ThroughYourNextTurn",
+            "terms": {"play_lands": true}
+          }
+        ]
+      }
+    ],
+    "text_box": "Impossible Inferno deals 6 damage to target creature.\nDelirium — If there are four or more card types among cards in your graveyard, exile the top card of your library. You may play it until the end of your next turn."
+  },
+  {
+    "key": "dsk.jump_scare",
+    "scryfall_id": "a2dd8903-31ca-470d-b2ff-280f6d40c794",
+    "name": "Jump Scare",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["flying"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddTypes": ["Enchantment", "Creature"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddSubtypes": ["Horror"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Until end of turn, target creature gets +2/+2, gains flying, and becomes a Horror enchantment creature in addition to its other types."
   },
   {
     "key": "dsk.kaito_bane_of_nightmares",
@@ -1010,6 +1436,38 @@
     "text_box": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nWhenever you cast an instant or sorcery spell that targets only a single creature you control, copy that spell. You may choose new targets for the copy."
   },
   {
+    "key": "dsk.live_or_die",
+    "scryfall_id": "cd81e438-e38f-42a1-b677-202dbcb3837c",
+    "name": "Live or Die",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Creature"
+              },
+              "to": "Battlefield"
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Return target creature card from your graveyard to the battlefield.\n• Destroy target creature."
+  },
+  {
     "key": "dsk.manifest_dread",
     "scryfall_id": "a649265b-6c32-49e7-b6cb-6086c40d26e8",
     "name": "Manifest Dread",
@@ -1017,6 +1475,30 @@
     "types": ["Sorcery"],
     "spell_effects": ["ManifestDread"],
     "text_box": "Manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
+    "key": "dsk.midnight_mayhem",
+    "scryfall_id": "4fc0b94f-08b3-4fb6-9b09-2f3a215203ca",
+    "name": "Midnight Mayhem",
+    "mana_cost": "{2}{W}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "CreateToken", "token": "token.gremlin", "count": 3},
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "subtype": "Gremlin"
+          }
+        },
+        "modification": {"AddKeywords": ["haste", "lifelink", "menace"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Create three 1/1 red Gremlin creature tokens. Gremlins you control gain menace, lifelink, and haste until end of turn. (A creature with menace can't be blocked except by two or more creatures.)"
   },
   {
     "key": "dsk.nowhere_to_run",
@@ -1414,6 +1896,29 @@
       }
     ],
     "text_box": "Delirium — This creature can't attack or block unless there are four or more card types among cards in your graveyard.\nAt the beginning of your upkeep, you may mill a card. (You may put the top card of your library into your graveyard.)"
+  },
+  {
+    "key": "dsk.peer_past_the_veil",
+    "scryfall_id": "874eadb6-602e-47dc-8094-82e37ac89c94",
+    "name": "Peer Past the Veil",
+    "mana_cost": "{2}{R}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "DiscardHand", "who": "You"},
+      {
+        "effect": "DrawCards",
+        "count": {
+          "value": "Property",
+          "of": {
+            "select": "Each",
+            "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+          },
+          "property": "CardTypes",
+          "aggregate": "Distinct"
+        }
+      }
+    ],
+    "text_box": "Discard your hand. Then draw X cards, where X is the number of card types among cards in your graveyard."
   },
   {
     "key": "dsk.razorkin_needlehead",
@@ -2453,5 +2958,40 @@
         }
       }
     }
+  },
+  {
+    "key": "dsk.winters_intervention",
+    "scryfall_id": "b33d38fa-bbcf-4bcc-93a8-adbfd9c93faa",
+    "name": "Winter's Intervention",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 2,
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {"effect": "GainLife", "amount": 2}
+    ],
+    "text_box": "Winter's Intervention deals 2 damage to target creature. You gain 2 life."
+  },
+  {
+    "key": "dsk.withering_torment",
+    "scryfall_id": "38048d14-3463-4157-951f-1d68ec78a64e",
+    "name": "Withering Torment",
+    "mana_cost": "{2}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Enchantment"]
+        }
+      },
+      {"effect": "LoseLife", "player": "You", "amount": 2}
+    ],
+    "text_box": "Destroy target creature or enchantment. You lose 2 life."
   }
 ]
