@@ -2201,6 +2201,25 @@
     "text_box": "Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nLandfall — Whenever a land you control enters, this creature deals 1 damage to target opponent."
   },
   {
+    "key": "blb.jolly_gerbils",
+    "scryfall_id": "0eab51d6-ba17-4a8c-8834-25db363f2b6b",
+    "name": "Jolly Gerbils",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Hamster", "Citizen"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Performs", "who": "You", "any_of": ["GiveGift"]},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever you give a gift, draw a card."
+  },
+  {
     "key": "blb.junkblade_bruiser",
     "scryfall_id": "918fd89b-5ab7-4ae2-920c-faca5e9da7b9",
     "name": "Junkblade Bruiser",

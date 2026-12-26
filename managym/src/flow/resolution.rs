@@ -2191,13 +2191,7 @@ impl Game {
             } else {
                 PlayerSelector::EachOpponent
             };
-            effects.insert(
-                0,
-                Effect::ForPlayer {
-                    player,
-                    effects: vec![gift.delivery_effect()],
-                },
-            );
+            effects.insert(0, Effect::GiveGift { to: player, gift });
         }
         let announced_costs = spell.announced_costs.for_copy();
         let mut frame = EffectFrame {
@@ -7056,6 +7050,18 @@ impl Game {
                         }
                     }
                 }
+                None
+            }
+            Effect::GiveGift { to, gift } => {
+                // CR 702.174d: the giver gave a gift once the recipient's
+                // delivery has been carried out, even when it is replaced.
+                frame.complete_with_event(GameEvent::GaveGift {
+                    player: frame.controller,
+                });
+                frame.prepend_effects(std::iter::once(Effect::ForPlayer {
+                    player: to.clone(),
+                    effects: vec![gift.delivery_effect()],
+                }));
                 None
             }
             Effect::ForPlayer { player, effects } => {

@@ -1127,6 +1127,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::Connived { .. }
             | GameEvent::RingTempted { .. }
             | GameEvent::Investigated { .. }
+            | GameEvent::GaveGift { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::CardsExiled { .. }

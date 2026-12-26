@@ -173,11 +173,7 @@ impl Ability {
                 per: Per::Object,
             },
             intervening_if: Some(Condition::GiftPromised),
-            program: vec![Effect::ForPlayer {
-                player,
-                effects: vec![gift.delivery_effect()],
-            }]
-            .into(),
+            program: vec![Effect::GiveGift { to: player, gift }].into(),
         }
     }
 
@@ -2669,6 +2665,9 @@ pub enum KeywordAction {
     FaceDilemma,
     /// Once per investigation, regardless of the tokens created (CR 701.16a).
     Investigate,
+    /// "Whenever you give a gift" (CR 702.174d): once the promised opponent
+    /// receives the gift as the spell or its enters trigger resolves.
+    GiveGift,
 }
 
 impl KeywordAction {
@@ -6059,6 +6058,13 @@ pub enum Effect {
         #[serde(rename = "emblem_key")]
         key: String,
     },
+    /// CR 702.174b, 702.174d: the promised opponent receives the gift, and
+    /// the giver (the resolving controller) gave a gift once, whatever
+    /// replaces or prevents the reward itself.
+    GiveGift {
+        to: PlayerSelector,
+        gift: GiftKind,
+    },
     /// Investigate (CR 701.16a). The definition identifies the Clue token.
     Investigate {
         #[serde(rename = "token_name")]
@@ -8244,6 +8250,7 @@ impl Effect {
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
+            | Self::GiveGift { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
             | Self::RememberChoice { .. }
@@ -8440,6 +8447,7 @@ impl Effect {
             | Self::Cloak
             | Self::SeparatePiles { .. }
             | Self::Investigate { .. }
+            | Self::GiveGift { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
             | Self::RememberChoice { .. }
@@ -8645,6 +8653,7 @@ impl Effect {
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
+            | Self::GiveGift { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
             | Self::RememberChoice { .. }
@@ -8848,6 +8857,7 @@ impl Effect {
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
+            | Self::GiveGift { .. }
             | Self::Proliferate
             | Self::FlipCoins { .. }
             | Self::RollDie { .. }
@@ -9027,6 +9037,7 @@ impl Effect {
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
+            | Self::GiveGift { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
             | Self::RememberChoice { .. }
@@ -9350,6 +9361,7 @@ impl Effect {
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
             | Self::Investigate { .. }
+            | Self::GiveGift { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
             | Self::RememberChoice { .. }

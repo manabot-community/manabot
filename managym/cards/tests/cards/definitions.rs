@@ -1378,6 +1378,7 @@ impl TargetAudit {
                 | Effect::Explore { .. }
                 | Effect::Endure { .. }
                 | Effect::Investigate { .. }
+                | Effect::GiveGift { .. }
                 | Effect::Fabricate { .. }
                 | Effect::Incubate { .. }
                 | Effect::LoseLife { .. }

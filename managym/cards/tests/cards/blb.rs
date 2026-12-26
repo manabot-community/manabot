@@ -6265,3 +6265,93 @@ fn long_river_lurker_gives_unblockable_and_flickers_after_combat_damage() {
     assert_eq!(back.len(), 1);
     assert_ne!(back[0], ogre, "flickered into a new object");
 }
+
+/// CR 702.174d: Jolly Gerbils draws when the gift trigger resolves and the
+/// opponent receives the gift, not when the permanent spell is cast or enters.
+#[test]
+fn jolly_gerbils_draws_when_a_permanent_gift_is_given() {
+    use crate::support::inspect::hand;
+
+    let mut s = five_color_setup(&["Scrapshooter", "Jolly Gerbils"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    s.force_permanent_on_battlefield(0, "Jolly Gerbils");
+    cast_scrapshooter(&mut s, true);
+    let after_cast = hand(&s, 0).len();
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), after_cast, "entering gives no gift yet");
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), 1, "the opponent received the gift");
+    assert_eq!(hand(&s, 0).len(), after_cast + 1, "Gerbils drew once");
+}
+
+/// CR 702.174d: with the gift not promised nothing is given.
+#[test]
+fn jolly_gerbils_ignores_an_unpromised_gift() {
+    use crate::support::inspect::hand;
+
+    let mut s = five_color_setup(&["Scrapshooter", "Jolly Gerbils"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    s.force_permanent_on_battlefield(0, "Jolly Gerbils");
+    cast_scrapshooter(&mut s, false);
+    let after_cast = hand(&s, 0).len();
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), after_cast);
+    assert_eq!(hand(&s, 1).len(), 0);
+}
+
+/// CR 702.174d: a countered gifted spell gives no gift.
+#[test]
+fn jolly_gerbils_ignores_a_countered_gifted_spell() {
+    use crate::support::{game::force_new_card_in_hand, inspect::hand};
+
+    let mut s = five_color_setup(&["Scrapshooter", "Counterspell", "Jolly Gerbils"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    s.force_permanent_on_battlefield(0, "Jolly Gerbils");
+    let spell = cast_scrapshooter(&mut s, true);
+    let after_cast = hand(&s, 0).len();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), after_cast);
+}
+
+/// CR 707.10: a copy of a gifted spell gives its own gift, so Gerbils draws
+/// once for the copy and once for the original.
+#[test]
+fn jolly_gerbils_draws_for_a_copy_and_the_original() {
+    use crate::support::{inspect::hand, play::copy_creature_spell};
+
+    let mut s = five_color_setup(&["Scrapshooter", "Choreographed Sparks", "Jolly Gerbils"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    s.force_permanent_on_battlefield(0, "Jolly Gerbils");
+    let spell = cast_scrapshooter(&mut s, true);
+    let after_cast = hand(&s, 0).len();
+    copy_creature_spell(&mut s, spell);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), after_cast + 2);
+}
+
+/// CR 702.174b: an instant's gift is given as it resolves, before its effects.
+#[test]
+fn jolly_gerbils_draws_when_a_spell_gift_is_given() {
+    use crate::support::inspect::hand;
+
+    let mut s = five_color_setup(&["Long River's Pull", "Lightning Bolt", "Jolly Gerbils"]);
+    s.force_permanent_on_battlefield(0, "Jolly Gerbils");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    let bolt = crate::support::inspect::top_spell(&s).object;
+    cast(&mut s, "Long River's Pull");
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    spend_colorless(&mut s);
+    let (mine, theirs) = (hand(&s, 0).len(), hand(&s, 1).len());
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), theirs + 1);
+    assert_eq!(hand(&s, 0).len(), mine + 1, "Gerbils drew for the gift");
+}
