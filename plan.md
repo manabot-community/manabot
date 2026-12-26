@@ -200,3 +200,35 @@ Boards to benchmark in `card-perf` (`bench_states` scaling) where this batch's c
 5. **Affinity + target-predicate cost modification (`Polliwallop`, `Scales of Shale`, `Dire Downdraft`):**
    - **Step:** Priority legal-action mana feasibility with `CostModification` counting Frogs/Lizards or probing `CostTarget::Matching` (`attacking` or `tapped`).
    - **Growth axis:** `N` Frogs / Lizards / attacking-or-tapped creatures on board (`N = 4, 8, 16, 32`).
+
+## Review targets
+
+Pass 1 (`card-review` on `20151fea8`, see `.lf/scratch/concept-review.html`):
+
+1. **Fix `blb.take_out_the_trash` broken rummage condition (`managym/cards/data/blb.json`, `managym/cards/tests/cards/blb.rs`):**
+   - `Effect::Discard` clears `frame.moved` and binds discarded cards to `EventBinding::ThisWay` (`managym/src/flow/decision.rs:5814`), so `"condition": "Moved"` never fires and accepting the Raccoon rummage discards without drawing.
+   - Change `"condition": "Moved"` to `{"if": "CardsThisWayMatch"}` (matching `blb.artists_talent` at `blb.json:21-26`), canonicalize catalog JSON, and test: (a) Raccoon + accept discard -> discards 1 and draws 1; (b) Raccoon + decline `May` -> discards 0 and draws 0; (c) Raccoon + empty hand -> draws 0; (d) targeting a planeswalker works.
+2. **Repair under-asserted Oracle-ruling witnesses and copy-pasted `"Gambit"` ledger summaries (`managym/cards/tests/cards/blb.rs`, `managym/tests/fixtures/oracle_rulings/blb.jsonl`):**
+   - `blb.conduct_electricity` (`c813f85197d7`): prove a single creature token targeted by both clauses takes `6 + 2 = 8` damage (e.g., toughness 7–8 token dies to 8 damage instead of a 1/1 Fish that dies to 6), and prove a non-token creature is rejected for the second clause.
+   - `blb.consumed_by_greed` (`f6fb0dfb9181`): assert `action_space().player == Some(PlayerId(1))` and that both tied greatest-power creatures are offered to the opponent before choosing one; also test empty-graveyard gift refusal, opponent with 0 creatures still returning graveyard creature, and partial illegality (hexproof opponent -> gift card + graveyard return still resolve).
+   - `blb.dire_downdraft` (`4914c0ad7565`): assert exact library top vs. bottom order for owner choice and witness the melded-permanent ordering half of `4914c0ad7565` (either directly on `Dire Downdraft` or via `cards::fin::uncharted_voyage_lets_the_meld_owner_order_both_cards_privately` if covering both halves); also test attacking (untapped/vigilance) creature cost reduction and confirm attacking+tapped reduces once by `{1}` (not `{2}`).
+   - `blb.parting_gust` (`f041bae3a1c9`): assert attached Aura goes to graveyard and attached Equipment detaches and remains on the battlefield (in addition to old counters disappearing), plus rejecting a creature token target and end-step cast returning at the next turn's end step.
+   - Shared Gift rows in `managym/tests/fixtures/oracle_rulings/blb.jsonl`: point `39688066a60a` (gift given before other effects) and `a2c8860b84ae` (cannot pay gift more than once) at a witness that actually verifies event order and single-offer prohibition (e.g., `cards::hob::bilbos_gambit_gift_order_uncounterable_return_and_prohibition` or a dedicated BLB witness), and replace the copy-pasted `"Gambit"` / `"Treasure"` summaries on all 8 new BLB Gift instants.
+3. **Cover untested card branches and Forge/XMage scenarios (`managym/cards/tests/cards/blb.rs`):**
+   - `blb.early_winter`: Mode 1 with 2 opponent enchantments + 1 caster enchantment, asserting opponent chooses and exiles their own enchantment.
+   - `blb.polliwallop` & `blb.scales_of_shale`: unfunded Affinity for Frogs and Affinity for Lizards tests reducing generic cost down to `{G}` / `{B}` (never reducing colored mana).
+   - `blb.rabbit_response`: controlling a Rabbit triggers `ActionSpaceKind::Scry` for 2 cards.
+   - `blb.sonar_strike`: controlling a Bat gains 3 life on resolution; attacking and blocking targets are legal; untapped non-combat creature is rejected.
+   - `blb.pawpatch_formation` & `blb.spellgyre`: `Pawpatch Formation` mode 0 (destroys flying creature, rejects non-flyer) and mode 1 (destroys enchantment); `Spellgyre` mode 0 (counters target spell).
+   - `blb.mabels_mettle`: second target clause rejects first target (`DistinctFromEarlier`) and casting with 1 target succeeds.
+   - `blb.dawns_truce`: player hexproof prevents opponent targeting caster (`Lightning Bolt`), and gifted indestructible survives `Wrath of God` (`XMage GiftTest::testNoGift`, `testGift`).
+   - `blb.peerless_recycling`: rejects instants/sorceries in graveyard and does not offer gift when only 1 permanent card is in graveyard (`XMage GiftTest`).
+   - `blb.sazacaps_brew`: assert discard and draw-2 actually happen; reject casting with no other card in hand; allow ungifted cast with no creatures on board without offering gift; verify partial illegality (creature leaves before resolution -> draw 2 and tapped Fish still happen).
+4. **Add `GiftKind::Food` cross-consumer projection test and revert unrelated `cn2.tsv` churn:**
+   - Add a focused test projecting a stack spell cast with `GiftKind::Food` (`Crumb and Get It` or `Nocturnal Hunger`) confirming `DecisionContext` names `"a Food"`, `Observation` exposes `gift_recipient`, `PolicyInput` encodes cleanly under both `card_frames=False` and `card_frames=True` with zero missing program tokens, and the created Food token activates (`{2}, {T}, Sacrifice: gain 3 life`).
+   - Revert the unrelated 1-line edit in `managym/cards/src/printings/cn2.tsv` (`cn2.palace_jailer` dropping `sld`).
+   - Re-run all affected card test roots (`a_c`, `d_g`, `h_l`), `catalog`, `observability`, `rules_tests` (run from `managym/` without `-p managym` so workspace default `fixtures` applies), `managym-engine --lib` (`record_vocabulary`, `effect_execution`, `state_edit`), `conformance_tests`, `fmt`/`clippy`, extension rebuild, and Python handoff checks (`coverage.py --batch`, `rulings_census.py`, `judge_qa_census.py`, `test_check_scryfall.py`, `test_card_coverage_audit.py`, `test_text_observation.py`, `test_input_readings.py`, `test_pinned_pilot.py`), recording the tested commit in `plan.md`.
+
+## Deferred findings
+
+- None at Pass 1.
