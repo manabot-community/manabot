@@ -6146,6 +6146,32 @@ fn mabel_buffs_other_mice_and_makes_a_cragflame_that_obeys_the_legend_rule() {
     let _ = cragflame;
 }
 
+/// Cragflame is Equipment that gives +1/+1, vigilance, trample and haste for
+/// equip {2} (CR 702.6).
+#[test]
+fn cragflame_equips_for_two_and_grants_its_size_and_keywords() {
+    use crate::support::{
+        inspect::keywords,
+        play::{activate, enter_and_settle, spend_colorless},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Mabel, Heir to Cragflame", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Mabel, Heir to Cragflame");
+    let cragflame = permanent_named(&s, "Cragflame");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let base = s.game().characteristics(ogre).power;
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, cragflame, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, base + 1);
+    let granted = keywords(&s, ogre);
+    for keyword in [Keyword::Vigilance, Keyword::Trample, Keyword::Haste] {
+        assert!(granted.has(keyword), "{keyword:?}");
+    }
+}
+
 fn modal_enter(s: &mut Scenario, name: &str) {
     use crate::support::{inspect::library_card, play::pass_until};
     let id = library_card(s, 0, name);
@@ -6221,6 +6247,12 @@ fn honored_dreyleader_counts_a_squirrel_food_permanent_once() {
     let leader = permanent_named(&s, "Honored Dreyleader");
     let before = counters(&s, leader);
     enter_and_settle(&mut s, "Three Tree Mascot");
+    let mascot = permanent_named(&s, "Three Tree Mascot");
+    let subtypes = &s.game().characteristics(mascot).subtypes;
+    assert!(
+        subtypes.iter().any(|t| t == "Food"),
+        "Ragost makes the Mascot a Food: {subtypes:?}"
+    );
     assert_eq!(
         counters(&s, leader),
         before + 1,
