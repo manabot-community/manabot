@@ -83,7 +83,7 @@ Assigned cohort: 26 Standard-legal paper instants printed in BLB (24 first-print
 
 ### Slice 2 — `blb-instants-composition` (18 composing cards + final handoff checks)
 
-- **Status:** pending
+- **Status:** done (commits: 18 cards; rulings witnesses + printings). Handoff run: fmt, clippy (no new warnings in cards tests), conformance, printings, catalog, observability, rulings_census 0 missing, judge_qa, coverage report all green. `record_vocabulary` lib filter matches 0 tests (not run).
 - **Engine changes:** none (pure catalog composition over existing primitives).
 - **Deleted symbols:** none.
 - **Cards:**
