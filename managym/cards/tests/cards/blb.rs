@@ -6217,8 +6217,6 @@ fn kastral_modes_return_a_bird_with_finality_grow_birds_or_draw() {
     assert_eq!(hand(&draw, 0).len(), before + 1);
 
     choose_mode(&mut base, 0);
-    pass_until(&mut base, ActionSpaceKind::Modal);
-    choose_mode(&mut base, 0);
     pass_until(&mut base, ActionSpaceKind::LookAndSelect);
     select_card(&mut base, duo);
     settle(&mut base);
