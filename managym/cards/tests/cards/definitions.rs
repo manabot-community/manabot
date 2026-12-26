@@ -3338,6 +3338,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Jace, Reality Sculptor",
             "Kari Zev, Skyship Raider",
             "Kavaron Harrier",
+            "Long River Lurker",
             "Lyra, Tolarian Archangel",
             "Mana Drain",
             "Mana Sculpt",

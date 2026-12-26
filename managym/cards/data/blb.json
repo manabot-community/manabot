@@ -1073,6 +1073,105 @@
     "text_box": "Offspring {3} (You may pay an additional {3} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nFlying\nWhen this creature enters, target creature you control gains flying until end of turn."
   },
   {
+    "key": "blb.finneas_ace_archer",
+    "scryfall_id": "0dee197d-c313-4364-b52c-f83d5f579bc3",
+    "name": "Finneas, Ace Archer",
+    "mana_cost": "{W}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Rabbit", "Archer"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["reach", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "any_of": [{"token": true}, {"subtype": "Rabbit"}],
+                  "card_type": "Creature"
+                },
+                "except": "This"
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            },
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Property",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  },
+                  "property": "Power"
+                },
+                "op": "Ge",
+                "right": 10
+              },
+              "then": [{"effect": "DrawCards", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Reach, vigilance\nWhenever Finneas attacks, put a +1/+1 counter on each other creature you control that's a token or a Rabbit. Then if creatures you control have total power 10 or greater, draw a card."
+  },
+  {
+    "key": "blb.fireglass_mentor",
+    "scryfall_id": "b78fbaa3-c580-4290-9c28-b74169aab2fc",
+    "name": "Fireglass Mentor",
+    "mana_cost": "{B}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Lizard", "Warlock"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "SecondMain", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "EachOpponent", "count": "LifeLost"},
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
+            {
+              "effect": "SelectCards",
+              "from": "Moved",
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "GrantPlay",
+                  "what": "Selected",
+                  "until": "ThisTurn",
+                  "terms": {"play_lands": true}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your second main phase, if an opponent lost life this turn, exile the top two cards of your library. Choose one of them. Until end of turn, you may play that card."
+  },
+  {
     "key": "blb.flamecache_gecko",
     "scryfall_id": "fb8e7c97-8393-41b8-bb0b-3983dcc5e7f4",
     "name": "Flamecache Gecko",
@@ -1290,6 +1389,162 @@
     ]
   },
   {
+    "key": "blb.harnesser_of_storms",
+    "scryfall_id": "b56beeb6-88ca-475e-8654-1d4e8b4aa3c0",
+    "name": "Harnesser of Storms",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Otter", "Wizard"],
+    "power": 1,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {
+              "AnyOf": [
+                {
+                  "when": "Casts",
+                  "who": "You",
+                  "predicate": {"none_of": [{"card_type": "Creature"}]}
+                },
+                {"when": "Casts", "who": "You", "predicate": {"subtype": "Otter"}}
+              ]
+            }
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+                {
+                  "effect": "GrantPlay",
+                  "what": "Moved",
+                  "until": "ThisTurn",
+                  "terms": {"play_lands": true}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a noncreature or Otter spell, you may exile the top card of your library. Until end of turn, you may play that card. This ability triggers only once each turn."
+  },
+  {
+    "key": "blb.harvestrite_host",
+    "scryfall_id": "41762689-0c13-4d45-9d81-ba2afad980f8",
+    "name": "Harvestrite Host",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Rabbit", "Citizen"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Rabbit"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "OnNthResolutionThisTurn",
+                  "n": 2,
+                  "then": {"effect": "DrawCards", "count": 1}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature or another Rabbit you control enters, target creature you control gets +1/+0 until end of turn. Then draw a card if this is the second time this ability has resolved this turn."
+  },
+  {
+    "key": "blb.hazardroot_herbalist",
+    "scryfall_id": "e2882982-b3a3-4762-a550-6b82db1038e8",
+    "name": "Hazardroot Herbalist",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Rabbit", "Druid"],
+    "power": 1,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "predicate": {"token": true}},
+                  "then": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {"AddKeywords": ["deathtouch"]},
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you attack, target creature you control gets +1/+0 until end of turn. If that creature is a token, it also gains deathtouch until end of turn."
+  },
+  {
     "key": "blb.head_of_the_homestead",
     "scryfall_id": "2fc20157-edd3-484d-8864-925c071c0551",
     "name": "Head of the Homestead",
@@ -1422,6 +1677,132 @@
     "text_box": "Whenever you attack with one or more Lizards, this creature deals 1 damage to target opponent.\n{1}{R}: Put a +1/+1 counter on this creature. Activate only if an opponent lost life this turn and only once each turn."
   },
   {
+    "key": "blb.hivespine_wolverine",
+    "scryfall_id": "821970a3-a291-4fe9-bb13-dfc54f9c3caf",
+    "name": "Hivespine Wolverine",
+    "mana_cost": "{3}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Wolverine"],
+    "power": 5,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [
+                      {
+                        "effect": "PutCounters",
+                        "on": "Target",
+                        "kind": "plus_one_plus_one",
+                        "amount": 1
+                      }
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {"zones": ["Battlefield"], "token": true, "card_type": "Creature"},
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [{"effect": "Fight", "first": "This", "second": "Target"}]
+                  }
+                ],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "card_types_any": ["Artifact", "Enchantment"]
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [{"effect": "Destroy", "what": "Target"}]
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "When this creature enters, choose one —\n• Put a +1/+1 counter on target creature you control.\n• This creature fights target creature token.\n• Destroy target artifact or enchantment."
+  },
+  {
+    "key": "blb.honored_dreyleader",
+    "scryfall_id": "bc5ee537-52e1-474a-9326-dfacc2a758ab",
+    "name": "Honored Dreyleader",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Squirrel", "Warrior"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": "This",
+              "kind": "plus_one_plus_one",
+              "amount": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtypes_any": ["Squirrel", "Food"]
+                  },
+                  "except": "This"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"subtypes_any": ["Squirrel", "Food"]},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nWhen this creature enters, put a +1/+1 counter on it for each other Squirrel and/or Food you control.\nWhenever another Squirrel or Food you control enters, put a +1/+1 counter on this creature."
+  },
+  {
     "key": "blb.hop_to_it",
     "scryfall_id": "684614e3-5454-4e68-87da-a2027b6af6d7",
     "name": "Hop to It",
@@ -1429,6 +1810,36 @@
     "types": ["Sorcery"],
     "spell_effects": [{"effect": "CreateToken", "token": "token.rabbit", "count": 3}],
     "text_box": "Create three 1/1 white Rabbit creature tokens."
+  },
+  {
+    "key": "blb.hugs_grisly_guardian",
+    "scryfall_id": "94b2be42-467d-4210-b9bf-4d09ee504a22",
+    "name": "Hugs, Grisly Guardian",
+    "mana_cost": "{X}{R}{R}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Badger", "Warrior"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Move", "what": {"LibraryTop": "X"}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThroughYourNextTurn",
+              "terms": {"play_lands": true}
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "PlayerHas", "modification": "AdditionalLandPlay"}],
+    "text_box": "Trample\nWhen Hugs enters, exile the top X cards of your library. Until the end of your next turn, you may play those cards.\nYou may play an additional land on each of your turns."
   },
   {
     "key": "blb.hunters_talent",
@@ -1816,6 +2227,77 @@
     ]
   },
   {
+    "key": "blb.kastral_the_windcrested",
+    "scryfall_id": "2f6d51dc-ca49-417c-8b5a-fcb5cd669c6f",
+    "name": "Kastral, the Windcrested",
+    "mana_cost": "{3}{W}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Scout"],
+    "power": 4,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Bird"}}
+            },
+            "to": "AnyPlayer",
+            "per": "Batch"
+          },
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "May",
+                    "effects": [
+                      {
+                        "effect": "SelectCards",
+                        "from": {"Union": [{"Zone": "Hand"}, {"Zone": "Graveyard"}]},
+                        "predicate": {"card_type": "Creature", "subtype": "Bird"},
+                        "min": 1,
+                        "max": 1,
+                        "effects": [
+                          {
+                            "effect": "Move",
+                            "what": "Selected",
+                            "to": "Battlefield",
+                            "with_counters": [{"kind": "finality"}]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "effect": "PutCounters",
+                    "on": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "subtype": "Bird"
+                      }
+                    },
+                    "kind": "plus_one_plus_one",
+                    "amount": 1
+                  }
+                ],
+                [{"effect": "DrawCards", "count": 1}]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever one or more Birds you control deal combat damage to a player, choose one —\n• You may put a Bird creature card from your hand or graveyard onto the battlefield with a finality counter on it.\n• Put a +1/+1 counter on each Bird you control.\n• Draw a card."
+  },
+  {
     "key": "blb.keen_eyed_curator",
     "scryfall_id": "004a67ce-60ef-4cc2-9f4d-f30e3029d80a",
     "name": "Keen-Eyed Curator",
@@ -2016,6 +2498,125 @@
     ]
   },
   {
+    "key": "blb.lilysplash_mentor",
+    "scryfall_id": "64de7b1f-a03e-4407-91f1-e108a2f26735",
+    "name": "Lilysplash Mentor",
+    "mana_cost": "{2}{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Frog", "Druid"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["reach"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{U}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [
+              {"effect": "Move", "what": "Target", "to": "Exile"},
+              {
+                "effect": "Move",
+                "what": "Moved",
+                "to": "Battlefield",
+                "under": "Owner",
+                "with_counters": [{"kind": "plus_one_plus_one"}]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Reach\n{1}{G}{U}: Exile another target creature you control, then return it to the battlefield under its owner's control with a +1/+1 counter on it. Activate only as a sorcery."
+  },
+  {
+    "key": "blb.long_river_lurker",
+    "scryfall_id": "7c267719-cd03-4003-b281-e732d5e42a1e",
+    "name": "Long River Lurker",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Frog", "Scout"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"Restriction": "CantBeBlocked"},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {
+                    "Whenever": {
+                      "when": "DealsCombatDamage",
+                      "subject": "Remembered",
+                      "per": "Object"
+                    }
+                  },
+                  "frequency": "EachMatch",
+                  "expiry": "ThisTurn",
+                  "remember": "Target",
+                  "program": [
+                    {
+                      "effect": "May",
+                      "effects": [
+                        {"effect": "Move", "what": "Remembered", "to": "Exile"},
+                        {"effect": "Move", "what": "Moved", "to": "Battlefield", "under": "Owner"}
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {"Ward": {"Mana": "{1}"}},
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"subtype": "Frog"},
+            "another": true
+          }
+        },
+        "modifications": [{"GrantStatic": {"Ward": {"Mana": "{1}"}}}]
+      }
+    ],
+    "text_box": "Ward {1}\nOther Frogs you control have ward {1}.\nWhen this creature enters, target creature you control can't be blocked this turn. Whenever that creature deals combat damage this turn, you may exile it. If you do, return it to the battlefield under its owner's control."
+  },
+  {
     "key": "blb.long_rivers_pull",
     "scryfall_id": "1c81d0fa-81a1-4f9b-a5fd-5a648fd01dea",
     "name": "Long River's Pull",
@@ -2159,6 +2760,39 @@
       }
     ],
     "text_box": "At the beginning of your end step, if you gained life this turn, each opponent loses 1 life.\nAt the beginning of your end step, if you gained and lost life this turn, create a 1/1 black Bat creature token with flying.\n{1}{B}, Pay 2 life: Draw a card."
+  },
+  {
+    "key": "blb.mabel_heir_to_cragflame",
+    "scryfall_id": "1696453f-a678-47ff-b583-53c2130b7d49",
+    "name": "Mabel, Heir to Cragflame",
+    "mana_cost": "{1}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Mouse", "Soldier"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.cragflame", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"subtype": "Mouse"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Other Mice you control get +1/+1.\nWhen Mabel enters, create Cragflame, a legendary colorless Equipment artifact token with \"Equipped creature gets +1/+1 and has vigilance, trample, and haste\" and equip {2}."
   },
   {
     "key": "blb.maha_its_feathers_night",
