@@ -364,41 +364,30 @@
     "types": ["Sorcery"],
     "spell_effects": [
       {
-        "effect": "TargetClause",
-        "requirement": {
-          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
-          "min": 1,
-          "max": 1
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Matching",
+          "of": "Moved",
+          "predicate": {"none_of": [{"token": true}], "card_type": "Creature"},
+          "in_zone": "Graveyard"
         },
-        "effects": [
-          {"effect": "Destroy", "what": "Target"},
+        "to": "Battlefield"
+      },
+      {
+        "effect": "If",
+        "condition": "Moved",
+        "then": [
           {
-            "effect": "SelectCards",
-            "from": {
-              "select": "Matching",
-              "of": "Moved",
-              "predicate": {"none_of": [{"token": true}], "card_type": "Creature"},
-              "in_zone": "Graveyard"
-            },
-            "min": 1,
-            "max": 1,
-            "effects": [
-              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
-              {
-                "effect": "If",
-                "condition": "Moved",
-                "then": [
-                  {
-                    "effect": "CreateDelayedTrigger",
-                    "event": {"Whenever": {"when": "BeginningOf", "step": "End", "whose": "You"}},
-                    "frequency": "Once",
-                    "expiry": "Never",
-                    "remember": "Moved",
-                    "program": [{"effect": "Sacrifice", "what": "Remembered"}]
-                  }
-                ]
-              }
-            ]
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End", "whose": "You"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [{"effect": "Sacrifice", "what": "Remembered"}]
           }
         ]
       }
@@ -461,12 +450,7 @@
         "effects": [
           {
             "effect": "DealDamage",
-            "amount": {
-              "value": "Arithmetic",
-              "op": "Max",
-              "left": {"value": "Property", "of": "Affected", "property": "Power"},
-              "right": 0
-            },
+            "amount": {"value": "Property", "of": "Affected", "property": "Power"},
             "what": {"ClauseTarget": 1},
             "by": {"ClauseTarget": 0}
           }
@@ -846,20 +830,10 @@
     "types": ["Sorcery"],
     "spell_effects": [
       {
-        "effect": "TargetClause",
-        "requirement": {
-          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
-          "min": 1,
-          "max": 1
-        },
-        "effects": [
-          {
-            "effect": "ApplyContinuous",
-            "affected": "Target",
-            "modification": {"Restriction": "CantBeBlocked"},
-            "duration": "EndOfTurn"
-          }
-        ]
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"Restriction": "CantBeBlocked"},
+        "duration": "EndOfTurn"
       },
       {"effect": "DrawCards", "count": 1}
     ],
@@ -1591,22 +1565,17 @@
               "left": 1,
               "right": {
                 "value": "Arithmetic",
-                "op": "Max",
-                "left": 0,
-                "right": {
-                  "value": "Arithmetic",
-                  "op": "Sub",
-                  "left": {
-                    "value": "Property",
-                    "of": {
-                      "select": "Each",
-                      "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
-                    },
-                    "property": "CardTypes",
-                    "aggregate": "Distinct"
+                "op": "DivDown",
+                "left": {
+                  "value": "Property",
+                  "of": {
+                    "select": "Each",
+                    "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
                   },
-                  "right": 3
-                }
+                  "property": "CardTypes",
+                  "aggregate": "Distinct"
+                },
+                "right": 4
               }
             }
           }
@@ -3260,17 +3229,10 @@
     "types": ["Instant"],
     "spell_effects": [
       {
-        "effect": "TargetClause",
-        "requirement": {
-          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
-          "min": 1,
-          "max": 1
-        },
-        "effects": [
-          {"effect": "Destroy", "what": "Target"},
-          {"effect": "ForPlayer", "player": "TargetController", "effects": ["ManifestDread"]}
-        ]
-      }
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {"effect": "ForPlayer", "player": "TargetController", "effects": ["ManifestDread"]}
     ],
     "text_box": "Destroy target creature. Its controller manifests dread. (That player looks at the top two cards of their library, then puts one onto the battlefield face down as a 2/2 creature and the other into their graveyard. If it's a creature card, it can be turned face up any time for its mana cost.)"
   },
@@ -3353,31 +3315,26 @@
     "types": ["Sorcery"],
     "spell_effects": [
       {
-        "effect": "TargetClause",
-        "requirement": {
-          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
-          "min": 1,
-          "max": 1
-        },
+        "effect": "GainControl",
+        "player": "You",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "Untap", "what": "Target"},
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["haste"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "May",
         "effects": [
-          {"effect": "GainControl", "player": "You", "what": "Target", "duration": "EndOfTurn"},
-          {"effect": "Untap", "what": "Target"},
+          {"effect": "Discard"},
           {
-            "effect": "ApplyContinuous",
-            "affected": "Target",
-            "modification": {"AddKeywords": ["haste"]},
-            "duration": "EndOfTurn"
-          },
-          {
-            "effect": "May",
-            "effects": [
-              {"effect": "Discard"},
-              {
-                "effect": "If",
-                "condition": {"if": "CardsThisWayMatch"},
-                "then": [{"effect": "DrawCards", "count": 1}]
-              }
-            ]
+            "effect": "If",
+            "condition": {"if": "CardsThisWayMatch"},
+            "then": [{"effect": "DrawCards", "count": 1}]
           }
         ]
       }

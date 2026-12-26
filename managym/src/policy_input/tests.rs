@@ -14256,31 +14256,11 @@ fn revealed_cost_card_stays_public_and_pinned_while_the_spell_is_on_the_stack() 
         &mut game,
         |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
     );
-    for _ in 0..8 {
-        if !game.pending_public_objects().is_empty() {
-            break;
-        }
-        let actions = &game.action_space().unwrap().actions;
-        let slot = actions
-            .iter()
-            .position(|a| matches!(a, Action::ChooseMode { mode: 0, .. }))
-            .or_else(|| {
-                actions.iter().position(
-                    |a| matches!(a, Action::SelectCard { object, .. } if *object == giant),
-                )
-            })
-            .unwrap_or(0);
-        game.step(slot).unwrap();
-    }
-    let on_stack = |game: &Game| {
-        game.state
-            .stack_objects
-            .iter()
-            .any(|object| matches!(object, crate::state::stack_object::StackObject::Spell(_)))
-    };
-    while !on_stack(&game) {
-        game.step(0).unwrap();
-    }
+    step_offer(&mut game, |a| matches!(a, Action::ChooseTarget { .. }));
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == giant),
+    );
     assert!(game.pending_public_objects().contains(&giant));
     assert_eq!(game.state.zones.zone_of(giant), Some(ZoneType::Hand));
     for card_frames in [false, true] {
@@ -14288,16 +14268,12 @@ fn revealed_cost_card_stays_public_and_pinned_while_the_spell_is_on_the_stack() 
             .unwrap()
             .admit()
             .unwrap();
-        let definition = game.state[giant].definition_id.0;
+        let [edge] = answers(&input, "revealed").collect::<Vec<_>>()[..] else {
+            panic!("expected one reveal for card_frames={card_frames}");
+        };
         assert_eq!(
-            answers(&input, "revealed")
-                .filter(|edge| input.nodes[edge.source].definition == Some(definition))
-                .count()
-                + answers(&input, "revealed")
-                    .filter(|edge| input.nodes[edge.target].definition == Some(definition))
-                    .count(),
-            1,
-            "card_frames={card_frames}"
+            input.nodes[edge.target].definition,
+            Some(game.state[giant].definition_id.0)
         );
     }
     for fork in [game.fork_observed(), game.fork_unobserved()] {

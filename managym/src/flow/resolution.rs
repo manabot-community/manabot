@@ -1044,33 +1044,24 @@ impl ValueEnv for GameValueEnv<'_> {
                 zone.is_none() && self.matches_affected(of, printing, mana_value),
             ));
         }
-        // A card discarded to pay that has since left the graveyard is
-        // read as printed (CR 608.2h): "if the discarded card wasn't a land".
-        if let (
-            ObjectSelector::Matching {
-                of: paid,
-                predicate,
-                in_zone: None,
-                owned_by: Actor::AnyPlayer,
-                controlled_by: Actor::AnyPlayer,
-            },
-            None,
-            Some(frame),
-        ) = (of, zone, self.frame)
+        // Count the discard even after its arrival has left (CR 608.2h).
+        // Zone-specific selections still require a live card.
+        if let ObjectSelector::Matching {
+            of: paid,
+            predicate,
+            in_zone: None,
+            owned_by: Actor::AnyPlayer,
+            controlled_by: Actor::AnyPlayer,
+        } = of
         {
-            if **paid == ObjectSelector::Paid(How::Discarded) {
+            if zone.is_none() && **paid == ObjectSelector::Paid(How::Discarded) {
+                let discarded = self.frame?.spent.referred_as(How::Discarded);
                 return Some(
-                    frame
-                        .spent
-                        .referred_as(How::Discarded)
-                        .filter(
-                            |&object| match self.game.paid_appearance(object, How::Discarded) {
-                                Some(now) => self.matches(now, predicate),
-                                None => self
-                                    .game
-                                    .printing_matches_predicate(object, predicate, self.asker),
-                            },
-                        )
+                    discarded
+                        .filter(|&card| {
+                            let object = self.game.state.paid_discard(card).unwrap_or(card);
+                            self.matches(object, predicate)
+                        })
                         .count() as i32,
                 );
             }

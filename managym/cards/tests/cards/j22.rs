@@ -266,26 +266,23 @@ mod primeval_herald {
     }
 }
 
-/// Cranial Insertion 4318#q18: removing the Librarian (as Murder does) with
-/// its ability on the stack still draws, but puts no counters on it.
+/// Cranial Insertion 4318#q18 (CR 113.7a).
 #[test]
 fn mild_mannered_librarian_still_draws_when_destroyed_in_response() {
-    use crate::support::{game::move_card, play::resolve_top};
-    let mut s = five_color_unfunded_setup(&["Mild-Mannered Librarian"]);
+    use crate::support::{inspect::zone_of, play::cast};
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Mild-Mannered Librarian", "Murder"]);
     let librarian = s.force_permanent_on_battlefield(0, "Mild-Mannered Librarian");
-    let card = crate::support::inspect::card_of(&s, librarian);
+    let card = card_of(&s, librarian);
     let hand = s.zone_size(0, ZoneType::Hand);
     s.set_player_mana_pool(0, "3G");
     activate(&mut s, librarian, 0);
-    move_card(&mut s, card, ZoneType::Graveyard);
-    resolve_top(&mut s);
+    s.set_player_mana_pool(0, "1BB");
+    cast(&mut s, "Murder");
+    assert!(s.choose_target(Target::Permanent(librarian)));
     settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
-    assert_eq!(
-        s.battlefield_permanents_named(0, "Mild-Mannered Librarian")
-            .len(),
-        0
-    );
 }
 
 /// Cranial Insertion 3912#q1: Kogla's ability needs a Human, so it only saves
@@ -302,9 +299,7 @@ fn kogla_returns_the_librarian_only_while_it_is_still_a_human() {
         let kogla_ability = |s: &mut crate::support::game::Scenario| {
             activate(s, kogla, 0);
             assert!(s.choose_target(Target::Permanent(librarian)));
-            while s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
-                s.step_action(0);
-            }
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
         };
         if kogla_first {
             kogla_ability(&mut s);

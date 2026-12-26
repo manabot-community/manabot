@@ -521,19 +521,12 @@ fn thragtusk_leaves_a_beast_when_returned_to_hand() {
     assert_eq!(s.battlefield_permanents_named(0, "Beast Token").len(), 1);
 }
 
-/// Murder destroys any target creature.
 #[test]
 fn murder_destroys_target_creature() {
-    use crate::support::play::cast;
-    use managym::state::game_object::Target;
-    let mut s = five_color_setup(&["Murder", "Serra Angel"]);
-    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
-    let object = card_of(&s, angel);
-    cast(&mut s, "Murder");
-    assert!(s.choose_target(Target::Permanent(angel)));
-    settle(&mut s);
-    assert_eq!(
-        crate::support::inspect::zone_of(&s, object),
-        Some(ZoneType::Graveyard)
+    crate::support::cards::check_targeted_removal(
+        "Murder",
+        "Serra Angel",
+        "Sol Ring",
+        ZoneType::Graveyard,
     );
 }
