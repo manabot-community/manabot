@@ -3795,7 +3795,11 @@ impl Game {
         let board = self.layer_board();
         let abilities = self
             .iter_battlefield_permanents(player)
-            .filter(|&permanent| self.state.permanents[permanent].as_ref().is_some_and(|p| !p.tapped))
+            .filter(|&permanent| {
+                self.state.permanents[permanent]
+                    .as_ref()
+                    .is_some_and(|p| !p.tapped)
+            })
             .filter_map(|permanent| board.get(permanent))
             .flat_map(|raw| raw.activated_abilities.iter())
             .filter_map(|ability| ability.mana_parts())
