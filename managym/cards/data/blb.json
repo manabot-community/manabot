@@ -139,7 +139,10 @@
                     {
                       "effect": "If",
                       "condition": {
-                        "if": "CardsThisWayMatch"
+                        "if": "Compare",
+                        "left": "CardsDrawnThisWay",
+                        "op": "Ge",
+                        "right": 1
                       },
                       "then": [
                         {

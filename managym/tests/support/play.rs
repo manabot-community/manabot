@@ -75,7 +75,9 @@ impl Scenario {
         }
         assert!(
             self.take_action_by_type(ActionType::PriorityPassPriority),
-            "priority pass action should be available"
+            "priority pass action should be available; space {:?} {:?}",
+            self.action_space().kind,
+            self.action_space().actions
         );
     }
 
@@ -404,7 +406,14 @@ pub fn settle_answering_may(s: &mut Scenario, accept: bool) {
                 return
             }
             ActionSpaceKind::Modal => choose_mode(s, usize::from(!accept)),
-            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            ActionSpaceKind::OrderTriggers | ActionSpaceKind::ChooseTarget => s.step_action(0),
+            ActionSpaceKind::PayOrNot if !has_action(s, |a| matches!(a, Action::TapForMana { .. })) => {
+                if accept {
+                    choose(s, |a| matches!(a, Action::PayCost { .. }))
+                } else {
+                    choose(s, |a| matches!(a, Action::Decline { .. }))
+                }
+            }
             _ => s.pass_priority(),
         }
     }

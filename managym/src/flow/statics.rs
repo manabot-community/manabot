@@ -3344,6 +3344,7 @@ impl Game {
         let frame = (!remembered.is_empty() || matches!(triggering, Some(Target::StackSpell(_))))
             .then(|| EffectFrame {
                 context: triggering,
+                source_identity: Some(crate::state::game_object::AbilitySource::exact(source)),
                 ..EffectFrame::for_remembered(controller, remembered)
             });
         self.condition_holds(

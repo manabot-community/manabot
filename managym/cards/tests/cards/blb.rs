@@ -8491,11 +8491,12 @@ mod alania_divergent_storm {
         cast(&mut s, "Coruscation Mage");
         settle_answering_may(&mut s, true);
         assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand + 1);
-        assert_eq!(mages(&s), 2, "the spell and its copy");
+        // Offspring is paid by the cast helper: each Mage brings a token.
+        assert_eq!(mages(&s), 4, "the spell and its copy, each with its offspring");
         cast(&mut s, "Coruscation Mage");
         settle_answering_may(&mut s, true);
         assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand + 1);
-        assert_eq!(mages(&s), 3, "the second Otter is not copied");
+        assert_eq!(mages(&s), 6, "the second Otter is not copied");
     }
 
     #[test]
@@ -8505,7 +8506,8 @@ mod alania_divergent_storm {
         cast(&mut s, "Coruscation Mage");
         settle_answering_may(&mut s, false);
         assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand);
-        assert_eq!(mages(&s), 1);
+        // The decline also answers the offspring payment, so only the spell remains.
+        assert_eq!(mages(&s), 1, "no copy");
     }
 
     #[test]
