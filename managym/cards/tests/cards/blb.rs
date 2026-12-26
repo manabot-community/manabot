@@ -6221,7 +6221,11 @@ fn honored_dreyleader_counts_a_squirrel_food_permanent_once() {
     let leader = permanent_named(&s, "Honored Dreyleader");
     let before = counters(&s, leader);
     enter_and_settle(&mut s, "Three Tree Mascot");
-    assert_eq!(counters(&s, leader), before + 1, "the Squirrel Food counts once");
+    assert_eq!(
+        counters(&s, leader),
+        before + 1,
+        "the Squirrel Food counts once"
+    );
 }
 
 #[test]
@@ -6255,6 +6259,148 @@ fn hugs_exiles_x_cards_playable_through_next_turn_with_an_extra_land_drop() {
             );
         }
     }
+}
+
+/// CR 305.2: Hugs' additional land play stacks with Exploration's, giving
+/// three land plays in one turn and no fourth.
+#[test]
+fn hugs_stacks_with_exploration_for_three_land_plays_in_a_turn() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::can_play_land,
+    };
+    use managym::agent::action::Action;
+    let mut s = five_color_unfunded_setup(&["Hugs, Grisly Guardian", "Exploration"]);
+    s.force_permanent_on_battlefield(0, "Exploration");
+    let lands = ["Forest", "Mountain", "Plains", "Island"].map(|name| move_to_hand(&mut s, name));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let play = |s: &mut crate::support::game::Scenario, land| {
+        let i = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PlayLand { object, .. } if *object == land))
+            .expect("PlayLand offered");
+        s.step_action(i);
+        s.game_mut().scenario_refresh_priority().unwrap();
+    };
+    play(&mut s, lands[0]);
+    assert!(can_play_land(&s, lands[1]), "Exploration's extra land play");
+    play(&mut s, lands[1]);
+    assert!(!can_play_land(&s, lands[2]), "two plays without Hugs");
+    s.force_permanent_on_battlefield(0, "Hugs, Grisly Guardian");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_play_land(&s, lands[2]), "Hugs adds the third land play");
+    play(&mut s, lands[2]);
+    assert!(!can_play_land(&s, lands[3]), "no fourth land play");
+}
+
+/// CR 305.1, 401.2: Glarb plays a land from the top of its controller's
+/// library only at land-play timing; the top card is visible to that
+/// controller alone, and `{T}: Surveil 2` works.
+#[test]
+fn glarb_plays_a_top_land_at_timing_shows_the_top_only_to_its_controller_and_surveils() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::{can_play_land, zone_of},
+        play::{activate, resolve_top},
+    };
+    use managym::{agent::observation::Observation, state::game_object::PlayerId};
+    let mut s = five_color_unfunded_setup(&["Glarb, Calamity's Augur", "Forest", "Gray Ogre"]);
+    let glarb = s.force_permanent_on_battlefield(0, "Glarb, Calamity's Augur");
+    let [land, _] = pin_top(&mut s, &["Forest", "Gray Ogre"])
+        .try_into()
+        .unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let own = Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(
+        own.agent.known_library.keys().copied().collect::<Vec<_>>(),
+        [0]
+    );
+    assert!(Observation::for_player(s.game(), PlayerId(1))
+        .opponent
+        .known_library
+        .is_empty());
+    assert!(can_play_land(&s, land), "main phase, empty stack");
+    let mut off_turn = s.clone();
+    off_turn.pass_priority();
+    assert!(
+        !can_play_land(&off_turn, land),
+        "no land play without priority in your main phase"
+    );
+
+    let battlefield = s.zone_size(0, ZoneType::Battlefield);
+    let library = s.zone_size(0, ZoneType::Library);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let i = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, managym::agent::action::Action::PlayLand { object, .. } if *object == land))
+        .expect("PlayLand from the library top");
+    s.step_action(i);
+    assert_eq!(s.zone_size(0, ZoneType::Battlefield), battlefield + 1);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+
+    crate::support::game::clear_summoning_sickness(&mut s, glarb);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    let library = s.zone_size(0, ZoneType::Library);
+    activate(&mut s, glarb, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(crate::support::inspect::tapped(&s, glarb));
+    let milled = s.zone_size(0, ZoneType::Graveyard) - graveyard;
+    assert!(milled <= 2, "surveil 2 looks at two cards");
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - milled);
+    assert_ne!(zone_of(&s, land), Some(ZoneType::Library));
+}
+
+/// CR 401.2, 601.2a: the card revealed on top by casting from the library
+/// stays private to the other seat and unknown until the cast is paid.
+#[test]
+fn glarb_keeps_the_next_top_card_hidden_until_the_top_cast_is_paid() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::card_of,
+        play::{cast_card, select_card},
+    };
+    use managym::{
+        agent::observation::Observation,
+        state::{
+            game_object::{ObjectId, PlayerId},
+            player::ManaPayment,
+        },
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Glarb, Calamity's Augur",
+        "Arbiter of Woe",
+        "Gray Ogre",
+        "Bear Cub",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Glarb, Calamity's Augur");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let [arbiter, next] = pin_top(&mut s, &["Arbiter of Woe", "Bear Cub"])
+        .try_into()
+        .unwrap();
+    let looks = |s: &crate::support::game::Scenario, viewer, card: ObjectId| {
+        let obs = Observation::for_player(s.game(), PlayerId(viewer));
+        obs.agent_cards
+            .iter()
+            .chain(&obs.opponent_cards)
+            .any(|o| o.zone == ZoneType::Library && o.id == s.game().state[card].id.0 as i32)
+    };
+    assert!(looks(&s, 0, arbiter) && !looks(&s, 1, arbiter));
+    s.set_player_mana_pool(0, "4BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, arbiter);
+    assert!(!looks(&s, 0, next), "hidden while the sacrifice is owed");
+    assert!(!looks(&s, 1, next));
+    let sacrifice = card_of(&s, ogre);
+    select_card(&mut s, sacrifice);
+    assert!(looks(&s, 0, next), "cast completion unlocks the look");
+    assert!(!looks(&s, 1, next));
 }
 
 /// Ruling `48160a1afcee`: Flamecache Gecko's mana comes from a triggered
