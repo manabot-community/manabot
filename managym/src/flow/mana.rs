@@ -8575,9 +8575,10 @@ impl Game {
                 .is_some_and(|payment| payment.choice_funds_payment(&pool, &obligations));
         // Share only feasibility within this menu. A submitted object always
         // gets its own pinned search, even if another choice was equivalent.
-        let mut classes =
-            (selected.is_none() && choice.how == How::Exiled && model.coupled.is_some())
-                .then(|| SourceClassCache::new(&model, &obligations, &[]));
+        let mut classes = (selected.is_none()
+            && choice.candidates.len() > 1
+            && (model.coupled.is_none() || choice.how == How::Exiled))
+            .then(|| SourceClassCache::new(&model, &obligations, &[]));
         model
             .sources
             .iter()
@@ -8599,8 +8600,18 @@ impl Game {
                 let Some(classes) = &mut classes else {
                     return probe();
                 };
-                let value = self.object_mana_value(source.object);
-                classes.transition_payable(self, index, value, probe)
+                if model.coupled.is_some() {
+                    let value = self.object_mana_value(source.object);
+                    return classes.transition_payable(self, index, value, probe);
+                }
+                // The uncoupled solver sees only the source's payment profile.
+                if let Some(payable) = classes.get(index, 0) {
+                    debug_assert_eq!(payable, probe(), "chosen cost source {index}");
+                    return payable;
+                }
+                let payable = probe();
+                classes.insert(index, 0, payable);
+                payable
             })
             .map(|(_, source)| Action::SelectCard {
                 player,
