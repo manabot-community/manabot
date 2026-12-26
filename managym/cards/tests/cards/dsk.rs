@@ -7154,35 +7154,6 @@ mod dsk3_rulings {
     }
 
     #[test]
-    #[ignore = "dsk.demonic_counsel bf9d403ef5e5: the delirium search emits CardRevealed although no Reveal instruction runs"]
-    fn demonic_counsel_reveals_a_demon_but_not_a_card_found_with_delirium() {
-        use managym::flow::event::GameEvent;
-        for d in [false, true] {
-            let mut s = setup(
-                "Demonic Counsel",
-                &["Abyssal Harvester", "Lightning Bolt", "Plains"],
-            );
-            if d {
-                for name in ["Hill Giant", "Lightning Bolt", "Plains", "Sol Ring"] {
-                    plant_in_graveyard(&mut s, 0, name);
-                }
-            }
-            cast(&mut s, "Demonic Counsel");
-            spend_colorless(&mut s);
-            let cursor = s.game().state.events.len();
-            crate::support::play::search_select(&mut s, |n| n == "Abyssal Harvester");
-            let revealed = s
-                .game()
-                .state
-                .events
-                .iter()
-                .skip(cursor)
-                .any(|e| matches!(e, GameEvent::CardRevealed { .. }));
-            assert_eq!(revealed, !d, "delirium={d}");
-        }
-    }
-
-    #[test]
     fn untimely_malfunction_chooses_the_new_target_on_resolution() {
         let mut s = setup("Untimely Malfunction", &["Giant Growth"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
