@@ -3280,34 +3280,25 @@ impl Game {
         announced_x: Option<i32>,
         remembered: &[crate::state::binding::ObjectBinding],
     ) -> bool {
+        let has_frame = !remembered.is_empty() || matches!(triggering, Some(Target::StackSpell(_)));
         debug_assert!(
-<<<<<<< HEAD
-            condition.needs().fits(ValueNeeds {
-                announced_x: announced_x.is_some(),
-                remembered: !remembered.is_empty(),
-                ..ValueNeeds::SOURCE
-                    .union(ValueNeeds::TRIGGERING)
-                    .union(ValueNeeds::FRAME)
-            }),
-=======
             condition.needs().fits(
                 ValueNeeds::SOURCE
                     .union(ValueNeeds::TRIGGERING)
+                    .union(ValueNeeds::FRAME.when(has_frame))
                     .union(ValueNeeds::ANNOUNCED_X.when(announced_x.is_some()))
                     .union(ValueNeeds::REMEMBERED.when(!remembered.is_empty()))
             ),
->>>>>>> 86bc34613867eec85773e22911fb9cd266283fe5
             "intervening-if condition needs more than its source and event: {condition:?}"
         );
         // CR 603.4: the batch members are "those creatures" the condition reads,
         // and the triggering spell is the object a cast-history count is
         // measured against (CR 601.2i).
-        let frame = (!remembered.is_empty() || matches!(triggering, Some(Target::StackSpell(_))))
-            .then(|| EffectFrame {
-                context: triggering,
-                source_identity: Some(crate::state::game_object::AbilitySource::exact(source)),
-                ..EffectFrame::for_remembered(controller, remembered)
-            });
+        let frame = has_frame.then(|| EffectFrame {
+            context: triggering,
+            source_identity: Some(crate::state::game_object::AbilitySource::exact(source)),
+            ..EffectFrame::for_remembered(controller, remembered)
+        });
         self.condition_holds(
             condition,
             controller,

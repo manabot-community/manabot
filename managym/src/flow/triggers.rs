@@ -493,14 +493,10 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventMask {
                 kinds | condition_event_kinds(alternative)
             }),
         // The loss that would match it ends a two-seat game first.
-<<<<<<< HEAD
-        TriggerCondition::ChosenPlayerLoses => EventKinds::NONE,
+        TriggerCondition::ChosenPlayerLoses => EventMask::NONE,
         TriggerCondition::Sacrificed {
             per: Per::Batch, ..
-        } => EventKinds::of(EventKind::Simultaneous),
-=======
-        TriggerCondition::ChosenPlayerLoses => EventMask::NONE,
->>>>>>> 86bc34613867eec85773e22911fb9cd266283fe5
+        } => EventMask::of(EventKind::Simultaneous),
         TriggerCondition::Sacrificed { .. } | TriggerCondition::Exploits { .. } => {
             EventMask::of(EventKind::PermanentSacrificed)
         }
