@@ -4609,5 +4609,84 @@
         }
       }
     ]
+  },
+  {
+    "key": "blb.wicks_patrol",
+    "scryfall_id": "5fa0c53d-fe7b-4b8b-ad81-7967ca318ff7",
+    "name": "Wick's Patrol",
+    "mana_cost": "{4}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Rat", "Warlock"],
+    "power": 5,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "MillCards", "count": 3},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Objects", "of": "CardsThisWay"},
+                "op": "Ge",
+                "right": 3
+              },
+              "then": [
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": {
+                        "select": "Target",
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "Opponent"},
+                        "card_type": "Creature"
+                      },
+                      "modification": {
+                        "ModifyPt": {
+                          "power": {
+                            "value": "Arithmetic",
+                            "op": "Sub",
+                            "left": 0,
+                            "right": {
+                              "value": "Property",
+                              "of": {
+                                "select": "Each",
+                                "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+                              },
+                              "property": "ManaValue",
+                              "aggregate": "Max"
+                            }
+                          },
+                          "toughness": {
+                            "value": "Arithmetic",
+                            "op": "Sub",
+                            "left": 0,
+                            "right": {
+                              "value": "Property",
+                              "of": {
+                                "select": "Each",
+                                "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+                              },
+                              "property": "ManaValue",
+                              "aggregate": "Max"
+                            }
+                          }
+                        }
+                      },
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, mill three cards. When you do, target creature an opponent controls gets -X/-X until end of turn, where X is the greatest mana value among cards in your graveyard."
   }
 ]

@@ -7324,4 +7324,44 @@ mod creatures_part_four_interactions {
         enter_and_settle(&mut s, "Thornplate Intimidator");
         s.assert_life(1, 17);
     }
+
+    fn keep_only_in_library(s: &mut Scenario, player: usize, name: &str, keep: usize) {
+        use crate::support::{game::move_card, inspect::library};
+        let (mut kept, mut patrol) = (0, false);
+        for card in library(s, player) {
+            let card_name = s.game().state[card].name.clone();
+            if card_name == "Wick's Patrol" && !patrol {
+                patrol = true;
+            } else if card_name == name && kept < keep {
+                kept += 1;
+            } else {
+                move_card(s, card, ZoneType::Exile);
+            }
+        }
+    }
+
+    #[test]
+    fn wicks_patrol_mills_three_then_shrinks_by_the_greatest_graveyard_mana_value() {
+        let mut s = auto(&["Wick's Patrol", "Gray Ogre", "Craw Wurm"]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        keep_only_in_library(&mut s, 0, "Gray Ogre", 4);
+        enter_and_settle(&mut s, "Wick's Patrol");
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(wurm)));
+        }
+        settle(&mut s);
+        assert_eq!(crate::support::inspect::library(&s, 0).len(), 1);
+        assert_eq!(pt(&s, wurm), (3, 1), "Gray Ogre is mana value 3");
+    }
+
+    #[test]
+    fn wicks_patrol_with_a_short_library_mills_what_remains_and_has_no_reflexive_trigger() {
+        let mut s = auto(&["Wick's Patrol", "Gray Ogre", "Craw Wurm"]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        keep_only_in_library(&mut s, 0, "Gray Ogre", 2);
+        enter_and_settle(&mut s, "Wick's Patrol");
+        settle(&mut s);
+        assert_eq!(crate::support::inspect::library(&s, 0).len(), 0);
+        assert_eq!(pt(&s, wurm), (6, 4));
+    }
 }
