@@ -6352,4 +6352,70 @@ mod creatures_1b {
         resolve_everything(&mut s);
         assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
     }
+
+    #[test]
+    fn byrke_doubling_is_modified_by_a_counter_replacement_effect() {
+        let mut s = five_color_setup(&[
+            "Byrke, Long Ear of the Law",
+            "Doubling Season",
+            "Gray Ogre",
+            "Savannah Lions",
+        ]);
+        s.force_permanent_on_battlefield(0, "Byrke, Long Ear of the Law");
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 3);
+        attack(&mut s, ogre);
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 9);
+    }
+
+    #[test]
+    fn daggerfang_duo_offers_no_mill_with_one_card_in_the_library() {
+        let mut s = five_color_setup(&["Daggerfang Duo", "Gray Ogre"]);
+        let duo = move_to_hand(&mut s, "Daggerfang Duo");
+        crate::support::game::shorten_library(&mut s, 0, 1);
+        let yard = s.zone_size(0, ZoneType::Graveyard);
+        move_card(&mut s, duo, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        resolve_everything(&mut s);
+        assert_eq!(library(&s, 0).len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), yard);
+    }
+
+    #[test]
+    fn clifftop_lookout_without_a_land_reveals_the_whole_library_and_finds_nothing() {
+        let mut s = five_color_setup(&["Clifftop Lookout", "Gray Ogre"]);
+        let lookout = move_to_hand(&mut s, "Clifftop Lookout");
+        let ogres = [
+            move_to_hand(&mut s, "Gray Ogre"),
+            move_to_hand(&mut s, "Gray Ogre"),
+        ];
+        crate::support::game::shorten_library(&mut s, 0, 0);
+        for ogre in ogres {
+            move_card(&mut s, ogre, ZoneType::Library);
+        }
+        let lands = s.battlefield_permanents_named(0, "Mountain").len();
+        move_card(&mut s, lookout, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        resolve_everything(&mut s);
+        assert_eq!(library(&s, 0).len(), 2);
+        assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), lands);
+    }
+
+    #[test]
+    fn driftgloom_coyote_uses_the_last_known_power_of_a_pumped_target() {
+        let mut s = five_color_setup(&["Driftgloom Coyote", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+        enter_until_target(&mut s, "Driftgloom Coyote");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
+        let coyote = s.battlefield_permanents_named(0, "Driftgloom Coyote")[0];
+        assert_eq!(
+            counters_of(&s, coyote, CounterKind::PlusOnePlusOne),
+            0,
+            "the Ogre was a 4/4 when it left, so no counter"
+        );
+    }
 }

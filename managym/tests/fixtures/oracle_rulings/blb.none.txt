@@ -5,3 +5,12 @@ blb.hop_to_it
 blb.repel_calamity
 blb.eddymurk_crab
 blb.rockface_village
+blb.agate_blade_assassin
+blb.bellowing_crier
+blb.bonebind_orator
+blb.brave_kin_duo
+blb.brazen_collector
+blb.brightblade_stoat
+blb.clement_the_worrywort
+blb.downwind_ambusher
+blb.druid_of_the_spade
