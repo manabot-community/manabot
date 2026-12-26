@@ -181,11 +181,14 @@ ACTIVE_SECONDS = ACTIVE_HOURS * HOUR
 CHECKPOINT_SECONDS = float(HOUR)
 MIDPOINT_HOUR = 2
 
-# Colab ONLY (zero RunPod). All 6 runs (3 arms x 2 seeds) pack onto one colab-g4-s8
-# (6 x 16 GiB VRAM = 96 GiB) or fall back to colab-l4-4x-s2. Keep max_hours=11.9 so
-# no job shortens a scarce G4 lease; max_training_seconds + max_usd bound spend.
+# Colab ONLY (zero RunPod). Full 8-set W384L12_P6 peaks at 17-24 GiB reserved VRAM
+# (`big_scene_9set_geometric_expansion`), and `colab-g4-s8` exposes 80 GiB usable VRAM
+# (up to 2 hosts). Reserve 25 GiB VRAM / 20 GiB RAM / 5 vCPUs so the 6 runs pack
+# symmetrically 3+3 across two `colab-g4-s8` hosts (zero OOM risk and matched
+# hardware contention) instead of an asymmetric 5+1 split. Keep max_hours=11.9 so no
+# job shortens a scarce G4 lease; max_training_seconds + max_usd bound spend.
 COLAB_LEASE_HOURS = 11.9
-TRAIN_RESOURCES: Resources = tla_trophy.training_resources(MODEL)
+TRAIN_RESOURCES: Resources = Resources(vram_gb=25, ram_gb=20, vcpus=5)
 MAX_USD_PER_RUN = Decimal("2.40")  # 6 x $2.40 = $14.40 <= $15.00 hard cap
 COLAB_MAX_ATTEMPTS = 10
 

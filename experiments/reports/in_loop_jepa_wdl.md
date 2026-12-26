@@ -18,4 +18,8 @@ Does adding an **in-loop neural Action-Effect Play-Dynamics JEPA** auxiliary hea
   3. **Loss-scale sensitivity:** Fixed `jepa_loss_weight=0.25` and `wdl_value_loss_weight=1.5` are single-point choices; pre-clip gradient norms (`numerical/gradient_norm_before`, `numerical/gradient_norm_critic_readout`, `jepa/predictor_grad_norm`) are logged every update to detect any actor starvation immediately.
 - **Cost cap:** `$15.00` (`150 CU`) hard ceiling (`6 × $2.40 = $14.40` declared job caps on Colab; `$0.00` local M4 Max MLX evaluations). No pre-set verdict bar — final recommendation will weigh full evidence across tactics, seen/unseen H2H, Value Lens calibration, throughput, and complexity.
 
+## Operational Log
+
+- **2026-12-26 (pre-launch G4 packing fix):** `colab-g4-s8` exposes `80 GiB` usable VRAM (`up to 2` hosts), so `16 GiB` reservations quoted an asymmetric `5+1` split across 2 G4s (giving `wdl-3bin-ac@94002` a solo GPU while risking CUDA OOM on the 5-run host, since full-pool `W384L12_P6` peaks at `17–24 GiB` reserved VRAM in `big_scene_9set_geometric_expansion`). Updated `TRAIN_RESOURCES` to `Resources(vram_gb=25, ram_gb=20, vcpus=5)` before launching any runs so all 6 runs pack symmetrically `3+3` across 2 `colab-g4-s8` hosts (`75 GiB <= 80 GiB` VRAM, `15 <= 16` vCPUs per host) at the same `~$1.00/hr/G4` cost (`~$9–10` expected total).
+
 *Results pending execution (`experiment-run`).*
