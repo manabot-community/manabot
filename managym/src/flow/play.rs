@@ -2022,13 +2022,22 @@ impl Game {
     pub(crate) fn cast_needs_x_before_costs(&self, object: ObjectId, cast: &CastChoices) -> bool {
         let card = cast.spell(&self.state[object]);
         let printed_x = card.mana_cost.as_ref().is_some_and(|cost| cost.x > 0);
-        let selected_x = self
-            .casting_mana_cost(object, cast)
-            .is_some_and(|cost| cost.x > 0);
+        let selected_x = if cast.alternative.is_none() {
+            printed_x
+        } else {
+            self.casting_mana_cost(object, cast)
+                .is_some_and(|cost| cost.x > 0)
+        };
+        if selected_x {
+            return true;
+        }
         // CR 107.3a/b: additional X applies to a free cast when the printed
         // cost has no X; a replaced printed X is zero. Replicate announces
         // its count at the same boundary (CR 702.56a).
-        let additional_x = card.payment_costs().any(PaymentCost::announces_x)
+        if printed_x {
+            return card.replicate().is_some();
+        }
+        card.payment_costs().any(PaymentCost::announces_x)
             || self
                 .cast_play_permission(object, cast)
                 .is_some_and(|permission| {
@@ -2037,8 +2046,8 @@ impl Game {
                         .additional_costs
                         .iter()
                         .any(PaymentCost::announces_x)
-                });
-        selected_x || (!printed_x && additional_x) || card.replicate().is_some()
+                })
+            || card.replicate().is_some()
     }
 
     /// Whether the alternative costs open to this cast are settled before X:
