@@ -140,6 +140,16 @@ pub(crate) fn analyze_face(
     }
     Ok(CompiledFace {
         history: analysis.reads,
+        spell: face
+            .spell_effects
+            .modes()
+            .is_none()
+            .then(|| face.spell_effects.context_reads()),
+        triggers: face
+            .abilities
+            .iter()
+            .map(|ability| ability.trigger_rule().context_reads())
+            .collect(),
         spent: analysis.spent(),
         board: BoardFeatures::of(face),
         payment: crate::flow::mana::PaymentProfileBuilder::printed(face),

@@ -6,7 +6,7 @@ use crate::{
     cards::content_pack::default_content_pack,
     state::{
         ability::{
-            ContextRead, Per, TargetRequirement, TriggerCarrier, TriggerCondition, TriggerRule,
+            ContextMask, Per, TargetRequirement, TriggerCarrier, TriggerCondition, TriggerRule,
             TriggeredAbility, TurnStep,
         },
         card::{ActivatedAbilityDefinition, CardDefId, PrintedCharacteristics},
@@ -203,7 +203,7 @@ impl AbilityRef {
         })?;
         let rule = face.abilities[index].trigger_rule();
         if !provenance_complete(
-            |read| rule.reads(read),
+            rule.context_reads(),
             matches!(zone, ZoneType::Battlefield | ZoneType::Stack),
             false,
         ) {
@@ -247,7 +247,7 @@ impl StackItem {
                         .all_effects()
                         .any(|effect| effect.retains_copy_ability())
                     || !provenance_complete(
-                        |read| read.in_effects(ability.effects.in_modes(&announced.modes)),
+                        ContextMask::effects(ability.effects.in_modes(&announced.modes)),
                         zone == Some(ability.zone.zone()),
                         announced.x.is_some(),
                     )
@@ -264,7 +264,7 @@ impl StackItem {
                 })?;
                 let rule = face.abilities[index].trigger_rule();
                 if !provenance_complete(
-                    |read| rule.reads_for_modes(read, modes),
+                    rule.context_for_modes(modes),
                     matches!(zone, Some(ZoneType::Battlefield | ZoneType::Stack)),
                     announced.x.is_some(),
                 ) {
@@ -278,32 +278,19 @@ impl StackItem {
     }
 }
 
-fn provenance_complete(
-    reads: impl Fn(ContextRead) -> bool,
-    source_present: bool,
-    has_x: bool,
-) -> bool {
-    ![
-        ContextRead::PaidCost,
-        ContextRead::SourceCastPayment,
-        ContextRead::Remembered,
-        ContextRead::TriggeringObject,
-        ContextRead::TriggeringEventValue,
-        ContextRead::TriggeringSpellManaSources,
-        ContextRead::SourceAttachment,
-        ContextRead::SourceRecordedState,
-    ]
-    .into_iter()
-    .any(&reads)
-        && (source_present
-            || ![
-                ContextRead::SourceObject,
-                ContextRead::SourceLki,
-                ContextRead::SourcePower,
-            ]
-            .into_iter()
-            .any(&reads))
-        && (has_x || !reads(ContextRead::AnnouncedX))
+fn provenance_complete(reads: ContextMask, source_present: bool, has_x: bool) -> bool {
+    use ContextMask as M;
+    !reads.reads(
+        M::PAID_COST
+            | M::SOURCE_CAST_PAYMENT
+            | M::REMEMBERED
+            | M::TRIGGERING_OBJECT
+            | M::TRIGGERING_EVENT_VALUE
+            | M::TRIGGERING_SPELL_MANA_SOURCES
+            | M::SOURCE_ATTACHMENT
+            | M::SOURCE_RECORDED_STATE,
+    ) && (source_present || !reads.reads(M::SOURCE_OBJECT | M::SOURCE_LKI | M::SOURCE_POWER))
+        && (has_x || !reads.reads(M::ANNOUNCED_X))
 }
 
 fn clauses_match(

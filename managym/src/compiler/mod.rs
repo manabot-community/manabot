@@ -11,10 +11,14 @@ pub(crate) use deps::{
 pub(crate) use facts::{FactMask, StateReads};
 pub(crate) use lower::lower;
 
-use crate::state::ability::Condition;
+use crate::state::ability::{Condition, ContextMask};
 
 #[derive(Clone)]
 pub(crate) struct CompiledFace {
+    /// Modal spells depend on the bullets chosen at cast time.
+    pub(crate) spell: Option<ContextMask>,
+    /// Before mode selection, in printed ability slot order.
+    pub(crate) triggers: Box<[ContextMask]>,
     pub(crate) history: crate::flow::history_reads::HistoryMask,
     pub(crate) spent: Option<crate::cards::content_pack::SpentManaRead>,
     pub(crate) payment: Option<crate::flow::mana::PaymentProfileBuilder>,

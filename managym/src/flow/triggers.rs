@@ -28,7 +28,7 @@ use crate::{
     state::{
         ability::{
             effect_target_clauses, AbilityKey, AbilitySet, Actor, AttackSize, AttackedKind,
-            ContextRead, DamageRecipientFilter, DelayedFrequency, Effect, EffectiveTrigger,
+            ContextMask, DamageRecipientFilter, DelayedFrequency, Effect, EffectiveTrigger,
             GrantKey, HistoryTurn, InlineTrigger, KeywordAction, LinkedAbilitySource, Per, Program,
             SpellTargetFilter, SpellTargetQuantifier, TargetSpec, TriggerCarrier, TriggerCondition,
             TriggerRule, TriggerSubject, TriggeredAbility, TurnStep,
@@ -1819,6 +1819,9 @@ impl Game {
                     continue;
                 }
                 let rule = ability.trigger_rule();
+                // A batch may yield many occurrences. Analyze a grant or edited
+                // face only on the first match, then reuse it for every member.
+                let mut context_reads = None;
                 let mut emitted = false;
                 let owner = TriggerOwner {
                     object: source.object,
@@ -1871,16 +1874,22 @@ impl Game {
                                 return;
                             }
                         }
+                        let context_mask = *context_reads.get_or_insert_with(|| match origin {
+                            TriggerAbility::Printed(index) => {
+                                default_content_pack().trigger_reads(source.definition, face, index)
+                            }
+                            TriggerAbility::Granted(_) => rule.context_reads(),
+                        });
                         let context = self.trigger_context(
                             leaf,
-                            rule.reads(ContextRead::TriggeringObject),
+                            context_mask.reads(ContextMask::TRIGGERING_OBJECT),
                             &member,
                             event,
                         );
                         let remembered = self.member_remembered(
                             &member,
                             event,
-                            rule.reads(ContextRead::Remembered),
+                            context_mask.reads(ContextMask::REMEMBERED),
                         );
                         if rule.intervening_if.is_some_and(|condition| {
                             let announced_x = match leaf {
@@ -1910,11 +1919,12 @@ impl Game {
                                 cause,
                                 source,
                                 ability: origin,
-                                reads_cast_origin: rule.reads(ContextRead::SourceCastOrigin),
+                                reads_cast_origin: context_mask
+                                    .reads(ContextMask::SOURCE_CAST_ORIGIN),
                                 context,
                                 remembered,
                                 player: self.event_player(leaf, event, &member, || {
-                                    rule.reads(ContextRead::TriggeringEventValue)
+                                    context_mask.reads(ContextMask::TRIGGERING_EVENT_VALUE)
                                 }),
                                 amount: event_amount(event, &member),
                                 limit,
@@ -3420,9 +3430,9 @@ impl Game {
                     {
                         continue;
                     }
-                    let program = &trigger.effects.body().program;
-                    let reads_triggering = program.reads(ContextRead::TriggeringObject);
-                    let reads_remembered = program.reads(ContextRead::Remembered);
+                    let context_mask = trigger.effects.body().program.context_reads();
+                    let reads_triggering = context_mask.reads(ContextMask::TRIGGERING_OBJECT);
+                    let reads_remembered = context_mask.reads(ContextMask::REMEMBERED);
                     self.collect_occurrences(
                         leaf,
                         event,
@@ -3453,7 +3463,7 @@ impl Game {
                                     reads_remembered,
                                 ),
                                 player: self.event_player(leaf, event, &member, || {
-                                    program.reads(ContextRead::TriggeringEventValue)
+                                    context_mask.reads(ContextMask::TRIGGERING_EVENT_VALUE)
                                 }),
                                 amount: event_amount(event, &member),
                                 follows_departure: trigger.source_ref().is_some_and(|source| {
@@ -3842,7 +3852,8 @@ impl Game {
                 let key = AbilityKey::printed(object, self.state[object].definition_id, index);
                 let context = ability
                     .trigger_rule()
-                    .reads(ContextRead::TriggeringObject)
+                    .context_reads()
+                    .reads(ContextMask::TRIGGERING_OBJECT)
                     .then_some(Target::StackSpell(object));
                 if limit.map_or_else(
                     || self.once_each_turn_spent(key),
@@ -3894,7 +3905,8 @@ impl Game {
         for (grant, inline) in granted {
             let context = inline
                 .rule()
-                .reads(ContextRead::TriggeringObject)
+                .context_reads()
+                .reads(ContextMask::TRIGGERING_OBJECT)
                 .then_some(Target::StackSpell(object));
             let trigger = self.enqueue_inline_trigger(source, caster, inline, context);
             trigger.acquired = Some(grant);
@@ -4143,14 +4155,15 @@ impl Game {
                                 // The triggering object ("a 1/1 creature you
                                 // control enters") binds like a battlefield
                                 // trigger's (CR 603.4).
+                                let context_mask = program.context_reads();
                                 let context = self.trigger_context(
                                     leaf,
-                                    program.reads(ContextRead::TriggeringObject),
+                                    context_mask.reads(ContextMask::TRIGGERING_OBJECT),
                                     &member,
                                     event,
                                 );
-                                let player = program
-                                    .reads(ContextRead::TriggeringEventValue)
+                                let player = context_mask
+                                    .reads(ContextMask::TRIGGERING_EVENT_VALUE)
                                     .then(|| self.event_player(leaf, event, &member, || true))
                                     .flatten();
                                 (cause, context, player)

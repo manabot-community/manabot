@@ -15,7 +15,7 @@ use crate::{
     },
     state::{
         ability::{
-            AbilitySet, AbilitySlot, Aggregate, ContextRead, DamageKind, EffectValue, HistoryTurn,
+            AbilitySet, AbilitySlot, Aggregate, ContextMask, DamageKind, EffectValue, HistoryTurn,
             ObjectProperty, ObjectSelector, TurnCount,
         },
         card::{CardDefId, CardType},
@@ -591,7 +591,8 @@ fn departed_source_programs(
     // CR 608.2h. Without a live source edge, the effect carries the
     // counters from the appearance it will consult on resolution.
     if let Some(lki) = game.object_lki(source) {
-        if !lki.counters.is_empty() && game.stack_object_reads(item, ContextRead::SourceLki) {
+        if !lki.counters.is_empty() && game.stack_object_reads(item).reads(ContextMask::SOURCE_LKI)
+        {
             for counter in lki.counters.iter() {
                 programs.push(program(&counter)?);
             }

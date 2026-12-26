@@ -545,9 +545,9 @@ impl Program {
         lists.iter().flatten()
     }
 
-    pub fn reads(&self, read: ContextRead) -> bool {
-        self.modes().is_some_and(|modes| modes.reads_header(read))
-            || read.in_effects(self.all_effects())
+    pub fn context_reads(&self) -> ContextMask {
+        self.modes().map_or(ContextMask::NONE, Modes::header_reads)
+            | ContextMask::effects(self.all_effects())
     }
 }
 
@@ -665,16 +665,16 @@ impl<'a> TriggerRule<'a> {
         }
     }
 
-    pub fn reads(self, read: ContextRead) -> bool {
-        self.reads_for_modes(read, None)
+    pub fn context_reads(self) -> ContextMask {
+        self.context_for_modes(None)
     }
 
-    pub fn reads_for_modes(self, read: ContextRead, chosen: Option<&[usize]>) -> bool {
+    pub fn context_for_modes(self, chosen: Option<&[usize]>) -> ContextMask {
         self.intervening_if
-            .is_some_and(|condition| condition.reads(read))
-            || match (self.program, chosen) {
-                (Program::Modes(modes), Some(chosen)) => read.in_effects(modes.selected(chosen)),
-                _ => self.program.reads(read),
+            .map_or(ContextMask::NONE, Condition::context_reads)
+            | match chosen {
+                Some(modes) => ContextMask::effects(self.program.in_modes(modes)),
+                None => self.program.context_reads(),
             }
     }
 }
@@ -1869,65 +1869,83 @@ impl CompareOp {
         }
     }
 }
-/// A fact a rules program reads from its resolving context.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum ContextRead {
-    SourcePower,
+/// Facts retained from the enclosing resolution, after accounting for
+/// bindings introduced by modes, reflexive abilities and delayed triggers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ContextMask(u16);
+
+impl ContextMask {
+    pub const NONE: Self = Self(0);
+    pub const ALL: Self = Self(u16::MAX);
+    pub const SOURCE_POWER: Self = Self(1 << 0);
     /// Exact objects chosen by the enclosing selection.
-    Selected,
+    pub const SELECTED: Self = Self(1 << 1);
     /// The permanent or spell whose event triggered the ability, which may
     /// have left its zone by the time the ability resolves.
-    TriggeringObject,
+    pub const TRIGGERING_OBJECT: Self = Self(1 << 2);
     /// The player or amount supplied by the triggering event.
-    TriggeringEventValue,
+    pub const TRIGGERING_EVENT_VALUE: Self = Self(1 << 3);
     /// The objects that produced mana spent to cast the triggering spell.
-    TriggeringSpellManaSources,
+    pub const TRIGGERING_SPELL_MANA_SOURCES: Self = Self(1 << 4);
     /// The objects that produced mana spent to cast the resolving spell.
-    SpellManaSources,
-    PaidCost,
+    pub const SPELL_MANA_SOURCES: Self = Self(1 << 5);
+    pub const PAID_COST: Self = Self(1 << 6);
     /// What was paid to cast the trigger's source, including kicker.
-    SourceCastPayment,
+    pub const SOURCE_CAST_PAYMENT: Self = Self(1 << 7);
     /// Zone the source spell was cast from (CR 400.7d).
-    SourceCastOrigin,
+    pub const SOURCE_CAST_ORIGIN: Self = Self(1 << 8);
     /// The value of X supplied when the ability was put on the stack.
-    AnnouncedX,
+    pub const ANNOUNCED_X: Self = Self(1 << 9);
     /// Object or player attached to the ability's source.
-    SourceAttachment,
+    pub const SOURCE_ATTACHMENT: Self = Self(1 << 10);
     /// State recorded for the source, such as linked exile, choices or combat damage.
-    SourceRecordedState,
+    pub const SOURCE_RECORDED_STATE: Self = Self(1 << 11);
     /// The exact appearance that supplied the ability.
-    SourceObject,
+    pub const SOURCE_OBJECT: Self = Self(1 << 12);
     /// A characteristic of the source other than power, read as it last
     /// existed once it has left (CR 608.2h).
-    SourceLki,
+    pub const SOURCE_LKI: Self = Self(1 << 13);
     /// Batch objects bound onto the trigger's `remembered` set ("those creatures").
-    Remembered,
-}
+    pub const REMEMBERED: Self = Self(1 << 14);
 
-impl ContextRead {
-    /// Reads of the ability's source, which a deferred program keeps.
-    pub fn is_source(self) -> bool {
-        match self {
-            Self::SourceObject
-            | Self::SourceLki
-            | Self::SourcePower
-            | Self::SourceAttachment
-            | Self::SourceRecordedState => true,
-            Self::Selected
-            | Self::TriggeringObject
-            | Self::TriggeringEventValue
-            | Self::SpellManaSources
-            | Self::TriggeringSpellManaSources
-            | Self::PaidCost
-            | Self::SourceCastOrigin
-            | Self::SourceCastPayment
-            | Self::AnnouncedX
-            | Self::Remembered => false,
+    /// Whether any of the given facts is read.
+    pub fn reads(self, facts: Self) -> bool {
+        self.0 & facts.0 != 0
+    }
+
+    fn when(self, applies: bool) -> Self {
+        if applies {
+            self
+        } else {
+            Self::NONE
         }
     }
 
-    pub fn in_effects<'a>(self, effects: impl IntoIterator<Item = &'a Effect>) -> bool {
-        effects.into_iter().any(|effect| effect.reads(self))
+    /// Deferred instructions keep only reads of the ability's source.
+    fn source_only(self) -> Self {
+        let source = Self::SOURCE_OBJECT
+            | Self::SOURCE_LKI
+            | Self::SOURCE_POWER
+            | Self::SOURCE_ATTACHMENT
+            | Self::SOURCE_RECORDED_STATE;
+        Self(self.0 & source.0)
+    }
+
+    pub fn effects<'a>(effects: impl IntoIterator<Item = &'a Effect>) -> Self {
+        effects.into_iter().map(Effect::context_reads).collect()
+    }
+}
+
+impl std::ops::BitOr for ContextMask {
+    type Output = Self;
+    fn bitor(self, rhs: Self) -> Self {
+        Self(self.0 | rhs.0)
+    }
+}
+
+impl FromIterator<ContextMask> for ContextMask {
+    fn from_iter<I: IntoIterator<Item = Self>>(iter: I) -> Self {
+        iter.into_iter().fold(Self::NONE, std::ops::BitOr::bitor)
     }
 }
 
@@ -2067,63 +2085,61 @@ impl Condition {
         )
     }
 
-    pub(crate) fn reads(&self, read: ContextRead) -> bool {
+    pub(crate) fn context_reads(&self) -> ContextMask {
         match self {
-            Self::Compare { left, right, .. } => left.reads(read) || right.reads(read),
+            Self::Compare { left, right, .. } => left.context_reads() | right.context_reads(),
             Self::ObjectsShareColor { of }
             | Self::ObjectsShareName { of }
-            | Self::ObjectsShareCardType { of } => of.reads(read),
-            Self::RememberedAttackersAtYou(_) => read == ContextRead::Remembered,
+            | Self::ObjectsShareCardType { of } => of.context_reads(),
+            Self::RememberedAttackersAtYou(_) => ContextMask::REMEMBERED,
             Self::AttachedTo { attachment, .. } => {
-                (attachment.is_this() && read == ContextRead::SourceAttachment)
-                    || attachment.reads(read)
+                ContextMask::SOURCE_ATTACHMENT.when(attachment.is_this())
+                    | attachment.context_reads()
             }
-            Self::AllOf(items) | Self::AnyOf(items) => items.iter().any(|item| item.reads(read)),
+            Self::AllOf(items) | Self::AnyOf(items) => items
+                .iter()
+                .map(|item| item.context_reads())
+                .collect::<ContextMask>(),
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
-            | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
+            | Self::TriggeringSpellMatches(_) => ContextMask::TRIGGERING_OBJECT,
             Self::AsCast(_)
             | Self::Kicked
             | Self::OffspringPaid
             | Self::GiftPromised
-            | Self::AdditionalCostPaid(_) => read == ContextRead::SourceCastPayment,
-            Self::SpellManaFrom(_) => matches!(
-                read,
-                ContextRead::SourceCastPayment | ContextRead::SpellManaSources
-            ),
-            Self::TriggeringSpellManaFrom(_) => matches!(
-                read,
-                ContextRead::TriggeringObject | ContextRead::TriggeringSpellManaSources
-            ),
-            Self::Not(inner) => inner.reads(read),
-            Self::CastFrom { .. } => matches!(
-                read,
-                ContextRead::SourceCastOrigin | ContextRead::SourceCastPayment
-            ),
-            Self::PaidToward(_) | Self::CastWithKeyword(_) => {
-                read == ContextRead::SourceCastPayment
+            | Self::AdditionalCostPaid(_) => ContextMask::SOURCE_CAST_PAYMENT,
+            Self::SpellManaFrom(_) => {
+                ContextMask::SOURCE_CAST_PAYMENT | ContextMask::SPELL_MANA_SOURCES
             }
-            Self::Monarch { who } => who.reads(read),
+            Self::TriggeringSpellManaFrom(_) => {
+                ContextMask::TRIGGERING_OBJECT | ContextMask::TRIGGERING_SPELL_MANA_SOURCES
+            }
+            Self::Not(inner) => inner.context_reads(),
+            Self::CastFrom { .. } => {
+                ContextMask::SOURCE_CAST_ORIGIN | ContextMask::SOURCE_CAST_PAYMENT
+            }
+            Self::PaidToward(_) | Self::CastWithKeyword(_) => ContextMask::SOURCE_CAST_PAYMENT,
+            Self::Monarch { who } => who.context_reads(),
             Self::SourceMatches(predicate) => {
-                read == ContextRead::SourceLki
-                    || (predicate.designation.is_some() && read == ContextRead::SourceRecordedState)
+                ContextMask::SOURCE_LKI
+                    | ContextMask::SOURCE_RECORDED_STATE.when(predicate.designation.is_some())
             }
-            Self::SourceTapped | Self::SourceOnBattlefield => read == ContextRead::SourceLki,
+            Self::SourceTapped | Self::SourceOnBattlefield => ContextMask::SOURCE_LKI,
             Self::SourceSuspended
             | Self::OwnsMeldPair { .. }
             | Self::SourceDealtCombatDamage
             | Self::SourceDealtDamage
             | Self::SourceDamagedCreatureThisTurn
             | Self::SourceAttackingAlone
-            | Self::SourceAttacking => read == ContextRead::SourceObject,
+            | Self::SourceAttacking => ContextMask::SOURCE_OBJECT,
             Self::SourceUnprepared
             | Self::SourceHarnessed
             | Self::SourceSaddled
             | Self::SourceClassLevel(_)
             | Self::SourceClassLevelAtLeast(_)
             | Self::SourceChosenAnchorWord(_)
-            | Self::PutCounterOnSourceThisTurn { .. } => read == ContextRead::SourceRecordedState,
-            Self::TargetMatches { another, .. } => *another && read == ContextRead::SourceObject,
+            | Self::PutCounterOnSourceThisTurn { .. } => ContextMask::SOURCE_RECORDED_STATE,
+            Self::TargetMatches { another, .. } => ContextMask::SOURCE_OBJECT.when(*another),
             Self::DayNight(_)
             | Self::YourTurn
             | Self::DuringCombat
@@ -2156,7 +2172,7 @@ impl Condition {
             | Self::TargetCardExiled(_)
             | Self::Moved
             | Self::WonFlip
-            | Self::CountersPut => false,
+            | Self::CountersPut => ContextMask::NONE,
         }
     }
     pub fn needs(&self) -> ValueNeeds {
@@ -3008,17 +3024,15 @@ impl PlayerSelector {
         }
     }
 
-    fn reads(&self, read: ContextRead) -> bool {
+    fn context_reads(&self) -> ContextMask {
         match self {
-            Self::OwnerOf(what) => what.reads(read),
-            Self::TriggeringController => read == ContextRead::TriggeringObject,
+            Self::OwnerOf(what) => what.context_reads(),
+            Self::TriggeringController => ContextMask::TRIGGERING_OBJECT,
             Self::TriggeringPlayer | Self::TriggeringPlayersOpponents => {
-                read == ContextRead::TriggeringEventValue
+                ContextMask::TRIGGERING_EVENT_VALUE
             }
-            Self::EnchantedPlayer | Self::AttachedController => {
-                read == ContextRead::SourceAttachment
-            }
-            Self::SourceOwner | Self::ChosenPlayer => read == ContextRead::SourceObject,
+            Self::EnchantedPlayer | Self::AttachedController => ContextMask::SOURCE_ATTACHMENT,
+            Self::SourceOwner | Self::ChosenPlayer => ContextMask::SOURCE_OBJECT,
             Self::You
             | Self::EachOpponent
             | Self::EachPlayer
@@ -3030,7 +3044,7 @@ impl PlayerSelector {
             | Self::Accepting
             | Self::Declining
             | Self::ResolvingController
-            | Self::DamagedThisWay => false,
+            | Self::DamagedThisWay => ContextMask::NONE,
         }
     }
 
@@ -3411,64 +3425,21 @@ pub enum PlayerQuantity {
 /// Bindings an expression can ask for. A bound role can have no subject,
 /// as when the source has no attachment or the triggering event names no object.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ValueNeeds {
-    pub announced_costs: bool,
-    pub cast_spell: bool,
-    pub source: bool,
-    pub triggering: bool,
-    pub affected: bool,
-    pub frame: bool,
-    /// The batch members a trigger remembers (CR 603.4), readable at trigger time.
-    pub remembered: bool,
-    pub announced_x: bool,
-}
+pub struct ValueNeeds(u8);
 
 impl ValueNeeds {
-    const NONE: Self = Self {
-        announced_costs: false,
-        cast_spell: false,
-        source: false,
-        triggering: false,
-        affected: false,
-        frame: false,
-        remembered: false,
-        announced_x: false,
-    };
-    pub const SOURCE: Self = Self {
-        source: true,
-        ..Self::NONE
-    };
-    pub const ANNOUNCED_COSTS: Self = Self {
-        announced_costs: true,
-        ..Self::NONE
-    };
-    pub const CAST_SPELL: Self = Self {
-        cast_spell: true,
-        ..Self::NONE
-    };
+    pub const SOURCE: Self = Self(1);
+    pub const ANNOUNCED_COSTS: Self = Self(1 << 1);
+    pub const CAST_SPELL: Self = Self(1 << 2);
+    pub const TRIGGERING: Self = Self(1 << 3);
+    pub const AFFECTED: Self = Self(1 << 4);
+    pub const FRAME: Self = Self(1 << 5);
+    /// Batch members remembered by a trigger (CR 603.4).
+    pub const REMEMBERED: Self = Self(1 << 6);
+    pub const ANNOUNCED_X: Self = Self(1 << 7);
     pub const SPELL_PRICING: Self = Self::SOURCE
         .union(Self::CAST_SPELL)
         .union(Self::ANNOUNCED_COSTS);
-    pub const TRIGGERING: Self = Self {
-        triggering: true,
-        ..Self::NONE
-    };
-    pub const AFFECTED: Self = Self {
-        affected: true,
-        ..Self::NONE
-    };
-    pub const FRAME: Self = Self {
-        frame: true,
-        ..Self::NONE
-    };
-    pub const REMEMBERED: Self = Self {
-        remembered: true,
-        ..Self::NONE
-    };
-    pub const ANNOUNCED_X: Self = Self {
-        announced_x: true,
-        ..Self::NONE
-    };
     pub const RESOLUTION: Self = Self::SOURCE
         .union(Self::ANNOUNCED_COSTS)
         .union(Self::TRIGGERING)
@@ -3477,34 +3448,23 @@ impl ValueNeeds {
         .union(Self::ANNOUNCED_X);
 
     pub const fn union(self, other: Self) -> Self {
-        Self {
-            announced_costs: self.announced_costs || other.announced_costs,
-            cast_spell: self.cast_spell || other.cast_spell,
-            source: self.source || other.source,
-            triggering: self.triggering || other.triggering,
-            affected: self.affected || other.affected,
-            frame: self.frame || other.frame,
-            remembered: self.remembered || other.remembered,
-            announced_x: self.announced_x || other.announced_x,
-        }
+        Self(self.0 | other.0)
     }
 
     pub const fn fits(self, bindings: Self) -> bool {
-        (!self.announced_costs || bindings.announced_costs)
-            && (!self.cast_spell || bindings.cast_spell)
-            && (!self.source || bindings.source)
-            && (!self.triggering || bindings.triggering)
-            && (!self.affected || bindings.affected)
-            && (!self.frame || bindings.frame)
-            && (!self.remembered || bindings.remembered)
-            && (!self.announced_x || bindings.announced_x)
+        self.0 & !bindings.0 == 0
+    }
+
+    pub fn when(self, bound: bool) -> Self {
+        if bound {
+            self
+        } else {
+            Self::default()
+        }
     }
 
     fn predicate(predicate: &CardPredicate) -> Self {
-        Self {
-            source: predicate.reads_source(),
-            ..Self::NONE
-        }
+        Self::SOURCE.when(predicate.reads_source())
     }
 }
 
@@ -4989,7 +4949,7 @@ impl Modes {
 
     /// What choosing the bullets reads: the record of earlier choices, how the
     /// source was cast, and the limit on how many are chosen.
-    pub fn reads_header(&self, read: ContextRead) -> bool {
+    fn header_reads(&self) -> ContextMask {
         let Self {
             modes: _,
             min: _,
@@ -5001,9 +4961,11 @@ impl Modes {
             costs: _,
             escalate: _,
         } = self;
-        ((*unchosen || *unchosen_this_turn) && read == ContextRead::SourceRecordedState)
-            || (when_kicked.is_some() && read == ContextRead::SourceCastPayment)
-            || up_to.as_ref().is_some_and(|limit| limit.reads(read))
+        ContextMask::SOURCE_RECORDED_STATE.when(*unchosen || *unchosen_this_turn)
+            | ContextMask::SOURCE_CAST_PAYMENT.when(when_kicked.is_some())
+            | up_to
+                .as_ref()
+                .map_or(ContextMask::NONE, |limit| limit.context_reads())
     }
 
     /// The bullets chosen without a choice, when a kicked or unkicked cast
@@ -7698,29 +7660,32 @@ impl ObjectSelector {
         }
     }
 
-    fn reads(&self, read: ContextRead) -> bool {
+    fn context_reads(&self) -> ContextMask {
         match self {
-            Self::Triggering | Self::TriggeringSpellTargets => {
-                read == ContextRead::TriggeringObject
-            }
-            Self::Players(who) => who.reads(read),
-            Self::Attached => read == ContextRead::SourceAttachment,
-            Self::ExiledWithSource => read == ContextRead::SourceRecordedState,
+            Self::Triggering | Self::TriggeringSpellTargets => ContextMask::TRIGGERING_OBJECT,
+            Self::Players(who) => who.context_reads(),
+            Self::Attached => ContextMask::SOURCE_ATTACHMENT,
+            Self::ExiledWithSource => ContextMask::SOURCE_RECORDED_STATE,
             Self::Target(spec) | Self::TargetAndSameName(spec) => {
-                read == ContextRead::SourceRecordedState
-                    && spec.as_ref().is_some_and(|spec| spec.exiled_with_source)
+                ContextMask::SOURCE_RECORDED_STATE
+                    .when(spec.as_ref().is_some_and(|spec| spec.exiled_with_source))
             }
-            Self::This => read == ContextRead::SourceObject,
-            Self::Remembered | Self::TriggeringDamageRecipient => read == ContextRead::Remembered,
-            Self::Selected => read == ContextRead::Selected,
-            Self::Paid(_) | Self::PaidToward(_) => read == ContextRead::PaidCost,
-            Self::Matching { of, .. } | Self::AttachedTo(of) => of.reads(read),
-            Self::Union(members) => members.iter().any(|member| member.reads(read)),
-            Self::CanEquip { equipment, hosts } => equipment.reads(read) || hosts.reads(read),
-            Self::ZoneOf { player, .. } => player.reads(read),
-            Self::GraveyardTopMatching { owner, .. } => owner.reads(read),
-            Self::LibraryTop(count) => count.reads(read),
-            Self::LibraryTopOf { player, count } => player.reads(read) || count.reads(read),
+            Self::This => ContextMask::SOURCE_OBJECT,
+            Self::Remembered | Self::TriggeringDamageRecipient => ContextMask::REMEMBERED,
+            Self::Selected => ContextMask::SELECTED,
+            Self::Paid(_) | Self::PaidToward(_) => ContextMask::PAID_COST,
+            Self::Matching { of, .. } | Self::AttachedTo(of) => of.context_reads(),
+            Self::Union(members) => members
+                .iter()
+                .map(|member| member.context_reads())
+                .collect::<ContextMask>(),
+            Self::CanEquip { equipment, hosts } => {
+                equipment.context_reads() | hosts.context_reads()
+            }
+            Self::ZoneOf { player, .. } => player.context_reads(),
+            Self::GraveyardTopMatching { owner, .. } => owner.context_reads(),
+            Self::LibraryTop(count) => count.context_reads(),
+            Self::LibraryTopOf { player, count } => player.context_reads() | count.context_reads(),
             Self::Each(each) => {
                 let EachSelector {
                     clause: _,
@@ -7731,16 +7696,19 @@ impl ObjectSelector {
                     max_toughness,
                     min_power,
                 } = &**each;
-                controller.is_some_and(|controller| controller.reads(read))
-                    || except.as_ref().is_some_and(|except| except.reads(read))
-                    || [exact_mana_value, max_mana_value, max_toughness, min_power]
+                controller.map_or(ContextMask::NONE, |controller| controller.context_reads())
+                    | except
+                        .as_ref()
+                        .map_or(ContextMask::NONE, |except| except.context_reads())
+                    | [exact_mana_value, max_mana_value, max_toughness, min_power]
                         .into_iter()
                         .flatten()
-                        .any(|value| value.reads(read))
+                        .map(|value| value.context_reads())
+                        .collect::<ContextMask>()
             }
-            Self::Chosen { clause: _, except } => {
-                except.as_ref().is_some_and(|except| except.reads(read))
-            }
+            Self::Chosen { clause: _, except } => except
+                .as_ref()
+                .map_or(ContextMask::NONE, |except| except.context_reads()),
             Self::ClauseTarget(_)
             | Self::Targets
             | Self::AllTargets
@@ -7761,60 +7729,68 @@ impl ObjectSelector {
             | Self::NextSpellYouCast
             | Self::Stack { .. }
             | Self::AttackedDefender
-            | Self::Affected => false,
+            | Self::Affected => ContextMask::NONE,
         }
     }
 }
 
 impl BoundController {
-    fn reads(self, read: ContextRead) -> bool {
+    fn context_reads(self) -> ContextMask {
         match self {
             Self::ChosenPlayer | Self::DamagedBySourceInCombat => {
-                read == ContextRead::SourceRecordedState
+                ContextMask::SOURCE_RECORDED_STATE
             }
-            Self::TargetPlayer | Self::AffectedPlayer => false,
-            Self::TriggeringPlayer => read == ContextRead::TriggeringEventValue,
+            Self::TargetPlayer | Self::AffectedPlayer => ContextMask::NONE,
+            Self::TriggeringPlayer => ContextMask::TRIGGERING_EVENT_VALUE,
         }
     }
 }
 
 impl Except {
-    fn reads(&self, read: ContextRead) -> bool {
+    fn context_reads(&self) -> ContextMask {
         match self {
-            Self::This => read == ContextRead::SourceObject,
-            Self::Triggering => read == ContextRead::TriggeringObject,
-            Self::Remembered => read == ContextRead::Remembered,
-            Self::SelectedAndKin => read == ContextRead::Selected,
-            Self::Moved | Self::Target | Self::CreatedThisWay | Self::Matching { .. } => false,
+            Self::This => ContextMask::SOURCE_OBJECT,
+            Self::Triggering => ContextMask::TRIGGERING_OBJECT,
+            Self::Remembered => ContextMask::REMEMBERED,
+            Self::SelectedAndKin => ContextMask::SELECTED,
+            Self::Moved | Self::Target | Self::CreatedThisWay | Self::Matching { .. } => {
+                ContextMask::NONE
+            }
         }
     }
 }
 
 impl PaymentCost {
-    pub(crate) fn reads(&self, read: ContextRead) -> bool {
+    pub(crate) fn context_reads(&self) -> ContextMask {
         match self {
-            Self::LifeValue(value) | Self::GenericMana(value) => value.reads(read),
-            Self::ObjectManaCost { of, .. } => of.reads(read),
-            Self::RemoveCountersValue { from, count, .. } => from.reads(read) || count.reads(read),
-            Self::All(parts) | Self::AnyOf(parts) => parts.iter().any(|part| part.reads(read)),
+            Self::LifeValue(value) | Self::GenericMana(value) => value.context_reads(),
+            Self::ObjectManaCost { of, .. } => of.context_reads(),
+            Self::RemoveCountersValue { from, count, .. } => {
+                from.context_reads() | count.context_reads()
+            }
+            Self::All(parts) | Self::AnyOf(parts) => parts
+                .iter()
+                .map(|part| part.context_reads())
+                .collect::<ContextMask>(),
             Self::RemoveCounters { from: what, .. }
             | Self::RemoveCountersX { from: what, .. }
             | Self::Exile { what }
-            | Self::Object { what, .. } => what.reads(read),
-            Self::Choose(clause) => ObjectSelector::each((**clause).clone()).reads(read),
+            | Self::Object { what, .. } => what.context_reads(),
+            // A bare ObjectClause has no controller, exclusion or value bounds.
+            Self::Choose(_) => ContextMask::NONE,
             Self::Sacrifice(cost)
             | Self::SacrificeX(cost)
             | Self::SacrificeManaValueX(cost)
             | Self::SacrificePowerX(cost)
             | Self::ReturnToHand(cost) => {
-                (cost.another || cost.attached_to_source) && read == ContextRead::SourceObject
+                ContextMask::SOURCE_OBJECT.when(cost.another || cost.attached_to_source)
             }
             Self::AddCounters { .. } | Self::Loyalty(_) | Self::TapPower { .. } => {
-                read == ContextRead::SourceObject
+                ContextMask::SOURCE_OBJECT
             }
-            Self::TapX(cost) => cost.another && read == ContextRead::SourceObject,
+            Self::TapX(cost) => ContextMask::SOURCE_OBJECT.when(cost.another),
             Self::Tap(cost, toward) => {
-                (cost.another || *toward == Toward::Station) && read == ContextRead::SourceObject
+                ContextMask::SOURCE_OBJECT.when(cost.another || *toward == Toward::Station)
             }
             Self::Mana(_)
             | Self::Waterbend { .. }
@@ -7839,7 +7815,7 @@ impl PaymentCost {
             | Self::SacrificePower { .. }
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
-            | Self::CollectEvidence(_) => false,
+            | Self::CollectEvidence(_) => ContextMask::NONE,
         }
     }
 
@@ -7895,43 +7871,43 @@ impl PaymentCost {
 }
 
 impl CastWindow {
-    fn reads(&self, read: ContextRead) -> bool {
+    fn context_reads(&self) -> ContextMask {
         (match &self.from {
-            CastFrom::ExiledWithSource { .. } => read == ContextRead::SourceRecordedState,
-            CastFrom::LookLibraryTop(count) => count.reads(read),
-            CastFrom::Cascade => read == ContextRead::SourceLki,
-            CastFrom::Objects(what) | CastFrom::CopiesOf(what) => what.reads(read),
+            CastFrom::ExiledWithSource { .. } => ContextMask::SOURCE_RECORDED_STATE,
+            CastFrom::LookLibraryTop(count) => count.context_reads(),
+            CastFrom::Cascade => ContextMask::SOURCE_LKI,
+            CastFrom::Objects(what) | CastFrom::CopiesOf(what) => what.context_reads(),
             CastFrom::Hand
             | CastFrom::Graveyard
             | CastFrom::ExiledWithCounter { .. }
             | CastFrom::LibraryTop
             | CastFrom::EachLibraryTop
-            | CastFrom::UntilNonland => false,
-        }) || match &self.mana_value {
-            Some(CastManaValue::Below(v) | CastManaValue::TotalAtMost(v)) => v.reads(read),
-            None => false,
+            | CastFrom::UntilNonland => ContextMask::NONE,
+        }) | match &self.mana_value {
+            Some(CastManaValue::Below(v) | CastManaValue::TotalAtMost(v)) => v.context_reads(),
+            None => ContextMask::NONE,
         }
     }
 }
 
 impl TargetRelation {
-    fn reads(&self, read: ContextRead) -> bool {
+    fn context_reads(&self) -> ContextMask {
         match self {
-            Self::OtherThanHost => read == ContextRead::SourceAttachment,
-            Self::OtherThanTargeted => read == ContextRead::Remembered,
-            Self::OtherThanTriggering => read == ContextRead::TriggeringObject,
+            Self::OtherThanHost => ContextMask::SOURCE_ATTACHMENT,
+            Self::OtherThanTargeted => ContextMask::REMEMBERED,
+            Self::OtherThanTriggering => ContextMask::TRIGGERING_OBJECT,
             Self::DistinctFromEarlier
             | Self::AttachedToEarlier(_)
             | Self::DifferentControllerFrom(_)
             | Self::SameControllerAs(_)
             | Self::OwnedByEarlier(_)
-            | Self::OwnedByControllerOf(_) => false,
+            | Self::OwnedByControllerOf(_) => ContextMask::NONE,
         }
     }
 }
 
 impl TargetRequirement {
-    fn reads(&self, read: ContextRead) -> bool {
+    fn context_reads(&self) -> ContextMask {
         let Self {
             together: _,
             spec,
@@ -7950,26 +7926,33 @@ impl TargetRequirement {
             exact_mana_value,
             only_if_paid,
         } = self;
-        (*chooser == TargetChooser::TriggeringPlayer && read == ContextRead::TriggeringEventValue)
-            || condition.as_ref().is_some_and(|c| c.reads(read))
-            || (read == ContextRead::SourceRecordedState && spec.exiled_with_source)
-            || (read == ContextRead::AnnouncedX && *max_x)
-            || (read == ContextRead::SourceObject && *another)
-            || (read == ContextRead::SourceCastPayment
-                && (up_to_if_kicked.is_some() || only_if_paid.is_some()))
-            || relation.as_ref().is_some_and(|r| r.reads(read))
-            || division.as_ref().is_some_and(|v| v.reads(read))
-            || total_mana_value_at_most
+        ContextMask::TRIGGERING_EVENT_VALUE.when(*chooser == TargetChooser::TriggeringPlayer)
+            | condition
                 .as_ref()
-                .is_some_and(|v| v.reads(read))
-            || [
+                .map_or(ContextMask::NONE, |c| c.context_reads())
+            | ContextMask::SOURCE_RECORDED_STATE.when(spec.exiled_with_source)
+            | ContextMask::ANNOUNCED_X.when(*max_x)
+            | ContextMask::SOURCE_OBJECT.when(*another)
+            | ContextMask::SOURCE_CAST_PAYMENT
+                .when(up_to_if_kicked.is_some() || only_if_paid.is_some())
+            | relation
+                .as_ref()
+                .map_or(ContextMask::NONE, |r| r.context_reads())
+            | division
+                .as_ref()
+                .map_or(ContextMask::NONE, |v| v.context_reads())
+            | total_mana_value_at_most
+                .as_ref()
+                .map_or(ContextMask::NONE, |v| v.context_reads())
+            | [
                 max_value.as_deref(),
                 max_mana_value.as_deref(),
                 exact_mana_value.as_deref(),
             ]
             .into_iter()
             .flatten()
-            .any(|v| v.reads(read))
+            .map(EffectValue::context_reads)
+            .collect::<ContextMask>()
     }
 
     /// `max` for "any number of targets" (CR 601.2c): the legal candidates
@@ -8107,82 +8090,80 @@ impl Effect {
         ) || self.any_child_effect(Self::retains_copy_ability)
     }
 
-    pub fn reads(&self, read: ContextRead) -> bool {
-        self.find_selector(|s| s.reads(read).then_some(()))
-            .is_some()
-            || self
-                .find_player_selector(|s| s.reads(read).then_some(()))
-                .is_some()
-            || self.find_value(|v| v.reads(read).then_some(())).is_some()
-            || self.reads_directly(read)
-            || self.any_child_effect(|effect| effect.reads(read))
+    pub fn context_reads(&self) -> ContextMask {
+        let mut reads = self.direct_reads();
+        let mut include = |mask| {
+            reads = reads | mask;
+            None::<()>
+        };
+        self.find_selector(|s| include(s.context_reads()));
+        self.find_player_selector(|s| include(s.context_reads()));
+        self.find_value(|v| include(v.context_reads()));
+        self.find_child_effect(|e| include(e.context_reads()));
+        reads
     }
 
     /// What this instruction reads from its context beyond the selectors,
     /// values and child instructions it holds.
-    fn reads_directly(&self, read: ContextRead) -> bool {
+    fn direct_reads(&self) -> ContextMask {
         match self {
             Self::Train
             | Self::SetClassLevel(_)
             | Self::CumulativeUpkeep { .. }
             | Self::ExileMeldPair { .. }
-            | Self::RecordSourceChoice { .. } => read == ContextRead::SourceObject,
+            | Self::RecordSourceChoice { .. } => ContextMask::SOURCE_OBJECT,
             Self::ApplyContinuous { duration, .. }
             | Self::ShareAbilities { duration, .. }
-            | Self::GainControl { duration, .. } => duration.reads_source(read),
+            | Self::GainControl { duration, .. } => duration.source_reads(),
             Self::BecomeCopy { duration, .. } => duration
                 .as_ref()
-                .is_some_and(|duration| duration.reads_source(read)),
-            Self::Sacrifice { exploit, .. } => *exploit && read == ContextRead::SourceObject,
-            Self::Move { linked, .. } => linked.is_some() && read == ContextRead::SourceObject,
-            Self::ExileUntil { linked, .. } => *linked && read == ContextRead::SourceObject,
+                .map_or(ContextMask::NONE, |duration| duration.source_reads()),
+            Self::Sacrifice { exploit, .. } => ContextMask::SOURCE_OBJECT.when(*exploit),
+            Self::Move { linked, .. } => ContextMask::SOURCE_OBJECT.when(linked.is_some()),
+            Self::ExileUntil { linked, .. } => ContextMask::SOURCE_OBJECT.when(*linked),
             Self::ExileLinked { until, terms, .. } => {
-                read == ContextRead::SourceObject || until.reads_source(read) || terms.reads(read)
+                ContextMask::SOURCE_OBJECT | until.source_reads() | terms.context_reads()
             }
-            Self::GrantPlay { until, terms, .. } => until.reads_source(read) || terms.reads(read),
+            Self::GrantPlay { until, terms, .. } => until.source_reads() | terms.context_reads(),
             Self::MayLookAtWhileExiled {
                 viewer, condition, ..
             } => {
-                (*viewer == ExileViewer::SourceController && read == ContextRead::SourceObject)
-                    || condition
+                ContextMask::SOURCE_OBJECT.when(*viewer == ExileViewer::SourceController)
+                    | condition
                         .as_ref()
-                        .is_some_and(|condition| condition.reads(read))
+                        .map_or(ContextMask::NONE, |condition| condition.context_reads())
             }
-            Self::MayExileTriggeringWithSource => matches!(
-                read,
-                ContextRead::TriggeringObject | ContextRead::SourceObject
-            ),
-            Self::CopyTriggeringObject => read == ContextRead::TriggeringObject,
+            Self::MayExileTriggeringWithSource => {
+                ContextMask::TRIGGERING_OBJECT | ContextMask::SOURCE_OBJECT
+            }
+            Self::CopyTriggeringObject => ContextMask::TRIGGERING_OBJECT,
             Self::ChooseExiledWithSource { .. }
             | Self::HaveAbilitiesOf { .. }
             | Self::MayOnceEachTurn { .. }
-            | Self::OnNthResolutionThisTurn { .. } => read == ContextRead::SourceRecordedState,
-            Self::OwnerPutsIntoLibrary { target, .. } => {
-                target.as_ref().is_some_and(|spec| spec.exiled_with_source)
-                    && read == ContextRead::SourceRecordedState
-            }
+            | Self::OnNthResolutionThisTurn { .. } => ContextMask::SOURCE_RECORDED_STATE,
+            Self::OwnerPutsIntoLibrary { target, .. } => ContextMask::SOURCE_RECORDED_STATE
+                .when(target.as_ref().is_some_and(|spec| spec.exiled_with_source)),
             Self::AddOneColorManaValue {
                 chosen_color,
                 restriction,
                 ..
-            } => {
-                read == ContextRead::SourceRecordedState
-                    && (*chosen_color
-                        || restriction
-                            .as_ref()
-                            .is_some_and(crate::mana::ManaRestriction::reads_chosen_subtype))
-            }
-            Self::TargetClause { requirement, .. } => requirement.reads(read),
-            Self::OptionalPayment { cost, .. } => cost.reads(read),
+            } => ContextMask::SOURCE_RECORDED_STATE.when(
+                *chosen_color
+                    || restriction
+                        .as_ref()
+                        .is_some_and(crate::mana::ManaRestriction::reads_chosen_subtype),
+            ),
+            Self::TargetClause { requirement, .. } => requirement.context_reads(),
+            Self::OptionalPayment { cost, .. } => cost.context_reads(),
             Self::CounterUnlessPays { cost, x, .. } => {
-                cost.reads(read) || (read == ContextRead::AnnouncedX && x.is_none() && cost.has_x())
+                cost.context_reads() | ContextMask::ANNOUNCED_X.when(x.is_none() && cost.has_x())
             }
-            Self::MayCast(window) => window.reads(read),
+            Self::MayCast(window) => window.context_reads(),
             Self::If { condition, .. } | Self::RepeatWhile { condition, .. } => {
-                condition.reads(read)
+                condition.context_reads()
             }
-            Self::Fabricate { .. } => read == ContextRead::SourceObject,
-            Self::DealDamage { by, .. } => by.is_none() && read == ContextRead::SourceObject,
+            Self::Fabricate { .. } => ContextMask::SOURCE_OBJECT,
+            Self::DealDamage { by, .. } => ContextMask::SOURCE_OBJECT.when(by.is_none()),
             // The reflexive program resolves later with its own selection;
             // it keeps this resolution's other context, and an announced X
             // only when it captures none of its own.
@@ -8192,26 +8173,24 @@ impl Effect {
                 intervening_if,
                 ..
             } => {
-                read != ContextRead::Selected
-                    && !(read == ContextRead::AnnouncedX && x.is_some())
-                    && (program.reads(read)
-                        || intervening_if
-                            .as_deref()
-                            .is_some_and(|condition| condition.reads(read)))
+                let reads = program.context_reads()
+                    | intervening_if
+                        .as_deref()
+                        .map_or(ContextMask::NONE, Condition::context_reads);
+                let local = ContextMask::SELECTED | ContextMask::ANNOUNCED_X.when(x.is_some());
+                ContextMask(reads.0 & !local.0)
             }
             // Deferred programs run later from this source.
             Self::CreateDelayedTrigger {
                 intervening_if,
                 program,
                 ..
-            } => {
-                read.is_source()
-                    && (intervening_if
-                        .as_ref()
-                        .is_some_and(|condition| condition.reads(read))
-                        || program.reads(read))
-            }
-            Self::TakeExtraTurn { during, .. } => read.is_source() && read.in_effects(during),
+            } => (intervening_if
+                .as_ref()
+                .map_or(ContextMask::NONE, |c| c.context_reads())
+                | program.context_reads())
+            .source_only(),
+            Self::TakeExtraTurn { during, .. } => ContextMask::effects(during).source_only(),
             Self::PutCounters { .. }
             | Self::PutCountersFrom { .. }
             | Self::Tap { .. }
@@ -8330,7 +8309,7 @@ impl Effect {
             | Self::MoveCounters { .. }
             | Self::AddAnotherCounter { .. }
             | Self::May { .. }
-            | Self::ChooseOne { .. } => false,
+            | Self::ChooseOne { .. } => ContextMask::NONE,
         }
     }
 
@@ -8529,7 +8508,9 @@ impl Effect {
     /// cost. A pending ability publishes the current value, using last known
     /// information for a payer that has left the battlefield (CR 608.2h).
     pub fn paid_cost_amount(&self) -> Option<EffectValue> {
-        if let Some(amount) = self.find_value(|v| v.reads(ContextRead::PaidCost).then_some(v)) {
+        if let Some(amount) =
+            self.find_value(|v| v.context_reads().reads(ContextMask::PAID_COST).then_some(v))
+        {
             return Some(amount.clone());
         }
         self.find_child_effect(Self::paid_cost_amount)
@@ -10312,33 +10293,33 @@ impl EffectValue {
         }
     }
 
-    pub(crate) fn reads(&self, read: ContextRead) -> bool {
+    pub(crate) fn context_reads(&self) -> ContextMask {
         match self {
             Self::Property { of, property, .. } => match (of.as_ref(), property) {
-                (ObjectSelector::This, ObjectProperty::Power) => read == ContextRead::SourcePower,
-                (ObjectSelector::This, _) => read == ContextRead::SourceLki,
-                _ => of.reads(read),
+                (ObjectSelector::This, ObjectProperty::Power) => ContextMask::SOURCE_POWER,
+                (ObjectSelector::This, _) => ContextMask::SOURCE_LKI,
+                _ => of.context_reads(),
             },
-            Self::X => read == ContextRead::AnnouncedX,
+            Self::X => ContextMask::ANNOUNCED_X,
             Self::TimesAdditionalCostPaid(_) | Self::TimesKicked => {
-                read == ContextRead::SourceCastPayment
+                ContextMask::SOURCE_CAST_PAYMENT
             }
-            Self::TimesPaid => false,
-            Self::SharedCardTypesWithExiledWithSource => read == ContextRead::SourceRecordedState,
-            Self::StationAmount => read == ContextRead::PaidCost,
+            Self::TimesPaid => ContextMask::NONE,
+            Self::SharedCardTypesWithExiledWithSource => ContextMask::SOURCE_RECORDED_STATE,
+            Self::StationAmount => ContextMask::PAID_COST,
             Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => {
-                read == ContextRead::SourceCastPayment
+                ContextMask::SOURCE_CAST_PAYMENT
             }
-            Self::SpellsCastBeforeTriggering { .. } => read == ContextRead::TriggeringObject,
+            Self::SpellsCastBeforeTriggering { .. } => ContextMask::TRIGGERING_OBJECT,
             Self::TriggeringAmount | Self::TriggeringSpellModes => {
-                read == ContextRead::TriggeringEventValue
+                ContextMask::TRIGGERING_EVENT_VALUE
             }
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }
             | Self::DamageDealtThisTurn { who, .. }
-            | Self::Devotion { who, .. } => who.reads(read),
-            Self::Arithmetic { left, right, .. } => left.reads(read) || right.reads(read),
-            Self::Objects { of, .. } => of.reads(read),
+            | Self::Devotion { who, .. } => who.context_reads(),
+            Self::Arithmetic { left, right, .. } => left.context_reads() | right.context_reads(),
+            Self::Objects { of, .. } => of.context_reads(),
             Self::Fixed(_)
             | Self::ChosenNumber
             | Self::ExcessDamage
@@ -10355,7 +10336,7 @@ impl EffectValue {
             | Self::MostPermanentsSharingName(_)
             | Self::PermanentsEnteredThisTurn { .. }
             | Self::AttackedThisTurn(_)
-            | Self::AttackedThisTurnBy { .. } => false,
+            | Self::AttackedThisTurnBy { .. } => ContextMask::NONE,
         }
     }
 
@@ -10535,7 +10516,7 @@ impl<'a> TargetClauseRef<'a> {
         [self.max_mana_value(), self.exact_mana_value()]
             .into_iter()
             .flatten()
-            .any(|value| value.reads(ContextRead::AnnouncedX))
+            .any(|value| value.context_reads().reads(ContextMask::ANNOUNCED_X))
     }
     pub fn needs_partner(self) -> bool {
         self.bounds.needs_partner()
@@ -11058,7 +11039,7 @@ mod tests {
 
     #[test]
     fn player_selectors_supply_trigger_reads_and_target_specs() {
-        use super::{ContextRead, Effect, PlayerSelector, TargetSpec};
+        use super::{ContextMask, Effect, PlayerSelector, TargetSpec};
 
         let targeting = TargetSpec::opponent();
         let target = PlayerSelector::target(targeting.clone());
@@ -11084,7 +11065,9 @@ mod tests {
                 linked: false,
             },
         ] {
-            assert!(effect.reads(ContextRead::TriggeringEventValue));
+            assert!(effect
+                .context_reads()
+                .reads(ContextMask::TRIGGERING_EVENT_VALUE));
             assert!(effect.declared_target().is_none());
         }
     }
@@ -11092,7 +11075,7 @@ mod tests {
     #[test]
     fn effect_walkers_see_every_value_and_selector_slot() {
         use super::{
-            Aggregate, CastFrom, CastManaValue, CastWindow, ContextRead, Effect, EffectValue,
+            Aggregate, CastFrom, CastManaValue, CastWindow, ContextMask, Effect, EffectValue,
             ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, TargetSpec,
         };
         use super::{EntryCounters, TargetRequirement};
@@ -11234,11 +11217,15 @@ mod tests {
             ))),
         ];
         for effect in &reading_x {
-            assert!(effect.reads(ContextRead::AnnouncedX), "{effect:?}");
+            assert!(
+                effect.context_reads().reads(ContextMask::ANNOUNCED_X),
+                "{effect:?}"
+            );
             assert!(Effect::Simultaneously {
                 effects: vec![effect.clone()]
             }
-            .reads(ContextRead::AnnouncedX));
+            .context_reads()
+            .reads(ContextMask::ANNOUNCED_X));
         }
         let life = Effect::OptionalPayment {
             cost: Box::new(PaymentCost::LifeValue(Box::new(
@@ -11248,11 +11235,11 @@ mod tests {
             if_paid: vec![],
             if_declined: vec![],
         };
-        assert!(life.reads(ContextRead::SourcePower));
-        assert!(!life.reads(ContextRead::AnnouncedX));
+        assert!(life.context_reads().reads(ContextMask::SOURCE_POWER));
+        assert!(!life.context_reads().reads(ContextMask::ANNOUNCED_X));
 
         let cascade = Effect::MayCast(Box::new(window(CastFrom::Cascade, None)));
-        assert!(cascade.reads(ContextRead::SourceLki));
+        assert!(cascade.context_reads().reads(ContextMask::SOURCE_LKI));
         let mut counters = Effect::exile(ObjectSelector::Selected);
         if let Effect::Move { with_counters, .. } = &mut counters {
             with_counters.push(EntryCounters {
@@ -11260,7 +11247,7 @@ mod tests {
                 count: ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
             });
         }
-        assert!(counters.reads(ContextRead::SourcePower));
+        assert!(counters.context_reads().reads(ContextMask::SOURCE_POWER));
         for cost in [
             PaymentCost::Exile {
                 what: ObjectSelector::This,
@@ -11275,14 +11262,17 @@ mod tests {
                 how: How::Sacrificed,
             }]),
         ] {
-            assert!(cost.reads(ContextRead::SourceObject), "{cost:?}");
+            assert!(
+                cost.context_reads().reads(ContextMask::SOURCE_OBJECT),
+                "{cost:?}"
+            );
         }
     }
 
     #[test]
     fn player_only_verbs_and_attach_hosts_share_selector_walkers() {
         use super::{
-            AttachHost, ContextRead, Effect, ObjectSelector, PlayerControlDuration, PlayerSelector,
+            AttachHost, ContextMask, Effect, ObjectSelector, PlayerControlDuration, PlayerSelector,
             TargetSpec,
         };
         use crate::predicate::CardPredicate;
@@ -11343,7 +11333,9 @@ mod tests {
             extra_turn_after: false,
         };
         assert!(triggering.declared_target().is_none());
-        assert!(triggering.reads(ContextRead::TriggeringEventValue));
+        assert!(triggering
+            .context_reads()
+            .reads(ContextMask::TRIGGERING_EVENT_VALUE));
 
         let moved_to = |host| {
             let mut effect = Effect::exile(ObjectSelector::This);
@@ -11356,12 +11348,14 @@ mod tests {
         assert_eq!(player_host.declared_target(), Some(&spec));
         let object_host = moved_to(AttachHost::Permanent(Box::new(ObjectSelector::Triggering)));
         assert!(object_host.declared_target().is_none());
-        assert!(object_host.reads(ContextRead::TriggeringObject));
+        assert!(object_host
+            .context_reads()
+            .reads(ContextMask::TRIGGERING_OBJECT));
         let change = Effect::ChangeTarget {
             what: ObjectSelector::Triggering,
             may_keep: false,
         };
-        assert!(change.reads(ContextRead::TriggeringObject));
+        assert!(change.context_reads().reads(ContextMask::TRIGGERING_OBJECT));
     }
 
     #[test]
@@ -11406,9 +11400,9 @@ mod tests {
 
     #[test]
     fn only_selected_trigger_modes_and_the_intervening_condition_read_mana_sources() {
-        use super::{Condition, ContextRead, Effect, Modes, Program, TriggerCarrier, TriggerRule};
+        use super::{Condition, ContextMask, Effect, Modes, Program, TriggerCarrier, TriggerRule};
 
-        let sources = ContextRead::TriggeringSpellManaSources;
+        let sources = ContextMask::TRIGGERING_SPELL_MANA_SOURCES;
         let condition = Condition::TriggeringSpellManaFrom(Default::default());
         let program = Program::from(Modes {
             modes: vec![
@@ -11426,14 +11420,15 @@ mod tests {
             event: TriggerCarrier::Delayed,
             intervening_if: None,
         };
-        assert!(rule.reads_for_modes(sources, None));
-        assert!(!rule.reads_for_modes(sources, Some(&[0])));
-        assert!(rule.reads_for_modes(sources, Some(&[1])));
+        assert!(rule.context_reads().reads(sources));
+        assert!(!rule.context_for_modes(Some(&[0])).reads(sources));
+        assert!(rule.context_for_modes(Some(&[1])).reads(sources));
         assert!(TriggerRule {
             intervening_if: Some(&condition),
             ..rule
         }
-        .reads_for_modes(sources, Some(&[0])));
+        .context_for_modes(Some(&[0]))
+        .reads(sources));
     }
 
     #[test]
@@ -11451,7 +11446,7 @@ mod tests {
     #[test]
     fn counter_unless_pays_names_its_object_for_reads_and_targeting() {
         use crate::ability::{
-            ContextRead, Effect, ObjectSelector, PaymentCost, TargetSpec, TriggeredAbility,
+            ContextMask, Effect, ObjectSelector, PaymentCost, TargetSpec, TriggeredAbility,
         };
         let tax = |what| Effect::CounterUnlessPays {
             what,
@@ -11462,16 +11457,20 @@ mod tests {
         };
         let ward = TriggeredAbility::ward(PaymentCost::Life(1));
         let TriggeredAbility { program, .. } = &ward;
-        assert!(program.reads(ContextRead::TriggeringObject));
+        assert!(program
+            .context_reads()
+            .reads(ContextMask::TRIGGERING_OBJECT));
         assert!(program.all_effects().all(|e| e.declared_target().is_none()));
         let targeted = tax(ObjectSelector::target(TargetSpec::spell()));
-        assert!(!targeted.reads(ContextRead::TriggeringObject));
+        assert!(!targeted
+            .context_reads()
+            .reads(ContextMask::TRIGGERING_OBJECT));
         assert!(targeted.declared_target().is_some());
     }
     #[test]
     fn exhaustive_reads_report_source_and_payment_context() {
         use super::{
-            BoundController, CastFrom, CastWindow, Condition, ContextRead as R, EffectValue,
+            BoundController, CastFrom, CastWindow, Condition, ContextMask as R, EffectValue,
             Except, ObjectClause, ObjectSelector, PaymentCost, PlayerSelector, TargetRelation,
             TargetRequirement, TargetSpec,
         };
@@ -11482,7 +11481,7 @@ mod tests {
         let cost = PaymentCost::GenericMana(Box::new(
             ObjectSelector::This.property(super::ObjectProperty::Power, super::Aggregate::Sum),
         ));
-        assert!(cost.reads(R::SourcePower));
+        assert!(cost.context_reads().reads(R::SOURCE_POWER));
         assert!(cost.mana().is_none());
         assert!(!cost.moves_library_card());
 
@@ -11490,29 +11489,48 @@ mod tests {
             clause: Box::new(ObjectClause::default()),
             except: Some(except),
         };
-        assert!(chosen(Except::Remembered).reads(R::Remembered));
-        assert!(chosen(Except::This).reads(R::SourceObject));
-        assert!(!chosen(Except::Moved).reads(R::SourceObject));
+        assert!(chosen(Except::Remembered)
+            .context_reads()
+            .reads(R::REMEMBERED));
+        assert!(chosen(Except::This).context_reads().reads(R::SOURCE_OBJECT));
+        assert!(!chosen(Except::Moved)
+            .context_reads()
+            .reads(R::SOURCE_OBJECT));
         let each = ObjectSelector::Each(Box::new(super::EachSelector {
             controller: Some(BoundController::ChosenPlayer),
             except: Some(Except::This),
             ..super::EachSelector::new(ObjectClause::default())
         }));
-        assert!(each.reads(R::SourceObject) && each.reads(R::SourceRecordedState));
-        assert!(PlayerSelector::SourceOwner.reads(R::SourceObject));
+        assert!(
+            each.context_reads().reads(R::SOURCE_OBJECT)
+                && each.context_reads().reads(R::SOURCE_RECORDED_STATE)
+        );
+        assert!(PlayerSelector::SourceOwner
+            .context_reads()
+            .reads(R::SOURCE_OBJECT));
 
-        assert!(Condition::PaidToward(Toward::Alternative).reads(R::SourceCastPayment));
-        assert!(Condition::SourceTapped.reads(R::SourceLki));
-        assert!(Condition::SourceHarnessed.reads(R::SourceRecordedState));
-        assert!(!Condition::SourceHarnessed.reads(R::SourceObject));
-        assert!(Condition::SourceAttackingAlone.reads(R::SourceObject));
+        assert!(Condition::PaidToward(Toward::Alternative)
+            .context_reads()
+            .reads(R::SOURCE_CAST_PAYMENT));
+        assert!(Condition::SourceTapped.context_reads().reads(R::SOURCE_LKI));
+        assert!(Condition::SourceHarnessed
+            .context_reads()
+            .reads(R::SOURCE_RECORDED_STATE));
+        assert!(!Condition::SourceHarnessed
+            .context_reads()
+            .reads(R::SOURCE_OBJECT));
+        assert!(Condition::SourceAttackingAlone
+            .context_reads()
+            .reads(R::SOURCE_OBJECT));
         let target_matches = |another| Condition::TargetMatches {
             whose: Default::default(),
             another,
             predicate: CardPredicate::default(),
         };
-        assert!(target_matches(true).reads(R::SourceObject));
-        assert!(!target_matches(false).reads(R::SourceObject));
+        assert!(target_matches(true).context_reads().reads(R::SOURCE_OBJECT));
+        assert!(!target_matches(false)
+            .context_reads()
+            .reads(R::SOURCE_OBJECT));
 
         let sacrifice = |another| {
             PaymentCost::Sacrifice(SacrificeCost {
@@ -11523,42 +11541,44 @@ mod tests {
                 distinct_names: false,
             })
         };
-        assert!(sacrifice(true).reads(R::SourceObject));
-        assert!(!sacrifice(false).reads(R::SourceObject));
-        assert!(PaymentCost::Loyalty(LoyaltyCost::MinusX).reads(R::SourceObject));
-        assert!(!PaymentCost::Forage.reads(R::SourceObject));
+        assert!(sacrifice(true).context_reads().reads(R::SOURCE_OBJECT));
+        assert!(!sacrifice(false).context_reads().reads(R::SOURCE_OBJECT));
+        assert!(PaymentCost::Loyalty(LoyaltyCost::MinusX)
+            .context_reads()
+            .reads(R::SOURCE_OBJECT));
+        assert!(!PaymentCost::Forage.context_reads().reads(R::SOURCE_OBJECT));
 
         let window = CastWindow::new(CastFrom::Objects(ObjectSelector::Triggering));
-        assert!(window.reads(R::TriggeringObject));
+        assert!(window.context_reads().reads(R::TRIGGERING_OBJECT));
 
         let spec = TargetSpec::opponent();
         let another = TargetRequirement::another(spec.clone());
-        assert!(another.reads(R::SourceObject));
+        assert!(another.context_reads().reads(R::SOURCE_OBJECT));
         let kicked = TargetRequirement {
             up_to_if_kicked: Some(2),
             ..TargetRequirement::one(spec.clone())
         };
-        assert!(kicked.reads(R::SourceCastPayment));
+        assert!(kicked.context_reads().reads(R::SOURCE_CAST_PAYMENT));
         let host = TargetRequirement {
             relation: Some(TargetRelation::OtherThanHost),
             ..TargetRequirement::one(spec)
         };
-        assert!(host.reads(R::SourceAttachment));
-        assert!(!host.reads(R::SourceObject));
+        assert!(host.context_reads().reads(R::SOURCE_ATTACHMENT));
+        assert!(!host.context_reads().reads(R::SOURCE_OBJECT));
 
         let this_power = ObjectSelector::This.property(
             crate::ability::ObjectProperty::Power,
             crate::ability::Aggregate::Sum,
         );
-        assert!(this_power.reads(R::SourcePower));
-        assert!(!this_power.reads(R::SourceLki));
-        assert!(!EffectValue::Fixed(1).reads(R::SourcePower));
+        assert!(this_power.context_reads().reads(R::SOURCE_POWER));
+        assert!(!this_power.context_reads().reads(R::SOURCE_LKI));
+        assert!(!EffectValue::Fixed(1).context_reads().reads(R::SOURCE_POWER));
     }
 
     #[test]
     fn effects_report_values_durations_and_deferred_programs() {
         use super::{
-            ContextRead as R, Effect, EffectDuration, EffectValue, Modes, ObjectSelector,
+            ContextMask as R, Effect, EffectDuration, EffectValue, Modes, ObjectSelector,
             PlayerSelector, Program,
         };
         use crate::effect::{CopyException, Modification};
@@ -11616,8 +11636,12 @@ mod tests {
             modification: Modification::SwitchPt,
             duration,
         };
-        assert!(affected(EffectDuration::WhileSourceOnBattlefield).reads(R::SourceObject));
-        assert!(!affected(EffectDuration::EndOfTurn).reads(R::SourceObject));
+        assert!(affected(EffectDuration::WhileSourceOnBattlefield)
+            .context_reads()
+            .reads(R::SOURCE_OBJECT));
+        assert!(!affected(EffectDuration::EndOfTurn)
+            .context_reads()
+            .reads(R::SOURCE_OBJECT));
         let grant = |until| Effect::GrantPlay {
             keyword: None,
             what: ObjectSelector::Triggering,
@@ -11625,21 +11649,27 @@ mod tests {
             terms: Box::new(PlayTerms::default()),
             to_owner: false,
         };
-        assert!(grant(PlayDuration::WhileSourceFunctions).reads(R::SourceObject));
-        assert!(!grant(PlayDuration::ThisTurn).reads(R::SourceObject));
+        assert!(grant(PlayDuration::WhileSourceFunctions)
+            .context_reads()
+            .reads(R::SOURCE_OBJECT));
+        assert!(!grant(PlayDuration::ThisTurn)
+            .context_reads()
+            .reads(R::SOURCE_OBJECT));
 
         // Instructions that touch the source or its records.
-        assert!(Effect::Train.reads(R::SourceObject));
-        assert!(!Effect::Learn.reads(R::SourceObject));
-        assert!(Effect::MayOnceEachTurn { effects: vec![] }.reads(R::SourceRecordedState));
+        assert!(Effect::Train.context_reads().reads(R::SOURCE_OBJECT));
+        assert!(!Effect::Learn.context_reads().reads(R::SOURCE_OBJECT));
+        assert!(Effect::MayOnceEachTurn { effects: vec![] }
+            .context_reads()
+            .reads(R::SOURCE_RECORDED_STATE));
         let modal = |unchosen| {
             Program::from(Modes {
                 unchosen,
                 ..Modes::default()
             })
         };
-        assert!(modal(true).reads(R::SourceRecordedState));
-        assert!(!modal(false).reads(R::SourceRecordedState));
+        assert!(modal(true).context_reads().reads(R::SOURCE_RECORDED_STATE));
+        assert!(!modal(false).context_reads().reads(R::SOURCE_RECORDED_STATE));
 
         // A reflexive trigger keeps its program's reads but not the selection.
         let when_you_do = |x| Effect::WhenYouDo {
@@ -11654,17 +11684,18 @@ mod tests {
                 },
             )]),
         };
-        assert!(when_you_do(None).reads(R::AnnouncedX));
-        assert!(!when_you_do(Some(Box::new(EffectValue::Fixed(1)))).reads(R::AnnouncedX));
-        assert!(!when_you_do(None).reads(R::Selected));
+        assert!(when_you_do(None).context_reads().reads(R::ANNOUNCED_X));
+        assert!(!when_you_do(Some(Box::new(EffectValue::Fixed(1))))
+            .context_reads()
+            .reads(R::ANNOUNCED_X));
+        assert!(!when_you_do(None).context_reads().reads(R::SELECTED));
 
         // A delayed trigger runs later from this source, with only its reads.
         let delayed = Effect::TakeExtraTurn {
             who: PlayerSelector::You,
-            during: vec![Effect::Train],
+            during: vec![Effect::Train, Effect::CopyTriggeringObject],
         };
-        assert!(delayed.reads(R::SourceObject));
-        assert!(!delayed.reads(R::TriggeringObject));
+        assert_eq!(delayed.context_reads(), R::SOURCE_OBJECT);
     }
 }
 
@@ -11707,8 +11738,12 @@ fn additional_cost_reads_require_cast_context() {
         );
         assert_eq!(alias.needs(), canonical.needs());
         assert_eq!(
-            alias.reads(ContextRead::SourceCastPayment),
-            canonical.reads(ContextRead::SourceCastPayment)
+            alias
+                .context_reads()
+                .reads(ContextMask::SOURCE_CAST_PAYMENT),
+            canonical
+                .context_reads()
+                .reads(ContextMask::SOURCE_CAST_PAYMENT)
         );
     }
     assert_eq!(Condition::Kicked.additional_cost_paid(), None);
@@ -11717,11 +11752,15 @@ fn additional_cost_reads_require_cast_context() {
         Condition::OffspringPaid,
         Condition::GiftPromised,
     ] {
-        assert!(condition.reads(ContextRead::SourceCastPayment));
+        assert!(condition
+            .context_reads()
+            .reads(ContextMask::SOURCE_CAST_PAYMENT));
         assert_eq!(condition.needs(), ValueNeeds::SOURCE);
     }
     let count = EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::Squad);
-    assert!(count.reads(ContextRead::SourceCastPayment));
+    assert!(count
+        .context_reads()
+        .reads(ContextMask::SOURCE_CAST_PAYMENT));
     assert_eq!(count.needs(), ValueNeeds::ANNOUNCED_COSTS);
 }
 
@@ -11730,14 +11769,34 @@ fn conditions_propagate_source_context() {
     let monarch = Condition::Monarch {
         who: PlayerSelector::AttachedController,
     };
-    assert!(monarch.reads(ContextRead::SourceAttachment));
+    assert!(monarch
+        .context_reads()
+        .reads(ContextMask::SOURCE_ATTACHMENT));
     assert_eq!(monarch.needs(), ValueNeeds::SOURCE);
 
     let solved = Condition::SourceMatches(CardPredicate {
         designation: Some(crate::permanent::Designation::Solved),
         ..Default::default()
     });
-    assert!(solved.reads(ContextRead::SourceLki));
-    assert!(solved.reads(ContextRead::SourceRecordedState));
+    assert!(solved.context_reads().reads(ContextMask::SOURCE_LKI));
+    assert!(solved
+        .context_reads()
+        .reads(ContextMask::SOURCE_RECORDED_STATE));
     assert_eq!(solved.needs(), ValueNeeds::SOURCE);
+}
+
+#[test]
+fn cast_payment_reads_require_distinct_evaluation_bindings() {
+    let squad = EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::Squad);
+    let kicker = EffectValue::TimesKicked;
+    assert_eq!(squad.context_reads(), ContextMask::SOURCE_CAST_PAYMENT);
+    assert_eq!(squad.context_reads(), kicker.context_reads());
+    assert!(squad.needs().fits(ValueNeeds::SPELL_PRICING));
+    assert!(!kicker.needs().fits(ValueNeeds::SPELL_PRICING));
+    assert!(squad
+        .needs()
+        .union(kicker.needs())
+        .fits(ValueNeeds::RESOLUTION));
+    assert_eq!(std::mem::size_of::<ValueNeeds>(), 1);
+    assert_eq!(std::mem::size_of::<ContextMask>(), 2);
 }

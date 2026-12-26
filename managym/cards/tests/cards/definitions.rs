@@ -9,7 +9,7 @@ use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::subtype::is_basic_land_type;
 use managym::state::{
     ability::{
-        clause_requirements, effect_target_requirements, Actor, Aggregate, Condition, ContextRead,
+        clause_requirements, effect_target_requirements, Actor, Aggregate, Condition, ContextMask,
         DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, ExileStop, Modes,
         ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, Program,
         TargetRelation, TargetRequirement, TriggerCondition, TriggeredAbility, TurnStep,
@@ -3138,7 +3138,7 @@ fn life_and_counter_triggers_read_no_x() {
                     | TriggerCondition::Trains { .. }
             ) {
                 self.seen += 1;
-                if program.reads(ContextRead::AnnouncedX) {
+                if program.context_reads().reads(ContextMask::ANNOUNCED_X) {
                     self.reading_x.push(self.card.to_string());
                 }
             }

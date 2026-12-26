@@ -2473,11 +2473,15 @@ impl PlanLayerParts {
 fn operation_reads_affected(op: &Operation) -> bool {
     match op {
         Operation::Modify(Modification::SetBasePt { power, toughness }) => {
-            power.as_ref().is_some_and(|v| v.needs().affected)
-                || toughness.as_ref().is_some_and(|v| v.needs().affected)
+            power
+                .as_ref()
+                .is_some_and(|v| ValueNeeds::AFFECTED.fits(v.needs()))
+                || toughness
+                    .as_ref()
+                    .is_some_and(|v| ValueNeeds::AFFECTED.fits(v.needs()))
         }
         Operation::Modify(Modification::ModifyPt { power, toughness }) => {
-            power.needs().affected || toughness.needs().affected
+            ValueNeeds::AFFECTED.fits(power.needs()) || ValueNeeds::AFFECTED.fits(toughness.needs())
         }
         _ => false,
     }
@@ -2730,11 +2734,9 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
 
 impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
     fn bindings(&self) -> ValueNeeds {
-        ValueNeeds {
-            source: self.source.is_some(),
-            affected: self.affected.is_some(),
-            ..ValueNeeds::default()
-        }
+        ValueNeeds::SOURCE
+            .when(self.source.is_some())
+            .union(ValueNeeds::AFFECTED.when(self.affected.is_some()))
     }
 
     fn property(

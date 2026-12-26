@@ -25,7 +25,7 @@ use crate::allocator::immortal;
 use crate::compiler::{self, CompiledFace};
 use crate::flow::history_reads::HistoryMask;
 use crate::state::{
-    ability::{Condition, PaymentCost},
+    ability::{Condition, ContextMask, PaymentCost},
     card::{
         AdditionalCost, CardDefId, CardDefinition, CardSets, EmblemDefinition, InsetSpell,
         MeldResultDefinition, ObjectDefinition, PrintedCharacteristics, SpellProfile,
@@ -823,6 +823,18 @@ impl ContentPack {
         }
     }
 
+    pub(crate) fn trigger_reads(
+        &self,
+        id: CardDefId,
+        face: &PrintedCharacteristics,
+        slot: usize,
+    ) -> ContextMask {
+        self.compiled(id, face).map_or_else(
+            || face.abilities[slot].trigger_rule().context_reads(),
+            |compiled| compiled.triggers[slot],
+        )
+    }
+
     pub fn definition(&self, id: CardDefId) -> Option<&ObjectDefinition> {
         self.row(id).map(|row| &row.definition)
     }
@@ -1177,6 +1189,13 @@ fn edited_face_has_its_own_board_and_history_reads() {
         .abilities
         .push(TriggeredAbility::enters(vec![Effect::NoteManaTypeSpent]));
     assert!(pack.compiled(id, &edited).is_none());
+    Arc::make_mut(&mut edited)
+        .abilities
+        .push(TriggeredAbility::enters(vec![Effect::CopyTriggeringObject]));
+    assert_eq!(
+        pack.trigger_reads(id, &edited, 1),
+        ContextMask::TRIGGERING_OBJECT
+    );
     let changed = compiler::analyze_face(&edited, None).unwrap();
     assert_ne!(original.board, changed.board);
     assert_eq!(original.history, HistoryMask::EMPTY);

@@ -5,7 +5,7 @@ use crate::cards::tokens::TokenKind;
 use crate::{
     flow::resolution::stacked_trigger_rule,
     state::{
-        ability::{ContextRead, Effect, Program as AbilityProgram},
+        ability::{ContextMask, Effect, Program as AbilityProgram},
         game_object::Object,
         stack_object::StackObject,
     },
@@ -81,8 +81,8 @@ impl<'a> Instructions<'a> {
 
     /// Whether the selected instructions read `read`, from the face the
     /// policy input already resolved (a pending copy's original may have left).
-    pub fn reads(&self, read: ContextRead) -> bool {
-        self.spans.iter().any(|span| read.in_effects(span.iter()))
+    pub fn reads(&self, read: ContextMask) -> bool {
+        ContextMask::effects(self.spans.iter().flat_map(|span| span.iter())).reads(read)
     }
 
     pub fn of(program: &'a AbilityProgram, chosen: &[usize]) -> Self {

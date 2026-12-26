@@ -41,7 +41,7 @@ use crate::{
         selection_sampling::VisibleObjects,
     },
     state::{
-        ability::{ContextRead, Effect, EffectValue},
+        ability::{ContextMask, Effect, EffectValue},
         card::CardDefId,
         effect::CopyException,
         game_object::{AttachmentTarget, CopiableValues, ObjectId, PermanentLki, PlayerId, Target},
@@ -1188,21 +1188,21 @@ impl<'a> Projection<'a> {
                 Operation::Spell { object, cast, .. } => {
                     let spell = spell.expect("checked announced spell");
                     spell_face(&game.state[*object], cast.profile).is_some_and(|face| {
-                        ContextRead::PaidCost.in_effects(
-                            crate::flow::spell_program::SpellProgram::new(
-                                face,
-                                &spell.chosen_modes,
-                                &cast.announced_costs,
-                            )
-                            .instructions(),
+                        crate::flow::spell_program::SpellProgram::new(
+                            face,
+                            &spell.chosen_modes,
+                            &cast.announced_costs,
                         )
+                        .context_reads(game.state[*object].definition_id)
+                        .reads(ContextMask::PAID_COST)
                     })
                 }
                 Operation::Activation {
                     ability,
                     chosen_modes,
                     ..
-                } => ContextRead::PaidCost.in_effects(ability.effects.in_modes(chosen_modes)),
+                } => ContextMask::effects(ability.effects.in_modes(chosen_modes))
+                    .reads(ContextMask::PAID_COST),
             },
         );
         Ok(())
@@ -2295,7 +2295,8 @@ impl Game {
     }
 
     pub(crate) fn stack_source_power(&self, object: &StackObject) -> Option<i32> {
-        self.stack_object_reads(object, ContextRead::SourcePower)
+        self.stack_object_reads(object)
+            .reads(ContextMask::SOURCE_POWER)
             .then(|| self.permanent_power_or_lki(object.source_object()?))
             .flatten()
     }
@@ -2350,20 +2351,18 @@ impl Game {
         Some((amount, value))
     }
 
-    pub(crate) fn stack_object_reads(&self, object: &StackObject, read: ContextRead) -> bool {
+    pub(crate) fn stack_object_reads(&self, object: &StackObject) -> ContextMask {
         match object {
-            StackObject::ActivatedAbility(ability) => read.in_effects(&ability.effects),
+            StackObject::ActivatedAbility(ability) => ContextMask::effects(&ability.effects),
             StackObject::TriggeredAbility(ability) => {
-                crate::flow::resolution::stacked_trigger_rule(ability).reads(read)
+                crate::flow::resolution::stacked_trigger_reads(ability)
             }
-            StackObject::Spell(spell) => read.in_effects(
-                crate::flow::spell_program::SpellProgram::new(
-                    &self.state[spell.object],
-                    &spell.chosen_modes,
-                    &spell.announced_costs,
-                )
-                .instructions(),
-            ),
+            StackObject::Spell(spell) => crate::flow::spell_program::SpellProgram::new(
+                &self.state[spell.object],
+                &spell.chosen_modes,
+                &spell.announced_costs,
+            )
+            .context_reads(self.state[spell.object].definition_id),
         }
     }
 }
@@ -2394,9 +2393,10 @@ pub(crate) fn division_description(
 fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
     let game = out.visible.game;
     out.division(object.targets(), object.target_divisions());
+    let context = game.stack_object_reads(object);
     // "The number of soul counters on this artifact" after it was sacrificed
     // to pay the cost: the source's last known information (CR 608.2h).
-    if game.stack_object_reads(object, ContextRead::SourceLki) {
+    if context.reads(ContextMask::SOURCE_LKI) {
         if let Some(source) = object.source_object() {
             out.retained_object(source);
         }
@@ -2404,7 +2404,7 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
     if let StackObject::TriggeredAbility(ability) = object {
         if let Some(target) = ability
             .context
-            .filter(|_| game.stack_object_reads(object, ContextRead::TriggeringObject))
+            .filter(|_| context.reads(ContextMask::TRIGGERING_OBJECT))
         {
             out.retained_target(target, ability.departed.as_deref());
         }
@@ -2421,13 +2421,13 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
         }
     }
     if let Some(spent) = super::continuation::stack_receipt(game, object) {
-        if game.stack_object_reads(object, ContextRead::SpellManaSources) {
+        if context.reads(ContextMask::SPELL_MANA_SOURCES) {
             for origin in spent.mana_sources() {
                 out.object(field::PAID_SOURCE, origin.object);
             }
         }
         out.receipt(spent, object.source_object(), false, || {
-            game.stack_object_reads(object, ContextRead::PaidCost)
+            context.reads(ContextMask::PAID_COST)
         });
     }
 }
@@ -2441,7 +2441,7 @@ fn project_pending_trigger(
     let game = out.visible.game;
     if let Some(target) = trigger.context.filter(|_| {
         game.pending_trigger_rule(trigger)
-            .is_some_and(|rule| rule.reads(ContextRead::TriggeringObject))
+            .is_some_and(|rule| rule.context_reads().reads(ContextMask::TRIGGERING_OBJECT))
     }) {
         out.retained_target(target, trigger.departed.as_deref());
     }
@@ -2449,12 +2449,12 @@ fn project_pending_trigger(
 
 /// Decisions following this frame resume with its receipt up to the next frame.
 fn frame_reads_paid_cost(frame: &EffectFrame, following: &[ResolutionRef<'_>]) -> bool {
-    let read = ContextRead::PaidCost;
-    if read.in_effects(&frame.queue)
+    let paid = |effects: &[Effect]| ContextMask::effects(effects).reads(ContextMask::PAID_COST);
+    if ContextMask::effects(&frame.queue).reads(ContextMask::PAID_COST)
         || frame
             .iteration
             .as_ref()
-            .is_some_and(|iteration| read.in_effects(&iteration.effects))
+            .is_some_and(|iteration| paid(&iteration.effects))
     {
         return true;
     }
@@ -2462,10 +2462,7 @@ fn frame_reads_paid_cost(frame: &EffectFrame, following: &[ResolutionRef<'_>]) -
         let ResolutionRef::Decision(decision) = part else {
             break;
         };
-        if decision
-            .instructions()
-            .any(|(_, effects)| read.in_effects(effects))
-        {
+        if decision.instructions().any(|(_, effects)| paid(effects)) {
             return true;
         }
     }

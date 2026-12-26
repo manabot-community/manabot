@@ -46,7 +46,7 @@ use crate::{
     },
     state::{
         ability::{
-            AbilitySet, AbilitySlot, ContextRead, Effect, EffectiveTrigger, GrantKey,
+            AbilitySet, AbilitySlot, ContextMask, Effect, EffectiveTrigger, GrantKey,
             LinkedAbilitySource,
         },
         binding::ObjectBinding,
@@ -943,9 +943,9 @@ impl<'a> ReferenceCensus<'a> {
             id: _,
             source_definition_id: _,
         } = trigger;
-        self.walk_trigger_occurrence(occurrence, answers, |read| {
+        self.walk_trigger_occurrence(occurrence, answers, || {
             super::resolution::stacked_trigger_rule(trigger)
-                .reads_for_modes(read, Some(&trigger.chosen_modes))
+                .context_for_modes(Some(&trigger.chosen_modes))
         });
     }
 
@@ -953,7 +953,7 @@ impl<'a> ReferenceCensus<'a> {
         &mut self,
         trigger: &crate::state::stack_object::TriggerOccurrence,
         answers: &crate::state::stack_object::TargetAnswers,
-        reads: impl Fn(ContextRead) -> bool,
+        context_reads: impl FnOnce() -> ContextMask,
     ) {
         let crate::state::stack_object::TriggerOccurrence {
             program: _,
@@ -997,14 +997,16 @@ impl<'a> ReferenceCensus<'a> {
 
         // A resolving trigger remains stacked through its last instruction (CR 608.2).
         match *context {
-            Some(Target::Permanent(id)) if reads(ContextRead::TriggeringObject) => {
-                self.mark_departure_arrivals(id);
+            Some(Target::Permanent(id)) => {
+                if context_reads().reads(ContextMask::TRIGGERING_OBJECT) {
+                    self.mark_departure_arrivals(id);
+                }
             }
             Some(Target::StackSpell(id)) => {
                 let Some(spell) = self.game.state.spell_lki.get(&id) else {
                     return;
                 };
-                if reads(ContextRead::TriggeringSpellManaSources) {
+                if context_reads().reads(ContextMask::TRIGGERING_SPELL_MANA_SOURCES) {
                     for origin in spell.spent.mana().iter().filter_map(|unit| unit.source) {
                         self.mark_object(origin.object);
                     }
@@ -1060,9 +1062,11 @@ impl<'a> ReferenceCensus<'a> {
         } = trigger;
         self.mark_opt_permanent(*attacker);
         let game = self.game;
-        self.walk_trigger_occurrence(occurrence, &targets.answers, |read| {
+        self.walk_trigger_occurrence(occurrence, &targets.answers, || {
             game.pending_trigger_rule(trigger)
-                .is_none_or(|rule| rule.reads_for_modes(read, trigger.final_modes()))
+                .map_or(ContextMask::ALL, |rule| {
+                    rule.context_for_modes(trigger.final_modes())
+                })
         });
     }
 

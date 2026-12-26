@@ -1187,7 +1187,7 @@ impl Projection<'_> {
         match item {
             StackObject::Spell(s) => {
                 self.cost_objects(node, &s.spent)?;
-                if text.reads(crate::state::ability::ContextRead::SpellManaSources) {
+                if text.reads(crate::state::ability::ContextMask::SPELL_MANA_SOURCES) {
                     for origin in s.spent.mana_sources() {
                         let reference = self.game.visible_reference(origin.object, self.viewer);
                         if reference != VisibleReference::default() {

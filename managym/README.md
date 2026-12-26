@@ -299,6 +299,18 @@ gets its own row. The cold board filter and the layered board share the
 same `StaticMask` classification. The former includes possible abilities,
 while the latter counts only functioning ones.
 
+`state/src/ability.rs` separates two questions about context. `ValueNeeds`
+checks which bindings an evaluator supplies. `ContextMask` records which
+facts a program reads. For example, both `TimesKicked` and
+`TimesAdditionalCostPaid` read the source's cast payment, but only
+`TimesAdditionalCostPaid` can run during spell pricing.
+
+`compiler::deps` stores a mask for each printed trigger before mode selection
+and for each nonmodal spell. The trigger mask includes the intervening
+condition. Selected modes, spliced instructions, granted abilities and
+edited faces use the same analysis on their actual instructions. A delayed
+program keeps only source reads from its enclosing resolution.
+
 An open match uses `ContentPack::transitive_history(id)` to include history
 readers reached through tokens, emblems, meld results and back faces. Late
 registration clears this cache so previously unresolved references can

@@ -15,6 +15,7 @@ use managym::{
         ability::{
             Actor, Condition, Effect, ObjectClause, ObjectSelector, PlayerControlDuration,
             PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject, TriggeredAbility,
+            ValueNeeds,
         },
         card::ReplacementEffect,
         effect::Modification,
@@ -253,7 +254,7 @@ fn players_selector_without_trigger_resolves_to_no_recipients() {
     let card = force_new_card_in_hand(&mut s, 0, "Plains");
     let spell = move_to_hand(&mut s, "Day of Judgment");
     let nobody = ObjectSelector::Players(PlayerSelector::TriggeringPlayer);
-    assert!(nobody.needs().triggering);
+    assert!(ValueNeeds::TRIGGERING.fits(nobody.needs()));
     resolve_spell_with(
         &mut s,
         spell,

@@ -1356,13 +1356,13 @@ pub enum EffectDuration {
 
 impl EffectDuration {
     /// Whether the effect lasts only while its exact source stays as it was.
-    pub fn reads_source(self, read: super::ability::ContextRead) -> bool {
+    pub(crate) fn source_reads(self) -> super::ability::ContextMask {
         match self {
             Self::WhileYouControlSource
             | Self::WhileSourceOnBattlefield
             | Self::WhileSourceTapped
             | Self::WhileAttached
-            | Self::UntilSourceCastFromExile => read == super::ability::ContextRead::SourceObject,
+            | Self::UntilSourceCastFromExile => super::ability::ContextMask::SOURCE_OBJECT,
             Self::WhileYouControlAffected
             | Self::EndOfTurn
             | Self::EndOfCombat
@@ -1372,7 +1372,7 @@ impl EffectDuration {
             | Self::ControllersNextUntapStep
             | Self::ControllersNextTurn
             | Self::YourNextUntapStep
-            | Self::WhileAffectedHasCounter(_) => false,
+            | Self::WhileAffectedHasCounter(_) => super::ability::ContextMask::NONE,
         }
     }
 }
