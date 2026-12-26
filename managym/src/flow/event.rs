@@ -583,6 +583,10 @@ pub enum GameEvent {
         attacker: PermanentId,
         enlisted: PermanentId,
     },
+    /// CR 702.174d: `player` gave a gift.
+    GaveGift {
+        player: PlayerId,
+    },
 }
 
 const _: () = assert!(std::mem::size_of::<GameEvent>() <= 56);
@@ -647,6 +651,7 @@ pub enum EventKind {
     AttackersUnblocked,
     BecameMonstrous,
     CreatureEnlisted,
+    GaveGift,
 
     // The explicit discriminant makes Rust reject indexed kinds that reach bit 60.
     CardRevealed = FIRST_RESERVED_TRIGGER_BIT as isize,
@@ -739,6 +744,7 @@ impl GameEvent {
             GameEvent::RingTempted { .. } => EventKind::RingTempted,
             GameEvent::Investigated { .. } => EventKind::Investigated,
             GameEvent::Foraged { .. } => EventKind::Foraged,
+            GameEvent::GaveGift { .. } => EventKind::GaveGift,
             GameEvent::Proliferated { .. } => EventKind::Proliferated,
             GameEvent::FacedDilemma { .. } => EventKind::FacedDilemma,
             GameEvent::LibrarySearched { .. } => EventKind::LibrarySearched,

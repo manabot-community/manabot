@@ -1325,6 +1325,7 @@ fn keyword_action_text(who: Actor, action: KeywordAction) -> String {
         KeywordAction::Airbend => ("airbend", "airbends"),
         KeywordAction::Discard => ("discard a card", "discards a card"),
         KeywordAction::FaceDilemma => ("face a dilemma", "faces a dilemma"),
+        KeywordAction::GiveGift => ("give a gift", "gives a gift"),
     };
     agree(who, plain, third_person).into()
 }
@@ -1718,6 +1719,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                             KeywordAction::Connive => "connived".into(),
                             KeywordAction::Investigate => "investigated".into(),
                             KeywordAction::Forage => "foraged".into(),
+                            KeywordAction::GiveGift => "gave a gift".into(),
                             KeywordAction::Waterbend => "waterbent".into(),
                             KeywordAction::Earthbend => "earthbent".into(),
                             KeywordAction::Firebend => "firebent".into(),
@@ -2518,6 +2520,7 @@ fn relation_description(relation: Option<crate::state::ability::TargetRelation>)
             )
         }
         Some(TargetRelation::OtherThanTargeted) => " other than that permanent".into(),
+        Some(TargetRelation::OtherThanTriggering) => " other than the triggering object".into(),
         Some(TargetRelation::OtherThanHost) => {
             " other than the enchanted or equipped permanent".into()
         }
@@ -5250,6 +5253,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         SeparatePiles { look, public: true, .. } => format!("Reveal the top {look} cards of your library. An opponent separates them into two piles. Put one pile into your hand and the other into your graveyard."),
         SeparatePiles { look, public: false, .. } => format!("Separate the top {look} cards into face-up and face-down piles. An opponent chooses one for your hand. Put the other in your graveyard."),
         Investigate { .. } => "Investigate".into(),
+        GiveGift { to, gift } => format!("Give {} {}", player_description(triggering, to), gift.name()),
         Proliferate => "Proliferate".into(),
         RememberChoice { on } => format!(
             "{} remembers the choice",
