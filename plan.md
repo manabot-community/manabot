@@ -208,3 +208,9 @@ Boards to benchmark in `card-perf` across sizes `N = 4, 8, 16`:
 ## Deferred findings
 
 - Re-verify the `.lf/scratch/questions.md` note about `Hellrider` not pinging in a fixture once `persistent_marshstalker`'s multi-defender witness lands, and clear `questions.md` if it was just a fixture setup issue (CR 508.4 ruling `8ea4e5844a9f` is already witnessed by `bng::brimaz::the_attacking_cat_soldier_does_not_trigger_attack_abilities`).
+
+
+## Pass 6 result (implement)
+
+- Review targets 1, 2, 3, 4 done (commits: forage arrivals + graveyard label; exact Food reservation + `one_food_never_pays_for_both...` test; Starseer Mentor OptionalPayment). Target 2(c) (Food + non-Food artifact sacrifice) and the `mana.rs::sacrifice_payment_choices` trailing-Forage guard were not needed by the directed tests; not separately built.
+- Remaining for next pass: target 5 (witness/scenario gaps in blb.rs/dmu.rs), target 6 (Pass C native handoff checks; rerun catalog format, `coverage.py --batch`, rulings census, printings refresh since blb.json changed for Starseer Mentor).
