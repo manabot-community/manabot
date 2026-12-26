@@ -6560,4 +6560,37 @@ mod permanents_part_one {
             Action::SelectCard { .. }
         )));
     }
+
+    fn begin_with_leylines(s: &mut crate::support::game::Scenario) {
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|action| {
+                matches!(action, Action::SelectCard { object, .. }
+                    if s.game().state[*object].name == "Leyline of Transformation")
+            })
+            .expect("Leyline offered from the opening hand");
+        s.step_action(index);
+    }
+
+    #[test]
+    fn leyline_of_transformation_chooses_its_type_before_turn_one() {
+        use crate::support::{game::{deck, Scenario}, play::{choose_entry_value, choose_mode}};
+        let mut s = Scenario::opening(
+            deck(&[("Leyline of Transformation", 2), ("Gray Ogre", 2)]),
+            deck(&[("Mountain", 2)]),
+            4,
+        );
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 0);
+        begin_with_leylines(&mut s);
+        // CR 614.12: the "as this enters" choice comes before more pregame actions.
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        choose_entry_value(&mut s, "Ogre");
+        assert_eq!(s.battlefield_permanents_named(0, "Leyline of Transformation").len(), 1);
+        begin_with_leylines(&mut s);
+        choose_entry_value(&mut s, "Ogre");
+        assert_eq!(s.battlefield_permanents_named(0, "Leyline of Transformation").len(), 2);
+    }
 }

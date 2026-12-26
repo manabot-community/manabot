@@ -102,7 +102,11 @@ impl Game {
         descriptions: &mut TriggerDescriptions<'a>,
         taps: Option<&super::payment::HelpTapChoices<'_>>,
     ) -> Option<String> {
-        if let Some(opening) = self.state.opening() {
+        if let Some(opening) = self
+            .state
+            .opening()
+            .filter(|_| self.state.suspended_decision.is_none())
+        {
             return opening.action_description(self, action);
         }
         match action {
@@ -2871,7 +2875,7 @@ impl Game {
         // What came before this action is a whole state (turn-based
         // actions, the last resolution); so is what the action leaves.
         self.presentation_cut();
-        if self.state.opening().is_some() {
+        if self.state.opening().is_some() && self.state.suspended_decision.is_none() {
             self.choose_opening(action)?;
             self.presentation_cut();
             return Ok(());

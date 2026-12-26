@@ -1733,6 +1733,25 @@
     "text_box": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nIf you would gain life, you gain that much life plus 1 instead.\nAs long as you have at least 7 life more than your starting life total, creatures you control get +2/+2."
   },
   {
+    "key": "dsk.leyline_of_transformation",
+    "scryfall_id": "cfaa13d6-9992-4223-8bd7-c44046505555",
+    "name": "Leyline of Transformation",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Enchantment"],
+    "statics": [
+      "BeginOnBattlefield",
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": ["AddChosenCreatureType"]
+      }
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CreatureType"}],
+    "text_box": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nAs this enchantment enters, choose a creature type.\nCreatures you control are the chosen type in addition to their other types. The same is true for creature spells you control and creature cards you own that aren't on the battlefield."
+  },
+  {
     "key": "dsk.leyline_of_mutation",
     "scryfall_id": "2359b670-41f0-4ec7-8db9-3f87f7577bc3",
     "name": "Leyline of Mutation",
