@@ -275,3 +275,8 @@ For `card-perf` — boards and choices in this batch that can grow offers, copie
    - **Cards**: 3–4 copies of `Say Its Name` in a large graveyard (20+ cards) + repeated priority passes during controller's main phases.
    - **Step**: Priority activation availability check (`can_pay_component` / `graveyard_exile_matches` scanning graveyard for `named("Say Its Name")` excluding `source`).
    - **Growth axis**: Graveyard size `G` × copies of `Say Its Name` in graveyard (`O(G)` scan per copy per priority pass).
+
+### `final-handoff` pass A (commits: spell-half witness, printings/fixture refresh, Q&A links, zero-ruling lists)
+Done: Say Its Name spell-half test; refresh_printings + refresh_card_fixture; judge_qa_census check clean (Murder rows 4318#q18, 3912#q1 tested in `j22`); coverage report clean; zero-ruling lists (dsk.none.txt, m13.none.txt).
+Altanak modes: DEFERRED (Altanak not admitted here by plan; no stand-in card named it).
+Next pass: rulings census for dsk — 80 missing rows dumped in `.lf/scratch/dsk_missing.jsonl` (rows with `status` are prefilled; 3 shared manifest hashes 2341bf1c3af0/7db57e19b0a1/c4203de8e125 reuse the tested rows of dsk.manifest_dread). Remaining ~30 card-specific rows need witnesses (fizzle tests for Unwanted Remake, Vanish, Vengeful, Waltz, Winter's, Withering; Beastie illegal targets, Cathartic zero-target, Come Back Wrong, Coordinated, Demonic Counsel, Drag lock, Impossible Inferno timing, Trial single target, Untimely x3, Vengeful untapped/own, Waltz source/power/timing) in one `dsk3_rulings` mod, then append rows to oracle_rulings/dsk.jsonl; then Rust handoff list, XMage Waltz rows in external_scenarios.jsonl, pinned-pilot test.
