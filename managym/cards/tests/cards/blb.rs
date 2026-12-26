@@ -8608,7 +8608,11 @@ mod alania_divergent_storm {
         let opp_hand = s.zone_size(1, ZoneType::Hand);
         cast(&mut s, "Coruscation Mage");
         settle_answering_may(&mut s, true);
-        assert_eq!(s.zone_size(1, ZoneType::Hand), opp_hand, "not the first Otter");
+        assert_eq!(
+            s.zone_size(1, ZoneType::Hand),
+            opp_hand,
+            "not the first Otter"
+        );
     }
 
     #[test]
