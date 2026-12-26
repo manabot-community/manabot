@@ -6194,7 +6194,10 @@ mod dsk3_slice1 {
         assert!(s.choose_target(Target::Permanent(theirs)));
         spend_colorless(&mut s);
         settle(&mut s);
-        assert_eq!(permanent(&s, theirs).damage, s.game().characteristics(b).power);
+        assert_eq!(
+            permanent(&s, theirs).damage,
+            s.game().characteristics(b).power
+        );
     }
 
     #[test]
@@ -6210,7 +6213,10 @@ mod dsk3_slice1 {
         spend_colorless(&mut s);
         crate::support::play::tap(&mut s, a);
         settle(&mut s);
-        assert_eq!(permanent(&s, theirs).damage, s.game().characteristics(b).power);
+        assert_eq!(
+            permanent(&s, theirs).damage,
+            s.game().characteristics(b).power
+        );
     }
 
     #[test]
@@ -6438,6 +6444,12 @@ mod dsk3_slice1 {
             assert!(k.has(managym::state::card::Keyword::Lifelink));
             assert!(k.has(managym::state::card::Keyword::Haste));
         }
+        // Ruling c4ec2ab43163: a creature entering later gains nothing.
+        let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let k = keywords(&s, late);
+        assert!(!k.has(managym::state::card::Keyword::Menace));
+        assert!(!k.has(managym::state::card::Keyword::Lifelink));
+        assert!(!k.has(managym::state::card::Keyword::Haste));
     }
 
     #[test]
@@ -6610,6 +6622,19 @@ mod dsk3_slice2 {
         let giants = s.battlefield_permanents_named(0, "Hill Giant");
         assert_eq!(giants.len(), 1);
         assert_eq!(counters_of(&s, giants[0], CounterKind::Finality), 1);
+    }
+
+    #[test]
+    fn rite_of_the_moth_flashback_costs_three_white_white_black() {
+        let mut s = setup("Rite of the Moth", &[]);
+        plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let rite = plant_in_graveyard(&mut s, 0, "Rite of the Moth");
+        assert!(crate::support::play::castable_with_pool(
+            &mut s, "3WWB", rite
+        ));
+        assert!(!crate::support::play::castable_with_pool(
+            &mut s, "3WW", rite
+        ));
     }
 
     #[test]
@@ -7491,5 +7516,29 @@ mod dsk3_rulings {
         s.game_mut().move_object(card, ZoneType::Graveyard);
         settle(&mut s);
         assert_eq!(s.zone_size(0, ZoneType::Exile), exiled);
+    }
+
+    /// XMage WaltzOfRageTest test_AnotherCreatureDiesAfterTargetBlinked: the
+    /// delayed trigger watches every creature you control, so it still fires
+    /// for another creature after the target left and returned as a new object.
+    #[test]
+    fn waltz_of_rage_exiles_for_another_creature_after_the_target_blinks() {
+        let mut s = setup("Waltz of Rage", &["Lightning Bolt"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "Waltz of Rage");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let giant_card = card_of(&s, giant);
+        s.game_mut().move_object(giant_card, ZoneType::Exile);
+        s.game_mut().move_object(giant_card, ZoneType::Battlefield);
+        settle(&mut s);
+        let before = s.zone_size(0, ZoneType::Exile);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "R");
+        cast_at(&mut s, "Lightning Bolt", &[Target::Permanent(ogre)]);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), before + 1);
     }
 }

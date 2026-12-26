@@ -14248,7 +14248,9 @@ fn revealed_cost_card_stays_public_and_pinned_while_the_spell_is_on_the_stack() 
     let giant = hand_card(&mut game, PlayerId(0), "Hill Giant");
     game.scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
         .unwrap();
-    game.state.players[0].mana_pool.add(&Mana::parse("GG"), None);
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("GG"), None);
     game.scenario_refresh_priority().unwrap();
     step_offer(
         &mut game,
@@ -14263,9 +14265,9 @@ fn revealed_cost_card_stays_public_and_pinned_while_the_spell_is_on_the_stack() 
             .iter()
             .position(|a| matches!(a, Action::ChooseMode { mode: 0, .. }))
             .or_else(|| {
-                actions
-                    .iter()
-                    .position(|a| matches!(a, Action::SelectCard { object, .. } if *object == giant))
+                actions.iter().position(
+                    |a| matches!(a, Action::SelectCard { object, .. } if *object == giant),
+                )
             })
             .unwrap_or(0);
         game.step(slot).unwrap();
@@ -14301,5 +14303,8 @@ fn revealed_cost_card_stays_public_and_pinned_while_the_spell_is_on_the_stack() 
     let mut world = game.clone();
     world.determinize(PlayerId(1), 7).unwrap();
     assert_eq!(world.state.zones.zone_of(giant), Some(ZoneType::Hand));
-    assert_eq!(world.state[giant].definition_id, game.state[giant].definition_id);
+    assert_eq!(
+        world.state[giant].definition_id,
+        game.state[giant].definition_id
+    );
 }
