@@ -377,8 +377,8 @@ impl PlayerTurnHistory {
             KeywordAction::Search => self.searched_library,
             KeywordAction::Scry => self.scried,
             KeywordAction::Surveil => self.surveilled,
-            // Turn history has no connive or investigate column; no card asks for either.
-            KeywordAction::Connive | KeywordAction::Investigate => false,
+            // Turn history has no connive, investigate or gift column; no card asks for either.
+            KeywordAction::Connive | KeywordAction::Investigate | KeywordAction::GiveGift => false,
             KeywordAction::Proliferate => self.proliferated,
             KeywordAction::Discard => self.cards_discarded > 0,
             KeywordAction::FaceDilemma => self.dilemmas_faced > 0,

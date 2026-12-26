@@ -3955,6 +3955,89 @@ fn adventure_replacement_order_projects_in_input() {
         .any(|frame| frame.effect_execution.contains(&token)));
 }
 
+/// CR 702.174d: a gift whose delivery waits on a replacement order projects
+/// the suspended `GaveGift` completion under both card-frame layouts.
+#[test]
+fn gift_completion_projects_while_the_delivery_order_is_pending() {
+    use crate::state::{
+        ability::{Actor, Effect},
+        card::ReplacementEffect,
+    };
+    let (active, opponent) = (PlayerId(0), PlayerId(1));
+    let mut game = priority_fixture(&["Dawn's Truce", "Gray Ogre", "Gray Ogre"]);
+    for _ in 0..2 {
+        let ogre = game
+            .scenario_force_battlefield(opponent, "Gray Ogre", true)
+            .unwrap();
+        let object = game.state.permanents[ogre].as_ref().unwrap().object;
+        game.state[object].replacement_effects = vec![ReplacementEffect::DrawInstead {
+            who: Actor::You,
+            except_first_in_draw_step: false,
+            effects: vec![Effect::gain_life(1)],
+        }];
+    }
+    let truce = hand_card(&mut game, active, "Dawn's Truce");
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("1W"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == truce),
+    );
+    for _ in 0..8 {
+        let space = game.action_space().unwrap();
+        if game
+            .state
+            .suspended_decision
+            .as_ref()
+            .is_some_and(|d| matches!(d.decision, Decision::OrderReplacement { .. }))
+        {
+            break;
+        }
+        let slot = space
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::ChooseMode { mode: 0, .. }))
+            .or_else(|| {
+                space
+                    .actions
+                    .iter()
+                    .position(|a| matches!(a, Action::PassPriority { .. }))
+            })
+            .unwrap_or(0);
+        game.step(slot).unwrap();
+    }
+    assert!(matches!(
+        &game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::OrderReplacement { .. }
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    let viewer = game
+        .state
+        .suspended_decision
+        .as_ref()
+        .unwrap()
+        .decision
+        .player();
+    let token = (
+        crate::policy_input::TokenKind::Variant as u16,
+        crate::cards::tokens::name_value("GameEvent::GaveGift"),
+    );
+    for card_frames in [false, true] {
+        let input = project(&game).unwrap().admit().unwrap();
+        assert!(offers(&input).count() >= 2);
+        let mut frames = game.continuation_frames(viewer);
+        game.project_effect_execution(viewer, &mut frames, card_frames)
+            .unwrap();
+        if card_frames {
+            assert!(frames
+                .iter()
+                .any(|frame| frame.effect_execution.contains(&token)));
+        }
+    }
+}
+
 pub(crate) fn check_resolving_ability(game: &Game, stack_slot: usize, definition: CardDefId) {
     let input = project(game).unwrap().admit().unwrap();
     let [edge] = answers(&input, "ability").collect::<Vec<_>>()[..] else {
