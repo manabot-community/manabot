@@ -62,6 +62,11 @@ impl CastPermissionData {
                     )
                 }),
             until_your_next_end_step: grant.until == PlayDuration::UntilYourNextEndStep,
+            until_next_turn_of: (grant.until == PlayDuration::UntilYourNextTurn).then(|| {
+                game.state.players[grant.expires_on_turn_of.unwrap_or(grant.player).0]
+                    .id
+                    .0 as i32
+            }),
             one_of: grant.group.is_some(),
             condition: grant.terms.condition.as_ref().map(|condition| {
                 crate::agent::ability_description::condition_text("permanent", condition)
@@ -106,4 +111,7 @@ pub(crate) struct PlayGrantExtension<'a> {
     pub(crate) harmonize: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) adventure_only: bool,
+    /// Whether the player whose next turn ends the grant is the viewer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) until_next_turn_of: Option<bool>,
 }

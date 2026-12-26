@@ -4547,3 +4547,123 @@ fn once_upon_a_time_can_pay_or_cast_free_and_take_a_creature() {
         assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
     }
 }
+
+/// Glass Casket exiles an opposing creature with mana value 3 or less (not a
+/// larger one) until it leaves the battlefield.
+#[test]
+fn glass_casket_exiles_small_creatures_until_it_leaves() {
+    use crate::support::{
+        inspect::card_of,
+        play::{move_and_settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Glass Casket", "Gray Ogre", "Shivan Dragon"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+    cast(&mut s, "Glass Casket");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(!s.choose_target(Target::Permanent(dragon)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
+    assert_eq!(s.battlefield_permanents_named(1, "Shivan Dragon").len(), 1);
+    let casket = card_of(&s, permanent_named(&s, "Glass Casket"));
+    move_and_settle(&mut s, casket, ZoneType::Graveyard);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// Ruling 2019-10-04: if Glass Casket leaves before its trigger resolves, the
+/// target is not exiled.
+#[test]
+fn glass_casket_exiles_nothing_when_it_leaves_before_its_trigger_resolves() {
+    use crate::support::{game::move_card, inspect::card_of, play::spend_colorless};
+    let mut s = five_color_setup(&["Glass Casket", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Glass Casket");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let casket = card_of(&s, permanent_named(&s, "Glass Casket"));
+    move_card(&mut s, casket, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// Mystical Dispute: needs a spell to target.
+mod mystical_dispute {
+    use super::{settle, zone_of, ActionSpaceKind, ZoneType};
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::castable,
+    };
+
+    #[test]
+    fn cannot_be_cast_with_an_empty_stack() {
+        let mut s = five_color_setup(&["Mystical Dispute"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Mystical Dispute");
+        assert!(!castable(&mut s, spell));
+    }
+
+    /// Cast `target_card` as player 0, then Mystical Dispute targeting it with `pool`.
+    /// Returns the scenario with the "pays {3}" choice pending when the Dispute resolves.
+    fn dispute(
+        target_card: &str,
+        target_pool: &str,
+        dispute_pool: &str,
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::ObjectId,
+    ) {
+        use crate::support::{game::five_color_unfunded_setup, inspect::stack_spell_card};
+        use managym::state::game_object::Target;
+        let mut s = five_color_unfunded_setup(&["Mystical Dispute", target_card]);
+        s.set_player_mana_pool(0, target_pool);
+        crate::support::play::cast(&mut s, target_card);
+        let target = stack_spell_card(&s, target_card);
+        s.set_player_mana_pool(0, dispute_pool);
+        crate::support::play::cast(&mut s, "Mystical Dispute");
+        assert!(s.choose_target(Target::StackSpell(target)));
+        (s, target)
+    }
+
+    #[test]
+    fn costs_only_u_against_a_blue_spell() {
+        let (s, _) = dispute("Divination", "2U", "U");
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    #[test]
+    fn costs_two_u_against_a_non_blue_spell() {
+        let (s, _) = dispute("Gray Ogre", "2R", "2U");
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    #[test]
+    fn the_spells_controller_pays_three_or_it_is_countered() {
+        use crate::support::play::spend_colorless;
+        use managym::agent::action::ActionType;
+        for paid in [false, true] {
+            let (mut s, target) = dispute("Divination", "2U", "U");
+            s.set_player_mana_pool(0, "3");
+            s.pass_priority();
+            s.pass_priority();
+            assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+            if paid {
+                assert!(s.take_action_by_type(ActionType::PayCost));
+                spend_colorless(&mut s);
+            } else {
+                assert!(s.take_action_by_type(ActionType::DeclineChoice));
+            }
+            settle(&mut s);
+            let hand = s.zone_size(0, ZoneType::Hand);
+            assert_eq!(
+                hand,
+                if paid { 2 } else { 0 },
+                "Divination draws only if paid"
+            );
+            assert_eq!(zone_of(&s, target), Some(ZoneType::Graveyard));
+        }
+    }
+}

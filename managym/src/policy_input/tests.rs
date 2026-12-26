@@ -230,6 +230,7 @@ fn input_and_text_show_reserved_returns_until_payment_completes() {
             predicate: CardPredicate::card_type(CardType::Land),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         },
     ))];
     let stolen = game
@@ -847,6 +848,47 @@ fn play_grant_face_down_adventure_only_ends_when_its_source_leaves() {
     game.move_object(source, ZoneType::Graveyard);
     game.refresh_priority_actions(owner);
     check_private_exile(&game, exiled, None);
+}
+
+/// Sentinel of Lost Lore targets only face-up exiled Adventure cards: a
+/// face-down one has no characteristics (CR 708.2), so mode 1 is not offered.
+#[test]
+fn sentinel_of_lost_lore_offers_the_adventure_mode_only_for_face_up_exile() {
+    use crate::agent::action::ActionSpaceKind;
+    use crate::flow::proposed_event::ZoneEntry;
+    for face_down in [false, true] {
+        let owner = PlayerId(0);
+        let mut game = priority_fixture(&["Sentinel of Lost Lore", "Mosswood Dreadknight"]);
+        let knight = hand_card(&mut game, owner, "Mosswood Dreadknight");
+        let appearance = game.latest_appearance(knight).unwrap();
+        let _ = game
+            .move_object_with_entry(
+                appearance,
+                ZoneType::Exile,
+                ZoneEntry {
+                    face_down,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let sentinel = hand_card(&mut game, owner, "Sentinel of Lost Lore");
+        game.move_object(sentinel, ZoneType::Battlefield);
+        game.scenario_refresh_priority().unwrap();
+        for _ in 0..4 {
+            if game.action_space().unwrap().kind == ActionSpaceKind::Modal {
+                break;
+            }
+            step_offer(&mut game, pass_priority);
+        }
+        assert_eq!(game.action_space().unwrap().kind, ActionSpaceKind::Modal);
+        let offered_first = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        assert_eq!(offered_first, !face_down, "face_down = {face_down}");
+    }
 }
 
 #[test]
@@ -6192,6 +6234,7 @@ fn play_grant_program_preserves_positional_tails_and_appends_adventure_only() {
         extension!(plotted);
         extension!(harmonize);
         extension!(adventure_only);
+        extension!(until_next_turn_of, Some(viewer), Some(true));
 
         let data = CastPermissionData {
             face_down: true,
@@ -10249,6 +10292,7 @@ fn liliana_permanent_piles_admit_in_both_frame_layouts() {
             look: 0,
             public: true,
             permanents_of: Some(PlayerSelector::EachOpponent),
+            controller_splits: false,
         }],
     );
     game.run_frame(frame);
@@ -12887,6 +12931,102 @@ fn nomads_redirect_target_is_not_interchangeable_with_its_twin() {
     assert!(!game.interchangeable_permanents(first, second));
 }
 
+/// Casts Shock at the opponent, then resolves Harm's Way naming that
+/// Shock as the source and `destination` as where its damage is redirected.
+/// Returns the game with the shield registered and the Shock still on the stack.
+fn harms_way_shield(to_player: bool, elf_source: bool) -> (Game, [PermanentId; 2], ObjectId) {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Harm's Way", "Llanowar Elves", "Llanowar Elves", "Shock"]);
+    let elves = ["Llanowar Elves", "Llanowar Elves"]
+        .map(|name| game.scenario_force_battlefield(player, name, true).unwrap());
+    let shock = hand_card(&mut game, player, "Shock");
+    let harm = hand_card(&mut game, player, "Harm's Way");
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("RW"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == shock),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Player(p), .. } if *p == PlayerId(1)),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == harm),
+    );
+    step_offer(&mut game, |a| match a {
+        Action::ChooseTarget { target, .. } if to_player => *target == Target::Player(PlayerId(1)),
+        Action::ChooseTarget { target, .. } => matches!(target, Target::Permanent(_)),
+        _ => false,
+    });
+    for _ in 0..2 {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    let elf = game.permanent_object(elves[0]).unwrap();
+    let source = |game: &Game, object: ObjectId| {
+        if elf_source {
+            object == elf
+        } else {
+            game.state[object].name == "Shock"
+        }
+    };
+    let slot = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::SelectCard { object, .. } if source(&game, *object)))
+        .expect("source offered");
+    game.step(slot).unwrap();
+    (game, elves, shock)
+}
+
+/// Oracle (Harm's Way): the shield's observed text names the chosen source and
+/// the redirect destination, whether that is a player or a permanent.
+#[test]
+fn harms_way_shield_names_chosen_source_and_destination() {
+    for (to_player, destination) in [(true, "opponent"), (false, "Llanowar Elves")] {
+        let (game, _, _) = harms_way_shield(to_player, false);
+        let shields: Vec<_> = game
+            .state
+            .effects
+            .iter()
+            .map(|effect| crate::agent::observation::ContinuousEffectData::observed(&game, effect))
+            .filter(|data| data.amount == Some(2))
+            .collect();
+        assert_eq!(shields.len(), 1, "to_player={to_player}: {shields:?}");
+        let description = shields[0].description.as_deref().unwrap();
+        assert!(description.contains("from Shock"), "{description}");
+        assert!(description.contains(destination), "{description}");
+        assert!(
+            !description.contains("the chosen permanent"),
+            "{description}"
+        );
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            // Shock's and Harm's Way's own targets plus the shield's destination.
+            assert_eq!(
+                answers(&input, "target").count(),
+                3,
+                "to_player={to_player} frames={card_frames}: destination edge"
+            );
+        }
+    }
+}
+
+/// CR 614.9: an Elf chosen as Harm's Way's source is no longer
+/// interchangeable with its identical twin.
+#[test]
+fn harms_way_chosen_source_keeps_identical_creatures_distinct() {
+    let (game, [first, second], _) = harms_way_shield(true, true);
+    assert!(!game.interchangeable_permanents(first, second));
+    let (game, [first, second], _) = harms_way_shield(true, false);
+    assert!(game.interchangeable_permanents(first, second));
+}
+
 /// Winter Orb's suspended untap choice reports the `untap_limit` stage, not
 /// the generic card selection, in both viewers' context and the input.
 #[test]
@@ -13535,11 +13675,11 @@ fn depleting_redirect_keeps_the_destination_and_remaining_amount() {
         ))
         .unwrap();
         check_views(&game, |input| {
-            let edges = links(input, EdgeKind::Source.word());
-            assert!(edges
-                .iter()
-                .any(|&(from, to)| input.nodes[from].programs.contains(&expected)
-                    && input.nodes[to].definition == Some(game.state[dest].definition_id.0)));
+            let sent = answers(input, "target").any(|edge| {
+                input.nodes[edge.source].programs.contains(&expected)
+                    && input.nodes[edge.target].definition == Some(game.state[dest].definition_id.0)
+            });
+            assert!(sent, "amount {amount}");
         });
     }
 }
@@ -13744,6 +13884,46 @@ fn a_twice_cast_name_repeats_in_the_player_programs() {
     assert_eq!(cast_named(&game), 2, "the count saturates at two");
 }
 
+#[test]
+fn duplicator_waiting_trigger_projects_the_ceased_token_it_remembers() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Esoteric Duplicator"]);
+    game.scenario_force_battlefield(player, "Esoteric Duplicator", true)
+        .unwrap();
+    for _ in 0..4 {
+        game.scenario_force_battlefield(player, "Island", true)
+            .unwrap();
+    }
+    game.create_token("token.clue", player).unwrap();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::ActivateAbility { .. }));
+    for _ in 0..40 {
+        if !game.state.delayed_triggers.is_empty() {
+            break;
+        }
+        let pay = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }));
+        step_offer(&mut game, |a| {
+            if pay {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                pass_priority(a)
+            }
+        });
+    }
+    let waiting = &game.state.delayed_triggers[0];
+    assert!(!waiting.remembered.is_empty());
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        let edge = answers(&input, "remembered").next().unwrap();
+        assert!(input.nodes[edge.target].definition.is_some());
+    }
+}
+
 /// CR 603.2h: a spent "triggers only once" ability reaches the policy input
 /// as one `spent_trigger` fact on its source, and only once it is spent.
 #[test]
@@ -13774,5 +13954,117 @@ fn spent_once_trigger_reaches_the_policy_input() {
         .spend_trigger((AbilitySet::Printed(face), AbilitySlot::Triggered(0)));
     for card_frames in [false, true] {
         assert_eq!(spent_facts(&game, card_frames), 1);
+    }
+}
+
+/// CR 614.9: Harm's Way's controller divides its shield among two identical
+/// Ogres; the prompt projects for the acting seat only, in both card-frame
+/// layouts, and the Ogres stay distinct rows.
+#[test]
+fn harms_way_allocation_projects_to_its_controller_only() {
+    let [caster, shield] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["Pyroclasm", "Gray Ogre", "Gray Ogre", "Harm's Way"]);
+    let ogres: Vec<_> = (0..2)
+        .map(|_| {
+            let permanent = game
+                .scenario_force_battlefield(shield, "Gray Ogre", true)
+                .unwrap();
+            game.permanent_object(permanent).unwrap()
+        })
+        .collect();
+    let pyroclasm = hand_card(&mut game, caster, "Pyroclasm");
+    game.state
+        .mana_pool_mut(caster)
+        .add(&Mana::parse("1R"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == pyroclasm),
+    );
+    step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    hand_card(&mut game, shield, "Harm's Way");
+    game.state
+        .mana_pool_mut(shield)
+        .add(&Mana::parse("W"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Player(p), .. } if *p == caster),
+    );
+    for _ in 0..6 {
+        let space = game.action_space().unwrap();
+        if space
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
+        {
+            let named = |game: &Game, object: ObjectId| game.state[object].name == "Pyroclasm";
+            let slot = space
+                .actions
+                .iter()
+                .position(
+                    |a| matches!(a, Action::SelectCard { object, .. } if named(&game, *object)),
+                )
+                .unwrap_or_else(|| panic!("Pyroclasm not offered: {space:?}"));
+            game.step(slot).unwrap();
+            continue;
+        }
+        if matches!(
+            game.state.suspended_decision.as_ref().map(|s| &s.decision),
+            Some(Decision::AllocateRedirection(_))
+        ) {
+            break;
+        }
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    assert!(
+        matches!(
+            game.state.suspended_decision.as_ref().map(|s| &s.decision),
+            Some(Decision::AllocateRedirection(_))
+        ),
+        "{:?}",
+        game.action_space()
+    );
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    let definition = game.state[ogres[0]].definition_id.0;
+
+    for card_frames in [false, true] {
+        let input = project_for_player(&game, shield, usize::MAX, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap();
+        assert_eq!(offers(&input).count(), 3, "frames={card_frames}");
+        let ask = ask_text(&input);
+        assert!(
+            ask.contains(&EventWord::Damage.word())
+                && ask.contains(&(TokenKind::Integer as u16, 2)),
+            "the prompt names the damage and its amount: {ask:?}, frames={card_frames}"
+        );
+        let incoming = answers(&input, "damage")
+            .filter(|edge| edge.literal == [(TokenKind::Integer as u16, 2)])
+            .count();
+        assert_eq!(
+            incoming, 2,
+            "one incoming damage edge per Ogre, frames={card_frames}"
+        );
+        let rows = input
+            .nodes
+            .iter()
+            .filter(|node| {
+                node.definition == Some(definition)
+                    && matches!(&node.data, NodeData::Object(data) if data.zone == ZoneType::Battlefield as i32 + 1)
+            })
+            .count();
+        assert_eq!(
+            rows, 2,
+            "identical Ogres stay distinct, frames={card_frames}"
+        );
+
+        let waiting = project_for_player(&game, caster, usize::MAX, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap();
+        assert_eq!(offers(&waiting).count(), 0, "frames={card_frames}");
     }
 }

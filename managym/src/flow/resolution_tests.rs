@@ -5769,6 +5769,7 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
             toward: None,
             per: managym_state::ability::Per::Object,
             first_this_turn: false,
+            by: managym_state::ability::Actor::AnyPlayer,
         },
         program: vec![Effect::gain_life(9)].into(),
         intervening_if: None,
@@ -5943,6 +5944,7 @@ fn repeated_sacrifices_require_distinct_eligible_permanents() {
         predicate: CardPredicate::creature(),
         another: false,
         attached_to_source: false,
+        distinct_names: false,
     };
     for another in [false, true] {
         let cost = SacrificeCost {
@@ -10421,6 +10423,62 @@ fn simultaneous_departure_keeps_copiable_values_before_source_leaves() {
             .subtypes,
         ["Ogre", "Wizard"]
     );
+}
+
+/// CR 707.2: a permanent that becomes a copy has new printed abilities, so an
+/// exhaust or once-only use of the old ones does not carry over.
+#[test]
+fn becoming_a_copy_resets_spent_printed_abilities() {
+    use crate::state::{
+        ability::{AbilitySet, AbilitySlot},
+        card::{ActivatedAbilityDefinition, ActivationRestrictions},
+    };
+
+    let player = PlayerId(1);
+    let (mut game, source, _) = fixture(PlayerId(0));
+    let ally = game.create_token("token.ally", player).unwrap();
+    let ally_object = game.permanent_object(ally).unwrap();
+    let exhaust = ActivatedAbilityDefinition {
+        restrictions: ActivationRestrictions {
+            exhaust: true,
+            ..ActivationRestrictions::default()
+        },
+        ..ActivatedAbilityDefinition::default()
+    };
+    let identity = (
+        AbilitySet::Printed(game.state[ally_object].definition_id),
+        AbilitySlot::Activated(0),
+    );
+    game.state.permanents[ally]
+        .as_mut()
+        .unwrap()
+        .record_activation(identity, &exhaust);
+    let spent = |game: &Game| {
+        game.state.permanents[ally]
+            .as_ref()
+            .unwrap()
+            .spent_abilities()
+            .len()
+    };
+    assert_eq!(spent(&game), 1);
+
+    let source = game.permanent_object(source).unwrap();
+    let mut frame = crate::flow::decision::EffectFrame::new(
+        player,
+        vec![Effect::BecomeCopy {
+            what: ObjectSelector::Selected,
+            of: ObjectSelector::This,
+            exceptions: Vec::new(),
+            retain_ability: false,
+            duration: None,
+        }],
+    );
+    frame.bind_source(Some(source), Some(source));
+    frame.selected = vec![ally_object];
+    frame.completion = crate::flow::decision::FrameCompletion::Continue;
+    game.run_frame(frame);
+    assert_eq!(game.copiable_printed(ally_object).name, "Gray Ogre");
+    assert_eq!(spent(&game), 0);
 }
 
 #[test]

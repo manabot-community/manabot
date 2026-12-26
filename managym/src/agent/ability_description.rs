@@ -342,6 +342,9 @@ fn modes_description(triggering: TriggerText, rule: &Modes, condition: Option<&s
             }
             (WhenKicked::Instead, _) => format!(". If {condition}, use the second instead"),
             (WhenKicked::ChooseAll, _) => format!(". If {condition}, choose all of them instead"),
+            (WhenKicked::ChooseAnyNumber, _) => {
+                format!(". If {condition}, choose any number of them instead")
+            }
         }
     } else {
         String::new()
@@ -686,7 +689,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
         TriggerCondition::Prepared { condition } => {
             format!("{} (a prepared spell)", condition_description(condition, attached))
         }
-        TriggerCondition::BecomesTapped { subject, toward, per, first_this_turn } => {
+        TriggerCondition::BecomesTapped { subject, toward, per, first_this_turn, by } => {
             let paying = match toward {
                 None => String::new(),
                 Some(Toward::Teamwork) => " to pay a teamwork cost".into(),
@@ -697,12 +700,25 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             } else {
                 paying
             };
-            match per {
-                Per::Object => format!(
+            let tapper = match by {
+                Actor::You => Some(("you", "tap")),
+                Actor::Opponent => Some(("an opponent", "taps")),
+                Actor::AnyPlayer => None,
+            };
+            match (per, tapper) {
+                (Per::Object, Some((who, verb))) => format!(
+                    "When {who} {verb} {}{paying}",
+                    subject_description(subject, attached)
+                ),
+                (Per::Object, None) => format!(
                     "When {} becomes tapped{paying}",
                     subject_description(subject, attached)
                 ),
-                Per::Batch => format!(
+                (Per::Batch, Some((who, verb))) => format!(
+                    "Whenever {who} {verb} {}{paying}",
+                    one_or_more(subject, "permanents", attached)
+                ),
+                (Per::Batch, None) => format!(
                     "Whenever {} become tapped{paying}",
                     one_or_more(subject, "permanents", attached)
                 ),
@@ -1060,6 +1076,10 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 DamageRecipientFilter::Permanent(recipient) => {
                     subject_description(recipient, attached)
                 }
+                DamageRecipientFilter::OnlyTargetPermanent(recipient) => format!(
+                    "{} (the only target of the spell)",
+                    subject_description(recipient, attached)
+                ),
             };
             let kind = match (min_amount, max_amount) {
                 (Some(n), Some(m)) if n == m => format!("exactly {n} {kind}"),
@@ -2270,6 +2290,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 SourceRelation::This => "that is this permanent",
                 SourceRelation::NamesakeOfLegendaryYouControl => {
                     "with the same name as a legendary permanent you control"
+                }
+                SourceRelation::NamesakeOfTokenYouControl => {
+                    "with the same name as a token you control"
                 }
             }
             .into(),
@@ -4008,9 +4031,10 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
                 ", "
             }),
         PaymentCost::Sacrifice(cost) => format!(
-            "Sacrifice {}{}",
+            "Sacrifice {}{}{}",
             counted_description(cost.count, cost.another, &cost.predicate),
-            attached(cost.attached_to_source)
+            attached(cost.attached_to_source),
+            if cost.distinct_names { " with different names" } else { "" }
         ),
         PaymentCost::SacrificeX(cost) => format!(
             "Sacrifice X {}{}{}",
@@ -4783,6 +4807,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 PlayDuration::ThroughYourNextTurn if *to_owner => "until the end of their next turn",
                 PlayDuration::ThroughYourNextTurn => "until the end of your next turn",
                 PlayDuration::UntilYourNextEndStep => "until your next end step",
+                PlayDuration::UntilYourNextTurn => "until your next turn",
                 PlayDuration::WhileInZone if !plural_objects(triggering, what) => "for as long as it remains exiled",
                 PlayDuration::WhileInZone => "for as long as they remain exiled",
                 PlayDuration::WhileInExileAfterThisTurn if !plural_objects(triggering, what) => "on a later turn while it remains exiled",
@@ -5207,6 +5232,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             let player = player_description(triggering, player);
             format!("Separate all permanents {player} controls into two piles. That player sacrifices all permanents in the pile of their choice.")
         }
+        SeparatePiles { look, public: true, controller_splits: true, .. } => format!("Reveal the top {look} cards of your library and separate them into two piles. An opponent chooses one pile. Put that pile into your hand and the other into your graveyard."),
         SeparatePiles { look, public: true, .. } => format!("Reveal the top {look} cards of your library. An opponent separates them into two piles. Put one pile into your hand and the other into your graveyard."),
         SeparatePiles { look, public: false, .. } => format!("Separate the top {look} cards into face-up and face-down piles. An opponent chooses one for your hand. Put the other in your graveyard."),
         Investigate { .. } => "Investigate".into(),
@@ -6097,6 +6123,9 @@ fn modification_sentence(
         Modification::CastOnlyFromHand => {
             format!("{subject} can cast spells only from their hand{until}")
         }
+        Modification::CantPlayFromHand => {
+            format!("{subject} can't play cards from their hand{until}")
+        }
         Modification::CastOnlyAsSorcery => {
             format!("{subject} can cast spells only any time they could cast a sorcery{until}")
         }
@@ -6167,6 +6196,10 @@ fn modification_sentence(
         Modification::CantCast(spells) => format!(
             "{subject} can't cast {}{until}",
             predicate_description(spells, "spells")
+        ),
+        Modification::CantActivate(permanents) => format!(
+            "{subject} can't activate abilities of {}{until}",
+            predicate_description(permanents, "permanents")
         ),
         Modification::Hexproof => {
             format!("{subject} {has} hexproof{until}")
@@ -6330,18 +6363,24 @@ fn continuous_replacement_description(
             "Put that many {} counters on the recipient instead of dealing damage{until}",
             counter_description(*kind)
         ),
-        ReplacementEffect::ModifyDamage { transform: DamageTransform::RedirectNext { amount, .. }, recipient, .. } => {
-            let victim = if matches!(recipient, DamageRecipient::This) {
-                if subject.eq_ignore_ascii_case("this") {
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::RedirectNext { amount, .. }, recipient, source, .. } => {
+            let victim = match recipient {
+                DamageRecipient::This if subject.eq_ignore_ascii_case("this") => {
                     "this permanent".to_string()
-                } else {
-                    subject.to_lowercase()
                 }
+                DamageRecipient::This => subject.to_lowercase(),
+                DamageRecipient::Matching { players: Some(_), permanents: Some(_), .. } => {
+                    format!("{player} and/or permanents {control}")
+                }
+                _ => player.to_string(),
+            };
+            let from = if matches!(source, DamageSource::Selected | DamageSource::Exact(_)) {
+                " from the chosen source"
             } else {
-                player.to_string()
+                ""
             };
             format!(
-                "The next {amount} damage that would be dealt to {victim}{until} is dealt to the chosen permanent instead"
+                "The next {amount} damage{from} that would be dealt to {victim}{until} is dealt to the chosen target instead"
             )
         }
         ReplacementEffect::ModifyDamage { transform: DamageTransform::Double, .. } => format!(
@@ -6763,6 +6802,7 @@ mod tests {
                     predicate: CardPredicate::default(),
                     another: true,
                     attached_to_source: false,
+                    distinct_names: false,
                 }),
             ],
             cost_modifications: vec![CostModification::reduce(
@@ -7220,8 +7260,26 @@ mod tests {
             toward: Some(Toward::Teamwork),
             per: managym_state::ability::Per::Object,
             first_this_turn: false,
+            by: managym_state::ability::Actor::AnyPlayer,
         };
         assert!(condition_description(&tapped, "it").ends_with("to pay a teamwork cost"));
+        let by_you = TriggerCondition::BecomesTapped {
+            subject: TriggerSubject::This,
+            toward: None,
+            per: managym_state::ability::Per::Object,
+            first_this_turn: false,
+            by: managym_state::ability::Actor::You,
+        };
+        assert_eq!(condition_description(&by_you, "it"), "When you tap this");
+        let by_opponent_batch = TriggerCondition::BecomesTapped {
+            subject: TriggerSubject::This,
+            toward: None,
+            per: managym_state::ability::Per::Batch,
+            first_this_turn: false,
+            by: managym_state::ability::Actor::Opponent,
+        };
+        assert!(condition_description(&by_opponent_batch, "it")
+            .starts_with("Whenever an opponent taps "));
     }
 
     #[test]

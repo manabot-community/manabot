@@ -50,6 +50,35 @@ use crate::{
     },
 };
 
+#[derive(Clone, Copy)]
+pub(super) struct SacrificeCandidate {
+    pub id: PermanentId,
+    /// Local index of the current name for a different-names cost.
+    pub name: Option<usize>,
+}
+
+impl SacrificeCandidate {
+    pub(super) fn group_by_name<'a>(
+        ids: impl Iterator<Item = PermanentId> + 'a,
+        board: Option<&'a super::statics::LayerBoard>,
+    ) -> impl Iterator<Item = Self> + 'a {
+        let mut names = BTreeMap::new();
+        ids.filter_map(move |id| {
+            let name = if let Some(board) = board {
+                let name = board.view(id).name.as_str();
+                if name.is_empty() {
+                    return None;
+                }
+                let next = names.len();
+                Some(*names.entry(name).or_insert(next))
+            } else {
+                None
+            };
+            Some(Self { id, name })
+        })
+    }
+}
+
 /// One option of a creature-type choice: a type, or a group of types with
 /// its first and last.
 #[derive(Clone, Copy, Debug)]
@@ -1829,6 +1858,15 @@ impl Game {
                 let how = component.object_cost_how();
                 self.cost_candidates(player, how, &cost.predicate, Asker::Frame(frame))
                     .filter(|id| !claimed.contains(id))
+                    .filter(|&id| {
+                        !cost.distinct_names
+                            || self.unpaid_name(
+                                receipt,
+                                how,
+                                *toward,
+                                &self.characteristics(id).name,
+                            )
+                    })
                     .filter(|&id| !sneak || self.is_unblocked_attacker(id))
                     .filter(|&id| self.can_pay_toward(id, *toward))
                     .filter_map(|id| self.permanent_object(id))
@@ -2049,7 +2087,10 @@ impl Game {
         // CR 118.10: identical sacrifices share one set of distinct candidates.
         // Only mixed costs need to match competing claims on the same object.
         if let CostComponent::Sacrifice(cost, _) = first {
-            if parts.len() > 1 && parts[1..].iter().all(|part| part.borrow() == first) {
+            if !cost.distinct_names
+                && parts.len() > 1
+                && parts[1..].iter().all(|part| part.borrow() == first)
+            {
                 let candidates =
                     self.cost_objects(player, Some(source), &frame, first, &receipt, &[]);
                 return candidates.len() >= cost.count.saturating_mul(parts.len());
@@ -2088,6 +2129,11 @@ impl Game {
             };
             if candidates.len() < count {
                 return false;
+            }
+            if let CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) = part {
+                if cost.distinct_names && self.distinct_cost_names(&candidates, count) < count {
+                    return false;
+                }
             }
             // One component already has distinct candidates.
             if parts.len() > 1 {
@@ -2139,7 +2185,7 @@ impl Game {
                 let Some(permanent) = self.state.permanent_of(object) else {
                     return false;
                 };
-                self.tap_permanent(permanent, false);
+                self.tap_permanent(permanent, false, Some(player));
                 receipt.contribute(object, How::Tapped, *toward);
                 cost.count -= 1;
                 cost.count == 0
@@ -2220,6 +2266,20 @@ impl Game {
         }
     }
 
+    /// How many distinct current names `candidates` have, up to `limit`
+    /// (CR 201.2).
+    fn distinct_cost_names(&self, candidates: &[ObjectId], limit: usize) -> usize {
+        self.with_layer_board(|board| {
+            super::statics::count_distinct_names(
+                candidates
+                    .iter()
+                    .filter_map(|&object| self.state.permanent_of(object))
+                    .map(|id| board.view(id).name.as_str()),
+                limit,
+            )
+        })
+    }
+
     pub(crate) fn can_pay_component(
         &self,
         player: PlayerId,
@@ -2275,6 +2335,11 @@ impl Game {
             CostComponent::AddCounters(..) => source
                 .and_then(|object| self.state.permanent_of(object))
                 .is_none_or(|id| self.can_have_counters_put_on(id)),
+            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _)
+                if cost.distinct_names =>
+            {
+                self.distinct_cost_names(&objects(), cost.count) >= cost.count
+            }
             CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
                 objects().len() >= cost.count
             }
@@ -2683,15 +2748,16 @@ impl Game {
         })
     }
 
-    pub(super) fn sacrifice_payment_candidates<'a, A>(
-        &'a self,
+    pub(super) fn sacrifice_payment_candidates<A>(
+        &self,
         player: PlayerId,
-        payment: &'a Payment<A>,
+        payment: &Payment<A>,
         how: How,
-        cost: &'a SacrificeCost,
+        cost: &SacrificeCost,
         toward: Toward,
         selected: Option<PermanentId>,
-    ) -> impl Iterator<Item = PermanentId> + 'a {
+    ) -> Vec<SacrificeCandidate> {
+        let board = cost.distinct_names.then(|| self.layer_board());
         let source = self.payment_source_object(&payment.operation);
         let chosen = self.claimed_departures(source, &payment.receipt, &payment.owed);
         let sneak = payment
@@ -2699,17 +2765,44 @@ impl Game {
             .first()
             .is_some_and(|component| self.returns_unblocked_attacker(component, source));
         let excluded = self.return_excluded_permanent(&payment.operation, cost, toward);
-        self.component_candidates(
-            player,
-            how,
-            cost,
-            toward,
-            Asker::if_present(source),
-            excluded,
-        )
-        .filter(move |&id| selected.is_none_or(|selected| id == selected))
-        .filter(move |id| !chosen.contains(id))
-        .filter(move |&id| !sneak || self.is_unblocked_attacker(id))
+        let ids = self
+            .component_candidates(
+                player,
+                how,
+                cost,
+                toward,
+                Asker::if_present(source),
+                excluded,
+            )
+            .filter(move |&id| selected.is_none_or(|selected| id == selected))
+            .filter(move |id| !chosen.contains(id))
+            .filter(move |&id| !sneak || self.is_unblocked_attacker(id))
+            .filter(|&id| {
+                board.as_ref().is_none_or(|board| {
+                    self.unpaid_name(&payment.receipt, how, toward, &board.view(id).name)
+                })
+            });
+        let mut candidates: Vec<_> =
+            SacrificeCandidate::group_by_name(ids, board.as_deref()).collect();
+        // Groups are numbered from zero in order of first occurrence.
+        if cost.distinct_names
+            && cost.count > 0
+            && !candidates
+                .iter()
+                .any(|candidate| candidate.name == Some(cost.count - 1))
+        {
+            candidates.clear();
+        }
+        candidates
+    }
+
+    /// A different name must exist and differ from every earlier pick (CR 201.2).
+    fn unpaid_name(&self, receipt: &PaymentReceipt, how: How, toward: Toward, name: &str) -> bool {
+        !name.is_empty()
+            && receipt
+                .contributed(how, toward)
+                .filter_map(|object| self.state.permanent_of(object))
+                .all(|paid| self.characteristics(paid).name != *name)
     }
 
     pub(super) fn return_excluded_permanent<A>(
@@ -3755,7 +3848,7 @@ impl Game {
                     .crew_candidates(player, &payment, power, selected, None)
                     .is_empty()
             {
-                self.finish_tap_power(&mut payment);
+                self.finish_tap_power(player, &mut payment);
             }
         }
         // Publish a snapshot for observations and replay. Payment decisions
@@ -4381,7 +4474,7 @@ impl Game {
                     return Err(AgentError("more power is owed".into()));
                 }
                 let mut payment = payment.clone();
-                self.finish_tap_power(&mut payment);
+                self.finish_tap_power(player, &mut payment);
                 self.advance_payment(player, payment)
             }
             component => {
@@ -4443,7 +4536,7 @@ impl Game {
         among.len() >= usize::from(min_types)
     }
 
-    fn finish_tap_power(&mut self, payment: &mut Payment) {
+    fn finish_tap_power(&mut self, player: PlayerId, payment: &mut Payment) {
         let CostComponent::TapPower {
             toward, selected, ..
         } = payment.owed.remove(0)
@@ -4457,10 +4550,15 @@ impl Game {
                 self.state.permanent_of(object).expect("selected creature")
             })
             .collect();
-        self.commit_cost_taps(tapped, Some(toward));
+        self.commit_cost_taps(tapped, Some(toward), player);
     }
 
-    pub(super) fn commit_cost_taps(&mut self, tapped: Vec<PermanentId>, toward: Option<Toward>) {
+    pub(super) fn commit_cost_taps(
+        &mut self,
+        tapped: Vec<PermanentId>,
+        toward: Option<Toward>,
+        by: PlayerId,
+    ) {
         let firsts: Vec<bool> = tapped
             .iter()
             .map(|&permanent| !self.state.tapped_this_turn(permanent))
@@ -4476,6 +4574,7 @@ impl Game {
                 for_mana: false,
                 toward,
                 first_this_turn,
+                by: Some(by),
             });
         }
     }
@@ -4523,7 +4622,7 @@ impl Game {
 
         let events = self.chosen_card_events(player, &payment)?;
         let counters = self.announced_counter_events(player, &payment)?;
-        self.commit_announced_taps(&payment)?;
+        self.commit_announced_taps(player, &payment)?;
         let batch = self.announced_cost_batch(&payment.receipt, counters, events);
         payment.stage = CostStage::ChosenCostsMade;
         self.run_payment_frame(EffectFrame {
@@ -4671,7 +4770,11 @@ impl Game {
 
     /// Counted taps commit with the chosen costs, including when Delve
     /// brings that step forward to use a card about to enter the graveyard.
-    fn commit_announced_taps(&mut self, payment: &Payment) -> Result<(), AgentError> {
+    fn commit_announced_taps(
+        &mut self,
+        player: PlayerId,
+        payment: &Payment,
+    ) -> Result<(), AgentError> {
         if payment.stage == CostStage::ChosenCostsMade {
             return Ok(());
         }
@@ -4689,7 +4792,7 @@ impl Game {
                     })
             })
             .collect::<Result<Vec<_>, _>>()?;
-        self.commit_cost_taps(taps, None);
+        self.commit_cost_taps(taps, None, player);
         Ok(())
     }
 
@@ -4747,7 +4850,7 @@ impl Game {
                 }
             }
         }
-        self.commit_announced_taps(&payment)?;
+        self.commit_announced_taps(player, &payment)?;
         for object in payment.receipt.paid_as(How::Unattached).collect::<Vec<_>>() {
             if let Some(id) = self.state.permanent_of(object) {
                 self.detach_permanent(id);
@@ -4838,7 +4941,7 @@ impl Game {
                                 .state
                                 .permanent_of(object)
                                 .ok_or_else(|| AgentError("the grantor has left".into()))?;
-                            if !self.tap_permanent(grantor, false) {
+                            if !self.tap_permanent(grantor, false, Some(player)) {
                                 return Err(AgentError("cannot tap the grantor".into()));
                             }
                             continue;
@@ -5354,7 +5457,7 @@ impl Game {
             .filter(|_| !options.is_empty())
             .ok_or_else(|| AgentError("permanent cannot help pay this cost".to_string()))?;
         self.pending_choice = None;
-        self.tap_permanent(tapped, false);
+        self.tap_permanent(tapped, false, Some(player));
         payment.begin_costs();
         match options[..] {
             [paid] => payment.help_tap_paid(object, paid),
@@ -5414,7 +5517,7 @@ impl Game {
                 "permanent cannot be tapped for waterbend".to_string(),
             ));
         };
-        self.tap_permanent(tapped, false);
+        self.tap_permanent(tapped, false, Some(player));
         *cost = paid.remaining(cost);
         receipt.contribute(object, How::Tapped, paid.toward);
         Ok(())
@@ -5459,6 +5562,7 @@ pub(super) fn forage_food_cost() -> SacrificeCost {
         },
         another: false,
         attached_to_source: false,
+        distinct_names: false,
     }
 }
 

@@ -867,6 +867,12 @@ pub enum TriggerCondition {
         /// of the turn (entering tapped is no tap).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         first_this_turn: bool,
+        /// "Whenever you tap an untapped creature an opponent controls":
+        /// only a tap this player performed (CR 701.26a). A regeneration
+        /// tap (CR 701.19a) has no performer, so it matches only `AnyPlayer`.
+        #[author(default = Actor::AnyPlayer)]
+        #[serde(default, skip_serializing_if = "Actor::is_any")]
+        by: Actor,
     },
     /// "Whenever [subject] becomes untapped": a tapped permanent untaps,
     /// in its untap step or otherwise; a stun counter removed instead
@@ -2464,6 +2470,10 @@ pub enum DamageRecipientFilter {
     /// "a player or planeswalker" (CR 120.2): a player `Actor` names, or a
     /// planeswalker that player controls.
     PlayerOrPlaneswalker(Actor),
+    /// A permanent the subject names that was the damaging spell's only
+    /// target (CR 115.1, 115.9c, 120.2): "that targets only a single creature deals
+    /// damage to that creature".
+    OnlyTargetPermanent(Box<TriggerSubject>),
 }
 
 /// A step whose beginning triggers abilities (CR 503.1a, 504.2, 505.4,
@@ -3926,6 +3936,7 @@ impl PaymentCost {
             },
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         })
     }
 
@@ -4925,6 +4936,9 @@ pub enum WhenKicked {
     /// first bullet and a kicked cast only the second. The pair is a
     /// conditional that reuses per-mode targets, not a CR 700.2 mode choice.
     Instead,
+    /// CR 702.33a: "If this spell was kicked, choose any number instead": a
+    /// kicked cast chooses none through every bullet, each at most once.
+    ChooseAnyNumber,
 }
 
 impl Modes {
@@ -4957,6 +4971,7 @@ impl Modes {
         match (self.when_kicked?, kicked) {
             (WhenKicked::ChooseAll, true) => Some((0..self.modes.len()).collect()),
             (WhenKicked::ChooseAll, false) => None,
+            (WhenKicked::ChooseAnyNumber, _) => None,
             (WhenKicked::Instead, kicked) => Some(vec![usize::from(kicked)]),
         }
     }
@@ -6274,6 +6289,10 @@ pub enum Effect {
         look: usize,
         #[serde(default, skip_serializing_if = "crate::is_zero")]
         public: bool,
+        /// The controller separates the revealed cards (CR 700.3) and an
+        /// opponent chooses the pile, rather than the other way around.
+        #[serde(default, skip_serializing_if = "crate::is_zero")]
+        controller_splits: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         permanents_of: Option<PlayerSelector>,
     },
@@ -11440,6 +11459,7 @@ mod tests {
                 predicate: CardPredicate::default(),
                 another,
                 attached_to_source: false,
+                distinct_names: false,
             })
         };
         assert!(sacrifice(true).reads(R::SourceObject));

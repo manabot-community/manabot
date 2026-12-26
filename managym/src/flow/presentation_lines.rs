@@ -425,6 +425,7 @@ impl Game {
                 target,
                 amount,
                 combat: false,
+                ..
             } => {
                 let target = match target {
                     DamageTarget::Player(p) => Target::Player(*p),

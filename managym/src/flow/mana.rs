@@ -17,6 +17,7 @@ mod profile;
 use super::ability_coverage::{AbilityKind, CoverageKey};
 use super::history_reads::HistoryReads;
 use super::layers::{ReadSet, StateReads};
+use super::payment::SacrificeCandidate;
 use crate::cards::content_pack::{default_content_pack, spell_face};
 use crate::fast_hash::{FastHashMap, FastHashSet, FastHasher};
 pub(crate) use autotapper::{choose_fixed_taps, PaymentProbe, Reluctance, FOLLOWUPS};
@@ -2412,47 +2413,66 @@ impl PaymentModel<'_> {
 
     /// Reserve enough distinct candidates while keeping the other costs
     /// payable. A chosen permanent may still tap for mana or another cost.
+    /// Carry names between delve and other sacrifices (CR 201.2a).
     fn sacrifice_choice_exists(
         &self,
-        candidates: impl Iterator<Item = PermanentId>,
+        candidates: impl Iterator<Item = SacrificeCandidate>,
         count: usize,
-        payable: impl Fn(&Self) -> bool,
+        taken: &[usize],
+        payable: impl Fn(&Self, &[usize]) -> bool,
     ) -> bool {
         if count == 0 {
-            return payable(self);
+            return payable(self, taken);
         }
         let competes = self.competing_sacrifices();
         let mut needed = count;
         let mut competing = Vec::new();
-        for id in candidates {
+        let mut used = taken.to_vec();
+        for candidate in candidates {
+            let SacrificeCandidate { id, name } = candidate;
+            if name.as_ref().is_some_and(|name| used.contains(name)) {
+                continue;
+            }
             if competes(id) {
-                competing.push(id);
-            } else {
-                needed -= 1;
-                if needed == 0 {
-                    return payable(self);
-                }
+                competing.push(candidate);
+                continue;
+            }
+            // Prefer a sacrifice that leaves all mana sources available.
+            used.extend(name);
+            needed -= 1;
+            if needed == 0 {
+                return payable(self, &used);
             }
         }
 
         fn choose<'a>(
             model: &PaymentModel<'a>,
-            from: &[PermanentId],
+            from: &[SacrificeCandidate],
             needed: usize,
-            payable: &impl Fn(&PaymentModel<'a>) -> bool,
+            used: &mut Vec<usize>,
+            payable: &impl Fn(&PaymentModel<'a>, &[usize]) -> bool,
         ) -> bool {
             if needed == 0 {
-                return payable(model);
+                return payable(model, used);
             }
             if from.len() < needed {
                 return false;
             }
             (0..=from.len() - needed).any(|index| {
-                let model = model.reserving_sacrifice(from[index]);
-                choose(&model, &from[index + 1..], needed - 1, payable)
+                let SacrificeCandidate { id, name } = from[index];
+                if name.as_ref().is_some_and(|name| used.contains(name)) {
+                    return false;
+                }
+                used.extend(name);
+                let model = model.reserving_sacrifice(id);
+                let found = choose(&model, &from[index + 1..], needed - 1, used, payable);
+                if name.is_some() {
+                    used.pop();
+                }
+                found
             })
         }
-        choose(self, &competing, needed, &payable)
+        choose(self, &competing, needed, &mut used, &payable)
     }
 
     fn reserving_sacrifice(&self, permanent: PermanentId) -> Self {
@@ -5371,7 +5391,9 @@ impl Game {
             .mana_multipliers
             .then(|| self.tap_multipliers(player, &board).collect::<Vec<_>>());
         let kind = crate::state::card::Restriction::CantActivateAbilities;
-        let restricted = self.state.effects.has_restriction(kind) || board.has_restriction(kind);
+        let barred = self.has_activation_bars(&board, player);
+        let restricted =
+            self.state.effects.has_restriction(kind) || board.has_restriction(kind) || barred;
         let locked =
             self.activation_lock(player, Some(&board)) == super::effects::ActivationLock::All;
         let mut reads = if locked
@@ -5407,7 +5429,9 @@ impl Game {
                 // Intrinsic mana still requires a tap after activation taxes.
                 || (raw.activated_abilities.is_empty()
                     && (source.tapped || raw.mana_abilities.is_empty()))
-                || (restricted && self.activations_prohibited_on(&board, permanent))
+                || (restricted
+                    && (self.activations_prohibited_on(&board, permanent)
+                        || (barred && self.activation_barred_for(&board, player, permanent))))
             {
                 sources.push(mana_source);
                 continue;
@@ -7240,6 +7264,8 @@ impl Game {
     ) -> Result<(), AgentError> {
         if self.activations_prohibited(permanent)
             || self.activation_lock(player, None) == super::effects::ActivationLock::All
+            || (self.with_layer_board(|board| self.has_activation_bars(board, player))
+                && self.activation_barred_for(&self.layer_board(), player, permanent))
         {
             return Err(AgentError("illegal mana activation".into()));
         }
@@ -7383,23 +7409,27 @@ impl Game {
     /// more (CR 601.2h, 702.66a): `payable` gets how many the choice puts
     /// there.
     fn sacrifices_payable(
+        &self,
         model: &PaymentModel<'_>,
-        candidates: &[PermanentId],
+        candidates: impl Iterator<Item = SacrificeCandidate>,
         count: usize,
         feeds: Option<&impl Fn(PermanentId) -> bool>,
         payable: impl Fn(&PaymentModel<'_>, usize) -> bool,
     ) -> bool {
         let Some(feeds) = feeds else {
-            return model.sacrifice_choice_exists(candidates.iter().copied(), count, |model| {
-                payable(model, 0)
-            });
+            return model
+                .sacrifice_choice_exists(candidates, count, &[], |model, _| payable(model, 0));
         };
-        let (feeding, other): (Vec<_>, Vec<_>) = candidates.iter().partition(|&&id| feeds(id));
+        let (feeding, other): (Vec<_>, Vec<_>) =
+            candidates.partition(|candidate| feeds(candidate.id));
         (0..=count.min(feeding.len())).rev().any(|fed| {
-            model.sacrifice_choice_exists(feeding.iter().copied(), fed, |model| {
-                model.sacrifice_choice_exists(other.iter().copied(), count - fed, |model| {
-                    payable(model, fed)
-                })
+            model.sacrifice_choice_exists(feeding.iter().copied(), fed, &[], |model, taken| {
+                model.sacrifice_choice_exists(
+                    other.iter().copied(),
+                    count - fed,
+                    taken,
+                    |model, _| payable(model, fed),
+                )
             })
         })
     }
@@ -7529,12 +7559,11 @@ impl Game {
         for reservation in reservations.into_iter().flatten() {
             model.reserve(reservation);
         }
-        let candidates: Vec<_> = self
-            .sacrifice_payment_candidates(player, payment, how, cost, toward, None)
-            .collect();
-        Self::sacrifices_payable(
+        let candidates =
+            self.sacrifice_payment_candidates(player, payment, how, cost, toward, None);
+        self.sacrifices_payable(
             &model,
-            &candidates,
+            candidates.into_iter(),
             cost.count,
             self.payment_help(player, payment)
                 .delve
@@ -7697,16 +7726,14 @@ impl Game {
             });
         // A counted cost still needs all the other eligible permanents to
         // check whether the selection can be completed.
-        let candidates: Vec<_> = self
-            .sacrifice_payment_candidates(
-                player,
-                payment,
-                how,
-                cost,
-                toward,
-                selected.filter(|_| cost.count == 1),
-            )
-            .collect();
+        let candidates = self.sacrifice_payment_candidates(
+            player,
+            payment,
+            how,
+            cost,
+            toward,
+            selected.filter(|_| cost.count == 1),
+        );
         // CR 602.2b, 601.2g–h. With only the sacrifice left to pay,
         // each eligible permanent leaves exactly the same number of
         // distinct companions. Earlier picks are already filtered out.
@@ -7727,8 +7754,12 @@ impl Game {
                 .all(Obligation::owes_nothing);
         let feeds = help.delve.map(|_| self.sacrifice_feeds_graveyard(player));
         let mut shared = [None; 2];
+        let mut by_name = Vec::new();
         (0..candidates.len()).filter_map(move |index| {
-            let permanent = candidates[index];
+            let SacrificeCandidate {
+                id: permanent,
+                name,
+            } = candidates[index];
             if selected.is_some_and(|id| id != permanent) {
                 return None;
             }
@@ -7748,21 +7779,32 @@ impl Game {
                 if cost.count == 1 {
                     return payable(model, 0);
                 }
-                let rest: Vec<_> = candidates[..index]
-                    .iter()
-                    .chain(&candidates[index + 1..])
-                    .copied()
-                    .collect();
-                Self::sacrifices_payable(model, &rest, cost.count - 1, feeds.as_ref(), payable)
+                let rest = candidates.iter().copied().filter(|other| {
+                    other.id != permanent && (name.is_none() || other.name != name)
+                });
+                self.sacrifices_payable(model, rest, cost.count - 1, feeds.as_ref(), payable)
             };
-            // Noncompeting choices with the same delve contribution leave
-            // identical mana options and interchangeable remaining sacrifices.
+            // Only noncompeting picks excluding the same name and feeding
+            // delve equally leave interchangeable completions.
             let mut solve = || {
                 if competes(permanent) {
-                    can_choose(&model.reserving_sacrifice(permanent))
-                } else {
-                    *shared[fed].get_or_insert_with(|| can_choose(model))
+                    return can_choose(&model.reserving_sacrifice(permanent));
                 }
+                let results = if let Some(group) = name {
+                    if group >= by_name.len() {
+                        by_name.resize(group + 1, [None; 2]);
+                    }
+                    &mut by_name[group]
+                } else {
+                    &mut shared
+                };
+                if let Some(result) = results[fed] {
+                    debug_assert_eq!(result, can_choose(model));
+                    return result;
+                }
+                let result = can_choose(model);
+                results[fed] = Some(result);
+                result
             };
             let payable = if count_only {
                 let enough = candidates.len() >= cost.count;
@@ -9091,14 +9133,14 @@ impl Game {
         let tap_payers = self
             .upfront_tap_payers(player, permanent, &activation)
             .expect("a payable activation has eligible tap payers");
-        self.commit_cost_taps(tap_payers, None);
+        self.commit_cost_taps(tap_payers, None, player);
         // Tapping the source for mana (CR 106.12) records what the source
         // was, so a sacrifice cost leaves its last known information; the
         // triggered mana abilities it triggers are read from the board once
         // the output is produced (CR 106.12a).
         let mut tapped = None;
         if activation.tap_source {
-            self.tap_permanent(permanent, true);
+            self.tap_permanent(permanent, true, Some(player));
             tapped = Some(self.tapped_for_mana(player, permanent));
         }
         if activation.exert_source {
@@ -9348,7 +9390,7 @@ impl Game {
                 }
             }
         }
-        self.tap_permanent(permanent, true);
+        self.tap_permanent(permanent, true, Some(player));
         self.emit_ability_activated(player, source, None, |game| {
             game.mana_ability_is_exhaust(permanent, ability_index)
         });
@@ -10084,6 +10126,7 @@ impl Game {
         {
             return probe;
         }
+        let barred = self.has_activation_bars(&board, player);
         for (index, source) in model.sources.iter().enumerate() {
             let Some(raw) = board.get(source.permanent) else {
                 continue;
@@ -10096,6 +10139,7 @@ impl Game {
             };
             if self.source_activation_lock_on(&board, permanent.object)
                 != super::effects::ActivationLock::None
+                || (barred && self.activation_barred_for(&board, player, source.permanent))
             {
                 continue;
             }
@@ -10399,6 +10443,7 @@ impl Game {
         let board = self.layer_board();
         let triggers: Vec<_> = self.mana_triggers(&board).collect();
         let multipliers: Vec<_> = self.tap_multipliers(player, &board).collect();
+        let barred = self.has_activation_bars(&board, player);
         for permanent_id in self.iter_battlefield_permanents(player) {
             let Some(raw) = board.get(permanent_id) else {
                 continue;
@@ -10409,6 +10454,7 @@ impl Game {
             };
             if !self.permanent_can_pay_tap_cost(permanent_id)
                 || self.activations_prohibited_on(&board, permanent_id)
+                || (barred && self.activation_barred_for(&board, player, permanent_id))
             {
                 continue;
             }

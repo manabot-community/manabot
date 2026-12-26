@@ -533,8 +533,17 @@ impl<'a> ReferenceCensus<'a> {
             }
             self.mark_opt_object(*source_object);
             if let Modification::Replacement(replacement) = modification {
-                if let Some((dest, _)) = replacement.redirection() {
+                if let Some((crate::state::card::RedirectTarget::Exact(dest), _)) =
+                    replacement.redirection()
+                {
                     self.mark_object(dest);
+                }
+                if let crate::state::card::ReplacementEffect::ModifyDamage {
+                    source: crate::state::card::DamageSource::Exact(chosen),
+                    ..
+                } = &**replacement
+                {
+                    self.mark_object(*chosen);
                 }
             }
             if let Some(target) = modification.required_defender() {
@@ -755,6 +764,7 @@ impl<'a> ReferenceCensus<'a> {
                 fixed_cost: _,
                 keyword: _,
                 group: _,
+                expires_on_turn_of: _,
             } = grant;
             self.mark_object(*object);
             self.mark_opt_object(*source);
@@ -1172,6 +1182,7 @@ impl<'a> ReferenceCensus<'a> {
                 target,
                 amount: _,
                 combat: _,
+                only_target: _,
             } => {
                 self.mark_opt_object(*source);
                 match target {
@@ -1643,6 +1654,7 @@ impl<'a> ReferenceCensus<'a> {
             departed_pt,
             selected_revealed: _,
             selected_library_top: _,
+            selected_by_each: _,
             heads: _,
             die_result: _,
             counters_put: _,
@@ -2026,13 +2038,26 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(*blocker);
                 }
             }
+            Decision::AllocateRedirection(allocation) => {
+                self.mark_object(allocation.source);
+                if let ProposedDamageTarget::Object(dest) = allocation.destination {
+                    self.mark_object(dest);
+                }
+                for recipient in &allocation.recipients {
+                    if let ProposedDamageTarget::Object(object) = recipient.target {
+                        self.mark_object(object);
+                    }
+                }
+            }
             Decision::OrderReplacement {
                 player: _,
                 candidates,
             } => {
                 for candidate in candidates {
                     self.mark_object(candidate.source());
-                    if let Some((dest, _)) = candidate.redirect_destination() {
+                    if let Some((crate::state::card::RedirectTarget::Exact(dest), _)) =
+                        candidate.redirect_destination()
+                    {
                         self.mark_object(dest);
                     }
                 }
@@ -2378,6 +2403,7 @@ impl<'a> ReferenceCensus<'a> {
             } => self.mark_opt_object(*source),
             Decision::PartitionPiles {
                 player: _,
+                owner: _,
                 chooser: _,
                 looked,
                 next: _,
@@ -3638,6 +3664,7 @@ impl Game {
             | Decision::OrderMeldedCards { .. }
             | Decision::AssignCombatDamage { .. }
             | Decision::OrderReplacement { .. }
+            | Decision::AllocateRedirection(_)
             | Decision::NameCard { .. }
             | Decision::ChoosePaymentX { .. }
             | Decision::ManaSpend { .. }

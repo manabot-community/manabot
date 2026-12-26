@@ -1043,6 +1043,7 @@ impl Game {
             trigger.x,
             trigger.triggering_amount,
             trigger.triggering_modes,
+            false,
             |index| {
                 !source
                     .is_some_and(|(permanent, identity)| permanent.has_chosen_mode(identity, index))
@@ -2251,10 +2252,8 @@ impl Game {
                         },
                         training_attackers,
                         &mut |leaf, member, cause| {
-                            if !matched {
-                                matched = true;
-                                emit(leaf, member, cause);
-                            }
+                            matched = true;
+                            emit(leaf, member, cause);
                         },
                     );
                     if matched {
@@ -2916,7 +2915,8 @@ impl Game {
             } if matches!(
                 condition,
                 TriggerCondition::DealsDamage {
-                    to: DamageRecipientFilter::Permanent(_),
+                    to: DamageRecipientFilter::Permanent(_)
+                        | DamageRecipientFilter::OnlyTargetPermanent(_),
                     ..
                 }
             ) =>
@@ -4234,6 +4234,7 @@ impl Game {
                 for_mana: true,
                 toward: None,
                 first_this_turn: !self.state.tapped_this_turn(permanent),
+                by: Some(player),
             };
             let fires = |event: &GameEvent| {
                 !self
@@ -4989,15 +4990,21 @@ impl Game {
                     subject,
                     toward: wanted,
                     first_this_turn: only_first,
+                    by: wanted_by,
                     ..
                 },
                 GameEvent::PermanentTapped {
                     permanent,
                     toward,
                     first_this_turn,
+                    by,
                     ..
                 },
-            ) if (wanted.is_none() || wanted == toward) && (*first_this_turn || !only_first) => {
+            ) if (wanted.is_none() || wanted == toward)
+                && (*first_this_turn || !only_first)
+                && (wanted_by.is_any()
+                    || by.is_some_and(|tapper| wanted_by.includes(source_controller, tapper))) =>
+            {
                 self.subject_matches_permanent(subject, owner, *permanent)
             }
             (
@@ -5373,6 +5380,7 @@ impl Game {
                     target,
                     combat,
                     amount,
+                    only_target,
                     ..
                 },
             ) => {
@@ -5410,6 +5418,13 @@ impl Game {
                             DamageRecipientFilter::Permanent(recipient),
                             DamageTarget::Permanent(permanent),
                         ) => self.damaged_permanent_matches(recipient, owner, *permanent),
+                        (
+                            DamageRecipientFilter::OnlyTargetPermanent(recipient),
+                            DamageTarget::Permanent(permanent),
+                        ) => {
+                            *only_target
+                                && self.damaged_permanent_matches(recipient, owner, *permanent)
+                        }
                         (DamageRecipientFilter::This, DamageTarget::Permanent(id)) => {
                             self.permanent_object(*id)
                                 .or_else(|| self.departed_permanent_lki(*id).map(|lki| lki.object))

@@ -178,6 +178,7 @@ fn comeuppance_deals_noncombat_damage_with_its_own_source() {
             target: DamageTarget::Player(PlayerId(1)),
             amount: 3,
             combat: false,
+            ..
         } if *source == comeuppance
     )));
 }

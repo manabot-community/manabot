@@ -149,20 +149,26 @@
           "condition": {"when": "BeginningOf", "step": "Upkeep"},
           "program": [
             {
-              "effect": "EachPlayerChooses",
-              "from": {
-                "select": "Each",
-                "clause": {
-                  "zones": ["Battlefield"],
-                  "untapped": true,
-                  "card_types_any": ["Artifact", "Creature", "Land"]
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [
+                {
+                  "effect": "EachPlayerChooses",
+                  "from": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "untapped": true,
+                      "card_types_any": ["Artifact", "Creature", "Land"]
+                    }
+                  },
+                  "own": true,
+                  "chooser": "TriggeringPlayer",
+                  "min": {"value": "Property", "of": "This", "property": {"Counters": "fade"}},
+                  "max": {"value": "Property", "of": "This", "property": {"Counters": "fade"}},
+                  "effects": [{"effect": "Tap", "what": "Selected"}]
                 }
-              },
-              "own": true,
-              "chooser": "TriggeringPlayer",
-              "min": {"value": "Property", "of": "This", "property": {"Counters": "fade"}},
-              "max": {"value": "Property", "of": "This", "property": {"Counters": "fade"}},
-              "effects": [{"effect": "Tap", "what": "Selected"}]
+              ]
             }
           ]
         }

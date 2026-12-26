@@ -7162,6 +7162,309 @@ fn ajani_can_decline_transformation_when_only_the_other_cat_dies() {
     assert_eq!(permanent_named(&s, "Ajani, Nacatl Pariah"), ajani);
 }
 
+/// Planar Genesis: look at four; a land to the battlefield tapped, otherwise one to hand.
+mod planar_genesis {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, pin_library_top},
+        inspect::hand,
+        play::{cast_card, pay_rest, select_cost_cards, settle},
+    };
+
+    #[test]
+    fn puts_a_land_onto_the_battlefield_tapped() {
+        let mut s = five_color_setup(&["Planar Genesis", "Bear Cub", "Forest"]);
+        clear_hand(&mut s, 0);
+        pin_library_top(&mut s, 0, &["Bear Cub", "Forest", "Bear Cub", "Bear Cub"]);
+        let before = s.battlefield_permanents_named(0, "Forest").len();
+        let spell = force_new_card_in_hand(&mut s, 0, "Planar Genesis");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            s.pass_priority();
+        }
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Forest").len(),
+            before + 1
+        );
+        assert!(hand(&s, 0).is_empty());
+    }
+
+    /// With no land among the top four, the caster takes a card to hand
+    /// instead and no land enters.
+    #[test]
+    fn without_a_land_a_card_goes_to_hand() {
+        let mut s = five_color_setup(&["Planar Genesis", "Bear Cub"]);
+        clear_hand(&mut s, 0);
+        pin_library_top(&mut s, 0, &["Bear Cub", "Bear Cub", "Bear Cub", "Bear Cub"]);
+        let lands = s.battlefield_permanents_named(0, "Forest").len();
+        let spell = force_new_card_in_hand(&mut s, 0, "Planar Genesis");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            s.pass_priority();
+        }
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), lands);
+        assert_eq!(hand(&s, 0).len(), 1);
+    }
+
+    /// The card taken to hand stays hidden from the opponent: no reveal event
+    /// and nothing in the opponent's known-hand view.
+    #[test]
+    fn the_card_taken_to_hand_is_hidden_from_the_opponent() {
+        use managym::agent::observation::Observation;
+        use managym::state::game_object::PlayerId;
+        let mut s = five_color_setup(&["Planar Genesis", "Bear Cub"]);
+        clear_hand(&mut s, 0);
+        pin_library_top(&mut s, 0, &["Bear Cub", "Bear Cub", "Bear Cub", "Bear Cub"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Planar Genesis");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            s.pass_priority();
+        }
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 1);
+        assert!(Observation::for_player(s.game(), PlayerId(1))
+            .opponent
+            .known_hand
+            .is_empty());
+        for event in s.drain_events() {
+            assert!(
+                !matches!(event, managym::flow::event::GameEvent::CardRevealed { .. }),
+                "{event:?}"
+            );
+        }
+    }
+}
+
+/// Invert Polarity: a won flip hands the spell to its caster (CR 108.4a);
+/// a lost flip counters it.
+mod invert_polarity {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, cast_owned, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+
+    /// Player 0 casts Gray Ogre, player 1 answers with Invert Polarity on
+    /// `seed`; the Ogre's controller afterwards, if it survived.
+    fn ogre_controller_after(seed: u64) -> Option<usize> {
+        let mut s = five_color_unfunded_setup(&["Gray Ogre", "Invert Polarity"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.set_player_mana_pool(0, "2R");
+        let ogre = cast_owned(&mut s, "Gray Ogre");
+        s.pass_priority();
+        s.game_mut().reseed(seed);
+        s.set_player_mana_pool(1, "UUR");
+        let polarity = force_new_card_in_hand(&mut s, 1, "Invert Polarity");
+        cast_card(&mut s, polarity);
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        s.pass_priority();
+        s.pass_priority();
+        let _ = spend_colorless;
+        settle(&mut s);
+        (0..2).find(|&p| !s.battlefield_permanents_named(p, "Gray Ogre").is_empty())
+    }
+
+    use crate::support::game::Scenario;
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{offered_targets, top_spell},
+        play::{cast, choose, target_opponent},
+    };
+    use managym::agent::action::Action;
+    use managym::state::{
+        game_object::{ObjectId, PlayerId},
+        zone::ZoneType,
+    };
+
+    /// Player 0 casts a spell via `cast_spell`; player 1 answers with Invert
+    /// Polarity on `seed`. `Some` when the flip was won: the spell is on the
+    /// stack under player 1, waiting on the retarget decision (ruling 1).
+    /// `None` when it was countered.
+    fn invert(
+        seed: u64,
+        extra: &[&str],
+        prepare: impl Fn(&mut Scenario),
+        cast_spell: impl Fn(&mut Scenario) -> ObjectId,
+    ) -> Option<Scenario> {
+        let mut names = vec!["Invert Polarity"];
+        names.extend_from_slice(extra);
+        let mut s = five_color_setup(&names);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        prepare(&mut s);
+        let spell = cast_spell(&mut s);
+        s.pass_priority();
+        s.game_mut().reseed(seed);
+        s.set_player_mana_pool(1, "UUR");
+        let polarity = force_new_card_in_hand(&mut s, 1, "Invert Polarity");
+        cast_card(&mut s, polarity);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        s.pass_priority();
+        s.pass_priority();
+        let won = s.game().state.stack_objects.iter().any(|o| {
+            matches!(o, managym::state::stack_object::StackObject::Spell(sp)
+                if sp.object == spell && sp.controller == PlayerId(1))
+        });
+        won.then_some(s)
+    }
+
+    fn first_won(
+        extra: &[&str],
+        prepare: impl Fn(&mut Scenario) + Copy,
+        cast_spell: impl Fn(&mut Scenario) -> ObjectId + Copy,
+    ) -> Scenario {
+        (0..32)
+            .find_map(|seed| invert(seed, extra, prepare, cast_spell))
+            .expect("some seed wins the flip")
+    }
+
+    fn cast_bolt(s: &mut Scenario) -> ObjectId {
+        cast(s, "Lightning Bolt");
+        target_opponent(s);
+        top_spell(s).object
+    }
+
+    /// Ruling 1: a won flip offers a retarget decision; the new controller
+    /// may aim the Bolt back at its caster.
+    #[test]
+    fn a_won_flip_offers_a_retarget() {
+        let mut s = first_won(&["Lightning Bolt"], |_| {}, cast_bolt);
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Player(PlayerId(0))));
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (17, 20));
+    }
+
+    /// Ruling 2: the new controller may keep the original target.
+    #[test]
+    fn a_won_flip_may_keep_the_original_target() {
+        let mut s = first_won(&["Lightning Bolt"], |_| {}, cast_bolt);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (20, 17));
+    }
+
+    /// A lost flip counters the spell and offers no decision.
+    #[test]
+    fn a_lost_flip_counters_without_a_retarget() {
+        let s = (0..32).find_map(|seed| {
+            let mut s = five_color_setup(&["Invert Polarity", "Lightning Bolt"]);
+            s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+            let bolt = cast_bolt(&mut s);
+            s.pass_priority();
+            s.game_mut().reseed(seed);
+            s.set_player_mana_pool(1, "UUR");
+            let polarity = force_new_card_in_hand(&mut s, 1, "Invert Polarity");
+            cast_card(&mut s, polarity);
+            assert!(s.choose_target(Target::StackSpell(bolt)));
+            s.pass_priority();
+            s.pass_priority();
+            s.game().state.stack_objects.is_empty().then_some(s)
+        });
+        let mut s = s.expect("some seed loses the flip");
+        assert!(offered_targets(&s).is_empty());
+        settle(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (20, 20));
+    }
+
+    /// Ruling 2 with CR 108.4a: "target creature you control" is judged for
+    /// the new controller, so only player 1's creature is offered.
+    #[test]
+    fn new_targets_are_legal_for_the_new_controller() {
+        let s = first_won(
+            &["Snakeskin Veil", "Hill Giant"],
+            |s| {
+                s.force_permanent_on_battlefield(1, "Hill Giant");
+            },
+            |s| {
+                let ogre = s.force_permanent_on_battlefield(0, "Hill Giant");
+                cast(s, "Snakeskin Veil");
+                assert!(s.choose_target(Target::Permanent(ogre)));
+                top_spell(s).object
+            },
+        );
+        let offered = offered_targets(&s);
+        let controllers: Vec<_> = offered
+            .iter()
+            .filter_map(|t| match t {
+                Target::Permanent(p) => {
+                    Some(s.game().state.permanents[*p].as_ref().unwrap().controller)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            controllers,
+            [PlayerId(1)],
+            "only the new controller's creature"
+        );
+    }
+
+    /// Rulings 3 and 4: the number of targets and the damage division stay
+    /// as announced while the targets may change.
+    #[test]
+    fn retargeting_keeps_the_target_count_and_division() {
+        let mut s = first_won(
+            &["Twin Bolt", "Hill Giant"],
+            |s| {
+                s.force_permanent_on_battlefield(1, "Hill Giant");
+            },
+            |s| {
+                cast(s, "Twin Bolt");
+                target_opponent(s);
+                let giant = s.battlefield_permanents_named(1, "Hill Giant")[0];
+                assert!(s.choose_target(Target::Permanent(giant)));
+                top_spell(s).object
+            },
+        );
+        while !offered_targets(&s).is_empty() {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        assert_eq!(top_spell(&s).answers.chosen.len(), 2, "still two targets");
+        settle(&mut s);
+        assert_eq!(s.life(1), 19, "one damage each, as divided at cast");
+        let giant = s.battlefield_permanents_named(1, "Hill Giant")[0];
+        assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 1);
+    }
+
+    /// Invert Polarity fizzles when its target left the stack: no flip.
+    #[test]
+    fn it_fizzles_when_the_spell_left_the_stack() {
+        let mut s = five_color_setup(&["Invert Polarity", "Lightning Bolt"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let bolt = cast_bolt(&mut s);
+        s.pass_priority();
+        let polarity = force_new_card_in_hand(&mut s, 1, "Invert Polarity");
+        cast_card(&mut s, polarity);
+        assert!(s.choose_target(Target::StackSpell(bolt)));
+        move_card(&mut s, bolt, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (20, 20));
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+
+    #[test]
+    fn a_won_flip_takes_the_spell_and_a_lost_flip_counters_it() {
+        let outcomes: Vec<_> = (0..16).map(ogre_controller_after).collect();
+        assert!(
+            outcomes.contains(&Some(1)),
+            "a won flip: caster controls it"
+        );
+        assert!(outcomes.contains(&None), "a lost flip counters it");
+        assert!(
+            !outcomes.contains(&Some(0)),
+            "never resolves for its caster"
+        );
+    }
+}
+
 /// Tune the Narrative draws a card and gives two energy.
 #[test]
 fn tune_the_narrative_draws_and_gains_two_energy() {

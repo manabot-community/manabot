@@ -62,6 +62,7 @@ fn event_log_records_damage() {
         target: DamageTarget::Player(PlayerId(1)),
         amount: 3,
         combat: false,
+        only_target: false,
     }));
 }
 

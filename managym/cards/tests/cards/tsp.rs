@@ -1736,6 +1736,101 @@ mod chromatic_star {
     }
 }
 
+/// Grapeshot: 1 damage to any target, with storm (CR 702.40a).
+mod grapeshot {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    #[test]
+    fn deals_one_damage_with_no_prior_spell() {
+        let mut s = five_color_setup(&["Grapeshot"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Grapeshot");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 19);
+    }
+
+    #[test]
+    fn storm_copies_once_per_spell_cast_before_it() {
+        let mut s = five_color_setup(&["Grapeshot", "Lightning Bolt"]);
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        let spell = force_new_card_in_hand(&mut s, 0, "Grapeshot");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 20 - 3 - 1 - 1);
+    }
+}
+
+/// Lightning Axe: discard a card or pay {5} as an additional cost.
+mod lightning_axe {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{cast_card, pay_rest, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    #[test]
+    fn five_damage_to_a_creature_paying_the_mana_branch() {
+        let mut s = five_color_setup(&["Lightning Axe", "Craw Wurm"]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let wurm_card = card_of(&s, wurm);
+        let spell = force_new_card_in_hand(&mut s, 0, "Lightning Axe");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, wurm_card), Some(ZoneType::Graveyard));
+    }
+
+    /// Ruling 2021-03-19: its mana value is 1 whichever additional cost is paid.
+    #[test]
+    fn mana_value_is_one_with_either_additional_cost() {
+        use crate::support::{game::clear_hand, inspect::top_spell};
+        for discard in [false, true] {
+            let mut s = five_color_setup(&["Lightning Axe", "Craw Wurm", "Bear Cub"]);
+            let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+            clear_hand(&mut s, 0);
+            let spell = force_new_card_in_hand(&mut s, 0, "Lightning Axe");
+            if discard {
+                force_new_card_in_hand(&mut s, 0, "Bear Cub");
+            }
+            cast_card(&mut s, spell);
+            for _ in 0..4 {
+                match s.action_space().kind {
+                    managym::agent::action::ActionSpaceKind::Modal => {
+                        crate::support::play::choose_mode(&mut s, if discard { 0 } else { 1 })
+                    }
+                    managym::agent::action::ActionSpaceKind::ChooseTarget => {
+                        assert!(s.choose_target(Target::Permanent(wurm)))
+                    }
+                    managym::agent::action::ActionSpaceKind::LookAndSelect => {
+                        crate::support::play::select_cost_cards(&mut s)
+                    }
+                    _ => break,
+                }
+            }
+            pay_rest(&mut s);
+            assert_eq!(
+                s.game().state[top_spell(&s).object].mana_value_with_x(0),
+                1,
+                "discard branch: {discard}"
+            );
+        }
+    }
+}
+
 /// Hardcast from hand (returns target creature and goes to graveyard), then
 /// flashback from graveyard by sacrificing three creatures (returns target
 /// creature and is exiled when it leaves the stack).

@@ -3852,15 +3852,19 @@ impl Game {
                                 .into_iter()
                                 .find(|(offered, _)| *offered == chosen)?;
                             *source = DamageSource::Exact(pinned);
-                        } else if let DamageTransform::RedirectNext {
+                        }
+                        if let DamageTransform::RedirectNext {
                             to: to @ RedirectTarget::Selected,
                             ..
                         } = transform
                         {
-                            let Target::Permanent(id) = frame.primary_target()? else {
-                                return None;
+                            *to = match frame.primary_target()? {
+                                Target::Permanent(id) => {
+                                    RedirectTarget::Exact(self.permanent_object(id)?)
+                                }
+                                Target::Player(player) => RedirectTarget::ExactPlayer(player),
+                                _ => return None,
                             };
-                            *to = RedirectTarget::Exact(self.permanent_object(id)?);
                         }
                     }
                 }
@@ -4628,7 +4632,13 @@ impl Game {
             Effect::Tap { what } => {
                 self.break_simultaneous_batch();
                 for id in self.selected_permanents(what, frame) {
-                    self.tap_in_batch(id, false);
+                    let by = match (frame.selected_by_each, *what == ObjectSelector::Selected) {
+                        (true, true) => self.state.permanents[id]
+                            .as_ref()
+                            .map_or(frame.controller, |permanent| permanent.controller),
+                        _ => frame.controller,
+                    };
+                    self.tap_in_batch(id, false, Some(by));
                 }
                 None
             }
@@ -5584,8 +5594,26 @@ impl Game {
                 frame.moved.clear();
                 frame.moved_from = Default::default();
                 let player = self.selected_player(player, frame)?;
+                let permanents = self.selected_permanents(what, frame);
+                if permanents.is_empty() {
+                    // CR 108.4a: a spell's controller on the stack changes
+                    // for as long as it stays there, whatever the duration.
+                    for target in self.select_stack_targets(what, frame) {
+                        let Target::StackSpell(spell) = target else {
+                            continue;
+                        };
+                        let index = self.stack_index_of(target)?;
+                        if let StackObject::Spell(on_stack) =
+                            &mut self.state.stack_objects_mut()[index]
+                        {
+                            on_stack.controller = player;
+                            frame.moved.push(spell);
+                        }
+                    }
+                    return None;
+                }
                 let mut affected = Vec::new();
-                for id in self.selected_permanents(what, frame) {
+                for id in permanents {
                     let permanent = self.live_permanent(id);
                     affected.push(Affected::Object(permanent.object));
                     if permanent.controller != player {
@@ -5693,6 +5721,8 @@ impl Game {
                         origin,
                         group,
                         keyword: *keyword,
+                        expires_on_turn_of: (*until == PlayDuration::UntilYourNextTurn)
+                            .then_some(frame.controller),
                         source: match until {
                             PlayDuration::WhileControllingSource
                             | PlayDuration::WhileSourceOnBattlefield
@@ -6360,6 +6390,7 @@ impl Game {
                         );
                     } else {
                         self.supersede_copy_effects(object);
+                        self.state.clear_printed_ability_uses(object);
                         self.state[object].become_copy_of_values(values, faces, &exceptions);
                         self.state[object].link_retained_activation(retained_link);
                     }
@@ -6400,6 +6431,15 @@ impl Game {
                     ObjectSelector::Triggering | ObjectSelector::Attached => {
                         vec![self.select_one_or_lki(of, frame)?]
                     }
+                    // Each remembered object as it last was (CR 608.2h).
+                    ObjectSelector::Remembered => frame
+                        .remembered
+                        .iter()
+                        .map(|binding| binding.object)
+                        .filter(|object| {
+                            self.state.live(*object).is_some() || self.object_lki(*object).is_some()
+                        })
+                        .collect(),
                     selector => self.select(selector, frame),
                 };
                 if copied.is_empty() {
@@ -7585,6 +7625,7 @@ impl Game {
                     .collect();
                 (!looked.is_empty()).then_some(Decision::PartitionPiles {
                     player: splitter,
+                    owner: chooser,
                     chooser,
                     looked,
                     next: 0,
@@ -7596,11 +7637,19 @@ impl Game {
             Effect::SeparatePiles {
                 look,
                 public,
+                controller_splits,
                 permanents_of: None,
             } => {
                 let owner = frame.controller;
                 let looked = self.library_top_objects(owner, *look);
                 let opponent = self.next_player(owner);
+                // CR 700.3: the controller separates and an opponent chooses
+                // for a public split only when the card says so.
+                let (splitter, chooser) = if *public && !*controller_splits {
+                    (opponent, owner)
+                } else {
+                    (owner, opponent)
+                };
                 if *public {
                     self.reveal_cards(&looked);
                     self.reveal_library_objects(owner, &looked);
@@ -7609,7 +7658,7 @@ impl Game {
                 }
                 Some(if looked.is_empty() {
                     Decision::ChoosePile {
-                        player: if *public { owner } else { opponent },
+                        player: chooser,
                         owner,
                         looked,
                         face_up: Vec::new(),
@@ -7618,8 +7667,9 @@ impl Game {
                     }
                 } else {
                     Decision::PartitionPiles {
-                        player: if *public { opponent } else { owner },
-                        chooser: if *public { owner } else { opponent },
+                        player: splitter,
+                        owner,
+                        chooser,
                         looked,
                         next: 0,
                         face_up: Vec::new(),
@@ -8205,7 +8255,11 @@ impl Game {
     /// The first object `what` names. A triggering, remembered or enchanted
     /// permanent that has left is read as it last existed (CR 608.2h), for verbs that use its
     /// characteristics: a copy's values, a damage source.
-    fn select_one_or_lki(&self, what: &ObjectSelector, frame: &EffectFrame) -> Option<ObjectId> {
+    pub(crate) fn select_one_or_lki(
+        &self,
+        what: &ObjectSelector,
+        frame: &EffectFrame,
+    ) -> Option<ObjectId> {
         if let (ObjectSelector::Triggering, Some(Target::Permanent(id))) = (what, frame.context) {
             return self
                 .permanent_object(id)
@@ -9267,19 +9321,25 @@ impl Game {
     ) -> impl Iterator<Item = Target> + 'a {
         let requirement = requirement.into();
         let linked = source.map(|source| self.linked_with(source.object(), linked_set));
+        let mut fits = self.target_clause_filter(
+            requirement,
+            targeting,
+            source,
+            x,
+            spent,
+            follows_departure,
+            trigger_context,
+            triggering_player,
+            &[],
+        );
+        let token_names = std::cell::OnceCell::new();
         self.target_candidates(requirement.spec, targeting.controller, linked)
-            .filter(self.target_clause_filter(
-                requirement,
-                targeting,
-                linked.map_or(Asker::Rules, Asker::Linked),
-                source,
-                x,
-                spent,
-                follows_departure,
-                trigger_context,
-                triggering_player,
-                &[],
-            ))
+            .filter(move |target| {
+                let asker = linked.as_ref().map_or(Asker::Rules, |source| {
+                    Asker::TargetList(source, &token_names)
+                });
+                fits(target, asker)
+            })
     }
 
     /// Check a single target against the current board, including at resolution (CR 608.2b).
@@ -9297,12 +9357,12 @@ impl Game {
         triggering_player: Option<PlayerId>,
         remembered: &[crate::state::binding::ObjectBinding],
     ) -> bool {
+        let asker = source.map_or(Asker::Rules, |source| {
+            Asker::Linked(self.linked_with(source.object(), linked_set))
+        });
         self.target_clause_filter(
             requirement.into(),
             *targeting,
-            source.map_or(Asker::Rules, |source| {
-                Asker::Linked(self.linked_with(source.object(), linked_set))
-            }),
             source,
             x,
             spent,
@@ -9310,7 +9370,7 @@ impl Game {
             trigger_context,
             triggering_player,
             remembered,
-        )(&target)
+        )(&target, asker)
     }
 
     pub(super) fn target_fits_pending_spell_clause<'a>(
@@ -9324,7 +9384,6 @@ impl Game {
         self.target_clause_filter(
             requirement.into(),
             *targeting,
-            Asker::PendingSpell(face),
             None,
             x,
             PaymentReceipt::none(),
@@ -9332,14 +9391,13 @@ impl Game {
             None,
             None,
             &[],
-        )(&target)
+        )(&target, Asker::PendingSpell(face))
     }
 
     fn target_clause_filter<'a>(
         &'a self,
         requirement: TargetClauseRef<'a>,
         targeting: TargetingSource,
-        asker: Asker<'a>,
         source: Option<AbilitySource>,
         x: i32,
         spent: &'a PaymentReceipt,
@@ -9347,7 +9405,7 @@ impl Game {
         trigger_context: Option<Target>,
         triggering_player: Option<PlayerId>,
         remembered: &'a [crate::state::binding::ObjectBinding],
-    ) -> impl FnMut(&Target) -> bool + 'a {
+    ) -> impl FnMut(&Target, Asker<'_>) -> bool + 'a {
         // Every candidate sees the same board. A later target choice or resolution
         // creates its own filter and reads the limit from that position.
         let mut mana_value_limit = None;
@@ -9362,7 +9420,7 @@ impl Game {
             frame.targets.reserve(1);
             (condition, frame)
         });
-        move |&target| {
+        move |&target, asker| {
             if !self.target_is_legal(target, requirement.spec, &targeting, asker)
                 || (requirement.another()
                     && source.is_some_and(|source| {

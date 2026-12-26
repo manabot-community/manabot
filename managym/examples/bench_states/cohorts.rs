@@ -85,5 +85,10 @@ cohorts! {
     cube_alternate_faces => "cube_alternate_faces.rs",
     standard_staples => "standard_staples.rs",
     woe => "woe.rs",
+    big => "big.rs",
     woe_instants => "woe_instants.rs",
+    woe_creatures => "woe_creatures.rs",
+    woe_permanents => "woe_permanents.rs",
+    cube_spell_events => "cube_spell_events.rs",
+    woe_triggers => "woe_triggers.rs",
 }

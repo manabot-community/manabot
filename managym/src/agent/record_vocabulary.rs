@@ -405,6 +405,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         predicate: creature(),
         another: true,
         attached_to_source: false,
+        distinct_names: true,
     };
     let activated = || Box::new(ActivatedAbilityDefinition::default());
     let triggered = || Box::new(Ability::enters(Vec::new()));
@@ -706,6 +707,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Any,
         Permanent(Box::new(TriggerSubject::This)),
         EnchantedPlayer,
+        OnlyTargetPermanent(Box::new(TriggerSubject::This)),
     );
     witnesses!(out, PreventionCounterRecipient; DamagedPermanent, PreventionSource);
     witnesses!(out, PreventionCounterAmount; PreventedDamage, Fixed(1));
@@ -731,9 +733,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ReplaceWithCounters(counter),
         RedirectNext { amount: 1, to: RedirectTarget::Selected },
     );
-    witnesses!(out, RedirectTarget; Selected, ; omit Exact);
+    witnesses!(out, RedirectTarget; Selected, ; omit Exact, ExactPlayer);
     witnesses!(out, PlayDuration;
-        ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, WhileInZone, UntilAnotherExiledWithSource,
+        ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, UntilYourNextTurn, WhileInZone, UntilAnotherExiledWithSource,
         WhileControllingSource, WhileSourceOnBattlefield, WhileSourceFunctions, WhileInExileAfterThisTurn,
     );
     witnesses!(out, PlayFace; Any, FrontOnly, TransformedBack, AdventureOnly, BestowOnly);
@@ -748,6 +750,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &CandidateEffect::ReboundExile);
     register_rules(out, &CandidateEffect::BuybackHand);
     register_rules(out, &CandidateEffect::MadnessExile);
+    register_rules(out, &CandidateEffect::Dredge(3));
     witnesses!(out, ManaSpending; AnyColor, AnyType);
     witnesses!(out, CreatureTypes;
         Listed(vec!["Wizard".into()]),
@@ -952,6 +955,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         SetEnchant(Box::new(crate::state::effect::EnchantCreature::Selected(ObjectSelector::Moved))),
         LoyaltyAtInstantSpeed(predicate()),
         CantCast(predicate()),
+        CantActivate(predicate()),
         CantDrawMoreThan(1),
         ExtraLoyaltyActivations(2),
         AttackTax(ManaCost::parse("{2}")),
@@ -981,7 +985,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             UnlimitedLandPlays,
             NextCreatureCastFlash, NextSpellFree, NextSpellHasStorm, CreatureRule, BlockRestriction,
             LifeTotalCantChange, PayLifeToAddMana, ExileLibraryInsteadOfPayLife,
-            CantActivatePowerUp, CantGainLife, CantDraw, CastOnlyFromHand, CastOnlyAsSorcery, CantCastOrActivateNonmana, CantCastOrActivate, HandRevealed,
+            CantActivatePowerUp, CantGainLife, CantDraw, CastOnlyFromHand, CantPlayFromHand, CastOnlyAsSorcery, CantCastOrActivateNonmana, CantCastOrActivate, HandRevealed,
             FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation, ExtraBoastActivation,
             SeesOpponentsHands, ControlledWhileSearchingLibrary, SearchedCardsExiled, PayLifeForMana,
             CantLoseAndOpponentsCantWin, DamageLifeFloor,
@@ -1191,6 +1195,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             plotted: true,
             harmonize: true,
             adventure_only: true,
+            until_next_turn_of: Some(true),
         },
     );
     register_rules(

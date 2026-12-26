@@ -317,6 +317,10 @@ pub enum Modification<N = i32> {
     CantGainLife,
     /// The affected player can cast spells only from their hand.
     CastOnlyFromHand,
+    /// The affected player can't play lands or cast spells from their hand
+    /// (CR 101.2, 305.1, 601.1a). Other zones and activated abilities of hand
+    /// cards are untouched.
+    CantPlayFromHand,
     /// The affected player can cast spells only any time they could cast a
     /// sorcery (CR 307.5, 101.2): this beats flash and resolution-time casts.
     CastOnlyAsSorcery,
@@ -325,6 +329,10 @@ pub enum Modification<N = i32> {
     /// The affected player can't cast spells or activate abilities, mana
     /// abilities included (CR 101.2, 602.5, 605.3a).
     CantCastOrActivate,
+    /// The affected player can't activate abilities, mana abilities included
+    /// (CR 605.3a), of the battlefield permanents the predicate matches.
+    /// Cards in other zones are untouched (CR 109.2).
+    CantActivate(Box<crate::predicate::CardPredicate>),
     /// The affected player plays with their hand revealed (CR 402.3).
     HandRevealed,
     /// The affected player can't lose the game and their opponents can't win it.
@@ -389,6 +397,41 @@ pub enum Modification<N = i32> {
     /// CR 305.2: no limit on the number of lands played on your turn.
     UnlimitedLandPlays,
     AttackRequirement(Box<RequiredDefender>),
+}
+
+impl Modification<EffectValue> {
+    /// The record's form, with every amount resolved.
+    ///
+    /// CR 608.2h: a spell-cost amount ("cost {X} less, where X is the life you
+    /// lost this turn") is fixed as the effect resolves, not re-read at each
+    /// cast. CR 107.1b: a negative amount counts as 0.
+    pub fn resolve(&self, mut amount: impl FnMut(&EffectValue) -> i32) -> Modification<i32> {
+        if let Self::SpellCost(modifier) = self {
+            use super::cost_modification::{CostChange, ManaAmount};
+            let (CostChange::Reduce {
+                amount: ManaAmount::Generic(value),
+                ..
+            }
+            | CostChange::Increase(ManaAmount::Generic(value))) = &modifier.change
+            else {
+                return self.map_amount(amount);
+            };
+            if !matches!(value, EffectValue::Fixed(_)) {
+                let locked = EffectValue::Fixed(amount(value).max(0));
+                let mut fixed = (**modifier).clone();
+                if let CostChange::Reduce {
+                    amount: ManaAmount::Generic(v),
+                    ..
+                }
+                | CostChange::Increase(ManaAmount::Generic(v)) = &mut fixed.change
+                {
+                    *v = locked;
+                }
+                return Modification::SpellCost(Arc::new(fixed));
+            }
+        }
+        self.map_amount(amount)
+    }
 }
 
 impl<N> Modification<N> {
@@ -473,6 +516,7 @@ impl<N> Modification<N> {
             | Self::LifeTotalCantChange
             | Self::CantActivatePowerUp
             | Self::CantCast(_)
+            | Self::CantActivate(_)
             | Self::CantCastMoreThan { .. }
             | Self::Hexproof
             | Self::Control
@@ -480,6 +524,7 @@ impl<N> Modification<N> {
             | Self::AllCreatureTypes
             | Self::CantGainLife
             | Self::CastOnlyFromHand
+            | Self::CantPlayFromHand
             | Self::CastOnlyAsSorcery
             | Self::CantCastOrActivateNonmana
             | Self::CantCastOrActivate
@@ -591,9 +636,11 @@ impl<N> Modification<N> {
             | Self::OpponentEffectsCantCauseDiscard
             | Self::OpponentEffectsCantCauseSacrifice
             | Self::CastOnlyFromHand
+            | Self::CantPlayFromHand
             | Self::CastOnlyAsSorcery
             | Self::CantCastOrActivateNonmana
             | Self::CantCastOrActivate
+            | Self::CantActivate(_)
             | Self::HandRevealed
             | Self::FirstCoinFlipWins
             | Self::ReuseExhaustOnceEachTurn
@@ -650,11 +697,6 @@ impl<N> Modification<N> {
             }
             _ => false,
         }
-    }
-
-    /// The record's form, with every amount resolved.
-    pub fn resolve(&self, amount: impl FnMut(&N) -> i32) -> Modification<i32> {
-        self.map_amount(amount)
     }
 
     pub fn map_amount<M>(&self, mut amount: impl FnMut(&N) -> M) -> Modification<M> {
@@ -739,6 +781,7 @@ impl<N> Modification<N> {
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
             Self::CantActivatePowerUp => Modification::CantActivatePowerUp,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),
+            Self::CantActivate(permanents) => Modification::CantActivate(permanents.clone()),
             Self::CantCastMoreThan { spells, each_turn } => Modification::CantCastMoreThan {
                 spells: spells.clone(),
                 each_turn: *each_turn,
@@ -751,6 +794,7 @@ impl<N> Modification<N> {
                 Modification::OpponentEffectsCantCauseSacrifice
             }
             Self::CastOnlyFromHand => Modification::CastOnlyFromHand,
+            Self::CantPlayFromHand => Modification::CantPlayFromHand,
             Self::CastOnlyAsSorcery => Modification::CastOnlyAsSorcery,
             Self::CantCastOrActivateNonmana => Modification::CantCastOrActivateNonmana,
             Self::CantCastOrActivate => Modification::CantCastOrActivate,
@@ -1873,6 +1917,22 @@ impl EffectRecords {
                 }
             }
         }
+    }
+
+    /// Whether any depleting redirection shield is live (CR 614.9).
+    pub fn has_redirection(&self) -> bool {
+        self.iter().any(|record| {
+            matches!(
+                &record.modification,
+                Modification::Replacement(effect) if matches!(
+                    &**effect,
+                    ReplacementEffect::ModifyDamage {
+                        transform: DamageTransform::RedirectNext { .. },
+                        ..
+                    }
+                )
+            )
+        })
     }
 
     /// Spend `moved` of the redirection `timestamp` names (CR 615.7), dropping

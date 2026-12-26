@@ -148,6 +148,10 @@ pub enum GameEvent {
         /// Combat damage (CR 510.2); everything else is noncombat damage.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         combat: bool,
+        /// A spell dealt it to the one permanent all its targets name
+        /// (CR 115.1, 115.9c), read while the spell is still on the stack.
+        #[serde(skip)]
+        only_target: bool,
     },
     LifeChanged {
         player: PlayerId,
@@ -252,6 +256,10 @@ pub enum GameEvent {
         /// It had not become tapped yet this turn.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         first_this_turn: bool,
+        /// The player who tapped it (CR 701.26a); `None` when no player did,
+        /// as in a regeneration replacement (CR 701.19a).
+        #[serde(skip)]
+        by: Option<PlayerId>,
     },
     /// A permanent transitioned from tapped to untapped.
     PermanentUntapped {

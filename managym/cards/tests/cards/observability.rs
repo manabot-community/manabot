@@ -424,6 +424,8 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::CantLoseAndOpponentsCantWin),
         (true, Modification::DamageLifeFloor),
         (true, Modification::CantActivatePowerUp),
+        (true, Modification::CantActivate(Box::default())),
+        (true, Modification::CantPlayFromHand),
         (true, Modification::CantCast(Box::default())),
         (
             true,
@@ -1458,6 +1460,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::SeparatePiles {
             look: 5,
             public: false,
+            controller_splits: false,
             permanents_of: None,
         },
         Effect::surveil(1),
@@ -2091,6 +2094,16 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             min_amount: Some(4),
             max_amount: None,
         },
+        TriggerCondition::DealsDamage {
+            kind: DamageKind::Noncombat,
+            source: TriggerSubject::you_control(CardPredicate::creature()),
+            to: DamageRecipientFilter::OnlyTargetPermanent(Box::new(TriggerSubject::any(
+                CardPredicate::creature(),
+            ))),
+            per: managym_state::ability::Per::Object,
+            min_amount: None,
+            max_amount: None,
+        },
         TriggerCondition::PlaysExiledWithThis { who: Actor::You },
         TriggerCondition::plays_land(
             Actor::AnyPlayer,
@@ -2155,6 +2168,14 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             toward: None,
             per: managym_state::ability::Per::Object,
             first_this_turn: false,
+            by: Actor::AnyPlayer,
+        },
+        TriggerCondition::BecomesTapped {
+            subject: this(),
+            toward: None,
+            per: managym_state::ability::Per::Object,
+            first_this_turn: false,
+            by: Actor::You,
         },
         TriggerCondition::BecomesUntapped {
             subject: TriggerSubject::Attached,
@@ -2514,6 +2535,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Jegantha, the Wellspring",
             "iko",
             "jegantha_requires_distinct_printed_symbols",
+        ),
+        StaticAbility::Dredge(_) => witnessed(
+            "StaticAbility::Dredge",
+            Seen::Actions("an optional draw replacement offered while the card is in the graveyard"),
+            "Life from the Loam",
+            "rav",
+            "replaces_a_spell_draw_with_mill_three_and_return",
         ),
         StaticAbility::HasChosenCreatureType => witnessed("StaticAbility::HasChosenCreatureType", Seen::Via("effective subtype and entry choice fact"), "Adaptive Automaton", "m12", "entry_choice_adaptive_automaton"),
         StaticAbility::HasChosenBasicLandType => witnessed("StaticAbility::HasChosenBasicLandType", Seen::Via("effective subtype and entry choice fact"), "Multiversal Passage", "spm", "multiversal_passage_is_the_chosen_type_and_asks_before_the_life_payment"),
@@ -3366,6 +3394,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             predicate: CardPredicate::creature(),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         })),
         AdditionalCost::kicker(ManaCost::parse("{4}")),
         AdditionalCost::Entwine(PaymentCost::Mana(ManaCost::parse("{1}{R}"))),
