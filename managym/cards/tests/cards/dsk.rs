@@ -6592,10 +6592,7 @@ mod dsk3_slice2 {
         let ogre = target_creature(&mut s, false);
         let card = card_of(&s, ogre);
         cast_at(&mut s, "Come Back Wrong", &[Target::Permanent(ogre)]);
-        crate::support::play::pass_until(
-            &mut s,
-            managym::agent::action::ActionSpaceKind::Priority,
-        );
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Priority);
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
         assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
@@ -6610,8 +6607,16 @@ mod dsk3_slice2 {
         let mut s = setup("Come Back Wrong", &["Darksteel Colossus"]);
         let colossus = s.force_permanent_on_battlefield(1, "Darksteel Colossus");
         cast_at(&mut s, "Come Back Wrong", &[Target::Permanent(colossus)]);
-        assert_eq!(s.battlefield_permanents_named(0, "Darksteel Colossus").len(), 0);
-        assert_eq!(s.battlefield_permanents_named(1, "Darksteel Colossus").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Darksteel Colossus")
+                .len(),
+            0
+        );
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Darksteel Colossus")
+                .len(),
+            1
+        );
     }
 
     #[test]
@@ -6660,10 +6665,7 @@ mod dsk3_slice2 {
         settle(&mut s);
         assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
         assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
-        assert_eq!(
-            crate::support::cards::cant_block_sources(&s, ogre).len(),
-            1
-        );
+        assert_eq!(crate::support::cards::cant_block_sources(&s, ogre).len(), 1);
     }
 
     #[test]
@@ -6706,5 +6708,42 @@ mod dsk3_slice2 {
         assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Graveyard));
         assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
         assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+    }
+
+    #[test]
+    fn lets_play_a_game_offers_more_modes_only_with_delirium() {
+        for (types, more) in [(2, false), (3, false), (4, true)] {
+            let mut s = setup(
+                "Let's Play a Game",
+                &["Lightning Bolt", "Plains", "Sol Ring"],
+            );
+            for name in ["Hill Giant", "Lightning Bolt", "Plains", "Sol Ring"]
+                .iter()
+                .take(types)
+            {
+                plant_in_graveyard(&mut s, 0, name);
+            }
+            cast(&mut s, "Let's Play a Game");
+            choose_mode(&mut s, if more { 0 } else { 2 });
+            let offered_more = s
+                .action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, managym::agent::action::Action::Decline { .. }));
+            assert_eq!(offered_more, more, "{types} card types in graveyard");
+            if more {
+                choose_mode(&mut s, 2);
+                let again = s
+                    .action_space()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, managym::agent::action::Action::Decline { .. }));
+                assert!(!again, "all three modes chosen");
+            }
+            spend_colorless(&mut s);
+            settle(&mut s);
+            s.assert_life(1, 17);
+            s.assert_life(0, 23);
+        }
     }
 }
