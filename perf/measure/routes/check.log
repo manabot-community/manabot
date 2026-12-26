@@ -1,0 +1,50 @@
+before.waltz 12161968819 342.75
+after.waltz 12184245410 338.543
+repeat_before.waltz 12161473931 342.508
+repeat_after.waltz 12394982681 344.85
+before.small 2379686908 64.574
+after.small 2425403496 64.803
+repeat_before.small 2380488810 64.57
+repeat_after.small 2380256639 64.675
+before.granted 24169021947
+after.granted 13082057099
+repeat_before.granted 24110529055
+repeat_after.granted 13049861535
+steps before matched [143573614047661880] 25328757548
+{'games': 512, 'capped': 0, 'steps': 119452, 'elapsed_s': 1.926014, 'steps_per_s': 62020.3, 'digest': 143573614047661880}
+steps after matched [143573614047661880] 25376061833
+{'games': 512, 'capped': 0, 'steps': 119452, 'elapsed_s': 1.884444, 'steps_per_s': 63388.4, 'digest': 143573614047661880}
+search before matched [315857608085864485, 4742163620004439216, 17561986124750677614] 287451463045
+23.776172879 0.570520542
+search after matched [315857608085864485, 4742163620004439216, 17561986124750677614] 287500591063
+28.266261494000002 0.607073334
+focus 66 4e1397c9ccaa1a559004421245f9002996697bdfb45d0da477a5141a0c09189b
+4 [('ms', 0.078375, 0.084083, -7.28)]
+granted 4 0.824083 0.7088329999999999 {'cap_hits': 24, 'simulations': 24}
+8 [('ms', 0.146792, 0.152959, -4.2)]
+granted 8 2.129667 1.323083 {'cap_hits': 40, 'simulations': 40}
+16 [('ms', 0.346667, 0.35783400000000004, -3.22)]
+granted 16 6.035667 3.092417 {'cap_hits': 72, 'simulations': 72}
+alloc 66 4e1397c9ccaa1a559004421245f9002996697bdfb45d0da477a5141a0c09189b
+4 [('allocations', 878, 918, -4.56), ('allocated_bytes', 208337, 209009, -0.32)]
+granted 4 None None {'cap_hits': 24, 'simulations': 24}
+8 [('allocations', 1938, 2018, -4.13), ('allocated_bytes', 511187, 512531, -0.26)]
+granted 8 None None {'cap_hits': 40, 'simulations': 40}
+16 [('allocations', 4618, 4778, -3.46), ('allocated_bytes', 1408319, 1411007, -0.19)]
+granted 16 None None {'cap_hits': 72, 'simulations': 72}
+reverse search after matched 287284033272 {'worst_overall_s': 0.563, 'total_overall_s': 23.498}
+reverse search before matched 287790185733 {'worst_overall_s': 0.795, 'total_overall_s': 26.992}
+reverse steps after matched 25327345300 {'games': 512, 'capped': 0, 'steps': 119452, 'elapsed_s': 2.068042, 'steps_per_s': 57760.9, 'digest': 143573614047661880}
+reverse steps before matched 25339013814 {'games': 512, 'capped': 0, 'steps': 119452, 'elapsed_s': 2.07282, 'steps_per_s': 57627.8, 'digest': 143573614047661880}
+4 actions [('allocations', 7, 7, 0.0), ('allocated_bytes', 840, 840, 0.0)]
+4 search [('allocations', 6657, 5381, 19.17), ('allocated_bytes', 1686495, 1604831, 4.84)]
+8 actions [('allocations', 12, 12, 0.0), ('allocated_bytes', 1736, 1736, 0.0)]
+8 search [('allocations', 15655, 10495, 32.96), ('allocated_bytes', 3369680, 3039440, 9.8)]
+16 actions [('allocations', 23, 23, 0.0), ('allocated_bytes', 3832, 3832, 0.0)]
+16 search [('allocations', 45757, 25227, 44.87), ('allocated_bytes', 9091928, 7778008, 14.45)]
+4 actions [('ms', 0.000792, 0.001, -26.26)]
+4 search [('ms', 0.824083, 0.7088329999999999, 13.99)]
+8 actions [('ms', 0.001542, 0.001584, -2.72)]
+8 search [('ms', 2.129667, 1.323083, 37.87)]
+16 actions [('ms', 0.003, 0.003, 0.0)]
+16 search [('ms', 6.035667, 3.092417, 48.76)]

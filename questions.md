@@ -3,3 +3,5 @@ Compression keeps the base SLD printing for Palace Jailer. The December 18 bulk 
 Card-perf uses a git archive of the Workspace base 3ff111fc39 in local scratch for the comparison binaries. For Say Its Name, keep four copies fixed and vary the other graveyard cards. Use the actual printed Gremlin token for Waltz of Rage.
 
 Engine measurement keeps the earlier card-perf comparison and pairs the synced candidate with the new Workspace base 86bc346138, since the sync changed engine code. Keep inherited findings in the engine-performance section of the plan under the no-additional-Work directive.
+
+Slice 3 uses the saved Slice 2 executables and limits release builds to the specifically requested benchmark examples. The extra per-action probe compares the two benchmark-feature libraries, separate from the uninstrumented timing pairs. Keep the probe and measurements local in perf/measure/routes/.
