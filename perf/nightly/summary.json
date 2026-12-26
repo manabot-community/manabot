@@ -1,0 +1,498 @@
+{
+  "commit": "8c713beb21f21c39fbe25ca75bd535dde1abad99",
+  "states": [
+    {
+      "state": "delirium-modes",
+      "suite": "dsk_spells",
+      "rows": 87,
+      "digest": "740e6135874b8b4eaa1cbb420b6fe72fc99120cde9479b57253b1185516db3d3",
+      "wall_s": 0.04608416697010398,
+      "cpu_s": 0.039292,
+      "peak_rss_bytes": 57573376,
+      "instructions_retired": 535976598,
+      "max_ms": 0.308792,
+      "worst_cell": "delirium-modes[16]/priority/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "delirium-modes[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "delirium-modes[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "delirium-modes[4]/priority/actions"
+        },
+        "boards": {
+          "value": 22,
+          "cell": "delirium-modes[4]/mode-1/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "delirium-modes[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "delirium-modes[4]/priority/actions"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "delirium-modes[4]/priority/actions"
+        },
+        "plans": {
+          "value": 12,
+          "cell": "delirium-modes[4]/mode-0/search"
+        },
+        "simulations": {
+          "value": 12,
+          "cell": "delirium-modes[4]/priority/search"
+        },
+        "cap_hits": {
+          "value": 12,
+          "cell": "delirium-modes[4]/priority/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "parting-targets",
+      "suite": "dsk_spells",
+      "rows": 108,
+      "digest": "45e194a61ca8ae6f1ec95a49ba78298f6d1f995cae74016d4b8ba15025880ce3",
+      "wall_s": 0.06723387498641387,
+      "cpu_s": 0.058740999999999995,
+      "peak_rss_bytes": 58015744,
+      "instructions_retired": 809424616,
+      "max_ms": 1.1607500000000002,
+      "worst_cell": "parting-targets[16]/target-3/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "parting-targets[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "parting-targets[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "parting-targets[4]/priority/actions"
+        },
+        "boards": {
+          "value": 145,
+          "cell": "parting-targets[16]/target-3/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "parting-targets[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "parting-targets[4]/priority/actions"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "parting-targets[4]/priority/actions"
+        },
+        "plans": {
+          "value": 68,
+          "cell": "parting-targets[16]/target-0/search"
+        },
+        "simulations": {
+          "value": 68,
+          "cell": "parting-targets[16]/target-0/search"
+        },
+        "cap_hits": {
+          "value": 68,
+          "cell": "parting-targets[16]/target-0/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "clobbering-targets",
+      "suite": "dsk_spells",
+      "rows": 87,
+      "digest": "c815eddfbab72737f9cf6e5defe1ecb96835393902a8753410bf2c6d96d54198",
+      "wall_s": 0.05719191598473117,
+      "cpu_s": 0.048077999999999996,
+      "peak_rss_bytes": 57475072,
+      "instructions_retired": 657044970,
+      "max_ms": 1.1175,
+      "worst_cell": "clobbering-targets[16]/target-0/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "clobbering-targets[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "clobbering-targets[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "clobbering-targets[4]/priority/actions"
+        },
+        "boards": {
+          "value": 99,
+          "cell": "clobbering-targets[16]/target-1/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "clobbering-targets[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "clobbering-targets[4]/priority/actions"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "clobbering-targets[4]/priority/actions"
+        },
+        "plans": {
+          "value": 64,
+          "cell": "clobbering-targets[16]/target-0/search"
+        },
+        "simulations": {
+          "value": 64,
+          "cell": "clobbering-targets[16]/target-0/search"
+        },
+        "cap_hits": {
+          "value": 64,
+          "cell": "clobbering-targets[16]/target-0/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "agony-targets",
+      "suite": "dsk_spells",
+      "rows": 66,
+      "digest": "3c2b6000ba01d1ee424b1f8d9b0c0453c98e1aaa66a906bbfd055f5648bd5498",
+      "wall_s": 0.0626074590254575,
+      "cpu_s": 0.048219,
+      "peak_rss_bytes": 57835520,
+      "instructions_retired": 656765172,
+      "max_ms": 1.3901670000000002,
+      "worst_cell": "agony-targets[16]/target-0/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "agony-targets[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "agony-targets[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "agony-targets[4]/priority/actions"
+        },
+        "boards": {
+          "value": 256,
+          "cell": "agony-targets[16]/target-1/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "agony-targets[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "agony-targets[4]/priority/actions"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "agony-targets[4]/priority/actions"
+        },
+        "plans": {
+          "value": 64,
+          "cell": "agony-targets[16]/target-0/search"
+        },
+        "simulations": {
+          "value": 64,
+          "cell": "agony-targets[16]/target-0/search"
+        },
+        "cap_hits": {
+          "value": 64,
+          "cell": "agony-targets[16]/target-0/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "malfunction-targets",
+      "suite": "dsk_spells",
+      "rows": 66,
+      "digest": "e39d2325e8fa8431290d0ef25d8dfb09575eba9df22b800ebffedaa912deea04",
+      "wall_s": 0.05252508301055059,
+      "cpu_s": 0.044145,
+      "peak_rss_bytes": 57638912,
+      "instructions_retired": 602643544,
+      "max_ms": 1.234584,
+      "worst_cell": "malfunction-targets[16]/target-0/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "malfunction-targets[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "malfunction-targets[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "malfunction-targets[4]/priority/actions"
+        },
+        "boards": {
+          "value": 215,
+          "cell": "malfunction-targets[16]/target-1/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "malfunction-targets[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "malfunction-targets[4]/priority/actions"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "malfunction-targets[4]/priority/actions"
+        },
+        "plans": {
+          "value": 64,
+          "cell": "malfunction-targets[16]/target-0/search"
+        },
+        "simulations": {
+          "value": 64,
+          "cell": "malfunction-targets[16]/target-0/search"
+        },
+        "cap_hits": {
+          "value": 64,
+          "cell": "malfunction-targets[16]/target-0/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "waltz-deaths",
+      "suite": "dsk_spells",
+      "rows": 171,
+      "digest": "cccf4cf07fca250c9cb3fa329f72c25330b976bac6ed9923fd54f3bb558fd4a5",
+      "wall_s": 0.09501233301125467,
+      "cpu_s": 0.08945399999999999,
+      "peak_rss_bytes": 58605568,
+      "instructions_retired": 1277020024,
+      "max_ms": 6.034708,
+      "worst_cell": "waltz-deaths[16]/granted/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "waltz-deaths[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "waltz-deaths[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "waltz-deaths[4]/priority/actions"
+        },
+        "boards": {
+          "value": 198,
+          "cell": "waltz-deaths[16]/granted/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "waltz-deaths[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "waltz-deaths[4]/priority/actions"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "waltz-deaths[4]/priority/actions"
+        },
+        "plans": {
+          "value": 8,
+          "cell": "waltz-deaths[16]/resolution-trigger/search"
+        },
+        "simulations": {
+          "value": 72,
+          "cell": "waltz-deaths[16]/granted/search"
+        },
+        "cap_hits": {
+          "value": 72,
+          "cell": "waltz-deaths[16]/granted/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "emergence-payment",
+      "suite": "dsk_spells",
+      "rows": 87,
+      "digest": "c9eaad6ae2dbf8932d6c2dbc83fe7c467a11a91ad5afb65c1431696e0440a749",
+      "wall_s": 0.056850583001505584,
+      "cpu_s": 0.053072999999999995,
+      "peak_rss_bytes": 57999360,
+      "instructions_retired": 749539249,
+      "max_ms": 1.341875,
+      "worst_cell": "emergence-payment[16]/choose/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "emergence-payment[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "emergence-payment[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "emergence-payment[4]/priority/actions"
+        },
+        "boards": {
+          "value": 99,
+          "cell": "emergence-payment[16]/choose/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "emergence-payment[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "emergence-payment[4]/priority/actions"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "emergence-payment[4]/priority/actions"
+        },
+        "plans": {
+          "value": 64,
+          "cell": "emergence-payment[16]/choose/search"
+        },
+        "simulations": {
+          "value": 64,
+          "cell": "emergence-payment[16]/choose/search"
+        },
+        "cap_hits": {
+          "value": 64,
+          "cell": "emergence-payment[16]/choose/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "say-its-name",
+      "suite": "dsk_spells",
+      "rows": 45,
+      "digest": "c9359bb0916eba4738329464090653678a04c95fed54779f0f0da601881ae801",
+      "wall_s": 0.042273250001017004,
+      "cpu_s": 0.037416,
+      "peak_rss_bytes": 57851904,
+      "instructions_retired": 505676739,
+      "max_ms": 0.581917,
+      "worst_cell": "say-its-name[16]/priority/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "say-its-name[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "say-its-name[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "say-its-name[4]/priority/actions"
+        },
+        "boards": {
+          "value": 22,
+          "cell": "say-its-name[4]/priority/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "say-its-name[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "say-its-name[4]/priority/actions"
+        },
+        "coupled_forks": {
+          "value": 43,
+          "cell": "say-its-name[4]/paid/search"
+        },
+        "plans": {
+          "value": 7,
+          "cell": "say-its-name[4]/priority/search"
+        },
+        "simulations": {
+          "value": 12,
+          "cell": "say-its-name[4]/priority/search"
+        },
+        "cap_hits": {
+          "value": 12,
+          "cell": "say-its-name[4]/priority/search"
+        }
+      },
+      "failures": []
+    }
+  ],
+  "suites": {
+    "dsk_spells": {
+      "states": 8,
+      "failed": 0,
+      "wall_s": 0.47977866599103436,
+      "max_ms": 6.034708,
+      "worst_cell": "waltz-deaths[16]/granted/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "delirium-modes[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "delirium-modes[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "delirium-modes[4]/priority/actions"
+        },
+        "boards": {
+          "value": 256,
+          "cell": "agony-targets[16]/target-1/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "delirium-modes[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "delirium-modes[4]/priority/actions"
+        },
+        "coupled_forks": {
+          "value": 43,
+          "cell": "say-its-name[4]/paid/search"
+        },
+        "plans": {
+          "value": 68,
+          "cell": "parting-targets[16]/target-0/search"
+        },
+        "simulations": {
+          "value": 72,
+          "cell": "waltz-deaths[16]/granted/search"
+        },
+        "cap_hits": {
+          "value": 72,
+          "cell": "waltz-deaths[16]/granted/search"
+        }
+      }
+    }
+  },
+  "failed_states": 0,
+  "failures": []
+}

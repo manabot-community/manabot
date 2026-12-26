@@ -326,3 +326,67 @@ Done: mod dsk3_witnesses (dsk.rs), fork assertions in policy_input test, Don't M
 - Focused Rust passed under both native locks, two build jobs, two test threads, sccache. Spell tests 79, J22 13, Murder 1, catalog 66, observability 120, printings 4, engine 61 (state_edit, record_vocabulary, effect_execution, revealed_cost_card_stays_public with both layouts), conformance 6, rules 8 (Oracle, mechanic, CR citations, examples, external). Changed Rust files passed rustfmt and git diff --check passed. Existing unused imports in m20.rs are outside this cut.
 - Rebuilt the Python extension atomically. Batch report has no problems. Rulings snapshot 2026-12-26T22:00:31.616+00:00 has zero missing or stale rows. DSK 374 (307 tested, 50 needs, 17 out of scope), M13 38 (37 tested, 1 needs), both zero ignored. Judge Q&A has no missing or stale rows. Pytest passed 88 infra, 20 text and 5 input readings. The local AnyIO import failure was resolved with `uv run --no-sync --with anyio==4.12.1 python -m pytest tests/semantic/test_text_observation.py -k 'label or every_observed_field' -q` using the lockfile version in an isolated overlay.
 - The prior Altanak admission and revealed variable-power card departure limits remain. Workspace lint and full suites stay with CI.
+
+## Card-perf — optimize (2026-12-26)
+
+Waltz of Rage's full sequence takes **7.21× the time and 8.85× the allocation traffic for 4× the deaths**. The first resolution alone scales within linear growth. The other seven recipes show bounded or linear decision widths, with no Cartesian offer enumeration observed. Added only the missing `bench_states` cohort and tests in `4ffad64aa5`. Engine under test is `8c713beb21`.
+
+### Non-mechanic comparison
+
+Apple M4 Max, 128 GiB, rustc 1.98.1, sccache. Used the Workspace base `3ff111fc39` from `git archive` and the checkout, same locked default workspace build on each. Used both locks in this order for each sequential native command.
+
+```sh
+native() {
+  /usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 /usr/bin/lockf -k /tmp/manabot-native-build.lock "$@"
+}
+native cargo build --release --locked --example bench_steps --example bench_search --manifest-path managym/Cargo.toml
+native /usr/bin/time -l managym/target/release/examples/bench_steps
+native /usr/bin/time -l managym/target/release/examples/bench_search
+```
+
+| Release, no benchmark feature | Base | Branch | Retired instructions Δ |
+| --- | ---: | ---: | ---: |
+| Steps, instructions | 25,484,510,677 | 25,488,153,705 | +0.0143% |
+| Steps/s | 64,076.7 | 63,881.8 | |
+| Steps, reversed order repeat, instructions | 25,451,690,826 | 25,454,201,081 | +0.0099% |
+| Search, instructions | 289,603,531,730 | 289,621,507,645 | +0.0062% |
+| Search total / worst (s) | 23.394 / 0.567 | 23.393 / 0.558 | |
+
+Exact agreement on 512 games, 119,452 steps, digest `143573614047661880`, zero capped. Search seeds 1/2/3 each took 40 decisions with 6,400 / 6,912 / 6,464 simulations, zero cap hits. All action counts and full BLAKE3 score digests matched. Integer digests were `315857608085864485`, `4742163620004439216`, `17561986124750677614`. Raw data and saved binary pairs are in `.lf/scratch/perf/`. Small positive whole-process deltas do not isolate any one change. CI Engine Budget owns paired Linux timing.
+
+### Stress measurements
+
+```sh
+native cargo run --release --locked --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- delirium-modes parting-targets clobbering-targets agony-targets malfunction-targets waltz-deaths emergence-payment say-its-name --sizes 4,8,16
+native uv run --no-sync python scripts/stress_states.py --suites dsk_spells --artifact .lf/scratch/perf/nightly
+```
+
+717 rows. Timed and separate `--allocations` runs match digest `88109016ae18f57639068efcaeddc2ae4679919486fefafd062700135b41785d`. Raw rows in `perf/states.jsonl` and `perf/alloc.jsonl` under scratch. Nightly runner 8/8, no work ceiling failures. Debug example tests for DSK sizes, name uniqueness and suite coverage passed 3/3. Rustfmt and diff checks passed.
+
+| State and measured operation, median µs of three | 4 | 8 | 16 |
+| --- | ---: | ---: | ---: |
+| delirium-modes cast | 11.79 | 9.33 | 10.50 |
+| parting-targets first graveyard pick | 5.50 | 5.58 | 7.71 |
+| clobbering-targets first pick | 6.33 | 7.25 | 10.71 |
+| agony-targets first pick | 4.75 | 5.79 | 7.88 |
+| malfunction-targets first pick in mode 3 | 5.21 | 6.21 | 8.08 |
+| waltz-deaths initial resolution to order | 19.33 | 27.04 | 44.33 |
+| waltz-deaths first order choice | 8.92 | 11.54 | 18.50 |
+| waltz-deaths last trigger resolution | 10.17 | 13.42 | 20.00 |
+| waltz-deaths resolve-batch/step:resolve | 81.54 | 196.08 | 588.12 |
+| waltz-deaths granted/actions | 0.88 | 1.62 | 2.92 |
+| waltz-deaths granted/search | 824.67 | 2,022.25 | 5,956.29 |
+| emergence-payment priority/actions | 2.17 | 3.46 | 6.21 |
+| emergence-payment choose / reveal payment | 13.71 / 13.96 | 15.58 / 16.29 | 26.21 / 22.79 |
+| say-its-name priority/actions | 6.83 | 6.75 | 7.58 |
+| say-its-name activation | 22.04 | 19.62 | 21.21 |
+
+- Delirium reaches three sequential mode choices. Parting has N down to N−3 graveyard targets, Clobbering N, N−1, N, Agony and Malfunction N, N−1. Search does four simulations per offer, so growing the menu and the board together also raises search cost. First Clobbering pick search 239 / 478 / 1,143 µs for 16 / 32 / 64 simulations.
+- Emergence offers two additional costs before targeting, then N selections in the chosen zone. `payment.rs::can_pay_component` short-circuits AnyOf via `any`. Spell casting expands alternatives in `play.rs::spell_cost_branches`, tests affordability via `find_map` in `payable_spell_cost_where_it_is`, and must publish both payable options at announcement.
+- Say Its Name has four sources plus N filler cards. Six raw priority actions persist, trivial skipping pays interchangeable copies and three cards reach exile. The 24-card extension in `perf/large.jsonl` measured 12.29 µs delirium cast, 8.54 µs Parting cast and 27.00 µs Say Its Name activation with 24 fillers.
+
+### Scope for engine-measure
+
+1. Reproduce `waltz-deaths --sizes 4,8,16 --layers step,actions,search`. Full sequence 8 / 16 / 32 steps, one board rebuild each, 1,278 / 3,998 / 13,934 allocations, 248,190 / 694,766 / 2,197,638 bytes. Initial resolution alone used 67,095 / 124,203 / 224,531 bytes. Granted search has 6 / 10 / 18 actions and 24 / 40 / 72 simulations. Preserve N ordered occurrences, N stack entries and N independent grants, including the intervening response windows. The N through 2 order menus already emit 9 / 35 / 135 choices in aggregate. Separate required output from avoidable repeated work before changing anything.
+2. Check absent-mechanic cost in `flow/selection_sampling.rs::stack_revealed_hand_objects`. The branch chains a second `paid_as` scan over every real stacked spell's contributions even without reveal. Measure a single filtered pass over contributions if profiles justify it. Keep distinct `How::Beheld` and `How::Revealed` and the existing hand-zone, copy and splice rules. No evidence of a CR type size cost and no compact flag substitution proposed. The paid Union and matching discard paths in resolution are selector-specific.
+3. **engine-performance follow-up, inherited code** — `flow/triggers.rs::flush_triggers` collects each remaining menu and `choose_trigger` removes from a Vec. `flow/cast_permission.rs::grant` scans prior grants, and `issued_grants` filters the list per queried object. These paths predate this branch. The Waltz recipe is a reproducer, not attribution of the entire cost to those scans. Keep global redesign out of this batch. No additional Work created per Task directive. Require matching decisions, visibility, digests and repeatable savings on the affected path for any scoped optimization.

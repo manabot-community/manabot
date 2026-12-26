@@ -1,0 +1,2 @@
+Stress States (8 states across 1 suites, 0 failed)
+  dsk_spells  8/8 ok  max_ms=6.03 (waltz-deaths[16]/granted/search)  boards=256, coupled_forks=43, plans=68, simulations=72, cap_hits=72

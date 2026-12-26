@@ -1,0 +1,7 @@
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/managym)
+    Finished `release` profile [optimized] target(s) in 7.58s
+     Running `managym/target/release/examples/bench_states emergence-payment say-its-name waltz-deaths --sizes 4 --layers step`
+
+thread 'main' (14835571) panicked at examples/bench_states/dsk_spells.rs:101:9:
+assertion failed: actions(&mut e).iter().any(|a| matches!(a, Action::SelectCard { .. }))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
