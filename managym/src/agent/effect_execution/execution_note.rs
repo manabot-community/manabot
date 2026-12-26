@@ -553,6 +553,7 @@ fn how_words(how: How) -> &'static str {
         How::Discarded => "discard",
         How::Returned => "return to hand",
         How::Beheld => "behold",
+        How::Revealed => "reveal",
         How::Chosen => "choose",
         How::Blighted => "blight",
         How::Exerted => "exert",

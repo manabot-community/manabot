@@ -953,6 +953,23 @@ impl ValueEnv for GameValueEnv<'_> {
                         .filter_map(|object| paid_property(object, *how)),
                 ),
             ),
+            // "the chosen or revealed creature's power": each member is read
+            // where it paid (CR 608.2h).
+            ObjectSelector::Union(members)
+                if members
+                    .iter()
+                    .all(|member| matches!(member, ObjectSelector::Paid(_))) =>
+            {
+                let spent = &self.frame?.spent;
+                Some(aggregate.properties(members.iter().flat_map(|member| {
+                    let ObjectSelector::Paid(how) = member else {
+                        unreachable!("guarded to Paid members")
+                    };
+                    spent
+                        .referred_as(*how)
+                        .filter_map(move |object| paid_property(object, *how))
+                })))
+            }
             ObjectSelector::PaidToward(toward) => Some(
                 aggregate.properties(
                     self.frame?
@@ -1026,6 +1043,37 @@ impl ValueEnv for GameValueEnv<'_> {
             return Some(i32::from(
                 zone.is_none() && self.matches_affected(of, printing, mana_value),
             ));
+        }
+        // A card discarded to pay that has since left the graveyard is
+        // read as printed (CR 608.2h): "if the discarded card wasn't a land".
+        if let (
+            ObjectSelector::Matching {
+                of: paid,
+                predicate,
+                in_zone: None,
+                owned_by: Actor::AnyPlayer,
+                controlled_by: Actor::AnyPlayer,
+            },
+            None,
+            Some(frame),
+        ) = (of, zone, self.frame)
+        {
+            if **paid == ObjectSelector::Paid(How::Discarded) {
+                return Some(
+                    frame
+                        .spent
+                        .referred_as(How::Discarded)
+                        .filter(|&object| {
+                            match self.game.paid_appearance(object, How::Discarded) {
+                                Some(now) => self.matches(now, predicate),
+                                None => self
+                                    .game
+                                    .printing_matches_predicate(object, predicate, self.asker),
+                            }
+                        })
+                        .count() as i32,
+                );
+            }
         }
         let mut count = 0;
         self.for_each_object(of, |object, _| {

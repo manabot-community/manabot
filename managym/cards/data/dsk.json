@@ -1305,6 +1305,35 @@
     "text_box": "{T}: Add {U}.\n{T}: Add {B}. Activate only if you control an Island or a Swamp."
   },
   {
+    "key": "dsk.grab_the_prize",
+    "scryfall_id": "50895202-f1a1-4840-a11a-55b78b8b5929",
+    "name": "Grab the Prize",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Pay": "Discard"}],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 2},
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Matching",
+              "of": {"Paid": "Discarded"},
+              "predicate": {"none_of": [{"card_type": "Land"}]}
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "then": [{"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}}]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, discard a card.\nDraw two cards. If the discarded card wasn't a land card, Grab the Prize deals 2 damage to each opponent."
+  },
+  {
     "key": "dsk.horrid_vigor",
     "scryfall_id": "c175c998-7b80-4187-bdbc-5b6e0d7eac91",
     "name": "Horrid Vigor",
@@ -1677,6 +1706,40 @@
       }
     ],
     "text_box": "Create three 1/1 red Gremlin creature tokens. Gremlins you control gain menace, lifelink, and haste until end of turn. (A creature with menace can't be blocked except by two or more creatures.)"
+  },
+  {
+    "key": "dsk.monstrous_emergence",
+    "scryfall_id": "b999eb47-b842-47f1-be91-c79fc46e1896",
+    "name": "Monstrous Emergence",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "additional_costs": [
+      {
+        "Pay": {
+          "AnyOf": [
+            {
+              "cost": "Choose",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            },
+            {"cost": "Reveal", "card_type": "Creature"}
+          ]
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": {
+          "value": "Property",
+          "of": {"Union": [{"Paid": "Chosen"}, {"Paid": "Revealed"}]},
+          "property": "Power"
+        },
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, choose a creature you control or reveal a creature card from your hand.\nMonstrous Emergence deals damage equal to the power of the creature you chose or the card you revealed to target creature."
   },
   {
     "key": "dsk.nowhere_to_run",

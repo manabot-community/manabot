@@ -6747,3 +6747,137 @@ mod dsk3_slice2 {
         }
     }
 }
+
+mod dsk3_slice4 {
+    use crate::support::{
+        game::{
+            five_color_setup, force_new_card_in_hand, move_card, until_end_of_turn, Scenario,
+        },
+        inspect::{card_of, find_owned_card_off_battlefield, zone_of},
+        play::{cast_card, castable, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            effect::Modification,
+            game_object::{ObjectId, PermanentId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    const SPELL: &str = "Monstrous Emergence";
+
+    fn setup(extra: &[&str]) -> Scenario {
+        let mut names = vec![SPELL, "Grab the Prize"];
+        names.extend_from_slice(extra);
+        five_color_setup(&names)
+    }
+
+    /// Cast `Monstrous Emergence` at `victim`, paying by choosing a creature
+    /// you control (`reveal == false`) or revealing a creature card, and stop
+    /// with the spell on the stack.
+    fn cast_emergence(s: &mut Scenario, victim: PermanentId, reveal: Option<ObjectId>) {
+        let spell = force_new_card_in_hand(s, 0, SPELL);
+        s.set_player_mana_pool(0, "GG");
+        cast_card(s, spell);
+        // With both kinds of creature, mode 0 reveals a card and mode 1
+        // chooses a creature you control; with one, the choice is skipped.
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            s.step_action(if reveal.is_some() { 0 } else { 1 });
+        }
+        assert!(s.choose_target(Target::Permanent(victim)));
+        while s.action_space().kind != ActionSpaceKind::Priority {
+            s.step_action(0);
+        }
+    }
+
+    #[test]
+    fn monstrous_emergence_reads_the_chosen_creatures_power_now_then_last_known() {
+        for leaves in [false, true] {
+            let mut s = setup(&["Gray Ogre", "Craw Wurm"]);
+            let victim = s.force_permanent_on_battlefield(1, "Craw Wurm");
+            let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            cast_emergence(&mut s, victim, None);
+            // 2/2 until pumped to 6/6, which kills the 6/4 wurm.
+            until_end_of_turn(&mut s, mine, Modification::pump(4, 4));
+            if leaves {
+                let card = card_of(&s, mine);
+                move_card(&mut s, card, ZoneType::Graveyard);
+            }
+            settle(&mut s);
+            assert_eq!(
+                s.battlefield_permanents_named(1, "Craw Wurm").len(),
+                0,
+                "leaves={leaves}"
+            );
+        }
+    }
+
+    #[test]
+    fn monstrous_emergence_reveals_a_creature_card_and_keeps_its_power_if_it_leaves() {
+        for leaves in [false, true] {
+            let mut s = setup(&["Hill Giant"]);
+            let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+            let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+            cast_emergence(&mut s, victim, Some(giant));
+            assert_eq!(
+                managym::agent::observation::Observation::for_player(
+                    s.game(),
+                    managym::state::game_object::PlayerId(1)
+                )
+                .opponent
+                .known_hand
+                .len(),
+                1,
+                "the revealed card is public to the opponent"
+            );
+            if leaves {
+                move_card(&mut s, giant, ZoneType::Graveyard);
+            }
+            settle(&mut s);
+            assert_eq!(
+                s.battlefield_permanents_named(1, "Hill Giant").len(),
+                0,
+                "leaves={leaves}"
+            );
+        }
+    }
+
+    #[test]
+    fn monstrous_emergence_needs_a_creature_to_choose_or_reveal() {
+        let mut s = setup(&["Gray Ogre"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, SPELL);
+        s.set_player_mana_pool(0, "GG");
+        assert!(!castable(&mut s, spell));
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        s.set_player_mana_pool(0, "GG");
+        assert!(castable(&mut s, spell));
+    }
+
+    #[test]
+    fn grab_the_prize_hurts_only_when_the_discard_was_not_a_land() {
+        for (name, damage, exiled_in_response) in [
+            ("Gray Ogre", 2, false),
+            ("Forest", 0, false),
+            ("Gray Ogre", 2, true),
+        ] {
+            let mut s = setup(&["Gray Ogre", "Forest"]);
+            let fodder = force_new_card_in_hand(&mut s, 0, name);
+            let spell = force_new_card_in_hand(&mut s, 0, "Grab the Prize");
+            s.set_player_mana_pool(0, "RR");
+            cast_card(&mut s, spell);
+            crate::support::play::select_card(&mut s, fodder);
+            while s.action_space().kind != ActionSpaceKind::Priority {
+                s.step_action(0);
+            }
+            if exiled_in_response {
+                let card = find_owned_card_off_battlefield(&s, 0, name);
+                assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+                move_card(&mut s, card, ZoneType::Exile);
+            }
+            settle(&mut s);
+            s.assert_life(1, 20 - damage);
+        }
+    }
+}
