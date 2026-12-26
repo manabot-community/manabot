@@ -1246,6 +1246,7 @@ impl ReadSet {
             | ObjectProperty::ManaValue
             | ObjectProperty::ManaSpent
             | ObjectProperty::AnnouncedX
+            | ObjectProperty::UnlockedDoors
             | ObjectProperty::ManaSymbols(_)
             | ObjectProperty::ColorsSpent => 0,
         };

@@ -6826,4 +6826,62 @@ mod richer_rooms {
             |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == ogre),
         ));
     }
+    const LOUNGE: &str = "Smoky Lounge // Misty Salon";
+    const FURNACE: &str = "Roaring Furnace // Steaming Sauna";
+
+    /// Lounge's left door is unlocked and its first-main trigger has resolved,
+    /// leaving only the restricted {R}{R} in player 0's pool.
+    fn lounge_mana_in_pool(s: &mut Scenario, rooms_first: &[&str]) {
+        for name in rooms_first.iter().copied().chain([LOUNGE]) {
+            let card = move_to_hand(s, name);
+            s.set_player_mana_pool(0, "2R");
+            cast_profile(s, card, SpellProfile::SplitLeft);
+            settle(s);
+        }
+        s.set_player_mana_pool(0, "");
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(s);
+    }
+
+    #[test]
+    fn smoky_lounge_mana_pays_for_room_spells_but_not_other_spells() {
+        let mut s = five_color_unfunded_setup(&[LOUNGE, FURNACE, "Lava Dart"]);
+        lounge_mana_in_pool(&mut s, &[]);
+        let furnace = move_to_hand(&mut s, FURNACE);
+        let dart = move_to_hand(&mut s, "Lava Dart");
+        assert!(castable(&mut s, furnace), "RR casts a Room spell");
+        assert!(!castable(&mut s, dart), "RR casts nothing else");
+    }
+
+    #[test]
+    fn smoky_lounge_mana_unlocks_a_door() {
+        let mut s = five_color_unfunded_setup(&[LOUNGE, STUDIO]);
+        lounge_mana_in_pool(&mut s, &[STUDIO]);
+        // Painter's Studio's locked right door costs {1}{R}.
+        choose(&mut s, |a| matches!(a, Action::UnlockDoor { .. }));
+        pay_rest(&mut s);
+        settle(&mut s);
+        let studio = s.battlefield_permanents_named(0, STUDIO);
+        assert_eq!(studio.len(), 1);
+        let p = s.game().state.permanents[studio[0]].as_ref().unwrap();
+        assert!(p.has_designation(managym::state::permanent::Designation::RightDoorUnlocked));
+    }
+
+    #[test]
+    fn misty_salon_makes_a_spirit_as_big_as_the_unlocked_doors_among_your_rooms() {
+        let mut s = five_color_unfunded_setup(&[LOUNGE, STUDIO]);
+        let studio = move_to_hand(&mut s, STUDIO);
+        s.set_player_mana_pool(0, "2R");
+        cast_profile(&mut s, studio, SpellProfile::SplitLeft);
+        settle(&mut s);
+        let lounge = move_to_hand(&mut s, LOUNGE);
+        s.set_player_mana_pool(0, "3U");
+        cast_profile(&mut s, lounge, SpellProfile::SplitRight);
+        settle(&mut s);
+        let spirits = s.battlefield_permanents_named(0, "Spirit Token");
+        assert_eq!(spirits.len(), 1);
+        // Painter's Studio and Misty Salon each have one door unlocked.
+        assert_eq!(pt_of(&s, spirits[0]), (2, 2));
+    }
 }

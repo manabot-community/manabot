@@ -3079,6 +3079,9 @@ pub enum ObjectProperty {
     ManaSymbols(Color),
     /// The spell’s current chosen X, or its last value on the stack (CR 608.2h).
     AnnouncedX,
+    /// How many of a Room's doors are unlocked, `0..=2` (CR 709.5); any
+    /// other object has none.
+    UnlockedDoors,
 }
 
 #[derive(
