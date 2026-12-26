@@ -3749,36 +3749,41 @@ impl Game {
         let prohibitions = &board.play_rules[player.0].cast_prohibitions;
         let free = cast.clone().without_mana_cost()?;
         if self
-            .free_cast_branch_cost(player, object, &free, prohibitions)
+            .cast_branch_cost(player, object, &free, prohibitions)
             .is_none()
         {
             return Some(cast);
         }
-        self.free_cast_branch_cost(player, object, &cast, prohibitions)
+        self.cast_branch_cost(player, object, &cast, prohibitions)
             .is_none()
             .then_some(free)
     }
 
     /// Whether a free-cast or paid-cast answer has a legal continuation.
     /// Declining the free cast still allows other alternative costs.
-    pub(super) fn free_cast_branch_cost(
+    pub(super) fn cast_branch_cost(
         &self,
         player: PlayerId,
         object: ObjectId,
         cast: &CastChoices,
         prohibitions: &[CastProhibition],
     ) -> Option<ManaCost> {
-        let price = |cast: CastChoices| {
-            if cast.prohibited_by(self, object, prohibitions) {
+        let price = |cast: &CastChoices| {
+            if !prohibitions.is_empty() && cast.prohibited_by(self, object, prohibitions) {
                 return None;
             }
-            self.payable_cast_cost(player, object, &cast)
+            self.payable_cast_cost(player, object, cast)
         };
-        price(cast.clone()).or_else(|| {
-            if prohibitions.is_empty() && !self.nonzero_x_can_help(player, object, cast) {
+        price(cast).or_else(|| {
+            // Rule out fixed costs before scanning the board for restricted mana.
+            // A prohibition can itself make a higher X the first legal choice.
+            if !self.cast_needs_x_before_costs(object, cast)
+                || (prohibitions.is_empty() && !self.nonzero_x_can_help(player, object, cast))
+            {
                 return None;
             }
-            self.nonzero_x_cost(player, object, cast.clone(), price)
+            self.legal_x_values(player, object, cast, XAnnouncements::Scan(1..=u8::MAX))
+                .find_map(|x| price(&self.announced(object, cast.clone(), x)))
         })
     }
 
@@ -3826,12 +3831,7 @@ impl Game {
 
     /// An otherwise uncastable spell may gain a legal target (CR 601.2c)
     /// or access to restricted mana as X increases.
-    pub(super) fn nonzero_x_can_help(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        cast: &CastChoices,
-    ) -> bool {
+    fn nonzero_x_can_help(&self, player: PlayerId, object: ObjectId, cast: &CastChoices) -> bool {
         self.restricted_spend_mana_value(player) > 0
             || self
                 .cast_play_permission(object, cast)
@@ -3842,24 +3842,6 @@ impl Game {
                 .as_ref()
                 .is_some_and(|cost| cost.x > 0)
                 && self.x_target_clauses(object, cast).is_some())
-    }
-
-    /// `price` of the first legal nonzero X. A spell unpayable at X=0 can
-    /// still be cast with mana restricted to large mana values (CR 106.6).
-    pub(super) fn nonzero_x_cost(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        cast: CastChoices,
-        price: impl Fn(CastChoices) -> Option<ManaCost>,
-    ) -> Option<ManaCost> {
-        if !self.cast_needs_x_before_costs(object, &cast) {
-            return None;
-        }
-        let result = self
-            .legal_x_values(player, object, &cast, XAnnouncements::Scan(1..=u8::MAX))
-            .find_map(|x| price(self.announced(object, cast.clone(), x)));
-        result
     }
 
     /// Offer the alternative costs from `start` on. `Fixed` continues to the
