@@ -5907,12 +5907,21 @@ mod creatures_1a {
 
     #[test]
     fn baylen_taps_summoning_sick_tokens() {
-        let (mut s, baylen) = baylen_with_tokens(4);
-        // Tokens placed this turn are summoning-sick; tapping them as a cost is still legal.
+        let mut s = five_color_setup(&["Baylen, the Haymaker"]);
+        let baylen = s.force_permanent_on_battlefield(0, "Baylen, the Haymaker");
+        clear_summoning_sickness(&mut s, baylen);
+        // Fish are creature tokens that entered this turn, so they are summoning-sick;
+        // Baylen's cost has no {T} symbol, so tapping them is still legal.
+        for _ in 0..4 {
+            s.game_mut()
+                .create_token("token.fish", managym::state::game_object::PlayerId(0));
+        }
+        let fish = s.battlefield_permanents_named(0, "Fish Token");
+        assert_eq!(fish.len(), 4);
         tap_tokens_for(&mut s, baylen, 2);
         resolve_everything(&mut s);
         assert_eq!(crate::support::inspect::counters(&s, baylen), 3);
-        assert_eq!(untapped_food(&s), 0);
+        assert!(fish.iter().all(|&f| crate::support::inspect::tapped(&s, f)));
     }
 
     #[test]
