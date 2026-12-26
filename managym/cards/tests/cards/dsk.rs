@@ -6922,4 +6922,35 @@ mod dsk3_slice5 {
         }
         settle(&mut s);
     }
+
+    #[test]
+    fn the_spell_mills_three_then_may_return_a_creature_or_land() {
+        use crate::support::{game::pin_library_top, play::{cast_card, select_card}};
+        let mut s = five_color_setup(&[NAME, "Gray Ogre", "Forest", "Plains"]);
+        let top = pin_library_top(&mut s, 0, &["Plains", "Gray Ogre", "Forest"]);
+        let spell = force_new_card_in_hand(&mut s, 0, NAME);
+        s.set_player_mana_pool(0, "1G");
+        cast_card(&mut s, spell);
+        settle_until_select(&mut s);
+        for id in &top {
+            assert_eq!(zone_of(&s, *id), Some(ZoneType::Graveyard));
+        }
+        // Plains is a land card too; the ogre goes back to hand.
+        select_card(&mut s, top[1]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Graveyard));
+    }
+
+    fn settle_until_select(s: &mut crate::support::game::Scenario) {
+        while !s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. }))
+        {
+            s.step_action(0);
+        }
+    }
 }
