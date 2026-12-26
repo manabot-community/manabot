@@ -2960,10 +2960,58 @@ impl Game {
                 .chain(self.graveyard_arrivals(player, payment)),
             FORAGE_CARDS - exiled,
         );
-        if !cards.is_empty() && self.can_pay_with_mana_abilities(player, payment.mana().0, None) {
+        if !cards.is_empty() && self.forage_cards_leave_payable(player, payment, &cards, exiled) {
             objects.extend(cards);
         }
         objects
+    }
+
+    /// Whether exiling the forage's graveyard cards leaves the rest of the
+    /// payment payable. Delve, convoke and other help, and a trailing
+    /// graveyard exile, are priced on a fork without the exiled cards
+    /// (CR 601.2g–h); a plain mana cost keeps the direct check.
+    fn forage_cards_leave_payable(
+        &self,
+        player: PlayerId,
+        payment: &Payment,
+        cards: &[ObjectId],
+        exiled: u8,
+    ) -> bool {
+        let trailing = &payment.owed[1..];
+        let graveyard_cost = trailing.iter().any(|part| {
+            matches!(
+                part,
+                CostComponent::ExileFromGraveyard { .. } | CostComponent::CollectEvidence { .. }
+            )
+        });
+        if !graveyard_cost && self.payment_help(player, payment).is_empty() {
+            return self.can_pay_with_mana_abilities(player, payment.mana().0, None);
+        }
+        let mut fork = self.clone();
+        let arrivals = self.graveyard_arrivals(player, payment);
+        let take = usize::from(FORAGE_CARDS - exiled);
+        let from_graveyard = take.saturating_sub(arrivals.len());
+        let in_graveyard = cards.iter().filter(|card| !arrivals.contains(card));
+        for card in in_graveyard.take(from_graveyard) {
+            if let Some(appearance) = fork.latest_appearance(*card) {
+                let _ = fork.move_appearance(appearance, ZoneType::Exile);
+            }
+        }
+        if graveyard_cost {
+            let spent = take.min(arrivals.len());
+            if fork
+                .graveyard_shortfall(
+                    player,
+                    &payment.operation,
+                    Some(trailing),
+                    &arrivals[spent..],
+                )
+                .is_some()
+            {
+                return false;
+            }
+        }
+        fork.modeled_payment_possible(player, payment, None)
     }
 
     /// Graveyard cards to choose from, in definition order so

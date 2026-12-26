@@ -7531,7 +7531,7 @@ impl Game {
         Some(FreeTapPayment { cost, toward, held })
     }
 
-    fn modeled_payment_possible(
+    pub(super) fn modeled_payment_possible(
         &self,
         player: PlayerId,
         payment: &Payment<impl Borrow<EffectiveActivation> + Clone>,

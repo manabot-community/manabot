@@ -9507,9 +9507,22 @@ mod osteomancer_adept {
         activate(&mut s);
         assert!(!can_cast(&s, oculus));
         // A Food pays the forage.
-        food(&mut s);
+        let food = food(&mut s);
         s.game_mut().scenario_refresh_priority().unwrap();
         assert!(can_cast(&s, oculus));
+        cast_card(&mut s, oculus);
+        select_card(&mut s, food);
+        while matches!(
+            s.action_space().kind,
+            managym::agent::action::ActionSpaceKind::Modal
+                | managym::agent::action::ActionSpaceKind::LookAndSelect
+        ) {
+            s.step_action(0);
+        }
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let oculus = permanent_of(&s, now(&s, oculus)).expect("the Oculus resolved");
+        assert_eq!(counters_of(&s, oculus, CounterKind::Finality), 1);
         // Nine other cards pay both by exile.
         let mut s = board(9);
         let oculus = plant_in_graveyard(&mut s, 0, "Abhorrent Oculus");
