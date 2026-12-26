@@ -6946,6 +6946,21 @@ mod creatures_part_four {
     }
 
     #[test]
+    fn tidecaller_mentor_trigger_does_nothing_when_a_card_leaves_the_graveyard_in_response() {
+        let mut s = auto(&["Tidecaller Mentor", "Gray Ogre", "Consider", "Opt"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        graveyard_filler(&mut s, 6);
+        let card = plant_in_graveyard(&mut s, 0, "Consider");
+        cast(&mut s, "Tidecaller Mentor");
+        settle_until_target(&mut s);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        crate::support::game::move_card(&mut s, card, ZoneType::Exile);
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Battlefield), 1);
+        assert_eq!(power_toughness(&s, ogre), (2, 2));
+    }
+
+    #[test]
     fn treeguard_duo_counts_creatures_including_itself() {
         let mut s = auto(&["Treeguard Duo", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -7160,6 +7175,42 @@ mod creatures_part_four_valiant_and_attacks {
             assert_eq!(zone_of(&s, now(&s, ogre)), Some(expected));
         }
     }
+
+    #[test]
+    fn whiskervale_forerunner_finds_nothing_among_creatures_of_mana_value_four_or_more() {
+        let mut s = auto(&["Whiskervale Forerunner", "Hill Giant", "Giant Growth"]);
+        let forerunner = s.force_permanent_on_battlefield(0, "Whiskervale Forerunner");
+        pin_top(
+            &mut s,
+            &[
+                "Hill Giant",
+                "Hill Giant",
+                "Hill Giant",
+                "Hill Giant",
+                "Giant Growth",
+            ],
+        );
+        let hand = s.zone_size(0, ZoneType::Hand);
+        growth_on(&mut s, forerunner);
+        crate::support::play::resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "nothing found");
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    }
+
+    #[test]
+    fn veteran_guardmouse_leaving_before_its_trigger_resolves_does_nothing() {
+        let mut s = auto(&["Veteran Guardmouse", "Giant Growth"]);
+        let mouse = s.force_permanent_on_battlefield(0, "Veteran Guardmouse");
+        let card = crate::support::inspect::card_of(&s, mouse);
+        growth_on(&mut s, mouse);
+        crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+        assert!(s
+            .battlefield_permanents_named(0, "Veteran Guardmouse")
+            .is_empty());
+    }
 }
 
 #[cfg(test)]
@@ -7250,6 +7301,32 @@ mod creatures_part_four_interactions {
         assert!(s.choose_target(Target::Permanent(ogre)));
         settle(&mut s);
         assert_eq!(pt(&s, witness), (3, 4));
+    }
+
+    #[test]
+    fn wax_wane_witness_ignores_life_lost_on_the_opponents_turn() {
+        let mut s = auto(&["Wax-Wane Witness", "Gray Ogre"]);
+        let witness = s.force_permanent_on_battlefield(1, "Wax-Wane Witness");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.assert_life(1, 18);
+        assert_eq!(pt(&s, witness), (2, 4));
+    }
+
+    #[test]
+    fn thornplate_intimidator_offspring_token_copy_is_a_one_one_that_also_drains() {
+        let mut s = auto(&["Thornplate Intimidator"]);
+        cast(&mut s, "Thornplate Intimidator");
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        settle(&mut s);
+        let both = s.battlefield_permanents_named(0, "Thornplate Intimidator");
+        assert_eq!(both.len(), 2);
+        assert!(both.iter().any(|&p| pt(&s, p) == (1, 1)));
+        assert!(both.iter().any(|&p| pt(&s, p) == (4, 3)));
+        s.assert_life(1, 14);
     }
 
     #[test]
