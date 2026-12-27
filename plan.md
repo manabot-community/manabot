@@ -242,3 +242,31 @@ Three new Overlords use one AnyOf trigger each. Added Hauntwoods attack coverage
 - Passed 35 focused tests, catalog 66, observability 120, printings 4, state_edit 29, conformance 6, oracle_rulings/mechanic_rulings/cr_citations 6. Package-only rules build first failed on Scenario snapshot/restore in cr_510_combat_damage.rs. Use -p managym --features fixtures,managym-test-support/fixtures for rules and conformance. Changed Rust files rustfmt clean. Full nextest remains CI.
 - 88 audit/Scryfall, 20 label, 5 input readings tests passed. Batch 17/17 eligible and ready. Rulings snapshot 2026-12-26T22:00:31.616+00:00, catalog 16022 tested / 1 ignored / 234 needs / 855 out-of-scope, batch additions 80 tested / 5 out-of-scope. No missing or stale rulings or judge rows. Logs in .lf/scratch/compress-*.log.
 - Deferred Squandered Resources (620d0572-6d22-43e2-83a9-000e605c8a2b) remains out per decision above. Auto seed 5 step 131 hangs in CoupledSearch::visit_board checking Aphemia with Blood Moon and no black source.
+
+## Card-perf, a74a4ec4b against merge base 4914cc4c6
+
+mini-heart arm64, shared locks in the stated order, CARGO_BUILD_JOBS=2 per card-perf, RAYON_NUM_THREADS=2, sccache. Built both uninstrumented release examples with identical manifest selection, base from git archive. One sequential /usr/bin/time -l sample per binary. Logs in .lf/scratch/{base,head}-{steps,search}.log. Paired Linux timing belongs to CI Engine Budget.
+
+| Workload | Base retired | Head retired | Base / head elapsed inside bench |
+|---|---:|---:|---:|
+| bench_steps | 25,650,072,353 | 25,643,008,916 | 2.857655 / 2.836927 s |
+| bench_search | 287,806,879,935 | 287,741,143,409 | 37.175 / 37.103 s |
+
+512 games, 119452 steps, zero capped, digest 143573614047661880 on both. Search seeds 1–3 matched action counts, full BLAKE3 scores and digests 315857608085864485, 4742163620004439216, 17561986124750677614, no cap hits. No evidence of added general cost (−0.028%, −0.023%). Land counting is lazy, only the new relation calls it. The permission check is behind alternative_open and no route returns immediately. The monarch revision changes on set_monarch only.
+
+Squandered Resources is absent from this branch and no payment-search recipe was run for it. Keep the seed 5 step 131 hang above on that deferred card.
+
+Release bench_states with --features benchmark --sizes 4,8,16 --layers actions,characteristics,step,triggers. Medians in µs from states.jsonl, combined digest 0c7ed5461b506d5d51da65de8dd6f00433b43214069ff84bf96b7fc3b45da67a.
+
+| State and measured operation | 4 | 8 | 16 |
+|---|---:|---:|---:|
+| calix-copy offer / copy step | 21.83 / 24.42 | 24.21 / 24.67 | 30.21 / 29.63 |
+| moon-everywhere cold characteristics | 44.75 | 82.96 | 160.38 |
+| fires-hand actions, four tapped lands | 11.46 | 21.46 | 42.92 |
+| fires-lands actions, N tapped lands | 10.96 | 21.63 | 44.75 |
+| occupation-attack last attack / order step | 12.79 / 9.88 | 16.79 / 11.71 | 26.83 / 16.25 |
+| garenbrig-upkeep first / second resolution | 15.42 / 14.88 | 17.38 / 17.50 | 22.42 / 22.63 |
+
+Calix has 2N+1 distinct copy offers with Doubling Season and two trigger sources visited on copy. Occupation visits 4/8/16 sources. Court verifies all N creatures go from 2^29 to 2^30 to i32::MAX on consecutive no-target upkeeps. These operations and the layer fan-out look linear or better. During fixture development identical cards collapsed offers, so the recipes distinguish spells and tokens. A size-32 opening without lands skipped to player 1. Adding Plains to the seeded deck restored player 0 priority and the expected casts.
+
+Route optimize. Scope engine-measure to the Fires of Invention predicate. Reproduce with fires-hand fires-lands --sizes 4,8,16,24,32 --layers actions. Extended run (probe.jsonl) at 16/24/32 took 40.63/61.58/82.63 µs with four lands vs 43.33/67.83/95.58 µs with N lands, same 33/49/65 actions. At 32 the difference is 12.96 µs (+15.7%). Other battlefield work can contribute to the timing difference. The branch-specific O(spells × permanents) component is visible directly in flow/play.rs available_alternative_grants → state/src/predicate.rs ManaValueAtMostYourLands → flow/statics.rs lands_you_control, which counts the controller's entire battlefield per match. Measure reusing a lazy count per controller on the same evaluated board or within the priority scan. Preserve layered land types, control changes, and the source controller for borrowed spells. Keep the CR relation and permission-cost distinction intact. No general hotspot identified. No engine edits in this pass. Workspace cargo fmt check clean.

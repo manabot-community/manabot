@@ -1,2 +1,3 @@
 - Squandered Resources and PaidCouldProduce were removed before compress. The single-card follow-up is the Auto seed 5 step 131 CoupledSearch::visit_board hang with Blood Moon, Aphemia and Squandered Resources.
 - Use AnyOf for the three new Overlords' single printed enters-or-attacks trigger. Leave the already shipped Balemurk definition alone to preserve its identity.
+- Card-perf uses merge base 4914cc4c6 via a scratch source archive. Omit the removed Squandered Resources board. Pair Fires at four tapped lands and N tapped lands to separate hand growth from repeated battlefield scans.

@@ -1,0 +1,13 @@
+warning: method `shown` is never used
+   --> src/flow/trigger.rs:290:19
+    |
+289 | impl PendingTrigger {
+    | ------------------- method in this implementation
+290 |     pub(crate) fn shown(&self, rule: crate::state::ability::TriggerRule<'_>) -> TriggerRuleBody {
+    |                   ^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `managym-engine` (lib) generated 1 warning
+    Finished `release` profile [optimized] target(s) in 0.08s
+     Running `managym/target/release/examples/bench_states --sizes 4,8,16 --layers actions,characteristics,step,triggers calix-copy moon-everywhere fires-hand fires-lands occupation-attack garenbrig-upkeep`
