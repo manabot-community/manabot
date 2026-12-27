@@ -1250,6 +1250,12 @@ static NO_MANA: ManaCost = ManaCost {
 };
 
 impl<A> Payment<A> {
+    pub(super) fn reserved_hand_cards(&self) -> impl Iterator<Item = ObjectId> + '_ {
+        self.receipt
+            .paid_as(How::Discarded)
+            .chain(self.receipt.reserved_hand_exiles())
+    }
+
     /// The mana still owed and how it may be paid; nothing, with no help,
     /// once the mana is spent.
     fn mana_component(&self) -> Option<(&ManaCost, Help)> {
@@ -2207,8 +2213,8 @@ impl Game {
         }
         // CR 118.10: each departure needs a distinct object, even when one
         // is fixed and another is chosen.
-        (departures.len() < 2 || every_slot_fills(&departures, None))
-            && (hand_slots.len() < 2 || every_slot_fills(&hand_slots, None))
+        (departures.len() < 2 || every_slot_fills(&departures, |_| true))
+            && (hand_slots.len() < 2 || every_slot_fills(&hand_slots, |_| true))
             && self.can_pay_player_counter_components(player, parts.iter().map(Borrow::borrow))
             && self.counter_costs_payable(&parts, &frame, &receipt, None)
     }
@@ -2591,7 +2597,7 @@ impl Game {
         }
         (matches!(payment.current(), Some(CostComponent::Mana { .. }))
             || self.can_pay_life(payment.player, payment.tail_life()))
-            && every_slot_fills(&discard_slots, None)
+            && every_slot_fills(&discard_slots, |_| true)
     }
 
     /// The untapped permanent a resolving "tap this" payment taps. It is not
@@ -3046,7 +3052,7 @@ impl Game {
                 .filter_map(|id| self.permanent_object(id)),
             );
         }
-        let (_, excluded) = self.graveyard_exile_source(&payment.operation);
+        let (_, excluded) = self.payment_source_and_exclusion(&payment.operation);
         // CR 601.2h: a chosen discard or sacrifice can supply a forage card.
         let arrivals = self.graveyard_arrivals(player, payment);
         let remaining = FORAGE_CARDS - exiled;
@@ -3178,13 +3184,13 @@ impl Game {
         }
     }
 
-    fn graveyard_exile_source<A: Borrow<EffectiveActivation>>(
+    pub(super) fn payment_source_and_exclusion<A: Borrow<EffectiveActivation>>(
         &self,
         operation: &Operation<A>,
     ) -> (Option<ObjectId>, Option<ObjectId>) {
         let source = self.payment_source_object(operation);
         // A spell on the stack cannot pay its own exile cost (CR 601.2a).
-        // A card activating in its graveyard can, unless another cost moves it.
+        // A card ability can use its source unless another cost moves it.
         let excluded = match operation {
             Operation::Activation { ability, .. }
                 if !ability.borrow().source_leaves() && !ability.borrow().discards_source() =>
@@ -3253,7 +3259,7 @@ impl Game {
                 *min_value = min_value.saturating_sub(arriving);
             }
         }
-        let (source, excluded) = self.graveyard_exile_source(operation);
+        let (source, excluded) = self.payment_source_and_exclusion(operation);
         let cost = GraveyardExile {
             need,
             source,
@@ -3365,7 +3371,7 @@ impl Game {
         payment: &'a Payment,
         predicate: &'a CardPredicate,
     ) -> impl Iterator<Item = ObjectId> + 'a {
-        let (source, excluded) = self.graveyard_exile_source(&payment.operation);
+        let (source, excluded) = self.payment_source_and_exclusion(&payment.operation);
         let reserved: SmallVec<[_; 8]> = reserved_graveyard_exiles(&payment.receipt).collect();
         let present = self
             .graveyard_objects(player)
@@ -3465,11 +3471,7 @@ impl Game {
         player: PlayerId,
         payment: &Payment,
     ) -> Vec<ObjectId> {
-        let chosen: Vec<_> = payment
-            .receipt
-            .paid_as(How::Discarded)
-            .chain(payment.receipt.reserved_hand_exiles())
-            .collect();
+        let chosen: Vec<_> = payment.reserved_hand_cards().collect();
         let mut cards = match &payment.operation {
             Operation::Spell { object, cast, .. } => {
                 let asker = Asker::PendingSpell(cast.spell(&self.state[*object]));
@@ -3485,7 +3487,7 @@ impl Game {
                 };
                 let later: Vec<_> = slots.collect();
                 if !later.is_empty() {
-                    candidates.retain(|&card| every_slot_fills(&later, Some(card)));
+                    candidates.retain(|&card| every_slot_fills(&later, |id| id != card));
                 }
                 candidates
             }
@@ -3622,7 +3624,7 @@ impl Game {
             }
             slots.extend(std::iter::repeat_n(candidates, count));
         }
-        every_slot_fills(&slots, None)
+        every_slot_fills(&slots, |_| true)
     }
 
     fn counter_choices(
@@ -4985,13 +4987,7 @@ impl Game {
         if payment.owed.contains(&CostComponent::DiscardHand) {
             let rest: Vec<_> = self
                 .discard_candidates(player, None)
-                .filter(|&card| {
-                    !payment
-                        .receipt
-                        .paid_as(How::Discarded)
-                        .chain(payment.receipt.reserved_hand_exiles())
-                        .any(|paid| paid == card)
-                })
+                .filter(|&card| !payment.reserved_hand_cards().any(|paid| paid == card))
                 .collect();
             for card in rest {
                 payment
@@ -5756,11 +5752,14 @@ fn excluded_tap_source<A>(
     }
 }
 
-/// Whether every slot can take a distinct, unreserved candidate.
-pub(super) fn every_slot_fills<T: Copy + PartialEq>(slots: &[Vec<T>], reserved: Option<T>) -> bool {
+/// Whether every slot can take a distinct available candidate.
+pub(super) fn every_slot_fills<T: Copy + PartialEq>(
+    slots: &[Vec<T>],
+    available: impl Fn(T) -> bool,
+) -> bool {
     match slots {
         [] => return true,
-        [only] => return only.iter().any(|&candidate| Some(candidate) != reserved),
+        [only] => return only.iter().copied().any(available),
         _ => {}
     }
     let takes = |candidate| (0..slots.len()).filter(move |&slot| slots[slot].contains(&candidate));
@@ -5769,7 +5768,7 @@ pub(super) fn every_slot_fills<T: Copy + PartialEq>(slots: &[Vec<T>], reserved: 
     let mut seen = vec![false; slots.len()];
     let mut tried = Vec::new();
     for &candidate in slots.iter().flatten() {
-        if Some(candidate) != reserved && !tried.contains(&candidate) {
+        if !tried.contains(&candidate) && available(candidate) {
             tried.push(candidate);
             seen.fill(false);
             if super::matching::augment(candidate, &takes, &mut assigned, &mut seen) {
@@ -5790,13 +5789,13 @@ mod tests {
 
     #[test]
     fn remaining_costs_need_distinct_unreserved_objects() {
-        assert!(every_slot_fills(&[], Some(1)));
-        assert!(!every_slot_fills(&[vec![1]], Some(1)));
-        assert!(every_slot_fills(&[vec![1, 2]], Some(1)));
+        assert!(every_slot_fills::<i32>(&[], |id| id != 1));
+        assert!(!every_slot_fills(&[vec![1]], |id| id != 1));
+        assert!(every_slot_fills(&[vec![1, 2]], |id| id != 1));
         // Move 1 to the second slot so 2 can take the first.
         let slots = [vec![1, 2], vec![1]];
-        assert!(every_slot_fills(&slots, None));
-        assert!(!every_slot_fills(&slots, Some(2)));
+        assert!(every_slot_fills(&slots, |_| true));
+        assert!(!every_slot_fills(&slots, |id| id != 2));
     }
 
     /// CR 118.9: a Dream Halls discard reads differently from a plain discard.

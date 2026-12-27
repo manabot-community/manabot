@@ -14,6 +14,31 @@ impl HandMana {
             .all(|slot| slot.contains(&a) == slot.contains(&b))
             && game.interchangeable(a, b)
     }
+
+    pub(super) fn append_actions(
+        &self,
+        game: &Game,
+        player: PlayerId,
+        payable: impl Fn(PaymentCandidate) -> bool,
+        actions: &mut Vec<Action>,
+    ) {
+        let mut seen = Vec::new();
+        for &(object, index) in &self.sources {
+            let allowed = seen
+                .iter()
+                .find_map(|&(other, i, answer)| {
+                    (index == i && self.equivalent(game, object, other)).then_some(answer)
+                })
+                .unwrap_or_else(|| {
+                    let answer = payable(PaymentCandidate::ActivateCard(object, index));
+                    seen.push((object, index, answer));
+                    answer
+                });
+            if allowed {
+                actions.extend(PaymentStep::ActivateCard(object, index).action(player));
+            }
+        }
+    }
 }
 
 impl Game {
@@ -88,37 +113,20 @@ impl Game {
         let Some((_, payment, _)) = self.paying().filter(|(p, _, _)| *p == player) else {
             return self.hand_mana(player, |_| false);
         };
-        let object = self.payment_source_object(&payment.operation)?;
-        let (reserved, asker) = match &payment.operation {
-            Operation::Spell { cast, .. } => (
-                Some(object),
-                Asker::PendingSpell(cast.spell(&self.state[object])),
-            ),
-            Operation::Activation { ability, .. } => (
-                (ability.source_leaves() || ability.discards_source()).then_some(object),
-                Asker::if_present(Some(object)),
-            ),
+        let (source, reserved) = self.payment_source_and_exclusion(&payment.operation);
+        let object = source?;
+        let mut hand = self.hand_mana(player, |id| {
+            Some(id) == reserved || payment.reserved_hand_cards().any(|card| card == id)
+        })?;
+        let asker = match &payment.operation {
+            Operation::Spell { cast, .. } => Asker::PendingSpell(cast.spell(&self.state[object])),
+            Operation::Activation { .. } => Asker::if_present(source),
         };
-        let chosen = |id| {
-            payment
-                .receipt
-                .paid_as(How::Discarded)
-                .chain(payment.receipt.reserved_hand_exiles())
-                .any(|card| card == id)
-        };
-        let mut hand = self.hand_mana(player, |id| Some(id) == reserved || chosen(id))?;
         hand.slots = self.hand_slots(player, object, reserved, asker, &payment.owed);
-        for slot in &mut hand.slots {
-            slot.retain(|&id| !chosen(id));
-        }
-        // A chosen card stays in hand until costs are actually paid.
-        hand.slots.extend(
-            payment
-                .receipt
-                .paid_as(How::Discarded)
-                .chain(payment.receipt.reserved_hand_exiles())
-                .map(|id| vec![id]),
-        );
+        // Chosen cards stay in hand until paid. Singleton slots reserve them
+        // while keeping the next unchosen cost first.
+        hand.slots
+            .extend(payment.reserved_hand_cards().map(|id| vec![id]));
         Some(hand)
     }
 
@@ -127,12 +135,8 @@ impl Game {
         player: PlayerId,
         operation: &Operation<impl Borrow<EffectiveActivation>>,
     ) -> Option<HandMana> {
-        let Operation::Activation { ability, .. } = operation else {
-            return None;
-        };
-        let ability = ability.borrow();
-        let object = self.payment_source_object(operation)?;
-        let reserved = (ability.source_leaves() || ability.discards_source()).then_some(object);
+        let (source, reserved) = self.payment_source_and_exclusion(operation);
+        let object = source?;
         let mut hand = self.hand_mana(player, |id| Some(id) == reserved)?;
         let parts = self.cost_components(player, operation).ok()?;
         hand.slots = self.hand_slots(
@@ -178,46 +182,6 @@ impl Game {
             || self.current_hand_mana(player).is_some()
     }
 
-    pub(super) fn append_hand_mana(
-        &self,
-        player: PlayerId,
-        model: &PaymentModel<'_>,
-        actions: &mut Vec<Action>,
-    ) {
-        let Some(coupled) = &model.coupled else {
-            return;
-        };
-        let Some(hand) = &coupled.hand else { return };
-        let owed = self.payment_obligations_for(player, model);
-        if !coupled.mana_abilities_open(&owed) {
-            return;
-        }
-        let mut seen = Vec::new();
-        for &(object, ability_index) in &hand.sources {
-            let payable = seen
-                .iter()
-                .find_map(|&(other, index, answer)| {
-                    (index == ability_index && hand.equivalent(self, object, other))
-                        .then_some(answer)
-                })
-                .unwrap_or_else(|| {
-                    coupled.payable_after(
-                        self.pooled_mana(player),
-                        owed.clone(),
-                        PaymentCandidate::ActivateCard(object, ability_index),
-                    )
-                });
-            seen.push((object, ability_index, payable));
-            if payable {
-                actions.push(Action::ActivateCardAbility {
-                    player,
-                    object,
-                    ability_index,
-                });
-            }
-        }
-    }
-
     pub(in crate::flow) fn activate_card_mana_ability(
         &mut self,
         player: PlayerId,
@@ -246,15 +210,24 @@ impl Game {
                 if payer == player && payment.stage.mana_abilities_open()),
             _ => false,
         };
-        let mut actions = Vec::new();
-        if open {
-            self.append_hand_mana(player, &self.payment_model(player, None), &mut actions);
+        if !open {
+            return Err(AgentError("no open mana payment".into()));
         }
-        if !actions.contains(&Action::ActivateCardAbility {
-            player,
-            object,
-            ability_index,
-        }) {
+        let model = self.payment_model(player, None);
+        let legal = model.coupled.as_ref().is_some_and(|coupled| {
+            let owed = self.payment_obligations_for(player, &model);
+            coupled.mana_abilities_open(&owed)
+                && coupled
+                    .hand
+                    .as_ref()
+                    .is_some_and(|hand| hand.sources.contains(&(object, ability_index)))
+                && coupled.payable_after(
+                    self.pooled_mana(player),
+                    owed,
+                    PaymentCandidate::ActivateCard(object, ability_index),
+                )
+        });
+        if !legal {
             return Err(AgentError("illegal hand mana activation".into()));
         }
         let mana = self

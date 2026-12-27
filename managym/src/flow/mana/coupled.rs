@@ -1187,18 +1187,13 @@ impl CoupledSearch<'_, '_> {
         let player = self.payment.player;
         let game = input.as_ref()?;
         let pool = game.state.players[player.0].mana_pool.mana();
-        // A native activation may have discarded cards or exiled a source.
-        // No later mana step can use a card already lost from these slots.
-        if let Some(hand) = &self.payment.hand {
-            if !hand.slots.is_empty() {
-                let mut slots = hand.slots.clone();
-                for slot in &mut slots {
-                    slot.retain(|&id| game.state.zones.contains(id, ZoneType::Hand, player));
-                }
-                if !crate::flow::payment::every_slot_fills(&slots, None) {
-                    return None;
-                }
-            }
+        // An earlier activation may have discarded or exiled a required card.
+        if self.payment.hand.as_ref().is_some_and(|hand| {
+            !crate::flow::payment::every_slot_fills(&hand.slots, |id| {
+                game.state.zones.contains(id, ZoneType::Hand, player)
+            })
+        }) {
+            return None;
         }
         let mut fee_purpose: &[SpendingContext] = &[];
         if let Some(suspended) = &game.state.suspended_decision {

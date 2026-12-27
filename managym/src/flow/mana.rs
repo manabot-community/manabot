@@ -11,7 +11,6 @@ mod autotapper;
 mod coupled;
 mod hand;
 mod help;
-use hand::HandMana;
 mod interchangeable;
 mod matcher;
 mod preview;
@@ -24,6 +23,7 @@ use crate::compiler::{FactMask, StateReads};
 use crate::fast_hash::{FastHashMap, FastHashSet, FastHasher};
 pub(crate) use autotapper::{choose_fixed_taps, PaymentProbe, Reluctance, FOLLOWUPS};
 use coupled::{CoupledPayment, HelpedCost, PaymentCandidate};
+use hand::HandMana;
 use matcher::{CountedTaps, Demand, SupplyIndex};
 pub use preview::PaymentPreview;
 #[cfg(test)]
@@ -6402,26 +6402,34 @@ impl Game {
         Ok(())
     }
 
-    fn append_life_to_mana_payment(
+    fn payment_mana_actions(
         &self,
-        player: PlayerId,
         model: &PaymentModel<'_>,
-        actions: &mut Vec<Action>,
-    ) {
-        if self.life_to_mana_permission(player).is_some()
-            && self.life_budget(player).can_pay(1)
-            && model.coupled.as_ref().is_some_and(|coupled| {
-                let owed = self.payment_obligations_for(player, model);
-                coupled.mana_abilities_open(&owed)
-                    && coupled.payable_after(
-                        self.pooled_mana(player),
-                        owed,
-                        PaymentCandidate::PayLifeToAddMana,
-                    )
-            })
-        {
+        player: PlayerId,
+        include_simple_taps: bool,
+    ) -> Vec<Action> {
+        let mut actions = self.mana_ability_actions_with(model, player, include_simple_taps);
+        let Some(coupled) = &model.coupled else {
+            return actions;
+        };
+        let life =
+            self.life_to_mana_permission(player).is_some() && self.life_budget(player).can_pay(1);
+        if !life && coupled.hand.is_none() {
+            return actions;
+        }
+        let owed = self.payment_obligations_for(player, model);
+        if !coupled.mana_abilities_open(&owed) {
+            return actions;
+        }
+        let payable =
+            |candidate| coupled.payable_after(self.pooled_mana(player), owed.clone(), candidate);
+        if life && payable(PaymentCandidate::PayLifeToAddMana) {
             actions.push(Action::PayLifeToAddMana { player });
         }
+        if let Some(hand) = &coupled.hand {
+            hand.append_actions(self, player, payable, &mut actions);
+        }
+        actions
     }
 
     /// Append fixed sources after the ordinary offers. A committed payment
@@ -6491,9 +6499,8 @@ impl Game {
 
     /// Follow one step of the live payment witness. The automatic payer pays
     /// mandatory mana costs using permanent sources before hand exiles.
-    /// Every other component is
-    /// the player's, and so is a convoke or improvise tap or a delve exile
-    /// when mana alone cannot pay; the payer resumes once it can. Waterbend
+    /// When mana alone falls short, the player chooses convoke or improvise
+    /// taps and delve exiles. Automatic payment then resumes. Waterbend
     /// taps are the one exception and are still made for the player. Optional
     /// costs still offer Pay/Decline, and a deliberate priority float still
     /// chooses its output.
@@ -6809,9 +6816,7 @@ impl Game {
         let model = self.payment_model(player, None);
         let explicit = extra || payment.waterbends() || model.coupled.is_some();
         let pool = self.pooled_mana(player);
-        let mut actions = self.mana_ability_actions_with(&model, player, explicit);
-        self.append_life_to_mana_payment(player, &model, &mut actions);
-        self.append_hand_mana(player, &model, &mut actions);
+        let mut actions = self.payment_mana_actions(&model, player, explicit);
         actions.extend(
             self.life_payments_for_announced(player, payment, &model, &pool)
                 .into_iter()
@@ -6923,9 +6928,7 @@ impl Game {
         let can_pay = tail_payable && auto_can_pay;
         let extra = self.offers_extra_payment_taps(player);
         let explicit = !can_pay || payment.waterbends() || extra || model.coupled.is_some();
-        let mut actions = self.mana_ability_actions_with(&model, player, explicit);
-        self.append_life_to_mana_payment(player, &model, &mut actions);
-        self.append_hand_mana(player, &model, &mut actions);
+        let mut actions = self.payment_mana_actions(&model, player, explicit);
         if tail_payable {
             actions.extend(
                 self.resolution_life_payments(payment, &model, &pool, cost, permissions)
@@ -9186,9 +9189,7 @@ impl Game {
 
     pub(super) fn mana_upfront_actions(&self, player: PlayerId) -> Vec<Action> {
         let model = self.payment_model(player, None);
-        let mut actions = self.mana_ability_actions_with(&model, player, true);
-        self.append_life_to_mana_payment(player, &model, &mut actions);
-        self.append_hand_mana(player, &model, &mut actions);
+        let mut actions = self.payment_mana_actions(&model, player, true);
         let life = self.upfront_life_payments(player, &model);
         actions.extend(life.iter().map(|payment| payment.action(player)));
         let coupled = model.coupled.is_some();

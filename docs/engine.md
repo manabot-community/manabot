@@ -4527,39 +4527,27 @@ payment tries ordinary mana before spending life.
 
 ### Hand-exile mana abilities
 
-With no lands on the battlefield and
-[Simian Spirit Guide](../managym/cards/data/plc.json) in hand, casting
-Lightning Bolt (`{R}`) activates `"Exile this card from your hand: Add {R}."`
-inline inside the payment window (CR 601.2g, 605.3b): Simian Spirit Guide is
-exiled face up, `{R}` enters the pool, and Lightning Bolt goes on the stack.
-By contrast, casting Simian Spirit Guide (`{2}{R}`) with two Forests and only
-itself in hand is not offered (CR 601.2a: a spell on the stack cannot exile
-itself from hand), while a second Simian Spirit Guide in hand can pay `{R}`
-for the first.
+[Simian Spirit Guide](../managym/cards/data/plc.json) can pay for Lightning
+Bolt with no lands in play. Exiling the Guide adds `{R}` immediately, without
+using the stack (CR 605.3b). A spell has already left the hand by this point
+(CR 601.2a), so casting the Guide with two Forests requires a second Guide
+or another red source.
 
-- **Recognition and catalog invariant.**
-  `ActivatedAbilityDefinition::hand_exile_mana()` recognizes hand-zone
-  abilities with zero mana cost, sole cost `Object { This, Exiled }`, and
-  unrestricted fixed mana output. `pays_inline()` includes it, so
-  `is_mana_ability()` and `pays_inline()` agree across every authored card.
-- **Payment windows and competing hand costs.** Hand-exile mana abilities
-  activate across every CR 601.2g / 605.3b window — spell and ability casts or
-  activations (`PendingChoice::Pay`), resolution payments such as ward,
-  counter-unless-paid (`Mana Tithe`), turning face up, or attack taxes
-  (`Decision::Payment`), and upfront fees of mana-costed mana abilities
-  (`Decision::ManaUpfront`) — even when the payer does not hold priority.
-  Feasibility excludes the spell being cast, a leaving card-ability source,
-  and cards reserved for competing hand costs (`Discard`, `DiscardMatching`,
-  `ExileFromHand`), so one card in hand is never double-counted; choosing a
-  discard or hand-exile payment filters out cards whose reservation would
-  leave the remaining mana unpayable.
-- **Priority and privacy.** At priority, hand-exile mana follows the seat's
-  `mana_floats` setting like permanent mana abilities (omitted under `"off"`,
-  offered under `"usable"` or `"all"`, retaining priority under CR 117.3c).
-  Opponent observations and policy inputs (under both `card_frames` layouts)
-  keep the hand card hidden while a payment window is open or after an
-  optional tax is declined, revealing it only once exiled (CR 406.3). See
-  [manual and automatic payment](../managym/README.md#manual-mana-sources).
+`hand_exile_mana()` recognizes hand abilities with no mana fee that exile
+only their source for unrestricted fixed mana. The catalog checks that
+`pays_inline()` agrees with `is_mana_ability()` for every authored ability.
+
+The payer can activate a Guide without priority while paying for a spell
+or activation (`PendingChoice::Pay`), a tax such as ward or Mana Tithe
+(`Decision::Payment`), or another mana ability (`Decision::ManaUpfront`).
+The payment search reserves any source that leaves hand and requires
+distinct cards for each discard or exile cost. It offers only hand choices
+that leave the remaining mana payable.
+
+At priority, [mana floats](../managym/README.md#mana-taps-at-priority-and-during-payment)
+control availability. Activating the Guide retains priority (CR 117.3c).
+Opponent observations and both policy input layouts keep it hidden during
+payment and after a decline. Exiling it face up reveals it (CR 406.3).
 
 ### Phyrexian mana and life-for-mana substitution
 

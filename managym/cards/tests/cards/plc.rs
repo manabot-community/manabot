@@ -515,10 +515,10 @@ fn urborg_and_yavimaya_grant_separate_mana_choices_not_additive_mana() {
     }
 }
 
-/// The mana from Simian Spirit Guide's exile pays for a spell cast right after
-/// it, with no land on the battlefield (CR 605.3b).
 #[test]
 fn simian_spirit_guide_mana_pays_for_a_spell_without_lands() {
+    use crate::support::play::{choose, target_opponent};
+    use managym::agent::action::Action;
     use managym::state::player::{ManaFloats, ManaPayment};
     for mode in [ManaPayment::Manual, ManaPayment::Auto] {
         let mut s = crate::support::game::five_color_unfunded_setup(&[
@@ -530,14 +530,12 @@ fn simian_spirit_guide_mana_pays_for_a_spell_without_lands() {
         s.game_mut().skip_trivial = false;
         let guide = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
         s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(!s.action_space().actions.iter().any(|a| matches!(a, managym::agent::action::Action::ActivateCardAbility { object, .. } if *object == guide)));
+        let activate = |a: &Action| matches!(a, Action::ActivateCardAbility { object, .. } if *object == guide);
+        assert!(!s.action_space().actions.iter().any(activate));
         cast(&mut s, "Lightning Bolt");
-        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        target_opponent(&mut s);
         if mode == ManaPayment::Manual {
-            let index = s.action_space().actions.iter().position(|a| matches!(a,
-                managym::agent::action::Action::ActivateCardAbility { object, .. } if *object == guide))
-                .expect("inline hand mana");
-            s.step_action(index);
+            choose(&mut s, activate);
         }
         assert_eq!(zone_of(&s, guide), Some(ZoneType::Exile));
         assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 0);
