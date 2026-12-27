@@ -584,7 +584,8 @@ impl<'a> ReferenceCensus<'a> {
             damage_controllers,
             combat_hit_sources,
             damage_dealt_this_turn: _, // seats and colors only, no object identities
-            attacks_this_turn: _,      // per-object count compared in `same_permanent_state_cheap`
+            damage_received_this_turn,
+            attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
             counters_put_this_turn: _, // per-object entries compared in `post_census_permanents_equivalent` for readers
             targeted_this_turn: _, // per-object entries compared beside `counters_put_this_turn`
@@ -649,6 +650,13 @@ impl<'a> ReferenceCensus<'a> {
             if let Some(controllers) = damage_controllers {
                 for &(_, recipient) in controllers.iter() {
                     self.mark_object(recipient);
+                }
+            }
+        }
+        if reads.reads(HistoryMask::DAMAGE_RECEIVED_AMOUNT) {
+            if let Some(received) = damage_received_this_turn {
+                for &(object, _) in received.iter() {
+                    self.mark_object(object);
                 }
             }
         }

@@ -366,6 +366,10 @@ impl StateReads {
             | ObjectProperty::AnnouncedX
             | ObjectProperty::ManaSymbols(_)
             | ObjectProperty::ColorsSpent => 0,
+            ObjectProperty::DamageDealtThisTurn => {
+                self.history.include(HistoryMask::DAMAGE_RECEIVED_AMOUNT);
+                0
+            }
         };
         self.facts.include_if(
             FactMask::COUNTERS,

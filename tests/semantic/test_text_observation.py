@@ -2480,6 +2480,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "chosen_permanents": "chose each named permanent",
         "used_abilities": "used-up abilities",
         "dealt_damage_this_turn": "dealt damage this turn",
+        "damage_received_this_turn": "was dealt N damage this turn",
         "has_dealt_damage": "has dealt damage",
         "has_dealt_damage_this_turn": "has dealt damage this turn",
         "tapped_this_turn": "tapped this turn",
@@ -2875,12 +2876,19 @@ def test_permanent_history_survives_capture_and_reaches_text_and_experience() ->
     successor["tapped_this_turn"] = True
     decision = render_decision(_redigest(payload))
     assert "has dealt damage this turn" in decision.text
+    assert "was dealt" not in decision.text
     assert "opponent put counters on it this turn: stun" in decision.text
     assert "tapped this turn" in decision.text
     board = serialize_observation(_viewer_observation(decision))["agent"]["battlefield"]
     assert board[0]["has_dealt_damage"] and board[0]["has_dealt_damage_this_turn"]
     assert board[1]["opponent_counters_put_this_turn"] == ["stun"]
     assert board[1]["tapped_this_turn"]
+
+    successor["damage_received_this_turn"] = 3
+    received = render_decision(_redigest(payload))
+    assert "was dealt 3 damage this turn" in received.text
+    board = serialize_observation(_viewer_observation(received))["agent"]["battlefield"]
+    assert board[1]["damage_received_this_turn"] == 3
 
 
 def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:

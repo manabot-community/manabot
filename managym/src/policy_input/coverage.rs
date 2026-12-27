@@ -418,6 +418,7 @@ coverage!(PERMANENT, PermanentData {
     ability_resolutions => Term(TextTerm::AbilityResolved),
     activation_resolutions => Term(TextTerm::AbilityResolved),
     dealt_damage_this_turn => Term(TextTerm::DealtDamageThisTurn),
+    damage_received_this_turn => Term(TextTerm::DamageReceivedThisTurn),
     has_dealt_damage => Term(TextTerm::HasDealtDamage),
     has_dealt_damage_this_turn => Term(TextTerm::HasDealtDamageThisTurn),
     tapped_this_turn => Term(TextTerm::TappedThisTurn),
@@ -599,6 +600,7 @@ fn every_object_history_bit_maps_to_a_input_fact() {
             HistoryMask::DAMAGE_TAKEN => vec![DealtDamageThisTurn.word()],
             HistoryMask::DAMAGE_DEALT => vec![HasDealtDamageThisTurn.word()],
             HistoryMask::DAMAGE_DEALT_LOG => vec![DamageDealtThisTurn.word()],
+            HistoryMask::DAMAGE_RECEIVED_AMOUNT => vec![DamageReceivedThisTurn.word()],
             HistoryMask::COUNTERS_PUT | HistoryMask::SOURCE_COUNTERS_PUT => {
                 vec![CounterPutThisTurn.word()]
             }

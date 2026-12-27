@@ -23,6 +23,14 @@ woe.spell_stutter
 woe.sugar_rush
 woe.taken_by_nightmares
 woe.the_huntsmans_redemption
+woe.tangled_colony
+woe.tanglespan_lookout
+woe.tattered_ratter
+woe.territorial_witchstalker
+woe.toadstool_admirer
+woe.unassuming_sage
+woe.voracious_vermin
+woe.wildwood_mentor
 woe.frostbridge_guard
 woe.harried_spearguard
 woe.imodane_the_pyrohammer
