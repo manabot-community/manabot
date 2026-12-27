@@ -15558,4 +15558,259 @@ mod artifacts_and_auras_part_2 {
         assert_eq!(s.life(1), 17, "only the first-strike hit landed");
         assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
     }
+
+    /// Sinister Monolith: `{T}, Pay 2 life, Sacrifice` draws two cards, only
+    /// as a sorcery.
+    #[test]
+    fn sinister_monolith_sacrifices_for_two_cards_only_at_sorcery_speed() {
+        let mut s = board(&["Sinister Monolith"]);
+        let monolith = s.force_permanent_on_battlefield(0, "Sinister Monolith");
+        let (life, cards) = (s.life(0), hand(&s, 0).len());
+        activate(&mut s, monolith, 0);
+        settle(&mut s);
+        assert_eq!(s.life(0), life - 2);
+        assert_eq!(hand(&s, 0).len(), cards + 2);
+        assert!(s
+            .battlefield_permanents_named(0, "Sinister Monolith")
+            .is_empty());
+
+        let other = s.force_permanent_on_battlefield(0, "Sinister Monolith");
+        assert!(offers_ability(&mut s, other, 0), "offered in my main phase");
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+        assert!(
+            !offers_ability(&mut s, other, 0),
+            "not offered on the opponent's turn"
+        );
+    }
+
+    /// Tangle Tumbler: `{3}, {T}` puts a +1/+1 counter on any creature.
+    #[test]
+    fn tangle_tumbler_puts_a_counter_on_a_creature_for_three_and_a_tap() {
+        let mut s = board(&["Tangle Tumbler", "Hill Giant"]);
+        let tumbler = s.force_permanent_on_battlefield(0, "Tangle Tumbler");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "3");
+        activate(&mut s, tumbler, 0);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(counters(&s, giant), 1);
+        assert!(tapped(&s, tumbler));
+        s.set_player_mana_pool(0, "3");
+        assert!(
+            !offers_ability(&mut s, tumbler, 0),
+            "a tapped Tumbler cannot pay {{T}} again"
+        );
+    }
+
+    /// Hoarder's Overflow: expend 4 fires on the fourth total mana spent on
+    /// spells in a turn, counting mana spent on earlier spells, and only once.
+    #[test]
+    fn hoarders_overflow_expends_four_once_per_turn_counting_earlier_spells() {
+        let mut s = board(&[
+            "Hoarder's Overflow",
+            "Gray Ogre",
+            "Hill Giant",
+            "Hill Giant",
+        ]);
+        let overflow = s.force_permanent_on_battlefield(0, "Hoarder's Overflow");
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert_eq!(counters_of(&s, overflow, CounterKind::Stash), 0, "3 mana");
+        s.set_player_mana_pool(0, "3R");
+        cast(&mut s, "Hill Giant");
+        settle(&mut s);
+        assert_eq!(counters_of(&s, overflow, CounterKind::Stash), 1, "7 total");
+        s.set_player_mana_pool(0, "3R");
+        let second = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+        cast_card(&mut s, second);
+        settle(&mut s);
+        assert_eq!(
+            counters_of(&s, overflow, CounterKind::Stash),
+            1,
+            "the fourth mana was already spent this turn"
+        );
+    }
+
+    /// Hoarder's Overflow with no stash counters discards the hand and draws
+    /// nothing.
+    #[test]
+    fn hoarders_overflow_without_stash_counters_discards_and_draws_nothing() {
+        let mut s = board(&["Hoarder's Overflow", "Hill Giant"]);
+        let overflow = s.force_permanent_on_battlefield(0, "Hoarder's Overflow");
+        s.force_card_in_hand(0, "Hill Giant");
+        s.set_player_mana_pool(0, "1R");
+        activate(&mut s, overflow, 0);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 0);
+        assert!(s
+            .battlefield_permanents_named(0, "Hoarder's Overflow")
+            .is_empty());
+    }
+
+    /// Choose the offered targets in `wanted` order for the next trigger.
+    fn choose_trigger_targets(
+        s: &mut crate::support::game::Scenario,
+        wanted: &[managym::state::game_object::PermanentId],
+    ) {
+        crate::support::play::pass_until(s, managym::agent::action::ActionSpaceKind::ChooseTarget);
+        for target in wanted {
+            if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+                assert!(s.choose_target(Target::Permanent(*target)));
+            }
+        }
+    }
+
+    /// Blacksmith's Talent level 2 moves an unattached Equipment onto a
+    /// creature at the beginning of combat.
+    #[test]
+    fn blacksmiths_talent_level_two_attaches_an_unattached_equipment() {
+        let mut s = board(&["Blacksmith's Talent", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "R");
+        let talent = enter_and_settle(&mut s, "Blacksmith's Talent");
+        let class = permanent_of(&s, talent).expect("class");
+        s.set_player_mana_pool(0, "RRR");
+        activate(&mut s, class, 0);
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, giant), (3, 3));
+        let sword = permanent_named(&s, "Sword");
+        s.advance_to_step(managym::flow::turn::StepKind::BeginningOfCombat);
+        choose_trigger_targets(&mut s, &[sword, giant]);
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, giant), (4, 4), "Sword attached");
+    }
+
+    /// "Up to one target creature": with no creature the Equipment stays
+    /// unattached and the trigger still resolves.
+    #[test]
+    fn blacksmiths_talent_level_two_may_choose_no_creature() {
+        let mut s = board(&["Blacksmith's Talent"]);
+        s.set_player_mana_pool(0, "R");
+        let talent = enter_and_settle(&mut s, "Blacksmith's Talent");
+        let class = permanent_of(&s, talent).expect("class");
+        let sword = permanent_named(&s, "Sword");
+        s.set_player_mana_pool(0, "RRR");
+        activate(&mut s, class, 0);
+        settle(&mut s);
+        s.advance_to_step(managym::flow::turn::StepKind::BeginningOfCombat);
+        settle(&mut s);
+        assert!(s.game().state.permanents[sword]
+            .as_ref()
+            .unwrap()
+            .attached_to
+            .is_none());
+    }
+
+    /// Blacksmith's Talent (ruling 404bef1870aa): if the creature target is
+    /// illegal on resolution the Equipment stays where it was.
+    #[test]
+    fn blacksmiths_talent_level_two_leaves_the_equipment_if_the_creature_dies() {
+        let mut s = board(&["Blacksmith's Talent", "Hill Giant", "Lightning Bolt"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "R");
+        let talent = enter_and_settle(&mut s, "Blacksmith's Talent");
+        let class = permanent_of(&s, talent).expect("class");
+        let sword = permanent_named(&s, "Sword");
+        s.set_player_mana_pool(0, "RRR");
+        activate(&mut s, class, 0);
+        settle(&mut s);
+        s.advance_to_step(managym::flow::turn::StepKind::BeginningOfCombat);
+        choose_trigger_targets(&mut s, &[sword, giant]);
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Priority);
+        assert!(!s.game().state.stack_objects.is_empty(), "trigger on stack");
+        crate::support::play::bolt(&mut s, giant);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+        assert!(s.game().state.permanents[sword]
+            .as_ref()
+            .unwrap()
+            .attached_to
+            .is_none());
+    }
+
+    /// Blacksmith's Talent level 3 grants nothing on the opponent's turn.
+    #[test]
+    fn blacksmiths_talent_level_three_grants_nothing_on_the_opponents_turn() {
+        let mut s = board(&["Blacksmith's Talent", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "R");
+        let talent = enter_and_settle(&mut s, "Blacksmith's Talent");
+        let class = permanent_of(&s, talent).expect("class");
+        let sword = permanent_named(&s, "Sword");
+        crate::support::play::equip_hammer(&mut s, sword, giant);
+        s.set_player_mana_pool(0, "RRRRRRR");
+        for index in 0..2 {
+            activate(&mut s, class, index);
+            settle(&mut s);
+        }
+        assert!(s.game().characteristics(giant).keywords.has(Keyword::Haste));
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+        let kw = s.game().characteristics(giant).keywords;
+        assert!(!kw.has(Keyword::DoubleStrike) && !kw.has(Keyword::Haste));
+    }
+
+    /// Stocking the Pantry counts only +1/+1 counters put on creatures you
+    /// control: a counter on an opponent's creature and a coin counter on
+    /// Wishing Well add no supply.
+    #[test]
+    fn stocking_the_pantry_ignores_opposing_creatures_and_other_counters() {
+        let mut s = board(&[
+            "Stocking the Pantry",
+            "Tangle Tumbler",
+            "Wishing Well",
+            "Hill Giant",
+        ]);
+        let pantry = s.force_permanent_on_battlefield(0, "Stocking the Pantry");
+        let tumbler = s.force_permanent_on_battlefield(0, "Tangle Tumbler");
+        let well = s.force_permanent_on_battlefield(0, "Wishing Well");
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.set_player_mana_pool(0, "3");
+        activate(&mut s, tumbler, 0);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(counters(&s, theirs), 1);
+        activate(&mut s, well, 0);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, well, CounterKind::Coin), 1);
+        assert_eq!(counters_of(&s, pantry, CounterKind::Supply), 0);
+        s.set_player_mana_pool(0, "2");
+        assert!(
+            !offers_ability(&mut s, pantry, 0),
+            "no supply counter to remove"
+        );
+    }
+
+    /// Wishing Well offers only graveyard spells whose mana value equals the
+    /// coin counters.
+    #[test]
+    fn wishing_well_rejects_a_graveyard_spell_of_the_wrong_mana_value() {
+        let mut s = board(&["Wishing Well", "Divination"]);
+        let well = s.force_permanent_on_battlefield(0, "Wishing Well");
+        let divination = plant_in_graveyard(&mut s, 0, "Divination");
+        let hand_size = hand(&s, 0).len();
+        activate(&mut s, well, 0);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, well, CounterKind::Coin), 1);
+        assert_eq!(zone_of(&s, divination), Some(ZoneType::Graveyard));
+        assert_eq!(hand(&s, 0).len(), hand_size, "Divination (3) was not cast");
+    }
+
+    /// Festival of Embers lets you cast from the graveyard only on your turn.
+    #[test]
+    fn festival_of_embers_does_not_offer_graveyard_spells_on_the_opponents_turn() {
+        let mut s = board(&["Festival of Embers", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Festival of Embers");
+        let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        assert!(castable(&mut s, bolt), "castable on my turn");
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+        s.set_player_mana_pool(0, "R");
+        assert!(!castable(&mut s, bolt), "not castable on theirs");
+    }
 }
