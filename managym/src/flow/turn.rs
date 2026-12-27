@@ -772,14 +772,14 @@ pub struct TurnState {
         serialize_with = "crate::state::game_object::exact::<[_], _>"
     )]
     pub entered_this_turn: EcoVec<(ObjectId, PlayerId)>,
-    /// Each entered permanent's characteristics as it entered (CR 603.4,
-    /// 400.7), for "a Frog entered under your control this turn" once it has
-    /// since lost the type. Written only when a card in the pool reads
-    /// `HistoryMask::ENTERED_PERMANENTS` with a non-live check, so ordinary
-    /// games carry one null pointer.
+    /// Each entered permanent as it entered (CR 603.6a, 400.7), keyed by
+    /// `PermanentLki.object`, for "a Frog entered under your control this
+    /// turn" once it has since lost the type. Written for every entry
+    /// whenever a card in the pool reads `HistoryMask::ENTERED_PERMANENTS`,
+    /// so games without such a card carry one null pointer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub entered_characteristics:
-        Option<std::sync::Arc<Vec<(ObjectId, crate::state::game_object::PermanentLki)>>>,
+        Option<std::sync::Arc<Vec<crate::state::game_object::PermanentLki>>>,
 
     /// Positive damage one permanent dealt another this turn; combat damage
     /// to players is `combat_hit_sources`.

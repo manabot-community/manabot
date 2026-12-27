@@ -157,7 +157,7 @@ struct CanonicalTurn<'a> {
     )]
     entered_this_turn: &'a [(ObjectId, PlayerId)],
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
-    entered_characteristics: &'a [(ObjectId, PermanentLki)],
+    entered_characteristics: &'a [PermanentLki],
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     ability_triggers_this_turn: Vec<(ObjectId, (CardDefId, usize), u32)>,

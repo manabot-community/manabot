@@ -3084,7 +3084,10 @@ fn colossification_grows_even_an_already_tapped_creature() {
     use managym::state::game_object::Target;
     let mut s = five_color_setup(&["Colossification", "Hill Giant"]);
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-    s.game_mut().state.permanents[giant].as_mut().unwrap().tapped = true;
+    s.game_mut().state.permanents[giant]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
     cast(&mut s, "Colossification");
     assert!(s.choose_target(Target::Permanent(giant)));
     settle(&mut s);

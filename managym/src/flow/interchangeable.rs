@@ -580,7 +580,7 @@ impl<'a> ReferenceCensus<'a> {
             graveyard_arrivals: _, // gated in `same_object_pair_cheap`
             drawn_this_turn,
             entered_this_turn: _,       // gated in `same_permanent_state_cheap`
-            entered_characteristics: _, // keyed by the objects `entered_this_turn` gates
+            entered_characteristics: _, // compared in `same_permanent_state_cheap`
             damage_pairs,
             damage_controllers,
             combat_hit_sources,
@@ -3404,6 +3404,26 @@ impl Game {
                     .find_map(|&(entered, seat)| (entered == object).then_some(seat))
             };
             if entered_under(left.object) != entered_under(right.object) {
+                return false;
+            }
+            // CR 603.6a, 400.7: what each was as it entered.
+            let entered_as = |object| {
+                turn.entered_characteristics
+                    .as_deref()
+                    .and_then(|all| all.iter().find(|lki| lki.object == object))
+            };
+            let same = match (entered_as(left.object), entered_as(right.object)) {
+                (None, None) => true,
+                (Some(a), Some(b)) => {
+                    a.copiable == b.copiable
+                        && a.transforms == b.transforms
+                        && a.creature_types == b.creature_types
+                        && a.keywords == b.keywords
+                        && a.granted_abilities == b.granted_abilities
+                }
+                _ => false,
+            };
+            if !same {
                 return false;
             }
         }

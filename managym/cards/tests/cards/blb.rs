@@ -14401,7 +14401,11 @@ mod artifacts_and_auras_part_1 {
             settle_taking(&mut s, accept);
             let after = library(&s, 0);
             assert_eq!(after.len(), before.len());
-            assert_eq!(s.zone_size(0, ZoneType::Battlefield), base + 1, "only the Harvest arrived");
+            assert_eq!(
+                s.zone_size(0, ZoneType::Battlefield),
+                base + 1,
+                "only the Harvest arrived"
+            );
             if accept {
                 assert_ne!(after, before, "a failed search shuffles");
             } else {
@@ -14427,7 +14431,8 @@ mod artifacts_and_auras_part_1 {
                 choose(&mut s, |a| matches!(a, Action::Decline { .. }));
             }
             settle_taking(&mut s, false);
-            let in_graveyard = crate::support::inspect::zone_of(&s, top) == Some(ZoneType::Graveyard);
+            let in_graveyard =
+                crate::support::inspect::zone_of(&s, top) == Some(ZoneType::Graveyard);
             assert_eq!(in_graveyard, bin, "surveil bins only when chosen");
             assert_eq!(library(&s, 0).contains(&top), !bin);
             assert_eq!(library(&s, 0).len(), before.len() - usize::from(bin));
@@ -14709,6 +14714,54 @@ mod artifacts_and_auras_part_2 {
         );
     }
 
+    /// Lilypad Village (CR 603.6a, 400.7): a Bear that entered and only later
+    /// became a Frog never entered as one, unlike Oakhollow Village's
+    /// resolution-time check.
+    #[test]
+    fn lilypad_village_ignores_a_bear_that_became_a_frog_after_entering() {
+        use managym::state::effect::Modification;
+        let mut s = board(&["Lilypad Village", "Bear Cub"]);
+        let village = s.force_permanent_on_battlefield(0, "Lilypad Village");
+        enter_and_settle(&mut s, "Bear Cub");
+        let bear = permanent_named(&s, "Bear Cub");
+        crate::support::game::until_end_of_turn(
+            &mut s,
+            bear,
+            Modification::AddSubtypes(vec!["Frog".into()]),
+        );
+        s.set_player_mana_pool(0, "U");
+        assert!(!offers_ability(&mut s, village, 1));
+    }
+
+    /// Lilypad Village: a token Otter that entered counts, even once Sugar Coat
+    /// has made it a Food.
+    #[test]
+    fn lilypad_village_counts_an_otter_token_after_sugar_coat() {
+        let mut s = board(&["Lilypad Village", "Stormchaser's Talent", "Sugar Coat"]);
+        let village = s.force_permanent_on_battlefield(0, "Lilypad Village");
+        s.set_player_mana_pool(0, "U");
+        enter_and_settle(&mut s, "Stormchaser's Talent");
+        let otter = permanent_named(&s, "Otter Token");
+        enchant_with(&mut s, "Sugar Coat", "2U", otter);
+        assert!(!s.game().characteristics(otter).types.is_creature());
+        s.set_player_mana_pool(0, "U");
+        assert!(offers_ability(&mut s, village, 1));
+    }
+
+    /// Entry characteristics replay: a restored snapshot reaches the same state.
+    #[test]
+    fn lilypad_village_entry_history_survives_snapshot_restore() {
+        let mut s = board(&["Lilypad Village", "Waterspout Warden", "Sugar Coat"]);
+        let village = s.force_permanent_on_battlefield(0, "Lilypad Village");
+        enter_and_settle(&mut s, "Waterspout Warden");
+        let frog = permanent_named(&s, "Waterspout Warden");
+        s.assert_exact_restore(|s| {
+            enchant_with(s, "Sugar Coat", "2U", frog);
+            s.set_player_mana_pool(0, "U");
+            assert!(offers_ability(s, village, 1));
+        });
+    }
+
     /// Patchwork Banner: the chosen type gets +1/+1 for its controller only.
     #[test]
     fn patchwork_banner_buffs_only_my_chosen_type() {
@@ -14986,7 +15039,10 @@ mod artifacts_and_auras_part_2 {
         }
         s.set_player_mana_pool(0, "4W");
         activate(&mut s, class, 1);
-        pass_until(&mut s, managym::agent::action::ActionSpaceKind::ChooseTarget);
+        pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::ChooseTarget,
+        );
         let mut offered = offered_targets(&s);
         offered.sort_by_key(|t| format!("{t:?}"));
         let mut expected = vec![Target::GraveyardCard(bow), Target::GraveyardCard(opal)];
@@ -14995,7 +15051,9 @@ mod artifacts_and_auras_part_2 {
         assert!(s.choose_target(Target::GraveyardCard(bow)));
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Short Bow").len(), 1);
-        assert!(s.battlefield_permanents_named(0, "Walking Ballista").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Walking Ballista")
+            .is_empty());
     }
 
     /// Builder's Talent level 2 ignores creatures and lands entering.
