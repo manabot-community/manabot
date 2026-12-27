@@ -1,0 +1,195 @@
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/managym/src)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/managym/tests/support)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/managym)
+    Finished `release` profile [optimized] target(s) in 1m 03s
+views & labels match 4
+views & labels match 8
+views & labels match 16
+before 4
+        0.18 real         0.17 user         0.00 sys
+          2687163196  instructions retired
+after 4
+        0.51 real         0.16 user         0.00 sys
+          2514895963  instructions retired
+repeat_after 4
+        0.17 real         0.16 user         0.00 sys
+          2483863999  instructions retired
+repeat_before 4
+        0.18 real         0.17 user         0.00 sys
+          2684005248  instructions retired
+before 8
+        0.32 real         0.32 user         0.00 sys
+          4876987890  instructions retired
+after 8
+        0.28 real         0.28 user         0.00 sys
+          4286636204  instructions retired
+repeat_after 8
+        0.29 real         0.28 user         0.00 sys
+          4286077028  instructions retired
+repeat_before 8
+        0.32 real         0.32 user         0.00 sys
+          4876344329  instructions retired
+before 16
+        0.63 real         0.62 user         0.00 sys
+         10428021493  instructions retired
+after 16
+        0.52 real         0.51 user         0.00 sys
+          8505976816  instructions retired
+repeat_after 16
+        0.52 real         0.52 user         0.00 sys
+          8506051665  instructions retired
+repeat_before 16
+        0.64 real         0.63 user         0.00 sys
+         10430730952  instructions retired
+before steps
+        2.10 real         2.07 user         0.01 sys
+         25264806786  instructions retired
+after steps
+        2.50 real         1.91 user         0.02 sys
+         25297014968  instructions retired
+repeat_after steps
+        2.06 real         2.04 user         0.01 sys
+         25271100117  instructions retired
+repeat_before steps
+        1.97 real         1.95 user         0.01 sys
+         25260732988  instructions retired
+4 before 2.6872 0.18 real         0.17 user         0.00 sys []
+4 after 2.5149 0.51 real         0.16 user         0.00 sys []
+4 repeat_after 2.4839 0.17 real         0.16 user         0.00 sys []
+4 repeat_before 2.684 0.18 real         0.17 user         0.00 sys []
+8 before 4.877 0.32 real         0.32 user         0.00 sys []
+8 after 4.2866 0.28 real         0.28 user         0.00 sys []
+8 repeat_after 4.2861 0.29 real         0.28 user         0.00 sys []
+8 repeat_before 4.8763 0.32 real         0.32 user         0.00 sys []
+16 before 10.428 0.63 real         0.62 user         0.00 sys []
+16 after 8.506 0.52 real         0.51 user         0.00 sys []
+16 repeat_after 8.5061 0.52 real         0.52 user         0.00 sys []
+16 repeat_before 10.4307 0.64 real         0.63 user         0.00 sys []
+steps before 25.2648 2.10 real         2.07 user         0.01 sys [143573614047661880]
+steps after 25.297 2.50 real         1.91 user         0.02 sys [143573614047661880]
+steps repeat_after 25.2711 2.06 real         2.04 user         0.01 sys [143573614047661880]
+steps repeat_before 25.2607 1.97 real         1.95 user         0.01 sys [143573614047661880]
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/managym/src)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/managym/tests/support)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/managym)
+    Finished `release` profile [optimized] target(s) in 1m 12s
+FlatMcResult { scores: [0.25, 0.125, 0.125, 0.125, 0.25], simulations: 20, cap_hits: 7 }
+FlatMcResult { scores: [0.375, 0.125, 0.125, 0.25, 0.0, 0.375, 0.5, 0.5], simulations: 32, cap_hits: 18 }
+FlatMcResult { scores: [0.5, 0.0, 0.25, 0.25, 0.0, 0.375, 0.375, 0.0, 0.25, 0.375, 0.0, 0.5, 0.375, 0.5], simulations: 56, cap_hits: 30 }
+actions match 4
+actions match 8
+actions match 16
+{"digest":"4e1397c9ccaa1a559004421245f9002996697bdfb45d0da477a5141a0c09189b"}
+{"digest":"4e1397c9ccaa1a559004421245f9002996697bdfb45d0da477a5141a0c09189b"}
+{"digest":"4e1397c9ccaa1a559004421245f9002996697bdfb45d0da477a5141a0c09189b"}
+{"digest":"4e1397c9ccaa1a559004421245f9002996697bdfb45d0da477a5141a0c09189b"}
+{"digest":"0e970047cc409d79d7257deb05bf2836d518d74b7a76c5191ebfab3d69751c72"}
+{"digest":"0e970047cc409d79d7257deb05bf2836d518d74b7a76c5191ebfab3d69751c72"}
+{"digest":"0e970047cc409d79d7257deb05bf2836d518d74b7a76c5191ebfab3d69751c72"}
+{"digest":"0e970047cc409d79d7257deb05bf2836d518d74b7a76c5191ebfab3d69751c72"}
+views 56
+labels 56
+after.4.actions 6 FlatMcResult { scores: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5], simulations: 24, cap_hits: 24 }
+after.8.actions 10 FlatMcResult { scores: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], simulations: 40, cap_hits: 40 }
+after.16.actions 18 FlatMcResult { scores: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], simulations: 72, cap_hits: 72 }
+actions 34
+after.4.mixed 5 FlatMcResult { scores: [0.25, 0.125, 0.125, 0.125, 0.25], simulations: 20, cap_hits: 7 }
+after.8.mixed 8 FlatMcResult { scores: [0.375, 0.125, 0.125, 0.25, 0.0, 0.375, 0.5, 0.5], simulations: 32, cap_hits: 18 }
+after.16.mixed 14 FlatMcResult { scores: [0.5, 0.0, 0.25, 0.25, 0.0, 0.375, 0.375, 0.0, 0.25, 0.375, 0.0, 0.5, 0.375, 0.5], simulations: 56, cap_hits: 30 }
+mixed 27
+waltz-deaths 66 {'digest': '4e1397c9ccaa1a559004421245f9002996697bdfb45d0da477a5141a0c09189b'}
+4 actions 1 us per [0.5, 0.625, 0.541, 0.5] alloc [(1, 160), (1, 160)]
+4 step:cast 1 us per [7.417, 9.25, 7.708, 7.417] alloc [(72, 26314), (72, 26314)]
+4 step:resolve 1 us per [67.959, 81.042, 69.417, 69.417] alloc [(857, 207041), (861, 207137)]
+4 search 8 us per [25.312, 30.807, 25.245, 24.443] alloc [(2190, 683392), (2205, 680112)]
+4 actions 1 us per [0.792, 0.75, 0.625, 0.792] alloc [(3, 752), (3, 752)]
+4 search 24 us per [24.189, 25.045, 22.118, 23.964] alloc [(4502, 1535015), (4502, 1453479)]
+8 actions 1 us per [0.5, 0.584, 0.667, 0.458] alloc [(1, 160), (1, 160)]
+8 step:cast 1 us per [8.333, 9.333, 8.625, 8.375] alloc [(95, 35330), (95, 35330)]
+8 step:resolve 1 us per [139.75, 151.375, 137.375, 142.083] alloc [(1879, 507563), (1887, 504843)]
+8 search 8 us per [22.276, 25.505, 22.453, 22.052] alloc [(2438, 812292), (2438, 812292)]
+8 actions 1 us per [1.333, 1.125, 1.083, 1.333] alloc [(4, 1656), (4, 1656)]
+8 search 40 us per [28.09, 24.344, 23.959, 28.222] alloc [(8414, 2894128), (8414, 2637872)]
+16 actions 1 us per [0.417, 0.5, 0.5, 0.459] alloc [(1, 160), (1, 160)]
+16 step:cast 1 us per [10.125, 10.334, 10.208, 10.542] alloc [(137, 53202), (137, 53202)]
+16 step:resolve 1 us per [324.708, 320.417, 317.0, 327.542] alloc [(4425, 1395447), (4441, 1387095)]
+16 search 8 us per [32.953, 32.854, 32.042, 32.901] alloc [(3553, 1393412), (3553, 1393412)]
+16 actions 1 us per [2.417, 2.041, 1.917, 2.333] alloc [(5, 3464), (5, 3464)]
+16 search 72 us per [32.581, 27.057, 26.67, 32.46] alloc [(16670, 6957576), (16670, 6072328)]
+inside-information 12 {'digest': '0e970047cc409d79d7257deb05bf2836d518d74b7a76c5191ebfab3d69751c72'}
+4 actions 1 us per [2.625, 2.375, 2.333, 2.542] alloc [(16, 5504), (16, 5504)]
+4 search 20 us per [16.498, 16.09, 16.369, 16.608] alloc [(3140, 998940), (3140, 929052)]
+8 actions 1 us per [4.167, 3.833, 3.958, 4.208] alloc [(29, 10520), (29, 10520)]
+8 search 32 us per [19.146, 17.764, 18.457, 18.747] alloc [(5456, 1932955), (5456, 1723291)]
+16 actions 1 us per [7.666, 6.625, 6.708, 7.5] alloc [(56, 21192), (56, 21192)]
+16 search 56 us per [21.898, 20.386, 20.143, 23.1] alloc [(11277, 4690041), (11277, 3991161)]
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/managym/src)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1m 13s
+  Executable unittests lib.rs (managym/target/debug/deps/managym_engine-8c90d6138d29e3a4)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.08s
+     Running unittests lib.rs (managym/target/debug/deps/managym_engine-8c90d6138d29e3a4)
+
+running 36 tests
+test agent::record_vocabulary::tests::play_grant_conditions_are_found_at_any_depth ... ok
+test flow::action::identity_tests::play_land_at_instant_timing_with_printed_or_granted_flash ... ok
+test flow::action::identity_tests::an_airbent_land_cannot_be_played ... ok
+test flow::action::identity_tests::play_land_requires_priority_and_no_pending_choice ... ok
+test flow::action::identity_tests::play_land_rejects_a_spell_face_and_a_free_route ... ok
+test flow::action::identity_tests::priority_follows_card_activations_into_previously_inert_zones ... ok
+test flow::action::identity_tests::play_land_spends_only_the_land_face_of_overlapping_grants ... ok
+test flow::action::identity_tests::priority_granted_sneak_opens_only_for_an_unblocked_attacker ... ok
+test flow::action::identity_tests::priority_groups_interleaved_grants_by_live_appearance_in_issue_order ... ok
+test flow::action::identity_tests::priority_keeps_hand_timing_costs_and_cleanup_choices ... ok
+test flow::action::identity_tests::priority_keeps_a_cards_own_flash_permission_in_exile ... ok
+test flow::action::identity_tests::priority_names_overlapping_hand_routes_before_checking_payment ... ok
+test flow::action::identity_tests::priority_keeps_pass_between_activations_and_floats ... ok
+test flow::action::identity_tests::priority_offers_foretell_before_plot_and_outside_sorcery_timing ... ok
+test flow::action::identity_tests::priority_offers_split_halves_in_order_without_a_front_cast ... ok
+test flow::action::identity_tests::priority_preserves_graveyard_routes_and_card_activation_order ... ok
+test flow::action::identity_tests::priority_play_grants_share_terms_but_keep_distinct_land_plays ... ok
+test flow::action::identity_tests::priority_tracks_next_creature_flash_on_a_plain_hand_cast ... ok
+test flow::cast_permission::tests::play_grant_stays_compact_for_search_forks ... ok
+test flow::play::alternative_cost_tests::a_cast_takes_at_most_one_alternative_cost ... ok
+test flow::play::alternative_cost_tests::a_cost_marks_kicked_exactly_when_answering_yes_marks_the_cast ... ok
+test flow::play::alternative_cost_tests::announced_costs_keep_promises_distinct_from_payment_and_replicate ... ok
+test flow::play::alternative_cost_tests::answering_yes_to_a_second_alternative_is_an_error ... ok
+test flow::play::alternative_cost_tests::buyback_is_an_optional_payment_copied_without_marking_kicked ... ok
+test flow::play::alternative_cost_tests::play_cost_screen_matches_cast_construction ... ok
+test flow::play::alternative_cost_tests::taking_an_alternative_never_marks_a_spell_kicked ... ok
+test flow::play::alternative_cost_tests::the_cost_a_reader_names_for_kicked_skips_costs_that_do_not_set_it ... ok
+test flow::action::identity_tests::priority_skips_only_a_forced_pass_after_float_filtering ... ok
+test flow::resolution::resolution_tests::end_turn_resumes_its_state_based_check_before_cleanup ... ok
+test flow::statics::cache_tests::play_routes_evaluates_conditional_grant_outside_layer_borrow ... ok
+test policy_input::tests::play_grant_dreadknight_death_prices_only_the_adventure_until_next_cleanup ... ok
+test policy_input::tests::play_grant_ends_at_cleanup_or_when_control_is_lost_even_if_regained ... ok
+test policy_input::tests::play_grant_foretold_card_and_grant_are_private_to_the_owner ... ok
+test policy_input::tests::play_grant_face_down_adventure_only_ends_when_its_source_leaves ... ok
+test policy_input::tests::play_grant_missing_face_and_ungranted_cards_have_no_permission ... ok
+test policy_input::tests::play_grant_program_preserves_positional_tails_and_appends_adventure_only ... ok
+
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 1693 filtered out; finished in 0.19s
+
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/managym/src)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/managym/tests/support)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/managym)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/managym/cards)
+error[E0308]: mismatched types
+    --> cards/tests/cards/fdn.rs:5990:20
+     |
+5990 |               terms: PlayTerms {
+     |  ____________________^
+5991 | |                 cost: PlayCost::Mana(ManaCost::default()),
+5992 | |                 ..PlayTerms::default()
+5993 | |             },
+     | |_____________^ expected `Arc<PlayTerms>`, found `PlayTerms`
+     |
+     = note: expected struct `Arc<PlayTerms>`
+                found struct `PlayTerms`
+help: call `Into::into` on this expression to convert `PlayTerms` into `Arc<PlayTerms>`
+     |
+5993 |             }.into(),
+     |              +++++++
+
+For more information about this error, try `rustc --explain E0308`.
+error: could not compile `managym-cards` (test "fdn") due to 1 previous error
+warning: build failed, waiting for other jobs to finish...

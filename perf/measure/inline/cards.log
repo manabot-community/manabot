@@ -1,0 +1,102 @@
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/managym/cards)
+warning: unused import: `clear_summoning_sickness`
+    --> cards/tests/cards/lrw.rs:1425:16
+     |
+1425 |         game::{clear_summoning_sickness, enter_battlefield, five_color_setup, set_counters},
+     |                ^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `managym-cards` (test "h_l") generated 1 warning (run `cargo fix --test "h_l" -p managym-cards` to apply 1 suggestion)
+    Finished `test` profile [optimized + debuginfo] target(s) in 21.06s
+  Executable tests/a_c.rs (managym/target/debug/deps/a_c-c27c79d559c0ddfc)
+  Executable tests/d_g.rs (managym/target/debug/deps/d_g-8826e578b337c1f6)
+  Executable tests/fdn.rs (managym/target/debug/deps/fdn-b7b4e7311dd48657)
+  Executable tests/h_l.rs (managym/target/debug/deps/h_l-a1ec06623221eb18)
+  Executable tests/hob.rs (managym/target/debug/deps/hob-399e52b8d0b68fc5)
+  Executable tests/s_z.rs (managym/target/debug/deps/s_z-da95d37b0a08efd0)
+  Executable tests/tla.rs (managym/target/debug/deps/tla-5f24561d0ef47b99)
+warning: unused import: `clear_summoning_sickness`
+    --> cards/tests/cards/lrw.rs:1425:16
+     |
+1425 |         game::{clear_summoning_sickness, enter_battlefield, five_color_setup, set_counters},
+     |                ^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `managym-cards` (test "h_l") generated 1 warning (run `cargo fix --test "h_l" -p managym-cards` to apply 1 suggestion)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.03s
+     Running tests/a_c.rs (managym/target/debug/deps/a_c-c27c79d559c0ddfc)
+
+running 1 test
+test akh::approach_of_the_second_sun::approach_cast_outside_hand_counts_but_cannot_win ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1215 filtered out; finished in 0.08s
+
+     Running tests/d_g.rs (managym/target/debug/deps/d_g-8826e578b337c1f6)
+
+running 12 tests
+test dsk::cube_rooms::walk_in_closet_land_play_keeps_its_timing ... ok
+test dsk::spells::impossible_inferno_exiled_cards_follow_normal_timing ... ok
+test dsk::spells::impossible_inferno_exiles_a_playable_card_only_with_delirium ... ok
+test dsk::spells::waltz_of_rage_damage_comes_from_the_creature ... ok
+test dsk::spells::waltz_of_rage_does_not_exile_for_a_creature_that_dies_next_turn ... ok
+test dsk::spells::waltz_of_rage_exiles_a_card_for_each_of_your_creatures_that_dies ... ok
+test dsk::spells::waltz_of_rage_exiled_cards_follow_normal_timing ... ok
+test dsk::spells::waltz_of_rage_exiles_for_another_creature_after_the_target_blinks ... ok
+test dsk::spells::waltz_of_rage_uses_the_power_when_it_resolves ... ok
+test dsk::spells::waltz_of_rage_with_an_illegal_target_deals_no_damage_and_exiles_nothing ... ok
+test eld::escape_to_the_wilds_keeps_normal_timing_and_unplayed_cards_stay_exiled ... ok
+test fut::scout_s_warning_grants_flash_to_exactly_the_next_creature_card ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 2258 filtered out; finished in 0.18s
+
+     Running tests/fdn.rs (managym/target/debug/deps/fdn-b7b4e7311dd48657)
+
+running 2 tests
+test fdn::loot_adds_a_land_play_on_top_of_rites_of_flourishing ... ok
+test fdn::overlapping_grants_price_each_cast_in_both_orders ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 250 filtered out; finished in 0.07s
+
+     Running tests/h_l.rs (managym/target/debug/deps/h_l-a1ec06623221eb18)
+
+running 4 tests
+test ktk::morph_is_castable_face_down_without_the_printed_colors ... ok
+test lea::fastbond_counts_plays_under_other_allowances_in_either_order ... ok
+test lea::fastbond_does_not_grant_new_zones_or_timing ... ok
+test khm::harnfel_unplayed_cards_stay_exiled_and_unplayable_next_turn ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 929 filtered out; finished in 0.07s
+
+     Running tests/hob.rs (managym/target/debug/deps/hob-399e52b8d0b68fc5)
+
+running 2 tests
+test hob::inside_information_disallows_cleave_but_keeps_mandatory_additional_costs ... ok
+test hob::inside_information_exiles_opponent_top_x_plays_lands_and_pays_life_with_taxes ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 245 filtered out; finished in 0.07s
+
+     Running tests/s_z.rs (managym/target/debug/deps/s_z-da95d37b0a08efd0)
+
+running 10 tests
+test spm::web_slinging_composes_with_an_optional_additional_cost ... ok
+test spm::web_slinging_composes_with_optional_and_required_flash_surcharges ... ok
+test spm::web_slinging_and_sneak_keep_their_own_timing_and_return ... ok
+test tmt::foot_ninjas_sneaks_in_tapped_and_attacking_and_gains_three ... ok
+test tmt::ninja_teen_level_three_offers_granted_and_printed_sneak ... ok
+test tmt::ninja_teen_level_three_grants_sneak_to_graveyard_creatures ... ok
+test vis::necromancy_own_flash_sacrifices_at_cleanup_and_grants_priority ... ok
+test war::feather_tracks_the_new_target_when_recasting_from_exile ... ok
+test war::teferi_time_raveler_plus_one_gives_sorceries_flash_until_your_next_turn ... ok
+test war::teferi_time_raveler_restriction_beats_an_opponents_flash_grant ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 2696 filtered out; finished in 0.19s
+
+     Running tests/tla.rs (managym/target/debug/deps/tla-5f24561d0ef47b99)
+
+running 1 test
+test tla::solstice_revelations_from_exile_stays_targetable_until_the_free_cast_commits ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 625 filtered out; finished in 0.06s
+
