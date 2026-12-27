@@ -15806,6 +15806,21 @@ mod review_gaps {
     }
 
     #[test]
+    fn starfall_invocation_gift_never_returns_an_opponents_creature() {
+        let mut s = five_color_setup(&["Starfall Invocation", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let giant_card = card_of(&s, giant);
+        cast(&mut s, "Starfall Invocation");
+        pay_or_decline(&mut s, true);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    }
+
+    #[test]
     fn calamitous_tide_with_one_of_two_targets_illegal_still_bounces_the_other_and_loots() {
         let mut s = five_color_setup(&["Calamitous Tide", "Hill Giant", "Gray Ogre"]);
         clear_hand(&mut s, 0);
