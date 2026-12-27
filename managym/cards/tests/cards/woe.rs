@@ -9264,6 +9264,23 @@ fn talion_noncreature_spell_has_no_power_or_toughness() {
     );
 }
 
+/// A Vehicle spell carries its printed power and toughness on the stack (CR 208.3), and
+/// each of them matches independently of mana value.
+#[test]
+fn talion_matches_a_vehicle_spells_power_and_toughness_independently() {
+    // Apocalypse Runner: mana value 4, 6/5.
+    for (chosen, expected) in [(6, (2, 1)), (5, (2, 1)), (4, (2, 1)), (7, (0, 0))] {
+        assert_eq!(
+            talion_cast(
+                &mut talion_choosing(chosen, &["Apocalypse Runner"]),
+                "Apocalypse Runner"
+            ),
+            expected,
+            "chosen {chosen}"
+        );
+    }
+}
+
 /// Yenna ready to activate at sorcery speed with `{2}` available, plus `others`
 /// on the battlefield under player 0 (and `foes` under player 1).
 fn yenna_with(
