@@ -288,7 +288,7 @@ fn cr_602_observation_exposes_stack_object_metadata_for_ability() {
         .as_ref()
         .expect("shivan should exist")
         .object;
-    let shivan_registry_key = s.game().state[shivan_card].registry_key.0 as i32;
+    let shivan_registry_key = s.game().state[shivan_card].registry_key().0 as i32;
     let controller_id = s.game().state.players[0].id.0 as i32;
 
     assert!(s.take_action_by_type(ActionType::PriorityActivateAbility));

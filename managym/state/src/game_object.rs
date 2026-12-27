@@ -288,7 +288,7 @@ impl Card {
 #[derive(Clone, Debug, Default)]
 pub struct CardVec {
     initial: Arc<[Card]>,
-    extra: Option<Arc<BTreeMap<CardId, Card>>>,
+    extra: Option<Arc<Vec<(CardId, Card)>>>,
 }
 
 impl CardVec {
@@ -305,8 +305,19 @@ impl CardVec {
 
     pub fn insert_created(&mut self, object: ObjectId, card: Card) -> CardId {
         let id = CardId::from_index(object.slot());
-        Arc::make_mut(self.extra.get_or_insert_with(Arc::default)).insert(id, card);
+        // Object slots are allocated in creation order and never reused.
+        let extra = Arc::make_mut(self.extra.get_or_insert_with(Arc::default));
+        debug_assert!(extra.last().is_none_or(|(previous, _)| *previous < id));
+        extra.push((id, card));
         id
+    }
+
+    fn created_index(&self, card: CardId) -> usize {
+        self.extra
+            .as_ref()
+            .unwrap()
+            .binary_search_by_key(&card, |(id, _)| *id)
+            .unwrap()
     }
 
     /// A private world's physical roster follows its assigned printings.
@@ -314,9 +325,9 @@ impl CardVec {
         if card.index() < self.initial.len() {
             Arc::make_mut(&mut self.initial)[card.index()].definition = definition;
         } else {
-            Arc::make_mut(self.extra.as_mut().unwrap())
-                .get_mut(&card)
-                .unwrap()
+            let index = self.created_index(card);
+            Arc::make_mut(self.extra.as_mut().unwrap())[index]
+                .1
                 .definition = definition;
         }
     }
@@ -337,7 +348,7 @@ impl std::ops::Index<CardId> for CardVec {
     fn index(&self, card: CardId) -> &Card {
         self.initial
             .get(card.index())
-            .unwrap_or_else(|| &self.extra.as_ref().unwrap()[&card])
+            .unwrap_or_else(|| &self.extra.as_ref().unwrap()[self.created_index(card)].1)
     }
 }
 
@@ -965,9 +976,6 @@ pub struct Object {
     pub id: PublicId,
     kind: ObjectKind,
     pub definition_id: CardDefId,
-    /// Compatibility name for the existing observation ABI. This is always
-    /// the numeric representation of `definition_id`.
-    pub registry_key: PublicId,
     pub owner: PlayerId,
     /// The face it shows, with any copy exceptions applied.
     definition: Arc<PrintedCharacteristics>,
@@ -978,6 +986,11 @@ pub struct Object {
 }
 
 impl Object {
+    /// The current definition's numeric key in observations.
+    pub fn registry_key(&self) -> PublicId {
+        PublicId(self.definition_id.0)
+    }
+
     /// An object of a catalog row: a token for a token definition's row, a
     /// card otherwise.
     pub fn from_definition(
@@ -991,7 +1004,6 @@ impl Object {
             id,
             kind,
             definition_id,
-            registry_key: PublicId(definition_id.0),
             owner,
             definition,
             form: None,
@@ -1205,7 +1217,6 @@ impl Object {
             id: _, // unique per object
             kind,
             definition_id,
-            registry_key,
             owner,
             definition,
             form,
@@ -1214,7 +1225,6 @@ impl Object {
             id: _,
             kind: other_kind,
             definition_id: other_def,
-            registry_key: other_reg,
             owner: other_owner,
             definition: other_printed,
             form: other_form,
@@ -1224,7 +1234,6 @@ impl Object {
         }
         kind == other_kind
             && definition_id == other_def
-            && registry_key == other_reg
             && owner == other_owner
             && form == other_form
             && (Arc::ptr_eq(definition, other_printed) || definition == other_printed)
@@ -1504,7 +1513,6 @@ impl Object {
 
     fn assign_definition(&mut self, id: CardDefId, definition: Arc<PrintedCharacteristics>) {
         self.definition_id = id;
-        self.registry_key = PublicId(id.0);
         self.definition = definition;
     }
 

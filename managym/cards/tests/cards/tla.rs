@@ -10857,7 +10857,7 @@ fn ran_and_shaw_copy_records_its_copy_effect_and_exception() {
             linked_sets: vec![],
         })
     );
-    assert_eq!(objects[copy].registry_key, objects[source].registry_key);
+    assert_eq!(objects[copy].registry_key(), objects[source].registry_key());
 
     // Both viewers see the copy effect and its exception, not just the
     // card row's token and legendary bits.

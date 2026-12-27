@@ -72,7 +72,7 @@ fn trace_point(game: &Game) -> String {
             (
                 object.id,
                 object.definition_id,
-                object.registry_key,
+                object.registry_key(),
                 object.owner,
             )
         })
@@ -168,7 +168,7 @@ fn stable_card_def_ids_are_deterministic() {
 
     let game = make_game(7);
     for object in game.state.objects.iter() {
-        assert_eq!(object.registry_key.0, object.definition_id.0);
+        assert_eq!(object.registry_key().0, object.definition_id.0);
         assert_eq!(
             default_content_pack()
                 .definition(object.definition_id)

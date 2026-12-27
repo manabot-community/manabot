@@ -57,6 +57,53 @@ enum Entry {
 const ENTRIES: [Entry; 3] = [Entry::Spell, Entry::Activated, Entry::Triggered];
 
 #[test]
+fn created_card_ids_keep_token_gaps_in_saved_rosters() {
+    use crate::state::player::{GameSetup, SealedPacks};
+    let configs: Vec<_> = ["a", "b"]
+        .into_iter()
+        .map(|name| PlayerConfig::new(name, BTreeMap::from([("Mountain".into(), 20)])))
+        .collect();
+    let setup = GameSetup::from(configs).with_sealed_packs(SealedPacks::Cube {
+        pool: vec!["Forest".into(), "Island".into()],
+    });
+    let mut game = Game::new(setup, 17, false);
+    let player = PlayerId(0);
+    let first = game.state.cards.initial_len();
+    game.create_token("token.treasure", player).unwrap();
+    game.conjure_into(player, &["Black Lotus".into()], ZoneType::Hand);
+    let conjured = game
+        .state
+        .zone_cards(ZoneType::Hand, player)
+        .last()
+        .unwrap();
+    assert_eq!(serde_json::to_value(conjured).unwrap(), first + 1);
+    assert_eq!(game.state.object_of(conjured).slot(), first + 1);
+
+    let mut fork = game.state.cards.clone();
+    game.create_token("token.treasure", player).unwrap();
+    assert!(game.open_sealed_pack(player).is_some());
+    let pack = &game.state.sealed_packs().unwrap().open;
+    assert_eq!(
+        serde_json::to_value(pack).unwrap(),
+        serde_json::json!([first + 3, first + 4])
+    );
+    for (index, &card) in pack.iter().enumerate() {
+        let object = game.state.object_of(card);
+        assert_eq!(object.slot(), first + 3 + index);
+        assert_eq!(
+            game.state.cards[card].definition,
+            game.state[object].definition_id
+        );
+    }
+    assert_eq!(fork.len(), first + 1);
+    fork.assign_printing(conjured, game.state.cards[pack[0]].definition);
+    assert_ne!(
+        fork[conjured].definition,
+        game.state.cards[conjured].definition
+    );
+}
+
+#[test]
 fn conjured_cards_have_deck_origin_on_their_first_move() {
     let configs: Vec<_> = ["a", "b"]
         .into_iter()

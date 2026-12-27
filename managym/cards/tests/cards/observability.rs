@@ -6872,7 +6872,7 @@ fn a_token_copy_reaches_copy_and_exceptions_for_both_viewers() {
     let is_tok = |id: PermanentId| s.game().state[card_of(&s, id)].kind() == ObjectKind::Token;
     let token = *dragons.iter().find(|id| is_tok(**id)).unwrap();
     let source = *dragons.iter().find(|id| !is_tok(**id)).unwrap();
-    let key = s.game().state[card_of(&s, source)].registry_key.0 as i32;
+    let key = s.game().state[card_of(&s, source)].registry_key().0 as i32;
     for viewer in [0, 1] {
         let view = observe(&s, viewer);
         let dragon = visible_permanent(s.game(), &view, token);

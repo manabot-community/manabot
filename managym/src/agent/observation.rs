@@ -2286,7 +2286,7 @@ impl Observation {
         SpellData {
             object_id: game.observed_object_id(spell.object).0 as i32,
             owner_id: game.state.players[object.owner.0].id.0 as i32,
-            registry_key: looked_at.map_or(object.registry_key.0, |id| id.0) as i32,
+            registry_key: looked_at.map_or(object.registry_key().0, |id| id.0) as i32,
             is_copy: !object.is_card(),
             has_announced_x: has_x,
             cast_from_graveyard: spell.cast_from == Some(ZoneType::Graveyard),
@@ -4773,7 +4773,7 @@ impl VisibleCard {
             is_lesson: object.has_subtype("Lesson"),
             power_toughness: game.object_pt(object_id),
             id: object.id.0 as i32,
-            registry_key: object.registry_key.0 as i32,
+            registry_key: object.registry_key().0 as i32,
             is_token: matches!(
                 object.kind(),
                 crate::state::game_object::ObjectKind::Token
