@@ -3308,4 +3308,47 @@ mod part_1_compositions {
         assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile), "evidence exiled");
         s.assert_life(1, 17);
     }
+    fn krovod_dies(accept: bool) -> Scenario {
+        use crate::support::play::settle_answering_may;
+        let mut s = board(&["Krovod Haunch", "Hill Giant"]);
+        let haunch = put_onto_battlefield(&mut s, 0, "Krovod Haunch");
+        s.set_player_mana_pool(0, "1W");
+        let object = s.game().permanent_object(haunch).unwrap();
+        move_card(&mut s, object, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        settle_answering_may(&mut s, accept);
+        s
+    }
+
+    #[test]
+    fn krovod_haunch_pays_one_white_for_two_dogs_or_declines() {
+        let s = krovod_dies(true);
+        assert_eq!(s.battlefield_permanents_named(0, "Dog Token").len(), 2);
+        let s = krovod_dies(false);
+        assert_eq!(s.battlefield_permanents_named(0, "Dog Token").len(), 0);
+    }
+
+    #[test]
+    fn lost_in_the_maze_gives_tapped_creatures_you_control_hexproof() {
+        let mut s = board(&["Lost in the Maze", "Hill Giant"]);
+        put_onto_battlefield(&mut s, 0, "Lost in the Maze");
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        assert!(!keywords(&s, mine).has(Keyword::Hexproof));
+        s.game_mut().state.permanents[mine].as_mut().unwrap().tapped = true;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(keywords(&s, mine).has(Keyword::Hexproof));
+    }
+
+    #[test]
+    fn wrench_grants_equipped_creature_a_tap_ability() {
+        let (mut s, gear, giant) = deploy("Wrench");
+        equip(&mut s, gear, 1, giant);
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        crate::support::game::clear_summoning_sickness(&mut s, giant);
+        s.set_player_mana_pool(0, "3");
+        activate(&mut s, giant, 0);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        assert!(crate::support::inspect::tapped(&s, theirs));
+    }
 }
