@@ -3,39 +3,37 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Card Review (Pass 4): WOE 8 — WOE creatures part 4 of 4 (26 cards)</title>
+<title>Card Review (Resumed Pass 1): WOE 8 — WOE creatures part 4 of 4 (26 cards)</title>
 <style>
-/* Default review page theme tokens (light and dark).
- * Override per repository in `.lf/theme.css` (CSS custom properties only). */
+/* Written by scripts/theme_catalogue.py from Loopflow Light and Loopflow Dark. Do not edit.
+ * Override individual properties in .lf/theme.css. */
 :root {
-  --lf-bg: #faf8f5;
-  --lf-surface: #fffdf9;
-  --lf-surface-muted: #f3eee7;
-  --lf-surface-element: #ece6dd;
-  --lf-border: #e6dfd6;
-  --lf-border-strong: #d6ccc0;
-  --lf-text: #2a2624;
-  --lf-text-secondary: #5f5752;
-  --lf-text-tertiary: #65605d;
-  --lf-accent: #722f37;
-  --lf-accent-hover: #5e2630;
-  --lf-accent-text: #faf8f5;
-  --lf-working-ink: #2f629f;
-  --lf-working-fill: #d5dde6;
-  --lf-warning-ink: #7f5a19;
-  --lf-warning-fill: #e4dccd;
-  --lf-failure-ink: #a64038;
-  --lf-failure-fill: #ecd9d5;
-  --lf-success-ink: #386c48;
-  --lf-success-fill: #d7dfd6;
-  --lf-highlight: rgba(114, 47, 55, 0.14);
-  --lf-highlight-active: rgba(114, 47, 55, 0.28);
-  --lf-highlight-line: rgba(114, 47, 55, 0.45);
-  --lf-shadow: 0 8px 26px rgba(42, 38, 36, 0.14);
-  --lf-shadow-sm: 0 3px 12px rgba(42, 38, 36, 0.08);
-  --lf-bubble-bg: #24201e;
-  --lf-bubble-text: #faf8f5;
-  --lf-bubble-border: #3a3430;
+  --lf-bg: #ffffff;
+  --lf-surface: #ffffff;
+  --lf-surface-muted: #f3f3f1;
+  --lf-surface-element: #e9e9e6;
+  --lf-border: #e8e8e5;
+  --lf-border-strong: #d9d9d5;
+  --lf-text: #171615;
+  --lf-text-secondary: #565551;
+  --lf-text-tertiary: #666562;
+  --lf-accent: #8b1e2d;
+  --lf-accent-hover: #781a27;
+  --lf-accent-text: #ffffff;
+  --lf-accent-ink: #8b1e2d;
+  --lf-working-ink: #3d5a78;
+  --lf-working-fill: #dce7f2;
+  --lf-warning-ink: #7a5200;
+  --lf-warning-fill: #f9e9c9;
+  --lf-failure-ink: #b3261e;
+  --lf-failure-fill: #f9d6d4;
+  --lf-success-ink: #2c6b3f;
+  --lf-success-fill: #d5ecdc;
+  --lf-highlight: rgba(139, 30, 45, 0.14);
+  --lf-highlight-active: rgba(139, 30, 45, 0.28);
+  --lf-highlight-line: rgba(139, 30, 45, 0.45);
+  --lf-shadow: 0 8px 26px rgba(0, 0, 0, 0.14);
+  --lf-shadow-sm: 0 3px 12px rgba(0, 0, 0, 0.08);
   --lf-font-serif: "Old Standard TT", Georgia, "Times New Roman", serif;
   --lf-font-sans: "Atkinson Hyperlegible Next", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --lf-font-mono: "Spline Sans Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
@@ -43,34 +41,32 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --lf-bg: #181615;
-    --lf-surface: #201d1b;
-    --lf-surface-muted: #282422;
-    --lf-surface-element: #312c29;
-    --lf-border: #38322e;
-    --lf-border-strong: #4a423d;
-    --lf-text: #efeae4;
-    --lf-text-secondary: #b9afa6;
-    --lf-text-tertiary: #8f857d;
-    --lf-accent: #c96b76;
-    --lf-accent-hover: #d8838d;
-    --lf-accent-text: #181615;
-    --lf-working-ink: #7eb2f0;
-    --lf-working-fill: #203147;
-    --lf-warning-ink: #e0b25c;
-    --lf-warning-fill: #3d311c;
-    --lf-failure-ink: #e67c73;
-    --lf-failure-fill: #452422;
-    --lf-success-ink: #7cc490;
-    --lf-success-fill: #213828;
-    --lf-highlight: rgba(201, 107, 118, 0.22);
-    --lf-highlight-active: rgba(201, 107, 118, 0.38);
-    --lf-highlight-line: rgba(201, 107, 118, 0.65);
+    --lf-bg: #2b2d30;
+    --lf-surface: #323437;
+    --lf-surface-muted: #383a3d;
+    --lf-surface-element: #3e4144;
+    --lf-border: #4b4c4d;
+    --lf-border-strong: #646464;
+    --lf-text: #f5f1ea;
+    --lf-text-secondary: #c9c6c1;
+    --lf-text-tertiary: #bab9b7;
+    --lf-accent: #8a3a44;
+    --lf-accent-hover: #722f37;
+    --lf-accent-text: #faf8f5;
+    --lf-accent-ink: #eba8ac;
+    --lf-working-ink: #adbcca;
+    --lf-working-fill: #3e454b;
+    --lf-warning-ink: #dab979;
+    --lf-warning-fill: #4b463d;
+    --lf-failure-ink: #f6a493;
+    --lf-failure-fill: #504242;
+    --lf-success-ink: #90cfa2;
+    --lf-success-fill: #3d4a45;
+    --lf-highlight: rgba(235, 168, 172, 0.16);
+    --lf-highlight-active: rgba(235, 168, 172, 0.34);
+    --lf-highlight-line: rgba(235, 168, 172, 0.65);
     --lf-shadow: 0 10px 30px rgba(0, 0, 0, 0.44);
     --lf-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.30);
-    --lf-bubble-bg: #efeae4;
-    --lf-bubble-text: #181615;
-    --lf-bubble-border: #d6ccc0;
   }
 }
 
@@ -122,6 +118,7 @@ h3 {
 p { margin: 0 0 12px; }
 ul, ol { margin: 0 0 12px; padding-left: 22px; }
 li { margin-bottom: 4px; }
+a[href] { color: var(--lf-accent-ink); }
 
 code, pre {
   font-family: var(--lf-font-mono);
@@ -248,7 +245,7 @@ main.lf-page:has(.lf-split, .lf-rail-layout) { max-width: 1280px; }
 .lf-rail-list [data-show] { width: 100%; }
 :is(.lf-seg, .lf-tabs, .lf-rail-list) [data-show]:hover { color: var(--lf-text); }
 :is(.lf-seg, .lf-tabs, .lf-rail-list) [data-show].is-selected {
-  color: var(--lf-accent);
+  color: var(--lf-accent-ink);
   border-color: var(--lf-border);
   background: var(--lf-surface);
 }
@@ -283,7 +280,7 @@ main.lf-page:has(.lf-split, .lf-rail-layout) { max-width: 1280px; }
 }
 
 .lf-kicker, .lf-map-tier-label { color: var(--lf-text-secondary); }
-.lf-delta { color: var(--lf-accent); }
+.lf-delta { color: var(--lf-accent-ink); }
 .lf-map { margin-bottom: 14px; }
 .lf-topic-links { list-style: none; margin: 14px 0 0; padding: 10px 0 0; border-top: 1px solid var(--lf-border); font-size: 13px; }
 .lf-topic-links li { margin: 2px 0; }
@@ -350,10 +347,10 @@ main.lf-page:has(.lf-split, .lf-rail-layout) { max-width: 1280px; }
   overflow-wrap: anywhere;
 }
 
-.lf-map-node:hover { border-color: var(--lf-accent); }
+.lf-map-node:hover { border-color: var(--lf-accent-ink); }
 button.lf-map-node.is-selected {
-  border-color: var(--lf-accent);
-  box-shadow: inset 0 0 0 1px var(--lf-accent);
+  border-color: var(--lf-accent-ink);
+  box-shadow: inset 0 0 0 1px var(--lf-accent-ink);
   background: var(--lf-surface);
   color: var(--lf-text);
 }
@@ -361,8 +358,8 @@ button.lf-map-node.is-selected {
 /* Change marks: a stripe and tint on nodes, color on wires. Selection adds an accent ring on top. */
 .lf-map-node[data-lf-diff] { box-shadow: inset 3px 0 0 var(--diff-ink); background: var(--diff-fill); border-color: var(--diff-ink); }
 button.lf-map-node[data-lf-diff].is-selected,
-.lf-map-node[data-lf-diff]:hover { background: var(--diff-fill); border-color: var(--lf-accent); }
-button.lf-map-node[data-lf-diff].is-selected { box-shadow: inset 3px 0 0 var(--diff-ink), 0 0 0 1px var(--lf-accent); }
+.lf-map-node[data-lf-diff]:hover { background: var(--diff-fill); border-color: var(--lf-accent-ink); }
+button.lf-map-node[data-lf-diff].is-selected { box-shadow: inset 3px 0 0 var(--diff-ink), 0 0 0 1px var(--lf-accent-ink); }
 [data-lf-diff="added"] { --diff-ink: var(--lf-success-ink); --diff-fill: var(--lf-success-fill); }
 [data-lf-diff="changed"] { --diff-ink: var(--lf-warning-ink); --diff-fill: var(--lf-warning-fill); }
 [data-lf-diff="removed"] { --diff-ink: var(--lf-failure-ink); --diff-fill: var(--lf-failure-fill); }
@@ -374,7 +371,7 @@ button.lf-map-node[data-lf-diff].is-selected { box-shadow: inset 3px 0 0 var(--d
 
 /* delta:off drops the change marks but keeps every box measurable for the wires. */
 main.lf-page:has([data-show="delta:off"].is-selected) .lf-map-node[data-lf-diff] { box-shadow: none; background: var(--lf-surface); border: 1px solid var(--lf-border-strong); }
-main.lf-page:has([data-show="delta:off"].is-selected) button.lf-map-node[data-lf-diff].is-selected { border-color: var(--lf-accent); box-shadow: 0 0 0 1px var(--lf-accent); }
+main.lf-page:has([data-show="delta:off"].is-selected) button.lf-map-node[data-lf-diff].is-selected { border-color: var(--lf-accent-ink); box-shadow: 0 0 0 1px var(--lf-accent-ink); }
 main.lf-page:has([data-show="delta:off"].is-selected) .lf-map-node[data-lf-diff] .lf-map-title { text-decoration: none; }
 main.lf-page:has([data-show="delta:off"].is-selected) .lf-map-wires [data-lf-diff] { stroke: currentColor; stroke-width: 1.25; }
 main.lf-page:has([data-show="delta:off"].is-selected) .lf-map-wires polygon[data-lf-diff] { fill: currentColor; }
@@ -382,7 +379,8 @@ main.lf-page:has([data-show="delta:off"].is-selected) :is(.lf-map-node, .lf-map-
 .lf-map-title { font-size: 13px; }
 .lf-map-detail { font-size: 12px; color: var(--lf-text-secondary); }
 
-[data-show]:focus-visible { outline: 2px solid var(--lf-accent); outline-offset: 2px; }
+a[href]:focus-visible,
+[data-show]:focus-visible { outline: 2px solid var(--lf-accent-ink); outline-offset: 2px; }
 
 @media (max-width: 750px) {
   .lf-split, .lf-rail-layout { grid-template-columns: minmax(0, 1fr); }
@@ -511,10 +509,13 @@ main.lf-page:has([data-show="delta:off"].is-selected) :is(.lf-map-node, .lf-map-
 }
 
 /* A noted row keeps its diff tint; only the gutter carries the note. */
-.lf-code-table tr.lf-code-row.lf-row-has-note td.lf-ln { background: var(--lf-highlight-active); }
+.lf-code-table tr.lf-code-row.lf-row-has-note td.lf-ln {
+  background: var(--lf-highlight-active);
+  color: var(--lf-text);
+}
 
 .lf-code-table tr.lf-code-row.lf-row-has-note td.lf-ln:first-child {
-  box-shadow: inset 3px 0 0 var(--lf-accent);
+  box-shadow: inset 3px 0 0 var(--lf-accent-ink);
 }
 
 .lf-code-table tr.lf-code-row.lf-row-selecting td { background: var(--lf-working-fill); }
@@ -726,17 +727,18 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 /* Warm-underlined cross-element note highlights */
 .lf-hl {
+  color: var(--lf-text);
   background: var(--lf-highlight);
-  border-bottom: 2px solid var(--lf-highlight-line, var(--lf-accent));
+  border-bottom: 2px solid var(--lf-highlight-line);
   border-radius: 2px;
   cursor: pointer;
   transition: background 0.12s ease;
 }
 
-.lf-hl:hover { background: var(--lf-highlight-active, var(--lf-highlight)); }
+.lf-hl:hover { background: var(--lf-highlight-active); }
 
 .lf-pulse-ring {
-  outline: 2px solid var(--lf-accent);
+  outline: 2px solid var(--lf-accent-ink);
   outline-offset: 2px;
   border-radius: 3px;
 }
@@ -752,15 +754,15 @@ button.lf-btn-quiet[aria-pressed="true"] {
   border-radius: 8px;
   background: var(--lf-bubble-bg, var(--lf-text));
   color: var(--lf-bubble-text, var(--lf-bg));
-  border: 1px solid var(--lf-bubble-border, var(--lf-border-strong));
-  box-shadow: var(--lf-shadow, 0 8px 26px rgba(0, 0, 0, 0.2));
+  border: 1px solid var(--lf-bubble-border, transparent);
+  box-shadow: var(--lf-shadow);
   font-size: 12px;
 }
 
 .lf-float-pill button {
   background: transparent;
   border: none;
-  color: var(--lf-bubble-text, var(--lf-bg));
+  color: inherit;
   padding: 4px 8px;
   border-radius: 5px;
   font-size: 12px;
@@ -781,7 +783,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
   position: fixed;
   background: var(--lf-surface);
   border: 1px solid var(--lf-border-strong);
-  box-shadow: var(--lf-shadow, 0 8px 26px rgba(0, 0, 0, 0.18));
+  box-shadow: var(--lf-shadow);
   font-size: 13px;
   display: flex;
   flex-direction: column;
@@ -856,10 +858,10 @@ button.lf-btn-quiet[aria-pressed="true"] {
   color: var(--lf-text);
   font-size: 12.5px;
   font-weight: 500;
-  box-shadow: var(--lf-shadow-sm, 0 3px 12px rgba(0, 0, 0, 0.08));
+  box-shadow: var(--lf-shadow-sm);
 }
 
-.lf-comments-toggle.has-notes { border-color: var(--lf-accent); }
+.lf-comments-toggle.has-notes { border-color: var(--lf-accent-ink); }
 
 .lf-comments-count {
   display: inline-flex;
@@ -886,7 +888,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
   z-index: 940;
   background: var(--lf-surface);
   border-left: 1px solid var(--lf-border-strong);
-  box-shadow: var(--lf-shadow, 0 8px 26px rgba(0, 0, 0, 0.18));
+  box-shadow: var(--lf-shadow);
   display: flex;
   flex-direction: column;
   transform: translateX(104%);
@@ -933,7 +935,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
   gap: 6px;
 }
 
-.lf-sidebar-item:hover { border-color: var(--lf-accent); }
+.lf-sidebar-item:hover { border-color: var(--lf-accent-ink); }
 
 /* Fixed T3 Code-style attached-chip composer dock (hidden in Loopflow Desktop) */
 .lf-dock {
@@ -947,7 +949,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
   background: var(--lf-surface);
   border: 1px solid var(--lf-border-strong);
   border-radius: 11px;
-  box-shadow: var(--lf-shadow, 0 8px 28px rgba(0, 0, 0, 0.16));
+  box-shadow: var(--lf-shadow);
   font-size: 13px;
   display: flex;
   flex-direction: column;
@@ -979,7 +981,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
   cursor: pointer;
 }
 
-.lf-chip:hover { border-color: var(--lf-accent); }
+.lf-chip:hover { border-color: var(--lf-accent-ink); }
 
 .lf-chip-tag {
   font-size: 11px;
@@ -991,7 +993,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
   flex-shrink: 0;
 }
 
-.lf-chip-tag.tag-note { background: var(--lf-highlight); color: var(--lf-accent); }
+.lf-chip-tag.tag-note { background: var(--lf-highlight); color: var(--lf-accent-ink); }
 .lf-chip-tag.tag-lines { background: var(--lf-working-fill); color: var(--lf-working-ink); }
 .lf-chip-tag.tag-choice { background: var(--lf-success-fill); color: var(--lf-success-ink); }
 .lf-chip-tag.tag-answer { background: var(--lf-warning-fill); color: var(--lf-warning-ink); }
@@ -1078,7 +1080,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <body>
 <main class="lf-page">
 <header>
-  <h1>Card Review (Pass 4): WOE 8 — WOE creatures part 4 of 4 (26 cards)</h1>
+  <h1>Card Review (Resumed Pass 1): WOE 8 — WOE creatures part 4 of 4 (26 cards)</h1>
   <p>
     <strong>Area &amp; setup:</strong> Wilds of Eldraine creatures batch 4 of 4 (26 cards +
     <code>token.sorcerer_role</code>) and its five shared engine mechanisms across
@@ -1087,52 +1089,70 @@ button.lf-btn-quiet[aria-pressed="true"] {
     (<code>text_observation</code>), and <code>academy/ui</code> (local play/replay on macOS + CI).
   </p>
   <p>
-    <strong>Verdict:</strong> <code>blocked</code> &mdash; review pass 4 with <strong>zero progress</strong>
-    since Pass 3. Step 70 (<code>card-implement</code>, <code data-no-check>session_61d5db2e69654d3dbc955f231a4ff11e</code>)
-    made no commits, no edits, no <code>.so</code> rebuild, and ran no tests (its
-    <code>tail -40 .lf/scratch/plan.md</code> hit obsolete trailing Pass 19&ndash;21 notes that have now
-    been removed, and it returned <code>advance</code> treating both blockers as deferred). HEAD remains
-    <code>d68f402ed</code>, <code>managym/_managym.cpython-313-darwin.so</code> remains stale at
-    <code>Dec 24 15:58</code> (still failing
-    <code>tests/infra/test_check_scryfall.py::test_native_catalog_face_join_and_snapshot_agreement</code>),
-    and the same four upstream-engine / CR edge-case test groups &mdash; including zero independent
-    coverage for the new <code>SourceRelation::ToughnessEqualsChosenNumber</code> variant &mdash; remain
-    unimplemented.
+    <strong>Verdict:</strong> <code>iterate</code> &mdash; Passes 5&ndash;7 made substantial progress
+    at <code>adb3f2331</code> (merged <code>4914cc4c6</code>, rebuilt <code>managym/_managym*.so</code>,
+    passed all 377 Python/Scryfall/text/pilot tests, and added Talion Vehicle P/T, Tangled Colony
+    wither, Will persistence/sorcery timing, and Yenna shroud Aura coverage). Two concrete issues
+    remain: a <strong>CR 201.2b split-name bug</strong> in
+    <code>SourceRelation::SharesNameWithAnotherPermanentYouControl</code>
+    (<code>managym/src/flow/statics.rs:4241</code> uses <code>==</code> instead of
+    <code>shares_name_with</code>, letting Yenna illegally target split-named DSK Rooms that share
+    an unlocked door name), and five remaining upstream-engine / CR edge-case tests whose required
+    cards are already in the catalog.
   </p>
 </header>
 
 <section>
-  <h2>Review targets (Pass 3 &rarr; Pass 4)</h2>
+  <h2>Review targets (Post-Pass 7 at <code>adb3f2331</code>)</h2>
   <table>
     <thead>
       <tr>
-        <th>Pass 3 target</th>
+        <th>Target</th>
         <th>Status</th>
-        <th>Evidence at <code>d68f402ed</code> (unchanged)</th>
+        <th>Evidence at <code>adb3f2331</code></th>
       </tr>
     </thead>
     <tbody>
       <tr>
-        <td>1. Add the 4 remaining upstream-engine &amp; CR mechanism edge-case tests</td>
-        <td><strong>Unmet (zero progress)</strong></td>
+        <td>Rebuild stale <code>managym/_managym*.so</code> &amp; pass handoff gates</td>
+        <td><strong>Met</strong></td>
         <td>
-          No commits since <code>d68f402ed</code>. <code>SourceRelation::ToughnessEqualsChosenNumber</code>
-          still has zero independent test coverage (<code>talion_triggers_on_mana_value_power_or_toughness_once_per_spell</code>
-          only casts 2/2 Gray Ogre); Vehicle CR 208.3 &amp; CDA CR 604.3 stack P/T, Tangled Colony
-          wither/infect (CR 120.3d), Will stacked <code>X1+X2</code> / sorcery / persistence, and
-          Yenna non-enchantment namesake / CR 608.2b fizzle / CR 303.4f&ndash;g Aura host tests are
-          all still missing.
+          <code>_managym.cpython-313-darwin.so</code> rebuilt post-merge (<code>Dec 26 23:42</code>).
+          All 377 pytest checks pass (<code>test_check_scryfall.py</code>,
+          <code>test_card_coverage_audit.py</code>, <code>test_text_observation.py</code>,
+          <code>test_pinned_pilot.py</code>, <code>test_input_readings.py</code>,
+          <code>test_game_state_edits.py</code>); <code>coverage.py report --batch</code> (26/26 Ready,
+          0 problems), <code>rulings_census.py --set woe</code> (0 missing/stale),
+          <code>judge_qa_census.py check</code> (0 missing/stale), <code>public_api.py check</code>,
+          <code>cargo fmt --check</code>, <code>conformance_tests</code> (6/6),
+          <code>printings::</code> (4/4), <code>catalog</code> (66/66),
+          <code>observability</code> (120/120), <code>woe::</code> (594/594), and
+          <code>rules_tests</code> (554/554) all pass.
         </td>
       </tr>
       <tr>
-        <td>2. Rebuild stale <code>managym/_managym*.so</code> &amp; pass Scryfall / handoff gates</td>
-        <td><strong>Unmet (gate still failing)</strong></td>
+        <td>CR 201.2b split-name matching on <code>SharesNameWithAnotherPermanentYouControl</code></td>
+        <td><strong>Unmet (new bug found)</strong></td>
         <td>
-          <code>managym/_managym.cpython-313-darwin.so</code> is still the <code>Dec 24 15:58</code>
-          build (predating <code>c5c4bea2d</code>, <code>0a78ab7cf</code>, <code>e6ae707e1</code>,
-          and two merges of 53 WOE cards). Re-verified on Pass 4:
-          <code>tests/infra/test_check_scryfall.py::test_native_catalog_face_join_and_snapshot_agreement</code>
-          still fails (<code>1 failed, 87 passed</code>).
+          <code>managym/src/flow/statics.rs:4241</code> checks <code>board.view(id).name == name</code>
+          instead of <code>shares_name_with(&amp;board.view(id).name, name)</code> (used by
+          <code>room_name</code> 5 lines above). Two DSK Rooms sharing one unlocked door name
+          (<code>"Roaring Furnace // Steaming Sauna"</code> vs <code>"Roaring Furnace"</code>)
+          illegally pass Yenna's target filter.
+        </td>
+      </tr>
+      <tr>
+        <td>Remaining upstream-engine &amp; CR mechanism edge-case tests</td>
+        <td><strong>Partially met (5 left)</strong></td>
+        <td>
+          Met: Talion Vehicle MV/P/T (<code>f86c8317c</code>), Tangled Colony wither + non-damage
+          <code>-1/-1</code> counters (<code>adb3f2331</code>), Will persistence &amp; sorcery timing
+          (<code>28ee4594e</code>), Yenna shroud Aura host (<code>adb3f2331</code>).
+          Still unmet: Yenna non-enchantment namesake (existing doc comment is inaccurate),
+          CR 608.2b fizzle (<code>dsk.nowhere_to_run</code>), CR 303.4g no-host Aura, Will stacked
+          <code>{X1} + {X2}</code> vs <code>2 * X2</code> (<code>rix.zetalpa_primal_dawn</code> +
+          <code>fdn.hinterland_sanctifier</code>), and Talion CDA spell on stack
+          (<code>woe.regal_bunnicorn</code>).
         </td>
       </tr>
     </tbody>
@@ -1153,118 +1173,98 @@ button.lf-btn-quiet[aria-pressed="true"] {
       <tr>
         <td>CR 303.4f&ndash;g, 303.7, 704.5y, 616.1: multi-host Role creation batch</td>
         <td><code>Game::attach_hosts</code> + <code>Effect::CreateToken</code> (<code>managym/src/flow/resolution.rs</code>)</td>
-        <td><strong>Aligned &amp; witnessed</strong> (shroud Rat, protection skip, Doubling Season, Wicked Role replacement drain).</td>
+        <td><strong>Aligned &amp; witnessed</strong> (unified onto <code>main</code>'s <code>SmallVec</code> batch path in <code>a1b652ff8</code>).</td>
       </tr>
       <tr>
         <td>CR 608.2h, 601.2f: resolution-locked generic spell-cost discount</td>
-        <td><code>Modification&lt;EffectValue&gt;::resolve</code> &rarr; <code>CostModification::with_resolved_generic</code> (<code>managym/state/src/effect.rs</code>)</td>
-        <td><strong>Aligned</strong> in code; missing stacked <code>X1+X2</code>, sorcery timing, and post-departure persistence tests.</td>
+        <td><code>Modification::resolve</code> &rarr; <code>CostModification::lock_amount</code> (<code>managym/state/src/effect.rs:410</code>)</td>
+        <td><strong>Aligned</strong> in code (unified with <code>main</code>); needs distinct <code>{X1} + {X2}</code> stacking witness.</td>
       </tr>
       <tr>
         <td>CR 208.3, 607.2d, 604.3: chosen-number match on MV, power, or toughness</td>
         <td><code>SourceRelation::{PowerEqualsChosenNumber, ToughnessEqualsChosenNumber}</code> (<code>managym/state/src/predicate.rs</code>)</td>
-        <td><strong>Aligned</strong> in code, but <code>ToughnessEqualsChosenNumber</code> is never independently exercised (Gray Ogre is 2/2, short-circuiting on power); Vehicle &amp; CDA stack P/T untested.</td>
+        <td><strong>Aligned</strong> in code &amp; Vehicle P/T witnessed; needs <code>woe.regal_bunnicorn</code> CDA stack witness.</td>
       </tr>
       <tr>
-        <td>CR 201.2, 201.2a, 608.2b, 707.9b: unique permanent name among permanents you control</td>
-        <td><code>SourceRelation::SharesNameWithAnotherPermanentYouControl</code> + <code>Game::other_permanent_named</code> (<code>managym/src/flow/statics.rs</code>)</td>
-        <td><strong>Aligned</strong> in code; missing non-enchantment namesake, CR 608.2b fizzle, CR 303.4f shroud Aura, and CR 303.4g no-host Aura tests.</td>
+        <td>CR 201.2, 201.2a&ndash;b, 608.2b, 707.9b: shares a name with another permanent you control</td>
+        <td><code>SourceRelation::SharesNameWithAnotherPermanentYouControl</code> + <code>with_namesakes</code> (<code>managym/src/flow/statics.rs:4238</code>)</td>
+        <td>
+          <strong>Mismatch (CR 201.2b):</strong> uses exact string <code>==</code> instead of
+          <code>shares_name_with</code>, missing split-named Rooms; also takes a redundant
+          <code>PlayerId</code> parameter unlike sibling namesake closures.
+        </td>
       </tr>
       <tr>
-        <td>CR 120.3, 701.19a, 608.2h: per-object turn damage received (survives regen &amp; LKI), pool-gated &amp; projected</td>
-        <td><code>ObjectProperty::DamageDealtThisTurn</code> + <code>TurnState::damage_received_this_turn</code> + active consumers</td>
-        <td><strong>Aligned</strong> in code &amp; all consumers (<code>damage.rs:308</code> records before the wither branch); missing wither/infect test and fresh <code>.so</code> build.</td>
+        <td>CR 120.3, 701.19a, 608.2h: per-object turn damage received (survives regen, wither, LKI)</td>
+        <td><code>ObjectProperty::DamageDealtThisTurn</code> + <code>TurnState::damage_received_this_turn</code> + all consumers</td>
+        <td><strong>Aligned &amp; witnessed</strong> across Rust, Python, PolicyInput (both <code>card_frames</code>), text observation, and Academy badges.</td>
       </tr>
       <tr>
-        <td>Oracle rulings ledger &amp; conformance</td>
+        <td>Oracle rulings ledger, Judge Q&amp;A, Scryfall &amp; conformance</td>
         <td><code>managym/tests/fixtures/oracle_rulings/woe.jsonl</code> &amp; <code>woe.rs</code></td>
-        <td><strong>Aligned</strong> — 0 missing/stale, 0 scriptable <code>needs</code>, 6/6 <code>rules_tests</code>, 6/6 <code>conformance_tests</code>, 422/422 <code>woe::</code>.</td>
+        <td><strong>Aligned</strong> &mdash; 0 missing/stale across rulings and Judge Q&amp;A; 26/26 batch Ready; 6/6 conformance; 377/377 pytest.</td>
       </tr>
     </tbody>
   </table>
 </section>
 
 <section>
-  <h2>Handoff check results (Pass 4)</h2>
-  <ul>
-    <li><strong>PASS (re-verified on Pass 4 at unchanged <code>d68f402ed</code>):</strong> <code>coverage.py report --batch .lf/scratch/batch.tsv</code> (26/26 Ready, 0 problems), <code>rulings_census.py --set woe</code> (0 missing/stale; 1058 tested, 19 needs, 54 out-of-scope), <code>judge_qa_census.py check</code> (0 missing/stale), <code>public_api.py check</code>. Carried unchanged from Pass 3 at the same commit <code>d68f402ed</code>: <code>cargo fmt --all -- --check</code>, <code>rules_tests</code> (6/6), <code>woe::</code> (422/422), <code>conformance_tests</code> (6/6), <code>test_text_observation.py</code> (21/21), <code>test_pinned_pilot.py</code> / <code>test_input_readings.py</code> / <code>test_game_state_edits.py</code> (38/38).</li>
-    <li><strong>FAIL (re-verified on Pass 4):</strong> <code>uv run --no-sync --extra dev pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py -q</code> &mdash; <code>test_native_catalog_face_join_and_snapshot_agreement</code> fails (<code>1 failed, 87 passed</code>) because <code>managym/_managym.cpython-313-darwin.so</code> (<code>Dec 24 15:58</code>) is stale.</li>
-    <li><strong>Deferred to CI:</strong> <code>npm --prefix academy/ui run check &amp;&amp; test</code> (<code>node_modules</code> absent in checkout).</li>
-  </ul>
-</section>
-
-<section>
-  <h2>Biggest remaining mismatch &amp; recommendation</h2>
+  <h2>Biggest mismatch &amp; recommendation</h2>
   <p>
-    No new rules concept or engine mismatch appeared since Pass 2 — all five shared mechanisms match
-    the Comprehensive Rules. The two remaining blockers are purely closing verification: rebuilding
-    the stale native extension so <code>test_check_scryfall.py</code> passes against the merged
-    catalog, and exercising the four remaining edge-case suites (especially an asymmetric-P/T
-    Vehicle spell like <code>dft.apocalypse_runner</code> 6/5 so
-    <code>SourceRelation::ToughnessEqualsChosenNumber</code> is actually tested independently of
-    <code>PowerEqualsChosenNumber</code>).
+    <code>with_namesakes</code> in <code>managym/src/flow/statics.rs</code> already implements
+    CR 201.2b via <code>shares_name_with</code> for <code>room_name</code>, and already captures
+    <code>controller</code> for every namesake closure. Five lines below it,
+    <code>other_named</code> uses raw <code>==</code> (breaking split-named DSK Rooms where one
+    copy has one unlocked door and another has both) and re-threads <code>controller</code> through
+    <code>PredicateSource</code>.
   </p>
 
   <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-      <h4>Current: Gray Ogre (2/2) short-circuits on power; Yenna namesake test uses two enchantments</h4>
-      <div class="lf-codeblock" data-path="managym/cards/tests/cards/woe.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/woe.rs</span><span class="lf-codeblock-range">:7711-7726</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="7711"><td class="lf-ln lf-ln-single">7711</td><td>}</td></tr>
-<tr class="lf-code-row" data-line="7712"><td class="lf-ln lf-ln-single">7712</td><td></td></tr>
-<tr class="lf-code-row" data-line="7713"><td class="lf-ln lf-ln-single">7713</td><td>/// A spell matches on mana value, power, or toughness alone; one trigger per spell.</td></tr>
-<tr class="lf-code-row" data-line="7714"><td class="lf-ln lf-ln-single">7714</td><td>#[test]</td></tr>
-<tr class="lf-code-row" data-line="7715"><td class="lf-ln lf-ln-single">7715</td><td>fn talion_triggers_on_mana_value_power_or_toughness_once_per_spell() {</td></tr>
-<tr class="lf-code-row" data-line="7716"><td class="lf-ln lf-ln-single">7716</td><td>    // Gray Ogre: mana value 3, 2/2.</td></tr>
-<tr class="lf-code-row" data-line="7717"><td class="lf-ln lf-ln-single">7717</td><td>    assert_eq!(</td></tr>
-<tr class="lf-code-row" data-line="7718"><td class="lf-ln lf-ln-single">7718</td><td>        talion_cast(&amp;mut talion_choosing(3, &amp;[]), &quot;Gray Ogre&quot;),</td></tr>
-<tr class="lf-code-row" data-line="7719"><td class="lf-ln lf-ln-single">7719</td><td>        (2, 1)</td></tr>
-<tr class="lf-code-row" data-line="7720"><td class="lf-ln lf-ln-single">7720</td><td>    );</td></tr>
-<tr class="lf-code-row" data-line="7721"><td class="lf-ln lf-ln-single">7721</td><td>    assert_eq!(</td></tr>
-<tr class="lf-code-row" data-line="7722"><td class="lf-ln lf-ln-single">7722</td><td>        talion_cast(&amp;mut talion_choosing(2, &amp;[]), &quot;Gray Ogre&quot;),</td></tr>
-<tr class="lf-code-row" data-line="7723"><td class="lf-ln lf-ln-single">7723</td><td>        (2, 1)</td></tr>
-<tr class="lf-code-row" data-line="7724"><td class="lf-ln lf-ln-single">7724</td><td>    );</td></tr>
-<tr class="lf-code-row" data-line="7725"><td class="lf-ln lf-ln-single">7725</td><td>    assert_eq!(</td></tr>
-<tr class="lf-code-row" data-line="7726"><td class="lf-ln lf-ln-single">7726</td><td>        talion_cast(&amp;mut talion_choosing(4, &amp;[]), &quot;Gray Ogre&quot;),</td></tr>
-</tbody></table></div></div>
-      <div class="lf-codeblock" data-path="managym/cards/tests/cards/woe.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/woe.rs</span><span class="lf-codeblock-range">:7855-7874</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="7855"><td class="lf-ln lf-ln-single">7855</td><td>    use managym::state::permanent::CounterKind;</td></tr>
-<tr class="lf-code-row" data-line="7856"><td class="lf-ln lf-ln-single">7856</td><td>    let (mut s, yenna) = yenna_with(&amp;[&quot;Honor of the Pure&quot;], &amp;[]);</td></tr>
-<tr class="lf-code-row" data-line="7857"><td class="lf-ln lf-ln-single">7857</td><td>    let honor = s.battlefield_permanents_named(0, &quot;Honor of the Pure&quot;)[0];</td></tr>
-<tr class="lf-code-row" data-line="7858"><td class="lf-ln lf-ln-single">7858</td><td>    set_counters(&amp;mut s, honor, CounterKind::PlusOnePlusOne, 2);</td></tr>
-<tr class="lf-code-row" data-line="7859"><td class="lf-ln lf-ln-single">7859</td><td>    yenna_copy(&amp;mut s, yenna, &quot;Honor of the Pure&quot;);</td></tr>
-<tr class="lf-code-row" data-line="7860"><td class="lf-ln lf-ln-single">7860</td><td>    let named = s.battlefield_permanents_named(0, &quot;Honor of the Pure&quot;);</td></tr>
-<tr class="lf-code-row" data-line="7861"><td class="lf-ln lf-ln-single">7861</td><td>    assert_eq!(named.len(), 2);</td></tr>
-<tr class="lf-code-row" data-line="7862"><td class="lf-ln lf-ln-single">7862</td><td>    let token = *named.iter().find(|id| **id != honor).unwrap();</td></tr>
-<tr class="lf-code-row" data-line="7863"><td class="lf-ln lf-ln-single">7863</td><td>    assert_eq!(crate::support::inspect::counters(&amp;s, honor), 2);</td></tr>
-<tr class="lf-code-row" data-line="7864"><td class="lf-ln lf-ln-single">7864</td><td>    assert_eq!(crate::support::inspect::counters(&amp;s, token), 0);</td></tr>
-<tr class="lf-code-row" data-line="7865"><td class="lf-ln lf-ln-single">7865</td><td>}</td></tr>
-<tr class="lf-code-row" data-line="7866"><td class="lf-ln lf-ln-single">7866</td><td></td></tr>
-<tr class="lf-code-row" data-line="7867"><td class="lf-ln lf-ln-single">7867</td><td>/// CR 201.2: another permanent you control with the target&#39;s name makes it illegal,</td></tr>
-<tr class="lf-code-row" data-line="7868"><td class="lf-ln lf-ln-single">7868</td><td>/// even when that permanent is not an enchantment; an opponent&#39;s does not.</td></tr>
-<tr class="lf-code-row" data-line="7869"><td class="lf-ln lf-ln-single">7869</td><td>#[test]</td></tr>
-<tr class="lf-code-row" data-line="7870"><td class="lf-ln lf-ln-single">7870</td><td>fn yenna_redtooth_regent_refuses_a_name_you_control_twice_but_not_an_opponents() {</td></tr>
-<tr class="lf-code-row" data-line="7871"><td class="lf-ln lf-ln-single">7871</td><td>    let (mut s, yenna) = yenna_with(&amp;[&quot;Honor of the Pure&quot;, &quot;Honor of the Pure&quot;], &amp;[]);</td></tr>
-<tr class="lf-code-row" data-line="7872"><td class="lf-ln lf-ln-single">7872</td><td>    let honor = s.battlefield_permanents_named(0, &quot;Honor of the Pure&quot;)[0];</td></tr>
-<tr class="lf-code-row" data-line="7873"><td class="lf-ln lf-ln-single">7873</td><td>    assert!(</td></tr>
-<tr class="lf-code-row" data-line="7874"><td class="lf-ln lf-ln-single">7874</td><td>        !yenna_offers(&amp;mut s, yenna, honor),</td></tr>
+      <h4>Current: exact <code>==</code> misses CR 201.2b split names &amp; re-passes <code>controller</code></h4>
+      <div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/statics.rs</span><span class="lf-codeblock-range">:4228-4251</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="4228"><td class="lf-ln lf-ln-single">4228</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="4229"><td class="lf-ln lf-ln-single">4229</td><td>        let room_name = |name: &amp;str| {</td></tr>
+<tr class="lf-code-row" data-line="4230"><td class="lf-ln lf-ln-single">4230</td><td>            let lookup = |board: &amp;LayerBoard| {</td></tr>
+<tr class="lf-code-row" data-line="4231"><td class="lf-ln lf-ln-single">4231</td><td>                self.iter_battlefield_permanents(controller).any(|id| {</td></tr>
+<tr class="lf-code-row" data-line="4232"><td class="lf-ln lf-ln-single">4232</td><td>                    let view = board.view(id);</td></tr>
+<tr class="lf-code-row" data-line="4233"><td class="lf-ln lf-ln-single">4233</td><td>                    view.subtypes.iter().any(|s| s == &quot;Room&quot;) &amp;&amp; shares_name_with(name, &amp;view.name)</td></tr>
+<tr class="lf-code-row" data-line="4234"><td class="lf-ln lf-ln-single">4234</td><td>                })</td></tr>
+<tr class="lf-code-row" data-line="4235"><td class="lf-ln lf-ln-single">4235</td><td>            };</td></tr>
+<tr class="lf-code-row" data-line="4236"><td class="lf-ln lf-ln-single">4236</td><td>            board.map_or_else(|| self.with_layer_board(lookup), lookup)</td></tr>
+<tr class="lf-code-row" data-line="4237"><td class="lf-ln lf-ln-single">4237</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="4238"><td class="lf-ln lf-ln-single">4238</td><td>        let other_named = |controller, candidate, name: &amp;str| {</td></tr>
+<tr class="lf-code-row" data-line="4239"><td class="lf-ln lf-ln-single">4239</td><td>            let lookup = |board: &amp;LayerBoard| {</td></tr>
+<tr class="lf-code-row" data-line="4240"><td class="lf-ln lf-ln-single">4240</td><td>                self.iter_battlefield_permanents(controller).any(|id| {</td></tr>
+<tr class="lf-code-row" data-line="4241"><td class="lf-ln lf-ln-single">4241</td><td>                    Some(self.live_permanent(id).object) != candidate &amp;&amp; board.view(id).name == name</td></tr>
+<tr class="lf-code-row" data-line="4242"><td class="lf-ln lf-ln-single">4242</td><td>                })</td></tr>
+<tr class="lf-code-row" data-line="4243"><td class="lf-ln lf-ln-single">4243</td><td>            };</td></tr>
+<tr class="lf-code-row" data-line="4244"><td class="lf-ln lf-ln-single">4244</td><td>            board.map_or_else(|| self.with_layer_board(lookup), lookup)</td></tr>
+<tr class="lf-code-row" data-line="4245"><td class="lf-ln lf-ln-single">4245</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="4246"><td class="lf-ln lf-ln-single">4246</td><td>        matches(source.map(|source| PredicateSource {</td></tr>
+<tr class="lf-code-row" data-line="4247"><td class="lf-ln lf-ln-single">4247</td><td>            other_permanent_named: Some(&amp;other_named),</td></tr>
+<tr class="lf-code-row" data-line="4248"><td class="lf-ln lf-ln-single">4248</td><td>            token_name_you_control: Some(&amp;token_name),</td></tr>
+<tr class="lf-code-row" data-line="4249"><td class="lf-ln lf-ln-single">4249</td><td>            legendary_name_you_control: Some(&amp;legendary_name),</td></tr>
+<tr class="lf-code-row" data-line="4250"><td class="lf-ln lf-ln-single">4250</td><td>            room_name_you_control: Some(&amp;room_name),</td></tr>
+<tr class="lf-code-row" data-line="4251"><td class="lf-ln lf-ln-single">4251</td><td>            ..source</td></tr>
 </tbody></table></div></div>
     
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-      <h4>Recommended: asymmetric Vehicle/CDA Talion check + remaining 3 edge groups + rebuild <code>.so</code></h4>
-      <pre><code data-no-check>// Talion: dft.apocalypse_runner ({2}{B}{R} 6/5 Vehicle -> MV 4, P 6, T 5)
-// exercises MV-only (4), PowerEqualsChosenNumber-only (6), and
-// ToughnessEqualsChosenNumber-only (5) plus Vehicle printed P/T on stack (CR 208.3);
-// woe.regal_bunnicorn exercises CDA P/T on stack (CR 604.3).
-
-// Rebuild native extension under ordered locks so test_check_scryfall.py passes:
-// /usr/bin/lockf -k /tmp/manabot-cube-native.lock \
-//   /usr/bin/lockf -k /tmp/manabot-native-build.lock \
-//   env CARGO_BUILD_JOBS=1 uv run python scripts/build_managym_extension.py</code></pre>
+      <h4>Recommended: share <code>shares_name_with</code> and captured <code>controller</code></h4>
+      <pre><code data-no-check>let other_named = |candidate, name: &amp;str| {
+    let lookup = |board: &amp;LayerBoard| {
+        self.iter_battlefield_permanents(controller).any(|id| {
+            Some(self.live_permanent(id).object) != candidate
+                &amp;&amp; shares_name_with(&amp;board.view(id).name, name)
+        })
+    };
+    board.map_or_else(|| self.with_layer_board(lookup), lookup)
+};</code></pre>
     
   </div>
 </div>
@@ -1276,18 +1276,18 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
   <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Add the 4 remaining upstream-engine &amp; CR mechanism edge-case tests (this work)</span>
+    <span class="lf-decision-title">Fix CR 201.2b split-name check in SharesNameWithAnotherPermanentYouControl (this work)</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-    <ul>
-      <li><strong>Talion, the Kindly Lord (CR 208.3, 604.3):</strong> cast <code>dft.apocalypse_runner</code> (6/5, MV 4) against chosen 4, 6, and 5 to exercise Vehicle printed P/T and independently cover <code>ToughnessEqualsChosenNumber</code>; cast <code>woe.regal_bunnicorn</code> to verify CDA P/T on stack.</li>
-      <li><strong>Tangled Colony (XMage / CR 120.3d):</strong> witness wither/infect <code>-1/-1</code> counter damage (0 marked damage) creating matching Rat tokens on death.</li>
-      <li><strong>Will, Scion of Peace (XMage <code>RowanScionOfWarTest</code>):</strong> untap + second activation after gaining more life stacks <code>{X1} + {X2}</code> (not <code>2 * X2</code>); sorcery-only timing; discount persists after Will leaves the battlefield.</li>
-      <li><strong>Yenna, Redtooth Regent (Forge / CR 201.2, 608.2b, 303.4f&ndash;g):</strong> non-enchantment namesake blocks targeting; CR 608.2b fizzle with flash namesake (<code>dsk.nowhere_to_run</code>); CR 303.4f shroud Aura host; CR 303.4g no-host Aura neither untaps nor scries.</li>
-    </ul>
+    <p>
+      Switch <code>other_named</code> in <code>managym/src/flow/statics.rs:4241</code> from
+      <code>board.view(id).name == name</code> to <code>shares_name_with(&amp;board.view(id).name, name)</code>,
+      capture <code>controller</code> like sibling closures, and add a DSK Room witness
+      (<code>Roaring Furnace // Steaming Sauna</code> with 1 vs 2 unlocked doors, plus empty-name CR 201.2a).
+    </p>
   </div>
-  <div data-choice="f1" data-label="Add the 4 remaining upstream-engine &amp; CR mechanism edge-case tests (this work)">
+  <div data-choice="f1" data-label="Fix CR 201.2b split-name check in SharesNameWithAnotherPermanentYouControl (this work)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1297,19 +1297,19 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
   <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Rebuild stale native extension &amp; re-run Scryfall / handoff gates (this work)</span>
+    <span class="lf-decision-title">Add the 5 remaining upstream-engine &amp; CR mechanism edge-case tests (this work)</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-    <p>
-      Rebuild <code>managym/_managym*.so</code> under the ordered native locks so Python sees
-      <code>e6ae707e1</code> and the merged <code>429ac22a8</code> WOE catalog, then confirm
-      <code>tests/infra/test_check_scryfall.py</code>, <code>coverage.py report --batch</code>,
-      <code>rulings_census.py --set woe</code>, <code>judge_qa_census.py check</code>,
-      <code>public_api.py check</code>, and <code>woe::</code> all pass.
-    </p>
+    <ul>
+      <li><strong>Yenna non-enchantment namesake (CR 201.2):</strong> strip <code>CardType::Enchantment</code> from the second <code>Honor of the Pure</code> via <code>until_end_of_turn</code> so the test matches its doc comment.</li>
+      <li><strong>Yenna CR 608.2b fizzle:</strong> cast a second <code>Nowhere to Run</code> (<code>dsk.json</code>, Flash) in response to Yenna's activation.</li>
+      <li><strong>Yenna CR 303.4g no legal Aura host:</strong> <code>Pacifism</code> colored Blue via non-copiable <code>until_end_of_turn</code> on a <code>ProtectionFrom(White)</code> Yenna &rarr; no token created, no untap, no scry.</li>
+      <li><strong>Will stacked <code>{X1} + {X2}</code> (XMage <code>RowanScionOfWarTest</code>):</strong> <code>Zetalpa, Primal Dawn</code> (<code>{6}{W}{W}</code>) + <code>Hinterland Sanctifier</code> (1 life) + <code>Tough Cookie</code> Food (+3 life) proves discount <code>1 + 4 = 5</code> vs <code>2 * 4 = 8</code>.</li>
+      <li><strong>Talion CDA spell on stack (CR 604.3):</strong> <code>Regal Bunnicorn</code> (<code>woe.json</code>) with 3 nonland permanents triggers chosen 3 and misses chosen 0.</li>
+    </ul>
   </div>
-  <div data-choice="f2" data-label="Rebuild stale native extension &amp; re-run Scryfall / handoff gates (this work)">
+  <div data-choice="f2" data-label="Add the 5 remaining upstream-engine &amp; CR mechanism edge-case tests (this work)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1324,7 +1324,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
   </div>
   <div class="lf-decision-body">
     <ul>
-      <li><em>Carried from Pass 2 (cost: small, safe today):</em> <code>ExactIds for Arc&lt;T&gt;</code> on debug <code>TurnState</code> dumps; <code>interchangeable.rs:647</code> equal-damage twin folding; <code>layers.rs:4436</code> <code>other_permanent_named</code> in <code>Eval</code>; multi-player <code>AttachHost::Player</code>; CI-only <code>npm --prefix academy/ui run check &amp;&amp; test</code>.</li>
+      <li><em>Carried from earlier review (cost: small, safe today):</em> <code>ExactIds for Arc&lt;T&gt;</code> on debug <code>TurnState</code> dumps; <code>interchangeable.rs:647</code> equal-damage twin folding; <code>layers.rs:4436</code> <code>other_permanent_named</code> in <code>Eval</code>; multi-player <code>AttachHost::Player</code>; CI-only <code>npm --prefix academy/ui run check &amp;&amp; test</code> (<code>node_modules</code> absent locally).</li>
     </ul>
   </div>
   <div data-choice="f3" data-label="Deferred polish &amp; CI-only checks (separate outcome / ship-review)">
@@ -1336,7 +1336,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 </section>
 </main>
-<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/c793e9-woe-8-woe","work":{"kind":"task","issue":"c793e9"},"steer":{"kind":"work","work_id":"c793e995-68a0-89e8-81f2-d41d6c667700"},"operations":[],"base":"429ac22a879be88e19b78a52dfe7d741ede8653a","head":"d68f402ed","path":".lf/scratch/concept-review.html","build_id":"f099a2182439d5e4","controls":[{"kind":"choice","id":"f1","label":"Add the 4 remaining upstream-engine & CR mechanism edge-case tests (this work)","reference":"`.lf/scratch/concept-review.html` § Add the 4 remaining upstream-engine & CR mechanism edge-case tests (this work): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"Rebuild stale native extension & re-run Scryfall / handoff gates (this work)","reference":"`.lf/scratch/concept-review.html` § Rebuild stale native extension & re-run Scryfall / handoff gates (this work): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"Deferred polish & CI-only checks (separate outcome / ship-review)","reference":"`.lf/scratch/concept-review.html` § Deferred polish & CI-only checks (separate outcome / ship-review): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":36,"min_revision":36}}</script>
+<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/c793e9-woe-8-woe","work":{"kind":"task","issue":"c793e9"},"steer":{"kind":"work","work_id":"c793e995-68a0-89e8-81f2-d41d6c667700"},"operations":[],"base":"4914cc4c6a97769b802f371b8d6d45f7bff29d0e","head":"adb3f2331","path":".lf/scratch/concept-review.html","build_id":"f8d86ec1e85c4a69","controls":[{"kind":"choice","id":"f1","label":"Fix CR 201.2b split-name check in SharesNameWithAnotherPermanentYouControl (this work)","reference":"`.lf/scratch/concept-review.html` § Fix CR 201.2b split-name check in SharesNameWithAnotherPermanentYouControl (this work): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"Add the 5 remaining upstream-engine & CR mechanism edge-case tests (this work)","reference":"`.lf/scratch/concept-review.html` § Add the 5 remaining upstream-engine & CR mechanism edge-case tests (this work): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"Deferred polish & CI-only checks (separate outcome / ship-review)","reference":"`.lf/scratch/concept-review.html` § Deferred polish & CI-only checks (separate outcome / ship-review): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":38,"min_revision":38}}</script>
 <script>
 (function () {
   "use strict";
