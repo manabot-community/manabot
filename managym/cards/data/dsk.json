@@ -4057,6 +4057,55 @@
     "text_box": "Eerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, put a +1/+1 counter on target creature."
   },
   {
+    "key": "dsk.orphans_of_the_wheat",
+    "scryfall_id": "8ef4aab1-8bc0-4652-91d7-3e8b20b411ad",
+    "name": "Orphans of the Wheat",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "untapped": true,
+                  "card_type": "Creature"
+                }
+              },
+              "own": true,
+              "chooser": "You",
+              "min": 0,
+              "effects": [
+                {"effect": "Tap", "what": "Selected"},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {
+                    "ModifyPt": {
+                      "power": {"value": "Objects", "of": "Selected"},
+                      "toughness": {"value": "Objects", "of": "Selected"}
+                    }
+                  },
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature attacks, tap any number of untapped creatures you control. This creature gets +1/+1 until end of turn for each creature tapped this way."
+  },
+  {
     "key": "dsk.overgrown_zealot",
     "scryfall_id": "96d68d29-499a-4864-be18-bd98fda0d173",
     "name": "Overgrown Zealot",
@@ -4665,6 +4714,56 @@
     "text_box": "Flying\nThis creature enters tapped."
   },
   {
+    "key": "dsk.popular_egotist",
+    "scryfall_id": "35e64605-8edb-4def-9522-765e90d1f0f3",
+    "name": "Popular Egotist",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Sacrificed",
+            "subject": {"Matching": {"whose": {"controlled_by": "You"}}}
+          },
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": {"Target": {"players": "Opponent"}},
+              "effects": [{"effect": "LoseLife", "player": "You", "amount": 1}]
+            },
+            {"effect": "GainLife", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "cost": "Sacrifice",
+            "predicate": {"any_of": [{"card_type": "Creature"}, {"card_type": "Enchantment"}]},
+            "another": true
+          }
+        ],
+        "mana_cost": "{1}{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["indestructible"]},
+            "duration": "EndOfTurn"
+          },
+          {"effect": "Tap", "what": "This"}
+        ]
+      }
+    ],
+    "text_box": "{1}{B}, Sacrifice another creature or enchantment: This creature gains indestructible until end of turn. Tap it. (Damage and effects that say \"destroy\" don't destroy it.)\nWhenever you sacrifice a permanent, target opponent loses 1 life and you gain 1 life."
+  },
+  {
     "key": "dsk.possessed_goat",
     "scryfall_id": "cd02b8ff-ff65-4a38-b8fb-f8dd130edbf7",
     "name": "Possessed Goat",
@@ -4985,6 +5084,66 @@
         }
       }
     }
+  },
+  {
+    "key": "dsk.rootwise_survivor",
+    "scryfall_id": "d843c242-088f-4131-9e52-7ee2d0db5e20",
+    "name": "Rootwise Survivor",
+    "mana_cost": "{3}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Survivor"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "SecondMain", "whose": "You"},
+          "intervening_if": "SourceTapped",
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                },
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 3},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": "BecomeCreature",
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddSubtypes": ["Elemental"]},
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"SetBasePt": {"power": 0, "toughness": 0}},
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "UntilYourNextTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nSurvival — At the beginning of your second main phase, if this creature is tapped, put three +1/+1 counters on up to one target land you control. That land becomes a 0/0 Elemental creature in addition to its other types. It gains haste until your next turn."
   },
   {
     "key": "dsk.saw",

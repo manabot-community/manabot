@@ -10671,3 +10671,58 @@ fn unlock_door_directly(s: &mut Scenario, room: PermanentId, door: Designation) 
         .set_designation(door, true);
     s.game_mut().scenario_refresh_priority().unwrap();
 }
+
+#[test]
+fn rootwise_survivor_animates_a_land_with_temporary_haste() {
+    let mut s = five_color_unfunded_setup(&["Rootwise Survivor", "Forest"]);
+    let survivor = s.force_permanent_on_battlefield(0, "Rootwise Survivor");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    clear_summoning_sickness(&mut s, survivor);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[survivor]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(s.choose_target(Target::Permanent(forest)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, forest, CounterKind::PlusOnePlusOne), 3);
+    assert_eq!(creature_stats(&s, forest), (3, 3));
+    assert!(keywords(&s, forest).has(Keyword::Haste));
+    assert!(keywords(&s, survivor).has(Keyword::Haste));
+}
+
+#[test]
+fn orphans_of_the_wheat_grows_for_each_creature_tapped() {
+    let mut s = five_color_unfunded_setup(&["Orphans of the Wheat", "Gray Ogre", "Hill Giant"]);
+    let orphans = s.force_permanent_on_battlefield(0, "Orphans of the Wheat");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, orphans);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[orphans]);
+    resolve_top(&mut s);
+    let ogre_object = permanent(&s, ogre).object;
+    select_card(&mut s, ogre_object);
+    let giant_object = permanent(&s, giant).object;
+    select_card(&mut s, giant_object);
+    settle(&mut s);
+    assert!(permanent(&s, ogre).tapped && permanent(&s, giant).tapped);
+    assert_eq!(creature_stats(&s, orphans), (4, 3));
+}
+
+#[test]
+fn popular_egotist_drains_for_each_sacrifice_and_cannot_sacrifice_itself() {
+    let mut s = five_color_unfunded_setup(&["Popular Egotist", "Gray Ogre"]);
+    let egotist = s.force_permanent_on_battlefield(0, "Popular Egotist");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "1B");
+    let (mine, theirs) = (s.life(0), s.life(1));
+    let ogre_card = card_of(&s, ogre);
+    activate(&mut s, egotist, 0);
+    select_cost_cards(&mut s);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    assert_eq!(s.life(0), mine + 1);
+    assert_eq!(s.life(1), theirs - 1);
+    assert!(permanent(&s, egotist).tapped);
+    assert!(keywords(&s, egotist).has(Keyword::Indestructible));
+}
