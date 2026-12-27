@@ -3886,6 +3886,48 @@
     "text_box": "Whenever you attack, target attacking creature gets +1/+0 and gains first strike until end of turn."
   },
   {
+    "key": "dsk.norin_swift_survivalist",
+    "scryfall_id": "49f0fdf4-3881-4327-924f-2c1b67ccda93",
+    "name": "Norin, Swift Survivalist",
+    "mana_cost": "{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Coward"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "BecomesBlocked",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "Move", "what": "Triggering", "to": "Exile"},
+                {
+                  "effect": "GrantPlay",
+                  "what": "Moved",
+                  "until": "ThisTurn",
+                  "terms": {"play_lands": true}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
+    "text_box": "Norin can't block.\nWhenever a creature you control becomes blocked, you may exile it. You may play that card from exile this turn."
+  },
+  {
     "key": "dsk.nowhere_to_run",
     "scryfall_id": "fee60e9d-9ee7-444a-88f3-c1929e1888fb",
     "name": "Nowhere to Run",
@@ -4104,6 +4146,63 @@
       }
     ],
     "text_box": "Whenever this creature attacks, tap any number of untapped creatures you control. This creature gets +1/+1 until end of turn for each creature tapped this way."
+  },
+  {
+    "key": "dsk.osseous_sticktwister",
+    "scryfall_id": "4f43473e-1302-4543-b331-1a86cfbc3ced",
+    "name": "Osseous Sticktwister",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Scarecrow"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Property",
+              "of": {
+                "select": "Each",
+                "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+              },
+              "property": "CardTypes",
+              "aggregate": "Distinct"
+            },
+            "op": "Ge",
+            "right": 4
+          },
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "OptionalPayment",
+                  "cost": {
+                    "AnyOf": [
+                      {"cost": "Sacrifice", "predicate": {"none_of": [{"card_type": "Land"}]}},
+                      "Discard"
+                    ]
+                  },
+                  "if_declined": [
+                    {
+                      "effect": "DealDamage",
+                      "amount": {"value": "Property", "of": "This", "property": "Power"},
+                      "what": {"Players": "You"}
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Lifelink\nDelirium — At the beginning of your end step, if there are four or more card types among cards in your graveyard, each opponent may sacrifice a nonland permanent of their choice or discard a card. Then this creature deals damage equal to its power to each opponent who didn't sacrifice a permanent or discard a card this way."
   },
   {
     "key": "dsk.overgrown_zealot",
@@ -4940,6 +5039,62 @@
       }
     ],
     "text_box": "This creature has first strike during your turn.\nWhenever an opponent draws a card, this creature deals 1 damage to them."
+  },
+  {
+    "key": "dsk.reluctant_role_model",
+    "scryfall_id": "1fcea7eb-3174-4549-a1de-8dda577cd0b9",
+    "name": "Reluctant Role Model",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Survivor"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "SecondMain", "whose": "You"},
+          "intervening_if": "SourceTapped",
+          "program": [
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [{"effect": "PutCounters", "on": "This", "kind": "flying", "amount": 1}],
+                [{"effect": "PutCounters", "on": "This", "kind": "lifelink", "amount": 1}],
+                [{"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "ThisOr": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"card_type": "Creature"},
+                  "another": true
+                }
+              }
+            }
+          },
+          "intervening_if": "TriggeringHadCounters",
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [{"effect": "PutCountersFrom", "from": "Triggering", "on": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Survival — At the beginning of your second main phase, if this creature is tapped, put a flying, lifelink, or +1/+1 counter on it.\nWhenever this creature or another creature you control dies, if it had counters on it, put those counters on up to one target creature."
   },
   {
     "key": "dsk.resurrected_cultist",
