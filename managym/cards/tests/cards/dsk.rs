@@ -11098,6 +11098,31 @@ mod richer_rooms {
         assert_eq!(s.zone_size(0, ZoneType::Exile), exile + 2);
     }
 
+    /// Wizards ruling c1abc8: cards played from Painter's Studio follow normal
+    /// timing, so an exiled land is playable only in your main phase.
+    #[test]
+    fn painters_studio_exiled_land_is_playable_only_in_your_main_phase() {
+        let mut s = five_color_setup(&[STUDIO, "Forest", "Hill Giant"]);
+        pin_library_top(&mut s, 0, &["Forest", "Hill Giant"]);
+        let card = move_to_hand(&mut s, STUDIO);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        let can_play_land = |s: &Scenario| {
+            s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::PlayLand { player, .. } if *player == PlayerId(0)))
+        };
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s), "your main phase, empty stack");
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_play_land(&s), "not outside a main phase");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_play_land(&s), "not on their turn");
+    }
+
     #[test]
     fn defaced_gallery_gives_every_attacker_plus_one_power() {
         let mut s = five_color_setup(&[STUDIO, "Hill Giant", "Gray Ogre"]);
@@ -11453,6 +11478,43 @@ mod richer_rooms {
         let giants = s.battlefield_permanents_named(0, "Hill Giant");
         assert_eq!(giants.len(), 1);
         assert_eq!(counters_of(&s, giants[0], CounterKind::Finality), 1);
+    }
+
+    /// Wizards ruling 7ee1f3: a creature that left the graveyard before the
+    /// trigger resolves does not return, whether or not life was paid.
+    #[test]
+    fn meathook_massacre_ii_returns_nothing_that_left_the_graveyard_first() {
+        use crate::support::game::move_card;
+        let mut s = five_color_unfunded_setup(&[MASSACRE, "Hill Giant"]);
+        put_onto_battlefield(&mut s, 0, "Hill Giant");
+        let card = move_to_hand(&mut s, MASSACRE);
+        s.set_player_mana_pool(0, "2BBBB");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, 1);
+        for _ in 0..30 {
+            let on_stack = s
+                .game()
+                .state
+                .stack_objects
+                .iter()
+                .any(|o| !matches!(o, managym::state::stack_object::StackObject::Spell(_)));
+            let dead = s.zone_size(0, ZoneType::Graveyard) == 1;
+            if on_stack && dead && s.action_space().kind == ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        let dead = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Graveyard, PlayerId(0))
+            .to_vec();
+        assert_eq!(dead.len(), 1, "the Giant died with its trigger waiting");
+        move_card(&mut s, dead[0], ZoneType::Exile);
+        settle_paying(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
     }
 
     fn settle_paying(s: &mut Scenario) {
