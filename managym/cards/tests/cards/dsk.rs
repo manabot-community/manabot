@@ -10989,6 +10989,27 @@ mod richer_rooms {
         s.assert_life(1, 19);
     }
 
+    /// Ruling f8590b1703e3: a Room leaving the battlefield alongside creatures
+    /// you control still sees each of them die (CR 603.10a).
+    #[test]
+    fn funeral_room_sees_creatures_that_die_as_it_leaves() {
+        let mut s = five_color_setup(&[FUNERAL, "Pernicious Deed", "Hill Giant"]);
+        put_onto_battlefield(&mut s, 0, "Hill Giant");
+        put_onto_battlefield(&mut s, 0, "Hill Giant");
+        let deed = s.force_permanent_on_battlefield(0, "Pernicious Deed");
+        cast(&mut s, FUNERAL, SpellProfile::SplitLeft);
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::activate(&mut s, deed, 0);
+        choose_mode(&mut s, 6);
+        crate::support::play::pay_rest(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+        assert!(s.battlefield_permanents_named(0, FUNERAL).is_empty());
+        s.assert_life(0, 22);
+        s.assert_life(1, 18);
+    }
+
     #[test]
     fn awakening_hall_returns_every_creature_card_and_leaves_the_rest() {
         let mut s = five_color_setup(&[FUNERAL, "Hill Giant", "Gray Ogre", "Lava Dart"]);
