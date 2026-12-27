@@ -10972,6 +10972,82 @@ fn norin_exiles_a_blocked_creature_before_damage_and_it_is_playable() {
     assert!(permanent(&s, giant).damage == 0);
 }
 
+fn norin_blocked_ogre(blockers: usize) -> (Scenario, PermanentId) {
+    let mut s = five_color_unfunded_setup(&["Norin, Swift Survivalist", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Norin, Swift Survivalist");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giants: Vec<_> = (0..blockers)
+        .map(|_| s.force_permanent_on_battlefield(1, "Hill Giant"))
+        .collect();
+    clear_summoning_sickness(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[ogre]);
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+        "blockers".into(),
+    );
+    while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+        choose(&mut s, |a| match a {
+            Action::DeclareBlocker {
+                blocker,
+                attacker: chosen,
+                ..
+            } if giants.contains(blocker) => *chosen == Some(ogre),
+            Action::DeclareBlocker { attacker: None, .. } => true,
+            _ => false,
+        });
+    }
+    (s, ogre)
+}
+
+#[test]
+fn norin_exiled_creature_can_be_cast_from_exile_this_turn() {
+    let (mut s, ogre) = norin_blocked_ogre(1);
+    let card = card_of(&s, ogre);
+    settle_answering_may(&mut s, true);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "2R");
+    let exiled = now(&s, card);
+    cast_card(&mut s, exiled);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn norin_declined_exile_leaves_the_blocked_creature_in_combat() {
+    let (mut s, ogre) = norin_blocked_ogre(1);
+    let card = card_of(&s, ogre);
+    settle_answering_may(&mut s, false);
+    assert_ne!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(s.life(1), 20, "blocked, so no damage to the player");
+}
+
+#[test]
+fn norin_triggers_once_when_a_creature_is_blocked_by_two() {
+    let (mut s, ogre) = norin_blocked_ogre(2);
+    let card = card_of(&s, ogre);
+    let mut prompts = 0;
+    for _ in 0..60 {
+        match s.action_space().kind {
+            ActionSpaceKind::Priority
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+            {
+                break
+            }
+            ActionSpaceKind::Modal => {
+                prompts += 1;
+                choose_mode(&mut s, 0);
+            }
+            _ => s.pass_priority(),
+        }
+    }
+    assert_eq!(prompts, 1, "one 'becomes blocked' event per attacker");
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
 #[test]
 fn norin_cannot_block() {
     let mut s = five_color_unfunded_setup(&["Norin, Swift Survivalist", "Gray Ogre"]);
