@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Card &amp;amp; Concept Review — Cube Staples 21 (Enchantments &amp;amp; Continuous Effects, Part 1)</title>
+<title>Card &amp;amp; Concept Review — Cube Staples 21 (17 Green Cards after Squandered Resources Deferral)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -1077,9 +1077,19 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Card &amp; Concept Review — Cube Staples 21 (Enchantments &amp; Continuous Effects, Part 1)</h1>
+<h1>Card &amp; Concept Review — Cube Staples 21 (17 Green Cards after Squandered Resources Deferral)</h1>
 
-<p><strong>Area &amp; setup:</strong> Managym rules engine, card catalog, Oracle rulings ledgers, and cross-consumer projections (<code>Observation</code>, <code>PolicyInput</code>, <code>text_observation</code>, Academy) on a two-seat duel setup (local <code>mini-heart</code> checkout serving human play in Academy and neural/heuristic agents via the Python extension) for 18 cube-staple enchantments and four shared engine primitives.</p>
+<p><strong>Area &amp; setup:</strong> Managym rules engine, card catalog, Scryfall printing fixture, Oracle rulings ledgers, and cross-consumer projections (<code>Observation</code>, <code>PolicyInput</code>, <code>text_observation</code>, Academy) on a two-seat duel setup (local <code>mini-heart</code> checkout serving human play in Academy and neural/heuristic agents via the Python extension) for the 17 surviving cube-staple enchantments after operator-approved deferral of <code>Squandered Resources</code>.</p>
+
+<h2>Prior review targets (all 5 code targets met; handoff target exposed 3 blockers)</h2>
+
+<ul>
+  <li><strong>Target 1 (Met):</strong> Duplicate <code>Condition::IsMonarch</code> deleted; all three Courts use <code>Condition::Monarch { who: "You" }</code> with <code>set_monarch</code> bumping <code>speed_and_step</code> and <code>facts.rs</code> marking <code>FactMask::SPEED</code>.</li>
+  <li><strong>Target 2 &amp; 3 (Superseded by operator deferral):</strong> <code>Squandered Resources</code> was removed from cards, printings, rulings, tests, and <code>.lf/scratch/batch.tsv</code> (commit <code>222ff0163</code>) per the Dec 26 operator decision after seeded QA hit a <code>CoupledSearch::visit_board</code> hang on Blood Moon boards — <strong>but its engine <code>PaidCouldProduce</code> code was left behind unexercised</strong> (new target 2 below).</li>
+  <li><strong>Target 4 (Met; minor hexproof witness gap):</strong> <code>mat.json</code> wraps Calix's <code>MayOnceEachTurn</code> in <code>If(Compare(Objects &gt;= 1))</code>, and <code>mat.rs</code> tests legendary-only no-offer, declining first simultaneous trigger, equipped-only negative, and enchanted-Calix single trigger; <code>calix_copy_of_an_aura_attaches_without_targeting</code> still uses a non-hexproof <code>Gray Ogre</code> despite its CR 303.4f comment.</li>
+  <li><strong>Target 5 (Partially met):</strong> <code>SourceRelation::ManaValueAtMostYourLands</code> appended at the end of <code>SourceRelation</code>; cap-reset test and Static Prison <code>{E}{E}</code> assertion added; XMage <code>FiresOfInventionTest</code> opponent-exiled-card and <code>CastDuringResolution</code> witnesses still missing.</li>
+  <li><strong>Target 6 (Unmet — CI failure found):</strong> <code>tests/infra/test_check_scryfall.py</code> fails on <code>token.everywhere</code>'s <code>type_line</code>; <code>mh3.static_prison</code> marks an already-tested energy ruling hash (<code data-no-check>d6e868b6fd77</code>) as <code>out-of-scope</code>; seeded QA has not been re-run on the 17-card batch after removing <code>Squandered Resources</code>.</li>
+</ul>
 
 <h2>Domain vs. code concepts</h2>
 
@@ -1093,229 +1103,186 @@ button.lf-btn-quiet[aria-pressed="true"] {
   </thead>
   <tbody>
     <tr>
-      <td><strong>CR 726.1 — The monarch designation</strong> ("if you're the monarch")</td>
-      <td><code>Condition::Monarch { who }</code> (on <code>main</code>, used by <code>frc.json</code>) <strong>and</strong> <code>Condition::IsMonarch { who }</code> (added in this branch, used by <code>cmr.json</code> &amp; <code>woc.json</code>)</td>
-      <td><strong>Mismatch (split vocabulary):</strong> two identical variants for one CR concept; <code>IsMonarch</code> was also inserted mid-enum rather than unified into <code>Monarch</code>. Meanwhile, <code>set_monarch</code>'s <code>speed_and_step</code> bump belongs on <code>Condition::Monarch</code> in <code>layers.rs</code>.</td>
+      <td><strong>CR 106.7 / 608.2h — Producible mana of a paid permanent</strong> (<code>Squandered Resources</code>, deferred)</td>
+      <td><code>ManaTypeSource::PaidCouldProduce(How)</code>, <code>PaymentReceipt::producible_mana</code> (serialized <code>u8</code>), <code>output_depends_on_cost_paid()</code>, <code>flow/mana.rs</code>, <code>flow/mana/coupled.rs</code>, <code>ability_description.rs</code>, <code>compiler/facts.rs</code></td>
+      <td><strong>Mismatch (orphaned dead engine code + hot-path leak):</strong> Zero catalog cards and zero tests exercise any of these 9 engine/state files now that <code>Squandered Resources</code> is deferred. Worse, <code>complete_mana_upfront</code> (<code>mana.rs:9367-9397</code>) now clones <code>activation.chosen</code> into <code>PendingManaOutput.spent</code> on every non-exile mana activation (and discards <code>paid_producible</code> if <code>exile.is_some()</code>), <code>Paid.producible_mana</code> adds an untested serialized field to <code>0.4.x</code>, <code>ability_description.rs</code> hardcodes <code>"a land"</code>, and <code>coupled.rs</code> carries half of the unfinished Blood Moon hang fix. Revert cleanly and land with the dedicated <code>Squandered Resources</code> Task.</td>
     </tr>
     <tr>
-      <td><strong>CR 106.7 / 608.2h — Producible mana of a paid permanent</strong> ("could produce", read before departure)</td>
-      <td><code>ManaTypeSource::PaidCouldProduce(How)</code> + <code>PaymentReceipt::producible_mana</code>; <code>statics.rs::finalize_characteristics</code></td>
-      <td><strong>Mismatch (split owner &amp; consumer corruption):</strong> <code>finalize_characteristics</code> skips only <code>ability.mana_exile().is_none()</code>, so <code>game.characteristics(squandered_resources)</code> evaluates <code>PaidCouldProduce</code> against an empty <code>EffectFrame</code> and overwrites the battlefield ability to <code>AddMana(0)</code> for <code>Observation</code>, <code>PolicyInput</code>, <code>text_observation</code>, and Academy. In addition, <code>PaidCouldProduce(How)</code> ignores its <code>How</code> parameter in <code>ability_description.rs</code> and <code>mana.rs</code>, discards <code>activation.chosen</code> when <code>exile</code> is absent, and leaves 0-mana <code>Mana::default()</code> entries in the payment supply scan.</td>
+      <td><strong>CR 111.3 / 305.6 — Creator-defined Everywhere token</strong> (<code>Overlord of the Hauntwoods</code>)</td>
+      <td><code>token.everywhere</code> in <code>tokens.json</code> (5 basic land subtypes + <code>ChooseOne</code> WUBRG) vs. Scryfall <code>tdsk #16</code> (<code>type_line: "Token Land"</code>)</td>
+      <td><strong>Mismatch (missing Scryfall exception — CI red):</strong> Engine definition is CR-faithful (matching <code>iko.indatha_triome</code> and the 2024-09-20 WotC ruling), while paper <code>tdsk #16</code> prints the five land types in the text box rather than the type line. Missing exception in <code>scryfall_exceptions.json</code> causes <code>tests/infra/test_check_scryfall.py</code> to fail.</td>
     </tr>
     <tr>
-      <td><strong>CR 303.4 / 603.2i — Enchanted permanent &amp; optional once-each-turn copy</strong> (Calix, Guided by Fate)</td>
-      <td><code>CardPredicate::enchanted</code> (clean) + <code>mat.json</code> bare <code>MayOnceEachTurn</code> without a controls guard</td>
-      <td><strong>Mismatch (spurious offer &amp; cap burn):</strong> <code>CardPredicate::enchanted</code> aligns cleanly with <code>equipped</code>/<code>modified</code>, but <code>mat.json</code> omits <code>If(Controls(nonlegendary enchantment))</code> around <code>MayOnceEachTurn</code>. When no nonlegendary enchantment exists, Calix prompts <code>PayOrNot</code> and accepting burns the once-each-turn cap while creating 0 tokens (even though <code>triggers.rs::is_once_on_use</code> already supports <code>If -&gt; MayOnceEachTurn</code>).</td>
+      <td><strong>CR 118.9 / 601.3 — Free alternative cost bounded by your lands</strong> (<code>Fires of Invention</code>)</td>
+      <td><code>SourceRelation::ManaValueAtMostYourLands</code> (appended) + <code>PredicateSource::lands_you_control</code> + <code>StaticAbility::PlayerHas</code> + <code>play.rs</code> non-<code>Normal</code> <code>PlayCost</code> exclusion</td>
+      <td><strong>Aligned (2 XMage witnesses missing):</strong> Core rule, cross-zone casting, and CR 118.9a non-<code>Normal</code> permission exclusion match the CR. Add <code>eld.rs</code> tests for casting an opponent's exiled card (counting Fires' controller's lands) and blocking <code>CastDuringResolution</code> on opponent's turn / after 2 spells.</td>
     </tr>
     <tr>
-      <td><strong>CR 118.9 / 601.3 — Free alternative cost bounded by your lands</strong> (Fires of Invention)</td>
-      <td><code>SourceRelation::ManaValueAtMostYourLands</code> + <code>StaticAbility::PlayerHas</code> + <code>play.rs</code> non-<code>Normal</code> <code>PlayCost</code> exclusion</td>
-      <td><strong>Aligned (minor gaps):</strong> Core rule, cross-zone free cast, and permission-cost exclusion (CR 118.9a) match the CR. Variant should be appended at the end of <code>SourceRelation</code>; XMage edge cases (opponent's exiled card using your land count, X-spell free X=0 vs. paid X&gt;0, resolution-time casts blocked, next-turn cap reset) still need witnesses.</td>
-    </tr>
-    <tr>
-      <td><strong>Composing enchantments &amp; tokens</strong> (Blood Moon, Courser, Glyph Elemental, Static Prison, 3 Overlords + <code>token.everywhere</code>, Fire Nation Occupation, Up the Beanstalk, Spirited Companion, Aphemia, Bitter Reunion)</td>
-      <td>Existing AST primitives &amp; token catalog</td>
-      <td><strong>Aligned:</strong> Zero new engine verbs; <code>token.everywhere</code> matches the <code>iko.indatha_triome</code> multi-subtype land idiom; all 18 Oracle IDs match the assignment (<code>coverage.py report --batch</code> 18/18 ready, <code>rulings_census.py</code> 0 missing across 14 sets, <code>judge_qa_census.py check</code> 0 missing, <code>public_api.py check</code> green). Minor test gap: <code>Static Prison</code> LTB-before-ETB witness omits asserting the controller still gains <code>{E}{E}</code>.</td>
+      <td><strong>CR 726.1 / CR 303.4 / Composing enchantments</strong> (3 Courts, Calix, Blood Moon, Courser, Glyph Elemental, Static Prison, 3 Overlords, Fire Nation Occupation, Up the Beanstalk, Spirited Companion, Aphemia, Bitter Reunion)</td>
+      <td>Unified <code>Condition::Monarch</code>, <code>CardPredicate::enchanted</code> (unified with <code>main</code>), existing AST verbs</td>
+      <td><strong>Aligned (1 ruling ledger defect):</strong> <code>coverage.py</code> (17/17 ready), <code>catalog</code> (66), <code>observability</code> (120), <code>conformance_tests</code> (6), <code>rules_tests</code> (6), <code>printings</code> (4), <code>judge_qa</code> (0 missing), and <code>public_api</code> all pass. One ruling audit defect: <code>mh3.static_prison</code> marks already-tested shared hash <code data-no-check>d6e868b6fd77</code> as <code>out-of-scope</code> instead of linking <code>cards::kld::attune_with_aether::energy_persists_across_steps_and_turns</code>.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Review targets (recorded for next pass)</h2>
-
-<p>No prior <code>## Review targets</code> existed in <code>plan.md</code> (decision pass 1). Six concrete targets are recorded in <code>.lf/scratch/plan.md</code> for the next <code>implement</code> pass:</p>
-<ol>
-  <li><strong>Delete duplicate <code>Condition::IsMonarch</code></strong> and unify all Courts onto <code>Condition::Monarch { who }</code> (preserving <code>set_monarch</code>'s revision bump and moving <code>Condition::Monarch</code> to <code>self.state.speed = true</code> in <code>layers.rs</code>).</li>
-  <li><strong>Stop <code>finalize_characteristics</code> from flattening paid-dependent mana outputs to <code>{0}</code></strong> by guarding both <code>mana_exile</code> and <code>PaidCouldProduce</code> with one shared predicate on <code>ActivatedAbilityDefinition</code>, and assert battlefield projection in <code>Observation</code> / <code>PolicyInput</code> / <code>text_observation</code>.</li>
-  <li><strong>Make <code>PaidCouldProduce(How)</code> honor <code>How</code>, preserve <code>activation.chosen</code>, filter 0-mana outputs from payment supply, and test real land sacrifice</strong> (tapped <code>Forest</code> moved to graveyard, heterogeneous <code>Forest</code>+<code>Island</code> and <code>Forest</code>+<code>Dark Depths</code> rejecting <code>{G}{G}</code>, <code>Manual</code> rejecting <code>Island</code> for <code>{G}</code>, and <code>Blood Moon</code> LKI).</li>
-  <li><strong>Guard Calix's <code>MayOnceEachTurn</code> with <code>If(Controls(nonlegendary enchantment))</code></strong> in <code>mat.json</code> and test no-offer / no-cap-burn when only legendary enchantments are controlled, plus Aura copy via <code>AttachOnEntry</code>, declining first of two simultaneous triggers, equipped-only negative, and enchanted-Calix single trigger.</li>
-  <li><strong>Close missing prior-art test scenarios</strong> for <code>Fires of Invention</code> (XMage: opponent's exiled card using your land count, X-spell free X=0 vs. paid X&gt;0, <code>CastDuringResolution</code> blocked, next-turn cap reset; append <code>ManaValueAtMostYourLands</code> at end of <code>SourceRelation</code>) and <code>Static Prison</code> (assert <code>{E}{E}</code> gained when Prison leaves before ETB resolves).</li>
-  <li><strong>Finish handoff verification</strong> after fixes: rebuild extension, re-run Rust &amp; Python projection checks (<code>tests/model/test_pinned_pilot.py</code>, <code>tests/env/test_observation.py</code>, <code>tests/infra/test_card_coverage_audit.py</code>, <code>tests/academy/</code>), and run bounded foreground seeded QA across <code>Auto</code> and <code>Manual</code> payment modes.</li>
-</ol>
-
 <h2>Biggest mismatches &amp; recommendations</h2>
 
-<h3>1. Split Monarch vocabulary (<code>Condition::IsMonarch</code> vs. <code>Condition::Monarch</code>)</h3>
+<h3>1. Orphaned <code>PaidCouldProduce</code> mechanism left behind across 9 engine/state files</h3>
 
-<p>While this branch was developed, <code>Condition::Monarch { who: Actor }</code> landed on <code>main</code> (with <code>frc.json</code> and <code>resolution_tests.rs</code>). Merging <code>main</code> kept both variants side by side with identical fields and identical runtime evaluation.</p>
-
-<div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/statics.rs</span><span class="lf-codeblock-range">:3278-3291</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -3264,6 +3283,10 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3264" data-line="3283"><td class="lf-ln lf-ln-old">3264</td><td class="lf-ln lf-ln-new">3283</td><td class="lf-sign"> </td><td>            Condition::HasMaxSpeed =&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3265" data-line="3284"><td class="lf-ln lf-ln-old">3265</td><td class="lf-ln lf-ln-new">3284</td><td class="lf-sign"> </td><td>                self.state.players[controller.0].speed &gt;= crate::state::player::MAX_SPEED</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3266" data-line="3285"><td class="lf-ln lf-ln-old">3266</td><td class="lf-ln lf-ln-new">3285</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="3286"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3286</td><td class="lf-sign">+</td><td>            Condition::IsMonarch { who } =&gt; self</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Duplicate of line 3279 (<code>Condition::Monarch</code>). Delete <code>IsMonarch</code> and point <code>cmr.json</code> &amp; <code>woc.json</code> at <code>Monarch</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="3287"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3287</td><td class="lf-sign">+</td><td>                .state</td></tr>
-<tr class="lf-add lf-code-row" data-line="3288"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3288</td><td class="lf-sign">+</td><td>                .monarch</td></tr>
-<tr class="lf-add lf-code-row" data-line="3289"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3289</td><td class="lf-sign">+</td><td>                .is_some_and(|monarch| who.includes(controller, monarch)),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3267" data-line="3290"><td class="lf-ln lf-ln-old">3267</td><td class="lf-ln lf-ln-new">3290</td><td class="lf-sign"> </td><td>            Condition::DayNight(when) =&gt; self.state.turn.day_night == Some(*when),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3268" data-line="3291"><td class="lf-ln lf-ln-old">3268</td><td class="lf-ln lf-ln-new">3291</td><td class="lf-sign"> </td><td>            Condition::AnyGraveyardAtLeast { count } =&gt; [PlayerId(0), PlayerId(1)]</td></tr>
-</tbody></table></div></div>
+<p>Commit <code>222ff0163</code> removed <code>Squandered Resources</code> and its tests, leaving <code>PaidCouldProduce</code> with zero callers, zero tests, an untested serialized field on <code>Paid</code>, and a hot-path regression in <code>complete_mana_upfront</code> that clones <code>activation.chosen</code> on every ordinary mana ability.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <p><strong>Current (split across two identical variants):</strong></p>
-    <div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/state/src/ability.rs</span><span class="lf-codeblock-range">:1215-1226</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1215"><td class="lf-ln lf-ln-single">1215</td><td>    /// &quot;As long as your speed is 4&quot; (CR 702.178a, 702.179e): the controller</td></tr>
-<tr class="lf-code-row" data-line="1216"><td class="lf-ln lf-ln-single">1216</td><td>    /// has maximum speed. Graveyard abilities read the card owner&#39;s speed.</td></tr>
-<tr class="lf-code-row" data-line="1217"><td class="lf-ln lf-ln-single">1217</td><td>    HasMaxSpeed,</td></tr>
-<tr class="lf-code-row" data-line="1218"><td class="lf-ln lf-ln-single">1218</td><td>    /// &quot;if you&#39;re the monarch&quot; (CR 726.1): `who` is the monarch, so</td></tr>
-<tr class="lf-code-row" data-line="1219"><td class="lf-ln lf-ln-single">1219</td><td>    /// `Opponent` reads &quot;if an opponent is the monarch&quot;.</td></tr>
-<tr class="lf-code-row" data-line="1220"><td class="lf-ln lf-ln-single">1220</td><td>    IsMonarch {</td></tr>
-<tr class="lf-code-row" data-line="1221"><td class="lf-ln lf-ln-single">1221</td><td>        #[serde(default, skip_serializing_if = &quot;Actor::is_you&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="1222"><td class="lf-ln lf-ln-single">1222</td><td>        #[author(default = Actor::You)]</td></tr>
-<tr class="lf-code-row" data-line="1223"><td class="lf-ln lf-ln-single">1223</td><td>        who: Actor,</td></tr>
-<tr class="lf-code-row" data-line="1224"><td class="lf-ln lf-ln-single">1224</td><td>    },</td></tr>
-<tr class="lf-code-row" data-line="1225"><td class="lf-ln lf-ln-single">1225</td><td>    /// &quot;if a [quality] attacked this combat&quot;: only objects declared as</td></tr>
-<tr class="lf-code-row" data-line="1226"><td class="lf-ln lf-ln-single">1226</td><td>    /// attackers in the current combat phase count, even once removed from</td></tr>
+    <p><strong>Current (unexercised mechanism + hot-path clone in <code>mana.rs</code> &amp; wire field in <code>payment.rs</code>):</strong></p>
+    <div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana.rs</span><span class="lf-codeblock-range">:9362-9400</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="9362"><td class="lf-ln lf-ln-single">9362</td><td>                sink.mana_output.insert(source.object, key);</td></tr>
+<tr class="lf-code-row" data-line="9363"><td class="lf-ln lf-ln-single">9363</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="9364"><td class="lf-ln lf-ln-single">9364</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="9365"><td class="lf-ln lf-ln-single">9365</td><td>        // CR 608.2h: what the sacrificed permanents could produce is read</td></tr>
+<tr class="lf-code-row" data-line="9366"><td class="lf-ln lf-ln-single">9366</td><td>        // before they leave, under the layers as they stand.</td></tr>
+<tr class="lf-code-row" data-line="9367"><td class="lf-ln lf-ln-single">9367</td><td>        let mut paid_producible = activation.chosen.clone();</td></tr>
+<tr class="lf-code-row" data-line="9368"><td class="lf-ln lf-ln-single">9368</td><td>        if let Effect::AddManaOfType {</td></tr>
+<tr class="lf-code-row" data-line="9369"><td class="lf-ln lf-ln-single">9369</td><td>            of: ManaTypeSource::PaidCouldProduce(how),</td></tr>
+<tr class="lf-code-row" data-line="9370"><td class="lf-ln lf-ln-single">9370</td><td>        } = &amp;activation.output</td></tr>
+<tr class="lf-code-row" data-line="9371"><td class="lf-ln lf-ln-single">9371</td><td>        {</td></tr>
+<tr class="lf-code-row" data-line="9372"><td class="lf-ln lf-ln-single">9372</td><td>            let mut types = ManaTypeSet::EMPTY;</td></tr>
+<tr class="lf-code-row" data-line="9373"><td class="lf-ln lf-ln-single">9373</td><td>            let views: Vec&lt;_&gt; = self.with_layer_board(|board| {</td></tr>
+<tr class="lf-code-row" data-line="9374"><td class="lf-ln lf-ln-single">9374</td><td>                activation</td></tr>
+<tr class="lf-code-row" data-line="9375"><td class="lf-ln lf-ln-single">9375</td><td>                    .chosen</td></tr>
+<tr class="lf-code-row" data-line="9376"><td class="lf-ln lf-ln-single">9376</td><td>                    .paid_as(*how)</td></tr>
+<tr class="lf-code-row" data-line="9377"><td class="lf-ln lf-ln-single">9377</td><td>                    .filter_map(|object| self.state.permanent_of(object))</td></tr>
+<tr class="lf-code-row" data-line="9378"><td class="lf-ln lf-ln-single">9378</td><td>                    .map(|id| (id, board.view_arc(id)))</td></tr>
+<tr class="lf-code-row" data-line="9379"><td class="lf-ln lf-ln-single">9379</td><td>                    .collect()</td></tr>
+<tr class="lf-code-row" data-line="9380"><td class="lf-ln lf-ln-single">9380</td><td>            });</td></tr>
+<tr class="lf-code-row" data-line="9381"><td class="lf-ln lf-ln-single">9381</td><td>            for (id, view) in views {</td></tr>
+<tr class="lf-code-row" data-line="9382"><td class="lf-ln lf-ln-single">9382</td><td>                self.add_permanent_producible_types(id, &amp;view, true, &amp;mut types);</td></tr>
+<tr class="lf-code-row" data-line="9383"><td class="lf-ln lf-ln-single">9383</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="9384"><td class="lf-ln lf-ln-single">9384</td><td>            paid_producible.record_producible_mana(types);</td></tr>
+<tr class="lf-code-row" data-line="9385"><td class="lf-ln lf-ln-single">9385</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="9386"><td class="lf-ln lf-ln-single">9386</td><td>        let output = PendingManaOutput {</td></tr>
+<tr class="lf-code-row" data-line="9387"><td class="lf-ln lf-ln-single">9387</td><td>            announced_x: activation.announced_x,</td></tr>
+<tr class="lf-code-row" data-line="9388"><td class="lf-ln lf-ln-single">9388</td><td>            player,</td></tr>
+<tr class="lf-code-row" data-line="9389"><td class="lf-ln lf-ln-single">9389</td><td>            source: source.map(|source| source.object),</td></tr>
+<tr class="lf-code-row" data-line="9390"><td class="lf-ln lf-ln-single">9390</td><td>            tapped,</td></tr>
+<tr class="lf-code-row" data-line="9391"><td class="lf-ln lf-ln-single">9391</td><td>            chosen: source.and_then(|source| source.chosen.clone()),</td></tr>
+<tr class="lf-code-row" data-line="9392"><td class="lf-ln lf-ln-single">9392</td><td>            spent: if activation.exile.is_some() {</td></tr>
+<tr class="lf-code-row" data-line="9393"><td class="lf-ln lf-ln-single">9393</td><td>                activation.chosen</td></tr>
+<tr class="lf-code-row" data-line="9394"><td class="lf-ln lf-ln-single">9394</td><td>            } else {</td></tr>
+<tr class="lf-code-row" data-line="9395"><td class="lf-ln lf-ln-single">9395</td><td>                paid_producible</td></tr>
+<tr class="lf-code-row" data-line="9396"><td class="lf-ln lf-ln-single">9396</td><td>            },</td></tr>
+<tr class="lf-code-row" data-line="9397"><td class="lf-ln lf-ln-single">9397</td><td>            output: activation.output,</td></tr>
+<tr class="lf-code-row" data-line="9398"><td class="lf-ln lf-ln-single">9398</td><td>            suffix: activation.suffix,</td></tr>
+<tr class="lf-code-row" data-line="9399"><td class="lf-ln lf-ln-single">9399</td><td>            caller: caller.frame,</td></tr>
+<tr class="lf-code-row" data-line="9400"><td class="lf-ln lf-ln-single">9400</td><td>            resume,</td></tr>
 </tbody></table></div></div>
-    <div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/state/src/ability.rs</span><span class="lf-codeblock-range">:1450-1458</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1450"><td class="lf-ln lf-ln-single">1450</td><td>    SourceSuspended,</td></tr>
-<tr class="lf-code-row" data-line="1451"><td class="lf-ln lf-ln-single">1451</td><td>    /// &quot;if you&#39;re the monarch&quot; / &quot;if an opponent is the monarch&quot; (CR 726.1):</td></tr>
-<tr class="lf-code-row" data-line="1452"><td class="lf-ln lf-ln-single">1452</td><td>    /// the one monarch, if any, is a player `who` selects relative to the</td></tr>
-<tr class="lf-code-row" data-line="1453"><td class="lf-ln lf-ln-single">1453</td><td>    /// controller.</td></tr>
-<tr class="lf-code-row" data-line="1454"><td class="lf-ln lf-ln-single">1454</td><td>    Monarch {</td></tr>
-<tr class="lf-code-row" data-line="1455"><td class="lf-ln lf-ln-single">1455</td><td>        who: Actor,</td></tr>
-<tr class="lf-code-row" data-line="1456"><td class="lf-ln lf-ln-single">1456</td><td>    },</td></tr>
-<tr class="lf-code-row" data-line="1457"><td class="lf-ln lf-ln-single">1457</td><td>}</td></tr>
-<tr class="lf-code-row" data-line="1458"><td class="lf-ln lf-ln-single">1458</td><td></td></tr>
+    <div class="lf-codeblock" data-path="managym/state/src/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/state/src/payment.rs</span><span class="lf-codeblock-range">:200-224</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="200"><td class="lf-ln lf-ln-single">200</td><td>    cast_origin: Option&lt;Option&lt;crate::zone::ZoneType&gt;&gt;,</td></tr>
+<tr class="lf-code-row" data-line="201"><td class="lf-ln lf-ln-single">201</td><td>    /// The creature type chosen while paying (CR 601.2b).</td></tr>
+<tr class="lf-code-row" data-line="202"><td class="lf-ln lf-ln-single">202</td><td>    #[serde(skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
+<tr class="lf-code-row" data-line="203"><td class="lf-ln lf-ln-single">203</td><td>    creature_type: Option&lt;String&gt;,</td></tr>
+<tr class="lf-code-row" data-line="204"><td class="lf-ln lf-ln-single">204</td><td>    /// CR 106.7 / 608.2h: the types the permanent sacrificed to pay could</td></tr>
+<tr class="lf-code-row" data-line="205"><td class="lf-ln lf-ln-single">205</td><td>    /// produce, as last known when it was sacrificed (`ManaTypeSet` bits).</td></tr>
+<tr class="lf-code-row" data-line="206"><td class="lf-ln lf-ln-single">206</td><td>    #[serde(skip_serializing_if = &quot;crate::is_zero&quot;)]</td></tr>
+<tr class="lf-code-row" data-line="207"><td class="lf-ln lf-ln-single">207</td><td>    producible_mana: u8,</td></tr>
+<tr class="lf-code-row" data-line="208"><td class="lf-ln lf-ln-single">208</td><td>    /// The defender of the attacker returned to pay ninjutsu (CR 702.49a).</td></tr>
+<tr class="lf-code-row" data-line="209"><td class="lf-ln lf-ln-single">209</td><td>    #[serde(skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
+<tr class="lf-code-row" data-line="210"><td class="lf-ln lf-ln-single">210</td><td>    attack_target: Option&lt;crate::game_object::AttackTarget&gt;,</td></tr>
+<tr class="lf-code-row" data-line="211"><td class="lf-ln lf-ln-single">211</td><td>}</td></tr>
+<tr class="lf-code-row" data-line="212"><td class="lf-ln lf-ln-single">212</td><td></td></tr>
+<tr class="lf-code-row" data-line="213"><td class="lf-ln lf-ln-single">213</td><td>static NOTHING: Paid = Paid {</td></tr>
+<tr class="lf-code-row" data-line="214"><td class="lf-ln lf-ln-single">214</td><td>    mana: Vec::new(),</td></tr>
+<tr class="lf-code-row" data-line="215"><td class="lf-ln lf-ln-single">215</td><td>    contributions: Vec::new(),</td></tr>
+<tr class="lf-code-row" data-line="216"><td class="lf-ln lf-ln-single">216</td><td>    life: 0,</td></tr>
+<tr class="lf-code-row" data-line="217"><td class="lf-ln lf-ln-single">217</td><td>    phyrexian_paid_with_life: 0,</td></tr>
+<tr class="lf-code-row" data-line="218"><td class="lf-ln lf-ln-single">218</td><td>    cast_with: None,</td></tr>
+<tr class="lf-code-row" data-line="219"><td class="lf-ln lf-ln-single">219</td><td>    cast_origin: None,</td></tr>
+<tr class="lf-code-row" data-line="220"><td class="lf-ln lf-ln-single">220</td><td>    creature_type: None,</td></tr>
+<tr class="lf-code-row" data-line="221"><td class="lf-ln lf-ln-single">221</td><td>    producible_mana: 0,</td></tr>
+<tr class="lf-code-row" data-line="222"><td class="lf-ln lf-ln-single">222</td><td>    attack_target: None,</td></tr>
+<tr class="lf-code-row" data-line="223"><td class="lf-ln lf-ln-single">223</td><td>};</td></tr>
+<tr class="lf-code-row" data-line="224"><td class="lf-ln lf-ln-single">224</td><td></td></tr>
 </tbody></table></div></div>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <p><strong>Recommended (one CR 726.1 variant + layer invalidation):</strong></p>
-    <pre><code>// state/src/ability.rs: keep only Condition::Monarch { who: Actor }
-// flow/layers.rs: move Condition::Monarch { .. } into self.state.speed = true
-// flow/game.rs: keep self.revisions.speed_and_step += 1 in set_monarch
-// cards/data/{cmr,woc}.json: {"if": "Monarch", "who": "You"}</code></pre>
+    <p><strong>Recommended (revert orphaned mechanism; land it with <code>Squandered Resources</code> + hang fix):</strong></p>
+    <pre><code>// Restore complete_mana_upfront to zero-cost PaymentReceipt::default() when exile is None
+// Remove unused ManaTypeSource::PaidCouldProduce(How), Paid::producible_mana,
+// ActivatedAbilityDefinition::output_depends_on_cost_paid(), ManaTypeSet::from_bits,
+// paid_land_verb, and coupled.rs paid_land_types until the dedicated Squandered Resources Task.</code></pre>
   
   </div>
 </div>
 
 
-<h3>2. <code>finalize_characteristics</code> corrupts <code>Squandered Resources</code> for every downstream consumer</h3>
+<h3>2. <code>token.everywhere</code> fails <code>tests/infra/test_check_scryfall.py</code></h3>
 
-<p><code>start_mana_ability</code> reads the un-finalized <code>layer_view</code>, so activating <code>Squandered Resources</code> still works. Every downstream observer — <code>decision_memory.rs</code> (<code>PolicyInput</code>), <code>observation.rs</code> (<code>Observation</code>, <code>text_observation</code>, Academy) — reads <code>game.characteristics(id)</code>, which calls <code>finalize_characteristics</code>. Because line 1910 checks only <code>ability.mana_exile().is_none()</code>, it evaluates <code>PaidCouldProduce</code> with an empty <code>EffectFrame</code> and overwrites the battlefield ability's effect to <code>AddMana(0)</code>.</p>
+<p>Paper <code>tdsk #16</code> omits the five basic land types from its printed type line and states them in its oracle text, so <code>test_native_catalog_face_join_and_snapshot_agreement</code> fails until the creator-defined token override is recorded in <code>scryfall_exceptions.json</code>.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <p><strong>Current (<code>statics.rs</code> exempts only <code>mana_exile</code>):</strong></p>
-    <div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/statics.rs</span><span class="lf-codeblock-range">:1907-1921</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1907"><td class="lf-ln lf-ln-single">1907</td><td>                };</td></tr>
-<tr class="lf-code-row" data-line="1908"><td class="lf-ln lf-ln-single">1908</td><td>            let output = if ability.mana_cost.x == 0</td></tr>
-<tr class="lf-code-row" data-line="1909"><td class="lf-ln lf-ln-single">1909</td><td>                &amp;&amp; ability.has_dynamic_mana_output()</td></tr>
-<tr class="lf-code-row" data-line="1910"><td class="lf-ln lf-ln-single">1910</td><td>                &amp;&amp; ability.mana_exile().is_none()</td></tr>
-<tr class="lf-code-row" data-line="1911"><td class="lf-ln lf-ln-single">1911</td><td>            {</td></tr>
-<tr class="lf-code-row" data-line="1912"><td class="lf-ln lf-ln-single">1912</td><td>                let mut frame = EffectFrame::new(permanent.controller, Vec::new());</td></tr>
-<tr class="lf-code-row" data-line="1913"><td class="lf-ln lf-ln-single">1913</td><td>                frame.bind_source(Some(permanent.object), Some(permanent.object));</td></tr>
-<tr class="lf-code-row" data-line="1914"><td class="lf-ln lf-ln-single">1914</td><td>                ability.mana_parts().and_then(|(output, _)| {</td></tr>
-<tr class="lf-code-row" data-line="1915"><td class="lf-ln lf-ln-single">1915</td><td>                    self.current_mana_output(output, &amp;frame, permanent.chosen.as_deref())</td></tr>
-<tr class="lf-code-row" data-line="1916"><td class="lf-ln lf-ln-single">1916</td><td>                })</td></tr>
-<tr class="lf-code-row" data-line="1917"><td class="lf-ln lf-ln-single">1917</td><td>            } else {</td></tr>
-<tr class="lf-code-row" data-line="1918"><td class="lf-ln lf-ln-single">1918</td><td>                None</td></tr>
-<tr class="lf-code-row" data-line="1919"><td class="lf-ln lf-ln-single">1919</td><td>            };</td></tr>
-<tr class="lf-code-row" data-line="1920"><td class="lf-ln lf-ln-single">1920</td><td>            if cost != ability.mana_cost || output.is_some() {</td></tr>
-<tr class="lf-code-row" data-line="1921"><td class="lf-ln lf-ln-single">1921</td><td>                if let Some(details) = self.matching_priced_details(&amp;board, id, &amp;view, &amp;cost) {</td></tr>
-</tbody></table></div></div>
-    <div class="lf-codeblock" data-path="managym/src/agent/decision_memory.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/agent/decision_memory.rs</span><span class="lf-codeblock-range">:369-384</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="369"><td class="lf-ln lf-ln-single">369</td><td>            .collect();</td></tr>
-<tr class="lf-code-row" data-line="370"><td class="lf-ln lf-ln-single">370</td><td>        printed.activated_abilities = view</td></tr>
-<tr class="lf-code-row" data-line="371"><td class="lf-ln lf-ln-single">371</td><td>            .activated_abilities</td></tr>
-<tr class="lf-code-row" data-line="372"><td class="lf-ln lf-ln-single">372</td><td>            .iter()</td></tr>
-<tr class="lf-code-row" data-line="373"><td class="lf-ln lf-ln-single">373</td><td>            .map(|ability| public_activation(&amp;ability.ability))</td></tr>
-<tr class="lf-code-row" data-line="374"><td class="lf-ln lf-ln-single">374</td><td>            .collect();</td></tr>
-<tr class="lf-code-row" data-line="375"><td class="lf-ln lf-ln-single">375</td><td>        if !tapped {</td></tr>
-<tr class="lf-code-row" data-line="376"><td class="lf-ln lf-ln-single">376</td><td>            for ability in &amp;view.mana_abilities {</td></tr>
-<tr class="lf-code-row" data-line="377"><td class="lf-ln lf-ln-single">377</td><td>                mana.push(ability.mana.mana.map(u32::from));</td></tr>
-<tr class="lf-code-row" data-line="378"><td class="lf-ln lf-ln-single">378</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="379"><td class="lf-ln lf-ln-single">379</td><td>            for ability in &amp;view.activated_abilities {</td></tr>
-<tr class="lf-code-row" data-line="380"><td class="lf-ln lf-ln-single">380</td><td>                if let Some(choices) = ability.mana_choices() {</td></tr>
-<tr class="lf-code-row" data-line="381"><td class="lf-ln lf-ln-single">381</td><td>                    mana.extend(choices.iter().map(|choice| choice.mana.map(u32::from)));</td></tr>
-<tr class="lf-code-row" data-line="382"><td class="lf-ln lf-ln-single">382</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="383"><td class="lf-ln lf-ln-single">383</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="384"><td class="lf-ln lf-ln-single">384</td><td>        }</td></tr>
+    <p><strong>Current (<code>tdsk.jsonl</code> has <code>"Token Land"</code>, no entry in <code>scryfall_exceptions.json</code>):</strong></p>
+    <div class="lf-codeblock" data-path="managym/tests/fixtures/scryfall_cards/tdsk.jsonl"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/tests/fixtures/scryfall_cards/tdsk.jsonl</span><span class="lf-codeblock-range">:1-9</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1"><td class="lf-ln lf-ln-single">1</td><td>{&quot;id&quot;:&quot;377f1a20-b270-4b07-9892-7170cd0bee38&quot;,&quot;set&quot;:&quot;tdsk&quot;,&quot;layout&quot;:&quot;token&quot;,&quot;name&quot;:&quot;Insect&quot;,&quot;type_line&quot;:&quot;Token Creature — Insect&quot;,&quot;mana_cost&quot;:&quot;&quot;,&quot;colors&quot;:[&quot;B&quot;,&quot;G&quot;],&quot;power&quot;:&quot;1&quot;,&quot;toughness&quot;:&quot;1&quot;,&quot;oracle_text&quot;:&quot;Flying&quot;,&quot;keywords&quot;:[&quot;Flying&quot;]}</td></tr>
+<tr class="lf-code-row" data-line="2"><td class="lf-ln lf-ln-single">2</td><td>{&quot;id&quot;:&quot;b802aea8-0ca3-4d2c-a8ef-a80e16729c9b&quot;,&quot;set&quot;:&quot;tdsk&quot;,&quot;layout&quot;:&quot;token&quot;,&quot;name&quot;:&quot;Insect&quot;,&quot;type_line&quot;:&quot;Token Creature — Insect&quot;,&quot;mana_cost&quot;:&quot;&quot;,&quot;colors&quot;:[&quot;W&quot;],&quot;power&quot;:&quot;2&quot;,&quot;toughness&quot;:&quot;1&quot;,&quot;oracle_text&quot;:&quot;Flying&quot;,&quot;keywords&quot;:[&quot;Flying&quot;]}</td></tr>
+<tr class="lf-code-row" data-line="3"><td class="lf-ln lf-ln-single">3</td><td>{&quot;id&quot;:&quot;f43e18d8-529d-4d63-b627-b9d9fa4f3f38&quot;,&quot;set&quot;:&quot;tdsk&quot;,&quot;layout&quot;:&quot;token&quot;,&quot;name&quot;:&quot;Beast&quot;,&quot;type_line&quot;:&quot;Token Creature — Beast&quot;,&quot;mana_cost&quot;:&quot;&quot;,&quot;colors&quot;:[&quot;W&quot;],&quot;power&quot;:&quot;4&quot;,&quot;toughness&quot;:&quot;4&quot;,&quot;oracle_text&quot;:&quot;This creature can&#39;t attack or block alone.&quot;,&quot;keywords&quot;:[]}</td></tr>
+<tr class="lf-code-row" data-line="4"><td class="lf-ln lf-ln-single">4</td><td>{&quot;id&quot;:&quot;6b76b7a4-f398-4bb4-833e-97ec0d4e581a&quot;,&quot;set&quot;:&quot;tdsk&quot;,&quot;layout&quot;:&quot;token&quot;,&quot;name&quot;:&quot;Everywhere&quot;,&quot;type_line&quot;:&quot;Token Land&quot;,&quot;mana_cost&quot;:&quot;&quot;,&quot;colors&quot;:[],&quot;oracle_text&quot;:&quot;This land is a Plains, Island, Swamp, Mountain, and Forest. ({T}: Add {W}, {U}, {B}, {R}, or {G}.)&quot;,&quot;keywords&quot;:[]}</td></tr>
+<tr class="lf-code-row" data-line="5"><td class="lf-ln lf-ln-single">5</td><td>{&quot;id&quot;:&quot;4f8852eb-1318-40c2-aa2a-8c0e830cca71&quot;,&quot;set&quot;:&quot;tdsk&quot;,&quot;layout&quot;:&quot;token&quot;,&quot;name&quot;:&quot;Spider&quot;,&quot;type_line&quot;:&quot;Token Creature — Spider&quot;,&quot;mana_cost&quot;:&quot;&quot;,&quot;colors&quot;:[&quot;G&quot;],&quot;power&quot;:&quot;2&quot;,&quot;toughness&quot;:&quot;2&quot;,&quot;oracle_text&quot;:&quot;Reach&quot;,&quot;keywords&quot;:[&quot;Reach&quot;]}</td></tr>
+<tr class="lf-code-row" data-line="6"><td class="lf-ln lf-ln-single">6</td><td>{&quot;id&quot;:&quot;bba307eb-814c-4c87-acdf-b54c87d04f82&quot;,&quot;set&quot;:&quot;tdsk&quot;,&quot;layout&quot;:&quot;token&quot;,&quot;name&quot;:&quot;Demon&quot;,&quot;type_line&quot;:&quot;Token Creature — Demon&quot;,&quot;mana_cost&quot;:&quot;&quot;,&quot;colors&quot;:[&quot;B&quot;],&quot;power&quot;:&quot;6&quot;,&quot;toughness&quot;:&quot;6&quot;,&quot;oracle_text&quot;:&quot;Flying&quot;,&quot;keywords&quot;:[&quot;Flying&quot;]}</td></tr>
+<tr class="lf-code-row" data-line="7"><td class="lf-ln lf-ln-single">7</td><td>{&quot;id&quot;:&quot;4b7697e3-b3fb-481c-a90f-1ae08d8a9880&quot;,&quot;set&quot;:&quot;tdsk&quot;,&quot;layout&quot;:&quot;token&quot;,&quot;name&quot;:&quot;Spirit&quot;,&quot;type_line&quot;:&quot;Token Creature — Spirit&quot;,&quot;mana_cost&quot;:&quot;&quot;,&quot;colors&quot;:[&quot;W&quot;],&quot;power&quot;:&quot;3&quot;,&quot;toughness&quot;:&quot;1&quot;,&quot;oracle_text&quot;:&quot;Flying&quot;,&quot;keywords&quot;:[&quot;Flying&quot;]}</td></tr>
+<tr class="lf-code-row" data-line="8"><td class="lf-ln lf-ln-single">8</td><td>{&quot;id&quot;:&quot;475c7449-2c95-4873-94de-68a5e06cdfb8&quot;,&quot;set&quot;:&quot;tdsk&quot;,&quot;layout&quot;:&quot;token&quot;,&quot;name&quot;:&quot;Glimmer&quot;,&quot;type_line&quot;:&quot;Token Enchantment Creature — Glimmer&quot;,&quot;mana_cost&quot;:&quot;&quot;,&quot;colors&quot;:[&quot;W&quot;],&quot;power&quot;:&quot;1&quot;,&quot;toughness&quot;:&quot;1&quot;,&quot;oracle_text&quot;:&quot;&quot;,&quot;keywords&quot;:[]}</td></tr>
+<tr class="lf-code-row" data-line="9"><td class="lf-ln lf-ln-single">9</td><td>{&quot;id&quot;:&quot;d948b503-890a-49d5-a3cf-cb6e604851b8&quot;,&quot;set&quot;:&quot;tdsk&quot;,&quot;layout&quot;:&quot;token&quot;,&quot;name&quot;:&quot;Gremlin&quot;,&quot;type_line&quot;:&quot;Token Creature — Gremlin&quot;,&quot;mana_cost&quot;:&quot;&quot;,&quot;colors&quot;:[&quot;R&quot;],&quot;power&quot;:&quot;1&quot;,&quot;toughness&quot;:&quot;1&quot;,&quot;oracle_text&quot;:&quot;&quot;,&quot;keywords&quot;:[]}</td></tr>
 </tbody></table></div></div>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <p><strong>Recommended (one predicate for paid-object-dependent mana outputs):</strong></p>
-    <pre><code>// ActivatedAbilityDefinition::output_depends_on_payment(&amp;self) -&gt; bool:
-//   self.mana_exile().is_some()
-//   || matches!(
-//       self.mana_parts(),
-//       Some((Effect::AddManaOfType { of: ManaTypeSource::PaidCouldProduce(_) }, _))
-//   )
-//
-// statics.rs:
-//   if ability.mana_cost.x == 0
-//       &amp;&amp; ability.has_dynamic_mana_output()
-//       &amp;&amp; !ability.output_depends_on_payment()</code></pre>
-  
-  </div>
-</div>
-
-
-<h3>3. Calix offers a spurious copy choice and burns its once-each-turn cap when no nonlegendary enchantment exists</h3>
-
-<div class="lf-before-after">
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">Before</div>
-    
-    <p><strong>Current (<code>mat.json</code> bare <code>MayOnceEachTurn</code>):</strong></p>
-    <div class="lf-codeblock" data-path="managym/cards/data/mat.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/mat.json</span><span class="lf-codeblock-range">:56-75</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="56"><td class="lf-ln lf-ln-single">56</td><td>          },</td></tr>
-<tr class="lf-code-row" data-line="57"><td class="lf-ln lf-ln-single">57</td><td>          &quot;program&quot;: [</td></tr>
-<tr class="lf-code-row" data-line="58"><td class="lf-ln lf-ln-single">58</td><td>            {</td></tr>
-<tr class="lf-code-row" data-line="59"><td class="lf-ln lf-ln-single">59</td><td>              &quot;effect&quot;: &quot;MayOnceEachTurn&quot;,</td></tr>
-<tr class="lf-code-row" data-line="60"><td class="lf-ln lf-ln-single">60</td><td>              &quot;effects&quot;: [</td></tr>
-<tr class="lf-code-row" data-line="61"><td class="lf-ln lf-ln-single">61</td><td>                {</td></tr>
-<tr class="lf-code-row" data-line="62"><td class="lf-ln lf-ln-single">62</td><td>                  &quot;effect&quot;: &quot;CreateTokenCopy&quot;,</td></tr>
-<tr class="lf-code-row" data-line="63"><td class="lf-ln lf-ln-single">63</td><td>                  &quot;of&quot;: {</td></tr>
-<tr class="lf-code-row" data-line="64"><td class="lf-ln lf-ln-single">64</td><td>                    &quot;select&quot;: &quot;Chosen&quot;,</td></tr>
-<tr class="lf-code-row" data-line="65"><td class="lf-ln lf-ln-single">65</td><td>                    &quot;clause&quot;: {</td></tr>
-<tr class="lf-code-row" data-line="66"><td class="lf-ln lf-ln-single">66</td><td>                      &quot;zones&quot;: [&quot;Battlefield&quot;],</td></tr>
-<tr class="lf-code-row" data-line="67"><td class="lf-ln lf-ln-single">67</td><td>                      &quot;whose&quot;: {&quot;controlled_by&quot;: &quot;You&quot;},</td></tr>
-<tr class="lf-code-row" data-line="68"><td class="lf-ln lf-ln-single">68</td><td>                      &quot;none_of&quot;: [{&quot;supertype&quot;: &quot;Legendary&quot;}],</td></tr>
-<tr class="lf-code-row" data-line="69"><td class="lf-ln lf-ln-single">69</td><td>                      &quot;card_type&quot;: &quot;Enchantment&quot;</td></tr>
-<tr class="lf-code-row" data-line="70"><td class="lf-ln lf-ln-single">70</td><td>                    }</td></tr>
-<tr class="lf-code-row" data-line="71"><td class="lf-ln lf-ln-single">71</td><td>                  }</td></tr>
-<tr class="lf-code-row" data-line="72"><td class="lf-ln lf-ln-single">72</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="73"><td class="lf-ln lf-ln-single">73</td><td>              ]</td></tr>
-<tr class="lf-code-row" data-line="74"><td class="lf-ln lf-ln-single">74</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="75"><td class="lf-ln lf-ln-single">75</td><td>          ]</td></tr>
-</tbody></table></div></div>
-  
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    
-    <p><strong>Recommended (guard with <code>If(Controls)</code>; supported by <code>triggers.rs:1780</code>):</strong></p>
-    <pre><code>"program": [
-  {
-    "effect": "If",
-    "condition": {
-      "if": "Controls",
-      "predicate": {
-        "none_of": [{"supertype": "Legendary"}],
-        "card_type": "Enchantment"
-      }
-    },
-    "then": [
-      {
-        "effect": "MayOnceEachTurn",
-        "effects": [{ "effect": "CreateTokenCopy", "of": { ... } }]
-      }
-    ]
+    <p><strong>Recommended (record CR 111.3 creator-defined exception in <code>scryfall_exceptions.json</code>):</strong></p>
+    <pre><code data-no-check>"6b76b7a4-f398-4bb4-833e-97ec0d4e581a": {
+  "type_line": {
+    "engine": "Token Land — Plains Island Swamp Mountain Forest",
+    "scryfall": "Token Land",
+    "reason": "CR 111.3 / WotC ruling 2024-09-20: Overlord of the Hauntwoods creates a land token that is every basic land type; printed tdsk #16 lists the five basic land types in oracle text instead of the type line."
   }
-]</code></pre>
+}</code></pre>
+  
+  </div>
+</div>
+
+
+<h3>3. <code>mh3.static_prison</code> marks already-tested ruling <code data-no-check>d6e868b6fd77</code> as <code>out-of-scope</code></h3>
+
+<div class="lf-before-after">
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">Before</div>
+    
+    <p><strong>Current (<code>mh3.jsonl</code>):</strong></p>
+    <div class="lf-codeblock" data-path="managym/tests/fixtures/oracle_rulings/mh3.jsonl"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/tests/fixtures/oracle_rulings/mh3.jsonl</span><span class="lf-codeblock-range">:268-277</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="268"><td class="lf-ln lf-ln-single">268</td><td>{&quot;card&quot;:&quot;mh3.static_prison&quot;,&quot;published_at&quot;:&quot;2024-06-07&quot;,&quot;ruling_hash&quot;:&quot;34745bec12ee&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;Players may track energy counters with paper or dice.&quot;,&quot;reason&quot;:&quot;informational note (physical tracking)&quot;}</td></tr>
+<tr class="lf-code-row" data-line="269"><td class="lf-ln lf-ln-single">269</td><td>{&quot;card&quot;:&quot;mh3.static_prison&quot;,&quot;published_at&quot;:&quot;2024-06-07&quot;,&quot;ruling_hash&quot;:&quot;82bee8aa1009&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;With every target illegal the spell does not resolve, so no energy can be paid.&quot;,&quot;test&quot;:&quot;cards::mh3::galvanic_discharge_gains_no_energy_when_its_target_is_gone&quot;}</td></tr>
+<tr class="lf-code-row" data-line="270"><td class="lf-ln lf-ln-single">270</td><td>{&quot;card&quot;:&quot;mh3.static_prison&quot;,&quot;published_at&quot;:&quot;2024-06-07&quot;,&quot;ruling_hash&quot;:&quot;9fd713ef9564&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;A &#39;may pay&#39; energy choice is made once, not multiplied.&quot;,&quot;test&quot;:&quot;cards::mh3::galvanic_discharge_offers_every_counter_it_can_pay&quot;}</td></tr>
+<tr class="lf-code-row" data-line="271"><td class="lf-ln lf-ln-single">271</td><td>{&quot;card&quot;:&quot;mh3.static_prison&quot;,&quot;published_at&quot;:&quot;2024-06-07&quot;,&quot;ruling_hash&quot;:&quot;c6fed29ffa80&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;An exiled token ceases to exist and does not return to the battlefield.&quot;,&quot;test&quot;:&quot;cards::avr::restoration_angel_blinks_a_non_angel_into_a_new_object&quot;}</td></tr>
+<tr class="lf-code-row" data-line="272"><td class="lf-ln lf-ln-single">272</td><td>{&quot;card&quot;:&quot;mh3.static_prison&quot;,&quot;published_at&quot;:&quot;2024-06-07&quot;,&quot;ruling_hash&quot;:&quot;c97c9e2d2a9b&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;When you do puts a separate trigger on the stack with targets chosen after payment.&quot;,&quot;test&quot;:&quot;cards::mh3::guide_of_souls_payment_precedes_reflexive_target_and_angel_persists&quot;}</td></tr>
+<tr class="lf-code-row" data-line="273"><td class="lf-ln lf-ln-single">273</td><td>{&quot;card&quot;:&quot;mh3.static_prison&quot;,&quot;published_at&quot;:&quot;2024-06-07&quot;,&quot;ruling_hash&quot;:&quot;d60cf66f5fd4&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;The energy symbol represents one energy counter.&quot;,&quot;reason&quot;:&quot;informational note&quot;}</td></tr>
+<tr class="lf-code-row" data-line="274"><td class="lf-ln lf-ln-single">274</td><td>{&quot;card&quot;:&quot;mh3.static_prison&quot;,&quot;published_at&quot;:&quot;2024-06-07&quot;,&quot;ruling_hash&quot;:&quot;d6e868b6fd77&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;Energy counters are not mana and persist across steps and turns.&quot;,&quot;reason&quot;:&quot;informational note&quot;}</td></tr>
+<tr class="lf-code-row" data-line="275"><td class="lf-ln lf-ln-single">275</td><td>{&quot;card&quot;:&quot;mh3.static_prison&quot;,&quot;published_at&quot;:&quot;2024-06-07&quot;,&quot;ruling_hash&quot;:&quot;e9973c9bc25b&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;An illegal target means the spell does not resolve and gives no energy.&quot;,&quot;test&quot;:&quot;cards::mh3::galvanic_discharge_gains_no_energy_when_its_target_is_gone&quot;}</td></tr>
+<tr class="lf-code-row" data-line="276"><td class="lf-ln lf-ln-single">276</td><td>{&quot;card&quot;:&quot;mh3.static_prison&quot;,&quot;published_at&quot;:&quot;2024-06-07&quot;,&quot;ruling_hash&quot;:&quot;352dc37d257a&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;If Static Prison leaves first, its target is not exiled.&quot;,&quot;test&quot;:&quot;cards::mh3::static_prison_leaving_before_its_trigger_resolves_exiles_nothing&quot;}</td></tr>
+<tr class="lf-code-row" data-line="277"><td class="lf-ln lf-ln-single">277</td><td>{&quot;card&quot;:&quot;mh3.bridgeworks_battle&quot;,&quot;published_at&quot;:&quot;2024-06-07&quot;,&quot;ruling_hash&quot;:&quot;0b47e5666330&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;Current rules allow modal double-faced cards to have transform or convert instructions and do not categorically forbid back-face entry.&quot;,&quot;reason&quot;:&quot;superseded by CR 712.3 and 712.11a&quot;}</td></tr>
+</tbody></table></div></div>
+  
+  </div>
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">After</div>
+    
+    <p><strong>Recommended (link existing shared witness, matching <code>kld.attune_with_aether</code> &amp; <code>mh3.wrath_of_the_skies</code>):</strong></p>
+    <pre><code data-no-check>{"card":"mh3.static_prison","published_at":"2024-06-07","ruling_hash":"d6e868b6fd77","status":"tested","test":"cards::kld::attune_with_aether::energy_persists_across_steps_and_turns","summary":"Energy counters are not mana and persist across steps and turns."}</code></pre>
   
   </div>
 </div>
@@ -1324,16 +1291,15 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <h2>Findings &amp; open questions</h2>
 
 <ul>
-  <li><strong>[This work — small]</strong> Unify <code>Condition::IsMonarch</code> into <code>Condition::Monarch</code> and wire layer invalidation on <code>Condition::Monarch</code>.</li>
-  <li><strong>[This work — small]</strong> Guard <code>PaidCouldProduce</code> in <code>statics.rs::finalize_characteristics</code> so battlefield <code>Observation</code> / <code>PolicyInput</code> / <code>text_observation</code> / Academy do not see <code>AddMana(0)</code>; add projection witness.</li>
-  <li><strong>[This work — medium]</strong> Honor <code>How</code> in <code>PaidCouldProduce(How)</code> across <code>ability_description.rs</code> and <code>mana.rs</code>, record <code>producible_mana</code> onto <code>activation.chosen</code>, filter 0-mana outputs out of payment supply, and replace <code>vis.rs</code>'s untapped-land test with real tapped-land sacrifice, heterogeneous-land coupled payment (<code>Auto</code> and <code>Manual</code>), and <code>Blood Moon</code> LKI witnesses.</li>
-  <li><strong>[This work — small]</strong> Wrap Calix's <code>MayOnceEachTurn</code> in <code>If(Controls(nonlegendary enchantment))</code> and add missing Forge/XMage scenarios in <code>mat.rs</code>.</li>
-  <li><strong>[This work — small]</strong> Append <code>SourceRelation::ManaValueAtMostYourLands</code> at the end of <code>SourceRelation</code>; add missing XMage scenarios in <code>eld.rs</code> and assert <code>{E}{E}</code> in <code>mh3.rs</code> Static Prison LTB-before-ETB test; rebuild extension and run Python projection + bounded seeded QA.</li>
-  <li><strong>[Deferred note — separate outcome if needed]</strong> <code>layers.rs::Eval::predicate_source</code> sets <code>lands_you_control: None</code> (matching <code>legendary_name_you_control: None</code>); no layer-evaluated <code>Continuous</code> static currently reads either relation.</li>
-  <li><strong>[Deferred note — CI]</strong> <code>scripts/card_tests.py</code> requires <code>cargo-nextest</code> (absent on this host; covered by CI).</li>
+  <li><strong>[This work — tiny, CI blocker]</strong> Add <code>token.everywhere</code> (<code data-no-check>6b76b7a4-f398-4bb4-833e-97ec0d4e581a</code>) <code>type_line</code> exception to <code>managym/tests/fixtures/scryfall_exceptions.json</code> so <code>tests/infra/test_check_scryfall.py</code> passes.</li>
+  <li><strong>[This work — small]</strong> Revert the orphaned, untested <code>PaidCouldProduce</code> engine code across 9 files (<code>state/src/{ability,card,mana,payment}.rs</code>, <code>src/{agent/ability_description,compiler/facts,flow/mana,flow/mana/coupled,flow/statics}.rs</code>) so this PR ships no dead AST variants, no unexercised serialized field on <code>Paid</code>, and no <code>activation.chosen</code> clone on ordinary mana abilities.</li>
+  <li><strong>[This work — tiny]</strong> Update <code>mh3.static_prison</code> ruling <code data-no-check>d6e868b6fd77</code> in <code>mh3.jsonl</code> from <code>out-of-scope</code> to <code>tested</code> via <code>cards::kld::attune_with_aether::energy_persists_across_steps_and_turns</code>.</li>
+  <li><strong>[This work — small]</strong> Close the two remaining witness gaps: XMage <code>FiresOfInventionTest</code> opponent-exiled-card + <code>CastDuringResolution</code> witnesses in <code>eld.rs</code>, and a real hexproof host in <code>mat.rs::calix_copy_of_an_aura_attaches_without_targeting</code>; then rebuild the extension and run full handoff checks + bounded seeded QA on the 17 cards.</li>
+  <li><strong>[Separate outcome — operator-approved follow-up]</strong> Single-card Task for <code>Squandered Resources</code> (<code data-no-check>620d0572-6d22-43e2-83a9-000e605c8a2b</code>) with <code>PaidCouldProduce</code> and the <code>CoupledSearch::visit_board</code> Blood Moon/Calix/Fires hang fix (Auto seed 5 step 131).</li>
+  <li><strong>[Deferred notes]</strong> <code>layers.rs::Eval::predicate_source</code> passes <code>lands_you_control: None</code>; <code>eld.rs</code> X-spell paid-vs-free witness (covered generically by <code>fra::omnipresence_free_cast_fixes_x_at_zero_even_with_mana_available</code>); <code>dsk.rs</code> Overlord attack-trigger witnesses; <code>bng.rs</code> Courser opponent-visibility witness; <code>scripts/card_tests.py</code> (requires <code>cargo-nextest</code>, run in CI).</li>
 </ul>
 </main>
-<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/e53ebd-cube-staples-21","work":{"kind":"task","issue":"e53ebd"},"steer":{"kind":"work","work_id":"e53ebd1d-77c5-8a80-98a4-078f6c667700"},"operations":[],"base":"0c51239345aad26cbe2f200b476d560cb8a906b4","head":"e0cfeb7a0","path":".lf/scratch/concept-review.html","build_id":"7dff3cf606e42e35","controls":[],"protocol":{"revision":36,"min_revision":36}}</script>
+<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/e53ebd-cube-staples-21","work":{"kind":"task","issue":"e53ebd"},"steer":{"kind":"work","work_id":"e53ebd1d-77c5-8a80-98a4-078f6c667700"},"operations":[],"base":"1abbca43a788643532f049d9de74656102932d6a","head":"222ff0163","path":".lf/scratch/concept-review.html","build_id":"3884d261196c7067","controls":[],"protocol":{"revision":38,"min_revision":38}}</script>
 <script>
 (function () {
   "use strict";
