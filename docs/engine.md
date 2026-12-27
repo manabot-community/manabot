@@ -1288,13 +1288,15 @@ room indices (omitted on the bottommost room), and authored `effects` programs:
 }
 ```
 
-At build time, `cards/build.rs` checks that every `DungeonId` is unique, every
-`next` index points to a room in that dungeon, exactly one room is bottommost
-(`next` empty), and every room's `effects` pass authored validation.
-`ContentPack` loads and lowers the compiled room graphs so venturing moves the
-player's 3-byte `PlayerDungeon` marker and enqueues the room's authored effects
-without hardcoded room tables. Dungeon data stays outside `content_digest` on
-`0.4.x`, matching the Rust tables it replaces.
+List rooms from top to bottom. Each arrow must point to a distinct later
+room in the same dungeon. The build checks that every `DungeonId` appears
+once, every room is reachable from the entrance, and exactly one room has
+no arrows. Every room needs a name and a nonempty program that passes the
+same validation as printed effects.
+
+`ContentPack` loads the compiled graphs from `dungeons.bin`. Venturing moves
+the player's 3-byte `PlayerDungeon` marker and enqueues the room's effects.
+Dungeon data stays outside `content_digest` on `0.4.x`.
 
 The authoring format (`managym/state/src/authoring.rs`, `authoring` feature) is
 a strict JSON serialization of `managym-state`'s types:

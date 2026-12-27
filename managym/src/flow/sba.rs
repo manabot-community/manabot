@@ -260,7 +260,7 @@ impl Game {
                     .state
                     .players
                     .iter()
-                    .any(|player| player.dungeon.on_bottommost_room())
+                    .any(|player| super::dungeon::bottommost_dungeon(player.dungeon).is_some())
             {
                 SbaReads::TurnOrStack
             } else {

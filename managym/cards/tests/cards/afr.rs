@@ -1097,8 +1097,11 @@ mod nadaar {
         );
         enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
         assert_eq!(marker(&s).current, Some((D::DungeonOfTheMadMage, 7)));
-        assert_eq!(D::DungeonOfTheMadMage.room(7).unwrap().name, "Deep Mines");
-        assert_eq!(D::DungeonOfTheMadMage.room(7).unwrap().next, &[8]);
+        let room = managym::cards::content_pack::default_content_pack()
+            .dungeon_room(D::DungeonOfTheMadMage, 7)
+            .unwrap();
+        assert_eq!(room.name, "Deep Mines");
+        assert_eq!(room.next, &[8]);
     }
 
     /// CR 309.4: Mad Wizard's Lair draws three cards, then completes the

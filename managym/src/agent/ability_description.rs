@@ -246,9 +246,9 @@ fn trigger_description(
             match event {
                 TriggerCarrier::Madness => Some("Madness".into()),
                 TriggerCarrier::Delayed => Some("delayed ability".into()),
-                TriggerCarrier::DungeonRoom(dungeon, room) => {
-                    dungeon.room(room).map(|room| room.name.into())
-                }
+                TriggerCarrier::DungeonRoom(dungeon, room) => default_content_pack()
+                    .dungeon_room(dungeon, room)
+                    .map(|room| room.name.into()),
                 _ => None,
             },
             TriggerText {
@@ -5220,8 +5220,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ChangeSpeed { player, delta, .. } if *delta >= 0 => format!("Increase {} speed by {delta}", possessive(&player_description(triggering, player))),
         ChangeSpeed { player, delta, .. } => format!("Decrease {} speed by {}", possessive(&player_description(triggering, player)), -(*delta as i32)),
         VentureIntoTheDungeon => "Venture into the dungeon".into(),
-        EnterRoom { dungeon, room: 0 } => format!("Enter {} ({})", dungeon.name(), dungeon.room(0).map_or("a room", |room| room.name)),
-        EnterRoom { dungeon, room } => format!("Enter {}", dungeon.room(*room).map_or("a room", |room| room.name)),
+        EnterRoom { dungeon, room: 0 } => format!("Enter {} ({})", dungeon.name(), default_content_pack().dungeon_room(*dungeon, 0).map_or("a room", |room| room.name)),
+        EnterRoom { dungeon, room } => format!("Enter {}", default_content_pack().dungeon_room(*dungeon, *room).map_or("a room", |room| room.name)),
         Fight { first, second } => format!("{} fights {}", selector_description(triggering, first), selector_description(triggering, second)),
         ShuffleIntoLibrary { player: PlayerSelector::You, what } => format!("Shuffle {} into your library", selector_description(triggering, what)),
         ShuffleIntoLibrary { player, what } => format!(
@@ -6721,7 +6721,7 @@ mod tests {
     #[test]
     fn dungeon_room_text_names_the_dungeon_and_room() {
         use crate::state::dungeon::DungeonId::LostMineOfPhandelver as lost_mine;
-        let entrance = lost_mine.room(0).unwrap().name;
+        let entrance = "Cave Entrance";
         assert_eq!(
             effect_description(
                 TriggerText::symbolic("permanent"),

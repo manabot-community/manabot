@@ -31,6 +31,7 @@ use crate::state::{
         MeldResultDefinition, ObjectDefinition, PrintedCharacteristics, SpellProfile,
         TokenDefinition,
     },
+    dungeon::{DungeonDefinition, DungeonId, DungeonRoomDefinition},
     game_object::{
         CopiableValues, Object, ObjectKind, Orientation, PermanentLki, PlayerId, PublicId,
         TransformingFaces,
@@ -104,6 +105,7 @@ pub struct CatalogRow {
 pub struct ContentPack {
     pub schema_version: u32,
     sets: CardSets,
+    dungeons: Arc<[DungeonDefinition]>,
     cards_by_name: BTreeMap<String, CardDefId>,
     emblems_by_key: BTreeMap<&'static str, CardDefId>,
     tokens_by_key: BTreeMap<&'static str, CardDefId>,
@@ -524,6 +526,7 @@ impl Default for ContentPack {
         let mut out = Self {
             schema_version: CONTENT_PACK_SCHEMA_VERSION,
             sets,
+            dungeons: (sets.dungeons)().into(),
             cards_by_name: BTreeMap::new(),
             tokens_by_key: BTreeMap::new(),
             emblems_by_key: BTreeMap::new(),
@@ -570,6 +573,11 @@ impl<'a> Authored<'a> {
 }
 
 impl ContentPack {
+    /// CR 309.2. The catalog writer emits one graph per DungeonId in enum order.
+    pub fn dungeon_room(&self, id: DungeonId, room: u8) -> Option<&DungeonRoomDefinition> {
+        self.dungeons[id as usize].rooms.get(usize::from(room))
+    }
+
     /// Append `definition`, and then its back face, as the next rows.
     ///
     /// Registration is the catalog's one normalization of a definition: ward

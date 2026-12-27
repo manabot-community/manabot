@@ -15,9 +15,11 @@ use managym_state::{
         TokenDefinition,
     },
     catalog_bin::CatalogBin,
+    dungeon::{DungeonDefinition, DungeonId},
 };
 
 /// The data files that are not a set of cards.
+const DUNGEONS: &str = "dungeons.json";
 const TOKENS: &str = "tokens.json";
 const EMBLEMS: &str = "emblems.json";
 const MELD_RESULTS: &str = "meld_results.json";
@@ -41,7 +43,7 @@ fn main() {
     let mut names = Names::default();
     let mut cards = BTreeMap::new();
     for file in &files {
-        if [TOKENS, EMBLEMS, MELD_RESULTS].contains(&file.as_str()) {
+        if [TOKENS, EMBLEMS, MELD_RESULTS, DUNGEONS].contains(&file.as_str()) {
             continue;
         }
         let prefix = format!("{}.", file.trim_end_matches(".json"));
@@ -76,10 +78,18 @@ fn main() {
         names.claim(MELD_RESULTS, result.key, &result.printed);
     }
 
+    let mut dungeons = rows::<DungeonDefinition>(DUNGEONS, &text(DUNGEONS));
+    dungeons.sort_by_key(|dungeon| dungeon.id);
+    assert!(
+        dungeons.iter().map(|dungeon| dungeon.id).eq(DungeonId::ALL),
+        "{DUNGEONS}: expected exactly one definition for each DungeonId"
+    );
+
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("cargo"));
     let write = |name: &str, blob: Vec<u8>| {
         fs::write(out.join(name), blob).unwrap_or_else(|error| panic!("{name}: {error}"));
     };
+    write("dungeons.bin", blob(dungeons.iter()));
     write("cards.bin", blob(cards.values()));
     write("tokens.bin", blob(tokens.values()));
     write("emblems.bin", blob(emblems.iter()));
