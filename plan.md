@@ -85,12 +85,7 @@ Migration-only pieces: none. No compatibility shims or format migrations are nee
 
 Pass 1 completed in 3f70422d6. Core wiring in flow/mana/hand.rs and payment consumers, catalog invariant and nine Spirit Guide tests passed. The fixed-mana debug comparison must use the pure model because a spell can exclude the only Guide.
 
-### Pass 2: Finish directed coverage in managym/cards/tests/cards/plc.rs
-1. Exercise and fix remaining paths:
-   - Inline resolution payment window (e.g., Mana Leak / Ward when payer does not hold priority) and nested mana-ability fee window (`Decision::ManaUpfront`, e.g. Signet `{1}, {T}: Add ...`).
-   - Activation locks inside a payment window, including CantCastOrActivateNonmana and CantCastOrActivate.
-   - Hidden-world privacy during an open payment window (waiting seat sees neither the hand card nor any leak in `Observation` or `PolicyInput` before exile, and sees it in Exile after exile) across **both** `card_frames = false` and `card_frames = true`, plus acting-seat `PolicyInput` projection in both `card_frames` layouts. After the payer **declines** an optional tax with a Spirit Guide in hand, the waiting seat's `Observation` and `PolicyInput` equal those of the same game with no Spirit Guide.
-2. Run focused changed tests under locks. The catalog check passed in pass 1.
+Pass 2 completed in f54d890f0. All eleven Spirit Guide card tests passed across focused runs, including Mana Tithe without priority and nested Cascading Cataracts fees. The private projection test in managym/src/policy_input/tests.rs passed for both layouts through decline and exile.
 
 ### Pre-PR or CI verification (deferred per implement instructions)
 1. Run `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`.
