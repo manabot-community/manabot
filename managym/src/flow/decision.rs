@@ -26,7 +26,7 @@ use crate::{
     flow::{
         event::GameEvent,
         game::{CastChoices, Game},
-        history_reads::HistoryReads,
+        history_reads::HistoryMask,
         identity::LatestAppearance,
         knowledge::Announcement,
         payment::{CostComponent, LifeCost, LifePayment, Payment, PaymentProgress},
@@ -2954,10 +2954,10 @@ impl Game {
     }
 
     fn graveyard_order(&self, results: &[EventResult]) -> Option<Decision> {
-        if results.len() < 2 || !self.history_reads().reads(HistoryReads::GRAVEYARD_ORDER) {
+        if results.len() < 2 || !self.history_reads().reads(HistoryMask::GRAVEYARD_ORDER) {
             return None;
         }
-        let predicates = HistoryReads::graveyard_order_predicates();
+        let predicates = HistoryMask::graveyard_order_predicates();
         let mut owners = [self.active_player(), self.non_active_player()]
             .into_iter()
             .filter_map(|player| {
@@ -3436,6 +3436,7 @@ impl Game {
                                     cast_from,
                                     cast_keyword: frame.spent.cast_keyword(),
                                     gift_recipient: stack_spell.gift_recipient,
+                                    cast_spell: self.spell_was_cast(stack_spell).then_some(object),
                                 };
                                 (
                                     ZoneType::Battlefield,
@@ -4132,6 +4133,7 @@ impl Game {
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::CollectEvidence { .. }
+                        | CostComponent::Forage { .. }
                         | CostComponent::RemoveCounters {
                             choosing_from: None,
                             ..
@@ -5351,6 +5353,7 @@ impl Game {
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::CollectEvidence { .. }
+                        | CostComponent::Forage { .. }
                         | CostComponent::RemoveCounters {
                             choosing_from: None,
                             ..

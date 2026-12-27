@@ -10,7 +10,7 @@ use crate::{
         event::GameEvent,
     },
     state::{
-        ability::{ContextRead, Effect},
+        ability::{ContextMask, Effect},
         game_object::Target,
         zone::ZoneType,
     },
@@ -98,11 +98,13 @@ impl Projection<'_> {
             definition.map(crate::state::card::CardDefId),
             Vec::new(),
         );
+        let mut context = ContextMask::NONE;
         // Bind any branch using the current target to its offered instructions.
-        for (_, effects) in choice
-            .instructions()
-            .filter(|(_, effects)| uses_target(effects))
-        {
+        for (_, effects) in choice.instructions() {
+            context = context | ContextMask::effects(effects);
+            if !uses_target(effects) {
+                continue;
+            }
             let span = self.instruction_span(node, effect_program(effects)?);
             for slot in frame.active_targets() {
                 self.resolution_target(node, span, AnswerLabel::Target, slot, 0);
@@ -113,6 +115,7 @@ impl Projection<'_> {
             .as_ref()
             .filter(|it| !it.remaining.is_empty());
         if let Some(it) = iteration {
+            context = context | ContextMask::effects(&it.effects);
             let span = self.instruction_span(node, program(&it.effects)?);
             for (operand, slot) in it.remaining.iter().enumerate().filter(|(_, s)| s.legal) {
                 self.resolution_target(node, span, AnswerLabel::Remaining, *slot, operand);
@@ -123,6 +126,7 @@ impl Projection<'_> {
         let mut requirement = frame.active_requirement;
         let mut actor = frame.controller;
         for effect in &frame.queue {
+            context = context | effect.context_reads();
             match effect {
                 Effect::SelectTargetRequirement { index } => requirement = *index,
                 Effect::RestoreController(player) => actor = *player,
@@ -153,14 +157,7 @@ impl Projection<'_> {
         }
         // Read the same value as the resolving instruction, including the
         // source's last known power after it leaves the battlefield.
-        let reads = |read: ContextRead| {
-            read.in_effects(&frame.queue)
-                || iteration.is_some_and(|it| read.in_effects(&it.effects))
-                || choice
-                    .instructions()
-                    .any(|(_, effects)| read.in_effects(effects))
-        };
-        if source.is_some() && reads(ContextRead::SourcePower) {
+        if source.is_some() && context.reads(ContextMask::SOURCE_POWER) {
             self.nodes[node]
                 .programs
                 .push(runtime_facts::source_power_program(|value| {
@@ -171,7 +168,7 @@ impl Projection<'_> {
             self.object_edge(node, object, (EdgeKind::Source, None));
         }
         if !frame.selected.is_empty()
-            && reads(ContextRead::Selected)
+            && context.reads(ContextMask::SELECTED)
             && (frame.selected_revealed
                 || frame.selected_from.as_ref().is_none_or(|from| {
                     !matches!(from.zone, ZoneType::Library | ZoneType::Hand)

@@ -773,7 +773,7 @@ impl Env {
             setup.closed_graveyard_order = !game.state.disclosure.is_open()
                 && game
                     .history_reads()
-                    .reads(crate::flow::history_reads::HistoryReads::GRAVEYARD_ORDER);
+                    .reads(crate::flow::history_reads::HistoryMask::GRAVEYARD_ORDER);
         }
         setup
     }

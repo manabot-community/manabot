@@ -14,7 +14,7 @@ use crate::state::payment::Toward;
 use crate::state::stack_object::{TriggerOccurrence, TriggeredAbilityOnStack};
 use crate::state::{
     ability::{
-        Ability, Actor, Aggregate, ArithmeticOp, AttachHost, AttackSize, BoundController, CastFrom,
+        Actor, Aggregate, ArithmeticOp, AttachHost, AttackSize, BoundController, CastFrom,
         CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, DamageKind,
         DamageRecipientFilter, DayNight, DelayedEventRef, DelayedExpiry, DelayedFrequency, Effect,
         EffectValue, EntersUnder, EntryCounters, Except, ExileStop, ExileViewer, HistoryTurn,
@@ -22,7 +22,7 @@ use crate::state::{
         ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity,
         PlayerSelector, SpellTargetFilter, SpellTargetQuantifier, StackAbilityKind, TargetChooser,
         TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerRule,
-        TriggerSubject, TurnCount, TurnOccurrence, TurnStep, Whose,
+        TriggerSubject, TriggeredAbility, TurnCount, TurnOccurrence, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -308,7 +308,10 @@ pub(crate) fn conditional_spell_modes(
     rule.when_kicked.as_ref()?;
     let triggering = TriggerText::symbolic("spell");
     let condition = match cost {
-        AdditionalCost::Gift(_) => condition_text_in(triggering, &Condition::GiftPromised),
+        AdditionalCost::Gift(_) => condition_text_in(
+            triggering,
+            &Condition::AdditionalCostPaid(AdditionalCostKind::Gift),
+        ),
         _ => {
             let (taken, _) = cost.kicked_words()?;
             format!("it was {taken}")
@@ -494,9 +497,17 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             condition_description(condition, attached),
             condition_text(triggering_noun(condition), holds)
         ),
-        TriggerCondition::Sacrificed { subject } => {
-            format!("Whenever {} is sacrificed", subject_description(subject, attached))
-        }
+        TriggerCondition::Sacrificed {
+            subject,
+            per: Per::Object,
+        } => format!("Whenever {} is sacrificed", subject_description(subject, attached)),
+        TriggerCondition::Sacrificed {
+            subject,
+            per: Per::Batch,
+        } => format!(
+            "Whenever {} sacrificed",
+            one_or_more(subject, "permanents", attached)
+        ),
         TriggerCondition::Trains { subject } => {
             format!("Whenever {} trains", subject_description(subject, attached))
         }
@@ -1310,6 +1321,7 @@ fn keyword_action_text(who: Actor, action: KeywordAction) -> String {
         KeywordAction::Surveil => ("surveil", "surveils"),
         KeywordAction::Connive => ("connive", "connives"),
         KeywordAction::Investigate => ("investigate", "investigates"),
+        KeywordAction::Forage => ("forage", "forages"),
         KeywordAction::Waterbend => ("waterbend", "waterbends"),
         KeywordAction::Earthbend => ("earthbend", "earthbends"),
         KeywordAction::Firebend => ("firebend", "firebends"),
@@ -1477,6 +1489,9 @@ fn turn_history_at_least_text(
             "{subject} sacrificed {}",
             amount("a permanent", "permanents")
         ),
+        TurnCount::FoodsSacrificed => {
+            format!("{subject} sacrificed {}", amount("a Food", "Foods"))
+        }
         TurnCount::CountersPutOnCreatures => format!(
             "{subject} put {}",
             amount("a counter on a creature", "counters on creatures")
@@ -1706,6 +1721,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                             KeywordAction::Surveil => "surveilled".into(),
                             KeywordAction::Connive => "connived".into(),
                             KeywordAction::Investigate => "investigated".into(),
+                            KeywordAction::Forage => "foraged".into(),
                             KeywordAction::GiveGift => "gave a gift".into(),
                             KeywordAction::Waterbend => "waterbent".into(),
                             KeywordAction::Earthbend => "earthbent".into(),
@@ -1918,13 +1934,15 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             format!("{} as it was cast", condition_text_in(triggering, inner))
         }
         Condition::Kicked => "it was kicked".into(),
-        Condition::GiftPromised => "its gift was promised".into(),
-        Condition::AdditionalCostPaid(AdditionalCostKind::Bargain) => "it was bargained".into(),
-        Condition::AdditionalCostPaid(AdditionalCostKind::CollectEvidence) => {
-            "evidence was collected".into()
+        Condition::GiftPromised | Condition::OffspringPaid | Condition::AdditionalCostPaid(_) => {
+            match condition.additional_cost_paid() {
+                Some(AdditionalCostKind::Gift) => "its gift was promised".into(),
+                Some(AdditionalCostKind::Bargain) => "it was bargained".into(),
+                Some(AdditionalCostKind::CollectEvidence) => "evidence was collected".into(),
+                Some(kind) => format!("{} was paid", additional_cost_name(kind)),
+                None => unreachable!("matched an additional cost condition"),
+            }
         }
-        Condition::OffspringPaid => "its offspring cost was paid".into(),
-        Condition::AdditionalCostPaid(kind) => format!("{} was paid", additional_cost_name(*kind)),
         Condition::PaidToward(Toward::Alternative) => {
             "it was cast using an alternative cost's payment".into()
         }
@@ -3628,6 +3646,7 @@ fn turn_history_description(
         TurnCount::TokensCreated => by_player("the number of tokens created"),
         TurnCount::DilemmasFaced => by_player("the number of dilemmas faced"),
         TurnCount::CreaturesLeft => by_player("the number of creatures that left the battlefield"),
+        TurnCount::FoodsSacrificed => by_player("the number of Foods sacrificed"),
         TurnCount::PermanentsReturnedToHand => {
             by_player("the number of permanents returned to hand from the battlefield")
         }
@@ -5480,6 +5499,11 @@ fn cost_change_description(change: &CostChange, costs: &str, purpose: &str, verb
             "{costs} {{X}} {direction}{purpose}{floor}, where X is {}",
             describe_value(amount)
         ),
+        ManaAmount::Repeated { mana, count } => format!(
+            "{costs} {} {direction}{purpose}{floor} for each {}",
+            cost_description(mana),
+            describe_value(count)
+        ),
         ManaAmount::Mana(cost) => format!(
             "{costs} {} {direction}{purpose}{floor}",
             cost_description(cost)
@@ -5693,7 +5717,7 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
 pub(super) fn granted_trigger_description(
     subject: &str,
     gains: &str,
-    ability: &Ability,
+    ability: &TriggeredAbility,
     until: &str,
 ) -> String {
     format!(
@@ -6543,8 +6567,8 @@ fn continuous_replacement_description(
 
 /// A triggered ability as printed, naming `attached` where its subject is an
 /// attachment's host.
-pub(crate) fn triggered_ability_description(ability: &Ability, attached: &str) -> String {
-    let Ability::Triggered {
+pub(crate) fn triggered_ability_description(ability: &TriggeredAbility, attached: &str) -> String {
+    let TriggeredAbility {
         condition,
         intervening_if,
         program,
@@ -7136,9 +7160,9 @@ mod tests {
             text(becomes_targeted(Some(CardPredicate::default()), false))
                 .starts_with("Counter that spell unless its controller pays")
         );
-        let Ability::Triggered {
+        let TriggeredAbility {
             condition, program, ..
-        } = Ability::ward(PaymentCost::Mana(ManaCost::parse("{2}")));
+        } = TriggeredAbility::ward(PaymentCost::Mana(ManaCost::parse("{2}")));
         assert_eq!(program, ward.to_vec().into());
         assert!(text(condition).starts_with("Counter that spell or ability unless"));
     }
@@ -7821,6 +7845,7 @@ mod tests {
             (
                 TriggerCondition::Sacrificed {
                     subject: TriggerSubject::another_you_control(CardPredicate::default()),
+                    per: Per::Object,
                 },
                 "Whenever another permanent you control is sacrificed",
             ),
@@ -8118,14 +8143,14 @@ mod tests {
     /// permanent trigger it grants keeps "that permanent".
     #[test]
     fn each_trigger_names_its_own_triggering_object() {
-        let grant = Ability::Triggered {
+        let grant = TriggeredAbility {
             condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
             program: vec![Effect::return_to_hand(ObjectSelector::Triggering)].into(),
         };
         let object = PrintedCharacteristics {
             name: "Probe".into(),
-            abilities: vec![Ability::Triggered {
+            abilities: vec![TriggeredAbility {
                 condition: TriggerCondition::Casts {
                     owner: Default::default(),
                     who: Actor::You,

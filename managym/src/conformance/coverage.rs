@@ -25,10 +25,10 @@ use crate::{
     },
     state::{
         ability::{
-            Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DamageKind,
-            DamageRecipientFilter, Effect, EffectValue, HistoryTurn, KeywordAction, ObjectProperty,
-            ObjectSelector, PaymentCost, PlayerQuantity, PlayerSelector, Program,
-            SpellTargetFilter, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
+            Actor, Aggregate, AttackSize, CompareOp, Condition, DamageKind, DamageRecipientFilter,
+            Effect, EffectValue, HistoryTurn, KeywordAction, ObjectProperty, ObjectSelector,
+            PaymentCost, PlayerQuantity, PlayerSelector, Program, SpellTargetFilter,
+            TriggerCondition, TriggerSubject, TriggeredAbility, TurnCount, TurnStep,
         },
         card::{
             AbilityRating, ActivationZone, CardDefId, CardType, InsetSpell, Keyword,
@@ -600,7 +600,7 @@ fn visit_condition(condition: &Condition, visit: &mut impl FnMut(&Condition)) {
     }
 }
 
-fn printed_triggers(key: CoverageKey) -> Cow<'static, [Ability]> {
+fn printed_triggers(key: CoverageKey) -> Cow<'static, [TriggeredAbility]> {
     let CoverageKey(face, kind, index) = key;
     let printed = default_content_pack().definition(face).unwrap();
     match kind {
@@ -681,7 +681,7 @@ fn transforming_chapter(front: &PrintedCharacteristics) -> Option<u8> {
         .abilities
         .iter()
         .filter_map(|ability| {
-            let Ability::Triggered {
+            let TriggeredAbility {
                 condition: TriggerCondition::Chapter { chapter },
                 program: Program::Effects(effects),
                 ..
@@ -965,8 +965,8 @@ enum PriorCasts {
 }
 
 impl PriorCasts {
-    fn for_upkeep_transform(ability: &Ability) -> Option<Self> {
-        let Ability::Triggered {
+    fn for_upkeep_transform(ability: &TriggeredAbility) -> Option<Self> {
+        let TriggeredAbility {
             condition:
                 TriggerCondition::BeginningOf {
                     step: TurnStep::Upkeep,
@@ -1319,7 +1319,7 @@ fn sacrifices_this(effect: &Effect) -> bool {
 
 fn host_attack_sacrifices_source(printed: &PrintedCharacteristics) -> bool {
     printed.abilities.iter().any(|ability| {
-        let Ability::Triggered {
+        let TriggeredAbility {
             condition, program, ..
         } = ability;
         matches!(
@@ -1604,7 +1604,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
         if let Some(casts) = PriorCasts::for_upkeep_transform(ability) {
             needs.push(Need::UpkeepTransform { face, casts });
         }
-        let Ability::Triggered {
+        let TriggeredAbility {
             condition,
             intervening_if,
             ..
@@ -1651,6 +1651,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                     } => true,
                     TriggerCondition::Sacrificed {
                         subject: TriggerSubject::This,
+                        ..
                     } => host_attack_sacrifices_source(printed),
                     _ => false,
                 };
@@ -1789,7 +1790,8 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                             subject: TriggerSubject::This,
                             ..
                         } | TriggerCondition::Sacrificed {
-                            subject: TriggerSubject::This
+                            subject: TriggerSubject::This,
+                            ..
                         } | TriggerCondition::LeavesTheBattlefield {
                             subject: TriggerSubject::This,
                             to: None,

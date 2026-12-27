@@ -524,7 +524,9 @@ fn cr_115_1a_a_cycling_trigger_targets_independently_of_its_sorcery() {
     use managym::{
         agent::action::ActionSpaceKind,
         state::{
-            ability::{Ability, Effect, ObjectSelector, PaymentCost, TargetSpec, TriggerCondition},
+            ability::{
+                Effect, ObjectSelector, PaymentCost, TargetSpec, TriggerCondition, TriggeredAbility,
+            },
             card::{ActivatedAbilityDefinition, ActivationZone},
             effect::Modification,
             game_object::Target,
@@ -546,7 +548,7 @@ fn cr_115_1a_a_cycling_trigger_targets_independently_of_its_sorcery() {
             effects: vec![Effect::draw_cards(1.into())].into(),
             ..Default::default()
         });
-    definition.abilities.push(Ability::Triggered {
+    definition.abilities.push(TriggeredAbility {
         condition: TriggerCondition::YouCycleThis,
         intervening_if: None,
         program: vec![Effect::until_end_of_turn(

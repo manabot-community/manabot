@@ -252,6 +252,21 @@ impl Game {
             .0
     }
 
+    pub(crate) fn spent_mana_read(
+        &self,
+        id: CardDefId,
+        source: Option<ObjectId>,
+    ) -> Option<crate::compiler::SpentManaRead> {
+        let pack = default_content_pack();
+        let face = source
+            .and_then(|object| self.source_face(object, id))
+            .or_else(|| pack.definition(id).map(|row| &row.printed))?;
+        pack.compiled(id, face).map_or_else(
+            || crate::compiler::spent_mana_read(face),
+            |compiled| compiled.spent,
+        )
+    }
+
     /// The catalog definition a viewer may learn for a source object, live or
     /// departed: its last shown face, never the printing behind a face-down
     /// permanent (`ANONYMOUS` gives `None`).

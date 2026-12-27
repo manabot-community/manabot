@@ -2221,7 +2221,7 @@ impl Observation {
     fn rank_graveyards(&mut self, game: &Game) {
         if !game
             .history_reads()
-            .reads(crate::flow::history_reads::HistoryReads::GRAVEYARD_ORDER)
+            .reads(crate::flow::history_reads::HistoryMask::GRAVEYARD_ORDER)
         {
             return;
         }
@@ -3426,6 +3426,7 @@ impl Observation {
             | GameEvent::Connived { .. }
             | GameEvent::RingTempted { .. }
             | GameEvent::Investigated { .. }
+            | GameEvent::Foraged { .. }
             | GameEvent::GaveGift { .. }
             | GameEvent::AttackersDeclared { .. }
             | GameEvent::AttackersUnblocked { .. }

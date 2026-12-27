@@ -1056,14 +1056,14 @@ fn crucible_kitchen_finks_persists_when_destroyed_as_an_enchantment() {
 fn crucible_duplicate_persist_triggers_only_return_kitchen_finks_once() {
     use crate::support::game::{five_color_setup, until_end_of_turn};
     use crate::support::play::{cast, pay_rest, resolve_top, settle};
-    use managym::state::{ability::Ability, effect::Modification};
+    use managym::state::{ability::TriggeredAbility, effect::Modification};
 
     let mut s = five_color_setup(&["Kitchen Finks", "Pyroclasm"]);
     let finks = s.force_permanent_on_battlefield(0, "Kitchen Finks");
     until_end_of_turn(
         &mut s,
         finks,
-        Modification::GrantTriggered(Box::new(Ability::persist())),
+        Modification::GrantTriggered(Box::new(TriggeredAbility::persist())),
     );
     cast(&mut s, "Pyroclasm");
     pay_rest(&mut s);

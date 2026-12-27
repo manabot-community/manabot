@@ -16,7 +16,7 @@ use super::{
     identity::{DepartedObject, LatestAppearance, Transition},
     layers::{EnteringPermanent, EntryMoment},
     priority::MandatoryLoopWatch,
-    statics::{Asker, BoardFeature, Characteristics},
+    statics::{Asker, Characteristics},
 };
 use crate::state::{
     ability::{DamageKind, DayNight, EffectValue, LibraryEnd, ObjectClause, TurnStep},
@@ -3363,13 +3363,24 @@ impl Game {
                     }
                 }
                 if let Some((object_id, controller)) = pending.sacrifice {
-                    super::turn::saturating_bump(
-                        &mut self
-                            .state
-                            .record_player(controller, PlayerHistoryFact::PermanentsSacrificed)
-                            .permanents_sacrificed,
-                        1,
+                    let was_food = self.recorded_object_matches_predicate(
+                        object_id,
+                        &CardPredicate::subtype("Food"),
+                        Asker::Rules,
                     );
+                    let facts: &[PlayerHistoryFact] = if was_food {
+                        &[
+                            PlayerHistoryFact::PermanentsSacrificed,
+                            PlayerHistoryFact::FoodsSacrificed,
+                        ]
+                    } else {
+                        &[PlayerHistoryFact::PermanentsSacrificed]
+                    };
+                    let history = self.state.record_players(controller, facts);
+                    super::turn::saturating_bump(&mut history.permanents_sacrificed, 1);
+                    if was_food {
+                        super::turn::saturating_bump(&mut history.foods_sacrificed, 1);
+                    }
                     self.emit(GameEvent::PermanentSacrificed {
                         object_id,
                         controller,
@@ -4051,7 +4062,7 @@ impl Game {
             .abilities
             .iter()
             .filter_map(|ability| match ability {
-                crate::state::ability::Ability::Triggered {
+                crate::state::ability::TriggeredAbility {
                     condition: crate::state::ability::TriggerCondition::Chapter { chapter },
                     ..
                 } => Some(*chapter),
@@ -5349,8 +5360,7 @@ impl Game {
         {
             return true;
         }
-        self.may_have_board_feature(BoardFeature::Skip)
-            && self.with_layer_board(|board| board.arithmetic.skip_replacements)
+        self.has_printed_skip_replacement()
             && self
                 .matching_replacements(None, |_, you, effect| effect.skips(you, player, what))
                 .next()
@@ -7564,7 +7574,7 @@ mod tests {
                 turn::PhaseKind,
             },
             state::{
-                ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+                ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility},
                 game_object::Target,
                 predicate::CardPredicate,
             },
@@ -7584,7 +7594,7 @@ mod tests {
         let object = game.permanent_object(attacker).unwrap();
         game.state[object].abilities = [None, Some(CardPredicate::creature())]
             .into_iter()
-            .map(|by| Ability::Triggered {
+            .map(|by| TriggeredAbility {
                 condition: TriggerCondition::BecomesBlocked {
                     subject: TriggerSubject::This,
                     by,
@@ -7724,7 +7734,9 @@ mod tests {
 
     #[test]
     fn counter_history_counts_entry_and_effect_but_triggers_only_once() {
-        use crate::state::ability::{Ability, Effect, Per, TriggerCondition, TriggerSubject};
+        use crate::state::ability::{
+            Effect, Per, TriggerCondition, TriggerSubject, TriggeredAbility,
+        };
 
         let (mut game, _) = game_with_ogre();
         let player = PlayerId(0);
@@ -7732,7 +7744,7 @@ mod tests {
             .library_from_top(player)
             .find(|&id| game.state[id].name == "Gray Ogre")
             .unwrap();
-        game.state[ogre].abilities = vec![Ability::Triggered {
+        game.state[ogre].abilities = vec![TriggeredAbility {
             condition: TriggerCondition::PutsCountersOn {
                 who: Actor::AnyPlayer,
                 kind: None,
@@ -8097,8 +8109,8 @@ mod tests {
             ReplacementEffect,
         };
         use crate::state::ability::{
-            Ability, Actor, DamageKind, DamageRecipientFilter, Effect, Per, TriggerCondition,
-            TriggerSubject, Whose,
+            Actor, DamageKind, DamageRecipientFilter, Effect, Per, TriggerCondition,
+            TriggerSubject, TriggeredAbility, Whose,
         };
 
         let you = PlayerId(0);
@@ -8182,7 +8194,7 @@ mod tests {
                             kind: DamageKind::Any,
                             transform: DamageTransform::Double,
                         }];
-                    game.state[watcher].abilities = vec![Ability::Triggered {
+                    game.state[watcher].abilities = vec![TriggeredAbility {
                         condition: TriggerCondition::DealsDamage {
                             kind: DamageKind::Any,
                             source: TriggerSubject::Matching {

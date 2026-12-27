@@ -56,13 +56,13 @@ use managym::{
     },
     state::{
         ability::{
-            Ability, Actor, AdditionalStep, Aggregate, AttackSize, BoundController, CastFrom,
-            CastManaValue, CastWindow, Condition, DamageKind, DamageRecipientFilter, DayNight,
-            DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except,
-            KeywordAction, LinkedChooser, LinkedExile, ObjectClause, ObjectProperty,
-            ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, SpellTargetFilter,
-            SpellTargetQuantifier, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
-            TriggerSubject, TurnOccurrence, TurnStep, Whose,
+            Actor, AdditionalStep, Aggregate, AttackSize, BoundController, CastFrom, CastManaValue,
+            CastWindow, Condition, DamageKind, DamageRecipientFilter, DayNight, DelayedEvent,
+            DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, KeywordAction,
+            LinkedChooser, LinkedExile, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost,
+            Per, PlayerQuantity, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier,
+            TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+            TriggeredAbility, TurnOccurrence, TurnStep, Whose,
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost,
@@ -314,7 +314,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
             managym::state::effect::EnchantCreature::Selected(ObjectSelector::Moved),
         ))),
         permanent(Modification::GrantActivated(Box::default())),
-        permanent(Modification::GrantTriggered(Box::new(Ability::Triggered {
+        permanent(Modification::GrantTriggered(Box::new(TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
             intervening_if: None,
             program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
@@ -776,6 +776,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         dilemmas_faced: _,
         permanents_returned_to_hand: _,
         creatures_left: _,
+        foods_sacrificed: _,
         plus_one_counters_put_on_creatures: _,
         counters_put_on_creatures: _,
         searched_library: _,
@@ -829,6 +830,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ("history.dilemmas_faced", Seen::Via("player turn history")),
         ("history.permanents_returned_to_hand", Seen::Via("player turn history")),
         ("history.creatures_left", Seen::Via("player turn history")),
+        ("history.foods_sacrificed", Seen::Via("player turn history")),
         ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.unidentified", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.active_player", Seen::Via("TurnData.last_turn_player_id")),
@@ -2128,6 +2130,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::Sacrificed {
             subject: TriggerSubject::another_you_control(CardPredicate::creature()),
+            per: Per::Object,
         },
         TriggerCondition::Exploits {
             subject: TriggerSubject::you_control(CardPredicate::creature()),
@@ -2278,12 +2281,6 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             4,
         )),
     ]
-}
-
-fn ability_token(ability: &Ability) -> &'static str {
-    match ability {
-        Ability::Triggered { .. } => "Ability::Triggered",
-    }
 }
 
 /// The token every `Condition` variant contributes. No wildcard.
@@ -3379,7 +3376,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         }),
         StaticAbility::TriggeredGrant(StaticTriggeredGrant {
             scope: StaticScope::This,
-            ability: Box::new(Ability::Triggered {
+            ability: Box::new(TriggeredAbility {
                 condition: TriggerCondition::Performs {
                     who: Actor::You,
                     any_of: vec![KeywordAction::Scry],
@@ -3568,18 +3565,18 @@ fn every_effect_variant_reaches_the_learning_tokens() {
 #[test]
 fn every_trigger_condition_and_ability_reaches_the_learning_tokens() {
     for condition in trigger_witnesses() {
-        let ability = Ability::Triggered {
+        let ability = TriggeredAbility {
             intervening_if: None,
             condition: condition.clone(),
             program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
         };
         let definition = ObjectDefinition::face(PrintedCharacteristics {
             name: "Gray Ogre".into(),
-            abilities: vec![ability.clone()],
+            abilities: vec![ability],
             ..Default::default()
         });
         let tokens = tokens_of(&definition);
-        for name in [trigger_token(&condition), ability_token(&ability)] {
+        for name in [trigger_token(&condition), "Ability::Triggered"] {
             assert!(
                 tokens.contains(&(TokenKind::Variant, name_value(name))),
                 "{name}"
@@ -3790,7 +3787,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         name: "Gray Ogre".into(),
         abilities: conditions
             .into_iter()
-            .map(|condition| Ability::Triggered {
+            .map(|condition| TriggeredAbility {
                 intervening_if: None,
                 condition,
                 program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
@@ -3814,7 +3811,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         for another in [false, true] {
             let tokens = tokens_of(&ObjectDefinition::face(PrintedCharacteristics {
                 name: "Gray Ogre".into(),
-                abilities: vec![Ability::Triggered {
+                abilities: vec![TriggeredAbility {
                     intervening_if: None,
                     condition: TriggerCondition::dies(TriggerSubject::matching(
                         controlled_by,
@@ -3901,7 +3898,7 @@ fn trigger_program_projects_legacy_effect_lists_and_named_modal_rules() {
 fn an_intervening_if_reaches_the_learning_tokens() {
     let definition = ObjectDefinition::face(PrintedCharacteristics {
         name: "Gray Ogre".into(),
-        abilities: vec![Ability::Triggered {
+        abilities: vec![TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: Some(Condition::attacked_this_turn()),
             program: vec![Effect::discard()].into(),
@@ -7466,7 +7463,7 @@ fn self_entry_adds_to_the_learning_tokens_for_another_nontoken_cat() {
     );
     let encode = |subject| {
         tokens_of(&ObjectDefinition::face(PrintedCharacteristics {
-            abilities: vec![Ability::Triggered {
+            abilities: vec![TriggeredAbility {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject,
                     per: managym_state::ability::Per::Object,

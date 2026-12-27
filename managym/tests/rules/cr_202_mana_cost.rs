@@ -72,7 +72,9 @@ fn cr_202_3b_insectile_aberration_copying_ravager_keeps_its_physical_face() {
         },
         flow::turn::StepKind,
         state::{
-            ability::{Ability, Actor, Effect, ObjectSelector, TargetSpec, TriggerCondition},
+            ability::{
+                Actor, Effect, ObjectSelector, TargetSpec, TriggerCondition, TriggeredAbility,
+            },
             game_object::{PlayerId, Target},
             predicate::CardPredicate,
             zone::ZoneType,
@@ -120,7 +122,7 @@ fn cr_202_3b_insectile_aberration_copying_ravager_keeps_its_physical_face() {
     inject_ability(
         &mut s,
         object,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
             intervening_if: None,
             program: vec![Effect::BecomeCopy {

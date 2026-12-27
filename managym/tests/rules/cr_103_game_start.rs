@@ -159,7 +159,7 @@ fn cr_103_8a_starting_player_skips_the_whole_first_draw_step() {
     use crate::support::inspect::card_of;
     use managym::{
         flow::turn::StepKind,
-        state::ability::{Ability, Actor, Effect, TriggerCondition, TurnStep},
+        state::ability::{Actor, Effect, TriggerCondition, TriggeredAbility, TurnStep},
     };
 
     let cards = deck(&[("Mountain", 36), ("Gray Ogre", 4)]);
@@ -170,7 +170,7 @@ fn cr_103_8a_starting_player_skips_the_whole_first_draw_step() {
     inject_ability(
         &mut s,
         object,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::Draw, Actor::You),
             intervening_if: None,
             program: vec![Effect::gain_life(1)].into(),

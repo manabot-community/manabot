@@ -4590,6 +4590,52 @@ fn hexdrinker_keeps_level_counters_under_dress_down_in_both_layouts() {
 }
 
 #[test]
+fn flood_counters_are_a_distinct_input_program_in_both_layouts() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Island", "Eluge, the Shoreless Sea"]);
+    let island = game
+        .scenario_force_battlefield(player, "Island", true)
+        .unwrap();
+    game.scenario_force_battlefield(player, "Eluge, the Shoreless Sea", true)
+        .unwrap();
+    let flood = program(&(CounterKind::Flood, 1)).unwrap();
+    assert_ne!(flood, program(&(CounterKind::PlusOnePlusOne, 1)).unwrap());
+
+    for card_frames in [false, true] {
+        game.refresh_priority_actions(player);
+        let has_flood = |game: &Game| {
+            admitted_input(game, card_frames)
+                .nodes
+                .iter()
+                .any(|node| node.programs.contains(&flood))
+        };
+        assert!(!has_flood(&game), "no flood counter yet");
+        game.change_counters(island, CounterKind::Flood, 1);
+        game.refresh_priority_actions(player);
+        assert!(has_flood(&game), "the Island carries a flood counter");
+        game.change_counters(island, CounterKind::Flood, -1);
+    }
+}
+
+#[test]
+fn forage_is_its_own_cost_program_and_survives_in_a_composite() {
+    use crate::state::ability::PaymentCost;
+
+    let forage = program(&PaymentCost::Forage).unwrap();
+    assert_ne!(forage, program(&PaymentCost::Discard).unwrap());
+    assert_ne!(forage, program(&PaymentCost::CollectEvidence(3)).unwrap());
+    let both = program(&PaymentCost::All(vec![
+        PaymentCost::Mana(ManaCost::parse("{B}")),
+        PaymentCost::Forage,
+    ]))
+    .unwrap();
+    assert_ne!(
+        both,
+        program(&PaymentCost::Mana(ManaCost::parse("{B}"))).unwrap()
+    );
+}
+
+#[test]
 fn a_counter_put_this_turn_is_a_input_program_on_the_permanent() {
     let mut game = priority_fixture(&["Gray Ogre"]);
     let ogre = game
@@ -5666,6 +5712,7 @@ fn input_keeps_the_casting_choices_on_the_permanent_it_became() {
         cast_from: Some(ZoneType::Hand),
         cast_keyword: Some(crate::state::permission::PlayKeyword::Sneak),
         gift_recipient: None,
+        cast_spell: None,
     }));
     game.scenario_refresh_priority().unwrap();
     let input = project(&game).unwrap().admit().unwrap();
@@ -8678,7 +8725,7 @@ fn orcish_bowmasters_target_offers_keep_the_draw_private() {
 #[test]
 fn turned_face_up_trigger_is_admitted_in_both_layouts() {
     use crate::agent::record_vocabulary::missing_program_tokens;
-    use crate::state::ability::{Ability, Modes, TriggerCondition, TriggerSubject};
+    use crate::state::ability::{Modes, TriggerCondition, TriggerSubject, TriggeredAbility};
     let player = PlayerId(0);
     let mut game = priority_fixture(&["Llanowar Elves", "Delney, Streetwise Lookout"]);
     game.scenario_force_battlefield(player, "Delney, Streetwise Lookout", true)
@@ -8692,7 +8739,7 @@ fn turned_face_up_trigger_is_admitted_in_both_layouts() {
     assert!(tokens.contains(&variant("TriggerCondition::TurnedFaceUp")));
     assert!(missing_program_tokens(&tokens).is_empty());
     let modes = vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]];
-    game.state[card].abilities.push(Ability::Triggered {
+    game.state[card].abilities.push(TriggeredAbility {
         condition,
         intervening_if: None,
         program: Modes {
@@ -13711,7 +13758,10 @@ fn dromokas_command_shield_links_to_the_live_targeted_spell() {
 
 #[test]
 fn depleting_redirect_keeps_the_destination_and_remaining_amount() {
-    use crate::state::{ability::Actor, card::DamageRecipient};
+    use crate::state::{
+        ability::Actor,
+        card::{DamageRecipient, DamageTransform},
+    };
     let player = PlayerId(0);
     let mut game = priority_fixture(&["Serra Angel", "Shock"]);
     let angel = game

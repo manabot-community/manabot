@@ -458,7 +458,9 @@ fn trigger_mode_needs_as_many_legal_targets_as_its_clause_minimum() {
     use managym::{
         agent::action::Action,
         state::{
-            ability::{Ability, Actor, Effect, TargetRequirement, TargetSpec, TriggerCondition},
+            ability::{
+                Actor, Effect, TargetRequirement, TargetSpec, TriggerCondition, TriggeredAbility,
+            },
             player::ManaPayment,
             predicate::CardPredicate,
         },
@@ -481,7 +483,7 @@ fn trigger_mode_needs_as_many_legal_targets_as_its_clause_minimum() {
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
     let object = card_of(&s, giant);
-    s.game_mut().state[object].abilities = vec![Ability::Triggered {
+    s.game_mut().state[object].abilities = vec![TriggeredAbility {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
         intervening_if: None,
         program: Program::from(Modes {
@@ -525,7 +527,9 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
     use managym::{
         agent::observation::Observation,
         state::{
-            ability::{Ability, Actor, Condition, Effect, ObjectSelector, TriggerCondition},
+            ability::{
+                Actor, Condition, Effect, ObjectSelector, TriggerCondition, TriggeredAbility,
+            },
             player::ManaPayment,
             predicate::CardPredicate,
         },
@@ -534,7 +538,7 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
     let object = card_of(&s, giant);
-    s.game_mut().state[object].abilities = vec![Ability::Triggered {
+    s.game_mut().state[object].abilities = vec![TriggeredAbility {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
         intervening_if: Some(Condition::at_least(
             ObjectSelector::each_you_control(CardPredicate::creature()).count(),
@@ -609,8 +613,8 @@ fn granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve() {
         cards::{content_pack::default_content_pack, tokens::rules_tokens},
         state::{
             ability::{
-                Ability, Actor, Condition, Effect, ObjectSelector, TargetRequirement, TargetSpec,
-                TriggerCondition, TurnStep,
+                Actor, Condition, Effect, ObjectSelector, TargetRequirement, TargetSpec,
+                TriggerCondition, TriggeredAbility, TurnStep,
             },
             effect::Modification,
             game_object::Target,
@@ -644,7 +648,7 @@ fn granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve() {
     until_end_of_turn(
         &mut s,
         source,
-        Modification::GrantTriggered(Box::new(Ability::Triggered {
+        Modification::GrantTriggered(Box::new(TriggeredAbility {
             condition: TriggerCondition::OnceEachTurn {
                 max: 1,
                 condition: Box::new(TriggerCondition::beginning_of(TurnStep::End, Actor::You)),
@@ -882,8 +886,8 @@ fn batch_attack_trigger_binds_remembered_and_delayed_whenever_uses_shared_matche
         },
         state::{
             ability::{
-                Ability, Actor, AttackSize, AttackedKind, DelayedExpiry, DelayedFrequency, Effect,
-                ObjectSelector, Per, TriggerCondition, TriggerSubject,
+                Actor, AttackSize, AttackedKind, DelayedExpiry, DelayedFrequency, Effect,
+                ObjectSelector, Per, TriggerCondition, TriggerSubject, TriggeredAbility,
             },
             effect::Modification,
             predicate::CardPredicate,
@@ -906,7 +910,7 @@ fn batch_attack_trigger_binds_remembered_and_delayed_whenever_uses_shared_matche
     let opp_pw_obj = card_of(&s, opp_pw);
 
     // Printed Per::Batch attack trigger reading Remembered buffs only player-attackers.
-    s.game_mut().state[watcher_obj].abilities = vec![Ability::Triggered {
+    s.game_mut().state[watcher_obj].abilities = vec![TriggeredAbility {
         condition: TriggerCondition::Attacks {
             subject: TriggerSubject::any(CardPredicate::creature()),
             per: Per::Batch,
@@ -988,8 +992,8 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
         agent::action::ActionType,
         state::{
             ability::{
-                Ability, Condition, Effect, ObjectSelector, Per, PlayerSelector, TargetRequirement,
-                TargetSpec, TriggerCondition, TriggerSubject,
+                Condition, Effect, ObjectSelector, Per, PlayerSelector, TargetRequirement,
+                TargetSpec, TriggerCondition, TriggerSubject, TriggeredAbility,
             },
             predicate::CardPredicate,
         },
@@ -1000,7 +1004,7 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
         let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
         let giant_card = card_of(&s, giant);
         let spec = TargetSpec::creature_opponent_controls();
-        s.game_mut().state[giant_card].abilities = vec![Ability::Triggered {
+        s.game_mut().state[giant_card].abilities = vec![TriggeredAbility {
             condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
             intervening_if: None,
             program: vec![Effect::TargetClause {

@@ -2717,6 +2717,31 @@ fn chosen_mana_sacrifice_rejects_reserved_and_stale_objects() {
 }
 
 #[test]
+fn baylen_menu_keeps_each_equivalent_token_in_order() {
+    let player = PlayerId(0);
+    let mut game = payment_game(343, [("Baylen, the Haymaker", 1), ("Forest", 39)]);
+    game.mana_floats[player.0] = ManaFloats::All;
+    let baylen = game
+        .scenario_force_battlefield(player, "Baylen, the Haymaker", true)
+        .unwrap();
+    let tokens: [_; 3] =
+        std::array::from_fn(|_| game.create_token("token.soldier", player).unwrap());
+    game.begin_mana_activation(player, baylen, 0);
+    assert!(game.payment_model(player, None).coupled.is_none());
+    let [first, second, third] = tokens.map(|id| Action::SelectCard {
+        player,
+        object: game.live_permanent(id).object,
+    });
+    assert_eq!(
+        game.mana_chosen_cost_actions(player, None),
+        [first.clone(), second.clone(), third.clone()]
+    );
+    game.execute_decision_action(&second).unwrap();
+    assert!(game.execute_decision_action(&second).is_err());
+    assert_eq!(game.mana_chosen_cost_actions(player, None), [first, third]);
+}
+
+#[test]
 fn chosen_mana_tap_must_leave_the_activation_fee_payable() {
     let player = PlayerId(0);
     let mut game = payment_game(343, [("Gray Ogre", 1), ("Island", 1), ("Forest", 38)]);

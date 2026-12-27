@@ -9,6 +9,7 @@ use crate::{
     flow::{
         decision::{Decision, EffectFrame},
         game::Game,
+        mana::PaymentMask,
         payment::{
             CostComponent, CostPermissionContext, CostPip, Help, PaymentProgress, TapPayment,
         },
@@ -3435,8 +3436,8 @@ fn leyline_of_the_guildpact_with_crystal_vein_publishes_full_walking_ballista_x_
     }
     let ballista = only_card_in_main(&mut game, PAYER, "Walking Ballista");
     let profile = game.with_layer_board(|board| board.arithmetic);
-    assert!(profile.writes_non_pt);
-    assert!(!profile.dynamic_writes_non_pt);
+    assert!(profile.flags.has(PaymentMask::WRITES_NON_PT));
+    assert!(!profile.flags.has(PaymentMask::DYNAMIC_WRITES_NON_PT));
     assert!(game.payment_model(PAYER, None).coupled.is_none());
 
     game.payment_cache.borrow_mut().coupled.searches = 0;
@@ -4670,14 +4671,13 @@ fn coupled_filter_reserved_mine_keeps_its_swamp_tap() {
 fn grand_abolisher_marks_the_layer_board_as_writing_non_pt() {
     let mut game = payment_game(367, [("Forest", 30), ("Grand Abolisher", 4)]);
     game.keep_opening_hands();
-    assert!(
-        !game
-            .with_layer_board(|board| board.arithmetic)
-            .writes_non_pt
-    );
+    assert!(!game
+        .with_layer_board(|board| board.arithmetic)
+        .flags
+        .has(PaymentMask::WRITES_NON_PT));
     put(&mut game, "Grand Abolisher");
-    assert!(
-        game.with_layer_board(|board| board.arithmetic)
-            .writes_non_pt
-    );
+    assert!(game
+        .with_layer_board(|board| board.arithmetic)
+        .flags
+        .has(PaymentMask::WRITES_NON_PT));
 }

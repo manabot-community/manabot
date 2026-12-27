@@ -1812,10 +1812,10 @@ fn trigger_order_target_resume_and_nested_fork_preserve_round() {
 
 #[test]
 fn trigger_order_descriptions_keep_occurrence_values_and_faces() {
-    use crate::state::ability::{Ability, Per};
+    use crate::state::ability::{Per, TriggeredAbility};
     let (mut game, bolt, ogre, ..) = fixture();
     for source in [bolt, ogre] {
-        game.state[source].abilities = vec![Ability::Triggered {
+        game.state[source].abilities = vec![TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
@@ -1886,15 +1886,15 @@ fn catalog_trigger_join_requires_the_same_event_and_a_recoverable_mode() {
 #[test]
 fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
     use crate::agent::observation::Observation;
-    use crate::state::ability::{Ability, TriggerCondition, TriggerSubject};
+    use crate::state::ability::{TriggerCondition, TriggerSubject, TriggeredAbility};
     let (mut game, source, ..) = fixture();
     game.state[source].abilities = vec![
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::dies(TriggerSubject::This),
             program: vec![Effect::draw_cards(EffectValue::Fixed(2))].into(),
         },
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
@@ -1958,7 +1958,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
 #[test]
 fn retained_departure_predicate_uses_departing_copy_after_reentry() {
     use crate::flow::triggers::TriggerSourceSnapshot;
-    use crate::state::ability::{Ability, TriggerCondition, TriggerSubject};
+    use crate::state::ability::{TriggerCondition, TriggerSubject, TriggeredAbility};
     use crate::state::card::{CardType, StaticAbility};
     let (mut game, bolt, _, Target::Permanent(ogre), Target::Permanent(land)) = fixture() else {
         unreachable!()
@@ -1984,7 +1984,7 @@ fn retained_departure_predicate_uses_departing_copy_after_reentry() {
 
     let template = game.state[grantor].clone();
     game.state[object].become_copy_of(&template, &[]);
-    game.state[object].abilities.push(Ability::Triggered {
+    game.state[object].abilities.push(TriggeredAbility {
         intervening_if: None,
         condition: TriggerCondition::dies(TriggerSubject::This),
         program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
@@ -2067,7 +2067,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
     use std::sync::Arc;
 
     use crate::agent::observation::Observation;
-    use crate::state::ability::{Ability, Actor, TriggerCondition};
+    use crate::state::ability::{Actor, TriggerCondition, TriggeredAbility};
     use crate::state::stack_object::StackObject;
     let (mut game, bolt, ogre_spell, Target::Permanent(ogre), land) = fixture() else {
         unreachable!()
@@ -2090,7 +2090,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         costs: Vec::new(),
         escalate: None,
     });
-    game.state[object].abilities = vec![Ability::Triggered {
+    game.state[object].abilities = vec![TriggeredAbility {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
         intervening_if: None,
         program,
@@ -2503,7 +2503,7 @@ fn graveyard_target_rechecks_live_source_power_for_retarget_and_resolution() {
 #[test]
 fn another_graveyard_target_excludes_the_arrival_only_when_the_trigger_follows_departure() {
     use crate::flow::{event::GameEvent, turn::StepKind};
-    use crate::state::ability::{Ability, TriggerCondition, TurnStep};
+    use crate::state::ability::{TriggerCondition, TriggeredAbility, TurnStep};
 
     for follows_departure in [false, true] {
         let (mut game, _, other_spell, Target::Permanent(source), _) = fixture() else {
@@ -2512,7 +2512,7 @@ fn another_graveyard_target_excludes_the_arrival_only_when_the_trigger_follows_d
         let source = game.permanent_object(source).unwrap();
         let other = game.move_object(other_spell, ZoneType::Graveyard);
         let spec = TargetSpec::graveyard_card(CardPredicate::creature());
-        game.state[source].abilities = vec![Ability::Triggered {
+        game.state[source].abilities = vec![TriggeredAbility {
             condition: if follows_departure {
                 TriggerCondition::dies(TriggerSubject::This)
             } else {

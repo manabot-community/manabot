@@ -231,17 +231,21 @@ are in the [README](../README.md#contracts-the-code-enforces).
    printing indexes through that provider.
    **`src/cards/`** also holds rules fixtures, authored setups, pool support and
    learning tokens
-5. **`src/format/`**: Format construction rules, card selection, and pack
+5. **`src/compiler/`**: Definition lowering (`lower.rs`) and dependency
+   analysis (`deps.rs`, `facts.rs`), run once per row by
+   `ContentPack::register` to normalize keyword triggers, reject
+   runtime-only ops, and precompute per-face `CompiledFace` bitmasks
+6. **`src/format/`**: Format construction rules, card selection, and pack
    collation; `mod.rs` owns the card axis and shared rule, `limited.rs`
    provides `CardPool`, `Limited` and `LimitedBuild`, `constructed.rs` provides
    `Constructed`, and `collation.rs` provides `BoosterCollation`
-6. **`src/pitfight/`**: Isolated internal (`#[doc(hidden)]`) headless 1v1
+7. **`src/pitfight/`**: Isolated internal (`#[doc(hidden)]`) headless 1v1
    Pitfight setup and result reader over `Env`, defaulting to the pinned
    250-card Crucible pool and closed decklists with optional custom catalog
    pools and open build visibility (`examples/pitfight.rs`; see
    [the Pitfight guide](src/pitfight/README.md))
-7. **`src/infra/`**: Logging and profiler infrastructure
-8. **`src/extension.rs`** (root `Cargo.toml`): the `managym` crate (`cdylib` +
+8. **`src/infra/`**: Logging and profiler infrastructure
+9. **`src/extension.rs`** (root `Cargo.toml`): the `managym` crate (`cdylib` +
    `rlib`), binaries, examples and integration tests that re-export `managym-engine`
    and link `managym-cards`. The `python` feature builds the extension and
    private policy input in place from **`src/python/`** and **`src/policy_input/`**.
@@ -252,7 +256,7 @@ are in the [README](../README.md#contracts-the-code-enforces).
 Each card is a JSON object sorted by `key` in the file of its first printing's
 set under `cards/data/<set>.json`, compiled at build time into the engine's own
 `CardDefinition` (key, Scryfall id and `PrintedCharacteristics`) in its rules
-types (`Effect`, `Ability`, `ObjectClause`, `TargetSpec`, …). Tokens are not
+types (`Effect`, `TriggeredAbility`, `ObjectClause`, `TargetSpec`, …). Tokens are not
 cards: each is a `TokenDefinition` in `cards/data/tokens.json` with the same
 `PrintedCharacteristics`, keyed `token.*` and created by that key, with a
 Scryfall id unless it has no printing. Emblems live in `cards/data/emblems.json`
@@ -261,8 +265,36 @@ through `CardSets.meld_results`), and rules fixtures live in
 `src/cards/fixtures.rs`.
 `ContentPack` registers every catalog row as an `ObjectDefinition` paired with
 its recorded `DefinitionKind` (`Card`, `BackFace`, `MeldResult`, `Token`,
-`Emblem`) and `fixture` flag. Read the row with `row(id)` or iterate `rows()`.
+`Emblem`), `fixture` flag, and precomputed `CompiledFace` metadata. Read the
+row with `row(id)` or iterate `rows()`.
 Pool admission, state edits and Python consumers use this classification.
+
+At registration, `compiler::lower` adds Ward, Vanishing and Fading triggers
+to `row.definition.printed`. Objects execute the same programs that serializers
+walk. Serde names serve as stable token IDs, so `TriggeredAbility` still
+serializes as `Ability::Triggered` on `0.4.x`. Programmatic registration
+panics on [runtime-only effects](../docs/engine.md#cards-as-programs).
+
+Use `pack.compiled(id, face)` for the exact registered printing, inset or
+left half of a split card. A back face has its own row. Copy exceptions and
+edits can keep the id while changing the face. When lookup returns `None`,
+compute the requested facts from the actual face.
+
+- `BoardFeature` uses the same bits for possible printed rules and
+  functioning rules on the layered board. A positive match on the printing
+  still needs a layer check.
+- Open matches use `ContentPack::transitive_history(id)` to include tokens,
+  emblems, meld results and back faces. Late registration clears the cache.
+  Closed matches use `HistoryMask::closed` to keep rosters private.
+  Payment receipt reads stay local to the source face.
+- `ValueNeeds` checks evaluator bindings. `ContextMask` records which facts a
+  program reads. Both `TimesKicked` and `TimesAdditionalCostPaid` read the
+  source's cast payment, but only the latter can run during spell pricing.
+  The compiler caches context reads for nonmodal spells and printed triggers
+  including their intervening conditions. Analyze chosen modes, splices and
+  grants from the instructions in play. Delayed programs retain only source
+  reads from the enclosing resolution.
+
 In a game every object has a kind (`ObjectKind::Card`, `Token`, `Emblem` or
 `Copy`): a token is never
 a card, every zone change makes a new object with a new `ObjectId` while a
@@ -1433,8 +1465,10 @@ use a single branch.
 Entwine, Optional, Bargain and Gift. Use `AdditionalCostPaid(Bargain)` or
 `AdditionalCostPaid(Squad)` to check a specific payment and
 `TimesAdditionalCostPaid(Squad)` to count it. Offspring and Gift keep
-`OffspringPaid` and `GiftPromised` through `0.4.x`. These conditions
-on individual costs read `AnnouncedCosts::paid_count(kind)`.
+`OffspringPaid` and `GiftPromised` in the `0.4.x` serialized vocabulary.
+`Condition::additional_cost_paid()` returns the same cost kind for each
+alias and its `AdditionalCostPaid` form. Evaluation tests
+`AnnouncedCosts::paid_count(kind) > 0`.
 Stack spells and triggers carrying a nonzero
 Multikicker or Squad count expose `StackObjectData.additional_cost_count`
 (omitted when zero). Keyword alternatives and marked `Pay` entries record
@@ -1527,10 +1561,22 @@ type when it cannot change in the relevant direction. For example, animating
 a land still lets a mass placement count printed creatures without rebuilding
 the layer board for each one.
 
-The cached raw layer board tracks discovered reads of mana pools and tapped
-state, including nested predicates and granted statics. Independent pool/tap
-writes retain the board and fixed activations; dynamic activation outputs and
-costs refresh separately. While the ability layer reads one unchanged board,
+Layers and payments share `compiler::facts`. Within a `FactMask`, characteristic
+reads order layer instructions, zone selectors track what can change during
+delve, and revision bits determine when to evict the board. A granted ability
+can invalidate a cached result without changing the order of the grant itself.
+Independent pool and tap writes retain the board and fixed activations.
+Dynamic activation outputs and costs refresh separately.
+
+The compiler records each printed face's payment dependencies. Entry choices
+that fix mana output, edited faces and changed abilities use the same analysis
+on their live characteristics. The board combines these dependencies before
+deciding which keyword grants matter for payment. For example, tapping a
+creature to give it indestructible matters if a mana ability counts
+indestructible creatures. The finished profile keeps the resulting reads and
+a `PaymentMask` of rules that can affect payment.
+
+While the ability layer reads one unchanged board,
 it remembers the last simple card-type threshold it checked. Copies of
 Hallowed Haunting reuse the seven-enchantment result until a different
 controller, card type or count replaces it.

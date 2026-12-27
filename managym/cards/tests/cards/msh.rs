@@ -8852,7 +8852,7 @@ fn powerful_broker_does_not_trigger_proliferate_watchers() {
         play::activate,
     };
     use managym::state::{
-        ability::{Ability, Actor, Effect, KeywordAction, TriggerCondition},
+        ability::{Actor, Effect, KeywordAction, TriggerCondition, TriggeredAbility},
         game_object::Target,
         permanent::CounterKind,
     };
@@ -8863,7 +8863,7 @@ fn powerful_broker_does_not_trigger_proliferate_watchers() {
     inject_ability(
         &mut s,
         tam_object,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::Performs {
                 who: Actor::You,
                 any_of: vec![KeywordAction::Proliferate],

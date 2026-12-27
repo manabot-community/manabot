@@ -321,6 +321,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     dilemmas_faced: 1,
     permanents_returned_to_hand: 1,
     creatures_left: 1,
+    foods_sacrificed: 1,
 };
 
 fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
@@ -352,10 +353,11 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         state::{
             ability::{
-                Ability, AbilityOrigin, AbilityTarget, Actor, BoundController, Condition,
-                DamageKind, DamageRecipientFilter, DayNight, Effect, EffectValue, EffectiveTrigger,
+                AbilityOrigin, AbilityTarget, Actor, BoundController, Condition, DamageKind,
+                DamageRecipientFilter, DayNight, Effect, EffectValue, EffectiveTrigger,
                 HistoryTurn, KeywordAction, LibraryEnd, ObjectClause, ObjectSelector, PaymentCost,
-                StackAbilityKind, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, Whose,
+                StackAbilityKind, TargetSpec, TriggerCondition, TriggerSubject, TriggeredAbility,
+                TurnCount, Whose,
             },
             binding::ZoneSelection,
             card::{
@@ -408,7 +410,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         distinct_names: true,
     };
     let activated = || Box::new(ActivatedAbilityDefinition::default());
-    let triggered = || Box::new(Ability::enters(Vec::new()));
+    let triggered = || Box::new(TriggeredAbility::enters(Vec::new()));
     let static_ability = || Box::new(StaticAbility::CantBeCountered);
     let help = Help {
         waterbend: 1,
@@ -586,7 +588,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         SpellsCast, PlusOneCountersPutOnCreatures, CountersPutOnCreatures, DamageTaken, CombatDamageTaken,
         NoncombatDamageTaken, PlaysOutsideHand,
         CardsLeftGraveyard, CardsPutIntoExile, TokensCreated, DilemmasFaced,
-        PermanentsReturnedToHand, CreaturesLeft,
+        PermanentsReturnedToHand, CreaturesLeft, FoodsSacrificed,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
     register_rules(
@@ -605,7 +607,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, DamageKind; Any, Combat, Noncombat);
     witnesses!(out, KeywordAction;
         Search, Scry, Surveil, Connive, Waterbend, Earthbend, Firebend, Airbend, Discard,
-        Proliferate, FaceDilemma, Investigate, GiveGift,
+        Proliferate, FaceDilemma, Investigate, Forage, GiveGift,
     );
     for kind in Restriction::ALL {
         register_rules(out, &kind);
@@ -1246,6 +1248,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
     );
     register_rules(out, &GameEvent::Investigated { player });
+    register_rules(out, &GameEvent::Foraged { player });
     register_rules(out, &GameEvent::GaveGift { player });
     register_rules(out, &GameEvent::LibrarySearched { player });
     register_rules(out, &Condition::Always);
