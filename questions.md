@@ -15,3 +15,5 @@
 
 - Kept pass 1 opt-* logs intact and used keys-* for the same measurement sequence. Treat matching priority medians at 4/8 as parity.
 - WOE sync onto 46f928bdd: kept the sorted union of card definitions and both independent predicate callbacks for Yenna and Fires of Invention.
+
+- WOE sync onto dcd2ae1f5: kept both independent predicate relations for Tinder Wall and Yenna.
