@@ -10716,7 +10716,7 @@ fn fear_of_isolation_returns_a_permanent_you_control() {
     let mut s = five_color_unfunded_setup(&["Fear of Isolation", "Gray Ogre"]);
     let card = move_to_hand(&mut s, "Fear of Isolation");
     assert!(!castable_with_pool(&mut s, "1U", card));
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
     assert!(castable_with_pool(&mut s, "1U", card));
     cast_card(&mut s, card);
     select_cost_cards(&mut s);
