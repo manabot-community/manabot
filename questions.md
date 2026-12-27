@@ -1,0 +1,7 @@
+# Assumptions & reversible choices (headless kickoff)
+
+1. **Reuse `Action::ActivateCardAbility` instead of adding a new `Action` variant.** Preserves `0.4.x` wire, replay, observation, experience, and policy-input compatibility without any schema migration. Payment-window routing mirrors `Action::ActivateAbility` (`suspended_decision.is_some() || paying Mana` -> `activate_card_mana_ability`).
+2. **Keep `Simian Spirit Guide` in priority `actions` (not gated behind `ManaFloats`).** Matches existing `plc.rs` tests and lets players exile from hand at priority even with `ManaFloats::Off`.
+3. **Model competing hand costs (`Discard`, `DiscardMatching`, `ExileFromHand`) via `CoupledPayment.hand_costs` + candidate filtering in `announced_discard_candidates` / `exile_payment_objects` when hand-exile mana is present.** Prevents dead-end casts where one Spirit Guide would be double-counted for both mana and a discard/exile-from-hand cost, at zero cost when no hand-exile mana card is in hand.
+4. **No new `Game.pool_has_hand_mana` flag initially.** Scanning 0–7 hand cards is O(hand size) with an inline empty-slice check; we will measure `bench_steps`/`bench_search` retired instructions in Pass 3 and only add a pool flag if profiling shows measurable cost.
+5. **Do not add `Elvish Spirit Guide` to the card catalog.** Out of scope for this Task; the shared `hand_exile_mana` payment-window mechanism will admit it automatically when authored.
