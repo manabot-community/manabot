@@ -146,6 +146,8 @@ pub enum SourceRelation {
     /// Same name as a legendary permanent the asking source's controller
     /// controls (CR 201.2). An empty name names nothing (CR 201.2a).
     NamesakeOfLegendaryYouControl,
+    /// Shares a name with another permanent the source controller controls (CR 201.2).
+    SharesNameWithAnotherPermanentYouControl,
     /// Same name as a token the asking source's controller controls
     /// (CR 201.2, 111.1). An empty name names nothing (CR 201.2a).
     NamesakeOfTokenYouControl,
@@ -179,6 +181,10 @@ pub enum SourceRelation {
     /// Mana value equal to the number the source chose (CR 607.2d, 202.3e: a
     /// spell's X counts on the stack, and cost changes never alter it).
     ManaValueEqualsChosenNumber,
+    /// Power equal to the chosen number, on an object with power and toughness (CR 208.3).
+    PowerEqualsChosenNumber,
+    /// Toughness equal to the chosen number (CR 208.3).
+    ToughnessEqualsChosenNumber,
     /// Any object but the asking source itself ("another", CR 109.1).
     /// Candidates without an object identity (printings) are never the
     /// source.
@@ -227,6 +233,8 @@ pub struct PredicateSource<'a> {
     /// Whether the asking source's controller controls a legendary
     /// permanent with the given name, as its characteristics are now.
     pub legendary_name_you_control: Option<&'a dyn Fn(NameId) -> bool>,
+    /// Whether another permanent the source controller controls shares this name.
+    pub other_permanent_named: Option<&'a dyn Fn(Option<ObjectId>, NameId) -> bool>,
     /// How many lands the asking source's controller controls, as their
     /// characteristics are now (Fires of Invention, CR 305.1).
     pub lands_you_control: Option<&'a dyn Fn() -> u32>,
@@ -567,7 +575,8 @@ relations! {
     Namesake, ChosenColor, ChosenSubtype, ChosenCardType, ChosenName, ExiledWithSourceName,
     SharesCardTypeWithExiledWithSource, SharesNoLandTypeWithYourLands,
     NamesakeOfLegendaryYouControl, NamesakeOfTokenYouControl, NamesakeOfRoomYouControl,
-    Other, This, Attached, BlockedBySource, SharesColorWithSource, ManaValueAtMostYourLands;
+    Other, This, Attached, BlockedBySource, SharesColorWithSource,
+    SharesNameWithAnotherPermanentYouControl, ManaValueAtMostYourLands;
     ChosenParity => (ManaValue, Eq, ChosenParity),
     ManaValueAtMostSourcePower => (ManaValue, Le, SourcePower),
     ManaValueAtMostManaSpentToCast => (ManaValue, Le, ManaSpent),
@@ -575,6 +584,8 @@ relations! {
     PowerLessThanSource => (Power, Lt, SourcePower),
     ManaValueEqualsSourcePower => (ManaValue, Eq, SourcePower),
     ManaValueEqualsChosenNumber => (ManaValue, Eq, ChosenNumber),
+    PowerEqualsChosenNumber => (Power, Eq, ChosenNumber),
+    ToughnessEqualsChosenNumber => (Toughness, Eq, ChosenNumber),
     PowerAtMostSource => (Power, Le, SourcePower),
 }
 
@@ -601,6 +612,7 @@ impl PredicateNode {
                 D::SOURCE
                     | match relation {
                         Namesake | ChosenName | NamesakeOfTokenYouControl => D::NAME,
+                        SharesNameWithAnotherPermanentYouControl => D::NAME,
                         NamesakeOfLegendaryYouControl => D::NAME | D::SUPERTYPES,
                         NamesakeOfRoomYouControl => D::NAME | D::ROOM_NAMES,
                         ExiledWithSourceName => D::NAME | D::EXILED,
@@ -1133,6 +1145,9 @@ pub trait PredicateTarget {
     fn mana_value(&self) -> u8;
     fn mana_cost(&self) -> Option<&ManaCost>;
     fn pt(&self) -> (i32, i32);
+    fn has_pt(&self) -> bool {
+        self.types().contains(&CardType::Creature)
+    }
     fn has(&self, symbol: Symbol, source: Option<&PredicateSource<'_>>) -> bool;
     fn status(&self, flag: FastFlag, source: Option<&PredicateSource<'_>>) -> bool;
 }
@@ -1191,6 +1206,9 @@ impl PredicateTarget for PrintedTarget<'_> {
     }
     fn pt(&self) -> (i32, i32) {
         self.pt
+    }
+    fn has_pt(&self) -> bool {
+        self.face.types.is_creature() || self.face.power.is_some() || self.face.toughness.is_some()
     }
     fn has(&self, symbol: Symbol, _: Option<&PredicateSource<'_>>) -> bool {
         match symbol {
@@ -1260,6 +1278,12 @@ impl RelKind {
                 );
                 false
             }
+            Self::SharesNameWithAnotherPermanentYouControl => {
+                !name.is_empty()
+                    && source
+                        .other_permanent_named
+                        .is_some_and(|f| f(t.object(), name))
+            }
             Self::NamesakeOfLegendaryYouControl => {
                 !name.is_empty() && source.legendary_name_you_control.is_some_and(|f| f(name))
             }
@@ -1291,7 +1315,17 @@ impl PredicateNode {
                     SourcePower => source.and_then(|s| s.power),
                     ManaSpent => source.and_then(|s| s.mana_spent),
                     ChosenNumber => {
-                        return matches!(source.and_then(|s| s.chosen), Some(ValueChoice::Number(n)) if u32::from(t.mana_value()) == *n)
+                        let Some(ValueChoice::Number(number)) = source.and_then(|s| s.chosen)
+                        else {
+                            return false;
+                        };
+                        let value = match prop {
+                            Power if t.has_pt() => t.pt().0,
+                            Toughness if t.has_pt() => t.pt().1,
+                            ManaValue => i32::from(t.mana_value()),
+                            _ => return false,
+                        };
+                        return u32::try_from(value) == Ok(*number);
                     }
                     ChosenParity => {
                         return matches!(source.and_then(|s| s.chosen), Some(ValueChoice::Parity(p)) if Parity::of(u32::from(t.mana_value())) == *p)
@@ -1492,6 +1526,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            other_permanent_named: None,
             lands_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
@@ -1547,6 +1582,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            other_permanent_named: None,
             lands_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
@@ -1710,6 +1746,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            other_permanent_named: None,
             lands_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
@@ -1827,6 +1864,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            other_permanent_named: None,
             lands_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
@@ -1854,6 +1892,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            other_permanent_named: None,
             lands_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
@@ -1920,6 +1959,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            other_permanent_named: None,
             lands_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,

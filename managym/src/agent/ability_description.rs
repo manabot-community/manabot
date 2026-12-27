@@ -2310,6 +2310,10 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 SourceRelation::ManaValueEqualsChosenNumber => {
                     "with mana value equal to the chosen number"
                 }
+                SourceRelation::PowerEqualsChosenNumber => "with power equal to the chosen number",
+                SourceRelation::ToughnessEqualsChosenNumber => {
+                    "with toughness equal to the chosen number"
+                }
                 SourceRelation::ManaValueAtMostManaSpentToCast => {
                     "with mana value less than or equal to the mana spent to cast this permanent"
                 }
@@ -2337,6 +2341,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 SourceRelation::BlockedBySource => "blocked by this creature",
                 SourceRelation::NamesakeOfLegendaryYouControl => {
                     "with the same name as a legendary permanent you control"
+                }
+                SourceRelation::SharesNameWithAnotherPermanentYouControl => {
+                    "with the same name as another permanent you control"
                 }
                 SourceRelation::NamesakeOfTokenYouControl => {
                     "with the same name as a token you control"
@@ -3411,6 +3418,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ObjectProperty::Toughness => "toughness".into(),
                 ObjectProperty::ManaValue => "mana value".into(),
                 ObjectProperty::AnnouncedX => "announced X".into(),
+                ObjectProperty::DamageDealtThisTurn => "damage dealt to it this turn".into(),
                 ObjectProperty::ManaSpent => "mana spent to cast".into(),
                 ObjectProperty::ColorsSpent => "colors of mana spent to cast".into(),
                 ObjectProperty::ManaSymbols(color) => {
@@ -5638,6 +5646,7 @@ fn target_unit_description(property: ObjectProperty) -> String {
             format!("{} mana symbol in the mana cost of", color_word(color))
         }
         ObjectProperty::AnnouncedX => "point of X announced for".into(),
+        ObjectProperty::DamageDealtThisTurn => "point of damage dealt this turn to".into(),
     }
 }
 

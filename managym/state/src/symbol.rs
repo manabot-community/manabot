@@ -102,6 +102,12 @@ static DYNAMIC: LazyLock<RwLock<Names>> = LazyLock::new(Default::default);
 impl NameId {
     pub const EMPTY: Self = Self(0);
 
+    /// Process-local equality key for temporary lookups. Intern order must
+    /// never affect game ordering, serialized data, or state hashes.
+    pub const fn raw(self) -> u32 {
+        self.0
+    }
+
     pub fn is_empty(self) -> bool {
         self == Self::EMPTY
     }

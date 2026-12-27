@@ -429,6 +429,7 @@ impl Visitor for Analysis<'_> {
             }
         } else if let Some(property) = node.downcast_ref::<ObjectProperty>() {
             match property {
+                ObjectProperty::DamageDealtThisTurn => HistoryMask::DAMAGE_RECEIVED_AMOUNT,
                 ObjectProperty::ManaSpent => HistoryMask::MANA_SPENT,
                 ObjectProperty::ColorsSpent => {
                     self.spent.get_or_insert_default().colors = true;
