@@ -253,3 +253,55 @@ No edits started. `creatures_pay_mana` is a payment-solver change, not a local p
 - Done: 19 witnesses in blb.rs (`artifacts_and_auras_part_{1,2}`) + 19 ledger rows; census 0 missing/0 stale. Passed: a_c blb:: (47), conformance_tests, printings::, catalog, observability, oracle_rulings, mechanic_rulings, cr_citations, state_edit, fmt, `cargo check -p managym --features python`. `rules_tests` needs `--features managym/fixtures,managym-test-support/fixtures` with `-p managym -p managym-test-support`.
 - Coverage report: 29/30 ready; Heirloom Epic blocked on `creatures_pay_mana-solver` (rulings 08dd82f155a2, 71faf2717c63, 87378af5e1cd) — route to `code`.
 - Not added (existing witnesses cover): Kitnap steal-from-other, Supply 0-counter (Stocking the Pantry test), Hidden Grotto.
+
+## Noun inventory
+
+| Noun | Owner | CR rule | Verdict |
+|---|---|---|---|
+| `CounterKind::Supply` | `managym/state/src/permanent.rs` | CR 122.1 | Keep — distinct named counter (ordinal 82), sparse fact-row projection, zero layout drift. |
+| `TurnState.entered_characteristics` | `managym/src/flow/turn.rs` | CR 603.6a, 400.7 | Keep & narrow — change `Vec<(ObjectId, PermanentLki)>` to `Vec<PermanentLki>` (drop duplicate outer `ObjectId` and non-exact outer hash element), fix CR 603.4 citation, wire `interchangeable.rs`. |
+| `creatures_pay_mana` / `Toward::CreatureMana` | Deferred (not on branch) | CR 602.2b, 601.2f–h | Defer — missing solver mechanic; Heirloom Epic stays blocked on `creatures_pay_mana-solver`. |
+
+## Review targets
+
+Review pass 1 (HEAD `1d18c471f`) returned **iterate**. Fix every unmet target below, rebuild the native extension under locks, and re-run all affected handoff checks:
+
+1. **[UNMET] Fix `iko.colossification` Scryfall printing (CI failure):**
+   - `tests/infra/test_check_scryfall.py::test_native_catalog_face_join_and_snapshot_agreement` fails with `iko.colossification: printing is from 'piko', expected 'iko'`.
+   - Replace `scryfall_id` in `managym/cards/data/iko.json` from `piko` (`204a4e55-58c5-4671-986c-0a14d74f5c4a`) to regular `iko` #148 (`7b6e6f2a-5015-44c6-aa8d-85188494d1a6`), rebuild extension, re-run `refresh_printings.py` and `refresh_card_fixture.py`, delete spurious `managym/tests/fixtures/scryfall_cards/piko.jsonl`, and move Colossification's ruling witness (`0a98f1005f2f`) from `blb.rs` into `managym/cards/tests/cards/iko.rs` (updating `managym/tests/fixtures/oracle_rulings/iko.jsonl`).
+2. **[UNMET] Fix `blb.builders_talent` Level 3 target predicate & add L2/L3 tests:**
+   - Level 3 currently uses `card_types_any: ["Artifact", "Battle", "Enchantment", "Planeswalker"]` without `none_of: [{"card_type": "Creature"}, {"card_type": "Land"}]`, illegally admitting Artifact Creatures, Enchantment Creatures, Artifact Lands, and Enchantment Lands in the graveyard.
+   - Add `"none_of": [{"card_type": "Creature"}, {"card_type": "Land"}]` to Level 3's `spec`.
+   - Add tests verifying Level 3 returns a noncreature nonland permanent (e.g. Artifact/Enchantment) while rejecting an Artifact Creature and Artifact Land, and Level 2 ignores creatures/lands and triggers once per simultaneous batch of multiple noncreature nonland permanents.
+3. **[UNMET] Fix `blb.heaped_harvest` fail-to-find shuffle & add search tests:**
+   - Add `"if_declined": ["ShuffleLibrary"]` on `SelectCards` inside `May` (matching `blb.fountainport_bell`) so accepting `May` and declining / finding no basic land still shuffles (CR 701.19b / 701.20).
+   - Add tests covering both declining `May` (library order unchanged) and accepting `May` then failing to find (library shuffled).
+4. **[UNMET] Fix `blb.hidden_grotto` mana ability shape & replace hollow test:**
+   - Move `{T}: Add {C}` out of `activated_abilities` into `"mana_abilities": [{"mana": "{C}"}]` (matching `dmu.crystal_grotto` and the four BLB Villages).
+   - Replace the hollow `hidden_grotto_surveils_on_entry_and_taps_for_colorless` test with real assertions covering ETB Surveil 1 (moving a card to graveyard / keeping on top), `{T}: Add {C}`, and `{1}, {T}: Add one mana of any color` paying a real colored spell.
+5. **[UNMET] Clean up `TurnState.entered_characteristics` and cover edge cases:**
+   - Narrow `TurnState.entered_characteristics` from `Option<Arc<Vec<(ObjectId, PermanentLki)>>>` to `Option<Arc<Vec<PermanentLki>>>` (and `CanonicalTurn.entered_characteristics: &'a [PermanentLki]`) so `PermanentLki.object` is the single identity owner (fixing the redundant outer `ObjectId` serialized without `exact`).
+   - Fix the wrong `CR 603.4` citation in `managym/src/flow/{game,turn,value}.rs` to `CR 603.6a, 400.7` and update `turn.rs`'s comment to accurately state it records whenever `HistoryMask::ENTERED_PERMANENTS` is read.
+   - Compare entry characteristics in `managym/src/flow/interchangeable.rs::same_permanent_state_cheap` when `reads.reads(HistoryMask::ENTERED_PERMANENTS)`.
+   - Add tests for: (a) a Bear entering this turn and later becoming a Frog does NOT unlock Lilypad Village (negative contrast with Oakhollow Village), (b) a Frog token entering and getting Sugar Coated unlocks Lilypad Village, and (c) fork/replay digest parity when `entered_characteristics` is populated.
+6. **[UNMET] Cover untested printed abilities & negative/ruling edge cases in `blb.rs`:**
+   - `blb.sinister_monolith`: test `{T}, Pay 2 life, Sacrifice: Draw two cards` and sorcery-speed restriction.
+   - `blb.tangle_tumbler`: test `{3}, {T}: Put a +1/+1 counter on target creature`.
+   - `blb.hoarders_overflow`: test `Expend(4)` adding a stash counter once per turn (including mana spent earlier in the turn) and sacrificing with 0 stash counters (discards hand, draws 0).
+   - `blb.blacksmiths_talent`: test Level 2 actually attaching an *unattached* Equipment to a creature, choosing 0 creatures (`max: 1`), and illegal-target behavior (ruling `404bef1870aa`: if either target becomes illegal on resolution, the Equipment stays put); test Level 3 does not grant double strike/haste on the opponent's turn.
+   - `blb.stocking_the_pantry`: test 2 +1/+1 counters placed on one creature in one event -> 1 supply counter, opponent putting +1/+1 counter or non-+1/+1 counter -> 0 supply counters, and 0 supply counters -> draw ability not offered.
+   - `blb.wishing_well`: test `CountersPut` guard (e.g., Solemnity or Wishing Well leaving before resolution prevents reflexive trigger) and rejecting a graveyard spell whose mana value doesn't match coin counter count.
+   - `blb.festival_of_embers`: test `own_turn_only` (cannot cast instant/sorcery from graveyard during opponent's turn).
+7. **[UNMET] Run full post-fix handoff checks at final HEAD and record commit SHA in `plan.md`:**
+   - `tests/infra/test_check_scryfall.py` and `tests/infra/test_card_coverage_audit.py`
+   - `scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv`, `scripts/rulings_census.py --set blb --set eld --set iko --set m11`, `scripts/judge_qa_census.py check`, `scripts/public_api.py check`
+   - `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets`
+   - `cargo test -p managym --test conformance_tests`, `-p managym-cards --lib printings::`, `--test catalog`, `--test observability`, `-p managym -p managym-test-support --features managym/fixtures,managym-test-support/fixtures --test rules_tests` (`oracle_rulings`, `mechanic_rulings`, `cr_citations`), `-p managym-engine --lib state_edit`
+   - Affected card test roots: `--test a_c blb::`, `--test d_g eld::`, `--test h_l iko::`, `--test m m11::`
+   - `semantic_conformance -- coverage` across the 29 added cards.
+
+## Deferred findings
+
+- **Two-decision observability gap for changed/departed entries (separate outcome):** Between Decision 1 (Frog enters) and Decision 2 (Frog becomes a Food via Sugar Coat or dies while Lilypad Village is in hand or tapped), `Observation` / `PolicyInput` / `text_observation` / `Academy` carry `PermanentData.entered_this_turn` only on live permanents with their current characteristics (`observability.rs:945`), so the historical entry type disappears until Lilypad Village's legal offer appears. Projecting turn-entry history across all `PermanentsEnteredThisTurn` cards belongs to a dedicated policy/observation Task.
+- **Heirloom Epic (`creatures_pay_mana-solver`, separate outcome):** Remains blocked on the missing activation creature-tap mana-payment solver mechanic (rulings `08dd82f155a2`, `71faf2717c63`, `87378af5e1cd`; 29/30 ready, 1 blocked). List in PR body alongside the slice-5 spec.
+- **Simultaneous entry batch snapshot order & `external_position.rs` (note):** `move_object_with_entry` snapshots `entered_characteristics` per arrival before later permanents in a simultaneous batch install static abilities; `external_position.rs` calls `record_entered` without populating `entered_characteristics`. Neither affects current BLB 1 cards.

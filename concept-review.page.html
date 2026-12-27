@@ -1,0 +1,170 @@
+<h1>BLB 1 — Concept &amp; Card Coverage Review</h1>
+<p>
+  <strong>Area &amp; setup:</strong> <code>BLB 1 — Bloomburrow enchantments, artifacts, lands and planeswalkers (30 cards)</code>
+  serving Managym's native rules world, Python/Torch policy inputs, LLM text observations, and Academy play on
+  <code>mini-heart</code> and CI (29 cards implemented across <code>blb</code>/<code>eld</code>/<code>iko</code>/<code>m11</code>
+  plus 2 BLB tokens; 1 card, Heirloom Epic, blocked on missing solver mechanic <code>creatures_pay_mana-solver</code>).
+</p>
+
+<h2>Cross-consumer &amp; handoff check summary</h2>
+<ul>
+  <li><strong>FAILED — Scryfall snapshot agreement:</strong>
+    <code>uv run --extra dev pytest tests/infra/test_check_scryfall.py -q</code> failed on
+    <code>test_native_catalog_face_join_and_snapshot_agreement</code>:
+    <code>iko.colossification: printing is from 'piko', expected 'iko'</code>.
+  </li>
+  <li><strong>PASSED:</strong>
+    <code>scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv</code> (29/30 ready, 1 blocked: Heirloom Epic — <code>creatures_pay_mana-solver</code>, 0 problems);
+    <code>scripts/rulings_census.py --set blb --set eld --set iko --set m11</code> (1221 tested, 0 ignored, 4 needs [pre-existing], 101 out-of-scope, 0 missing, 0 stale; 77 new rows: 68 tested, 9 out-of-scope);
+    <code>scripts/judge_qa_census.py check</code> (0 missing, 0 stale);
+    <code>scripts/public_api.py check</code>;
+    <code>tests/infra/test_card_coverage_audit.py</code>;
+    <code>tests/semantic/test_text_observation.py -k "label or every_observed_field"</code>;
+    <code>tests/model/test_input_readings.py</code>, <code>test_admission.py</code>, <code>test_pinned_pilot.py</code>.
+  </li>
+  <li><strong>MISSING / STALE after final commits:</strong>
+    <code>cargo clippy --workspace --all-targets</code>, <code>--test d_g eld::</code>, <code>--test h_l iko::</code>,
+    <code>--test m m11::</code>, and <code>semantic_conformance -- coverage</code> were not re-run at HEAD.
+  </li>
+</ul>
+
+<h2>Domain vs code concepts</h2>
+<p>
+  <code>CounterKind::Supply</code> (CR 122.1, ordinal 82) and 25 of the 29 authored cards align cleanly with Managym's
+  shared primitives. Four cards and the new <code>TurnState.entered_characteristics</code> mechanism diverge from the
+  Comprehensive Rules or repository contracts:
+</p>
+<ul>
+  <li><strong><code>iko.colossification</code> printing identity:</strong> authored with the <code>piko</code> prerelease promo
+    Scryfall ID (<code data-no-check>204a4e55-58c5-4671-986c-0a14d74f5c4a</code>) instead of regular <code>iko</code> #148
+    (<code data-no-check>7b6e6f2a-5015-44c6-aa8d-85188494d1a6</code>), failing CI Scryfall validation and adding a spurious
+    <code>managym/tests/fixtures/scryfall_cards/piko.jsonl</code>. Its ruling witness also lives in <code>blb.rs</code>
+    rather than its first-printing set file <code>iko.rs</code>.</li>
+  <li><strong><code>blb.builders_talent</code> Level 3 predicate:</strong> "noncreature, nonland permanent card" is encoded
+    as <code>card_types_any: ["Artifact", "Battle", "Enchantment", "Planeswalker"]</code> without
+    <code>none_of: [{"card_type": "Creature"}, {"card_type": "Land"}]</code>, so Artifact Creatures, Enchantment Creatures,
+    Artifact Lands, and Enchantment Lands in your graveyard are illegally targetable and returned. Level 3 has zero tests.</li>
+  <li><strong><code>blb.heaped_harvest</code> fail-to-find shuffle:</strong> <code>SelectCards</code> inside <code>May</code>
+    omits <code>"if_declined": ["ShuffleLibrary"]</code> (compare <code>blb.fountainport_bell</code>). Choosing to search and
+    declining or finding no basic land skips shuffling, violating CR 701.19b / 701.20.</li>
+  <li><strong><code>blb.hidden_grotto</code> mana ability split &amp; hollow test:</strong> encodes <code>{T}: Add {C}</code>
+    inside <code>activated_abilities</code> instead of <code>"mana_abilities": [{"mana": "{C}"}]</code> (breaking parity with
+    <code>dmu.crystal_grotto</code> and all four BLB Villages). Its lone test only asserts <code>!tapped</code> and never tests
+    Surveil 1, <code>{T}: Add {C}</code>, or <code>{1}, {T}: Add one mana of any color</code>.</li>
+  <li><strong><code>TurnState.entered_characteristics</code> ownership, CR citation, and equivalence:</strong>
+    cites <strong>CR 603.4</strong> (intervening "if" clauses!) instead of CR 603.6a / 400.7 / 608.2h; duplicates
+    <code>ObjectId</code> in <code>Vec&lt;(ObjectId, PermanentLki)&gt;</code> when <code>PermanentLki.object</code> already owns
+    the exact appearance (and serializes the outer <code>ObjectId</code> in <code>CanonicalTurn</code> without <code>exact</code>);
+    carries a misleading "non-live check" comment; and is ignored by <code>interchangeable.rs</code>
+    (<code>same_permanent_state_cheap</code> only compares <code>entered_this_turn</code> seat).</li>
+</ul>
+
+<h2>Biggest mismatches &amp; recommendations</h2>
+
+<h3>1. <code>TurnState.entered_characteristics</code>: duplicated key, wrong CR rule, and non-exact hash tuple</h3>
+<lf-component name="before-after">
+  <div slot="before">
+    <h4>Current implementation (duplicated <code>ObjectId</code>, cites CR 603.4, outer ID not <code>exact</code>)</h4>
+    <lf-diff path="managym/src/flow/turn.rs" lines="770-786"></lf-diff>
+    <lf-diff path="managym/src/state/hash.rs" lines="153-164"></lf-diff>
+    <lf-diff path="managym/src/flow/value.rs" lines="55-82"></lf-diff>
+  </div>
+  <div slot="after">
+    <h4>Recommended shape (one identity owner <code>PermanentLki.object</code>, CR 603.6a / 400.7)</h4>
+    <pre><code>// managym/src/flow/turn.rs
+/// Each entered permanent's characteristics as it entered (CR 603.6a, 400.7),
+/// read by "a [predicate] entered under your control this turn" once the
+/// permanent has since changed types or left. Written whenever a card in the
+/// pool reads `HistoryMask::ENTERED_PERMANENTS`.
+#[serde(skip_serializing_if = "Option::is_none")]
+pub entered_characteristics: Option&lt;Arc&lt;Vec&lt;PermanentLki&gt;&gt;&gt;,
+
+// managym/src/state/hash.rs — PermanentLki already serializes `object` via serialize_lki_object
+#[serde(skip_serializing_if = "&lt;[_]&gt;::is_empty")]
+entered_characteristics: &amp;'a [PermanentLki],
+
+// managym/src/flow/value.rs
+let entered_as = |object: ObjectId| {
+    turn.entered_characteristics
+        .as_deref()
+        .and_then(|all| all.iter().find(|lki| lki.object == object))
+};</code></pre>
+    <p>
+      Also compare entry characteristics in <code>interchangeable.rs::same_permanent_state_cheap</code> when
+      <code>reads.reads(HistoryMask::ENTERED_PERMANENTS)</code>, and add tests for: (a) a Bear that entered this turn and
+      later became a Frog does <em>not</em> unlock Lilypad Village, (b) a Frog token entering and getting Sugar Coated unlocks
+      Lilypad Village, and (c) fork/replay digest parity when <code>entered_characteristics</code> is populated.
+    </p>
+  </div>
+</lf-component>
+
+<h3>2. Card rules bugs &amp; CI Scryfall failure</h3>
+<lf-component name="before-after">
+  <div slot="before">
+    <h4>Current definitions (CI failure + 2 rules bugs + mana-ability split)</h4>
+    <lf-file path="managym/cards/data/iko.json" lines="76-85"></lf-file>
+    <lf-file path="managym/cards/data/blb.json" lines="1095-1114"></lf-file>
+    <lf-file path="managym/cards/data/blb.json" lines="3934-3954"></lf-file>
+    <lf-file path="managym/cards/data/blb.json" lines="4079-4116"></lf-file>
+  </div>
+  <div slot="after">
+    <h4>Required fixes</h4>
+    <ul>
+      <li><strong><code>iko.colossification</code>:</strong> switch <code>scryfall_id</code> to <code>iko</code> #148
+        (<code data-no-check>7b6e6f2a-5015-44c6-aa8d-85188494d1a6</code>), rebuild extension, re-run
+        <code>refresh_printings.py</code> &amp; <code>refresh_card_fixture.py</code>, remove spurious <code>piko.jsonl</code>,
+        and move the Colossification witness into <code>managym/cards/tests/cards/iko.rs</code>.</li>
+      <li><strong><code>blb.builders_talent</code> L3:</strong> add
+        <code>"none_of": [{"card_type": "Creature"}, {"card_type": "Land"}]</code> alongside
+        <code>card_types_any: ["Artifact", "Battle", "Enchantment", "Planeswalker"]</code>; test returning an Artifact/Enchantment
+        while rejecting an Artifact Creature and Artifact Land.</li>
+      <li><strong><code>blb.heaped_harvest</code>:</strong> add <code>"if_declined": ["ShuffleLibrary"]</code> on
+        <code>SelectCards</code>; test declining <code>May</code> (no shuffle) vs accepting <code>May</code> and failing to find
+        (shuffles).</li>
+      <li><strong><code>blb.hidden_grotto</code>:</strong> move <code>{T}: Add {C}</code> into
+        <code>"mana_abilities": [{"mana": "{C}"}]</code> matching <code>dmu.crystal_grotto</code>; test Surveil 1,
+        <code>{T}: Add {C}</code>, and <code>{1}, {T}: Add any color</code>.</li>
+    </ul>
+  </div>
+</lf-component>
+
+<h2>Noun inventory</h2>
+<table>
+  <thead>
+    <tr><th>Noun</th><th>Owner</th><th>CR rule</th><th>Verdict</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>CounterKind::Supply</code></td>
+      <td><code>managym/state/src/permanent.rs</code></td>
+      <td>CR 122.1</td>
+      <td><strong>Keep</strong> — distinct named counter for Stocking the Pantry; appended at ordinal 82, flows through sparse counter fact rows with zero layout drift.</td>
+    </tr>
+    <tr>
+      <td><code>TurnState.entered_characteristics</code></td>
+      <td><code>managym/src/flow/turn.rs</code></td>
+      <td>CR 603.6a, 400.7</td>
+      <td><strong>Keep &amp; narrow</strong> — needed because a type-changed permanent is still live (not in departure LKI). Narrow from <code>Vec&lt;(ObjectId, PermanentLki)&gt;</code> to <code>Vec&lt;PermanentLki&gt;</code>, fix CR 603.4 citation, and wire <code>interchangeable.rs</code>.</td>
+    </tr>
+    <tr>
+      <td><code>creatures_pay_mana</code> / <code>Toward::CreatureMana</code></td>
+      <td>Not added (deferred)</td>
+      <td>CR 602.2b, 601.2f–h</td>
+      <td><strong>Defer (separate outcome)</strong> — payment-solver change kept out of this card batch; Heirloom Epic stays blocked on <code>creatures_pay_mana-solver</code>.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Findings &amp; open questions</h2>
+<ul>
+  <li><strong>[This work — blocking]</strong> Fix <code>iko.colossification</code> Scryfall ID (<code>piko</code> &rarr; <code>iko</code> #148), refresh printings/fixtures, delete <code>piko.jsonl</code>, and pass <code>tests/infra/test_check_scryfall.py</code>.</li>
+  <li><strong>[This work — blocking]</strong> Fix <code>blb.builders_talent</code> L3 target spec (<code>none_of: [Creature, Land]</code>) and add L3 + L2 batch/negative tests.</li>
+  <li><strong>[This work — blocking]</strong> Fix <code>blb.heaped_harvest</code> missing <code>if_declined: ["ShuffleLibrary"]</code> and test fail-to-find vs declined <code>May</code>.</li>
+  <li><strong>[This work — blocking]</strong> Align <code>blb.hidden_grotto</code> with <code>dmu.crystal_grotto</code> (<code>mana_abilities</code> for <code>{T}: Add {C}</code>) and replace its hollow test (<lf-file path="managym/cards/tests/cards/blb.rs" lines="14402-14410"></lf-file>) with real Surveil / <code>{C}</code> / filter tests.</li>
+  <li><strong>[This work — blocking]</strong> Clean up <code>TurnState.entered_characteristics</code> (drop duplicate <code>ObjectId</code>, fix CR 603.4 &rarr; 603.6a/400.7, fix comment, check in <code>interchangeable.rs</code>, add Bear-becomes-Frog negative + token Frog + fork/digest parity tests).</li>
+  <li><strong>[This work — blocking]</strong> Add missing printed-ability, negative, and external-engine scenario tests for <code>sinister_monolith</code> (draw activation + sorcery timing), <code>tangle_tumbler</code> (<code>{3},{T}</code> counter activation), <code>hoarders_overflow</code> (<code>Expend(4)</code> + 0-stash sacrifice), <code>blacksmiths_talent</code> (L2 unattached attach, 0-creature target, illegal-target fizzle for ruling <code data-no-check>404bef1870aa</code>, L3 opponent's-turn negative), <code>stocking_the_pantry</code> (2 counters in 1 event &rarr; 1 supply, opponent/non-+1/+1 negative, 0-supply unactivatable), <code>wishing_well</code> (<code>CountersPut</code> guard + wrong-MV rejection), and <code>festival_of_embers</code> (<code>own_turn_only</code> negative).</li>
+  <li><strong>[This work — blocking]</strong> Run remaining handoff checks after fixes: <code>cargo clippy --workspace --all-targets</code>, <code>--test d_g eld::</code>, <code>--test h_l iko::</code>, <code>--test m m11::</code>, <code>tests/infra/test_check_scryfall.py</code>, and <code>semantic_conformance -- coverage</code>.</li>
+  <li><strong>[Separate outcome — low urgency]</strong> <em>Two-decision observability gap for changed/departed entries:</em> between Decision 1 (Frog enters) and Decision 2 (Frog becomes a Food via Sugar Coat or dies while Lilypad Village is in hand or tapped), <code>Observation</code> / <code>PolicyInput</code> / <code>text_observation</code> / <code>Academy</code> expose <code>PermanentData.entered_this_turn</code> only on live permanents with current characteristics (pre-existing design in <code>observability.rs:945</code>), so the historical entry type disappears until Lilypad Village's legal offer appears. Projecting turn-entry history across all <code>PermanentsEnteredThisTurn</code> cards belongs to a dedicated policy/observation Task.</li>
+  <li><strong>[Separate outcome — medium cost]</strong> <em>Heirloom Epic (<code>creatures_pay_mana-solver</code>):</em> remains blocked on the missing activation creature-tap mana-payment solver mechanic (rulings <code data-no-check>08dd82f155a2</code>, <code data-no-check>71faf2717c63</code>, <code data-no-check>87378af5e1cd</code>); list in PR body.</li>
+  <li><strong>[Note — speculative]</strong> Simultaneous multi-permanent entry batches snapshot <code>entered_characteristics</code> per permanent inside <code>move_object_with_entry</code> before later arrivals in the same batch install static abilities; <code>external_position.rs</code> calls <code>record_entered</code> without entry LKI. Neither affects current BLB 1 cards.</li>
+</ul>
