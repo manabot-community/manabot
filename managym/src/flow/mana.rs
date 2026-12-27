@@ -7785,6 +7785,33 @@ impl Game {
         Some((model, competes))
     }
 
+    /// CR 601.2g-h. Reserving a departure never consumes a fixed tap.
+    /// A payment using only those taps and the pool works for every exile.
+    fn fixed_mana_covers_exiles(
+        &self,
+        player: PlayerId,
+        payment: &Payment,
+        model: &PaymentModel<'_>,
+    ) -> bool {
+        if !matches!(
+            payment.owed.as_slice(),
+            [CostComponent::Exile { .. }, CostComponent::Mana { .. }]
+        ) {
+            return false;
+        }
+        let obligations = self.announced_obligations(player, payment, model.coupled.is_some(), 0);
+        let [Obligation::Pay {
+            cost,
+            taps: Taps::None,
+        }] = obligations.as_slice()
+        else {
+            return false;
+        };
+        let exact = model.exact_tap_model();
+        let model = exact.as_ref().unwrap_or(model);
+        model.coupled.is_none() && model.fixed_total(&self.pooled_mana(player)).can_pay(cost)
+    }
+
     /// The permanents a cost may exile that leave the mana payable. A
     /// permanent chosen for exile may tap for mana first but cannot also be
     /// sacrificed for it (CR 601.2g-h).
@@ -7802,6 +7829,7 @@ impl Game {
         }
         // Graveyard exiles never compete for a permanent.
         let model = LazyCell::new(|| self.departure_model(player, payment));
+        let mut fixed = None;
         candidates.retain(|&object| {
             let Some(permanent) = self.state.permanent_of(object) else {
                 return true;
@@ -7809,8 +7837,11 @@ impl Game {
             let Some((model, competes)) = model.as_ref() else {
                 return true;
             };
-            !competes(permanent)
-                || self.announced_cost_payable(
+            if !competes(permanent) {
+                return true;
+            }
+            let reserved = || {
+                self.announced_cost_payable(
                     player,
                     payment,
                     &model.reserving_sacrifice(permanent),
@@ -7818,6 +7849,12 @@ impl Game {
                     None,
                     0,
                 )
+            };
+            if *fixed.get_or_insert_with(|| self.fixed_mana_covers_exiles(player, payment, model)) {
+                debug_assert!(model.sources.len() > 8 || reserved());
+                return true;
+            }
+            reserved()
         });
         candidates
     }

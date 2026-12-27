@@ -4365,6 +4365,19 @@ mod tests {
     }
 
     #[test]
+    fn fear_of_abduction_offers_every_exile_without_copying_sources_per_creature() {
+        for name in ["abduction-scions", "abduction-cradle"] {
+            let root = build(&recipe(name, 16));
+            benchmark_payments::reset();
+            let exile = follow(&root, &[("cast", 0)]);
+            let work = benchmark_payments::snapshot();
+            assert_eq!(exile.action_count().unwrap(), 16);
+            assert_eq!(work.reserved_source_copies, 0, "{name}");
+            assert_eq!(work.coupled_forks, 0, "{name}");
+        }
+    }
+
+    #[test]
     fn vow_stress_shapes_reach_their_choices_at_every_size() {
         for name in [
             "cleave-hand",
