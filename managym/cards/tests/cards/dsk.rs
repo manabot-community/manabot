@@ -10626,6 +10626,32 @@ fn hand_that_feeds_needs_delirium_when_it_attacks() {
     }
 }
 
+/// CR 700.8: three card types in the graveyard are not delirium.
+#[test]
+fn hand_that_feeds_needs_four_card_types_not_three() {
+    let mut s = five_color_setup(&["Hand That Feeds", "Gray Ogre", "Forest", "Colossus Hammer"]);
+    let id = s.force_permanent_on_battlefield(0, "Hand That Feeds");
+    for card in ["Gray Ogre", "Forest", "Colossus Hammer"] {
+        plant_in_graveyard(&mut s, 0, card);
+    }
+    dsk5_attack(&mut s, id);
+    settle(&mut s);
+    assert_eq!(creature_stats(&s, id), (2, 2));
+    assert!(!keywords(&s, id).has(Keyword::Menace));
+}
+
+/// Only the defending player's Glimmer matters; the attacker's own does not.
+#[test]
+fn fear_of_the_dark_ignores_its_controllers_own_glimmer() {
+    let mut s = five_color_setup(&["Fear of the Dark", "Enduring Courage"]);
+    let id = s.force_permanent_on_battlefield(0, "Fear of the Dark");
+    s.force_permanent_on_battlefield(0, "Enduring Courage");
+    dsk5_attack(&mut s, id);
+    settle(&mut s);
+    assert!(keywords(&s, id).has(Keyword::Menace));
+    assert!(keywords(&s, id).has(Keyword::Deathtouch));
+}
+
 #[test]
 fn fear_of_immobility_stuns_only_opposing_creatures() {
     for opposing in [false, true] {
@@ -10794,6 +10820,17 @@ fn ghostly_keybearer_unlocks_a_door_of_a_room_on_combat_damage() {
         p.has_designation(Designation::LeftDoorUnlocked)
             || p.has_designation(Designation::RightDoorUnlocked)
     );
+}
+
+/// With no Room to unlock the trigger finds no target and combat continues.
+#[test]
+fn ghostly_keybearer_without_a_room_has_no_target() {
+    let mut s = five_color_setup(&["Ghostly Keybearer"]);
+    let id = s.force_permanent_on_battlefield(0, "Ghostly Keybearer");
+    dsk5_attack(&mut s, id);
+    settle(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(!s.action_space().actions.is_empty());
 }
 
 #[test]
