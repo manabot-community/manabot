@@ -2112,8 +2112,12 @@ impl Game {
                         spends(&self.card_activation_cost(player, card, &ability))
                     })
             }),
-            Action::UnlockDoor { object, door, .. } => self
-                .locked_door_cost(object, door)
+            Action::UnlockDoor {
+                player,
+                object,
+                door,
+            } => self
+                .locked_door_cost(player, object, door)
                 .is_some_and(|cost| cost.mana_value > 0),
             Action::TurnFaceUp { object, .. } => self
                 .turn_up_mana_costs(object)
@@ -2158,7 +2162,12 @@ impl Game {
 
     /// The mana cost of a Room's locked `door` (CR 709.5, 116.2k), read from
     /// the combined card; `None` when the door is not a locked half.
-    pub(crate) fn locked_door_cost(&self, object: ObjectId, door: RoomDoor) -> Option<ManaCost> {
+    pub(crate) fn locked_door_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        door: RoomDoor,
+    ) -> Option<ManaCost> {
         let permanent = self.state.permanents[self.state.permanent_of(object)?].as_ref()?;
         if permanent.has_designation(door.designation()) {
             return None;
@@ -2168,10 +2177,11 @@ impl Game {
             RoomDoor::Left => left,
             RoomDoor::Right => right,
         };
-        Some(ManaCost {
+        let cost = ManaCost {
             purpose: SpendingContext::UnlockDoor,
             ..half.mana_cost.clone()?
-        })
+        };
+        Some(self.unlock_door_price(player, cost))
     }
 
     /// CR 116.2k: offer each affordable locked door of the player's Rooms.
@@ -2183,7 +2193,7 @@ impl Game {
             }
             for door in RoomDoor::ALL {
                 if self
-                    .locked_door_cost(object, door)
+                    .locked_door_cost(player, object, door)
                     .is_some_and(|cost| self.can_pay_mana_cost(player, &cost))
                 {
                     actions.push(Action::UnlockDoor {
@@ -3163,7 +3173,7 @@ impl Game {
                     return Err(AgentError("cannot unlock a door now".into()));
                 }
                 let cost = self
-                    .locked_door_cost(*object, *door)
+                    .locked_door_cost(*player, *object, *door)
                     .ok_or_else(|| AgentError("that door is not locked".into()))?;
                 self.begin_special_action_payment(
                     *player,

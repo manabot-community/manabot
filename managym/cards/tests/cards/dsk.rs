@@ -10901,3 +10901,97 @@ fn irreverent_gremlin_loots_only_for_small_creatures() {
         assert_eq!(s.zone_size(0, ZoneType::Graveyard), usize::from(loots));
     }
 }
+
+/// Inquisitive Glimmer — Enchantment spells you cast and unlock costs you pay
+/// cost {1} less (CR 709.5e, 118.7b).
+mod inquisitive_glimmer {
+    use super::*;
+    use crate::support::play::enter_and_settle;
+
+    const ANNEX: &str = "Unholy Annex // Ritual Chamber";
+    const GLIMMER: &str = "Inquisitive Glimmer";
+    const DECK: [&str; 3] = [GLIMMER, ANNEX, "Phyrexian Arena"];
+
+    /// The doors offered for unlocking with exactly `pool` available.
+    fn unlockable(s: &mut Scenario, pool: &str) -> Vec<RoomDoor> {
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::UnlockDoor { door, .. } => Some(*door),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn room_with_glimmers(glimmers: usize) -> Scenario {
+        let mut s = five_color_unfunded_setup(&DECK);
+        for _ in 0..glimmers {
+            s.force_permanent_on_battlefield(0, GLIMMER);
+        }
+        enter_and_settle(&mut s, ANNEX);
+        s
+    }
+
+    /// Unholy Annex costs {2}{B} and Ritual Chamber {3}{B}{B}: one Glimmer
+    /// takes {1} off each.
+    #[test]
+    fn unlock_costs_one_less() {
+        let mut s = room_with_glimmers(0);
+        assert!(unlockable(&mut s, "1B").is_empty());
+        let mut s = room_with_glimmers(1);
+        assert_eq!(unlockable(&mut s, "1B"), vec![RoomDoor::Left]);
+        assert_eq!(
+            unlockable(&mut s, "2BB"),
+            vec![RoomDoor::Left, RoomDoor::Right]
+        );
+        assert_eq!(unlockable(&mut s, "1BB"), vec![RoomDoor::Left]);
+    }
+
+    /// The reduction affects only generic mana (ruling 6b55988853b7): it never
+    /// takes away a colored pip, however many Glimmers there are.
+    #[test]
+    fn reduction_is_generic_only_and_stacks() {
+        let mut s = room_with_glimmers(2);
+        assert_eq!(unlockable(&mut s, "B"), vec![RoomDoor::Left]);
+        assert_eq!(
+            unlockable(&mut s, "BB1"),
+            vec![RoomDoor::Left, RoomDoor::Right]
+        );
+        let mut s = room_with_glimmers(5);
+        assert!(unlockable(&mut s, "1").is_empty(), "{{B}} is never reduced");
+        assert_eq!(
+            unlockable(&mut s, "BB"),
+            vec![RoomDoor::Left, RoomDoor::Right]
+        );
+    }
+
+    /// Only the Glimmer's controller pays less.
+    #[test]
+    fn an_opponents_glimmer_does_not_reduce_the_unlock() {
+        let mut s = five_color_unfunded_setup(&DECK);
+        s.force_permanent_on_battlefield(1, GLIMMER);
+        enter_and_settle(&mut s, ANNEX);
+        assert!(unlockable(&mut s, "1B").is_empty());
+    }
+
+    /// The same Glimmer cheapens an Enchantment spell by {1} too, and the two
+    /// reductions are independent (ruling 6b55988853b7).
+    #[test]
+    fn an_enchantment_spell_costs_one_less_independently() {
+        let mut s = five_color_unfunded_setup(&DECK);
+        s.force_permanent_on_battlefield(0, GLIMMER);
+        let arena = move_to_hand(&mut s, "Phyrexian Arena");
+        s.set_player_mana_pool(0, "BB");
+        assert!(
+            crate::support::play::castable(&mut s, arena),
+            "{{1}}{{B}}{{B}} less {{1}}"
+        );
+        let mut s = five_color_unfunded_setup(&DECK);
+        let arena = move_to_hand(&mut s, "Phyrexian Arena");
+        s.set_player_mana_pool(0, "BB");
+        assert!(!crate::support::play::castable(&mut s, arena));
+    }
+}

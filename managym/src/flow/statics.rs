@@ -565,6 +565,7 @@ pub(super) struct PlayerPlayRules {
     /// Plotting is a special action, not an activated ability (CR 116.2k), so
     /// activation reducers never touch it.
     pub plot_cost_modifiers: Vec<CostModifierSource>,
+    pub unlock_cost_modifiers: Vec<CostModifierSource>,
     /// "Cast [predicate] spells as though they had flash" from each source,
     /// with the condition that source asks as the spell is announced.
     pub flash_spells: Vec<FlashPermission>,
@@ -1198,6 +1199,7 @@ impl Game {
                                         &mut rules.activation_cost_modifiers
                                     }
                                     CostSubject::Plot => &mut rules.plot_cost_modifiers,
+                                    CostSubject::Unlock => &mut rules.unlock_cost_modifiers,
                                     CostSubject::This => continue,
                                 };
                                 modifiers.push(CostModifierSource {

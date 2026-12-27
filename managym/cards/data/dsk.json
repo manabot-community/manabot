@@ -4013,6 +4013,33 @@
     "text_box": "When this creature dies, manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
   },
   {
+    "key": "dsk.inquisitive_glimmer",
+    "scryfall_id": "e8cc1465-ee00-40f4-aaa9-02f0465beb88",
+    "name": "Inquisitive Glimmer",
+    "mana_cost": "{W}{U}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Fox", "Glimmer"],
+    "power": 2,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"card_type": "Enchantment"},
+          "origin": "Any"
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      },
+      {
+        "static": "CostModification",
+        "subject": "Unlock",
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "Enchantment spells you cast cost {1} less to cast.\nUnlock costs you pay cost {1} less."
+  },
+  {
     "key": "dsk.insidious_fungus",
     "scryfall_id": "68fadf08-c799-47da-8330-5d0df7b41ca1",
     "name": "Insidious Fungus",

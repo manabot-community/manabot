@@ -849,6 +849,29 @@ impl Game {
         Some(apply_activation_prices(cost.clone(), prices))
     }
 
+    /// A locked door's printed cost after increases, then generic-only
+    /// reductions (CR 709.5e, 601.2f, 118.7b).
+    pub(super) fn unlock_door_price(&self, player: PlayerId, cost: ManaCost) -> ManaCost {
+        let board = self.layer_board();
+        let prices = board.play_rules[player.0]
+            .unlock_cost_modifiers
+            .iter()
+            .filter(|source| {
+                self.modifier_condition(
+                    &source.modifier,
+                    source.controller,
+                    Some(source.object),
+                    None,
+                )
+            })
+            .filter_map(|source| {
+                activation_price(&source.modifier.change, |value| {
+                    self.bound_value(value, source.controller, Some(source.object), None)
+                })
+            });
+        apply_activation_prices(cost, prices)
+    }
+
     pub(super) fn price_card_activation_cost(
         &self,
         player: PlayerId,
@@ -926,7 +949,10 @@ impl Game {
                     CostSubject::ThisActivated { ability: kind } => {
                         source.object == object && kind.is_none_or(|kind| ability.is_kind(kind))
                     }
-                    CostSubject::This | CostSubject::Spells { .. } | CostSubject::Plot => false,
+                    CostSubject::This
+                    | CostSubject::Spells { .. }
+                    | CostSubject::Plot
+                    | CostSubject::Unlock => false,
                 };
                 if !subject
                     || !self.modifier_condition(
@@ -1017,7 +1043,10 @@ impl Game {
             CostSubject::ThisActivated { ability: kind } => {
                 source.object == object && kind.is_none_or(|kind| ability.is_kind(kind))
             }
-            CostSubject::This | CostSubject::Spells { .. } | CostSubject::Plot => false,
+            CostSubject::This
+            | CostSubject::Spells { .. }
+            | CostSubject::Plot
+            | CostSubject::Unlock => false,
         };
         subject
             && source

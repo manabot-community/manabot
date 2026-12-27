@@ -2401,8 +2401,9 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
     fn supported(modifier: &Value, own_ability: bool) -> bool {
         let subject = &modifier["subject"];
         let own = subject == "This";
-        // Plotting is priced by generic reductions and taxes (CR 702.170a).
-        let plot = subject == "Plot";
+        // Plotting (CR 702.170a) and unlocking (CR 709.5e) are priced by generic
+        // reductions and taxes.
+        let plot = subject == "Plot" || subject == "Unlock";
         let spells = subject.get("Spells").is_some();
         let activated = subject.get("Activated").or(subject.get("ThisActivated"));
         let equip = activated.is_some_and(|subject| subject["ability"] == "Equip");

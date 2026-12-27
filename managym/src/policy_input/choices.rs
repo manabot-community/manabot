@@ -2855,9 +2855,9 @@ impl<'game> Projection<'game> {
                             Some(view.card(*object)?),
                         ))
                     }
-                    Action::UnlockDoor { object, door, .. } => {
+                    Action::UnlockDoor { player, object, door } => {
                         let cost = game
-                            .locked_door_cost(*object, *door)
+                            .locked_door_cost(*player, *object, *door)
                             .ok_or_else(|| unsupported(a))?;
                         let mut program = vec![super::designation_term(door.designation()).word()];
                         program.extend(pips(&cost)?);
