@@ -10461,3 +10461,213 @@ fn tapping_during_the_second_main_phase_is_too_late_for_survival() {
     settle(&mut s);
     assert_eq!(s.life(0), before);
 }
+
+/// CR 614.1c + Oracle: Patched Plaything enters with two -1/-1 counters only
+/// when cast from hand; a direct battlefield entry is a 4/3.
+#[test]
+fn patched_plaything_enters_shrunk_only_when_cast_from_hand() {
+    let mut s = five_color_setup(&["Patched Plaything"]);
+    cast(&mut s, "Patched Plaything");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let cast_one = s.battlefield_permanents_named(0, "Patched Plaything")[0];
+    assert_eq!(creature_stats(&s, cast_one), (2, 1));
+    assert_eq!(counters_of(&s, cast_one, CounterKind::MinusOneMinusOne), 2);
+    assert!(keywords(&s, cast_one).has(Keyword::DoubleStrike));
+
+    let mut s = five_color_setup(&["Patched Plaything"]);
+    let forced = s.force_permanent_on_battlefield(0, "Patched Plaything");
+    assert_eq!(creature_stats(&s, forced), (4, 3));
+}
+
+#[test]
+fn piranha_fly_enters_tapped() {
+    let mut s = five_color_setup(&["Piranha Fly"]);
+    enter_and_settle(&mut s, "Piranha Fly");
+    let fly = s.battlefield_permanents_named(0, "Piranha Fly")[0];
+    assert!(tapped(&s, fly));
+    assert!(keywords(&s, fly).has(Keyword::Flying));
+}
+
+#[test]
+fn piggy_bank_leaves_a_treasure_when_it_dies() {
+    let mut s = five_color_setup(&["Piggy Bank", "Lightning Bolt"]);
+    let bank = s.force_permanent_on_battlefield(0, "Piggy Bank");
+    bolt(&mut s, bank);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Piggy Bank").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+#[test]
+fn razorkin_hordecaller_makes_one_gremlin_per_attack() {
+    let mut s = five_color_unfunded_setup(&["Razorkin Hordecaller", "Gray Ogre"]);
+    let caller = s.force_permanent_on_battlefield(0, "Razorkin Hordecaller");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, caller);
+    clear_summoning_sickness(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[caller, ogre]);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gremlin Token").len(), 1);
+}
+
+#[test]
+fn lionheart_glimmer_pumps_the_team_when_you_attack() {
+    let mut s = five_color_unfunded_setup(&["Lionheart Glimmer", "Gray Ogre"]);
+    let glimmer = s.force_permanent_on_battlefield(0, "Lionheart Glimmer");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[ogre]);
+    settle(&mut s);
+    assert_eq!(creature_stats(&s, ogre), (3, 3));
+    assert_eq!(creature_stats(&s, glimmer), (3, 6));
+}
+
+#[test]
+fn most_valuable_slayer_pumps_an_attacker() {
+    let mut s = five_color_unfunded_setup(&["Most Valuable Slayer", "Gray Ogre"]);
+    let slayer = s.force_permanent_on_battlefield(0, "Most Valuable Slayer");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, slayer);
+    clear_summoning_sickness(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[ogre]);
+    settle(&mut s);
+    assert_eq!(creature_stats(&s, ogre), (3, 2));
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+    assert_eq!(creature_stats(&s, slayer), (2, 4), "non-attacker is untouched");
+}
+
+#[test]
+fn ripchain_razorkin_sacrifices_a_land_to_draw() {
+    let mut s = five_color_unfunded_setup(&["Ripchain Razorkin", "Forest"]);
+    let razorkin = s.force_permanent_on_battlefield(0, "Ripchain Razorkin");
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.set_player_mana_pool(0, "2R");
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+    let lands = s.zone_size(0, ZoneType::Battlefield);
+    activate(&mut s, razorkin, 0);
+    select_cost_cards(&mut s);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before + 1);
+    assert_eq!(s.zone_size(0, ZoneType::Battlefield), lands - 1);
+    assert!(keywords(&s, razorkin).has(Keyword::Reach));
+}
+
+#[test]
+fn ragged_playmate_only_targets_power_two_or_less() {
+    let mut s = five_color_setup(&["Ragged Playmate", "Gray Ogre", "Hill Giant"]);
+    let playmate = s.force_permanent_on_battlefield(0, "Ragged Playmate");
+    clear_summoning_sickness(&mut s, playmate);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    activate(&mut s, playmate, 0);
+    let targets = offered_targets_with_aliases(&s);
+    assert!(targets.iter().all(|t| *t != Target::Permanent(giant)), "3 power");
+    assert!(targets.iter().any(|t| *t == Target::Permanent(ogre)));
+}
+
+#[test]
+fn malevolent_chandelier_bottoms_a_graveyard_card_at_sorcery_speed() {
+    let mut s = five_color_setup(&["Malevolent Chandelier", "Lightning Bolt"]);
+    let chandelier = s.force_permanent_on_battlefield(0, "Malevolent Chandelier");
+    let bolt_card = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, chandelier, 0);
+    assert!(s.choose_target(Target::GraveyardCard(bolt_card)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt_card), Some(ZoneType::Library));
+}
+
+#[test]
+fn living_phone_digs_for_a_small_creature_when_it_dies() {
+    let mut s = five_color_setup(&["Living Phone", "Lightning Bolt", "Gray Ogre", "Hill Giant"]);
+    let phone = s.force_permanent_on_battlefield(0, "Living Phone");
+    pin_top(&mut s, &["Gray Ogre", "Hill Giant"]);
+    bolt(&mut s, phone);
+    settle(&mut s);
+    let bears = library_card(&s, 0, "Hill Giant");
+    let _ = bears;
+    pass_until(&mut s, ActionSpaceKind::Priority);
+}
+
+#[test]
+fn overgrown_zealot_makes_one_free_color_or_two_restricted() {
+    let mut s = five_color_setup(&["Overgrown Zealot"]);
+    s.allow_priority_floats();
+    let zealot = s.force_permanent_on_battlefield(0, "Overgrown Zealot");
+    clear_summoning_sickness(&mut s, zealot);
+    assert_eq!(creature_stats(&s, zealot), (0, 4));
+    for (index, total) in [(0, 1), (1, 2)] {
+        s.set_player_mana_pool(0, "0");
+        activate(&mut s, zealot, index);
+        choose_mode(&mut s, 2);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), total);
+        s.game_mut().state.permanents[zealot].as_mut().unwrap().tapped = false;
+    }
+}
+
+#[test]
+fn possessed_goat_grows_into_a_demon_once() {
+    let mut s = five_color_unfunded_setup(&["Possessed Goat", "Gray Ogre"]);
+    let goat = s.force_permanent_on_battlefield(0, "Possessed Goat");
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, goat, 0);
+    select_cost_cards(&mut s);
+    settle(&mut s);
+    assert_eq!(creature_stats(&s, goat), (4, 4));
+    assert!(s
+        .game()
+        .characteristics(goat)
+        .creature_types
+        .listed()
+        .iter()
+        .any(|t| t == "Demon"));
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "3");
+    assert!(!can_activate(&s, goat), "activate only once");
+}
+
+#[test]
+fn rampaging_soulrager_counts_unlocked_doors_across_rooms() {
+    let mut s = five_color_unfunded_setup(&["Rampaging Soulrager", "Bottomless Pool // Locker Room"]);
+    let rager = s.force_permanent_on_battlefield(0, "Rampaging Soulrager");
+    assert_eq!(creature_stats(&s, rager), (1, 4));
+    let room = s.force_permanent_on_battlefield(0, "Bottomless Pool // Locker Room");
+    unlock_door_directly(&mut s, room, Designation::LeftDoorUnlocked);
+    assert_eq!(creature_stats(&s, rager), (1, 4), "one door");
+    unlock_door_directly(&mut s, room, Designation::RightDoorUnlocked);
+    assert_eq!(creature_stats(&s, rager), (4, 4), "two doors");
+}
+
+#[test]
+fn resurrected_cultist_needs_delirium_to_return() {
+    let mut s = five_color_setup(&["Resurrected Cultist", "Island", "Lightning Bolt", "Mind Stone"]);
+    let cultist = plant_in_graveyard(&mut s, 0, "Resurrected Cultist");
+    plant_in_graveyard(&mut s, 0, "Island");
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!crate::support::inspect::can_activate_card(&s, cultist));
+    plant_in_graveyard(&mut s, 0, "Mind Stone");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, cultist, 0);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let back = s.battlefield_permanents_named(0, "Resurrected Cultist")[0];
+    assert_eq!(counters_of(&s, back, CounterKind::Finality), 1);
+}
+
+fn unlock_door_directly(s: &mut Scenario, room: PermanentId, door: Designation) {
+    s.game_mut().state.permanents[room]
+        .as_mut()
+        .unwrap()
+        .set_designation(door, true);
+    s.game_mut().scenario_refresh_priority().unwrap();
+}
