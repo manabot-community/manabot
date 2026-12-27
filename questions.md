@@ -3,3 +3,4 @@
 - Card-perf uses merge base 4914cc4c6 via a scratch source archive. Omit the removed Squandered Resources board. Pair Fires at four tapped lands and N tapped lands to separate hand growth from repeated battlefield scans.
 - Used one Cargo build job under both shared locks on this 16 GiB host. The temporary land test uses a distinct creature because force_permanent_on_battlefield can take the card from hand.
 - QA: rebuilt .so at HEAD 9711f2f8c; 32 seeded games (16 seeds x auto/manual, 17 cards, random play) all terminal, 0 exceptions; fmt clean. Not rerun here: clippy, coverage.py, censuses (done in earlier passes).
+- CI repair keeps the large Court of Garenbrig fixture and caps placement history at i32::MAX, the range used by signed effect values.
