@@ -1,0 +1,18 @@
+<h1>QA: BLB 1 (30 cards)</h1>
+<p>No code changes were needed. I ran the engine and card tests that cover the change on mini-heart under the native build locks.</p>
+<h2>Passed</h2>
+<ul>
+<li>managym-cards a_c <code>blb::</code>: 608 passed</li>
+<li>d_g <code>eld::</code>: 177 passed. h_l <code>iko::</code>: 112 passed. m <code>m11::</code>: 41 passed</li>
+<li>observability: 120 passed. catalog: 67 passed</li>
+<li>managym-engine lib: 1760 passed</li>
+<li>Python infra (scryfall check, CI selection, module hygiene): 170 passed</li>
+</ul>
+<h2>Not reached</h2>
+<ul>
+<li><code>verify_plan.py run</code> stops with <code>no such command: nextest</code> because cargo-nextest isn't installed here. I ran the same suites through <code>cargo test</code>.</li>
+<li>Python tests that need a rebuilt native wheel (<code>tests/env/test_observation.py</code>, vector snapshot slots, <code>test_prepare_rows.py</code>, public API contract). I didn't build the wheel.</li>
+<li>Academy and browser play. I didn't open the UI to play the new cards, so the cards were checked through the Rust witnesses only.</li>
+<li>The <code>content_pack_clone_allocations</code> benchmark test.</li>
+</ul>
+<h2>Still broken</h2><p>Nothing found.</p>

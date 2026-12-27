@@ -1,0 +1,8 @@
+(cd managym && cargo nextest run --locked --profile ci --ignore-default-filter --cargo-profile test --test-threads 2 --no-tests fail --user-config-file none -p managym --features benchmark --test content_pack_clone_allocations --tool-config-file manabot:/private/var/folders/9y/l3mpfvy16wg4yfxlrv7l72000000gp/T/verify-plan-nextest-4lfoo2tf/nextest.toml)
+error: no such command: `nextest`
+
+help: a command with a similar name exists: `test`
+
+help: view all installed commands with `cargo --list`
+help: find a package to install `nextest` with `cargo search cargo-nextest`
+exit 101
