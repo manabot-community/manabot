@@ -4896,7 +4896,9 @@ impl Game {
         {
             if self.state.permanent_of(object).is_some() {
                 events.push(self.zone_move_proposal(object, ZoneType::Exile, Default::default()));
-            } else if !self.state.zones.is_latest(object) {
+            } else if self.object_lki(object).is_some() {
+                // A card exiled from a graveyard moved when chosen; only a
+                // permanent with last-known information left after choice.
                 return Err(AgentError(
                     "a permanent chosen for exile has left the battlefield".into(),
                 ));

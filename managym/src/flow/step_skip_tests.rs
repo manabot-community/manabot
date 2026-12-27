@@ -231,7 +231,7 @@ fn postcombat_mains(game: &Game) -> u16 {
 /// skipped one never begins.
 #[test]
 fn the_postcombat_main_count_separates_second_from_additional_main_phases() {
-    let mut game = game_with("Mountain");
+    let mut game = game_with("Acrobatic Cheerleader");
     pass_until(&mut game, |game| at(game, 0, StepKind::Main));
     assert_eq!(postcombat_mains(&game), 0);
     for _ in 0..2 {
@@ -242,6 +242,7 @@ fn the_postcombat_main_count_separates_second_from_additional_main_phases() {
         });
     }
     let mut seen = Vec::new();
+    let mut inputs = Vec::new();
     while !at(&game, 0, StepKind::End) {
         if at(&game, 0, StepKind::PostcombatMain) && seen.last() != Some(&postcombat_mains(&game)) {
             let count = postcombat_mains(&game);
@@ -249,6 +250,13 @@ fn the_postcombat_main_count_separates_second_from_additional_main_phases() {
             let obs = Observation::for_player(&game, PlayerId(0));
             assert_eq!(obs.agent.turn_history.postcombat_mains, count);
             assert_eq!(game.state.turn.in_second_main_phase(), count == 1);
+            // The model sees the count a card reads (CR 505.1a).
+            inputs.push(
+                crate::policy_input::project_with_offer_limit(&game, 64, false)
+                    .unwrap()
+                    .admit()
+                    .unwrap(),
+            );
         }
         let pass = game
             .action_space()
@@ -260,6 +268,7 @@ fn the_postcombat_main_count_separates_second_from_additional_main_phases() {
         game.step(pass).unwrap();
     }
     assert_eq!(seen, [1, 2, 3]);
+    assert!(inputs.windows(2).all(|pair| pair[0] != pair[1]));
 }
 
 #[test]

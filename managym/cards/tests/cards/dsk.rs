@@ -10712,33 +10712,124 @@ mod external_scenarios {
         assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
     }
 
-    /// Fear of Burning Alive: combat damage never redirects, and losing delirium
-    /// before the trigger resolves cancels it (CR 603.4).
+    /// Diversion Specialist: the exiled card is playable this turn only.
+    #[test]
+    fn diversion_specialist_exiled_card_is_playable_only_this_turn() {
+        let mut s = five_color_unfunded_setup(&["Diversion Specialist", "Gray Ogre", "Forest"]);
+        let specialist = s.force_permanent_on_battlefield(0, "Diversion Specialist");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let top = pin_top(&mut s, &["Forest"])[0];
+        s.set_player_mana_pool(0, "1");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::activate(&mut s, specialist, 0);
+        crate::support::play::select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+        let offered = |s: &Scenario, _card| {
+            s.action_space().actions.iter().any(|a| {
+                matches!(a, Action::PlayLand { object, .. }
+                    if zone_of(s, *object) == Some(ZoneType::Exile))
+            })
+        };
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(offered(&s, top), "playable from exile this turn");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+        assert!(!offered(&s, top), "the permission ended with the turn");
+    }
+
+    /// Clammy Prowler: the unblockable grant ends with the turn.
+    #[test]
+    fn clammy_prowler_grant_expires_at_end_of_turn() {
+        let mut s = five_color_unfunded_setup(&["Clammy Prowler", "Gray Ogre"]);
+        let prowler = s.force_permanent_on_battlefield(0, "Clammy Prowler");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, prowler);
+        clear_summoning_sickness(&mut s, ogre);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[prowler, ogre]);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        clear_summoning_sickness(&mut s, ogre);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[ogre]);
+        settle(&mut s);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        assert!(
+            s.action_space().actions.iter().any(|a| matches!(
+                a,
+                Action::DeclareBlocker { blocker: b, attacker: Some(x), .. }
+                    if *b == blocker && *x == ogre
+            )),
+            "the next turn's attack can be blocked"
+        );
+    }
+
+    /// Fear of Burning Alive: combat damage never redirects (CR 510.2), and
+    /// losing delirium while the trigger waits cancels it (CR 603.4).
     #[test]
     fn fear_of_burning_alive_ignores_combat_damage_and_rechecks_delirium() {
         use crate::support::game::{move_card, plant_in_graveyard};
-        let mut s = five_color_unfunded_setup(&[
-            "Fear of Burning Alive",
-            "Craw Wurm",
-            "Shock",
-            "Forest",
-            "Colossus Hammer",
-            "Manifest Dread",
-            "Gray Ogre",
-        ]);
-        s.force_permanent_on_battlefield(0, "Fear of Burning Alive");
-        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
-        let mut yard = vec![];
-        for card in ["Gray Ogre", "Forest", "Colossus Hammer", "Manifest Dread"] {
-            yard.push(plant_in_graveyard(&mut s, 0, card));
-        }
+        let setup = || {
+            let mut s = five_color_unfunded_setup(&[
+                "Fear of Burning Alive",
+                "Craw Wurm",
+                "Shock",
+                "Forest",
+                "Colossus Hammer",
+                "Manifest Dread",
+                "Gray Ogre",
+            ]);
+            s.force_permanent_on_battlefield(0, "Fear of Burning Alive");
+            let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+            let mut yard = vec![];
+            for card in ["Gray Ogre", "Forest", "Colossus Hammer", "Manifest Dread"] {
+                yard.push(plant_in_graveyard(&mut s, 0, card));
+            }
+            (s, wurm, yard)
+        };
+        let damage = |s: &Scenario, wurm: PermanentId| {
+            s.game().state.permanents[wurm].as_ref().unwrap().damage
+        };
+
+        // Combat damage with delirium: the opponent loses life, nothing redirects.
+        let (mut s, wurm, _) = setup();
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        let before = s.life(1);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[ogre]);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        settle(&mut s);
+        assert!(s.life(1) < before, "combat damage reached the opponent");
+        assert_eq!(damage(&s, wurm), 0);
+
+        // Delirium lost with the trigger on the stack: it does nothing.
+        let (mut s, wurm, yard) = setup();
         s.set_player_mana_pool(0, "R");
+        let before = s.life(1);
         let card = force_new_card_in_hand(&mut s, 0, "Shock");
         crate::support::play::cast_card(&mut s, card);
         assert!(s.choose_target(Target::Player(PlayerId(1))));
+        let stack = s.game().state.stack_objects.len();
+        crate::support::play::resolve_top(&mut s);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(wurm)));
+        }
+        assert_eq!(s.life(1), before - 2);
+        assert!(
+            s.game().state.stack_objects.len() >= stack,
+            "the delirium trigger waits on the stack"
+        );
+        // Shock itself is the fifth type; two exiled cards leave three.
         move_card(&mut s, yard[0], ZoneType::Exile);
+        move_card(&mut s, yard[3], ZoneType::Exile);
         settle(&mut s);
-        assert_eq!(s.game().state.permanents[wurm].as_ref().unwrap().damage, 0);
+        assert_eq!(damage(&s, wurm), 0);
     }
 
     /// Cheerleader: a removed counter does not bring the trigger back.
@@ -10762,18 +10853,45 @@ mod external_scenarios {
         assert_eq!(counters_of(&s, c, CounterKind::Flying), 0);
     }
 
-    /// Doomsday Excruciator's upkeep draw is its controller's alone.
+    /// Doomsday Excruciator's upkeep draw is its controller's alone, and the
+    /// draw step is not what supplies it.
     #[test]
     fn doomsday_excruciator_draws_at_its_controllers_upkeep_only() {
         let mut s = five_color_setup(&["Doomsday Excruciator"]);
         s.force_permanent_on_battlefield(0, "Doomsday Excruciator");
         s.advance_to_active_step(1, StepKind::Upkeep);
+        let mine = hand(&s, 0).len();
         settle(&mut s);
-        let theirs = hand(&s, 0).len();
-        s.advance_to_active_step(0, StepKind::Main);
+        assert_eq!(hand(&s, 0).len(), mine, "opponent's upkeep draws nothing");
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        let before = hand(&s, 0).len();
+        crate::support::play::resolve_top(&mut s);
         assert!(
-            hand(&s, 0).len() > theirs,
-            "drew at its controller's upkeep (plus the draw step)"
+            s.current_step() == StepKind::Upkeep,
+            "still in the upkeep step"
         );
+        assert_eq!(
+            hand(&s, 0).len(),
+            before + 1,
+            "drew from the upkeep trigger"
+        );
+    }
+
+    /// The face-down exile adds nothing to either seat's known decklist.
+    #[test]
+    fn doomsday_excruciator_face_down_exile_stays_out_of_known_decklists() {
+        let mut s = five_color_setup(&["Doomsday Excruciator", "Gray Ogre"]);
+        let card = move_to_hand(&mut s, "Doomsday Excruciator");
+        s.set_player_mana_pool(0, "BBBBBB");
+        let known = |s: &crate::support::game::Scenario, p| {
+            s.game().known_decklist(PlayerId(p)).unwrap().known_main
+        };
+        let before = [known(&s, 0), known(&s, 1)];
+        cast_card(&mut s, card);
+        settle(&mut s);
+        // Only the publicly cast Excruciator is learned, by its opponent.
+        assert_eq!(known(&s, 0), before[0]);
+        assert_eq!(known(&s, 1).len(), 1);
+        assert!(known(&s, 1).contains_key("Doomsday Excruciator"));
     }
 }
