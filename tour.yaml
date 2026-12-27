@@ -1,0 +1,17 @@
+at: 47664f4c9a3fa8c2740061dfad60a15fe78d02ae
+first:
+  - path: managym/src/flow/action.rs
+    why: play-grant sharing and priority enumeration core
+  - path: managym/src/flow/cast_permission.rs
+    why: permission scans skipped when unavailable
+  - path: managym/src/flow/play.rs
+    why: play routes and shared terms
+  - path: managym/cards/data/dsk.json
+    why: 36 Duskmourn card definitions
+  - path: managym/cards/tests/cards/dsk.rs
+    why: per-card behavior tests
+hide:
+  - path: managym/tests/fixtures/
+    why: Scryfall, ruling and scenario data
+  - path: managym/cards/src/printings/
+    why: printing tables
