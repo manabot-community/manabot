@@ -13703,19 +13703,51 @@ mod creatures_part_four_interactions {
         assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
     }
 
-    #[test]
-    fn vren_rats_scale_with_each_other_rat() {
-        let mut s = board(&["Vren, the Relentless", "Gray Ogre"]);
+    fn create_three_vren_rats(s: &mut Scenario) {
         s.force_permanent_on_battlefield(0, "Vren, the Relentless");
         for _ in 0..3 {
             let t = s.force_permanent_on_battlefield(1, "Gray Ogre");
             let o = s.game().permanent_object(t).unwrap();
             s.game_mut().move_object(o, ZoneType::Graveyard);
         }
-        settle(&mut s);
+        settle(s);
         s.advance_to_step(StepKind::PostcombatMain);
         s.advance_to_step(StepKind::End);
-        settle(&mut s);
+        settle(s);
+    }
+
+    // CR 603.6a, 611.3c — each entrant sees the entire simultaneous batch.
+    #[test]
+    fn lilypad_village_records_simultaneous_rats_at_full_size() {
+        use crate::support::play::offers_ability;
+
+        let mut s = board(&["Vren, the Relentless", "Gray Ogre", "Lilypad Village"]);
+        let village = s.force_permanent_on_battlefield(0, "Lilypad Village");
+        create_three_vren_rats(&mut s);
+        s.assert_exact_restore(|s| {
+            let entries = s
+                .game()
+                .state
+                .turn
+                .entered_characteristics
+                .as_ref()
+                .unwrap();
+            assert_eq!(
+                entries
+                    .iter()
+                    .map(|e| (e.power, e.toughness))
+                    .collect::<Vec<_>>(),
+                [(4, 4); 3]
+            );
+            s.set_player_mana_pool(0, "U");
+            assert!(offers_ability(s, village, 1));
+        });
+    }
+
+    #[test]
+    fn vren_rats_scale_with_each_other_rat() {
+        let mut s = board(&["Vren, the Relentless", "Gray Ogre"]);
+        create_three_vren_rats(&mut s);
         let rats = s.battlefield_permanents_named(0, "Rat Token");
         assert_eq!(rats.len(), 3);
         for rat in rats {

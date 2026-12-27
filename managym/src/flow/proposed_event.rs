@@ -3844,6 +3844,13 @@ impl Game {
             self.record_entering_blockers(entering_blocks);
         }
 
+        if self
+            .history_reads()
+            .reads(super::history_reads::HistoryMask::ENTERED_PERMANENTS)
+        {
+            self.snapshot_batch_entries(batch, &results);
+        }
+
         self.link_entry_exiles(batch, &results);
         self.record_created_tokens(batch, &results);
         if let EventBinding::Moved {
@@ -4286,6 +4293,30 @@ impl Game {
                     }
                 }
             }
+        }
+    }
+
+    // Simultaneous entrants affect one another immediately (CR 603.6a, 611.3c).
+    // Snapshot them against the same board before processing triggers.
+    fn snapshot_batch_entries(&mut self, batch: &EventBatch, results: &[EventResult]) {
+        let mut entries = Vec::new();
+        for (pending, result) in batch.events.iter().zip(results) {
+            if let ProposedEvent::ZoneMove {
+                to: ZoneType::Battlefield,
+                ..
+            } = &pending.event
+            {
+                if result.committed {
+                    entries.extend(
+                        result
+                            .arrivals()
+                            .filter_map(|object| self.snapshot_current_permanent(object)),
+                    );
+                }
+            }
+        }
+        if !entries.is_empty() {
+            self.state.record_entry_characteristics(entries);
         }
     }
 
