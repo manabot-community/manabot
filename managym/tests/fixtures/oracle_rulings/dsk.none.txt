@@ -39,3 +39,15 @@ dsk.keys_to_the_house
 dsk.saw
 dsk.shardmages_rescue
 dsk.valgavoths_lair
+dsk.shepherding_spirits
+dsk.shrewd_storyteller
+dsk.shroudstomper
+dsk.slavering_branchsnapper
+dsk.spectral_snatcher
+dsk.spineseeker_centipede
+dsk.the_swarmweaver
+dsk.tunnel_surveyor
+dsk.veteran_survivor
+dsk.wary_watchdog
+dsk.wickerfolk_thresher
+dsk.wildfire_wickerfolk
