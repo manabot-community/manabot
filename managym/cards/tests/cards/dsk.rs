@@ -10682,3 +10682,222 @@ fn intruding_soulrager_sacrifices_a_room_to_drain_and_draw() {
     settle_targeting_opponent(&mut s);
     assert_eq!((s.life(1), hand(&s, 0).len()), (before.0 - 2, before.1 + 1));
 }
+
+#[test]
+fn fear_of_exposure_taps_two_more_untapped_permanents() {
+    let mut s = five_color_unfunded_setup(&["Fear of Exposure", "Gray Ogre"]);
+    let card = move_to_hand(&mut s, "Fear of Exposure");
+    assert!(!castable_with_pool(&mut s, "2G", card));
+    let ogres = [
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+        s.force_permanent_on_battlefield(0, "Forest"),
+    ];
+    assert!(castable_with_pool(&mut s, "2G", card));
+    cast_card(&mut s, card);
+    select_cost_cards(&mut s);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(ogres.iter().all(|id| tapped(&s, *id)));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Fear of Exposure").len(),
+        1
+    );
+}
+
+#[test]
+fn fear_of_isolation_returns_a_permanent_you_control() {
+    let mut s = five_color_unfunded_setup(&["Fear of Isolation", "Gray Ogre"]);
+    let card = move_to_hand(&mut s, "Fear of Isolation");
+    assert!(!castable_with_pool(&mut s, "1U", card));
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(castable_with_pool(&mut s, "1U", card));
+    cast_card(&mut s, card);
+    select_cost_cards(&mut s);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Fear of Isolation").len(),
+        1
+    );
+}
+
+#[test]
+fn fear_of_infinity_returns_from_the_graveyard_on_eerie() {
+    for accept in [true, false] {
+        let mut s = five_color_setup(&["Fear of Infinity", "Phyrexian Arena"]);
+        let fear = plant_in_graveyard(&mut s, 0, "Fear of Infinity");
+        enter_and_settle_may(&mut s, accept);
+        let fear = now(&s, fear);
+        assert_eq!(
+            zone_of(&s, fear),
+            Some(if accept {
+                ZoneType::Hand
+            } else {
+                ZoneType::Graveyard
+            })
+        );
+    }
+}
+
+fn enter_and_settle_may(s: &mut Scenario, accept: bool) {
+    let id = library_card(s, 0, "Phyrexian Arena");
+    move_card(s, id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle_answering_may(s, accept);
+}
+
+#[test]
+fn ghostly_keybearer_unlocks_a_door_of_a_room_on_combat_damage() {
+    const FURNACE: &str = "Roaring Furnace // Steaming Sauna";
+    let mut s = five_color_setup(&["Ghostly Keybearer", FURNACE]);
+    let id = s.force_permanent_on_battlefield(0, "Ghostly Keybearer");
+    let room_card = move_to_hand(&mut s, FURNACE);
+    s.game_mut().move_object(room_card, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let room = permanent_of(&s, room_card).unwrap();
+    dsk5_attack(&mut s, id);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(room)));
+    settle(&mut s);
+    let p = permanent(&s, room);
+    assert!(
+        p.has_designation(Designation::LeftDoorUnlocked)
+            || p.has_designation(Designation::RightDoorUnlocked)
+    );
+}
+
+#[test]
+fn glimmer_seeker_draws_with_a_glimmer_and_makes_one_without() {
+    for glimmer in [false, true] {
+        let mut s = five_color_setup(&["Glimmer Seeker", "Enduring Courage"]);
+        let id = s.force_permanent_on_battlefield(0, "Glimmer Seeker");
+        if glimmer {
+            s.force_permanent_on_battlefield(0, "Enduring Courage");
+        }
+        clear_summoning_sickness(&mut s, id);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[id]);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        let before = hand(&s, 0).len();
+        settle(&mut s);
+        let tokens = s.battlefield_permanents_named(0, "Glimmer Token").len();
+        if glimmer {
+            assert_eq!(hand(&s, 0).len(), before + 1);
+        } else {
+            assert_eq!((hand(&s, 0).len(), tokens), (before, 1));
+        }
+    }
+}
+
+#[test]
+fn house_cartographer_puts_the_first_land_in_hand() {
+    let mut s = five_color_setup(&["House Cartographer", "Gray Ogre", "Forest"]);
+    let id = s.force_permanent_on_battlefield(0, "House Cartographer");
+    pin_top(&mut s, &["Gray Ogre", "Gray Ogre", "Forest"]);
+    clear_summoning_sickness(&mut s, id);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[id]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    let before = (hand(&s, 0).len(), library(&s, 0).len());
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before.0 + 1);
+    assert_eq!(library(&s, 0).len(), before.1 - 1);
+}
+
+#[test]
+fn kona_puts_a_permanent_card_from_hand_onto_the_battlefield() {
+    let mut s = five_color_setup(&["Kona, Rescue Beastie", "Gray Ogre"]);
+    let id = s.force_permanent_on_battlefield(0, "Kona, Rescue Beastie");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    clear_summoning_sickness(&mut s, id);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[id]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+#[test]
+fn fear_of_impostors_counters_a_spell_and_manifests_for_its_controller() {
+    let mut s = five_color_setup(&["Fear of Impostors", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bolt_card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt_card);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    cast(&mut s, "Fear of Impostors");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    s.step_action(0);
+    settle(&mut s);
+    assert_eq!(permanent(&s, ogre).damage, 0);
+    assert_eq!(zone_of(&s, bolt_card), Some(ZoneType::Graveyard));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Fear of Impostors").len(),
+        1
+    );
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+}
+
+#[test]
+fn insidious_fungus_draws_and_puts_a_land_tapped() {
+    let mut s = five_color_setup(&["Insidious Fungus", "Forest"]);
+    let id = s.force_permanent_on_battlefield(0, "Insidious Fungus");
+    clear_summoning_sickness(&mut s, id);
+    let forest = pin_top(&mut s, &["Forest"])[0];
+    activate(&mut s, id, 0);
+    choose_mode(&mut s, 2);
+    spend_colorless(&mut s);
+    for _ in 0..20 {
+        if s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty()
+        {
+            break;
+        }
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect
+            || s.action_space().kind == ActionSpaceKind::Discard
+        {
+            select_card(&mut s, forest);
+        } else {
+            s.pass_priority();
+        }
+    }
+    assert!(s
+        .battlefield_permanents_named(0, "Insidious Fungus")
+        .is_empty());
+    let forests = s.battlefield_permanents_named(0, "Forest");
+    assert!(forests.iter().any(|f| tapped(&s, *f)));
+}
+
+#[test]
+fn irreverent_gremlin_loots_only_for_small_creatures() {
+    for (entering, loots) in [("Irreverent Gremlin", true), ("Fear of Exposure", false)] {
+        let mut s = five_color_setup(&["Irreverent Gremlin", "Fear of Exposure", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Irreverent Gremlin");
+        move_to_hand(&mut s, "Forest");
+        let id = library_card(&s, 0, entering);
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..20 {
+            match s.action_space().kind {
+                ActionSpaceKind::Priority
+                    if s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty() =>
+                {
+                    break
+                }
+                ActionSpaceKind::Modal => choose_mode(&mut s, 0),
+                ActionSpaceKind::PayOrNot => {
+                    choose(&mut s, |a| matches!(a, Action::PayCost { .. }))
+                }
+                ActionSpaceKind::Discard => s.step_action(0),
+                _ => s.pass_priority(),
+            }
+        }
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), usize::from(loots));
+    }
+}
