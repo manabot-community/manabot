@@ -1,0 +1,7 @@
+<h1>QA: hand-exile mana in payment windows</h1>
+<ul>
+<li><b>Rust</b>: <code>every_authored_mana_ability_pays_inline</code> + 11 <code>simian_spirit_guide</code> tests pass (debug-optimized, HEAD).</li>
+<li><b>Real Env smoke</b>: 8 seeds × {auto, manual}, Simian/Bolt/Mountain decks, random legal play via <code>capture_text_decision</code>/<code>submit_response</code>: all games terminal, no exceptions. Manual mode offers "Activate ability of C1 (Simian Spirit Guide)" in 38 distinct decisions; auto mode never prompts (witness prefers lands).</li>
+<li><b>Not run</b>: full nextest, benchmarks, conformance receipts (no hash-version change observed).</li>
+<li><b>Noted</b>: dead_code warning for <code>PendingTrigger::shown</code> (trigger.rs:290), not from this branch's files.</li>
+</ul>
