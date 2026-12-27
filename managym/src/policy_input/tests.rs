@@ -14235,3 +14235,51 @@ fn a_food_gift_projects_to_every_consumer_and_the_food_activates() {
     }
     assert_eq!(game.state.players[opponent.0].life, life + 3);
 }
+
+/// CR 613.1d: a disclosed creature card in hand carries the type Leyline of
+/// Transformation adds, in both card-frame layouts, and the opponent's does not.
+#[test]
+fn leyline_of_transformation_types_a_hand_creature_in_policy_input() {
+    use crate::state::permanent::ValueChoice;
+    let mut game = priority_fixture(&["Leyline of Transformation", "Gray Ogre"]);
+    let ogre = hand_card(&mut game, PlayerId(0), "Gray Ogre");
+    let enemy_ogre = hand_card(&mut game, PlayerId(1), "Gray Ogre");
+    let leyline = game
+        .scenario_force_battlefield(PlayerId(0), "Leyline of Transformation", true)
+        .or_else(|_| {
+            hand_card(&mut game, PlayerId(0), "Leyline of Transformation");
+            game.scenario_force_battlefield(PlayerId(0), "Leyline of Transformation", true)
+        })
+        .unwrap();
+    game.state.permanents[leyline].as_mut().unwrap().chosen =
+        Some(ValueChoice::CreatureType("Ally".into()).into());
+    game.scenario_refresh_priority().unwrap();
+    let ally = fact(
+        TextTerm::EffectiveSubtypes,
+        program(&["Ogre", "Ally"]).unwrap(),
+    );
+    let ogre_only = fact(TextTerm::EffectiveSubtypes, program(&["Ogre"]).unwrap());
+    assert!(game.effective_off_battlefield_subtypes(ogre).is_some());
+    assert!(game
+        .effective_off_battlefield_subtypes(enemy_ogre)
+        .is_none());
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        let typed = input
+            .nodes
+            .iter()
+            .filter(|node| node.programs.contains(&ally))
+            .count();
+        assert!(
+            typed >= 1,
+            "card_frames={card_frames}: hand Ogre is an Ally"
+        );
+        assert!(
+            !input
+                .nodes
+                .iter()
+                .any(|node| node.programs.contains(&ogre_only)),
+            "card_frames={card_frames}: no creature card is typed without the Ally"
+        );
+    }
+}
