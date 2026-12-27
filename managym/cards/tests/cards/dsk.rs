@@ -3205,7 +3205,11 @@ fn overlord_of_the_hauntwoods_makes_a_tapped_everywhere_that_blood_moon_shrinks(
         let token = permanent_named(&s, "Everywhere");
         assert!(tapped(&s, token));
         let view = s.game().characteristics(token);
-        let mut types: Vec<String> = view.subtypes.iter().cloned().collect();
+        let mut types: Vec<_> = view
+            .subtypes
+            .iter()
+            .map(|subtype| subtype.as_str())
+            .collect();
         types.sort();
         if moon {
             assert_eq!(types, ["Mountain"]);

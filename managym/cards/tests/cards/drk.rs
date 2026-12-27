@@ -79,8 +79,8 @@ fn blood_moon_makes_nonbasic_lands_mountains() {
             .characteristics(id)
             .subtypes
             .iter()
-            .cloned()
-            .collect::<Vec<String>>()
+            .map(|subtype| subtype.as_str())
+            .collect::<Vec<_>>()
     };
     assert_eq!(types(&s, depths), ["Mountain"]);
     assert_eq!(types(&s, deeps), ["Mountain"]);
