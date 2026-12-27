@@ -10895,7 +10895,7 @@ mod richer_rooms {
     use crate::support::{
         game::{pin_library_top, plant_in_graveyard, put_onto_battlefield},
         inspect::{observed, offered_cards, zone_of},
-        play::{cast_profile, choose_mode, select_card},
+        play::{cast_profile, choose_mode, select_card, spend_named},
     };
     use managym::state::{card::SpellProfile, game_object::Target};
 
@@ -11634,5 +11634,80 @@ mod richer_rooms {
         reach_target(&mut s);
         let offered = crate::support::inspect::offered_targets(&s);
         assert_eq!(offered, vec![Target::GraveyardCard(dart)], "{giant:?}");
+    }
+
+    /// Drive Chapter IV over `names` in the graveyard (two Tale-ready
+    /// instants), stopping at the first offered copy.
+    fn tale_chapter_four(names: &[&str]) -> (Scenario, Vec<ObjectId>) {
+        let mut deck = vec![TALE, "Hill Giant"];
+        deck.extend_from_slice(names);
+        let mut s = five_color_unfunded_setup(&deck);
+        let ids: Vec<_> = names
+            .iter()
+            .map(|n| plant_in_graveyard(&mut s, 0, n))
+            .collect();
+        let saga = s.force_permanent_on_battlefield(0, TALE);
+        set_counters(&mut s, saga, CounterKind::Lore, 3);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        reach_target(&mut s);
+        for id in &ids {
+            assert!(s.choose_target(Target::GraveyardCard(*id)));
+        }
+        s.set_player_mana_pool(0, "BBBR");
+        (s, ids)
+    }
+
+    fn offered_copy(s: &Scenario, name: &str) -> ObjectId {
+        offered_cards(s)
+            .into_iter()
+            .find(|c| s.game().state[*c].name == name)
+            .unwrap_or_else(|| panic!("{name} copy is not offered"))
+    }
+
+    /// Wizards rulings 2024-09-20: the copies are cast while chapter IV is
+    /// still on the stack and the Saga is still on the battlefield; their
+    /// costs are paid, and `{X}` is chosen as each is cast; declined copies
+    /// cease to exist.
+    #[test]
+    fn tale_of_tamiyo_copies_are_cast_during_resolution_pay_costs_choose_x_and_decline_leaves_none()
+    {
+        let (mut s, ids) = tale_chapter_four(&["Mind Twist", "Lava Dart"]);
+        for _ in 0..4 {
+            force_new_card_in_hand(&mut s, 1, "Hill Giant");
+        }
+        s.set_player_mana_pool(0, "BBBR");
+        let hand = s.zone_size(1, ZoneType::Hand);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert_eq!(s.battlefield_permanents_named(0, TALE).len(), 1);
+        let trigger_on_stack = s.game().state.stack_objects.len();
+        assert_eq!(trigger_on_stack, 1, "chapter IV is still resolving");
+        for id in &ids {
+            assert_eq!(zone_of(&s, now(&s, *id)), Some(ZoneType::Exile));
+        }
+        let twist = offered_copy(&s, "Mind Twist");
+        select_card(&mut s, twist);
+        choose_mode(&mut s, 2);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            target_opponent(&mut s);
+        }
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            2,
+            "copy over chapter IV"
+        );
+        assert_eq!(s.life(1), 20);
+        spend_named(&mut s, |l| l.contains("{B}"));
+        spend_named(&mut s, |l| l.contains("{B}"));
+        let dart = offered_copy(&s, "Lava Dart");
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(1, ZoneType::Hand),
+            hand - 2,
+            "X was chosen as 2"
+        );
+        assert_eq!(zone_of(&s, dart), None, "the declined copy ceased to exist");
+        assert_eq!(s.life(1), 20, "the declined Lava Dart copy was never cast");
+        assert!(s.game().state.stack_objects.is_empty());
     }
 }
