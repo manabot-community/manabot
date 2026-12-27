@@ -8321,3 +8321,165 @@ mod fear_of_abduction {
         assert_eq!(zone_of(&b.s, b.own), Some(ZoneType::Battlefield));
     }
 }
+
+/// Oracle ruling witnesses for the Survival and Enduring Courage creatures.
+mod creature_rulings_one {
+    use super::*;
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, hand},
+        play::{bolt, cast, cast_clone_as, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    fn tapped_survivor_at_second_main(card: &str) -> (Scenario, PermanentId) {
+        let mut s = five_color_unfunded_setup(&[card, "Gray Ogre"]);
+        let creature = s.force_permanent_on_battlefield(0, card);
+        clear_summoning_sickness(&mut s, creature);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[creature]);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        (s, creature)
+    }
+
+    /// Ruling: an untapped creature when the survival ability resolves does nothing.
+    #[test]
+    fn survival_does_nothing_if_untapped_on_resolution() {
+        let (mut s, creature) = tapped_survivor_at_second_main("Cautious Survivor");
+        s.game_mut().state.permanents[creature]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let before = s.life(0);
+        settle(&mut s);
+        assert_eq!(s.life(0), before);
+    }
+
+    /// Ruling: a creature that left before resolution counts as it last existed (tapped).
+    #[test]
+    fn survival_uses_last_known_tapped_status() {
+        let (mut s, creature) = tapped_survivor_at_second_main("Cautious Survivor");
+        let card = card_of(&s, creature);
+        s.game_mut().move_object(card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let before = s.life(0);
+        settle(&mut s);
+        assert_eq!(s.life(0), before + 2);
+    }
+
+    /// Ruling: survival triggers in the first postcombat main only, not in additional mains.
+    #[test]
+    fn survival_ignores_additional_main_phases() {
+        let mut s = five_color_setup(&["Cautious Survivor", "Relentless Assault"]);
+        s.allow_priority_floats();
+        let creature = s.force_permanent_on_battlefield(0, "Cautious Survivor");
+        clear_summoning_sickness(&mut s, creature);
+        cast(&mut s, "Relentless Assault");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let before = s.life(0);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[creature]);
+        s.advance_until(
+            |s| s.current_step() == StepKind::End,
+            "the turn never reached its end step".into(),
+        );
+        assert_eq!(s.life(0), before + 2);
+    }
+
+    /// Ruling: Cheerleader's ability triggers once per object, and a returned one is new.
+    #[test]
+    fn cheerleader_triggers_once_until_it_becomes_a_new_object() {
+        let (mut s, cheerleader) = tapped_survivor_at_second_main("Acrobatic Cheerleader");
+        settle(&mut s);
+        assert_eq!(counters_of(&s, cheerleader, CounterKind::Flying), 1);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[cheerleader]);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, cheerleader, CounterKind::Flying), 1);
+        let card = card_of(&s, cheerleader);
+        s.game_mut().move_object(card, ZoneType::Hand);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let card = crate::support::inspect::now(&s, card);
+        s.game_mut().move_object(card, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let back = s.battlefield_permanents_named(0, "Acrobatic Cheerleader")[0];
+        clear_summoning_sickness(&mut s, back);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[back]);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, back, CounterKind::Flying), 1);
+    }
+
+    /// Ruling: Courage's returned permanent is an Enchantment without Dog or Glimmer.
+    #[test]
+    fn enduring_courage_returns_without_creature_types() {
+        let mut s = five_color_setup(&["Enduring Courage", "Lightning Bolt"]);
+        let id = s.force_permanent_on_battlefield(0, "Enduring Courage");
+        bolt(&mut s, id);
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(0, "Enduring Courage");
+        assert_eq!(back.len(), 1);
+        let c = s.game().characteristics(back[0]);
+        assert!(c.types.is_enchantment() && !c.types.is_creature());
+        assert!(!c.has_subtype("Dog") && !c.has_subtype("Glimmer"));
+    }
+
+    /// Ruling: a token copy of Enduring Courage does not return.
+    #[test]
+    fn enduring_courage_token_copy_does_not_return() {
+        let mut s = five_color_setup(&["Enduring Courage", "Electroduplicate", "Lightning Bolt"]);
+        let original = s.force_permanent_on_battlefield(0, "Enduring Courage");
+        cast(&mut s, "Electroduplicate");
+        assert!(s.choose_target(Target::Permanent(original)));
+        settle(&mut s);
+        let copy = s
+            .battlefield_permanents_named(0, "Enduring Courage")
+            .into_iter()
+            .find(|&p| p != original)
+            .expect("token copy entered");
+        bolt(&mut s, copy);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Enduring Courage"),
+            vec![original]
+        );
+    }
+
+    /// Ruling: a nontoken copy returns as an Enchantment only.
+    #[test]
+    fn enduring_courage_nontoken_copy_returns_as_an_enchantment_only() {
+        let mut s = five_color_setup(&["Enduring Courage", "Clone", "Lightning Bolt"]);
+        let original = s.force_permanent_on_battlefield(0, "Enduring Courage");
+        cast_clone_as(&mut s, original);
+        let copy = s
+            .battlefield_permanents_named(0, "Enduring Courage")
+            .into_iter()
+            .find(|&p| p != original)
+            .expect("Clone entered as Courage");
+        bolt(&mut s, copy);
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(0, "Clone");
+        assert_eq!(back.len(), 1);
+        let c = s.game().characteristics(back[0]);
+        assert!(c.types.is_enchantment() && !c.types.is_creature());
+    }
+
+    /// Ruling: Altanak's draw resolves before the spell that targeted it.
+    #[test]
+    fn altanak_draws_before_the_targeting_spell_resolves() {
+        let mut s = five_color_setup(&["Altanak, the Thrice-Called", "Lightning Bolt"]);
+        let altanak = s.force_permanent_on_battlefield(1, "Altanak, the Thrice-Called");
+        let before = hand(&s, 1).len();
+        let card = crate::support::game::force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        crate::support::play::cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Permanent(altanak)));
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+        crate::support::play::resolve_top(&mut s);
+        assert_eq!(hand(&s, 1).len(), before + 1);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+    }
+}
