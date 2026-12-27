@@ -12,7 +12,7 @@
 // this card from your graveyard").
 
 use super::history_reads::{HistoryMask, PlayerHistoryFact};
-use crate::flow::spell_program::SpellProgram;
+use crate::flow::spell_program::{bind_spell, candidate_clauses};
 use crate::state::ability::{AbilityKey, AbilitySet};
 use crate::state::card::{
     mana_output_min_spell_mana_value, EntryScope, ManaPaymentAssist, ReplacementEffect,
@@ -22,7 +22,8 @@ use crate::state::stack_object::AdditionalCostKind;
 use crate::state::stack_object::TargetAnswers;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
 
-use crate::compiler::FactMask;
+use crate::compiler::{self, FactMask};
+use crate::state::bound_program::{BoundProgram, CastConditions};
 use crate::{
     agent::action::{Action, AgentError},
     cards::tokens::public_activation,
@@ -234,7 +235,7 @@ impl SpellTargeting {
         spell.x = self.cast.x;
         spell.announced_costs = self.cast.announced_costs.clone();
         spell.gift_recipient = spell.announced_costs.gift_recipient(spell.controller);
-        spell.chosen_modes = self.chosen_modes;
+        spell.bound = self.bound;
         spell.answers = self.targets.answers;
         self.cast
     }
@@ -2756,6 +2757,7 @@ impl Game {
         // generic part and nothing else.
         let payable = |game: &Game,
                        arrivals: usize,
+                       reserved_food: Option<PermanentId>,
                        sacrifice: Option<(&[PermanentId], usize, bool)>| {
             let cost = help.cost_after_arrivals(cost, arrivals);
             game.payable_with_help_and_life(
@@ -2765,7 +2767,7 @@ impl Game {
                 source,
                 CostPermissionContext::from_help(help)
                     .with_reserved_tap(harmonizer)
-                    .with_reserved_departure(emerged),
+                    .with_reserved_departure(emerged.or(reserved_food)),
                 life.into(),
                 sacrifice,
                 graveyard.clone().and_then(|mut cost| {
@@ -2781,7 +2783,7 @@ impl Game {
             )
         };
         if let SpellPaymentProbe::Sacrifices(ids, count) = probe {
-            return count <= ids.len() && payable(self, 0, Some((ids, count, false)));
+            return count <= ids.len() && payable(self, 0, None, Some((ids, count, false)));
         }
         let discards = extra
             .iter()
@@ -2792,8 +2794,12 @@ impl Game {
                 )
             })
             .count();
+        let forage = extra
+            .iter()
+            .any(|part| matches!(part, CostComponent::Forage { .. }));
         let discarded = if discards > 0
             && (help.delve.is_some()
+                || forage
                 || matches!(
                     graveyard.as_ref().map(|g| &g.need),
                     Some(GraveyardExileNeed::Count { .. })
@@ -2825,27 +2831,26 @@ impl Game {
             }
             _ => None,
         });
-        let food;
-        let (how, sacrifice, toward, asker) = if let Some((how, cost, toward)) = sacrifice {
-            (how, cost, toward, Asker::Source(object))
-        } else if extra
-            .iter()
-            .any(|part| matches!(part, CostComponent::Forage { .. }))
-        {
-            // Forage can instead exile three cards, including discards.
-            if self.forage_by_exile_payable(
+        let forage_by_exile = |sacrifice: Option<(&[PermanentId], usize, bool)>| {
+            self.forage_by_exile_payable(
                 player,
                 object,
                 discarded,
-                help.delve.is_some(),
-                &payable,
-            ) {
+                help.delve.is_some() || graveyard.is_some(),
+                |game, arrivals| payable(game, arrivals, None, sacrifice),
+            )
+        };
+        let food;
+        let (how, sacrifice, toward, asker) = if let Some((how, cost, toward)) = sacrifice {
+            (how, cost, toward, Asker::Source(object))
+        } else if forage {
+            if forage_by_exile(None) {
                 return true;
             }
             food = forage_food_cost();
             (How::Sacrificed, &food, Toward::Forage, Asker::Rules)
         } else {
-            return payable(self, discarded, None);
+            return payable(self, discarded, None, None);
         };
         // CR 601.2h: an announced count repeats the sacrifice, and every
         // repeat is a distinct permanent that cannot also make mana.
@@ -2866,6 +2871,36 @@ impl Game {
         let granter = self.granted_beam_source(object, cast, toward);
         let mut candidates =
             self.component_candidates(player, how, sacrifice, toward, asker, granter);
+        if forage && toward != Toward::Forage {
+            // CR 601.2h: a sacrifice or return the spell has of its own is paid
+            // beside forage, and one Food can't pay both.
+            let candidates: Vec<_> = candidates.collect();
+            if forage_by_exile(Some((&candidates, owed, sacrifice.distinct_names))) {
+                return true;
+            }
+            return self
+                .component_candidates(
+                    player,
+                    How::Sacrificed,
+                    &forage_food_cost(),
+                    Toward::Forage,
+                    Asker::Rules,
+                    None,
+                )
+                .any(|food| {
+                    let rest: Vec<_> = candidates
+                        .iter()
+                        .copied()
+                        .filter(|permanent| *permanent != food)
+                        .collect();
+                    payable(
+                        self,
+                        discarded,
+                        Some(food),
+                        Some((&rest, owed, sacrifice.distinct_names)),
+                    )
+                });
+        }
         if granter.is_some() && owed == 1 && pool.can_pay(cost) {
             // One payable return proves the cast can be offered. Payment itself
             // still enumerates every choice, including mana-producing creatures.
@@ -2875,6 +2910,7 @@ impl Game {
             if payable(
                 self,
                 discarded,
+                None,
                 Some((&[first], 1, sacrifice.distinct_names)),
             ) {
                 return true;
@@ -2884,39 +2920,41 @@ impl Game {
         payable(
             self,
             discarded,
+            None,
             Some((&candidates, owed, sacrifice.distinct_names)),
         )
     }
 
     /// Whether `player` can forage for `spell` by exiling three graveyard
     /// cards and still pay the rest. `discarded` cards a discard cost puts
-    /// into the graveyard can be among the three. With delve the cards forage
-    /// exiles are not there to delve: the rest is asked on a fork without
-    /// them.
+    /// into the graveyard can be among the three. Price delve and other graveyard
+    /// costs on a fork without the exiled cards.
     fn forage_by_exile_payable(
         &self,
         player: PlayerId,
         spell: ObjectId,
         discarded: usize,
-        delve: bool,
-        payable: &dyn Fn(&Game, usize, Option<(&[PermanentId], usize, bool)>) -> bool,
+        uses_graveyard: bool,
+        payable: impl FnOnce(&Game, usize) -> bool,
     ) -> bool {
-        let graveyard = self.graveyard_payers(player, spell);
         let needed = usize::from(FORAGE_CARDS);
-        if graveyard.len() + discarded < needed {
+        let from_graveyard = needed.saturating_sub(discarded);
+        let payers = self.graveyard_payers(player, spell).take(from_graveyard);
+        if from_graveyard == 0 || !uses_graveyard {
+            return payers.count() == from_graveyard
+                && payable(self, discarded.saturating_sub(needed));
+        }
+        let cards: smallvec::SmallVec<[_; FORAGE_CARDS as usize]> = payers.collect();
+        if cards.len() < from_graveyard {
             return false;
         }
-        let from_graveyard = needed.saturating_sub(discarded);
-        if from_graveyard == 0 || !delve {
-            return payable(self, discarded.saturating_sub(needed), None);
-        }
         let mut fork = self.clone();
-        for card in &graveyard[..from_graveyard] {
-            if let Some(appearance) = fork.latest_appearance(*card) {
+        for card in cards {
+            if let Some(appearance) = fork.latest_appearance(card) {
                 let _ = fork.move_appearance(appearance, ZoneType::Exile);
             }
         }
-        payable(&fork, 0, None)
+        payable(&fork, 0)
     }
 
     /// CR 601.3a allows proposing an X spell if any legal announcement is permitted.
@@ -2950,7 +2988,7 @@ impl Game {
         if spell.spell_modes().is_some() {
             return None;
         }
-        let clauses = SpellProgram::new(spell, &[], &cast.announced_costs).clauses();
+        let clauses = candidate_clauses(spell, &[], &cast.announced_costs);
         clauses
             .iter()
             .any(|clause| clause.mana_value_depends_on_x())
@@ -3561,7 +3599,7 @@ impl Game {
                 player,
                 object,
                 cast,
-                &SpellProgram::new(spell, &[], &cast.announced_costs).clauses(),
+                &candidate_clauses(spell, &[], &cast.announced_costs),
             )
         {
             return None;
@@ -4251,12 +4289,11 @@ impl Game {
         cast: &CastChoices,
         mode: usize,
     ) -> bool {
-        let requirements = SpellProgram::new(
+        let requirements = candidate_clauses(
             cast.spell(&self.state[object]),
             &[mode],
             &cast.announced_costs,
-        )
-        .clauses();
+        );
         self.spell_targets_available(player, object, cast, &requirements)
     }
 
@@ -4584,12 +4621,12 @@ impl Game {
                     ModeSelection::Complete => {
                         let when_kicked = rule.and_then(|rule| rule.when_kicked);
                         self.finish_mode_choice(player, when_kicked, chosen_modes.len());
-                        return self.advance_target_selection(SpellTargeting::new(
+                        return self.advance_target_selection(self.spell_targeting(
                             player,
                             object,
                             cast,
-                            chosen_modes,
-                        ));
+                            &chosen_modes,
+                        )?);
                     }
                     ModeSelection::Choose(_) => true,
                     ModeSelection::Impossible => false,
@@ -4798,7 +4835,7 @@ impl Game {
             source,
             ability_index,
             ability,
-            chosen_modes,
+            bound,
             copiable_ability,
             x,
             ..
@@ -4813,7 +4850,7 @@ impl Game {
             source,
             ability_index,
             ability,
-            chosen_modes,
+            bound,
             copiable_ability,
             x,
             targets: Default::default(),
@@ -4978,7 +5015,12 @@ impl Game {
                 .spell_modes()
                 .and_then(|rule| rule.when_kicked);
             self.finish_mode_choice(player, when_kicked, chosen_modes.len());
-            self.advance_target_selection(SpellTargeting::new(player, object, cast, chosen_modes))
+            self.advance_target_selection(self.spell_targeting(
+                player,
+                object,
+                cast,
+                &chosen_modes,
+            )?)
         }
     }
 
@@ -4997,6 +5039,40 @@ impl Game {
         }
         let targets: Vec<Target> = chosen.iter().copied().chain([target]).collect();
         self.can_pay_cast_with_targets(player, object, cast, Some(&targets))
+    }
+
+    fn spell_targeting(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        chosen_modes: &[usize],
+    ) -> Result<SpellTargeting, AgentError> {
+        let spell = self.announced_spell(object)?;
+        let bound = if spell.bound.modes().eq(chosen_modes.iter().copied())
+            && spell
+                .announced_costs
+                .spliced()
+                .eq(cast.announced_costs.spliced())
+        {
+            spell.bound.clone()
+        } else {
+            let card = &self.state[object];
+            bind_spell(
+                card.definition_id,
+                cast.spell(card),
+                chosen_modes,
+                &cast.announced_costs,
+            )
+            .ok_or_else(|| AgentError("invalid spell modes or spliced text".into()))?
+        };
+        Ok(SpellTargeting {
+            player,
+            object,
+            cast,
+            bound,
+            targets: Default::default(),
+        })
     }
 
     pub(super) fn finish_casting(&mut self, targeting: SpellTargeting) -> Result<(), AgentError> {
@@ -5065,7 +5141,7 @@ impl Game {
                 cast,
                 chosen_modes,
                 ..
-            }) => SpellTargeting::new(*player, *object, cast.clone(), chosen_modes.clone()),
+            }) => self.spell_targeting(*player, *object, cast.clone(), chosen_modes)?,
             Some(PendingChoice::AnnounceAdditionalCount {
                 player,
                 object,
@@ -5105,13 +5181,35 @@ impl Game {
                 player,
                 object,
                 cast,
-            }) => SpellTargeting::new(*player, *object, cast.clone(), Vec::new()),
+            }) => self.spell_targeting(*player, *object, cast.clone(), &[])?,
             _ => return Ok(()),
         };
         let sneaked = self.cast_sneaks(targeting.object, &targeting.cast);
         let spell = self.announced_spell_mut(targeting.object)?;
         targeting.write_choices_to(spell, sneaked);
         Ok(())
+    }
+
+    fn capture_cast_condition(
+        &self,
+        object: ObjectId,
+        player: PlayerId,
+        face: &PrintedCharacteristics,
+    ) -> Result<CastConditions, AgentError> {
+        let id = self.state[object].definition_id;
+        let edited;
+        let compiled = match crate::cards::content_pack::default_content_pack().compiled(id, face) {
+            Some(compiled) => compiled,
+            None => {
+                edited = compiler::analyze_face(face, None).map_err(|e| AgentError(e.0))?;
+                &edited
+            }
+        };
+        Ok(CastConditions::captured(
+            compiled.cast_completed.as_deref().is_some_and(|condition| {
+                self.condition_holds(condition, player, None, Some(object), None)
+            }),
+        ))
     }
 
     pub(super) fn commit_spell_payment(
@@ -5231,11 +5329,9 @@ impl Game {
         let card = &self.state[object];
         let face = cast.spell(card);
         if !face.spell_effects.is_empty() {
-            if let Some(condition) =
-                crate::cards::content_pack::as_cast_condition(card.definition_id, face)
-            {
-                let held = self.condition_holds(&condition, player, None, Some(object), None);
-                self.announced_spell_mut(object)?.cast_condition_met = held;
+            let condition = self.capture_cast_condition(object, player, face)?;
+            if condition.met() {
+                self.announced_spell_mut(object)?.bound.cast_conditions = condition;
             }
         }
         let history = self.state.record_players(
@@ -6109,20 +6205,44 @@ impl Game {
         copiable_ability: Option<Arc<CopyException>>,
         x: i32,
     ) -> Result<(), AgentError> {
-        self.advance_activation_modes(
-            ActivatedTargeting {
-                player,
-                source,
-                ability_index,
-                ability,
-                copiable_ability,
-                x,
-                chosen_modes: Vec::new(),
-                targets: Default::default(),
-                spent: Default::default(),
-            },
-            false,
-        )
+        let mut targeting = ActivatedTargeting {
+            player,
+            source,
+            ability_index,
+            ability,
+            copiable_ability,
+            x,
+            bound: Default::default(),
+            targets: Default::default(),
+            spent: Default::default(),
+        };
+        if targeting.ability.effects.modes().is_none() {
+            self.bind_activation(&mut targeting, None)?;
+        }
+        self.advance_activation_modes(targeting, false)
+    }
+
+    fn bind_activation(
+        &self,
+        targeting: &mut ActivatedTargeting,
+        mode: Option<usize>,
+    ) -> Result<(), AgentError> {
+        let invalid = || AgentError("invalid activated program".into());
+        if targeting.bound.segments().is_empty() {
+            let object = self
+                .activation_object(targeting.source)
+                .ok_or_else(|| AgentError("missing activation source".into()))?;
+            targeting.bound = BoundProgram::activation(
+                self.state[object].copiable_face(),
+                targeting.ability_index,
+                &targeting.ability.effects,
+                mode.as_slice(),
+            )
+            .ok_or_else(invalid)?;
+        } else if let Some(mode) = mode {
+            targeting.bound.append_mode(mode).ok_or_else(invalid)?;
+        }
+        Ok(())
     }
 
     pub(super) fn activation_mode_selection(
@@ -6203,7 +6323,7 @@ impl Game {
             t.ability_index,
             &t.ability,
             t.x,
-            &t.chosen_modes,
+            &t.bound.chosen_modes(),
         );
         if !matches!(selection, ModeSelection::Choose(actions) if actions.contains(action)) {
             return Err(AgentError("illegal activation mode".into()));
@@ -6212,7 +6332,7 @@ impl Game {
             unreachable!()
         };
         if let Action::ChooseMode { mode, .. } = action {
-            t.chosen_modes.push(*mode);
+            self.bind_activation(&mut t, Some(*mode))?;
             if let Some(cost) = t.ability.effects.modes().and_then(|r| r.costs.get(*mode)) {
                 t.ability.mana_cost = t.ability.mana_cost.plus(cost);
             }
@@ -6225,6 +6345,7 @@ impl Game {
         mut t: ActivatedTargeting,
         declined: bool,
     ) -> Result<(), AgentError> {
+        let modes = t.bound.chosen_modes();
         if !declined {
             match self.activation_mode_selection(
                 t.player,
@@ -6232,7 +6353,7 @@ impl Game {
                 t.ability_index,
                 &t.ability,
                 t.x,
-                &t.chosen_modes,
+                &modes,
             ) {
                 ModeSelection::Choose(_) => {
                     self.pending_choice = Some(PendingChoice::ActivationMode(t));
@@ -6247,45 +6368,8 @@ impl Game {
         if let Some(cost) = self.deferred_activation_cost(t.player, t.source, &t.ability) {
             t.ability.mana_cost = cost;
         }
-        self.finish_mode_choice(t.player, None, t.chosen_modes.len());
-        if Self::unattach_division(&t.ability, &t.chosen_modes) {
-            let options: Vec<_> = self
-                .activation_unattach_options(
-                    t.player,
-                    t.source,
-                    t.ability_index,
-                    &t.ability,
-                    t.x,
-                    &t.chosen_modes,
-                )
-                .collect();
-            if options.is_empty() {
-                return Err(AgentError("no legal ability targets".into()));
-            }
-            self.pending_choice = Some(PendingChoice::ActivationUnattach {
-                player: t.player,
-                source: t.source,
-                ability_index: t.ability_index,
-                ability: t.ability,
-                copiable_ability: t.copiable_ability,
-                x: t.x,
-                chosen_modes: t.chosen_modes,
-                options,
-            });
-            return Ok(());
-        }
-        if !self.activation_targets_available_paid(
-            t.player,
-            t.source,
-            t.ability_index,
-            &t.ability,
-            t.x,
-            &t.chosen_modes,
-            &t.spent,
-        ) {
-            return Err(AgentError("no legal ability targets".into()));
-        }
-        self.advance_activation_targets(t)
+        self.finish_mode_choice(t.player, None, modes.len());
+        self.begin_activation_targets(t)
     }
 
     pub(crate) fn activation_object(&self, source: ActivationSource) -> Option<ObjectId> {
@@ -6299,13 +6383,13 @@ impl Game {
         &mut self,
         targeting: ActivatedTargeting,
     ) -> Result<(), AgentError> {
-        let answers = targeting.targets.into_compact_answers();
+        let answers = targeting.targets.answers;
         self.begin_payment_pinning(
             targeting.player,
             Operation::Activation {
                 source: targeting.source,
                 ability_index: targeting.ability_index,
-                chosen_modes: targeting.chosen_modes,
+                bound: targeting.bound,
                 ability: targeting.ability,
                 copiable_ability: targeting.copiable_ability,
                 answers,
@@ -6323,7 +6407,7 @@ impl Game {
         permanent_id: PermanentId,
         ability_index: usize,
         ability: EffectiveActivation,
-        chosen_modes: Vec<usize>,
+        bound: BoundProgram,
         x: i32,
         tap: bool,
     ) -> Result<ActivatedAbilityOnStack, AgentError> {
@@ -6366,7 +6450,7 @@ impl Game {
             }
             self.tap_permanent(permanent_id, false, Some(player));
         }
-        self.record_activation(permanent_id, &ability, &chosen_modes);
+        self.record_activation(permanent_id, &ability, &bound.chosen_modes());
 
         let id = self.state.id_gen_mut().next_id();
         self.coverage_activated(id, source_object, ability_index, &ability);
@@ -6374,13 +6458,7 @@ impl Game {
             answers: TargetAnswers::default(),
             copiable_ability: None,
             cant_be_copied: ability.cant_be_copied,
-            requirement_bases: ability
-                .ability
-                .effects
-                .modes()
-                .and_then(|modes| modes.requirement_bases(&chosen_modes)),
-            effects: ability.ability.effects.into_selected(&chosen_modes),
-            chosen_modes,
+            bound,
             program,
             source_transforms,
             inherited_from,
@@ -6409,7 +6487,7 @@ impl Game {
         card: CardId,
         ability_index: usize,
         ability: EffectiveActivation,
-        chosen_modes: Vec<usize>,
+        bound: BoundProgram,
         receipt: &PaymentReceipt,
         x: i32,
     ) -> Result<ActivatedAbilityOnStack, AgentError> {
@@ -6448,19 +6526,17 @@ impl Game {
             None,
             &effects,
         );
-        let effects = match effects {
-            Cow::Borrowed(_) => ability.ability.effects,
-            Cow::Owned(bound) => bound,
+        // Scavenge reads power after mana abilities finish (CR 702.97a).
+        let bound = match effects {
+            Cow::Borrowed(_) => bound,
+            Cow::Owned(effects) => BoundProgram::captured(effects, &[])
+                .ok_or_else(|| AgentError("invalid scavenge program".into()))?,
         };
         Ok(ActivatedAbilityOnStack {
             answers: TargetAnswers::default(),
             copiable_ability: None,
             cant_be_copied: ability.ability.cant_be_copied,
-            requirement_bases: effects
-                .modes()
-                .and_then(|modes| modes.requirement_bases(&chosen_modes)),
-            effects: effects.into_selected(&chosen_modes),
-            chosen_modes,
+            bound,
             program,
             source_transforms: 0,
             inherited_from: None,

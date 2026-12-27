@@ -4471,7 +4471,7 @@ mod virtues {
             .stack_objects
             .iter()
             .filter_map(|o| match o {
-                StackObject::TriggeredAbility(t) => Some(t.chosen_modes.clone()),
+                StackObject::TriggeredAbility(t) => Some(t.bound.chosen_modes().into_vec()),
                 _ => None,
             })
             .collect();
@@ -9906,7 +9906,7 @@ fn a_copy_of_faerie_fencing_was_never_cast() {
         panic!("Faerie Fencing is a spell")
     };
     let original_object = original_spell.object;
-    assert!(original_spell.cast_condition_met);
+    assert!(original_spell.cast_condition_met());
     assert!(s.choose_target(Target::StackSpell(original_object)));
     settle_payment(&mut s);
     s.pass_priority();
@@ -9916,7 +9916,7 @@ fn a_copy_of_faerie_fencing_was_never_cast() {
         panic!("the copy is a spell")
     };
     assert!(!s.game().state[copy.object].is_card());
-    assert!(!copy.cast_condition_met);
+    assert!(!copy.cast_condition_met());
     // The copy resolves first and gives only -X/-X; the original, cast with
     // a Faerie, adds -(X+3)/-(X+3) and finishes the 5/5.
     s.pass_priority();

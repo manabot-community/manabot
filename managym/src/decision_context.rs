@@ -675,14 +675,10 @@ impl Game {
                             .and_then(PendingChoice::activation_program)
                             .map(|body| body.selected(&program.chosen_modes).into_owned())
                     } else {
-                        self.pending_spell_cast().map(|(spell, cast)| {
-                            crate::flow::spell_program::SpellProgram::new(
-                                cast.spell(&self.state[spell]),
-                                &program.chosen_modes,
-                                &cast.announced_costs,
-                            )
-                            .effects()
-                        })
+                        self.pending_spell_cast()
+                            .map(|(object, _)| self.announced_spell(object))
+                            .transpose()?
+                            .map(|spell| spell.bound.displayed().into_owned())
                     };
                     if let Some(effects) = effects.filter(|e| !e.is_empty()) {
                         view.pending

@@ -1,5 +1,4 @@
 use super::history_reads::PlayerHistoryFact;
-use crate::flow::spell_program::SpellProgram;
 use crate::state::ability::{
     AbilitySet, CounterDestination, EntersUnder, InlineTrigger, ObjectClause, Program,
     TriggerCarrier,
@@ -36,12 +35,11 @@ use crate::{
     },
     state::{
         ability::{
-            clause_requirements, effect_target_clauses, Actor, Aggregate, AttachHost,
-            BoundController, CastFrom, CastManaValue, CastWindow, CompareOp, Condition,
-            ContextMask, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-            EffectValue, Except, ExileStop, ExileViewer, HistoryTurn, LibraryEnd, LinkedChooser,
-            LinkedExile, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector,
-            PropertyValue, TargetClauseRef, TargetRequirement, TargetSpec, TargetsTogether,
+            Actor, Aggregate, AttachHost, BoundClause, BoundController, CastFrom, CastManaValue,
+            CastWindow, CompareOp, Condition, ContextMask, CopyTargets, DelayedEvent,
+            DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, ExileStop, ExileViewer,
+            HistoryTurn, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty, ObjectSelector,
+            PaymentCost, PlayerSelector, PropertyValue, TargetSpec, TargetsTogether,
             TriggerCondition, TriggerRule, TriggerSubject, TriggeredAbility, TurnStep, ValueNeeds,
             SELECT_EXACTLY_MAX,
         },
@@ -69,6 +67,11 @@ use crate::{
     },
 };
 
+use crate::{
+    flow::decision::FrameTargets,
+    state::bound_program::{BoundSegment, ClauseId, ClauseLayout},
+};
+
 impl EffectFrame {
     /// A program-less frame carrying only what a delayed trigger captured, so
     /// its intervening-if reads `Remembered` when it would trigger (CR 603.4).
@@ -76,13 +79,7 @@ impl EffectFrame {
         Self {
             remembered: trigger.remembered.clone().into(),
             source_identity: Some(trigger.source_identity),
-            ..Self::for_stack(
-                trigger.controller,
-                Vec::new(),
-                Vec::new(),
-                None,
-                &AnnouncedCosts::NONE,
-            )
+            ..Self::new(trigger.controller, Vec::new())
         }
     }
 
@@ -94,66 +91,64 @@ impl EffectFrame {
     ) -> Self {
         Self {
             remembered: remembered.to_vec().into(),
-            ..Self::for_stack(
-                controller,
-                Vec::new(),
-                Vec::new(),
-                None,
-                &AnnouncedCosts::NONE,
-            )
+            ..Self::new(controller, Vec::new())
         }
     }
 
-    /// Lower the placed program's clauses using the same order as its target
-    /// requirements. Retargeting and copying keep those requirement indices.
-    /// A clause with no effects only declares its target: it leaves the cursor
-    /// alone, so later instructions read the first clause as "it".
+    /// Lower each segment in its own authored numbering. Only the queue's
+    /// SelectTargetRequirement op uses a scope-wide index (v61).
     pub(super) fn for_stack(
         controller: PlayerId,
-        effects: Vec<Effect>,
-        targets: Vec<ResolutionTarget>,
-        requirement_bases: Option<Box<[usize]>>,
+        segments: &[BoundSegment],
+        first_segment: u16,
+        slots: Vec<ResolutionTarget>,
         costs: &AnnouncedCosts,
     ) -> Self {
-        // Clause-free programs run as passed, without a second vector.
-        let program = if effects
-            .iter()
-            .any(|effect| matches!(effect, Effect::TargetClause { .. }))
-        {
-            let mut bound = Vec::new();
-            let mut index = 0;
+        let layout = ClauseLayout::new(segments);
+        let modal = layout.has_multiple_targeted_segments();
+        let active = layout.clause_id(0, first_segment).unwrap_or_default();
+        let mut queue = Vec::with_capacity(segments.iter().map(|s| s.effects().len()).sum());
+        let mut index = 0;
+        for segment in segments {
+            let start = index;
+            let effects = segment.effects();
+            if modal
+                && start != 0
+                && segment.clause_count() == 1
+                && !effects
+                    .iter()
+                    .any(|e| matches!(e, Effect::TargetClause { .. }))
+            {
+                queue.push(Effect::SelectTargetRequirement { index });
+            }
             for effect in effects {
-                match effect {
-                    Effect::TargetClause {
-                        requirement,
-                        effects,
-                    } => {
-                        // A bullet's first clause moves the cursor even when
-                        // empty, so its trailing effects read bullet-local clauses.
-                        let starts_bullet = requirement_bases
-                            .as_deref()
-                            .is_some_and(|bases| bases.get(index) == Some(&index));
-                        if !effects.is_empty() || starts_bullet {
-                            bound.push(Effect::SelectTargetRequirement { index });
-                        }
-                        index += 1;
-                        // CR 601.2c: a clause gated on an unpaid additional
-                        // cost names no targets, so its effects do not run.
-                        if !requirement.unpaid(costs) {
-                            bound.extend(effects);
-                        }
+                if let Effect::TargetClause {
+                    requirement,
+                    effects,
+                } = effect
+                {
+                    // An empty declaration leaves "it" alone except at a
+                    // bullet boundary, where trailing instructions are local.
+                    if !effects.is_empty() || (modal && index == start) {
+                        queue.push(Effect::SelectTargetRequirement { index });
                     }
-                    effect => bound.push(effect),
+                    index += 1;
+                    if !requirement.unpaid(costs) {
+                        queue.extend_from_slice(effects);
+                    }
+                } else {
+                    queue.push(effect.clone());
                 }
             }
-            bound
-        } else {
-            effects
-        };
+            index = start + segment.clause_count();
+        }
         Self {
-            targets,
-            requirement_bases,
-            ..Self::new(controller, program)
+            targets: FrameTargets {
+                slots,
+                active,
+                layout,
+            },
+            ..Self::new(controller, queue)
         }
     }
 }
@@ -345,7 +340,7 @@ fn stacked_trigger_needs_program(trigger: &TriggeredAbilityOnStack, rule: Trigge
                     .flatten()
             }),
             trigger.ability_index,
-            Some(&trigger.chosen_modes),
+            Some(trigger.bound.mode_count()),
         )
 }
 
@@ -356,9 +351,9 @@ pub(crate) fn catalog_join_misses(
     rule: TriggerRule<'_>,
     definition: Option<CardDefId>,
     index: usize,
-    chosen_modes: Option<&[usize]>,
+    mode_count: Option<usize>,
 ) -> bool {
-    if rule.modes().is_some() && chosen_modes.is_some_and(|modes| modes.len() != 1) {
+    if rule.modes().is_some() && mode_count.is_some_and(|count| count != 1) {
         return true;
     }
     definition.is_some_and(|definition| {
@@ -947,8 +942,7 @@ impl ValueEnv for GameValueEnv<'_> {
                 // A singular read can vary by recipient within the active clause.
                 if let (ObjectSelector::Target(_), Some(slot)) = (
                     targets,
-                    self.slot
-                        .filter(|slot| slot.requirement == frame.active_requirement),
+                    self.slot.filter(|slot| slot.clause == frame.targets.active),
                 ) {
                     return Some(aggregate.properties(target(slot.target).into_iter()));
                 }
@@ -2229,33 +2223,44 @@ impl Game {
         targets: Vec<ResolutionTarget>,
     ) {
         let object = spell.object;
-        let program = SpellProgram::new(
-            &self.state[object],
-            &spell.chosen_modes,
-            &spell.announced_costs,
-        );
-        let mut effects = program.main_effects();
+        use crate::state::bound_program::SegmentKind;
+        let program = &spell.bound;
+        let segments = program.segments();
+        let main_count = segments.partition_point(|s| !matches!(s.kind(), SegmentKind::Splice(_)));
+        let (main, splices) = segments.split_at(main_count);
+        let mut targets = targets;
+        let mut splice_targets = smallvec::SmallVec::<[Vec<ResolutionTarget>; 2]>::new();
+        if !splices.is_empty() {
+            splice_targets.resize_with(splices.len(), Vec::new);
+            targets.retain(|slot| {
+                let Some(splice) = usize::from(slot.clause.segment).checked_sub(main_count) else {
+                    return true;
+                };
+                splice_targets[splice].push(*slot);
+                false
+            });
+        }
         // CR 702.174b: the promised opponent gets the gift before the
         // spell's other effects.
         // A permanent spell's gift is a trigger on entry instead.
-        if let Some(gift) = spell
+        let gift = spell
             .announced_costs
             .gift_promised()
             .filter(|_| !self.state[object].types.is_permanent())
-        {
-            // CR 707.10: a copy gives the gift to the original's recipient.
-            let player = if spell.gift_recipient == Some(spell.controller) {
-                PlayerSelector::You
-            } else {
-                PlayerSelector::EachOpponent
-            };
-            effects.insert(0, Effect::GiveGift { to: player, gift });
-        }
+            .map(|gift| {
+                // CR 707.10: a copy gives the gift to the original's recipient.
+                let player = if spell.gift_recipient == Some(spell.controller) {
+                    PlayerSelector::You
+                } else {
+                    PlayerSelector::EachOpponent
+                };
+                Effect::GiveGift { to: player, gift }
+            });
         let announced_costs = spell.announced_costs.for_copy();
         let mut frame = EffectFrame {
             source_identity: source,
             announced_costs: announced_costs.clone(),
-            cast_condition_met: spell.cast_condition_met,
+            cast_conditions: program.cast_conditions,
             x: i32::from(spell.x),
             chosen_value: spell
                 .spent
@@ -2266,38 +2271,26 @@ impl Game {
                 object,
                 attach_to: None,
             },
-            ..EffectFrame::for_stack(
-                spell.controller,
-                effects,
-                targets,
-                program.requirement_bases(),
-                &announced_costs,
-            )
+            ..EffectFrame::for_stack(spell.controller, main, 0, targets, &announced_costs)
         };
+        frame.prepend_effects(gift.into_iter());
         // CR 702.47: legality was checked for the entire spell. Execute
         // each text in a fresh scope, retaining its local clause numbering.
         // Only the last scope finishes the spell and moves its source.
-        for (offset, effects) in program.resolution_suffixes() {
-            let start = frame
-                .targets
-                .partition_point(|target| target.requirement < offset);
-            let mut local = frame.targets.split_off(start);
-            for target in &mut local {
-                target.requirement -= offset;
-            }
+        for (offset, (segment, local)) in splices.iter().zip(splice_targets).enumerate().rev() {
             let next = EffectFrame {
                 source_identity: source,
                 announced_costs: frame.announced_costs.clone(),
-                cast_condition_met: frame.cast_condition_met,
+                cast_conditions: frame.cast_conditions,
                 x: frame.x,
                 spent: frame.spent.clone(),
                 chosen_value: frame.chosen_value.clone(),
                 completion: frame.completion,
                 ..EffectFrame::for_stack(
                     spell.controller,
-                    effects,
+                    std::slice::from_ref(segment),
+                    (main_count + offset) as u16,
                     local,
-                    None,
                     &frame.announced_costs,
                 )
             };
@@ -2561,13 +2554,12 @@ impl Game {
     ) {
         let counted_key = ability
             .ability_key()
-            .filter(|_| ability.effects.iter().any(Effect::reads_resolution_count));
-        let effects = ability.effects;
+            .filter(|_| ability.bound.effects().any(Effect::reads_resolution_count));
         let resolutions_this_turn = counted_key
             .map(|key| self.state.record_ability_resolution(key))
             .unwrap_or(0);
         let program = if ability.program {
-            effects.clone()
+            ability.bound.effects().cloned().collect()
         } else {
             Vec::new()
         };
@@ -2601,9 +2593,9 @@ impl Game {
             resolutions_this_turn,
             ..EffectFrame::for_stack(
                 ability.controller,
-                effects,
+                ability.bound.segments(),
+                0,
                 targets,
-                ability.requirement_bases,
                 &AnnouncedCosts::NONE,
             )
         };
@@ -2631,23 +2623,18 @@ impl Game {
                 .and_then(|lki| lki.attached_to)
                 .and_then(AttachmentTarget::object)
                 .filter(|_| {
-                    rule.context_for_modes(Some(&triggered.chosen_modes))
+                    rule.bound_reads(&triggered.bound)
                         .reads(ContextMask::SOURCE_ATTACHMENT)
                 }),
             _ => None,
         };
         let project_program = stacked_trigger_needs_program(&triggered, rule);
-        let effects = rule.program.selected(&triggered.chosen_modes).into_owned();
+        let effects = || triggered.bound.effects();
         let intervening_if = rule.intervening_if.cloned();
-        let reads_resolution_count = effects.iter().any(Effect::reads_resolution_count);
+        let reads_resolution_count = effects().any(Effect::reads_resolution_count);
         let ability_key = triggered.ability_key();
-        let requirement_bases = rule
-            .modes()
-            .and_then(|modes| modes.requirement_bases(&triggered.chosen_modes));
         let copiable_ability = match rule.event {
-            TriggerCarrier::Condition(condition)
-                if effects.iter().any(Effect::retains_copy_ability) =>
-            {
+            TriggerCarrier::Condition(condition) if effects().any(Effect::retains_copy_ability) => {
                 Some(Arc::new(CopyException::GrantTriggered(Box::new(
                     TriggeredAbility {
                         condition: condition.clone(),
@@ -2662,7 +2649,7 @@ impl Game {
         let occurrence = triggered.occurrence;
         let mut frame = EffectFrame {
             program: if project_program {
-                effects.clone()
+                effects().cloned().collect()
             } else {
                 Vec::new()
             },
@@ -2687,9 +2674,9 @@ impl Game {
             completion: FrameCompletion::Ability(triggered.id),
             ..EffectFrame::for_stack(
                 occurrence.controller,
-                effects,
+                triggered.bound.segments(),
+                0,
                 targets,
-                requirement_bases,
                 &occurrence.announced_costs,
             )
         };
@@ -2708,34 +2695,6 @@ impl Game {
         }
 
         self.run_frame(frame);
-    }
-
-    /// Clauses of the spell's chosen mode or the ability's captured program.
-    pub(crate) fn stack_target_requirements<'a>(
-        &'a self,
-        stacked: &'a StackObject,
-        copy_face: Option<&'a Object>,
-    ) -> Cow<'a, [TargetRequirement]> {
-        match stacked {
-            StackObject::Spell(spell) => SpellProgram::new(
-                copy_face.unwrap_or_else(|| &self.state[spell.object]),
-                &spell.chosen_modes,
-                &spell.announced_costs,
-            )
-            .requirements(),
-            StackObject::ActivatedAbility(ability) => {
-                let mut clauses = effect_target_clauses(&ability.effects);
-                if let Some(bases) = ability.requirement_bases.as_deref() {
-                    for (clause, &base) in clauses.iter_mut().zip(bases) {
-                        *clause = clause.after(base);
-                    }
-                }
-                clause_requirements(clauses)
-            }
-            StackObject::TriggeredAbility(trigger) => {
-                stacked_trigger_rule(trigger).target_requirements(Some(&trigger.chosen_modes))
-            }
-        }
     }
 
     /// CR 608.2b: check every chosen slot against its own clause once, before
@@ -2759,7 +2718,7 @@ impl Game {
         if source.is_none() && !room {
             return None;
         }
-        let requirements = self.stack_target_requirements(stacked, None);
+        let requirements = stacked.bound().clauses();
         let divisions = stacked.target_divisions();
         let targeting = self.stack_targeting_source(stacked, None);
         let mut slots: Vec<_> = stacked
@@ -2767,39 +2726,41 @@ impl Game {
             .iter()
             .enumerate()
             .map(|(index, target)| {
-                let requirement = stacked.target_clause(index);
-                ResolutionTarget {
+                let clause = *stacked.answers().clauses.get(index)?;
+                let requirement = *requirements.iter().find(|r| r.id == clause)?;
+                Some(ResolutionTarget {
                     target: *target,
-                    requirement,
-                    legal: requirements.get(requirement).is_some_and(|req| {
-                        self.target_fits_clause(
-                            *target,
-                            req,
-                            &targeting,
-                            source,
-                            stacked.linked_set(),
-                            stacked.x(),
-                            stacked.spent(),
-                            stacked.follows_departure(),
-                            stacked.context(),
-                            stacked.triggering_player(),
-                            stacked.remembered(),
-                        )
-                    }),
+                    clause,
+                    legal: self.target_fits_clause(
+                        *target,
+                        requirement,
+                        &targeting,
+                        source,
+                        stacked.linked_set(),
+                        stacked.x(),
+                        stacked.spent(),
+                        stacked.follows_departure(),
+                        stacked.context(),
+                        stacked.triggering_player(),
+                        stacked.remembered(),
+                    ),
                     division: divisions.get(index).copied().unwrap_or(0),
-                }
+                })
             })
-            .collect();
-        for (index, requirement) in requirements.iter().enumerate() {
-            let Some(together) = requirement.together else {
+            .collect::<Option<_>>()?;
+        for requirement in &requirements {
+            let Some(together) = requirement.together() else {
                 continue;
             };
             let clause = slots
                 .iter()
-                .filter(|slot| slot.requirement == index)
+                .filter(|slot| slot.clause == requirement.id)
                 .map(|slot| slot.target);
             if !self.targets_hold_together(together, clause) {
-                for slot in slots.iter_mut().filter(|slot| slot.requirement == index) {
+                for slot in slots
+                    .iter_mut()
+                    .filter(|slot| slot.clause == requirement.id)
+                {
                     slot.legal = false;
                 }
             }
@@ -2815,24 +2776,23 @@ impl Game {
     fn require_target_relations(
         &self,
         slots: &mut [ResolutionTarget],
-        requirements: &[crate::state::ability::TargetRequirement],
+        requirements: &[BoundClause<'_>],
     ) {
         use crate::state::ability::TargetRelation;
         for index in 0..slots.len() {
-            let clause = slots[index].requirement;
-            let Some(requirement) = requirements.get(clause) else {
+            let clause = slots[index].clause;
+            let Some(&requirement) = requirements.iter().find(|r| r.id == clause) else {
                 continue;
             };
-            let Some(relation) = requirement.relation else {
+            let Some(relation) = requirement.relation() else {
                 continue;
             };
-            let others = |legal_only: bool| -> Vec<(usize, Target)> {
+            let others = |legal_only: bool| {
                 slots
                     .iter()
                     .enumerate()
-                    .filter(|(other, slot)| *other != index && (!legal_only || slot.legal))
-                    .map(|(_, slot)| (slot.requirement, slot.target))
-                    .collect()
+                    .filter(move |(other, slot)| *other != index && (!legal_only || slot.legal))
+                    .map(|(_, slot)| (slot.clause, slot.target))
             };
             let host_legal = matches!(
                 relation,
@@ -2840,12 +2800,15 @@ impl Game {
                     | TargetRelation::OwnedByEarlier(_)
                     | TargetRelation::OwnedByControllerOf(_)
             );
-            if self.relation_admits(requirement, clause, slots[index].target, others(host_legal)) {
+            if self.relation_admits(requirement, slots[index].target, others(host_legal)) {
                 continue;
             }
             slots[index].legal = false;
             if let TargetRelation::DifferentControllerFrom(host) = relation {
-                for slot in slots.iter_mut().filter(|slot| slot.requirement == host) {
+                for slot in slots
+                    .iter_mut()
+                    .filter(|slot| Some(slot.clause) == clause.sibling(host))
+                {
                     slot.legal = false;
                 }
             }
@@ -3336,9 +3299,10 @@ impl Game {
             // (CR 101.4, 608.2b): "two target players each draw a card".
             PlayerSelector::TargetClause(index) => {
                 let frame = frame?;
+                let clause = frame.targets.active.sibling(*index)?;
                 let targeted = |seat: PlayerId| {
                     frame
-                        .legal_slots(Some(frame.clause_base() + *index))
+                        .legal_slots(Some(clause))
                         .any(|slot| slot.target == Target::Player(seat))
                 };
                 let seats = both().map(|seat| targeted(seat).then_some(seat));
@@ -3558,6 +3522,114 @@ impl Game {
         frame
             .primary_target()
             .filter(|target| self.target_is_present(*target))
+    }
+
+    /// CR 608.2h, 611.2c. Freeze choices and exact objects as the record
+    /// is created. A damage replacement still reads its amount at the event.
+    fn bind_modification(
+        &self,
+        modification: &Modification<EffectValue>,
+        frame: &EffectFrame,
+    ) -> Option<Modification> {
+        let chosen_color = || match frame.chosen_value.as_deref()? {
+            ValueChoice::Color(color) => Some(*color),
+            _ => None,
+        };
+        let mut modification = match (modification, frame.chosen_value.as_deref()) {
+            (Modification::AttackRequirement(defender), _) => {
+                use crate::state::{effect::RequiredDefender, game_object::AttackTarget};
+                let target = match defender.as_ref() {
+                    RequiredDefender::Player(selector) => {
+                        AttackTarget::Player(self.selected_player(selector, frame)?)
+                    }
+                    RequiredDefender::Object(selector) => {
+                        AttackTarget::Permanent(*self.select(selector, frame).first()?)
+                    }
+                    RequiredDefender::Exact(_) => return None,
+                };
+                Modification::AttackRequirement(Box::new(RequiredDefender::Exact(target)))
+            }
+            (Modification::SetChosenColor, _) => {
+                Modification::SetColors([chosen_color()?].into_iter().collect())
+            }
+            (Modification::AddChosenCreatureType, Some(ValueChoice::CreatureType(name))) => {
+                Modification::AddSubtypes(vec![name.clone()])
+            }
+            (Modification::AddChosenCreatureType, _) => return None,
+            (Modification::SetChosenBasicLandType, Some(ValueChoice::BasicLandType(name))) => {
+                Modification::SetBasicLandType(name.clone())
+            }
+            (Modification::SetChosenBasicLandType, _) => return None,
+            (Modification::SetEnchant(enchant), _) => {
+                use crate::state::effect::EnchantCreature;
+                let EnchantCreature::Selected(selector) = enchant.as_ref() else {
+                    return None;
+                };
+                let host = self
+                    .select(selector, frame)
+                    .into_iter()
+                    .next()
+                    .filter(|object| self.state.permanent_of(*object).is_some());
+                Modification::SetEnchant(Box::new(EnchantCreature::Exact(host)))
+            }
+            (modification, _) => modification.resolve(|value| self.effect_value(value, frame)),
+        };
+        if let Modification::Replacement(effect) = &mut modification {
+            if let ReplacementEffect::ModifyDamage {
+                source, transform, ..
+            } = effect.as_mut()
+            {
+                if matches!(source, DamageSource::Target) {
+                    // CR 115.1: an illegal target leaves no source to prevent.
+                    *source = DamageSource::Exact(match frame.primary_target()? {
+                        Target::StackSpell(id) => id,
+                        Target::Permanent(id) => self.permanent_object(id)?,
+                        _ => return None,
+                    });
+                } else if matches!(source, DamageSource::Selected) {
+                    let chosen = *frame.selected.first()?;
+                    let (_, pinned) = self
+                        .damage_source_choices()
+                        .into_iter()
+                        .find(|(offered, _)| *offered == chosen)?;
+                    *source = DamageSource::Exact(pinned);
+                }
+                if let DamageTransform::RedirectNext {
+                    to: to @ RedirectTarget::Selected,
+                    ..
+                } = transform
+                {
+                    *to = match frame.primary_target()? {
+                        Target::Permanent(id) => RedirectTarget::Exact(self.permanent_object(id)?),
+                        Target::Player(player) => RedirectTarget::ExactPlayer(player),
+                        _ => return None,
+                    };
+                }
+            }
+        }
+        if let Modification::GrantStatic(ability) = &mut modification {
+            match ability.as_mut() {
+                StaticAbility::Protection(quality @ SourceQuality::ChosenColor)
+                | StaticAbility::HexproofFrom(quality @ SourceQuality::ChosenColor) => {
+                    *quality = SourceQuality::Color(chosen_color()?);
+                }
+                StaticAbility::BlockRestriction(rule) => {
+                    use crate::state::card::BlockRestriction::*;
+                    let (CantBeBlockedBy(predicate) | CantBlock(predicate)) =
+                        rule.restriction.as_mut();
+                    if predicate.source_relation == Some(SourceRelation::ChosenColor) {
+                        predicate.source_relation = None;
+                        predicate.colors_any = vec![chosen_color()?];
+                    }
+                }
+                StaticAbility::CantBeTargetedBy {
+                    quality: quality @ SourceQuality::Opponents,
+                    ..
+                } => *quality = SourceQuality::OpponentsOf(frame.controller),
+                _ => {}
+            }
+        }
+        Some(modification)
     }
 
     fn apply_continuous_in_frame(
@@ -3799,168 +3871,45 @@ impl Game {
                 if affected.is_empty() {
                     return None;
                 }
-                let mut modification = match (modification, frame.chosen_value.as_deref()) {
-                    (Modification::AttackRequirement(defender), _) => {
-                        use crate::state::{effect::RequiredDefender, game_object::AttackTarget};
-                        let target = match defender.as_ref() {
-                            RequiredDefender::Player(selector) => {
-                                AttackTarget::Player(self.selected_player(selector, frame)?)
-                            }
-                            RequiredDefender::Object(selector) => {
-                                AttackTarget::Permanent(*self.select(selector, frame).first()?)
-                            }
-                            RequiredDefender::Exact(_) => return None,
-                        };
-                        Modification::AttackRequirement(Box::new(RequiredDefender::Exact(target)))
-                    }
-                    (
-                        Modification::SetChosenColor,
-                        Some(crate::state::permanent::ValueChoice::Color(color)),
-                    ) => Modification::SetColors([*color].into_iter().collect()),
-                    (Modification::SetChosenColor, _) => return None,
-                    (
-                        Modification::AddChosenCreatureType,
-                        Some(crate::state::permanent::ValueChoice::CreatureType(name)),
-                    ) => Modification::AddSubtypes(vec![name.clone()]),
-                    (Modification::AddChosenCreatureType, _) => return None,
-                    (
-                        Modification::SetChosenBasicLandType,
-                        Some(crate::state::permanent::ValueChoice::BasicLandType(name)),
-                    ) => Modification::SetBasicLandType(name.clone()),
-                    (Modification::SetChosenBasicLandType, _) => return None,
-                    (Modification::SetEnchant(enchant), _) => {
-                        use crate::state::effect::EnchantCreature;
-                        let EnchantCreature::Selected(selector) = enchant.as_ref() else {
-                            return None;
-                        };
-                        let host = self
-                            .select(selector, frame)
-                            .into_iter()
-                            .next()
-                            .filter(|object| self.state.permanent_of(*object).is_some());
-                        Modification::SetEnchant(Box::new(EnchantCreature::Exact(host)))
-                    }
-                    (Modification::GrantEmbalm, _) => {
-                        self.grant_embalm(frame, affected, *duration);
-                        return None;
-                    }
-                    // "Double the power ... of each creature": each recipient
-                    // reads its own amount, all before any record applies
-                    // (CR 701.10b, 608.2h).
-                    (modification, _)
-                        if modification
-                            .find_amount(|value| {
-                                ValueNeeds::AFFECTED.fits(value.needs()).then_some(())
-                            })
-                            .is_some() =>
-                    {
-                        let resolved: Vec<_> = affected
-                            .into_iter()
-                            .map(|recipient| {
-                                let env = GameValueEnv {
-                                    affected_object: match recipient {
-                                        Affected::Object(object) => Some(object),
-                                        Affected::Player(_)
-                                        | Affected::NextSpell(_)
-                                        | Affected::NextSpellOfType(_, _) => None,
-                                    },
-                                    ..GameValueEnv::resolving(self, frame)
-                                };
-                                let resolved =
-                                    modification.resolve(|value| evaluate_value(&env, value));
-                                (recipient, resolved)
-                            })
-                            .collect();
-                        for (recipient, modification) in resolved {
-                            self.apply_continuous_in_frame(
-                                frame,
-                                vec![recipient],
-                                modification,
-                                *duration,
-                            );
-                        }
-                        return None;
-                    }
-                    (modification, _) => {
-                        modification.resolve(|value| self.effect_value(value, frame))
-                    }
-                };
-                if let Modification::Replacement(effect) = &mut modification {
-                    if let ReplacementEffect::ModifyDamage {
-                        source, transform, ..
-                    } = effect.as_mut()
-                    {
-                        if matches!(source, DamageSource::Target) {
-                            // CR 115.1: an illegal target leaves no source to prevent.
-                            *source = DamageSource::Exact(match frame.primary_target()? {
-                                Target::StackSpell(id) => id,
-                                Target::Permanent(id) => self.permanent_object(id)?,
-                                _ => return None,
-                            });
-                        } else if matches!(source, DamageSource::Selected) {
-                            let chosen = *frame.selected.first()?;
-                            let (_, pinned) = self
-                                .damage_source_choices()
-                                .into_iter()
-                                .find(|(offered, _)| *offered == chosen)?;
-                            *source = DamageSource::Exact(pinned);
-                        }
-                        if let DamageTransform::RedirectNext {
-                            to: to @ RedirectTarget::Selected,
-                            ..
-                        } = transform
-                        {
-                            *to = match frame.primary_target()? {
-                                Target::Permanent(id) => {
-                                    RedirectTarget::Exact(self.permanent_object(id)?)
-                                }
-                                Target::Player(player) => RedirectTarget::ExactPlayer(player),
-                                _ => return None,
-                            };
-                        }
-                    }
+                if matches!(modification, Modification::GrantEmbalm) {
+                    self.grant_embalm(frame, affected, *duration);
+                    return None;
                 }
-                if let Modification::GrantStatic(ability) = &mut modification {
-                    match ability.as_mut() {
-                        StaticAbility::Protection(quality @ SourceQuality::ChosenColor) => {
-                            let Some(ValueChoice::Color(color)) = frame.chosen_value.as_deref()
-                            else {
-                                return None;
+                // "Double the power ... of each creature": each recipient
+                // reads its own amount, all before any record applies
+                // (CR 701.10b, 608.2h).
+                if modification
+                    .find_amount(|value| ValueNeeds::AFFECTED.fits(value.needs()).then_some(()))
+                    .is_some()
+                {
+                    let resolved: Vec<_> = affected
+                        .into_iter()
+                        .map(|recipient| {
+                            let env = GameValueEnv {
+                                affected_object: match recipient {
+                                    Affected::Object(object) => Some(object),
+                                    Affected::Player(_)
+                                    | Affected::NextSpell(_)
+                                    | Affected::NextSpellOfType(_, _) => None,
+                                },
+                                ..GameValueEnv::resolving(self, frame)
                             };
-                            *quality = SourceQuality::Color(*color);
-                        }
-                        // CR 611.2c: the color named by a resolving ability is
-                        // fixed as the effect is created, so a later naming
-                        // never rewrites an earlier grant.
-                        StaticAbility::HexproofFrom(quality @ SourceQuality::ChosenColor) => {
-                            let Some(ValueChoice::Color(color)) = frame.chosen_value.as_deref()
-                            else {
-                                return None;
-                            };
-                            *quality = SourceQuality::Color(*color);
-                        }
-                        StaticAbility::BlockRestriction(rule) => {
-                            use crate::state::card::BlockRestriction::*;
-                            let (CantBeBlockedBy(predicate) | CantBlock(predicate)) =
-                                rule.restriction.as_mut();
-                            if predicate.source_relation
-                                == Some(crate::state::predicate::SourceRelation::ChosenColor)
-                            {
-                                let Some(ValueChoice::Color(color)) = frame.chosen_value.as_deref()
-                                else {
-                                    return None;
-                                };
-                                predicate.source_relation = None;
-                                predicate.colors_any = vec![*color];
-                            }
-                        }
-                        StaticAbility::CantBeTargetedBy {
-                            quality: quality @ SourceQuality::Opponents,
-                            ..
-                        } => *quality = SourceQuality::OpponentsOf(frame.controller),
-                        _ => {}
+                            let resolved =
+                                modification.resolve(|value| evaluate_value(&env, value));
+                            (recipient, resolved)
+                        })
+                        .collect();
+                    for (recipient, modification) in resolved {
+                        self.apply_continuous_in_frame(
+                            frame,
+                            vec![recipient],
+                            modification,
+                            *duration,
+                        );
                     }
+                    return None;
                 }
+                let modification = self.bind_modification(modification, frame)?;
                 self.apply_continuous_in_frame(frame, affected, modification, *duration);
                 None
             }
@@ -5270,7 +5219,7 @@ impl Game {
                 }
             }
             Effect::SelectTargetRequirement { index } => {
-                frame.active_requirement = *index;
+                frame.targets.active = frame.targets.clause_id(*index)?;
                 None
             }
             Effect::TargetClause { .. } => unreachable!("clauses are bound before resolution"),
@@ -8015,6 +7964,7 @@ impl Game {
             }
             Effect::ForEachTarget { effects } => {
                 frame.iteration = Some(Box::new(TargetIteration {
+                    layout: frame.targets.layout.clone(),
                     remaining: frame.active_targets().collect(),
                     effects: effects.clone(),
                 }));
@@ -9380,7 +9330,7 @@ impl Game {
 
     pub(super) fn targets_for_characteristics<'a>(
         &'a self,
-        requirement: impl Into<TargetClauseRef<'a>>,
+        requirement: impl Into<BoundClause<'a>>,
         source: Option<AbilitySource>,
         linked_set: Option<AbilitySet>,
         targeting: TargetingSource,
@@ -9417,7 +9367,7 @@ impl Game {
     pub(crate) fn target_fits_clause<'a>(
         &self,
         target: Target,
-        requirement: impl Into<TargetClauseRef<'a>>,
+        requirement: impl Into<BoundClause<'a>>,
         targeting: &TargetingSource,
         source: Option<AbilitySource>,
         linked_set: Option<AbilitySet>,
@@ -9447,7 +9397,7 @@ impl Game {
     pub(super) fn target_fits_pending_spell_clause<'a>(
         &self,
         target: Target,
-        requirement: impl Into<TargetClauseRef<'a>>,
+        requirement: impl Into<BoundClause<'a>>,
         targeting: &TargetingSource,
         face: &PrintedCharacteristics,
         x: i32,
@@ -9467,7 +9417,7 @@ impl Game {
 
     fn target_clause_filter<'a>(
         &'a self,
-        requirement: TargetClauseRef<'a>,
+        requirement: BoundClause<'a>,
         targeting: TargetingSource,
         source: Option<AbilitySource>,
         x: i32,
@@ -9488,7 +9438,7 @@ impl Game {
         };
         let mut candidate = requirement.condition().map(|condition| {
             let mut frame = Box::new(announcement());
-            frame.targets.reserve(1);
+            frame.targets.slots.reserve(1);
             (condition, frame)
         });
         move |&target, asker| {
@@ -9509,10 +9459,10 @@ impl Game {
                 if !matches!(target, Target::Player(_)) {
                     return false;
                 }
-                frame.targets.clear();
-                frame.targets.push(ResolutionTarget {
+                frame.targets.slots.clear();
+                frame.targets.slots.push(ResolutionTarget {
                     target,
-                    requirement: 0,
+                    clause: ClauseId::default(),
                     legal: true,
                     division: 0,
                 });

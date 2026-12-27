@@ -96,6 +96,46 @@ impl CostModification {
         self
     }
 
+    /// The variable part of the price. Its condition and target filter
+    /// still apply to each matching spell at price lock.
+    pub fn amount(&self) -> Option<&EffectValue> {
+        let amount = match &self.change {
+            CostChange::Increase(amount) | CostChange::Reduce { amount, .. } => amount,
+            CostChange::IncreaseLife(value) => return Some(value),
+            CostChange::Alternative(_) | CostChange::Loyalty(_) => return None,
+        };
+        match amount {
+            ManaAmount::Generic(value) | ManaAmount::Repeated { count: value, .. } => Some(value),
+            ManaAmount::Mana(_) => None,
+        }
+    }
+
+    pub(crate) fn lock_amount(
+        self: &Arc<Self>,
+        mut read: impl FnMut(&EffectValue) -> i32,
+    ) -> Arc<Self> {
+        let Some(value) = self.amount() else {
+            return Arc::clone(self);
+        };
+        if matches!(value, EffectValue::Fixed(_)) {
+            return Arc::clone(self);
+        }
+        let mut locked = (**self).clone();
+        match &mut locked.change {
+            CostChange::Increase(amount) | CostChange::Reduce { amount, .. } => match amount {
+                ManaAmount::Generic(value) | ManaAmount::Repeated { count: value, .. } => {
+                    *value = EffectValue::Fixed(read(value).max(0));
+                }
+                ManaAmount::Mana(_) => {}
+            },
+            CostChange::IncreaseLife(value) => {
+                *value = EffectValue::Fixed(read(value).max(0));
+            }
+            CostChange::Alternative(_) | CostChange::Loyalty(_) => {}
+        }
+        Arc::new(locked)
+    }
+
     /// Whether moving a card out of `from` and onto the stack (CR 601.2a)
     /// can change this modifier's condition or amount. Only fixed amounts,
     /// counts of permanents or of cards in other zones, unfiltered color
@@ -104,18 +144,8 @@ impl CostModification {
     /// anything else (such as power/toughness, which CDAs like Maro can tie to
     /// hand size) may.
     pub fn reads_cast_move(&self, from: ZoneType) -> bool {
-        let amount = match &self.change {
-            CostChange::Increase(amount) | CostChange::Reduce { amount, .. } => match amount {
-                ManaAmount::Generic(value) => value_reads_zones(value, [from, ZoneType::Stack]),
-                ManaAmount::Mana(_) => false,
-                ManaAmount::Repeated { count, .. } => {
-                    value_reads_zones(count, [from, ZoneType::Stack])
-                }
-            },
-            CostChange::Alternative(_) | CostChange::Loyalty(_) => false,
-            CostChange::IncreaseLife(value) => value_reads_zones(value, [from, ZoneType::Stack]),
-        };
-        amount
+        self.amount()
+            .is_some_and(|value| value_reads_zones(value, [from, ZoneType::Stack]))
             || self
                 .condition
                 .as_ref()
@@ -472,6 +502,31 @@ mod tests {
         assert!(greatest_toughness.reads_cast_move(ZoneType::Hand));
         assert!(!vivid.reads_cast_move(ZoneType::Hand));
         assert!(filtered_colors.reads_cast_move(ZoneType::Hand));
+    }
+
+    #[test]
+    fn spell_cost_locks_repeated_mana_but_one_shot_prices_at_announcement() {
+        use crate::effect::Modification;
+        let modifier = Arc::new(CostModification::reduce_with_floor(
+            CostSubject::This,
+            ManaAmount::Repeated {
+                mana: ManaCost::default(),
+                count: EffectValue::X,
+            },
+            1,
+        ));
+        let resolve = |value: &EffectValue| {
+            assert_eq!(value, &EffectValue::X);
+            3
+        };
+        let locked = Modification::SpellCost(modifier.clone()).resolve(resolve);
+        let Modification::SpellCost(fixed) = locked else {
+            panic!()
+        };
+        assert_eq!(fixed.amount(), Some(&EffectValue::Fixed(3)));
+        assert_eq!(modifier.amount(), Some(&EffectValue::X));
+        let live = Modification::NextSpellCost(modifier.clone()).resolve(|_| panic!());
+        assert_eq!(live, Modification::NextSpellCost(modifier));
     }
 
     #[test]

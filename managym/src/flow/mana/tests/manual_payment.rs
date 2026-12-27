@@ -825,7 +825,7 @@ fn owned_activation_keeps_its_targets_and_effect_when_mana_ends_the_grant() {
             );
         };
         assert_eq!(ability.ability_index, 0);
-        assert_eq!(ability.effects, [damage]);
+        assert_eq!(ability.bound.displayed().as_ref(), [damage]);
         assert_eq!(ability.answers.chosen, [target]);
         assert_eq!(ability.x, i32::from(announces_x));
         for _ in 0..2 {
@@ -3532,7 +3532,7 @@ fn modal_activation_card_prices_base_and_bullet_once() {
         step_action(&mut game, pick).unwrap();
         assert_eq!(game.pooled_mana(player), Mana::default());
         assert!(
-            matches!(game.state.stack_objects.last(), Some(StackObject::ActivatedAbility(a)) if a.chosen_modes == [0])
+            matches!(game.state.stack_objects.last(), Some(StackObject::ActivatedAbility(a)) if a.bound.chosen_modes().as_slice() == [0])
         );
     }
 }
@@ -3579,7 +3579,7 @@ fn modal_activation_discount_applies_to_the_required_pair() {
     }
     assert_eq!(game.pooled_mana(player), Mana::default());
     assert!(
-        matches!(game.state.stack_objects.last(), Some(StackObject::ActivatedAbility(a)) if a.chosen_modes == [1,2])
+        matches!(game.state.stack_objects.last(), Some(StackObject::ActivatedAbility(a)) if a.bound.chosen_modes().as_slice() == [1,2])
     );
 }
 

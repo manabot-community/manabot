@@ -776,7 +776,7 @@ fn public_facts_modal_cast_commits_after_both_targets() {
     assert_eq!(chosen_spell_modes(announcement).collect::<Vec<_>>(), [0, 1]);
     assert!(
         matches!(game.state.stack_objects.last(), Some(StackObject::Spell(spell))
-        if spell.chosen_modes == [0, 1] && spell.answers.chosen.is_empty())
+        if spell.bound.chosen_modes().as_slice() == [0, 1] && spell.answers.chosen.is_empty())
     );
     assert_eq!(fact_log(&game).cursor(), 0);
 

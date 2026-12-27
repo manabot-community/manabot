@@ -203,7 +203,7 @@ fn modal_activated_limits_and_history_follow_the_slot() {
             }];
         activate(&mut s, source, 0);
         choose_mode(&mut s, 1);
-        assert_eq!(top_activation(&s).chosen_modes, [1]);
+        assert_eq!(top_activation(&s).bound.chosen_modes().as_slice(), [1]);
         settle(&mut s);
         assert!(!offers_ability(&mut s, source, 1));
         if once_only || once_each_turn {

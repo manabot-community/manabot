@@ -1,5 +1,4 @@
 mod permanent;
-use crate::flow::spell_program::SpellProgram;
 pub use permanent::{CharacteristicsData, PermanentData};
 
 use crate::cards::names::NameOption;
@@ -2952,20 +2951,18 @@ impl Observation {
                     StackObject::Spell(spell) => {
                         let card = &game.state[spell.object];
                         let mut details = Vec::new();
-                        if spell.chosen_modes.len() > 1 {
+                        if spell.bound.mode_count() > 1 {
                             use super::ability_description::effects_description;
-                            // Each mode numbers its own target clauses (CR 700.2).
-                            let costs = &spell.announced_costs;
-                            let chosen = &spell.chosen_modes;
-                            details.push(match card.spell_modes() {
-                                Some(modes) if costs.spliced().next().is_none() => modes
-                                    .selected_modes(chosen)
-                                    .map(effects_description)
+                            details.push(if spell.bound.has_splice() {
+                                effects_description(&spell.bound.displayed())
+                            } else {
+                                spell
+                                    .bound
+                                    .segments()
+                                    .iter()
+                                    .map(|segment| effects_description(segment.effects()))
                                     .collect::<Vec<_>>()
-                                    .join(". "),
-                                _ => effects_description(
-                                    &SpellProgram::new(card, chosen, costs).effects(),
-                                ),
+                                    .join(". ")
                             });
                         }
                         if spell.answers.divisions.iter().any(|&amount| amount > 0) {
@@ -2986,9 +2983,9 @@ impl Observation {
                         (!details.is_empty())
                             .then(|| format!("{} — {}", card.name, details.join("; ")))
                     }
-                    StackObject::ActivatedAbility(a) => {
-                        Some(super::ability_description::effects_description(&a.effects))
-                    }
+                    StackObject::ActivatedAbility(a) => Some(
+                        super::ability_description::effects_description(&a.bound.displayed()),
+                    ),
                     StackObject::TriggeredAbility(a) => {
                         let mut text = descriptions.stacked(game, a);
                         if let Some(event) = a
@@ -3033,17 +3030,7 @@ impl Observation {
                     .map(|lki| lki.presentation_id.0 as i32),
                 _ => None,
             },
-            chosen_mode: match stack_object {
-                StackObject::Spell(spell) => {
-                    crate::state::ability::single_mode(&spell.chosen_modes)
-                }
-                StackObject::TriggeredAbility(trigger) => {
-                    crate::state::ability::single_mode(&trigger.chosen_modes)
-                }
-                StackObject::ActivatedAbility(a) => {
-                    crate::state::ability::single_mode(&a.chosen_modes)
-                }
-            },
+            chosen_mode: crate::state::ability::single_mode(&stack_object.bound().chosen_modes()),
             ability_index: shown_source
                 .then(|| stack_object.ability_index())
                 .flatten()
@@ -3061,7 +3048,7 @@ impl Observation {
             kicked: stack_object.kicked(),
             buyback: matches!(stack_object, StackObject::Spell(spell) if spell.announced_costs.was_buyback_paid()),
             evidence_collected: matches!(stack_object, StackObject::Spell(spell) if spell.announced_costs.was_evidence_collected()),
-            cast_condition_met: matches!(stack_object, StackObject::Spell(spell) if spell.cast_condition_met),
+            cast_condition_met: matches!(stack_object, StackObject::Spell(spell) if spell.cast_condition_met()),
             additional_cost_count: game
                 .stack_additional_count(stack_object)
                 .map_or(0, |(_, n)| n),

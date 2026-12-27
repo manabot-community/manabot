@@ -18,7 +18,6 @@ pub(crate) mod slabs;
 pub(crate) mod tests;
 mod words;
 
-use crate::flow::spell_program::SpellProgram;
 use words::{AnswerLabel, AskTerm, TextTerm};
 
 #[cfg(feature = "python")]
@@ -856,7 +855,7 @@ impl Projection<'_> {
         self.sideboard(seats, actions);
         for item in game.state.stack_objects.iter() {
             let node = self.targets[&item.as_target()];
-            self.stack_links(node, item, &Instructions::stack(game, item, None))?;
+            self.stack_links(node, item, &Instructions::stack(item))?;
         }
         for control in game.state.turn.player_controls.iter() {
             let mut text = program(&Effect::ControlPlayer {
@@ -1104,7 +1103,7 @@ impl Projection<'_> {
                         card.definition_id
                     },
                     s.profile,
-                    &SpellProgram::new(card, &s.chosen_modes, &s.announced_costs).effects(),
+                    &s.bound.displayed(),
                     s.leave_stack,
                 )?;
                 for (definition, _) in s.announced_costs.spliced() {
@@ -1127,7 +1126,7 @@ impl Projection<'_> {
                         )?,
                     ));
                 }
-                if s.cast_condition_met {
+                if s.cast_condition_met() {
                     self.nodes[node]
                         .programs
                         .push(vec![TextTerm::CastConditionMet.word()]);
@@ -1159,12 +1158,12 @@ impl Projection<'_> {
             StackObject::TriggeredAbility(t) => self.node(
                 NodeData::Effect(ability),
                 t.source_definition_id,
-                program(&stacked_trigger_rule(t).shown(Some(&t.chosen_modes)))?,
+                program(&stacked_trigger_rule(t).shown(Some(&t.bound)))?,
             ),
             StackObject::ActivatedAbility(a) => self.node(
                 NodeData::Effect(ability),
                 Some(a.source_definition_id),
-                program(&a.effects)?,
+                program(&a.bound.displayed())?,
             ),
         };
         if copy_face.is_none() {
@@ -1239,7 +1238,7 @@ impl Projection<'_> {
             node,
             text,
             item.targets(),
-            item.target_req_indices(),
+            &item.answers().clauses,
             item.target_divisions(),
         )
     }
@@ -1513,11 +1512,13 @@ impl Projection<'_> {
         source: usize,
         text: &Instructions<'_>,
         targets: &[Target],
-        requirements: &[usize],
+        requirements: &[crate::state::bound_program::ClauseId],
         divisions: &[i32],
     ) -> Result<(), PolicyInputError> {
         for (slot, target) in targets.iter().enumerate() {
-            let requirement = requirements.get(slot).copied().unwrap_or(0);
+            let requirement = *requirements
+                .get(slot)
+                .ok_or_else(|| PolicyInputError::projection("target missing clause"))?;
             self.bind_target(
                 source,
                 text,
@@ -1534,7 +1535,7 @@ impl Projection<'_> {
         &mut self,
         source: usize,
         text: &Instructions<'_>,
-        requirement: usize,
+        requirement: crate::state::bound_program::ClauseId,
         target: Target,
         role: Relation,
         division: Option<&i32>,

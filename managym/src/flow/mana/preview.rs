@@ -3,7 +3,6 @@
 use super::*;
 use crate::agent::ability_description::cost_description;
 use crate::experience::{PooledManaView, SubjectRef};
-use crate::flow::spell_program::SpellProgram;
 use crate::flow::{
     game::{CastChoiceStep, CastChoices},
     payment::CostComponent,
@@ -268,25 +267,17 @@ impl Game {
             }
             Action::ChooseTarget { target, .. } => match &self.pending_choice {
                 Some(PendingChoice::ChooseTargets { targeting, .. }) => {
-                    let card = targeting.cast.spell(&self.state[targeting.object]);
                     let owed =
                         self.spell_cost_components(player, targeting.object, &targeting.cast, &[]);
                     if will_owe_a_choice(&owed) {
                         return Ok(PaymentPreview::needs_additional_cost());
                     }
                     helped = any_help(&owed);
-                    let requirements = SpellProgram::new(
-                        card,
-                        &targeting.chosen_modes,
+                    let completes = targeting.targets.next_pick_completes(
+                        &targeting.bound,
+                        i32::from(targeting.cast.x),
                         &targeting.cast.announced_costs,
-                    )
-                    .requirements();
-                    let completes = targeting.targets.clause + 1 == requirements.len()
-                        && targeting.targets.current_count() + 1
-                            >= requirements[targeting.targets.clause].max_for(
-                                i32::from(targeting.cast.x),
-                                &targeting.cast.announced_costs,
-                            );
+                    );
                     if self.spell_priced_by_targets(targeting.object, &targeting.cast) && !completes
                     {
                         return Ok(PaymentPreview::message(PaymentPreviewState::NeedsChoice,
@@ -305,12 +296,11 @@ impl Game {
                     if self.activation_priced_by_targets(player, &targeting.ability) =>
                 {
                     let ability = &targeting.ability;
-                    let requirements =
-                        ability.target_requirements_for_modes(&targeting.chosen_modes);
-                    let completes = targeting.targets.clause + 1 == requirements.len()
-                        && targeting.targets.current_count() + 1
-                            >= requirements[targeting.targets.clause]
-                                .max_for(targeting.x, &AnnouncedCosts::NONE);
+                    let completes = targeting.targets.next_pick_completes(
+                        &targeting.bound,
+                        targeting.x,
+                        &AnnouncedCosts::NONE,
+                    );
                     if !completes {
                         return Ok(PaymentPreview::message(
                             PaymentPreviewState::NeedsChoice,

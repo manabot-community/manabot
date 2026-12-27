@@ -475,12 +475,13 @@ impl Game {
                     match targets {
                         Some(targets) => targets.iter().copied().any(earns),
                         None => {
-                            let requirements = super::spell_program::SpellProgram::new(
-                                card_ref,
-                                &[],
-                                &cast.announced_costs,
-                            )
-                            .requirements();
+                            let requirements = crate::state::ability::clause_requirements(
+                                super::spell_program::candidate_clauses(
+                                    card_ref,
+                                    &[],
+                                    &cast.announced_costs,
+                                ),
+                            );
                             // A clause the caster may leave empty (min 0) never
                             // forces the tax; each required clause is judged alone.
                             requirements.iter().any(|requirement| {
@@ -539,8 +540,11 @@ impl Game {
         let battlefield = &board.play_rules[player.0].spell_cost_modifiers;
         let permission = self.cast_play_permission(object, cast);
         let requirements = std::cell::LazyCell::new(|| {
-            super::spell_program::SpellProgram::new(card_ref, &[], &cast.announced_costs)
-                .requirements()
+            crate::state::ability::clause_requirements(super::spell_program::candidate_clauses(
+                card_ref,
+                &[],
+                &cast.announced_costs,
+            ))
         });
         let candidates = || {
             requirements.iter().flat_map(|requirement| {

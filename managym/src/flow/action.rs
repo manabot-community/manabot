@@ -450,8 +450,19 @@ impl Game {
                             ) if play.terms.leave_stack == LeaveStack::Exile => {
                                 "with granted flashback".into()
                             }
-                            (_, PlayScope::ThisCard(ZoneType::Graveyard), _) => {
+                            (
+                                _,
+                                PlayScope::ThisCard(ZoneType::Graveyard)
+                                | PlayScope::Zone {
+                                    zone: ZoneType::Graveyard,
+                                    ..
+                                },
+                                _,
+                            ) => {
                                 match play.terms.additional_costs.as_slice() {
+                                    [crate::state::ability::PaymentCost::Forage] => {
+                                        "from graveyard by foraging".into()
+                                    }
                                     [crate::state::ability::PaymentCost::RemoveCounters {
                                         count,
                                         ..
@@ -1169,8 +1180,11 @@ impl Game {
                         _ => false,
                     }
                 })?;
-                self.stack_target_requirements(resolving, None)
-                    .get(frame.active_requirement)
+                resolving
+                    .bound()
+                    .clauses()
+                    .into_iter()
+                    .find(|r| r.id == frame.targets.active)
                     .map(|requirement| requirement.spec.clone())
             });
         effects_description_for(spec.as_ref(), effects)
@@ -2565,7 +2579,7 @@ impl Game {
                     t.ability_index,
                     &t.ability,
                     t.x,
-                    &t.chosen_modes,
+                    &t.bound.chosen_modes(),
                 ) else {
                     return None;
                 };
