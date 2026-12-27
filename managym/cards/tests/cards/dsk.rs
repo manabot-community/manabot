@@ -11426,3 +11426,63 @@ fn reluctant_role_model_copies_minus_one_counters_from_a_dying_creature() {
     assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 1);
     assert_eq!(creature_stats(&s, giant), (2, 2));
 }
+
+#[test]
+fn orphans_of_the_wheat_can_tap_itself_when_it_has_vigilance() {
+    let mut s = five_color_unfunded_setup(&["Orphans of the Wheat"]);
+    let orphans = s.force_permanent_on_battlefield(0, "Orphans of the Wheat");
+    clear_summoning_sickness(&mut s, orphans);
+    set_counters(&mut s, orphans, CounterKind::Vigilance, 1);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[orphans]);
+    assert!(
+        !permanent(&s, orphans).tapped,
+        "vigilance leaves it untapped"
+    );
+    resolve_top(&mut s);
+    let object = permanent(&s, orphans).object;
+    select_card(&mut s, object);
+    settle(&mut s);
+    assert!(permanent(&s, orphans).tapped);
+    assert_eq!(creature_stats(&s, orphans), (3, 2));
+}
+
+#[test]
+fn popular_egotist_triggers_for_each_permanent_sacrificed_at_once() {
+    let mut s = five_color_unfunded_setup(&["Popular Egotist", "Gray Ogre", "Blasphemous Edict"]);
+    s.force_permanent_on_battlefield(0, "Popular Egotist");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let (mine, theirs) = (s.life(0), s.life(1));
+    s.set_player_mana_pool(0, "3BB");
+    cast(&mut s, "Blasphemous Edict");
+    settle(&mut s);
+    assert_eq!(s.life(0), mine + 2, "Egotist and Ogre each trigger it");
+    assert_eq!(s.life(1), theirs - 2);
+}
+
+#[test]
+fn ragged_playmate_cannot_unblock_an_already_blocked_creature() {
+    let mut s = five_color_setup(&["Ragged Playmate", "Gray Ogre"]);
+    let playmate = s.force_permanent_on_battlefield(0, "Ragged Playmate");
+    clear_summoning_sickness(&mut s, playmate);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let blocker_card = card_of(&s, blocker);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[ogre]);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, playmate, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(
+        s.life(1),
+        20,
+        "the blocked Ogre dealt no damage to the player"
+    );
+    assert_ne!(zone_of(&s, blocker_card), Some(ZoneType::Battlefield));
+}
