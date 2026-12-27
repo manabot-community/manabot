@@ -6634,6 +6634,40 @@ mod permanents_part_one {
         assert!(door.has_designation(Designation::LeftDoorUnlocked));
     }
 
+    /// Locker Room: "one or more creatures" deals combat damage draws once,
+    /// and only after the door is unlocked.
+    #[test]
+    fn locker_room_draws_once_when_creatures_connect() {
+        use crate::support::game::clear_summoning_sickness;
+        use managym::flow::turn::StepKind;
+        const POOL: &str = "Bottomless Pool // Locker Room";
+        let mut s = five_color_setup(&[POOL, "Gray Ogre"]);
+        let card = move_to_hand(&mut s, POOL);
+        crate::support::play::cast_profile(&mut s, card, SpellProfile::SplitRight);
+        settle(&mut s);
+        let ogres = [
+            s.force_permanent_on_battlefield(0, "Gray Ogre"),
+            s.force_permanent_on_battlefield(0, "Gray Ogre"),
+        ];
+        for ogre in ogres {
+            clear_summoning_sickness(&mut s, ogre);
+        }
+        let hand = |s: &Scenario| {
+            s.game()
+                .state
+                .zones
+                .zone_objects(ZoneType::Hand, PlayerId(0))
+                .len()
+        };
+        let before = hand(&s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &ogres);
+        s.advance_to_active_step(0, StepKind::CombatDamage);
+        settle(&mut s);
+        assert_eq!(s.life(1), 16);
+        assert_eq!(hand(&s), before + 1);
+    }
+
     #[test]
     fn valgavoths_lair_enters_tapped_and_taps_for_the_chosen_color() {
         use crate::support::play::{choose_entry_value, tap_for_mana};
