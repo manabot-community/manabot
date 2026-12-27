@@ -52,7 +52,7 @@ fn wood_elves_puts_any_forest_card_onto_the_battlefield_untapped() {
     let offered = offered_cards(&s);
     let names: std::collections::BTreeSet<_> = offered
         .iter()
-        .map(|card| s.game().state[*card].name.clone())
+        .map(|card| s.game().state[*card].name.to_string())
         .collect();
     assert_eq!(
         names,

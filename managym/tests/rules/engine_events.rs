@@ -514,11 +514,12 @@ fn block_restriction_respects_effective_power() {
     s.game_mut().state[attacker_card]
         .statics
         .push(StaticAbility::BlockRestriction(
-            StaticBlockRestriction::this(BlockRestriction::CantBeBlockedBy(CardPredicate {
-                card_type: Some(CardType::Creature),
-                max_power: Some(2),
-                ..Default::default()
-            })),
+            StaticBlockRestriction::this(BlockRestriction::CantBeBlockedBy(
+                CardPredicate::default().with(|fields| {
+                    fields.card_type = Some(CardType::Creature);
+                    fields.max_power = Some(2);
+                }),
+            )),
         ));
 
     let weak = s.force_permanent_on_battlefield(1, "Gray Ogre");

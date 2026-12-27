@@ -146,10 +146,7 @@ fn cr_601_2c_target_uniqueness_is_per_clause() {
         .enumerate()
         .map(|(index, card_type)| Effect::TargetClause {
             requirement: Box::new(TargetRequirement::one(TargetSpec::permanent(
-                CardPredicate {
-                    card_type: Some(card_type),
-                    ..Default::default()
-                },
+                CardPredicate::card_type(card_type),
             ))),
             effects: vec![Effect::destroy(ObjectSelector::ClauseTarget(index))],
         })
@@ -641,10 +638,9 @@ fn cr_601_2f_next_spell_cost_is_spent_if_it_matched_when_the_cost_was_locked() {
     let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
     let giant = move_to_hand(&mut s, "Hill Giant");
     s.set_player_mana_pool(0, "R");
-    let tapped_artifacts = ObjectSelector::each_you_control(CardPredicate {
-        tapped: true,
-        ..CardPredicate::card_type(CardType::Artifact)
-    });
+    let tapped_artifacts = ObjectSelector::each_you_control(
+        CardPredicate::card_type(CardType::Artifact).with(|fields| fields.tapped = true),
+    );
     let tapped_artifact = Condition::at_least(tapped_artifacts.count(), 1);
     let mut timestamps = Vec::new();
     for condition in [

@@ -1888,10 +1888,7 @@ mod schedule_tests {
                 after_main: false,
             },
             AdditionalCombat {
-                attackers: Some(CardPredicate {
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                }),
+                attackers: Some(CardPredicate::card_type(CardType::Land)),
                 followed_by_main: false,
                 after_main: false,
             },

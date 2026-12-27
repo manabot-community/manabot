@@ -48,6 +48,25 @@ fn effects_have_one_flat_shape() {
 }
 
 #[test]
+fn predicate_damage_and_alternatives_survive_authoring_and_catalog_bytes() {
+    let text = r#"{"any_of": [{"card_types_any": ["Land"]}, {"dealt_damage_this_turn": true}], "none_of": [{"has_dealt_damage_this_turn": true}]}"#;
+    let compiled: CardPredicate = read(text);
+    assert_eq!(binary(&compiled).to_json().to_string(), text);
+}
+
+#[test]
+fn subtype_predicates_keep_authored_order_and_spelling_across_the_catalog() {
+    let text = r#"{"subtypes_any": ["Time Lord", "Angel", "Time Lord"], "subtype": "Wizard"}"#;
+    let predicate: CardPredicate = read(text);
+    let decoded = binary(&predicate);
+    assert_eq!(decoded.to_json().to_string(), text);
+    assert!(decoded.matches_subtypes(&["Wizard".into(), "Angel".into()], false));
+    assert!(!decoded.matches_subtypes(&["Angel".into()], false));
+    assert!(decoded.matches_subtypes(&[], true));
+    assert!(!CardPredicate::subtype("Equipment").matches_subtypes(&[], true));
+}
+
+#[test]
 fn a_card_survives_json_and_the_catalog_unchanged() {
     let card = card(&format!(
         r#""mana_cost": "{{X}}{{2}}{{W/U}}{{2/R}}{{G/P}}{{R}}", "types": ["Creature"], "subtypes": ["Wizard"], "power": 0, "toughness": 3, "keywords": ["flying", "first_strike"], "spell_effects": [{BOLT}, {COUNTER}], "abilities": [{{"Triggered": {{"condition": {{"when": "Trains", "subject": "This"}}, "program": [{COUNTER}]}}}}], "inset": {{"Adventure": {{"name": "Side", "mana_cost": "{{0}}", "types": ["Instant"]}}}}, "back_face": {{"name": "Back", "types": ["Land"]}}"#
@@ -207,7 +226,7 @@ fn validation_rejects_what_the_shape_allows() {
     assert!(broken(defining).contains("characteristic-defining"));
 
     let mut unnamed = card("\"types\": [\"Land\"]");
-    unnamed.printed.name.clear();
+    unnamed.printed.name = Default::default();
     assert!(broken(unnamed).contains("name"));
 
     let mut modal = card(r#""types": ["Land"]"#);

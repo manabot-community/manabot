@@ -366,10 +366,9 @@ fn each_selector_earthbends_every_selected_land() {
         source,
         vec![Effect::Earthbend {
             count: EffectValue::Fixed(2),
-            what: ObjectSelector::each_you_control(CardPredicate {
-                card_type: Some(managym::state::card::CardType::Land),
-                ..Default::default()
-            }),
+            what: ObjectSelector::each_you_control(CardPredicate::card_type(
+                managym::state::card::CardType::Land,
+            )),
         }],
     );
     s.pass_priority();
@@ -493,17 +492,13 @@ fn cr_608_2j_a_white_black_creature_is_black_and_not_nonblack() {
     let spell = move_to_hand(&mut s, "Day of Judgment");
     for (predicate, expected_zone) in [
         (
-            CardPredicate {
-                colors_any: vec![Color::Black],
-                ..CardPredicate::creature()
-            },
+            CardPredicate::creature().with(|fields| fields.colors_any = vec![Color::Black]),
             ZoneType::Graveyard,
         ),
         (
-            CardPredicate::creature().and_not(CardPredicate {
-                colors_any: vec![Color::Black],
-                ..Default::default()
-            }),
+            CardPredicate::creature().and_not(
+                CardPredicate::default().with(|fields| fields.colors_any = vec![Color::Black]),
+            ),
             ZoneType::Battlefield,
         ),
     ] {

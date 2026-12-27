@@ -10952,7 +10952,7 @@ fn rowans_grim_search_bargained_keeps_the_chosen_cards_and_bins_the_rest() {
         // Moving a card gives it a new object id (CR 400.7): compare by name.
         let mut kept_names: Vec<String> = kept
             .iter()
-            .map(|&card| s.game().state[card].name.clone())
+            .map(|&card| s.game().state[card].name.to_string())
             .collect();
         for &card in &kept {
             select_card(&mut s, card);
@@ -10961,7 +10961,7 @@ fn rowans_grim_search_bargained_keeps_the_chosen_cards_and_bins_the_rest() {
         assert_eq!(hand(&s, 0).len(), 2, "keep {keep}");
         let mut drawn: Vec<String> = hand(&s, 0)
             .iter()
-            .map(|&card| s.game().state[card].name.clone())
+            .map(|&card| s.game().state[card].name.to_string())
             .collect();
         kept_names.sort();
         drawn.sort();

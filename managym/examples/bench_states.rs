@@ -445,7 +445,7 @@ fn inline_seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
                 .definitions()
                 .filter(|d| d.key.starts_with("fdn."))
                 .take(size)
-                .map(|d| d.printed.name.clone())
+                .map(|d| d.printed.name.to_string())
                 .collect();
         }
         name if vow::is_state(name) => vow::seats(name, size, seats),
@@ -2895,7 +2895,7 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
                 let Action::CastSpell { object, .. } = action else {
                     continue;
                 };
-                let name = priority.fixture_game_mut().state[*object].name.clone();
+                let name = priority.fixture_game_mut().state[*object].name.to_string();
                 let mut cast = root.fork().unwrap();
                 cast.step(index as i64).unwrap();
                 if cast.action_space_kind() == Some(ActionSpaceKind::ChooseTarget) {
@@ -3550,7 +3550,7 @@ fn run(
                     let def = default_content_pack()
                         .definition(state.cards[id].definition)
                         .unwrap();
-                    *main.entry(def.name.clone()).or_default() += 1;
+                    *main.entry(def.name.to_string()).or_default() += 1;
                 }
             }
             configs

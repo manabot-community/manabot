@@ -2133,7 +2133,7 @@ fn valki_activated_in_response_to_itself_chooses_on_resolution() {
     );
     assert_eq!(s.action_space().actions.len(), 2);
     s.step_action(0);
-    let first = s.game().characteristics(valki_permanent).name.clone();
+    let first = s.game().characteristics(valki_permanent).name.to_string();
     assert!(
         ["Hill Giant", "Giant Spider"].contains(&first.as_str()),
         "{first}"
@@ -2149,7 +2149,7 @@ fn valki_activated_in_response_to_itself_chooses_on_resolution() {
         managym::agent::action::ActionSpaceKind::LookAndSelect
     );
     s.step_action(1);
-    let second = s.game().characteristics(valki_permanent).name.clone();
+    let second = s.game().characteristics(valki_permanent).name.to_string();
     assert!(
         ["Hill Giant", "Giant Spider"].contains(&second.as_str()),
         "{second}"

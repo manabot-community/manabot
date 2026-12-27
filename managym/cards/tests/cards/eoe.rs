@@ -4065,11 +4065,7 @@ fn warp_starfield_shepherd_finds_a_plains_or_a_one_drop() {
     enter_until_decision(&mut s, "Starfield Shepherd");
     let mut names: Vec<_> = offered_cards(&s)
         .into_iter()
-        .map(|card| {
-            crate::support::inspect::current_object(&s, card)
-                .name
-                .clone()
-        })
+        .map(|card| crate::support::inspect::current_object(&s, card).name)
         .collect();
     names.sort();
     names.dedup();

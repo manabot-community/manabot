@@ -920,7 +920,7 @@ fn magus_board(names: &[&str]) -> (Scenario, PermanentId) {
 
 fn land_subtypes(s: &Scenario, id: PermanentId) -> Vec<String> {
     let view = s.game().characteristics(id);
-    view.subtypes.iter().cloned().collect()
+    view.subtypes.iter().map(ToString::to_string).collect()
 }
 
 /// Oracle rulings (2021-03-19): nonbasic lands lose their land types and

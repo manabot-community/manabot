@@ -8816,10 +8816,9 @@ fn board_mana_restricted_to_mana_value_four_offers_only_x_three_or_more() {
     clear_summoning_sickness(&mut s, source);
     s.force_permanent_on_battlefield(1, "Hill Giant");
     let restriction = ManaRestriction::only_predicates(
-        [SpendPredicate::Spell(CardPredicate {
-            min_mana_value: Some(4),
-            ..CardPredicate::default()
-        })]
+        [SpendPredicate::Spell(
+            CardPredicate::default().with(|fields| fields.min_mana_value = Some(4)),
+        )]
         .into(),
     );
     until_end_of_turn(
