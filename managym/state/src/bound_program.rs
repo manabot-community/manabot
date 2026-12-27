@@ -30,8 +30,11 @@ impl ClauseId {
 
 /// End of each segment in the v61 target list. Only needed when a saved
 /// choice or suspended frame can span segments. Empty segments repeat an end.
+/// Thin `Arc<SmallVec<...>>` keeps the inline option at one machine word (8B
+/// vs 16B for `Option<Arc<[u32]>>`), keeping `EffectFrame` inside
+/// `TrackedState`'s inline ceiling while keeping 2-4 segments in one heap alloc.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ClauseLayout(Option<Arc<[u32]>>);
+pub struct ClauseLayout(Option<Arc<SmallVec<[u32; 4]>>>);
 
 impl Walk for ClauseLayout {
     fn walk(&self, _: &mut dyn Visitor) {}
@@ -41,13 +44,15 @@ impl ClauseLayout {
     pub fn new(segments: &[BoundSegment]) -> Self {
         Self((segments.len() > 1).then(|| {
             let mut end = 0;
-            segments
-                .iter()
-                .map(|segment| {
-                    end += u32::from(segment.facts.clauses);
-                    end
-                })
-                .collect()
+            Arc::new(
+                segments
+                    .iter()
+                    .map(|segment| {
+                        end += u32::from(segment.facts.clauses);
+                        end
+                    })
+                    .collect(),
+            )
         }))
     }
 
@@ -86,7 +91,7 @@ impl ClauseLayout {
             return None;
         }
         let mut bases = Vec::new();
-        for &end in self.0.as_deref()? {
+        for &end in self.0.as_deref()?.as_slice() {
             bases.resize(end as usize, bases.len());
         }
         Some(bases)
@@ -447,6 +452,7 @@ fn single_spell_is_inline() {
     let bound = BoundProgram::spell(&face, &[], None).unwrap();
     assert!(!bound.segments.spilled());
     assert!(std::mem::size_of::<BoundProgram>() <= 56);
+    assert!(std::mem::size_of::<ClauseLayout>() <= 8);
     let fork = bound.clone();
     assert!(
         matches!(&fork.segments[0].source, ProgramRef::Spell(shared) if Arc::ptr_eq(&face, shared))

@@ -19487,6 +19487,7 @@ fn sozin_payment_setup() -> Scenario {
         .unwrap()
         .frame
         .targets
+        .slots
         .is_empty());
     s
 }
