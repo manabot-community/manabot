@@ -743,7 +743,7 @@ fn expend_counts_final_payment_instead_of_mana_value() {
                 card
             }
             "Savor" => {
-                s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+                s.force_permanent_on_battlefield(0, "Thalia, Guardian of Thraben");
                 let card = cast(&mut s, spell);
                 assert!(s.choose_target(Target::Permanent(victim)));
                 card
@@ -10828,7 +10828,7 @@ mod eluge_the_shoreless_sea {
     fn cost_increases_apply_before_the_reduction() {
         // Thalia taxes Consider to {1}{U}; three reductions leave nothing, not {1}.
         let mut s = eluge(3);
-        s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+        s.force_permanent_on_battlefield(0, "Thalia, Guardian of Thraben");
         s.set_player_mana_pool(0, "U");
         cast(&mut s, "Consider");
         assert_eq!(top_spell(&s).spent.total(), 0);
@@ -13760,6 +13760,50 @@ mod creatures_part_four_interactions {
         assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
     }
 
+    /// Only creatures Vren exiled in place of dying count: a discarded, milled
+    /// or otherwise exiled-from-hand card is not one.
+    #[test]
+    fn vren_makes_no_rat_for_cards_discarded_milled_or_exiled_elsewhere() {
+        use crate::support::game::force_new_card_in_hand;
+        let mut s = auto(&["Vren, the Relentless", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Vren, the Relentless");
+        let discarded = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let exiled = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let milled = crate::support::game::pin_library_top(&mut s, 1, &["Gray Ogre"])[0];
+        s.game_mut().move_object(discarded, ZoneType::Graveyard);
+        s.game_mut().move_object(milled, ZoneType::Graveyard);
+        s.game_mut().move_object(exiled, ZoneType::Exile);
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 2, "not replaced");
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 1);
+        s.advance_to_step(StepKind::PostcombatMain);
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Rat Token").is_empty());
+    }
+
+    #[test]
+    fn wax_wane_witness_triggers_once_for_life_gained_for_each_of_something() {
+        let mut s = auto(&[
+            "Valley Rotcaller",
+            "Wax-Wane Witness",
+            "Bakersbane Duo",
+            "Valley Flamecaller",
+            "Gray Ogre",
+        ]);
+        let caller = s.force_permanent_on_battlefield(0, "Valley Rotcaller");
+        clear_summoning_sickness(&mut s, caller);
+        let witness = s.force_permanent_on_battlefield(0, "Wax-Wane Witness");
+        s.force_permanent_on_battlefield(0, "Bakersbane Duo");
+        s.force_permanent_on_battlefield(0, "Valley Flamecaller");
+        let before = pt(&s, witness);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, caller);
+        settle(&mut s);
+        s.assert_life(0, 23);
+        assert_eq!(pt(&s, witness).0, before.0 + 1, "three life, one trigger");
+    }
+
     #[test]
     fn wax_wane_witness_triggers_once_per_lifelink_source_dealing_combat_damage() {
         let mut s = auto(&["Wax-Wane Witness", "Felidar Savior", "Guarded Heir"]);
@@ -13939,6 +13983,113 @@ mod creatures_part_four_interactions {
         let s = cruelclaw_hit(0);
         assert!(!ogre_window(&s));
         assert_eq!(s.zone_size(0, ZoneType::Exile), 2);
+    }
+
+    /// Cruelclaw connects over `Forest`, `spell` with a Shock to discard;
+    /// `prepare` runs before combat. The cast window (if any) is left open.
+    fn cruelclaw_over(
+        spell: &str,
+        extra: &[&str],
+        prepare: impl FnOnce(&mut Scenario),
+    ) -> Scenario {
+        use crate::support::game::{force_new_card_in_hand, pin_top};
+        let mut names = vec![
+            "The Infamous Cruelclaw",
+            "Gray Ogre",
+            "Forest",
+            "Shock",
+            spell,
+        ];
+        names.extend_from_slice(extra);
+        let mut s = auto(&names);
+        let claw = s.force_permanent_on_battlefield(0, "The Infamous Cruelclaw");
+        clear_summoning_sickness(&mut s, claw);
+        force_new_card_in_hand(&mut s, 0, "Shock");
+        prepare(&mut s);
+        pin_top(&mut s, &["Forest", spell]);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, claw);
+        s.advance_to_step(StepKind::CombatDamage);
+        for _ in 0..10 {
+            if ogre_window(&s) || s.game().state.stack_objects.is_empty() {
+                break;
+            }
+            s.pass_priority();
+        }
+        s
+    }
+
+    /// Takes the window, discards, and plays the cast out choosing first
+    /// targets, failing if an X announcement or alternative cost is offered.
+    fn cruelclaw_cast_without_x_or_alternative(s: &mut Scenario) {
+        use crate::support::inspect::offer_labels;
+        assert!(ogre_window(s), "{:?}", s.action_space());
+        choose(s, |a| matches!(a, Action::SelectCard { .. }));
+        for _ in 0..40 {
+            let labels = offer_labels(s);
+            assert!(
+                !labels
+                    .iter()
+                    .any(|l| l.starts_with("X =") || l.to_lowercase().contains("sacrifice")),
+                "{labels:?}"
+            );
+            match s.action_space().kind {
+                ActionSpaceKind::ChooseTarget | ActionSpaceKind::OrderTriggers => s.step_action(0),
+                ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => return,
+                ActionSpaceKind::Priority => s.pass_priority(),
+                _ => s.step_action(0),
+            }
+        }
+        panic!("did not settle");
+    }
+
+    #[test]
+    fn cruelclaw_free_cast_fixes_x_to_zero() {
+        let mut s = cruelclaw_over("Goblin Negotiation", &[], |s| {
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+        });
+        cruelclaw_cast_without_x_or_alternative(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Graveyard),
+            2,
+            "Shock, then the spell"
+        );
+    }
+
+    #[test]
+    fn cruelclaw_free_cast_still_pays_a_cost_increase() {
+        let mut s = cruelclaw_over("Shock", &["Thalia, Guardian of Thraben", "Mountain"], |s| {
+            s.force_permanent_on_battlefield(0, "Thalia, Guardian of Thraben");
+            s.force_permanent_on_battlefield(0, "Mountain");
+        });
+        assert_eq!(s.untapped_permanents_named(0, "Mountain"), 1);
+        cruelclaw_cast_without_x_or_alternative(&mut s);
+        assert_eq!(
+            s.untapped_permanents_named(0, "Mountain"),
+            0,
+            "Thalia's {{1}} is paid even though {{R}} is not"
+        );
+        assert_eq!(
+            s.zone_size(0, ZoneType::Graveyard),
+            2,
+            "Shock, then the spell"
+        );
+    }
+
+    #[test]
+    fn cruelclaw_free_cast_bars_alternative_costs() {
+        let mut s = cruelclaw_over("Fireblast", &["Mountain"], |s| {
+            s.force_permanent_on_battlefield(0, "Mountain");
+            s.force_permanent_on_battlefield(0, "Mountain");
+        });
+        cruelclaw_cast_without_x_or_alternative(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), 2);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Graveyard),
+            2,
+            "Shock, then Fireblast"
+        );
     }
 
     fn drain_choosing_first_target(s: &mut Scenario) {

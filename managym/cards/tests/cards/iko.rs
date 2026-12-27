@@ -3010,14 +3010,28 @@ mod thieving_otter {
         let mut s = five_color_setup(&["Thieving Otter", "Gray Ogre"]);
         let otter = s.force_permanent_on_battlefield(0, "Thieving Otter");
         clear_summoning_sickness(&mut s, otter);
-        let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
         let hand = s.zone_size(0, ZoneType::Hand);
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         crate::support::play::attack_with(&mut s, otter);
         s.advance_to_active_step(0, StepKind::PostcombatMain);
         s.assert_life(1, 18);
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
-        let _ = blocker;
+    }
+
+    #[test]
+    fn thieving_otter_blocked_damage_to_a_creature_draws_nothing() {
+        let mut s = five_color_setup(&["Thieving Otter", "Gray Ogre"]);
+        let otter = s.force_permanent_on_battlefield(0, "Thieving Otter");
+        clear_summoning_sickness(&mut s, otter);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with(&mut s, otter);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        s.declare_block();
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.assert_life(1, 20);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
     }
 }
 
