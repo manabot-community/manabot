@@ -1,0 +1,83 @@
+warning: method `shown` is never used
+   --> src/flow/trigger.rs:290:19
+    |
+289 | impl PendingTrigger {
+    | ------------------- method in this implementation
+290 |     pub(crate) fn shown(&self, rule: crate::state::ability::TriggerRule<'_>) -> TriggerRuleBody {
+    |                   ^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `managym-engine` (lib) generated 1 warning
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/e53ebd-cube-staples-21/managym)
+warning: constant `STATES` is never used
+  --> examples/profile_e53ebd.rs:34:7
+   |
+34 | const STATES: &[(&str, &str)] = &[
+   |       ^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: fields `description` and `sizes` are never read
+   --> examples/profile_e53ebd.rs:191:5
+    |
+189 | struct State {
+    |        ----- fields in this struct
+190 |     name: &'static str,
+191 |     description: &'static str,
+    |     ^^^^^^^^^^^
+192 |     sizes: &'static [usize],
+    |     ^^^^^
+
+warning: field `suite` is never read
+   --> examples/profile_e53ebd.rs:210:5
+    |
+209 | struct Cohort {
+    |        ------ field in this struct
+210 |     suite: &'static str,
+    |     ^^^^^
+
+warning: function `states` is never used
+   --> examples/profile_e53ebd.rs:237:4
+    |
+237 | fn states() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+    |    ^^^^^^
+
+warning: constant `LAYERS` is never used
+   --> examples/profile_e53ebd.rs:264:7
+    |
+264 | const LAYERS: &[&str] = &[
+    |       ^^^^^^
+
+warning: function `surface` is never used
+    --> examples/profile_e53ebd.rs:3263:4
+     |
+3263 | fn surface(env: &mut Env) -> Value {
+     |    ^^^^^^^
+
+warning: enum `Output` is never used
+    --> examples/profile_e53ebd.rs:3270:6
+     |
+3270 | enum Output {
+     |      ^^^^^^
+
+warning: function `run` is never used
+    --> examples/profile_e53ebd.rs:3296:4
+     |
+3296 | fn run(
+     |    ^^^
+
+warning: function `default_sizes` is never used
+    --> examples/profile_e53ebd.rs:3788:4
+     |
+3788 | fn default_sizes(name: &str) -> &'static [usize] {
+     |    ^^^^^^^^^^^^^
+
+warning: function `hylda_path` is never used
+   --> examples/bench_states/woe_creatures.rs:173:15
+    |
+173 | pub(super) fn hylda_path(e: &mut Env, n: usize) -> Vec<i64> {
+    |               ^^^^^^^^^^
+
+warning: `managym` (example "profile_e53ebd") generated 10 warnings
+    Finished `release` profile [optimized] target(s) in 16.66s
