@@ -162,10 +162,8 @@ impl PaymentProfileBuilder {
         self.flags.include_if(
             PaymentMask::STATEFUL_TRIGGERS,
             *predicate
-                != (CardPredicate {
-                    card_type: predicate.card_type,
-                    ..Default::default()
-                }),
+                != (CardPredicate::default()
+                    .with(|fields| fields.card_type = predicate.fast().card_type)),
         );
     }
 
@@ -359,6 +357,7 @@ impl PaymentProfileBuilder {
             | Fading(_)
             | Reconfigure
             | LookAtLibraryTop
+            | LookAtOpponentFaceDownCreatures
             | RevealLibraryTop
             | Restriction(_)
             | CreatureRule { .. }
@@ -830,10 +829,7 @@ fn add_condition_reads<'a>(
     match condition {
         // Entry time cannot change during payment. The model tracks source presence.
         Condition::SourceMatches(predicate) => (*predicate
-            == CardPredicate {
-                entered_this_turn: true,
-                ..Default::default()
-            })
+            == CardPredicate::default().with(|fields| fields.entered_this_turn = true))
         .then_some(()),
         Condition::AnyOf(children) | Condition::AllOf(children) => children
             .iter()
@@ -867,18 +863,7 @@ fn value_reads_only_paid_mana_value(value: &EffectValue) -> bool {
 
 /// No tap or sacrifice during payment changes which permanents these match.
 fn reads_only_types(predicate: &CardPredicate) -> bool {
-    fn strip_supertype(predicate: &mut CardPredicate) {
-        predicate.supertype = None;
-        for child in predicate.any_of.iter_mut().chain(&mut predicate.none_of) {
-            strip_supertype(child);
-        }
-    }
-    if predicate.only_types_subtypes_and_colors() {
-        return true;
-    }
-    let mut stripped = predicate.clone();
-    strip_supertype(&mut stripped);
-    stripped.only_types_subtypes_and_colors()
+    predicate.only_type_line_and_colors()
 }
 
 fn static_scope_reads_only_types(scope: &crate::state::card::StaticScope) -> bool {
@@ -887,6 +872,7 @@ fn static_scope_reads_only_types(scope: &crate::state::card::StaticScope) -> boo
         StaticScope::This
         | StaticScope::Attached
         | StaticScope::AllObjects
+        | StaticScope::YourCreaturesAndCreatureCards
         | StaticScope::SpellsYouControl(_) => true,
         StaticScope::Matching { predicate, .. } => reads_only_types(predicate),
         StaticScope::AttachedToThis(_)
@@ -1045,10 +1031,7 @@ fn exhaust_cost_modification_is_a_payment_read_but_equip_is_not() {
     let reducing = |ability| {
         StaticAbility::from(CostModification::reduce(
             CostSubject::Activated {
-                source: CardPredicate {
-                    tapped: true,
-                    ..Default::default()
-                },
+                source: CardPredicate::default().with(|fields| fields.tapped = true),
                 ability: Some(ability),
                 other: true,
                 non_mana: false,
@@ -1156,10 +1139,9 @@ fn unconditional_type_and_color_statics_do_not_couple_unrelated_sacrifices() {
     use crate::state::predicate::CardPredicate;
 
     let unconditional_land_types = StaticAbility::Continuous(StaticContinuous {
-        scope: StaticScope::you_control(CardPredicate {
-            card_type: Some(crate::state::card::CardType::Land),
-            ..Default::default()
-        }),
+        scope: StaticScope::you_control(CardPredicate::card_type(
+            crate::state::card::CardType::Land,
+        )),
         condition: None,
         characteristic_defining: false,
         in_zone: None,
@@ -1172,16 +1154,13 @@ fn unconditional_type_and_color_statics_do_not_couple_unrelated_sacrifices() {
         .sensitive_tap());
 
     let conditional_land_types = StaticAbility::Continuous(StaticContinuous {
-        scope: StaticScope::you_control(CardPredicate {
-            card_type: Some(crate::state::card::CardType::Land),
-            ..Default::default()
-        }),
+        scope: StaticScope::you_control(CardPredicate::card_type(
+            crate::state::card::CardType::Land,
+        )),
         condition: Some(Condition::ControlsDistinctNamesAtLeast {
             count: 3,
-            predicate: CardPredicate {
-                card_type: Some(crate::state::card::CardType::Land),
-                ..Default::default()
-            },
+            predicate: CardPredicate::card_type(crate::state::card::CardType::Land),
+            split_names: false,
         }),
         characteristic_defining: false,
         in_zone: None,
@@ -1264,11 +1243,10 @@ fn suppressed_keyword_reader_keeps_only_zone_and_keyword_dependencies() {
         keywords: Keywords::of(&[Keyword::Flying]),
         condition: Some(Condition::AllOf(vec![
             Condition::AnyGraveyardAtLeast { count: 3 },
-            Condition::SourceMatches(CardPredicate {
-                keyword: Some(Keyword::Reach),
-                tapped: true,
-                ..Default::default()
-            }),
+            Condition::SourceMatches(CardPredicate::default().with(|fields| {
+                fields.keyword = Some(Keyword::Reach);
+                fields.tapped = true;
+            })),
         ])),
     }));
     let mut board = PaymentProfileBuilder::default();

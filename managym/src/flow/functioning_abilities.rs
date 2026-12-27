@@ -188,6 +188,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Reconfigure
         | StaticAbility::RevealLibraryTop
         | StaticAbility::LookAtLibraryTop
+        | StaticAbility::LookAtOpponentFaceDownCreatures
         | StaticAbility::AttachedHas(_)
         | StaticAbility::AttachedSetsCharacteristics(_)
         | StaticAbility::KeywordGrant(_)
@@ -525,7 +526,7 @@ impl Game {
         self.try_for_each_functioning_static_on_board(&self.layer_board(), controller, visit)
     }
 
-    fn try_for_each_functioning_static_on_board(
+    pub(super) fn try_for_each_functioning_static_on_board(
         &self,
         board: &LayerBoard,
         controller: Option<PlayerId>,
@@ -721,6 +722,7 @@ mod tests {
                 who: Actor::AnyPlayer,
                 modification: Box::new(Modification::CantGainLife),
                 condition: None,
+                enchanted: false,
             });
         }
         game.state[object].statics = statics;
@@ -1269,9 +1271,9 @@ mod tests {
                 );
                 frame.bind_source(Some(koh_obj), Some(koh_obj));
                 frame.acquired = acquired;
-                frame.targets = vec![crate::flow::decision::ResolutionTarget {
+                frame.targets.slots = vec![crate::flow::decision::ResolutionTarget {
                     target: crate::state::game_object::Target::Permanent(target),
-                    requirement: 0,
+                    clause: managym_state::bound_program::ClauseId::new(0, 0),
                     legal: true,
                     division: 0,
                 }];

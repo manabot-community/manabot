@@ -609,6 +609,7 @@ mod tests {
             who: Actor::AnyPlayer,
             modification: Box::new(Modification::CantGainLife),
             condition: None,
+            enchanted: false,
         });
         game.state[object].keywords.insert(Keyword::Indestructible);
         game.process_game_events();
@@ -938,10 +939,7 @@ mod tests {
     fn finishes_creation_then_entry_then_counter_replacements() {
         let (mut game, _, object) = fixture();
         let player = PlayerId(0);
-        let goblin = CardPredicate {
-            subtype: Some("Goblin".into()),
-            ..Default::default()
-        };
+        let goblin = CardPredicate::subtype("Goblin");
         game.state[object].replacement_effects.extend([
             ReplacementEffect::ReplaceTokenCreation {
                 predicate: CardPredicate::default(),

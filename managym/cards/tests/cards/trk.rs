@@ -266,7 +266,7 @@ fn two_modal_triggers_in_one_batch_each_face_a_dilemma() {
         .stack_objects
         .iter()
         .map(|object| match object {
-            StackObject::TriggeredAbility(trigger) => !trigger.chosen_modes.is_empty(),
+            StackObject::TriggeredAbility(trigger) => trigger.bound.mode_count() != 0,
             other => panic!("unexpected {other:?}"),
         })
         .collect();
@@ -6856,7 +6856,7 @@ fn equipment_named(s: &Scenario, equipment: &[PermanentId], name: &str) -> usize
 }
 
 fn name_of(s: &Scenario, id: PermanentId) -> String {
-    s.game().characteristics(id).name.clone()
+    s.game().characteristics(id).name.to_string()
 }
 
 fn gwyndala_copies(s: &mut Scenario, gwyndala: PermanentId, equipment: PermanentId) {
@@ -10107,7 +10107,12 @@ fn nog_level(s: &mut Scenario, nog: PermanentId, index: usize) {
 }
 
 fn nog_types(s: &Scenario, nog: PermanentId) -> Vec<String> {
-    s.game().characteristics(nog).subtypes.to_vec()
+    s.game()
+        .characteristics(nog)
+        .subtypes
+        .iter()
+        .map(ToString::to_string)
+        .collect()
 }
 
 /// Each ability checks Nog's creature type as it resolves: the Officer

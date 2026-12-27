@@ -55,6 +55,7 @@ player_history_facts! {
     MaxAttackBatchPower,
     CombatPhases,
     EndSteps,
+    PostcombatMains,
     FlippedCoin,
     SpellsCast,
     PlaysOutsideHand,
@@ -65,6 +66,8 @@ player_history_facts! {
     PermanentsReturnedToHand,
     CreaturesLeft,
     CreaturesExiled,
+    FoodsSacrificed,
+    Descended,
 }
 
 impl PlayerHistoryFact {
@@ -121,6 +124,8 @@ impl PlayerHistoryFact {
             TurnCount::PermanentsReturnedToHand => Self::PermanentsReturnedToHand,
             TurnCount::CreaturesLeft => Self::CreaturesLeft,
             TurnCount::CreaturesExiled => Self::CreaturesExiled,
+            TurnCount::FoodsSacrificed => Self::FoodsSacrificed,
+            TurnCount::Descended => Self::Descended,
             TurnCount::DamageTaken => {
                 return Self::CombatDamageTaken
                     .bit(turn)
@@ -537,7 +542,7 @@ mod tests {
         assert!(
             HistoryMask::mana_source_predicates()
                 .iter()
-                .all(|predicate| !predicate.reads_source()),
+                .all(|predicate| !predicate.reads(crate::state::predicate::PredicateDomain::SOURCE)),
             "mana_source_predicates() is evaluated without a source in same_mana_source_reads"
         );
 
@@ -565,6 +570,8 @@ mod tests {
             // FirstOfTurn
             ("Genji Glove", Player::CombatPhases, ThisTurn),
             ("Y'shtola Rhul", Player::EndSteps, ThisTurn),
+            // BeginningOf SecondMain
+            ("Acrobatic Cheerleader", Player::PostcombatMains, ThisTurn),
             // SetDayNight, Daybound and Nightbound
             ("Into the Night", Player::SpellsCast, LastTurn),
             ("Fearful Villager", Player::SpellsCast, LastTurn),

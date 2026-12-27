@@ -367,6 +367,7 @@ fn player_history(
     count!(MaxAttackBatchPower, max_attack_batch_power);
     count!(CombatPhases, combat_phases);
     count!(EndSteps, end_steps);
+    count!(PostcombatMains, postcombat_mains);
     count!(PlaysOutsideHand);
     count!(CardsLeftGraveyard);
     count!(CardsPutIntoExile);
@@ -375,6 +376,8 @@ fn player_history(
     count!(PermanentsReturnedToHand);
     count!(CreaturesLeft);
     count!(CreaturesExiled);
+    count!(FoodsSacrificed);
+    count!(Descended);
     count!(SpellsCast);
 
     for (fact, enabled, spelling) in [
@@ -560,6 +563,15 @@ pub(super) fn permanent_programs(
                     .filter(|_| current && term == TextTerm::AbilityResolved)
                 {
                     ability_use(programs, term, count as i32, &public_activation(ability))?;
+                }
+                continue;
+            }
+            if let AbilitySlot::Static(index) = key.slot {
+                let current = key.set
+                    == AbilitySet::Printed(game.state[permanent.object].definition_id)
+                    && !game.state[permanent.object].is_face_down();
+                if let Some(ability) = view.static_abilities.get(index).filter(|_| current) {
+                    ability_use(programs, term, count as i32, ability)?;
                 }
                 continue;
             }

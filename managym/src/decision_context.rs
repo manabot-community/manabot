@@ -155,7 +155,7 @@ impl Game {
 
     pub(crate) fn stack_decision_label(&self, stacked: &StackObject) -> String {
         match stacked {
-            StackObject::Spell(spell) => self.state[spell.object].name.clone(),
+            StackObject::Spell(spell) => self.state[spell.object].name.to_string(),
             ability => match ability.source_object() {
                 Some(source) => format!("Ability of {}", self.observed_object_name(source)),
                 None => "Player ability".to_string(),
@@ -190,7 +190,7 @@ impl Game {
             Retargeted::Copy(copy) => RetargetSubjectView::Copy {
                 label: copy.face.as_ref().map_or_else(
                     || self.stack_decision_label(&copy.stacked),
-                    |face| face.name.clone(),
+                    |face| face.name.to_string(),
                 ),
                 original: self
                     .visible_target(copy.original(), viewer)
@@ -296,6 +296,7 @@ impl Game {
                     | Action::ActivateCardAbility { .. }
                     | Action::TurnFaceUp { .. }
                     | Action::UnlockDoor { .. }
+                    | Action::LockDoor { .. }
                     | Action::TakeCompanion { .. }
                     | Action::Foretell { .. }
                     | Action::Plot { .. }
@@ -641,7 +642,7 @@ impl Game {
                                 })
                         };
                         if let Some(spell) = shown {
-                            view.label = spell.name.clone();
+                            view.label = spell.name.to_string();
                         }
                         view
                     })
@@ -675,14 +676,10 @@ impl Game {
                             .and_then(PendingChoice::activation_program)
                             .map(|body| body.selected(&program.chosen_modes).into_owned())
                     } else {
-                        self.pending_spell_cast().map(|(spell, cast)| {
-                            crate::flow::spell_program::SpellProgram::new(
-                                cast.spell(&self.state[spell]),
-                                &program.chosen_modes,
-                                &cast.announced_costs,
-                            )
-                            .effects()
-                        })
+                        self.pending_spell_cast()
+                            .map(|(object, _)| self.announced_spell(object))
+                            .transpose()?
+                            .map(|spell| spell.bound.displayed().into_owned())
                     };
                     if let Some(effects) = effects.filter(|e| !e.is_empty()) {
                         view.pending
@@ -1201,7 +1198,7 @@ impl Game {
                 },
                 Decision::ChooseRoomDoor { .. } => (
                     "choose_room_door",
-                    "Choose which locked door of the Room to unlock.",
+                    "Choose which door of the Room to lock or unlock.",
                 ),
                 Decision::OrderGraveyard {..} => ("order_graveyard","Order the cards in your graveyard, top card first."),
                 Decision::OrderSpellCopies {

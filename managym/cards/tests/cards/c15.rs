@@ -534,7 +534,7 @@ fn mystic_confluence_copy_keeps_modes_and_resolves_targets_before_drawing() {
     for target in [first, second] {
         assert!(s.choose_target(Target::Permanent(target)));
     }
-    assert_eq!(top_spell(&s).chosen_modes, [1, 1, 2]);
+    assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [1, 1, 2]);
     s.drain_events();
     resolve_top(&mut s);
     let hand_moves: Vec<_> = s
@@ -591,7 +591,7 @@ fn fiery_confluence_copy_keeps_modes_and_chooses_new_targets() {
     for target in [b, c] {
         assert!(s.choose_target(Target::Permanent(target)));
     }
-    assert_eq!(top_spell(&s).chosen_modes, [1, 2, 2]);
+    assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [1, 2, 2]);
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
     s.assert_life(1, 16);

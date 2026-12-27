@@ -529,6 +529,7 @@ impl TokenSource {
                         ObjectKind::Token,
                         source.as_ref(),
                         0,
+                        &[],
                     )
                 }),
             Self::Copy { values, exceptions } => {
@@ -536,7 +537,14 @@ impl TokenSource {
                 for exception in exceptions {
                     exception.apply(face.to_mut());
                 }
-                predicate.matches_printed_spell(None, &face, ObjectKind::Token, source.as_ref(), 0)
+                predicate.matches_printed_spell(
+                    None,
+                    &face,
+                    ObjectKind::Token,
+                    source.as_ref(),
+                    0,
+                    &[],
+                )
             }
         }
     }
@@ -2089,14 +2097,14 @@ impl<'a> ProspectiveEntry<'a> {
 
     fn matches(&self, predicate: &CardPredicate, source: ObjectId) -> bool {
         if predicate.only_card_types() {
-            if predicate.card_type.is_none() && predicate.card_types_any.is_empty() {
+            if predicate.is_default() {
                 return self.permanent().is_some();
             }
             if let Some(types) = self
                 .permanent()
                 .and_then(|p| p.unmodified_types(self.game, EntryMoment::Replacement))
             {
-                return predicate.matches_card_types(|ty| types.types.contains(&ty));
+                return predicate.matches_card_types(types.types);
             }
         }
         self.replacement_view()
@@ -3354,13 +3362,24 @@ impl Game {
                     }
                 }
                 if let Some((object_id, controller)) = pending.sacrifice {
-                    super::turn::saturating_bump(
-                        &mut self
-                            .state
-                            .record_player(controller, PlayerHistoryFact::PermanentsSacrificed)
-                            .permanents_sacrificed,
-                        1,
+                    let was_food = self.recorded_object_matches_predicate(
+                        object_id,
+                        &CardPredicate::subtype("Food"),
+                        Asker::Rules,
                     );
+                    let facts: &[PlayerHistoryFact] = if was_food {
+                        &[
+                            PlayerHistoryFact::PermanentsSacrificed,
+                            PlayerHistoryFact::FoodsSacrificed,
+                        ]
+                    } else {
+                        &[PlayerHistoryFact::PermanentsSacrificed]
+                    };
+                    let history = self.state.record_players(controller, facts);
+                    super::turn::saturating_bump(&mut history.permanents_sacrificed, 1);
+                    if was_food {
+                        super::turn::saturating_bump(&mut history.foods_sacrificed, 1);
+                    }
                     self.emit(GameEvent::PermanentSacrificed {
                         object_id,
                         controller,
@@ -4740,7 +4759,7 @@ impl Game {
         let mut faces = pack.transforming_faces(self.state.entry_object(*object));
         if let Some(faces) = faces.as_mut() {
             if matches!(entry.face, EntryFace::Transformed | EntryFace::ModalBack) {
-                faces.back_up = true;
+                faces.orientation = crate::state::game_object::Orientation::Back;
             }
         }
         self.state
@@ -6074,8 +6093,8 @@ impl Game {
             .then_some(ProposedDamageTarget::Object(dest))
     }
 
-    /// A counter-removal prevention applies only while the damaged permanent
-    /// has such a counter, read before anything in the batch commits.
+    /// CR 616.1. Recheck live amounts after each replacement, before
+    /// anything in the batch commits. A floor stops applying once met.
     fn damage_transform_applies(
         &self,
         transform: &DamageTransform,
@@ -7315,9 +7334,18 @@ impl Game {
             let history = self
                 .state
                 .record_players(by, &facts[..1 + usize::from(plus_one)]);
-            history.counters_put_on_creatures += count.unsigned_abs();
+            // Turn-history counts are also read as signed effect values.
+            let count = count.unsigned_abs();
+            let max = i32::MAX as u32;
+            history.counters_put_on_creatures = history
+                .counters_put_on_creatures
+                .saturating_add(count)
+                .min(max);
             if plus_one {
-                history.plus_one_counters_put_on_creatures += count.unsigned_abs();
+                history.plus_one_counters_put_on_creatures = history
+                    .plus_one_counters_put_on_creatures
+                    .saturating_add(count)
+                    .min(max);
             }
         }
         let first_this_turn = self
@@ -8136,10 +8164,7 @@ mod tests {
                     (split, CardType::Land, false),
                 ] {
                     let mut game = game.clone();
-                    let predicate = CardPredicate {
-                        card_type: Some(card_type),
-                        ..Default::default()
-                    };
+                    let predicate = CardPredicate::card_type(card_type);
                     game.state[watcher].replacement_effects =
                         vec![ReplacementEffect::ModifyDamage {
                             source: DamageSource::matching(whose, predicate.clone()),
@@ -10415,7 +10440,7 @@ mod tests {
         let mut names: Vec<_> = results
             .iter()
             .flat_map(|result| result.arrivals())
-            .map(|object| game.state[object].name.clone())
+            .map(|object| game.state[object].name.to_string())
             .collect();
         names.sort();
         assert_eq!(names, ["Frog Token", "Hero Token"]);
@@ -10585,7 +10610,7 @@ mod tests {
                 caster,
                 TargetAnswers {
                     chosen: vec![Target::Player(owner)],
-                    clauses: vec![0],
+                    clauses: vec![managym_state::bound_program::ClauseId::new(0, 0)],
                     ..Default::default()
                 },
                 &Default::default(),

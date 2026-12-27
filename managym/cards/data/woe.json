@@ -8080,6 +8080,58 @@
     "text_box": "Counter target spell unless its controller pays {2} plus an additional {1} for each Faerie you control."
   },
   {
+    "key": "woe.spellbook_vendor",
+    "scryfall_id": "4ceac5b5-05eb-4f00-9477-3db490be24dd",
+    "name": "Spellbook Vendor",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Peasant"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{1}"},
+              "if_paid": [
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {
+                        "spec": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "card_type": "Creature"
+                        },
+                        "min": 1,
+                        "max": 1
+                      },
+                      "effects": [
+                        {
+                          "effect": "CreateToken",
+                          "token": "token.sorcerer_role",
+                          "count": 1,
+                          "attach_to": {"Permanent": {"ClauseTarget": 0}}
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Vigilance\nAt the beginning of combat on your turn, you may pay {1}. When you do, create a Sorcerer Role token attached to target creature you control. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1 and has \"Whenever this creature attacks, scry 1.\")"
+  },
+  {
     "key": "woe.spellscorn_coven",
     "scryfall_id": "8c112f62-6034-4636-a75b-4a45bc916a91",
     "name": "Spellscorn Coven",
@@ -9477,6 +9529,27 @@
       }
     },
     "text_box": "Menace"
+  },
+  {
+    "key": "woe.up_the_beanstalk",
+    "scryfall_id": "2d5e991f-23b2-4db0-a452-7755125b1fd2",
+    "name": "Up the Beanstalk",
+    "mana_cost": "{1}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Casts", "who": "You", "predicate": {"min_mana_value": 5}}
+            ]
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters and whenever you cast a spell with mana value 5 or greater, draw a card."
   },
   {
     "key": "woe.vantress_transmuter",

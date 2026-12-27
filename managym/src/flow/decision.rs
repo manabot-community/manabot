@@ -4,6 +4,7 @@
 // action arrives. The suspended state (remaining effects + the pending
 // decision) lives on GameState so clones/forks carry it.
 
+use crate::state::bound_program::{ClauseId, ClauseLayout};
 use crate::state::card::SpellProfile;
 #[cfg(test)]
 use crate::state::player::ManaFloats;
@@ -50,7 +51,7 @@ use crate::{
         knowledge::LibraryKnowledge,
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
-        permanent::{CounterKind, RoomDoor, SpellEntry, ValueChoice},
+        permanent::{CounterKind, RoomDoor, RoomDoorMode, SpellEntry, ValueChoice},
         permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms},
         predicate::CardPredicate,
         zone::ZoneType,
@@ -344,14 +345,69 @@ impl FrameCompletion {
 /// A chosen target's clause and eligibility at resolution start (CR 608.2b).
 /// Keep illegal slots: positional instructions must not reinterpret another
 /// chosen object as the final target. Presence is checked separately on use.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ResolutionTarget {
     pub target: Target,
-    pub requirement: usize,
+    pub clause: ClauseId,
     pub legal: bool,
-    /// Announced divided share for this slot (CR 601.2d, 602.2b); 0 when undivided.
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    /// Announced divided share for this slot (CR 601.2d, 602.2b).
     pub division: i32,
+}
+
+/// Slots and cursor share the same scope through nested choices. A splice
+/// keeps its segment identity even though its queue addresses one segment.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FrameTargets {
+    pub slots: Vec<ResolutionTarget>,
+    pub active: ClauseId,
+    pub layout: ClauseLayout,
+}
+
+impl FrameTargets {
+    pub fn clause_id(&self, index: usize) -> Option<ClauseId> {
+        self.layout.clause_id(index, self.active.segment)
+    }
+}
+
+#[derive(serde::Serialize)]
+struct WireTarget {
+    target: Target,
+    requirement: usize,
+    legal: bool,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    division: i32,
+}
+
+impl ResolutionTarget {
+    fn wire(self, layout: &ClauseLayout) -> WireTarget {
+        WireTarget {
+            target: self.target,
+            requirement: layout.flat(self.clause).unwrap_or_default(),
+            legal: self.legal,
+            division: self.division,
+        }
+    }
+}
+
+impl serde::Serialize for FrameTargets {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(None)?;
+        let targets: smallvec::SmallVec<[_; 2]> = self
+            .slots
+            .iter()
+            .map(|slot| slot.wire(&self.layout))
+            .collect();
+        map.serialize_entry("targets", targets.as_slice())?;
+        map.serialize_entry(
+            "active_requirement",
+            &self.layout.flat(self.active).unwrap_or_default(),
+        )?;
+        if let Some(bases) = self.layout.requirement_bases() {
+            map.serialize_entry("requirement_bases", &bases)?;
+        }
+        map.end()
+    }
 }
 
 /// Exact battlefield appearance retained by a Move. Frames and their forks
@@ -480,8 +536,11 @@ pub struct EffectFrame {
     )]
     pub announced_costs: crate::state::stack_object::AnnouncedCosts,
     /// CR 601.2i: the spell's "as you cast" condition held as it was cast.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub cast_condition_met: bool,
+    #[serde(
+        rename = "cast_condition_met",
+        skip_serializing_if = "crate::state::is_zero"
+    )]
+    pub cast_conditions: crate::state::bound_program::CastConditions,
     /// The resolving spell's or ability's announced X; 0 without one.
     pub x: i32,
     /// Payments made by the resolving repeatable `OptionalPayment` (CR 118.12).
@@ -617,12 +676,8 @@ pub struct EffectFrame {
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub amassed: Option<ObjectId>,
     /// Chosen slots, with eligibility retained across instructions and choices.
-    pub targets: Vec<ResolutionTarget>,
-    pub active_requirement: usize,
-    /// A modal spell's `ClauseTarget(i)` is local to its bullet: the global
-    /// requirement index where each requirement's bullet starts (CR 700.2).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub requirement_bases: Option<Box<[usize]>>,
+    #[serde(flatten)]
+    pub targets: FrameTargets,
     /// Trigger-context object: the triggering event's object, never a chosen
     /// target or the source's attachment.
     #[serde(rename = "context_target")]
@@ -676,10 +731,26 @@ fn serialize_ability_index<S: serde::Serializer>(
 }
 
 /// Runtime progress through one authored `ForEachTarget`, not another program.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TargetIteration {
+    pub layout: ClauseLayout,
     pub remaining: VecDeque<ResolutionTarget>,
     pub effects: Vec<Effect>,
+}
+
+impl serde::Serialize for TargetIteration {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let mut state = serializer.serialize_struct("TargetIteration", 2)?;
+        let remaining: smallvec::SmallVec<[_; 2]> = self
+            .remaining
+            .iter()
+            .map(|slot| slot.wire(&self.layout))
+            .collect();
+        state.serialize_field("remaining", remaining.as_slice())?;
+        state.serialize_field("effects", &self.effects)?;
+        state.end()
+    }
 }
 
 fn is_no_player(seats: &[bool; 2]) -> bool {
@@ -767,7 +838,7 @@ impl EffectFrame {
             triggering_amount: 0,
             triggering_modes: 0,
             announced_costs: Default::default(),
-            cast_condition_met: false,
+            cast_conditions: Default::default(),
             x: 0,
             times_paid: 0,
             spent: Default::default(),
@@ -803,9 +874,7 @@ impl EffectFrame {
             chosen: None,
             created: Vec::new(),
             amassed: None,
-            targets: Vec::new(),
-            active_requirement: 0,
-            requirement_bases: None,
+            targets: FrameTargets::default(),
             context: None,
             attached: None,
             entered_attached_to: None,
@@ -821,15 +890,10 @@ impl EffectFrame {
     }
 
     pub(super) fn child_scope(&self, effects: Vec<Effect>) -> Self {
-        self.child_scope_with_targets(effects, self.targets.clone(), self.active_requirement)
+        self.child_scope_with_targets(effects, self.targets.clone())
     }
 
-    fn child_scope_with_targets(
-        &self,
-        effects: Vec<Effect>,
-        targets: Vec<ResolutionTarget>,
-        active_requirement: usize,
-    ) -> Self {
+    fn child_scope_with_targets(&self, effects: Vec<Effect>, targets: FrameTargets) -> Self {
         Self {
             resolving_controller: self.resolving_controller,
             program: self.program.clone(),
@@ -851,12 +915,10 @@ impl EffectFrame {
             triggering_amount: self.triggering_amount,
             triggering_modes: self.triggering_modes,
             announced_costs: self.announced_costs.clone(),
-            cast_condition_met: self.cast_condition_met,
+            cast_conditions: self.cast_conditions,
             x: self.x,
             spent: self.spent.clone(),
             targets,
-            active_requirement,
-            requirement_bases: self.requirement_bases.clone(),
             context: self.context,
             attached: self.attached,
             entered_attached_to: self.entered_attached_to,
@@ -963,13 +1025,14 @@ impl EffectFrame {
         let effects = iteration.effects.clone();
         let mut child = self.child_scope_with_targets(
             effects,
-            vec![ResolutionTarget {
-                requirement: 0,
-                ..target
-            }],
-            0,
+            FrameTargets {
+                slots: vec![ResolutionTarget {
+                    clause: ClauseId::default(),
+                    ..target
+                }],
+                ..Default::default()
+            },
         );
-        child.requirement_bases = None;
         child.completion = FrameCompletion::Frame(Box::new(self));
         child
     }
@@ -981,27 +1044,20 @@ impl EffectFrame {
         }
     }
 
-    /// The first requirement of the active requirement's bullet.
-    pub(super) fn clause_base(&self) -> usize {
-        self.requirement_bases
-            .as_deref()
-            .and_then(|bases| bases.get(self.active_requirement).copied())
-            .unwrap_or(0)
-    }
-
     pub(super) fn legal_slots(
         &self,
-        requirement: Option<usize>,
+        requirement: Option<ClauseId>,
     ) -> impl Iterator<Item = ResolutionTarget> + Clone + '_ {
         self.targets
+            .slots
             .iter()
             .copied()
-            .filter(move |slot| slot.legal && requirement.is_none_or(|i| slot.requirement == i))
+            .filter(move |slot| slot.legal && requirement.is_none_or(|i| slot.clause == i))
     }
 
     /// Eligible chosen slots for the active clause, in original order.
     pub fn active_targets(&self) -> impl Iterator<Item = ResolutionTarget> + Clone + '_ {
-        self.legal_slots(Some(self.active_requirement))
+        self.legal_slots(Some(self.targets.active))
     }
 
     /// The legal announced slots named by a selector, before checking presence.
@@ -1011,9 +1067,11 @@ impl EffectFrame {
         selector: &ObjectSelector,
     ) -> Option<impl Iterator<Item = ResolutionTarget> + '_> {
         let (requirement, limit) = match selector {
-            ObjectSelector::Target(_) => (Some(self.active_requirement), 1),
-            ObjectSelector::Targets => (Some(self.active_requirement), usize::MAX),
-            ObjectSelector::ClauseTarget(index) => (Some(self.clause_base() + *index), usize::MAX),
+            ObjectSelector::Target(_) => (Some(self.targets.active), 1),
+            ObjectSelector::Targets => (Some(self.targets.active), usize::MAX),
+            ObjectSelector::ClauseTarget(index) => {
+                (Some(self.targets.active.sibling(*index)?), usize::MAX)
+            }
             ObjectSelector::AllTargets => (None, usize::MAX),
             _ => return None,
         };
@@ -1911,11 +1969,13 @@ pub enum Decision {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rest: Option<(PlayerId, Vec<ObjectId>)>,
     },
-    /// CR 709.5e. Both doors of this Room are locked.
+    /// CR 709.5e. Choose which door of this Room `mode` changes.
     ChooseRoomDoor {
         player: PlayerId,
         #[serde(serialize_with = "crate::state::game_object::exact")]
         room: ObjectId,
+        #[serde(default, skip_serializing_if = "RoomDoorMode::is_unlock")]
+        mode: RoomDoorMode,
     },
 }
 
@@ -3436,6 +3496,7 @@ impl Game {
                                     cast_from,
                                     cast_keyword: frame.spent.cast_keyword(),
                                     gift_recipient: stack_spell.gift_recipient,
+                                    cast_spell: self.spell_was_cast(stack_spell).then_some(object),
                                 };
                                 (
                                     ZoneType::Battlefield,
@@ -4132,6 +4193,7 @@ impl Game {
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::CollectEvidence { .. }
+                        | CostComponent::Forage { .. }
                         | CostComponent::RemoveCounters {
                             choosing_from: None,
                             ..
@@ -4626,17 +4688,10 @@ impl Game {
                     .collect(),
                 focus: source_focus(),
             },
-            Decision::ChooseRoomDoor { player, room } => ActionSpace {
+            Decision::ChooseRoomDoor { player, room, mode } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
-                actions: RoomDoor::ALL
-                    .into_iter()
-                    .map(|door| Action::UnlockDoor {
-                        player: *player,
-                        object: *room,
-                        door,
-                    })
-                    .collect(),
+                actions: self.room_door_actions(*player, *room, *mode),
                 focus: self.object_focus(&[*room]),
             },
             Decision::LegendRule { player, groups, .. } => ActionSpace {
@@ -5351,6 +5406,7 @@ impl Game {
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::CollectEvidence { .. }
+                        | CostComponent::Forage { .. }
                         | CostComponent::RemoveCounters {
                             choosing_from: None,
                             ..
@@ -6485,16 +6541,32 @@ impl Game {
                 self.run_frame(suspended.frame);
                 Ok(())
             }
-            (Decision::ChooseRoomDoor { room, .. }, Action::UnlockDoor { object, door, .. }) => {
-                if room != object {
+            (
+                Decision::ChooseRoomDoor { player, room, mode },
+                Action::UnlockDoor { object, door, .. } | Action::LockDoor { object, door, .. },
+            ) => {
+                let locking = matches!(action, Action::LockDoor { .. });
+                let offered = room == object
+                    && self.room_door_actions(*player, *room, *mode).iter().any(
+                        |offer| match offer {
+                            Action::LockDoor { door: d, .. } => locking && d == door,
+                            Action::UnlockDoor { door: d, .. } => !locking && d == door,
+                            _ => false,
+                        },
+                    );
+                if !offered {
                     *self.state.suspended_decision_mut() = Some(suspended);
-                    return Err(AgentError("that door is not an offered locked door".into()));
+                    return Err(AgentError("that door is not an offered door".into()));
                 }
                 let Some(id) = self.state.permanent_of(*room) else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("that Room left the battlefield".into()));
                 };
-                self.unlock_door(id, *door);
+                if matches!(action, Action::LockDoor { .. }) {
+                    self.lock_door(id, *door);
+                } else {
+                    self.unlock_door(id, *door);
+                }
                 self.run_frame(suspended.frame);
                 Ok(())
             }
@@ -7594,7 +7666,7 @@ mod learn_tests {
     fn distinct_card_names(count: usize) -> Vec<String> {
         format::eligible_cards()
             .take(count)
-            .map(|card| card.name.clone())
+            .map(|card| card.name.to_string())
             .collect()
     }
 
@@ -8498,6 +8570,7 @@ mod payment_tests {
                 Effect::OptionalPayment {
                     cost: Box::new(cost),
                     repeat: false,
+                    max_times: None,
                     if_paid: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                     if_declined: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 },
@@ -8520,6 +8593,7 @@ mod payment_tests {
             vec![Effect::OptionalPayment {
                 cost: Box::new(PaymentCost::Mana(ManaCost::parse("1W"))),
                 repeat: true,
+                max_times: None,
                 if_paid: vec![],
                 if_declined: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
@@ -9144,16 +9218,17 @@ mod iteration_tests {
 
     fn iteration(count: i32) -> EffectFrame {
         let mut frame = EffectFrame::new(PlayerId(0), vec![]);
-        frame.active_requirement = 2;
-        frame.targets = (1..=count)
+        frame.targets.active = super::ClauseId::new(0, 2);
+        frame.targets.slots = (1..=count)
             .map(|division| ResolutionTarget {
                 target: Target::Player(PlayerId((division % 2) as usize)),
-                requirement: 2,
+                clause: super::ClauseId::new(0, 2),
                 legal: true,
                 division,
             })
             .collect();
         frame.iteration = Some(Box::new(TargetIteration {
+            layout: Default::default(),
             remaining: frame.active_targets().collect(),
             effects: vec![],
         }));
@@ -9165,13 +9240,13 @@ mod iteration_tests {
         let mut frame = iteration(2);
         frame.cards_drawn = 3;
         let targets = frame.targets.clone();
-        for &slot in &targets {
+        for &slot in &targets.slots {
             let mut child = frame.next_iteration();
-            assert_eq!(child.active_requirement, 0);
+            assert_eq!(child.targets.active, Default::default());
             assert_eq!(
-                child.targets,
+                child.targets.slots,
                 [ResolutionTarget {
-                    requirement: 0,
+                    clause: Default::default(),
                     ..slot
                 }]
             );
@@ -9182,7 +9257,7 @@ mod iteration_tests {
             };
             frame = *parent;
             assert_eq!(frame.targets, targets);
-            assert_eq!(frame.active_requirement, 2);
+            assert_eq!(frame.targets.active, super::ClauseId::new(0, 2));
             assert_eq!(frame.cards_drawn, 3);
         }
         assert!(frame.next_iteration().iteration.is_none());

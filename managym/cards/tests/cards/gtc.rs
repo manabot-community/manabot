@@ -27,7 +27,7 @@ fn guildgates_enter_tapped_and_supply_either_color() {
         tapped_dual_land_pays_either_color(name, colors, |s, land| {
             assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
             assert!(s.game().state.stack_objects.is_empty());
-            assert_eq!(s.game().characteristics(land).subtypes, ["Gate"]);
+            assert_eq!(s.game().characteristics(land).subtypes.as_slice(), ["Gate"]);
         });
     }
 }
@@ -549,7 +549,7 @@ fn prime_speaker_zegana_ignores_simultaneous_entrants_and_draws_using_last_power
 fn gruul_guildgate_is_not_a_basic_land_type() {
     crate::support::play::tapped_dual_land_pays_either_color("Gruul Guildgate", "RG", |s, land| {
         let view = s.game().characteristics(land);
-        assert_eq!(view.subtypes, ["Gate"]);
+        assert_eq!(view.subtypes.as_slice(), ["Gate"]);
         assert!(!managym::state::subtype::is_basic_land_type("Gate"));
     });
 }

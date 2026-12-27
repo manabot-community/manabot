@@ -218,23 +218,27 @@ are in the [README](../README.md#contracts-the-code-enforces).
 
 1. **`src/agent/`**: RL-facing API (`Env`, action spaces, observations)
 2. **`src/flow/`**: Game progression (turns, priority, combat)
-3. **`state/`**: the `managym-state` crate — rules vocabulary, game-state
-   types (cards, zones, mana, effects) and `CardSets`, re-exported here as `managym::state`;
-   **`src/state/`** adds players, decks and the canonical match-state hash
+3. **`state/`**: the `managym-state` crate — rules vocabulary, interned symbols
+   (`symbol.rs`), compiled predicates (`predicate.rs`), game-state types (cards,
+   zones, mana, effects, dungeons) and `CardSets`, re-exported here as
+   `managym::state`; **`src/state/`** adds players, decks and the canonical
+   match-state hash
 4. **`cards/`** holds first-printing authoring JSON files in `data/<set>.json`,
-   plus `data/tokens.json`, `data/emblems.json`, and `data/meld_results.json`.
-   At build time, `cards/build.rs` validates every file and compiles a compact
-   binary catalog blob (`OUT_DIR/cards.bin`) embedded via `include_bytes!` and
-   decoded once into `OnceLock`. `managym-cards` exports the link-time
-   `managym_card_sets() -> CardSets` provider alongside `src/printings/` and
-   `src/collation/`. The engine's `ContentPack` reads the definitions and
-   printing indexes through that provider.
+   plus `data/tokens.json`, `data/emblems.json`, `data/meld_results.json`, and
+   `data/dungeons.json`. At build time, `cards/build.rs` validates every file
+   and compiles compact binary catalog blobs (`OUT_DIR/cards.bin`,
+   `tokens.bin`, `emblems.bin`, `meld_results.bin`, `dungeons.bin`) embedded via
+   `include_bytes!` and decoded once into `OnceLock`. `managym-cards` exports
+   the link-time `managym_card_sets() -> CardSets` provider alongside
+   `src/printings/` and `src/collation/`. The engine's `ContentPack` reads the
+   definitions and printing indexes through that provider.
    **`src/cards/`** also holds rules fixtures, authored setups, pool support and
    learning tokens
 5. **`src/compiler/`**: Definition lowering (`lower.rs`) and dependency
    analysis (`deps.rs`, `facts.rs`), run once per row by
    `ContentPack::register` to normalize keyword triggers, reject
-   runtime-only ops, and precompute per-face `CompiledFace` bitmasks
+   runtime-only ops, and precompute per-face `CompiledFace` bitmasks,
+   cast-completion predicates, and nonmodal spell and trigger clause counts
 6. **`src/format/`**: Format construction rules, card selection, and pack
    collation; `mod.rs` owns the card axis and shared rule, `limited.rs`
    provides `CardPool`, `Limited` and `LimitedBuild`, `constructed.rs` provides
@@ -261,12 +265,16 @@ cards: each is a `TokenDefinition` in `cards/data/tokens.json` with the same
 `PrintedCharacteristics`, keyed `token.*` and created by that key, with a
 Scryfall id unless it has no printing. Emblems live in `cards/data/emblems.json`
 (`emblem.*`), meld results live in `cards/data/meld_results.json` (supplied
-through `CardSets.meld_results`), and rules fixtures live in
+through `CardSets.meld_results`), dungeons live in `cards/data/dungeons.json`
+(supplied through `CardSets.dungeons`, validated at build time and kept outside
+`content_digest` on `0.4.x`), and rules fixtures live in
 `src/cards/fixtures.rs`.
 `ContentPack` registers every catalog row as an `ObjectDefinition` paired with
-its recorded `DefinitionKind` (`Card`, `BackFace`, `MeldResult`, `Token`,
-`Emblem`), `fixture` flag, and precomputed `CompiledFace` metadata. Read the
-row with `row(id)` or iterate `rows()`.
+its `DefinitionKind` (`Card`, `BackFace`, `TokenBackFace`, `MeldResult`, `Token`,
+`Emblem`), `CardLayout`, `fixture` flag, and precomputed `CompiledFace` metadata.
+A `Transforming` or `Modal` layout names its back row, which links back through
+`front_of_back`. `Single`, `Split` and `Adventure` use one row. Read a row with
+`row(id)` or iterate `rows()`.
 Pool admission, state edits and Python consumers use this classification.
 
 At registration, `compiler::lower` adds Ward, Vanishing and Fading triggers
@@ -294,6 +302,39 @@ compute the requested facts from the actual face.
   including their intervening conditions. Analyze chosen modes, splices and
   grants from the instructions in play. Delayed programs retain only source
   reads from the enclosing resolution.
+- `EvaluationTime` classifies reads by when their values become fixed.
+  `Announcement` keeps costs, X and chosen segments. `TriggerOccurrence`
+  keeps the event context. At `CastCompleted` (CR 601.2i), the engine evaluates
+  `CompiledFace.cast_completed` once and saves one bit on the bound spell.
+  Copies clear it (CR 707.10). `ResolutionStart` locks amounts such as
+  `Modification::SpellCost` (CR 608.2h). `Continuous` reads such as damage
+  floors use the live value at each event.
+- **Interned symbols (`state/src/symbol.rs`)**: `SubtypeId(u32)` indexes the
+  static CR `SUBTYPES` prefix (with a cold dynamic tail). Catalog decoding
+  interns subtypes on printed faces, modifications and predicates. Copies
+  keep the IDs on their own face. Layer 4 stores up to four subtypes inline.
+  `NameId(u32)` preserves the joined name and indexes its individual parts.
+  `ContentPack::default()` freezes the decoded names for lock-free reads.
+  `NameId::EMPTY` never matches a name predicate (CR 201.2a). `Supertypes`
+  keeps the ordered spellings for serialization and a one-byte mask for
+  case-insensitive membership. `CounterKind` stays its 1-byte enum
+  (`Symbol::Counter(CounterKind)`). Serialization always resolves symbols back
+  to strings, and interned IDs never decide ordering.
+- **Compiled predicates** in `state/src/predicate.rs` keep common tests in
+  `FastLeafMask` and share less common leaves and child predicates through
+  `Arc<PredicateExtra>`. Each `CardPredicate` fits in 64 bytes. Its
+  `PredicateDomain` includes reads from every alternative and exclusion.
+  `PredicateTarget` supplies live, last known, or printed facts on demand.
+  The `WirePredicate` adapter in `state/src/predicate/wire.rs` preserves
+  `0.4.x` JSON, catalog bytes and token field order, including
+  `"dealt_damage_this_turn"` for Rust's `was_dealt_damage_this_turn`.
+- **Object forms and intrinsic rules** live in `state/src/game_object.rs`
+  and `state/src/ability.rs`. Ordinary front faces need no `Object.form`.
+  A boxed `ObjectForm` holds printed or copied values, an optional face-down
+  mask and an optional choice. Face pairs own their orientation.
+  Pending and stacked rules triggers carry `TriggerCarrier::Intrinsic`
+  (`SiegeDefeat`, `Decayed`, `SpeedIncrease`, `MonarchDraw`, `MonarchCombatDamage`).
+  Descriptions and v61 serialization still use the corresponding condition.
 
 In a game every object has a kind (`ObjectKind::Card`, `Token`, `Emblem` or
 `Copy`): a token is never
@@ -406,6 +447,19 @@ Spells, activated abilities, and triggered abilities all hold a `Program`
 (`Program::Effects` or `Program::Modes`), so a spell or ability's controller
 chooses CR 700.2 modes from `Program::Modes` before choosing targets during
 casting, activation, or trigger placement (CR 601.2b, 602.2b, 603.3c, 700.2b).
+A [`BoundProgram`](state/src/bound_program.rs) stores the instructions chosen
+for a spell or ability in announcement order. A single segment fits inline.
+Repeated modes and forks share immutable text through `ProgramRef`.
+[Spell binding](src/flow/spell_program.rs) adds splices only at simultaneous
+reveal (CR 702.47b).
+
+Target slots, relations, resolution frames and policy spans use
+`ClauseId { segment, local }`. The announcement cursor counts clauses in offer
+order, including declined ones. Saved answers and frames use `ClauseLayout`
+to recover ordered indices for `Effect::SelectTargetRequirement`, observations
+and version 61 replays. Only multi-segment layouts need a shared table of
+cumulative clause counts.
+
 A modal activated ability keeps one `AbilityKey` across all bullets, so
 `once_each_turn`, `once_only`, and per-ability `unchosen` /
 `unchosen_this_turn` history apply to the whole ability. The stack shows the

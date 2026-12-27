@@ -367,6 +367,8 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "permanents_returned_to_hand": history.permanents_returned_to_hand,
         "creatures_left": history.creatures_left,
         "creatures_exiled": history.creatures_exiled,
+        "foods_sacrificed": history.foods_sacrificed,
+        "descended": history.descended,
         "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
         "counters_put_on_creatures": history.counters_put_on_creatures,
         "searched_library": history.searched_library,
@@ -376,6 +378,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "max_attack_batch_power": history.max_attack_batch_power,
         "combat_phases": history.combat_phases,
         "end_steps": history.end_steps,
+        "postcombat_mains": history.postcombat_mains,
         "life_lost": history.life_lost,
     }
     return {key: value for key, value in values.items() if value}

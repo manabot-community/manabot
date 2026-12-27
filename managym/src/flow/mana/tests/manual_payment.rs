@@ -741,10 +741,9 @@ fn owned_activation_keeps_its_targets_and_effect_when_mana_ends_the_grant() {
             },
             ObjectSelector::target(TargetSpec::player()),
         );
-        let scope = StaticScope::you_control(CardPredicate {
-            named: Some("Gray Ogre".into()),
-            ..Default::default()
-        });
+        let scope = StaticScope::you_control(
+            CardPredicate::default().with(|fields| fields.named = Some("Gray Ogre".into())),
+        );
         let grant = |condition, ability| {
             StaticAbility::continuous(
                 scope.clone(),
@@ -825,7 +824,7 @@ fn owned_activation_keeps_its_targets_and_effect_when_mana_ends_the_grant() {
             );
         };
         assert_eq!(ability.ability_index, 0);
-        assert_eq!(ability.effects, [damage]);
+        assert_eq!(ability.bound.displayed().as_ref(), [damage]);
         assert_eq!(ability.answers.chosen, [target]);
         assert_eq!(ability.x, i32::from(announces_x));
         for _ in 0..2 {
@@ -1054,10 +1053,7 @@ fn mana_upfront_dynamic_output_reads_the_board_after_the_fee() {
         .scenario_force_battlefield(player, "Gray Ogre", true)
         .unwrap();
     let object = game.permanent_object(source).unwrap();
-    let powerful = CardPredicate {
-        min_power: Some(4),
-        ..CardPredicate::creature()
-    };
+    let powerful = CardPredicate::creature().with(|fields| fields.min_power = Some(4));
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("1G"),
         cost_modifications: vec![CostModification::reduce(
@@ -1357,7 +1353,7 @@ fn mana_trigger_reads_combat_without_a_layer_change() {
     let object = game.permanent_object(heartbeat).unwrap();
     game.state[object].triggered_mana_abilities[0]
         .predicate
-        .attacking = true;
+        .update(|w| w.attacking = true);
     let double =
         |game: &Game| game.can_pay_with_mana_abilities(player, &ManaCost::parse("GG"), None);
     assert!(!double(&game));
@@ -1394,7 +1390,7 @@ fn mana_trigger_reads_keyword_changed_by_another_activation() {
     let ogre_object = game.permanent_object(ogre).unwrap();
     game.state[heartbeat_object].triggered_mana_abilities[0]
         .predicate
-        .keyword = Some(Keyword::Trample);
+        .update(|w| w.keyword = Some(Keyword::Trample));
     game.state[mountain_object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::remove_counters(CounterKind::Trample, 1)],
         effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
@@ -1602,10 +1598,9 @@ fn coupled_exact_batch_keeps_the_completing_tap_order() {
         .unwrap();
     let forest_object = game.permanent_object(forest).unwrap();
     game.state[forest_object].statics = vec![StaticAbility::continuous(
-        StaticScope::all(CardPredicate {
-            named: Some("Mountain".into()),
-            ..Default::default()
-        }),
+        StaticScope::all(
+            CardPredicate::default().with(|fields| fields.named = Some("Mountain".into())),
+        ),
         Some(Condition::SourceTapped),
         vec![Modification::LoseAllAbilities],
     )];
@@ -1645,7 +1640,7 @@ fn fixed_mana_tap_can_open_a_bonus_choice() {
     }];
     game.state[heartbeat_object].triggered_mana_abilities[0]
         .predicate
-        .tapped = true;
+        .update(|w| w.tapped = true);
 
     let mut automatic = game.clone();
     automatic.mana_payment[player.0] = ManaPayment::Auto;
@@ -1754,10 +1749,7 @@ fn fixed_mana_bonus_choice_resumes_upfront_payment() {
     }];
     game.state[heartbeat_object].triggered_mana_abilities[0]
         .predicate
-        .any_of = vec![CardPredicate {
-        tapped: true,
-        ..Default::default()
-    }];
+        .update(|w| w.any_of = vec![CardPredicate::default().with(|fields| fields.tapped = true)]);
     game.state[ogre_object].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("UR"),
         costs: vec![PaymentCost::source(How::Tapped)],
@@ -1992,10 +1984,7 @@ fn counter_removal_and_source_cost_leave_a_creature_available_for_tapped_return(
                 },
                 PaymentCost::remove_counters(kind, 1),
                 PaymentCost::ReturnToHand(SacrificeCost {
-                    predicate: CardPredicate {
-                        tapped: true,
-                        ..CardPredicate::creature()
-                    },
+                    predicate: CardPredicate::creature().with(|fields| fields.tapped = true),
                     another: false,
                     count: 1,
                     attached_to_source: false,
@@ -2082,10 +2071,8 @@ fn counter_removal_commits_once_when_delve_uses_a_chosen_sacrifice() {
             count: 1,
         }),
         AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
-            predicate: CardPredicate {
-                named: Some("Runeclaw Bear".into()),
-                ..CardPredicate::creature()
-            },
+            predicate: CardPredicate::creature()
+                .with(|fields| fields.named = Some("Runeclaw Bear".into())),
             another: false,
             count: 1,
             attached_to_source: false,
@@ -2241,10 +2228,9 @@ fn mana_counter_cost_can_require_replacement_order() {
     let fixed = Effect::add_mana(Mana::parse("G"));
     let dynamic = Effect::If {
         condition: Box::new(Condition::at_least(
-            ObjectSelector::each_you_control(CardPredicate {
-                min_power: Some(6),
-                ..CardPredicate::creature()
-            })
+            ObjectSelector::each_you_control(
+                CardPredicate::creature().with(|fields| fields.min_power = Some(6)),
+            )
             .count(),
             1,
         )),
@@ -2714,6 +2700,31 @@ fn chosen_mana_sacrifice_rejects_reserved_and_stale_objects() {
     game.execute_decision_action(&select(returned)).unwrap();
     assert!(game.state.permanent_of(reserved).is_none());
     assert!(game.state.permanent_of(returned).is_none());
+}
+
+#[test]
+fn baylen_menu_keeps_each_equivalent_token_in_order() {
+    let player = PlayerId(0);
+    let mut game = payment_game(343, [("Baylen, the Haymaker", 1), ("Forest", 39)]);
+    game.mana_floats[player.0] = ManaFloats::All;
+    let baylen = game
+        .scenario_force_battlefield(player, "Baylen, the Haymaker", true)
+        .unwrap();
+    let tokens: [_; 3] =
+        std::array::from_fn(|_| game.create_token("token.soldier", player).unwrap());
+    game.begin_mana_activation(player, baylen, 0);
+    assert!(game.payment_model(player, None).coupled.is_none());
+    let [first, second, third] = tokens.map(|id| Action::SelectCard {
+        player,
+        object: game.live_permanent(id).object,
+    });
+    assert_eq!(
+        game.mana_chosen_cost_actions(player, None),
+        [first.clone(), second.clone(), third.clone()]
+    );
+    game.execute_decision_action(&second).unwrap();
+    assert!(game.execute_decision_action(&second).is_err());
+    assert_eq!(game.mana_chosen_cost_actions(player, None), [first, third]);
 }
 
 #[test]
@@ -3296,10 +3307,7 @@ fn active_mana_upfront_decision_context_uses_mana_frame_and_keeps_spell_caller_a
         mana_cost: ManaCost::parse("{R}"),
         costs: vec![PaymentCost::Tap(
             TapCost {
-                predicate: CardPredicate {
-                    card_type: Some(CardType::Creature),
-                    ..Default::default()
-                },
+                predicate: CardPredicate::card_type(CardType::Creature),
                 count: 2,
                 another: false,
             },
@@ -3507,7 +3515,7 @@ fn modal_activation_card_prices_base_and_bullet_once() {
         step_action(&mut game, pick).unwrap();
         assert_eq!(game.pooled_mana(player), Mana::default());
         assert!(
-            matches!(game.state.stack_objects.last(), Some(StackObject::ActivatedAbility(a)) if a.chosen_modes == [0])
+            matches!(game.state.stack_objects.last(), Some(StackObject::ActivatedAbility(a)) if a.bound.chosen_modes().as_slice() == [0])
         );
     }
 }
@@ -3554,7 +3562,7 @@ fn modal_activation_discount_applies_to_the_required_pair() {
     }
     assert_eq!(game.pooled_mana(player), Mana::default());
     assert!(
-        matches!(game.state.stack_objects.last(), Some(StackObject::ActivatedAbility(a)) if a.chosen_modes == [1,2])
+        matches!(game.state.stack_objects.last(), Some(StackObject::ActivatedAbility(a)) if a.bound.chosen_modes().as_slice() == [1,2])
     );
 }
 

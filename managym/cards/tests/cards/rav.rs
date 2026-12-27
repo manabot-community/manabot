@@ -664,7 +664,7 @@ fn farseek_fetches_a_tapped_non_green_basic_and_ignores_forests() {
     let offered = offered_cards_with_aliases(&s);
     let names: Vec<_> = offered
         .iter()
-        .map(|&card| s.game().state[card].name.clone())
+        .map(|&card| s.game().state[card].name.to_string())
         .collect();
     assert!(names.iter().all(|name| name != "Forest"), "{names:?}");
     assert!(!names.is_empty());

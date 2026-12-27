@@ -9,11 +9,10 @@ use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::subtype::is_basic_land_type;
 use managym::state::{
     ability::{
-        clause_requirements, effect_target_requirements, Actor, Aggregate, Condition, ContextMask,
-        DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, ExileStop, Modes,
-        ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, Program,
-        TargetRelation, TargetRequirement, TriggerCondition, TriggeredAbility, TurnStep,
-        ValueNeeds,
+        effect_target_requirements, Actor, Aggregate, Condition, ContextMask, DelayedEvent, Effect,
+        EffectValue, EntersUnder, EntryCounters, ExileStop, Modes, ObjectClause, ObjectProperty,
+        ObjectSelector, PaymentCost, PlayerSelector, Program, TargetRelation, TargetRequirement,
+        TriggerCondition, TriggeredAbility, TurnStep, ValueNeeds,
     },
     card::{
         ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope,
@@ -221,6 +220,13 @@ fn walk_values(
                         Needs::SOURCE
                             .union(Needs::TRIGGERING)
                             .union(Needs::REMEMBERED)
+                    }
+                    // A cast trigger's check builds a frame around the
+                    // triggering spell (CR 601.2i, `check_intervening_if`).
+                    ("Triggered", "intervening_if")
+                        if fields["condition"].get("Casts").is_some() =>
+                    {
+                        Needs::SOURCE.union(Needs::TRIGGERING).union(Needs::FRAME)
                     }
                     (_, "intervening_if" | "State") => Needs::SOURCE.union(Needs::TRIGGERING),
                     (_, "CastOnlyIf") => Needs::SOURCE,
@@ -474,6 +480,10 @@ fn misplaced_source_relations(definition: &PrintedCharacteristics) -> Vec<String
                             child.as_str(),
                             Some("SharesNoLandTypeWithYourLands" | "ChosenSubtype")
                         );
+                    let captured = captured
+                        || (key == "source_relation"
+                            && path.iter().any(|part| part == "SelectCards")
+                            && child.as_str() == Some("NamesakeOfRoomYouControl"));
                     if sourceless && key == "source_relation" && !captured {
                         found.push(format!("/{}", path.join("/")));
                     } else {
@@ -765,7 +775,9 @@ fn every_authored_mana_ability_pays_inline() {
                 return;
             };
             self.seen += 1;
-            if ability.is_mana_ability() != ability.pays_inline() {
+            // A hand-exile mana ability resolves inside its activation instead.
+            let inline = ability.pays_inline() || ability.hand_exile_mana().is_some();
+            if ability.is_mana_ability() != inline {
                 self.disagreeing.push(format!(
                     "{}: costs {:?}, effects {:?}",
                     self.card, ability.costs, ability.effects
@@ -1026,55 +1038,10 @@ impl TargetAudit {
     }
 
     fn modal(&mut self, modes: &Modes, path: &str) {
-        let Modes {
-            modes: bullets,
-            min,
-            up_to,
-            ..
-        } = modes;
-        let (min, max) = match up_to {
-            None => (1, 1),
-            Some(EffectValue::Fixed(n)) => (*min, (*n).max(0) as usize),
-            Some(_) => (*min, bullets.len()),
-        };
-        if max > 1 {
-            let targeted: Vec<_> = bullets
-                .iter()
-                .filter(|group| group.iter().any(Effect::reads_target))
-                .collect();
-            if targeted.len() > 1
-                && targeted.iter().any(|group| {
-                    !group
-                        .iter()
-                        .any(|effect| matches!(effect, Effect::TargetClause { .. }))
-                })
-            {
-                self.reject(
-                    path,
-                    "multi-mode program mixes inferred targets across bullets",
-                );
-            }
-        }
-
-        // Always audit each bullet alone because clause indices are local to it.
-        let mut choices = vec![Vec::new()];
-        for i in 0..bullets.len() {
-            for j in 0..choices.len() {
-                if choices[j].len() < max.max(1) {
-                    let mut chosen = choices[j].clone();
-                    chosen.push(i);
-                    choices.push(chosen);
-                }
-            }
-        }
-        for chosen in choices {
-            if chosen.len() == 1 || chosen.len() >= min {
-                self.placement(
-                    modes.selected(&chosen),
-                    clause_requirements(modes.selected_clauses(&chosen)),
-                    &format!("{path}/modes/{chosen:?}"),
-                );
-            }
+        // CR 700.2. A repeated or combined bullet still has its own
+        // target declarations, clause indices and relation lookahead.
+        for (index, effects) in modes.modes.iter().enumerate() {
+            self.program(effects, &format!("{path}/modes/[{index}]"));
         }
     }
 
@@ -1860,15 +1827,7 @@ fn rejects_invalid_target_provenance() {
         },
         "/fixture",
     );
-    assert!(
-        audit
-            .findings
-            .iter()
-            .any(|finding| finding
-                .ends_with("multi-mode program mixes inferred targets across bullets")),
-        "{:?}",
-        audit.findings
-    );
+    assert!(audit.findings.is_empty(), "{:?}", audit.findings);
 
     let mut audit = TargetAudit::default();
     audit.program(
@@ -2476,6 +2435,10 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
             return !own_ability
                 && (targeted
                     || (target.is_none() && (own || plot || spells || activated.is_some())));
+        }
+        // An additional life cost on spells that target the source (CR 118.8).
+        if change.get("IncreaseLife").is_some() {
+            return !own_ability && spells && target.is_some_and(|target| target == "This");
         }
         target.is_none()
             && !own_ability
@@ -3166,6 +3129,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
     (
         4,
         &[
+            "Attack-in-the-Box",
             "Avacyn, Angel of Horror",
             "Avenger of the Fallen",
             "Berserk",
@@ -3230,11 +3194,13 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Rotting Rats",
             "S.H.I.E.L.D. Flying Car",
             "Salt Road Skirmish",
+            "Salvation Swan",
             "Satya, Aetherflux Genius",
             "Scrapwork Mutt",
             "Shallow Grave",
             "Shock Brigade",
             "Simian Simulacrum",
+            "Skyskipper Duo",
             "Sneak Attack",
             "Splinter Twin",
             "Stadium Headliner",
@@ -3264,6 +3230,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
         5,
         &[
             "Codie, Vociferous Codex",
+            "Cursed Recording",
             "Ether",
             "Flamehold Grappler",
             "Gadwick's First Duel",
@@ -3308,6 +3275,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
         &[
             "Alchemist's Gambit",
             "Coalstoke Gearhulk",
+            "Come Back Wrong",
             "Dragonhawk, Fate's Tempest",
             "Esper Terra",
             "Esper Terra",
@@ -3364,6 +3332,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Thunder of Unity",
             "Thunder of Unity",
             "Wall of Tears",
+            "Waltz of Rage",
         ],
     ),
     (9, &["Pyre Rhymer"]),
@@ -3396,7 +3365,7 @@ fn migrated_delayed_triggers_keep_their_v11_codes() {
             by_code
                 .entry(code)
                 .or_default()
-                .push(definition.name.clone());
+                .push(definition.name.to_string());
         }
     }
     for names in by_code.values_mut() {
@@ -3521,11 +3490,9 @@ fn variable_counter_cost_preserves_source_json() {
     assert_eq!(cost.to_json(), json);
 }
 
-/// CR 601.2i: the engine judges one "as you cast this spell" condition per
-/// spell (`PrintedCharacteristics::as_cast_condition`), so a face may author
-/// at most one distinct inner condition, and only in its spell effects.
+/// CR 601.2i. Only spell instructions can read the cast-completion capture.
 #[test]
-fn as_cast_conditions_are_single_and_only_in_spell_effects() {
+fn as_cast_conditions_are_only_in_spell_effects() {
     #[derive(Default)]
     struct AsCast(Vec<Condition>);
     impl Visitor for AsCast {
@@ -3547,11 +3514,6 @@ fn as_cast_conditions_are_single_and_only_in_spell_effects() {
             everywhere.0.len(),
             in_spell.0.len(),
             "{}: Condition::AsCast outside spell_effects is never judged",
-            face.name
-        );
-        assert!(
-            in_spell.0.windows(2).all(|pair| pair[0] == pair[1]),
-            "{}: one distinct Condition::AsCast per face",
             face.name
         );
     }

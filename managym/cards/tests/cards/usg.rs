@@ -1372,8 +1372,9 @@ fn gamble_tutors_then_discards_at_random_from_the_whole_hand() {
         assert_eq!(hand(game, 0).len(), 1);
         assert_eq!(game.zone_size(0, Graveyard), 2);
     }
-    let kept =
-        |game: &crate::support::game::Scenario| game.game().state[hand(game, 0)[0]].name.clone();
+    let kept = |game: &crate::support::game::Scenario| {
+        game.game().state[hand(game, 0)[0]].name.to_string()
+    };
     assert_eq!(kept(&s), kept(&fork), "a fork discards the same card");
 }
 

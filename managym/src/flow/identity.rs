@@ -200,8 +200,10 @@ impl Game {
             pending.continuation().into_iter().any(|part| matches!(part, ResolutionRef::Frame(frame)
                 if matches!(frame.completion, FrameCompletion::TurnFaceUp(id) if id == permanent.object)))
         });
-        (showing || self.shares_information(viewer, permanent.controller))
-            .then(|| object.retained_base().0)
+        (showing
+            || self.shares_information(viewer, permanent.controller)
+            || self.looks_at_opponent_face_down_creature(viewer, permanent))
+        .then(|| object.retained_base().0)
     }
 
     /// A permanent's alias survives departure in last-known information. Each
@@ -383,14 +385,14 @@ impl Game {
     /// one, which reads as a nameless permanent.
     pub(crate) fn observed_object_name(&self, object: ObjectId) -> String {
         let name = if let Ok(permanent) = self.lookup_current_permanent(object) {
-            Some(self.characteristics(permanent).name.clone())
+            Some(self.characteristics(permanent).name)
         } else if self.state.live(object).is_none() {
-            self.object_lki(object)
-                .map(|lki| lki.battlefield.name.clone())
+            self.object_lki(object).map(|lki| lki.battlefield.name)
         } else {
             None
         };
         name.filter(|name| !name.is_empty())
+            .map(|name| name.to_string())
             .or_else(|| {
                 let definition = self.observed_source_definition(object)?;
                 default_content_pack()
@@ -442,10 +444,10 @@ impl Game {
             permanent: permanent_id,
             battlefield: std::sync::Arc::new(BattlefieldFacts {
                 types: characteristics.types,
-                subtypes: characteristics.subtypes.clone(),
+                subtypes: characteristics.subtypes.to_vec(),
                 supertypes: definition.supertypes.clone(),
                 colors: characteristics.colors.clone(),
-                name: characteristics.name.clone(),
+                name: characteristics.name,
                 mana_value: self.object_mana_value(object),
                 has_no_abilities: !characteristics.has_abilities(None, &definition),
                 has_adventure: self.copiable_printed(object).has_adventure(),
@@ -654,6 +656,26 @@ impl Game {
             }
             _ => None,
         }
+    }
+}
+
+impl crate::state::predicate::CombatRelations for Game {
+    fn blocked_by(&self, blocker: ObjectId, attacker: ObjectId) -> bool {
+        let Some(combat) = &self.state.combat else {
+            return false;
+        };
+        let Some(attacker) = self.state.permanent_of(attacker) else {
+            return false;
+        };
+        // Permanent IDs are never reused, so a sacrificed blocker still
+        // matches its entry in this combat (CR 608.2h).
+        let Some(blocker) = self.permanent_or_lki(blocker) else {
+            return false;
+        };
+        combat
+            .attacker_to_blockers
+            .get(&attacker)
+            .is_some_and(|blockers| blockers.contains(&blocker))
     }
 }
 

@@ -38,12 +38,15 @@ fn naming_game() -> Game {
     );
     game.keep_opening_hands();
     game.run_frame(EffectFrame {
-        targets: vec![ResolutionTarget {
-            division: 0,
-            target: Target::Player(PlayerId(1)),
-            requirement: 0,
-            legal: true,
-        }],
+        targets: crate::flow::decision::FrameTargets {
+            slots: vec![ResolutionTarget {
+                division: 0,
+                target: Target::Player(PlayerId(1)),
+                clause: managym_state::bound_program::ClauseId::new(0, 0),
+                legal: true,
+            }],
+            ..Default::default()
+        },
         ..EffectFrame::new(
             PlayerId(0),
             vec![Effect::NameAndExileFromTargetPlayer {

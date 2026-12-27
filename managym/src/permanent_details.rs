@@ -96,13 +96,13 @@ pub(crate) fn projected_activations(
 impl Game {
     fn origin_name(&self, origin: AbilityOrigin) -> Option<String> {
         match origin {
-            AbilityOrigin::Permanent(id) => Some(self.characteristics(id).name.clone()),
+            AbilityOrigin::Permanent(id) => Some(self.characteristics(id).name.to_string()),
             AbilityOrigin::Object(id) => {
                 let name = &self.state[id].name;
                 Some(if name.is_empty() {
                     self.unnamed_label(id).to_owned()
                 } else {
-                    name.clone()
+                    name.to_string()
                 })
             }
             _ => None,
@@ -246,7 +246,7 @@ impl Game {
                         .map(move |source| RestrictionView {
                             kind,
                             source: (source != id)
-                                .then(|| self.characteristics(source).name.clone()),
+                                .then(|| self.characteristics(source).name.to_string()),
                             amount: None,
                         })
                 })
@@ -265,7 +265,8 @@ impl Game {
                 for (source, count) in self.min_blocker_sources(id) {
                     let rule = RestrictionView {
                         kind: PermanentRestriction::MinBlockers,
-                        source: (source != id).then(|| self.characteristics(source).name.clone()),
+                        source: (source != id)
+                            .then(|| self.characteristics(source).name.to_string()),
                         amount: Some(u32::from(count)),
                     };
                     if !restrictions.contains(&rule) {

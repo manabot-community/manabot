@@ -60,7 +60,7 @@ fn day_night(s: &Scenario) -> Option<DayNight> {
 }
 
 fn name(s: &Scenario, id: PermanentId) -> String {
-    s.game().characteristics(id).name.clone()
+    s.game().characteristics(id).name.to_string()
 }
 
 fn only(s: &Scenario, player: usize, name: &str) -> PermanentId {
@@ -1802,7 +1802,7 @@ fn a_daybound_copy_entrant_restores_at_the_copy_choice() {
                 .iter()
                 .enumerate()
                 .filter(|(_, p)| p.as_ref().is_some_and(|p| p.controller.0 == player))
-                .map(|(id, _)| s.game().characteristics(PermanentId(id)).name.clone())
+                .map(|(id, _)| s.game().characteristics(PermanentId(id)).name.to_string())
                 .collect()
         };
         (names(0), names(1), s.game().state.turn.day_night)
@@ -1870,10 +1870,10 @@ fn an_entry_counter_that_grants_daybound_enters_transformed_at_night() {
     s.game_mut().state[granted]
         .statics
         .push(StaticAbility::continuous(
-            StaticScope::all(CardPredicate {
-                with_counter: Some(CounterKind::PlusOnePlusOne),
-                ..CardPredicate::creature()
-            }),
+            StaticScope::all(
+                CardPredicate::creature()
+                    .with(|fields| fields.with_counter = Some(CounterKind::PlusOnePlusOne)),
+            ),
             None,
             vec![Modification::AddKeywords(Keywords::of(&[
                 Keyword::Daybound,
@@ -3899,7 +3899,10 @@ fn olivias_granted_state_trigger_waits_until_suspended_resolution_finishes() {
     let grant = trigger.acquired.expect("Olivia's grant");
     // Replace only the instructions. The state event and grant still identify
     // the same ability while the new instruction leaves its source in play.
-    trigger.inline.as_mut().unwrap().body.program = vec![Effect::scry(1)].into();
+    let inline = trigger.inline.as_mut().unwrap();
+    std::sync::Arc::make_mut(inline).body.program = vec![Effect::scry(1)].into();
+    trigger.bound =
+        managym::state::bound_program::BoundProgram::inline_trigger(inline, &[]).unwrap();
     resolve_top(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
     s.assert_exact_restore(|line| {
@@ -4090,10 +4093,7 @@ fn olivia_asks_which_defender_the_returned_creature_attacks() {
             condition: Some(Condition::at_least(
                 ObjectSelector::graveyard(
                     Actor::You,
-                    CardPredicate {
-                        named: Some("Gray Ogre".into()),
-                        ..Default::default()
-                    },
+                    CardPredicate::default().with(|fields| fields.named = Some("Gray Ogre".into())),
                 )
                 .count(),
                 1,
@@ -9637,7 +9637,7 @@ fn hiveheart_shaman_excludes_controlled_land_types_including_duals() {
     choose_mode(&mut s, 0);
     let mut offered: Vec<String> = offered_cards(&s)
         .into_iter()
-        .map(|object| s.game().state[object].name.clone())
+        .map(|object| s.game().state[object].name.to_string())
         .collect();
     offered.sort();
     offered.dedup();
@@ -9655,12 +9655,12 @@ fn hiveheart_shaman_excludes_controlled_land_types_including_duals() {
     else {
         panic!("the search is a zone selection");
     };
-    assert_eq!(from.predicate.source_relation, None);
+    assert_eq!(from.predicate.source_relation(), None);
     let excluded: Vec<_> = from
         .predicate
-        .none_of
+        .none_of()
         .iter()
-        .filter_map(|p| p.subtype.as_deref())
+        .filter_map(|p| p.sole_subtype())
         .collect();
     assert_eq!(excluded, ["Forest", "Mountain", "Plains"]);
     let island = offered_cards(&s)
@@ -13869,7 +13869,7 @@ fn serpentine_ambush_makes_a_blue_five_five_serpent() {
     settle(&mut s);
     let view = s.game().characteristics(ogre);
     assert_eq!(view.pt(), (6, 6));
-    assert_eq!(view.subtypes, vec!["Serpent".to_string()]);
+    assert_eq!(view.subtypes.as_slice(), ["Serpent"]);
     assert_eq!(
         view.colors.iter().copied().collect::<Vec<_>>(),
         vec![Color::Blue]
@@ -13910,7 +13910,7 @@ fn serpentine_ambush_replaces_creature_types_and_color_but_preserves_equipment_a
         let mut subtypes = view.subtypes.clone();
         subtypes.sort_unstable();
         assert_eq!(
-            subtypes,
+            subtypes.as_slice(),
             if equipment {
                 vec!["Equipment", "Serpent"]
             } else {
@@ -14610,7 +14610,7 @@ fn serpentine_ambush_and_bramble_armor_make_a_seven_six_serpent() {
         }
         let view = s.game().characteristics(ogre);
         assert_eq!(view.pt(), (7, 6), "{spells:?}");
-        assert_eq!(view.subtypes, vec!["Serpent".to_string()]);
+        assert_eq!(view.subtypes.as_slice(), ["Serpent"]);
     }
 }
 
@@ -14804,11 +14804,10 @@ fn disturb_cost_predicates_read_the_back_face_and_front_mana_value() {
     s.allow_priority_floats();
     s.game_mut().state[opponent].statics.push(
         CostModification::increase(
-            CostSubject::spells(CardPredicate {
-                none_of: vec![CardPredicate::creature()],
-                min_mana_value: Some(4),
-                ..Default::default()
-            }),
+            CostSubject::spells(CardPredicate::default().with(|fields| {
+                fields.none_of = vec![CardPredicate::creature()];
+                fields.min_mana_value = Some(4);
+            })),
             ManaCost::parse("{2}"),
         )
         .who(Actor::Opponent)
@@ -14817,14 +14816,8 @@ fn disturb_cost_predicates_read_the_back_face_and_front_mana_value() {
     s.set_player_mana_pool(0, "CCCWW");
     assert!(!castable(&mut s, card));
     for predicate in [
-        CardPredicate {
-            subtype: Some("Aura".into()),
-            ..Default::default()
-        },
-        CardPredicate {
-            colors_any: vec![Color::White],
-            ..Default::default()
-        },
+        CardPredicate::subtype("Aura"),
+        CardPredicate::default().with(|fields| fields.colors_any = vec![Color::White]),
     ] {
         s.game_mut().state[local]
             .statics

@@ -14,11 +14,13 @@ use crate::{
         ability::{
             AttackSize, BoundController, Condition, Effect, EffectValue,
             HistoryTurn::{LastTurn, ThisTurn},
-            ObjectProperty, ObjectSelector, TriggerCondition, TriggerSubject, TurnOccurrence,
+            ObjectProperty, ObjectSelector, Program, TriggerCondition, TriggerSubject,
+            TurnOccurrence, TurnStep,
         },
+        bound_program::SegmentFacts,
         card::{
-            AlternativeCost, CardDefId, Keyword, ObjectDefinition, PrintedCharacteristics,
-            ReplacementEffect, TokenReplacement, TransformAction,
+            AlternativeCost, CardDefId, DamageTransform, Keyword, ObjectDefinition,
+            PrintedCharacteristics, ReplacementEffect, TokenReplacement, TransformAction,
         },
         effect::Modification,
         predicate::{CardPredicate, SourceRelation},
@@ -64,6 +66,8 @@ struct Analysis<'a> {
     accesses_outside_game: bool,
     reads: HistoryMask,
     spent: Option<SpentManaRead>,
+    cast_completed: Option<Box<Condition>>,
+    conflicting_cast_conditions: bool,
     // Walk visits the comparison before its operands. Only the exact
     // operand covered by a turn flag can skip its object-history read.
     skip_value: Option<*const EffectValue>,
@@ -133,22 +137,43 @@ pub(crate) fn analyze_face(
             face.name
         )));
     }
+    // The catalog walk includes inset faces for dependencies. A spell only
+    // inherits its own text, even when the other half has a capture.
+    if face.inset.is_some() && analysis.cast_completed.is_some() {
+        let mut spell = Analysis::default();
+        face.spell_effects.walk(&mut spell);
+        analysis.cast_completed = spell.cast_completed;
+        analysis.conflicting_cast_conditions = spell.conflicting_cast_conditions;
+    }
+    if analysis.conflicting_cast_conditions {
+        return Err(ContentError(format!(
+            "{} has more than one distinct AsCast condition (v61 stores one)",
+            face.name
+        )));
+    }
+    let segment = |program: &Program| match program {
+        Program::Effects(effects) => SegmentFacts::of(effects)
+            .map(Some)
+            .ok_or_else(|| ContentError(format!("{} has too many target clauses", face.name))),
+        Program::Modes(_) => Ok(None),
+    };
     Ok(CompiledFace {
         history: analysis.reads,
-        spell: face
-            .spell_effects
-            .modes()
-            .is_none()
-            .then(|| face.spell_effects.context_reads()),
+        spell: segment(&face.spell_effects)?,
         triggers: face
             .abilities
             .iter()
-            .map(|ability| ability.trigger_rule().context_reads())
-            .collect(),
+            .map(|ability| {
+                Ok(super::CompiledTrigger {
+                    reads: ability.trigger_rule().context_reads(),
+                    segment: segment(&ability.program)?,
+                })
+            })
+            .collect::<Result<_, ContentError>>()?,
         spent: analysis.spent,
         board: BoardFeatures::of(face),
         payment: crate::flow::mana::PaymentProfileBuilder::printed(face),
-        as_cast: face.as_cast_condition().map(Box::new),
+        cast_completed: analysis.cast_completed,
         #[cfg(any(feature = "python", test))]
         accesses_outside_game: analysis.accesses_outside_game,
         references: references.into_boxed_slice(),
@@ -198,23 +223,18 @@ fn modification<N>(change: &Modification<N>) -> HistoryMask {
 }
 
 pub(super) fn predicate_history(reads: &mut HistoryMask, p: &CardPredicate) {
+    use crate::state::predicate::PredicateDomain as D;
     for (read, fact) in [
-        (p.dealt_damage_this_turn, HistoryMask::DAMAGE_TAKEN),
-        (p.has_dealt_damage_this_turn, HistoryMask::DAMAGE_DEALT),
-        (
-            p.counter_put_by_you_this_turn.is_some(),
-            HistoryMask::COUNTERS_PUT,
-        ),
-        (p.crewed_source_this_turn, HistoryMask::CREWED),
-        (p.attacked_this_turn, HistoryMask::ATTACKS),
-        (p.entered_this_turn, HistoryMask::ENTRY),
-        (
-            p.from_battlefield_this_turn || p.put_into_graveyard_this_turn,
-            HistoryMask::GRAVEYARD_ARRIVAL,
-        ),
-        (p.discarded_this_turn, HistoryMask::DISCARDED),
+        (D::DAMAGE_TAKEN, HistoryMask::DAMAGE_TAKEN),
+        (D::DAMAGE_DEALT, HistoryMask::DAMAGE_DEALT),
+        (D::COUNTERS_PUT, HistoryMask::COUNTERS_PUT),
+        (D::CREWED, HistoryMask::CREWED),
+        (D::ATTACKS, HistoryMask::ATTACKS),
+        (D::ENTRY, HistoryMask::ENTRY),
+        (D::FROM_GRAVEYARD_MOVE, HistoryMask::GRAVEYARD_ARRIVAL),
+        (D::DISCARDED, HistoryMask::DISCARDED),
     ] {
-        if read {
+        if p.reads(read) {
             reads.include(fact);
         }
     }
@@ -229,6 +249,48 @@ pub(super) fn value_history(value: &EffectValue) -> HistoryMask {
         }
         EffectValue::DamageDealtThisTurn { .. } => HistoryMask::DAMAGE_DEALT_LOG,
         _ => HistoryMask::EMPTY,
+    }
+}
+
+/// Only cast completion needs a predicate beyond the normal announcement,
+/// trigger context and resolved continuous-effect records.
+#[derive(Debug, PartialEq, Eq)]
+enum EvaluationTime {
+    Announcement,
+    CastCompleted(Box<Condition>),
+    TriggerOccurrence,
+    ResolutionStart,
+    Continuous,
+}
+
+impl EvaluationTime {
+    /// Classify the enclosing read, not all the operands in its subtree.
+    /// For example, an X inside a damage floor is announced, while the
+    /// comparison itself runs at each proposed damage event.
+    fn of(node: &dyn Any) -> Option<Self> {
+        if let Some(Condition::AsCast(inner)) = node.downcast_ref() {
+            return Some(Self::CastCompleted(inner.clone()));
+        }
+        if let Some(value) = node.downcast_ref::<EffectValue>() {
+            return match value {
+                EffectValue::X => Some(Self::Announcement),
+                EffectValue::TriggeringAmount | EffectValue::TriggeringSpellModes => {
+                    Some(Self::TriggerOccurrence)
+                }
+                _ => None,
+            };
+        }
+        if let Some(change) = node.downcast_ref::<Modification<EffectValue>>() {
+            return match change {
+                Modification::SpellCost(_) => Some(Self::ResolutionStart),
+                Modification::NextSpellCost(_) => Some(Self::Announcement),
+                _ => None,
+            };
+        }
+        match node.downcast_ref::<DamageTransform>() {
+            Some(DamageTransform::AtLeast(_) | DamageTransform::Add(_)) => Some(Self::Continuous),
+            _ => None,
+        }
     }
 }
 
@@ -263,6 +325,10 @@ impl Visitor for Analysis<'_> {
                 TriggerCondition::Draws { nth: Some(_), .. } => Player::CardsDrawn.bit(ThisTurn),
                 TriggerCondition::Casts { nth: Some(_), .. } => Player::SpellsCast.bit(ThisTurn),
                 TriggerCondition::GainsLife { nth: Some(_), .. } => Player::LifeGains.bit(ThisTurn),
+                TriggerCondition::BeginningOf {
+                    step: TurnStep::SecondMain,
+                    ..
+                } => Player::PostcombatMains.bit(ThisTurn),
                 _ => return,
             }
         } else if let Some(value) = node.downcast_ref::<EffectValue>() {
@@ -282,6 +348,13 @@ impl Visitor for Analysis<'_> {
                 _ => value_history(value),
             }
         } else if let Some(condition) = node.downcast_ref::<Condition>() {
+            if let Some(EvaluationTime::CastCompleted(inner)) = EvaluationTime::of(condition) {
+                match &self.cast_completed {
+                    Some(first) => self.conflicting_cast_conditions |= *first != inner,
+                    None => self.cast_completed = Some(inner),
+                }
+                return;
+            }
             match condition {
                 Condition::CastAnotherNamedThisGame { named } => {
                     if let Some(catalog) = &mut self.catalog {
@@ -303,7 +376,7 @@ impl Visitor for Analysis<'_> {
                 Condition::SpellManaFrom(p) | Condition::TriggeringSpellManaFrom(p) => {
                     self.spent.get_or_insert_default().sources = true;
                     let spell = matches!(condition, Condition::SpellManaFrom(_));
-                    if spell || p.source_relation != Some(SourceRelation::This) {
+                    if spell || p.source_relation() != Some(SourceRelation::This) {
                         if let Some(catalog) = &mut self.catalog {
                             include(&mut catalog.mana_sources, p);
                         }
@@ -416,4 +489,74 @@ impl Visitor for Analysis<'_> {
         };
         self.reads.include(reads);
     }
+}
+
+#[test]
+fn evaluation_times_follow_the_rule_that_owns_the_read() {
+    use crate::cards::content_pack::default_content_pack;
+    use EvaluationTime::*;
+    #[derive(Default)]
+    struct Census(Vec<EvaluationTime>);
+    impl Visitor for Census {
+        fn node(&mut self, node: &dyn Any) {
+            if let Some(time) = EvaluationTime::of(node) {
+                if !self.0.contains(&time) {
+                    self.0.push(time);
+                }
+            }
+        }
+    }
+    let pack = default_content_pack();
+    for (name, mut expected) in [
+        ("Faerie Fencing", vec![Announcement]),
+        ("Rowan, Scion of War", vec![ResolutionStart]),
+        ("Ojer Axonil, Deepest Might", vec![Continuous]),
+    ] {
+        let id = pack.definition_id(name).unwrap();
+        let face = &pack.definition(id).unwrap().printed;
+        let capture = &pack.compiled(id, face).unwrap().cast_completed;
+        assert_eq!(capture.is_some(), name == "Faerie Fencing");
+        if let Some(condition) = capture {
+            expected.push(CastCompleted(condition.clone()));
+        }
+        let mut census = Census::default();
+        face.walk(&mut census);
+        assert_eq!(census.0, expected, "{name}");
+    }
+    assert_eq!(
+        EvaluationTime::of(&EffectValue::TriggeringAmount),
+        Some(TriggerOccurrence)
+    );
+}
+
+#[test]
+fn edited_spell_captures_deduplicate_and_preserve_the_v61_limit() {
+    let check = |condition| Effect::If {
+        condition: Box::new(Condition::AsCast(Box::new(condition))),
+        then: vec![],
+        otherwise: vec![],
+    };
+    let mut face = PrintedCharacteristics {
+        spell_effects: vec![check(Condition::YourTurn), check(Condition::YourTurn)].into(),
+        ..Default::default()
+    };
+    let compiled = analyze_face(&face, None).unwrap();
+    assert_eq!(
+        compiled.cast_completed.as_deref(),
+        Some(&Condition::YourTurn)
+    );
+    face.spell_effects = vec![check(Condition::YourTurn), check(Condition::DuringCombat)].into();
+    assert!(analyze_face(&face, None).is_err());
+    // A second predicate on the inset belongs to a different spell.
+    face.spell_effects = vec![check(Condition::DuringCombat)].into();
+    face.inset = Some(crate::state::card::InsetSpell::Adventure(
+        std::sync::Arc::new(face.clone()),
+    ));
+    face.spell_effects = vec![check(Condition::YourTurn)].into();
+    assert_eq!(
+        analyze_face(&face, None).unwrap().cast_completed,
+        compiled.cast_completed
+    );
+    face.spell_effects = Default::default();
+    assert!(analyze_face(&face, None).unwrap().cast_completed.is_none());
 }

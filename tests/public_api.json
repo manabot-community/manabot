@@ -3257,6 +3257,9 @@
           "creatures_left": {
             "kind": "attribute"
           },
+          "descended": {
+            "kind": "attribute"
+          },
           "dilemmas_faced": {
             "kind": "attribute"
           },
@@ -3270,6 +3273,9 @@
             "kind": "attribute"
           },
           "flipped_coin": {
+            "kind": "attribute"
+          },
+          "foods_sacrificed": {
             "kind": "attribute"
           },
           "land_entered": {
@@ -3315,6 +3321,9 @@
             "kind": "attribute"
           },
           "plus_one_counters_put_on_creatures": {
+            "kind": "attribute"
+          },
+          "postcombat_mains": {
             "kind": "attribute"
           },
           "proliferated": {

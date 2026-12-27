@@ -573,7 +573,7 @@ fn whir_of_invention_fetches_an_artifact_up_to_x_with_improvise() {
     let offered = offered_cards(&s);
     let names: Vec<_> = offered
         .iter()
-        .map(|o| s.game().state[*o].name.clone())
+        .map(|o| s.game().state[*o].name.to_string())
         .collect();
     assert!(
         names.iter().all(|n| n == "Sol Ring"),

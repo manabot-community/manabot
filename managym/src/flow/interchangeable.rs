@@ -878,7 +878,6 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_spell_on_stack(&mut self, spell: &SpellOnStack) {
         let SpellOnStack {
-            cast_condition_met: _,
             flash_cleanup_sacrifice: _,
             leave_stack: _,
             cast_from: _,
@@ -892,7 +891,7 @@ impl<'a> ReferenceCensus<'a> {
             x: _,
             storm: _,
             announced_costs,
-            chosen_modes: _,
+            bound: _,
             spent,
             extra_entry_counters: _,
             sneak_defender,
@@ -937,6 +936,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_triggered_ability(&mut self, trigger: &TriggeredAbilityOnStack) {
         let TriggeredAbilityOnStack {
             occurrence,
+            bound,
             answers,
             source_face: _,
             source_transforms: _,
@@ -944,8 +944,7 @@ impl<'a> ReferenceCensus<'a> {
             source_definition_id: _,
         } = trigger;
         self.walk_trigger_occurrence(occurrence, answers, || {
-            super::resolution::stacked_trigger_rule(trigger)
-                .context_for_modes(Some(&trigger.chosen_modes))
+            super::resolution::stacked_trigger_rule(trigger).bound_reads(bound)
         });
     }
 
@@ -972,7 +971,6 @@ impl<'a> ReferenceCensus<'a> {
             announced_costs: _,
             x: _,
             spent,
-            chosen_modes: _,
             inline: _,
             inherited_from: _,
             acquired,
@@ -1018,9 +1016,7 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_activated_ability_on_stack(&mut self, ability: &ActivatedAbilityOnStack) {
         let ActivatedAbilityOnStack {
-            chosen_modes: _,
-            effects: _,
-            requirement_bases: _,
+            bound: _,
             copiable_ability: _,
             program: _,
             cant_be_copied: _,
@@ -1054,6 +1050,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_pending_trigger(&mut self, trigger: &PendingTrigger) {
         let PendingTrigger {
             occurrence,
+            bound,
             targets,
             id: _,
             ordering_class: _,
@@ -1065,7 +1062,11 @@ impl<'a> ReferenceCensus<'a> {
         self.walk_trigger_occurrence(occurrence, &targets.answers, || {
             game.pending_trigger_rule(trigger)
                 .map_or(ContextMask::ALL, |rule| {
-                    rule.context_for_modes(trigger.final_modes())
+                    if trigger.modes_chosen {
+                        rule.bound_reads(bound)
+                    } else {
+                        rule.context_reads()
+                    }
                 })
         });
     }
@@ -1138,6 +1139,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::Connived { .. }
             | GameEvent::RingTempted { .. }
             | GameEvent::Investigated { .. }
+            | GameEvent::Foraged { .. }
             | GameEvent::GaveGift { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
@@ -1346,7 +1348,7 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_activated_targeting(&mut self, targeting: &ActivatedTargeting) {
         let ActivatedTargeting {
-            chosen_modes: _,
+            bound: _,
             player: _,
             source,
             ability_index: _,
@@ -1371,7 +1373,7 @@ impl<'a> ReferenceCensus<'a> {
             player: _,
             object,
             cast,
-            chosen_modes: _,
+            bound: _,
             targets,
         } = targeting;
         self.mark_object(*object);
@@ -1450,7 +1452,7 @@ impl<'a> ReferenceCensus<'a> {
                 hybrid: _,
             }
             | PendingChoice::ActivationUnattach {
-                chosen_modes: _,
+                bound: _,
                 player: _,
                 source,
                 ability_index: _,
@@ -1506,7 +1508,7 @@ impl<'a> ReferenceCensus<'a> {
                 self.walk_cast_choices(cast);
             }
             Operation::Activation {
-                chosen_modes: _,
+                bound: _,
                 source,
                 ability_index: _,
                 ability,
@@ -1638,7 +1640,7 @@ impl<'a> ReferenceCensus<'a> {
             triggering_amount: _,
             triggering_modes: _,
             announced_costs: _,
-            cast_condition_met: _,
+            cast_conditions: _,
             x: _,
             times_paid: _,
             spent,
@@ -1676,8 +1678,6 @@ impl<'a> ReferenceCensus<'a> {
             created,
             amassed,
             targets,
-            active_requirement: _,
-            requirement_bases: _,
             context,
             attached,
             entered_attached_to,
@@ -1707,11 +1707,12 @@ impl<'a> ReferenceCensus<'a> {
         if let Some(iteration) = iteration {
             let TargetIteration {
                 remaining,
+                layout: _,
                 effects: _,
             } = iteration.as_ref();
             for ResolutionTarget {
                 target,
-                requirement: _,
+                clause: _,
                 legal: _,
                 division: _,
             } in remaining
@@ -1755,10 +1756,10 @@ impl<'a> ReferenceCensus<'a> {
         self.mark_opt_object(*amassed);
         for ResolutionTarget {
             target,
-            requirement: _,
+            clause: _,
             legal: _,
             division: _,
-        } in targets
+        } in &targets.slots
         {
             self.mark_target(*target);
         }
@@ -2005,7 +2006,9 @@ impl<'a> ReferenceCensus<'a> {
                 cast_from: _,
                 cast_keyword: _,
                 gift_recipient: _,
+                cast_spell,
             } = spell;
+            self.mark_opt_object(*cast_spell);
             if let Some(receipt) = payment {
                 receipt.visit_referenced_objects(|obj| self.mark_object(obj));
             }
@@ -2499,6 +2502,7 @@ fn settled_spell_entry_key(
             cast_from,
             cast_keyword,
             gift_recipient,
+            cast_spell: _, // marked as a referenced object by the visitor
         }) => (
             payment.is_some(),
             announced_costs.entries(),

@@ -255,7 +255,7 @@ fn cr_608_nested_cast_targets_the_resolving_trigger_before_its_final_step() {
             }),
             known_to,
         }];
-        pending.inline = Some(Box::new(InlineTrigger::new(
+        pending.inline = Some(std::sync::Arc::new(InlineTrigger::new(
             TriggerCarrier::Delayed,
             vec![
                 Effect::MayCast(Box::new(CastWindow::new(CastFrom::Hand).free())),

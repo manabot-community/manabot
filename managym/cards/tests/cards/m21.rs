@@ -226,10 +226,11 @@ fn mazemind_tome_state_trigger_is_not_held_by_another_trigger_of_the_tome() {
     for item in &mut s.game_mut().state.stack_objects {
         if let StackObject::TriggeredAbility(trigger) = item {
             assert_eq!(trigger.ability_index, 0);
-            trigger.inline = Some(Box::new(InlineTrigger::new(
-                TriggerCarrier::Delayed,
-                Vec::new(),
-            )));
+            let inline =
+                std::sync::Arc::new(InlineTrigger::new(TriggerCarrier::Delayed, Vec::new()));
+            trigger.bound =
+                managym::state::bound_program::BoundProgram::inline_trigger(&inline, &[]).unwrap();
+            trigger.inline = Some(inline);
         }
     }
     s.game_mut().skip_trivial = false;
@@ -555,8 +556,8 @@ fn sublime_epiphany_binds_each_target_to_its_chosen_mode() {
             assert!(s.choose_target(Target::Permanent(target)));
         }
         let spell = top_spell(&s);
-        assert_eq!(spell.chosen_modes, [2, 3]);
-        assert_eq!(spell.answers.clauses, [0, 1]);
+        assert_eq!(spell.bound.chosen_modes().as_slice(), [2, 3]);
+        assert_eq!(spell.answers.indices().as_slice(), [0, 1]);
         assert_eq!(
             serde_json::to_value(spell).unwrap()["chosen_modes"],
             serde_json::json!([2, 3])
@@ -1462,4 +1463,211 @@ fn conclave_mentor_adds_a_counter_to_itself_after_entry() {
     assert!(s.choose_target(Target::Permanent(mentor)));
     settle(&mut s);
     assert_eq!(counters(&s, mentor), 2);
+}
+
+#[test]
+fn selfless_savior_gives_another_creature_indestructible() {
+    use crate::support::inspect::{can_activate, keywords};
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Selfless Savior", "Gray Ogre"]);
+    let savior = s.force_permanent_on_battlefield(0, "Selfless Savior");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, savior), "no other creature to target");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let savior_card = card_of(&s, savior);
+    activate(&mut s, savior, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, savior_card), Some(ZoneType::Graveyard));
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+}
+
+/// CR 613.1f: an Aura that removes all abilities ends the life tax, so the
+/// second spell targeting Terror costs only its mana.
+#[test]
+fn terror_of_the_peaks_loses_its_tax_when_it_loses_all_abilities() {
+    let mut s = five_color_setup(&["Terror of the Peaks", "Lightning Bolt", "Eaten by Piranhas"]);
+    let terror = s.force_permanent_on_battlefield(1, "Terror of the Peaks");
+    s.game_mut().scenario_set_life(PlayerId(0), 20);
+    cast(&mut s, "Eaten by Piranhas");
+    assert!(s.choose_target(Target::Permanent(terror)));
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[0].life,
+        17,
+        "the Aura itself pays the tax"
+    );
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(terror)));
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[0].life,
+        17,
+        "Terror has no abilities left"
+    );
+}
+
+fn terror_bolt_setup(
+    terror_owner: usize,
+    life: i32,
+) -> (crate::support::game::Scenario, PermanentId) {
+    let mut s = five_color_setup(&["Terror of the Peaks", "Lightning Bolt"]);
+    let terror = s.force_permanent_on_battlefield(terror_owner, "Terror of the Peaks");
+    s.game_mut().scenario_set_life(PlayerId(0), life);
+    (s, terror)
+}
+
+#[test]
+fn terror_of_the_peaks_taxes_opponent_spells_that_target_it() {
+    let (mut s, terror) = terror_bolt_setup(1, 20);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(terror)));
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].life, 17);
+}
+
+#[test]
+fn terror_of_the_peaks_not_offered_when_tax_is_unpayable() {
+    let (mut s, _) = terror_bolt_setup(1, 2);
+    cast(&mut s, "Lightning Bolt");
+    assert_eq!(
+        offered_targets(&s),
+        [Target::Player(PlayerId(0)), Target::Player(PlayerId(1))]
+    );
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(0), 2);
+    assert_eq!(s.life(1), 17);
+}
+
+#[test]
+fn terror_of_the_peaks_charges_once_across_modes_alongside_thalia() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, castable_with_pool, choose_mode},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Dromoka's Command",
+        "Thalia, Guardian of Thraben",
+        "Terror of the Peaks",
+    ]);
+    let thalia = s.force_permanent_on_battlefield(0, "Thalia, Guardian of Thraben");
+    let terror = s.force_permanent_on_battlefield(1, "Terror of the Peaks");
+    let command = force_new_card_in_hand(&mut s, 0, "Dromoka's Command");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_set_life(PlayerId(0), 5);
+    assert!(!castable_with_pool(&mut s, "GW", command));
+    assert!(castable_with_pool(&mut s, "1GW", command));
+    cast_card(&mut s, command);
+    choose_mode(&mut s, 2);
+    choose_mode(&mut s, 3);
+    // CR 115.3 allows Terror as both the counter recipient and the fighter.
+    for target in [terror, thalia, terror] {
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+    settle(&mut s);
+    assert_eq!(s.life(0), 2);
+}
+
+#[test]
+fn terror_of_the_peaks_does_not_tax_its_controller() {
+    let (mut s, terror) = terror_bolt_setup(0, 20);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(terror)));
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].life, 20);
+}
+
+#[test]
+fn terror_of_the_peaks_second_terror_not_targeted_adds_no_tax() {
+    let (mut s, terror) = terror_bolt_setup(1, 20);
+    s.force_permanent_on_battlefield(1, "Terror of the Peaks");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(terror)));
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].life, 17);
+}
+
+/// Oracle ruling: the damage is the entering creature's power as it last
+/// existed when it dies before the trigger resolves.
+#[test]
+fn terror_of_the_peaks_uses_last_known_power_of_the_creature_that_died() {
+    use crate::support::play::{bolt, resolve_top};
+    let mut s = five_color_setup(&["Terror of the Peaks", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Terror of the Peaks");
+    cast(&mut s, "Gray Ogre");
+    crate::support::play::spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(s.life(1), 18);
+}
+
+fn rime_chill_setup(life: i32) -> (crate::support::game::Scenario, [PermanentId; 2]) {
+    let mut s = five_color_setup(&["Terror of the Peaks", "Rime Chill"]);
+    let terrors = [
+        s.force_permanent_on_battlefield(1, "Terror of the Peaks"),
+        s.force_permanent_on_battlefield(1, "Terror of the Peaks"),
+    ];
+    s.game_mut().scenario_set_life(PlayerId(0), life);
+    (s, terrors)
+}
+
+/// A clause with minimum 0 stays castable when every offered target is
+/// untargetable for lack of life to pay the tax.
+#[test]
+fn terror_of_the_peaks_tax_does_not_block_an_optional_target_clause() {
+    let (mut s, _) = rime_chill_setup(2);
+    let rime_chill = cast(&mut s, "Rime Chill");
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].life, 2);
+    assert_eq!(zone_of(&s, rime_chill), Some(ZoneType::Graveyard));
+}
+
+/// Each targeted Terror adds its own 3 life: two targets cost 6.
+#[test]
+fn two_terrors_targeted_by_one_spell_cost_six_life() {
+    let (mut s, terrors) = rime_chill_setup(6);
+    cast(&mut s, "Rime Chill");
+    assert!(s.choose_target(Target::Permanent(terrors[0])));
+    assert!(s.choose_target(Target::Permanent(terrors[1])));
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].life, 0);
+}
+
+/// At 5 life the second Terror's tax is unpayable, so only one is offered.
+#[test]
+fn two_terror_tax_is_unpayable_at_five_life() {
+    let (mut s, terrors) = rime_chill_setup(5);
+    cast(&mut s, "Rime Chill");
+    assert!(s.choose_target(Target::Permanent(terrors[0])));
+    let targets = offered_targets(&s);
+    assert!(
+        !targets.contains(&Target::Permanent(terrors[1])),
+        "{targets:?}"
+    );
+}
+
+/// Life that can't change can't be paid, so Terror can't be targeted.
+#[test]
+fn terror_of_the_peaks_untargetable_while_life_total_cannot_change() {
+    use crate::support::game::player_effect;
+    use managym::state::effect::{EffectDuration, Modification};
+    let (mut s, terrors) = rime_chill_setup(20);
+    player_effect(
+        &mut s,
+        0,
+        Modification::LifeTotalCantChange,
+        EffectDuration::Indefinite,
+    );
+    cast(&mut s, "Rime Chill");
+    let targets = offered_targets(&s);
+    assert!(
+        !targets.contains(&Target::Permanent(terrors[0])),
+        "{targets:?}"
+    );
 }
