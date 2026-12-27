@@ -7334,9 +7334,18 @@ impl Game {
             let history = self
                 .state
                 .record_players(by, &facts[..1 + usize::from(plus_one)]);
-            history.counters_put_on_creatures += count.unsigned_abs();
+            // Turn-history counts are also read as signed effect values.
+            let count = count.unsigned_abs();
+            let max = i32::MAX as u32;
+            history.counters_put_on_creatures = history
+                .counters_put_on_creatures
+                .saturating_add(count)
+                .min(max);
             if plus_one {
-                history.plus_one_counters_put_on_creatures += count.unsigned_abs();
+                history.plus_one_counters_put_on_creatures = history
+                    .plus_one_counters_put_on_creatures
+                    .saturating_add(count)
+                    .min(max);
             }
         }
         let first_this_turn = self

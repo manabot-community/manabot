@@ -204,6 +204,10 @@ pub enum SourceRelation {
     /// 303.4: "enchanted creature", "equipped creature"); an unattached
     /// source matches nothing. Read from `PredicateSource::attached`.
     Attached,
+    /// Mana value at most the number of lands the asking source's controller
+    /// controls (Fires of Invention). The count is the source controller's
+    /// even when another player casts the spell.
+    ManaValueAtMostYourLands,
 }
 
 #[derive(Clone, Copy)]
@@ -219,6 +223,9 @@ pub struct PredicateSource<'a> {
     pub legendary_name_you_control: Option<&'a dyn Fn(NameId) -> bool>,
     /// Whether another permanent the source controller controls shares this name.
     pub other_permanent_named: Option<&'a dyn Fn(Option<ObjectId>, NameId) -> bool>,
+    /// How many lands the asking source's controller controls, as their
+    /// characteristics are now (Fires of Invention, CR 305.1).
+    pub lands_you_control: Option<&'a dyn Fn() -> u32>,
     /// Whether the asking source's controller controls a token with the
     /// given name, as its characteristics are now.
     pub token_name_you_control: Option<&'a dyn Fn(NameId) -> bool>,
@@ -554,7 +561,8 @@ relations! {
     Namesake, ChosenColor, ChosenSubtype, ChosenCardType, ChosenName, ExiledWithSourceName,
     SharesCardTypeWithExiledWithSource, SharesNoLandTypeWithYourLands,
     NamesakeOfLegendaryYouControl, NamesakeOfTokenYouControl, NamesakeOfRoomYouControl,
-    Other, This, Attached, SharesColorWithSource, SharesNameWithAnotherPermanentYouControl;
+    Other, This, Attached, SharesColorWithSource, SharesNameWithAnotherPermanentYouControl,
+    ManaValueAtMostYourLands;
     ChosenParity => (ManaValue, Eq, ChosenParity),
     ManaValueAtMostSourcePower => (ManaValue, Le, SourcePower),
     ManaValueAtMostManaSpentToCast => (ManaValue, Le, ManaSpent),
@@ -600,6 +608,7 @@ impl PredicateNode {
                         ChosenColor | SharesColorWithSource => D::COLORS,
                         Other | This => D::default(),
                         Attached => D::ATTACHMENT,
+                        ManaValueAtMostYourLands => D::MANA_VALUE | D::TYPES | D::CONTROL,
                     }
             }
             Has(Symbol::Name(_)) => D::NAME,
@@ -1264,6 +1273,9 @@ impl RelKind {
             Self::NamesakeOfRoomYouControl => {
                 !name.is_empty() && source.room_name_you_control.is_some_and(|f| f(name))
             }
+            Self::ManaValueAtMostYourLands => source
+                .lands_you_control
+                .is_some_and(|lands| u32::from(t.mana_value()) <= lands()),
             Self::SharesColorWithSource => source.colors & t.colors() & 0b11111 != 0,
         }
     }
@@ -1495,6 +1507,7 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             other_permanent_named: None,
+            lands_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
             power: Some(4),
@@ -1549,6 +1562,7 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             other_permanent_named: None,
+            lands_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
             power: None,
@@ -1711,6 +1725,7 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             other_permanent_named: None,
+            lands_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
             power: None,
@@ -1827,6 +1842,7 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             other_permanent_named: None,
+            lands_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
             power: None,
@@ -1853,6 +1869,7 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             other_permanent_named: None,
+            lands_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
             power: None,
@@ -1918,6 +1935,7 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             other_permanent_named: None,
+            lands_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
             power: None,

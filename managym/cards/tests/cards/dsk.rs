@@ -3145,6 +3145,80 @@ fn toby_required_beast_needs_and_forces_company() {
     }
 }
 
+/// Cast `name` for its impending cost and resolve the spell, leaving its
+/// enters trigger on the stack.
+fn cast_impending(s: &mut Scenario, name: &str) -> PermanentId {
+    let card = move_to_hand(s, name);
+    cast_card(s, card);
+    choose(s, |a| matches!(a, Action::PayCost { .. }));
+    pay_rest(s);
+    resolve_top(s);
+    permanent_of(s, card).expect("overlord entered")
+}
+
+/// CR 702.176a: Impending 4 enters with four time counters as a noncreature
+/// enchantment; Boilerbilges' enters trigger deals 4 damage to any target.
+#[test]
+fn overlord_of_the_boilerbilges_enters_impending_and_burns_for_four() {
+    let mut s = five_color_setup(&["Overlord of the Boilerbilges"]);
+    let overlord = cast_impending(&mut s, "Overlord of the Boilerbilges");
+    assert!(s.choose_target(managym::state::game_object::Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 16);
+    assert_eq!(counters_of(&s, overlord, CounterKind::Time), 4);
+    assert!(!s.game().characteristics(overlord).is_creature());
+}
+
+/// Floodpits: draw two then discard one; flying once it is a creature.
+#[test]
+fn overlord_of_the_floodpits_loots_when_it_enters() {
+    let mut s = five_color_setup(&["Overlord of the Floodpits"]);
+    let before = crate::support::inspect::hand(&s, 0).len();
+    let overlord = cast_impending(&mut s, "Overlord of the Floodpits");
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 1);
+    assert_eq!(counters_of(&s, overlord, CounterKind::Time), 4);
+    assert!(keywords(&s, overlord).has(Keyword::Flying));
+}
+
+#[test]
+fn overlord_of_the_hauntwoods_creates_everywhere_on_attack() {
+    let name = "Overlord of the Hauntwoods";
+    let mut s = five_color_setup(&[name]);
+    let overlord = s.force_permanent_on_battlefield(0, name);
+    clear_summoning_sickness(&mut s, overlord);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[overlord]);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Everywhere").len(), 1);
+}
+
+#[test]
+fn overlord_of_the_hauntwoods_makes_a_tapped_everywhere_that_blood_moon_shrinks() {
+    for moon in [false, true] {
+        let mut s = five_color_setup(&["Overlord of the Hauntwoods", "Blood Moon"]);
+        if moon {
+            s.force_permanent_on_battlefield(1, "Blood Moon");
+        }
+        cast_impending(&mut s, "Overlord of the Hauntwoods");
+        settle(&mut s);
+        let token = permanent_named(&s, "Everywhere");
+        assert!(tapped(&s, token));
+        let view = s.game().characteristics(token);
+        let mut types: Vec<_> = view
+            .subtypes
+            .iter()
+            .map(|subtype| subtype.as_str())
+            .collect();
+        types.sort();
+        if moon {
+            assert_eq!(types, ["Mountain"]);
+        } else {
+            assert_eq!(types, ["Forest", "Island", "Mountain", "Plains", "Swamp"]);
+        }
+    }
+}
+
 mod rooms {
     use super::*;
     use crate::support::play::cast_profile;

@@ -3813,6 +3813,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     exiled_card_types: None,
                     legendary_name_you_control: None,
                     other_permanent_named: None,
+                    lands_you_control: None,
                     token_name_you_control: None,
                     room_name_you_control: None,
                     power: None,
