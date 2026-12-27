@@ -3657,6 +3657,44 @@ def test_a_wait_for_your_next_turn_survives_a_saved_decision() -> None:
         managym.parse_continuation_frames_json(json.dumps(payload["frames"]))
 
 
+def test_a_wait_until_the_end_of_your_next_turn_survives_a_saved_decision() -> None:
+    env = priority_root((), ("Mountain", "Gray Ogre"))
+    payload = json.loads(capture_text_decision(env).capture_json)
+    payload["frames"].append(
+        {
+            "kind": 10,
+            "decision": 1,
+            "parent": None,
+            "controller": payload["observation"]["viewer_state"]["agent"][
+                "player_index"
+            ],
+            "source": {"object": None, "definition": None, "player": None},
+            "mode": None,
+            "ability": None,
+            "kicked": False,
+            "active_clause": None,
+            "targets": [],
+            "context": None,
+            "sacrifice": None,
+            "cost": None,
+            "hybrid": [],
+            "lesson": False,
+            "waterbend": False,
+            "can_decline": False,
+            "mana_outputs": [],
+            "resolutions_this_turn": 0,
+            "until_end_of_next_turn": True,
+        }
+    )
+    managym.parse_continuation_frames_json(json.dumps(payload["frames"]))
+    relation = next(
+        line
+        for line in render_decision(_redigest(payload)).text.splitlines()
+        if "waiting delayed trigger" in line
+    )
+    assert "waiting ends at the end of your next turn" in relation
+
+
 @pytest.mark.parametrize("frequency,kind", [(0, 10), (3, 10), (1, 3)])
 def test_delayed_frequency_rejects_invalid_capture_codes(
     frequency: int, kind: int
