@@ -6421,29 +6421,6 @@ impl PrintedCharacteristics {
         self.types.is_instant() || self.keywords.has(Keyword::Flash)
     }
 
-    /// The "as you cast this spell" condition the spell's effects read
-    /// (CR 601.2i), judged once as it finishes being cast.
-    pub fn as_cast_condition(&self) -> Option<crate::ability::Condition> {
-        use crate::ability::Condition;
-        use crate::walk::{Visitor, Walk};
-        struct Inner(Option<Condition>);
-        impl Visitor for Inner {
-            fn node(&mut self, node: &dyn std::any::Any) {
-                if self.0.is_none() {
-                    if let Some(Condition::AsCast(inner)) = node.downcast_ref() {
-                        self.0 = Some((**inner).clone());
-                    }
-                }
-            }
-        }
-        if self.spell_effects.is_empty() {
-            return None;
-        }
-        let mut found = Inner(None);
-        self.spell_effects.walk(&mut found);
-        found.0
-    }
-
     /// Modes are announced before targets (CR 601.2b-c).
     pub fn spell_modes(&self) -> Option<&Modes> {
         self.spell_effects.modes()
@@ -6459,14 +6436,6 @@ impl PrintedCharacteristics {
             return Some((0..rule.modes.len()).collect());
         }
         rule.fixed_for(costs.has_optional_additional_cost())
-    }
-
-    pub fn spell_effects_for_modes(&self, chosen: &[usize]) -> Vec<Effect> {
-        // Counted first: collecting the flattened iterator regrows large effects.
-        let selected = self.spell_effects.in_modes(chosen);
-        let mut effects = Vec::with_capacity(selected.clone().count());
-        effects.extend(selected.cloned());
-        effects
     }
 
     pub fn target_requirements_for_modes(&self, chosen: &[usize]) -> Cow<'_, [TargetRequirement]> {

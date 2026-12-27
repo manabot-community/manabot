@@ -123,12 +123,17 @@ impl Projection<'_> {
         }
         // The rules lower clauses and player scopes into switches in the
         // queue. Use those switches to bind each instruction to its subjects.
-        let mut requirement = frame.active_requirement;
+        let mut requirement = frame.targets.active;
         let mut actor = frame.controller;
         for effect in &frame.queue {
             context = context | effect.context_reads();
             match effect {
-                Effect::SelectTargetRequirement { index } => requirement = *index,
+                Effect::SelectTargetRequirement { index } => {
+                    requirement = frame
+                        .targets
+                        .clause_id(*index)
+                        .ok_or_else(|| PolicyInputError::projection("unbound resolution cursor"))?
+                }
                 Effect::RestoreController(player) => actor = *player,
                 _ => {
                     let effects = std::slice::from_ref(effect);
@@ -136,8 +141,9 @@ impl Projection<'_> {
                     if uses_target(effects) {
                         for slot in frame
                             .targets
+                            .slots
                             .iter()
-                            .filter(|s| s.legal && s.requirement == requirement)
+                            .filter(|s| s.legal && s.clause == requirement)
                         {
                             self.resolution_target(node, span, AnswerLabel::Target, *slot, 0);
                         }

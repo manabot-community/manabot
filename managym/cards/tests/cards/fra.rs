@@ -2016,7 +2016,7 @@ fn cryomancer_copy_keeps_the_announced_mode_when_retargeted() {
     resolve_top(&mut s);
     assert!(s.choose_target(Target::Permanent(dragon)));
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
-    assert_eq!(top_spell(&s).chosen_modes, [2]);
+    assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [2]);
     resolve_top(&mut s);
     assert!(!keywords(&s, dragon).has(Keyword::Flying));
     assert!(keywords(&s, angel).has(Keyword::Flying));

@@ -61,6 +61,7 @@ impl TriggerPlacement {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PendingTrigger {
     pub occurrence: TriggerOccurrence,
+    pub bound: crate::state::bound_program::BoundProgram,
     pub targets: TargetAnnouncement,
     pub id: TriggerId,
     pub ordering_class: TriggerOrderingClass,
@@ -286,8 +287,8 @@ impl ExileLink {
 }
 
 impl PendingTrigger {
-    pub(crate) fn final_modes(&self) -> Option<&[usize]> {
-        self.modes_chosen.then_some(&self.chosen_modes)
+    pub(crate) fn shown(&self, rule: crate::state::ability::TriggerRule<'_>) -> TriggerRuleBody {
+        rule.shown(self.modes_chosen.then_some(&self.bound))
     }
 
     /// A newly fired occurrence, before its controller chooses modes or targets.
@@ -303,6 +304,7 @@ impl PendingTrigger {
             ordering_class: TriggerOrderingClass::Ordinary,
             targets: TargetAnnouncement::default(),
             attacker: None,
+            bound: Default::default(),
             modes_chosen: false,
         }
     }
@@ -343,12 +345,8 @@ impl serde::Serialize for PendingTrigger {
         if let Some(source) = &self.source_identity {
             map.serialize_entry("source_card", &source.object())?;
         }
-        map.serialize_entry("targets", &self.targets.answers.chosen)?;
-        map.serialize_entry("target_req_indices", &self.targets.answers.clauses)?;
-        if !self.targets.answers.divisions.is_empty() {
-            map.serialize_entry("target_divisions", &self.targets.answers.divisions)?;
-        }
-        map.serialize_entry("requirement_index", &self.targets.clause)?;
+        self.targets.answers.write_stacked(&mut map)?;
+        map.serialize_entry("requirement_index", &self.targets.cursor)?;
         if self.source_identity.is_some() {
             let source_ref = self.source_ref();
             map.serialize_entry("source_ref", &crate::state::game_object::Exact(&source_ref))?;
@@ -386,9 +384,7 @@ impl serde::Serialize for PendingTrigger {
         if self.attacker.is_some() {
             map.serialize_entry("attacker", &self.attacker)?;
         }
-        if !self.chosen_modes.is_empty() {
-            map.serialize_entry("chosen_modes", &self.chosen_modes)?;
-        }
+        self.bound.write_ability_modes(&mut map)?;
         if self.modes_chosen {
             map.serialize_entry("modes_chosen", &true)?;
         }

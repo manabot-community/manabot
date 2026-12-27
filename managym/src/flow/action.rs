@@ -1178,8 +1178,11 @@ impl Game {
                         _ => false,
                     }
                 })?;
-                self.stack_target_requirements(resolving, None)
-                    .get(frame.active_requirement)
+                resolving
+                    .bound()
+                    .clauses()
+                    .into_iter()
+                    .find(|r| r.id == frame.targets.active)
                     .map(|requirement| requirement.spec.clone())
             });
         effects_description_for(spec.as_ref(), effects)
@@ -2574,7 +2577,7 @@ impl Game {
                     t.ability_index,
                     &t.ability,
                     t.x,
-                    &t.chosen_modes,
+                    &t.bound.chosen_modes(),
                 ) else {
                     return None;
                 };

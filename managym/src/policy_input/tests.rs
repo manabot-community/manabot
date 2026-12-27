@@ -6851,8 +6851,8 @@ fn input_projects_stack_ability_source_and_paid_power() {
         panic!("expected a station ability");
     };
     let amount = ability
-        .effects
-        .iter()
+        .bound
+        .effects()
         .find_map(Effect::paid_cost_amount)
         .unwrap();
     let paid_power = program(&(&amount, 3)).unwrap();
@@ -8237,7 +8237,7 @@ fn varolz_scavenge_projects_the_graveyard_card_and_effective_activation() {
         panic!("expected Scavenge on the stack");
     };
     assert!(stacked.program);
-    assert_eq!(stacked.effects, effects);
+    assert_eq!(stacked.bound.displayed().as_ref(), effects);
     for seat in [player, PlayerId(1)] {
         assert_eq!(game.action_space().unwrap().player, Some(seat));
         assert!(game
@@ -8354,7 +8354,10 @@ fn varolz_scavenge_projects_independently_reduced_printed_and_granted_costs() {
             panic!("expected Scavenge on the stack");
         };
         assert!(stacked.program);
-        assert_eq!(stacked.effects, expected.effects.selected(&[]).as_ref());
+        assert_eq!(
+            stacked.bound.displayed().as_ref(),
+            expected.effects.selected(&[]).as_ref()
+        );
         assert_eq!(branch.state.players[0].mana_pool.total(), index as u16);
     }
 }
@@ -11381,6 +11384,11 @@ fn splice_policy_follows_private_picks_and_public_clauses() {
     let pick =
         |card| move |a: &Action| matches!(a, Action::SelectCard {object, ..} if *object == card);
     replay_choice(&mut game, &mut replay, pick(breach));
+    let bound = |game: &Game| match &game.state.stack_objects[0] {
+        StackObject::Spell(spell) => spell.bound.clone(),
+        _ => panic!("expected the announced spell"),
+    };
+    assert!(!bound(&game).has_splice());
     check_views(&game, |input| {
         let view = Observation::for_player(&game, input.viewer);
         assert!(!view.to_json().contains("spliced_cards"));
@@ -11414,6 +11422,15 @@ fn splice_policy_follows_private_picks_and_public_clauses() {
         Err(MaterializeError::UnsupportedActingPrompt)
     ));
     replay_choice(&mut game, &mut replay, pick(vengeance));
+    let revealed = bound(&game);
+    assert_eq!(revealed.segments().len(), 3);
+    assert_eq!(
+        revealed.clause_id(1),
+        Some(crate::state::bound_program::ClauseId {
+            segment: 2,
+            local: 0
+        })
+    );
     for target in [
         Some(Target::Permanent(ogre)),
         Some(Target::GraveyardCard(legend)),
@@ -11428,6 +11445,11 @@ fn splice_policy_follows_private_picks_and_public_clauses() {
         });
         for fork in [game.fork_observed(), game.fork_unobserved()] {
             assert!(crate::search_state::witness(&game) == crate::search_state::witness(&fork));
+            let copied = bound(&fork);
+            assert_eq!(copied.segments().len(), revealed.segments().len());
+            for (a, b) in revealed.segments().iter().zip(copied.segments()) {
+                assert!(std::ptr::eq(a.effects(), b.effects()));
+            }
         }
         if let Some(expected) = target {
             replay_choice(

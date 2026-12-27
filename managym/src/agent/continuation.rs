@@ -26,7 +26,6 @@ use crate::{
         game::{DivisionParent, Game, PendingChoice},
         payment::CostComponent,
         selection_sampling::VisibleObjects,
-        spell_program::SpellProgram,
         trigger::{DelayedTrigger, DelayedTriggerEvent, PendingTrigger},
     },
     state::{
@@ -35,6 +34,7 @@ use crate::{
             PlayerControlDuration, Program, TriggerCarrier, TriggerCondition, TriggerRule,
             TriggerRuleBody, TriggerSubject,
         },
+        bound_program::BoundProgram,
         game_object::{ObjectId, PlayerId, PublicId, Target},
         mana::ManaCost,
         stack_object::StackObject,
@@ -339,16 +339,22 @@ impl<'a> FramePrograms<'a> {
     fn write_trigger(
         &mut self,
         rule: TriggerRule<'a>,
-        modes: Option<&[usize]>,
+        bound: Option<&'a BoundProgram>,
         frames: &[ContinuationFrame],
         next: &mut ContinuationFrame,
     ) {
-        if let (None, Program::Effects(effects)) = (rule.intervening_if, rule.program) {
-            self.write(effects, frames, next);
-        } else {
-            let projection = ProgramProjection::of_trigger(&rule.shown(modes));
-            next.program = projection.tokens;
-            next.program_description = projection.description;
+        match (
+            rule.intervening_if,
+            bound.map(BoundProgram::segments),
+            rule.program,
+        ) {
+            (None, Some([segment]), _) => self.write(segment.effects(), frames, next),
+            (None, None, Program::Effects(effects)) => self.write(effects, frames, next),
+            _ => {
+                let projection = ProgramProjection::of_trigger(&rule.shown(bound));
+                next.program = projection.tokens;
+                next.program_description = projection.description;
+            }
         }
     }
 
@@ -943,13 +949,15 @@ impl Game {
                 {
                     // The placement frame keeps its end-of-clauses marker
                     // during division. The announcement frame carries each target's clause.
-                    if let Some(rule) = self.pending_trigger_rule(trigger) {
-                        frame.active_clause =
-                            Some(rule.target_requirements(trigger.final_modes()).len());
-                    }
+                    frame.active_clause = Some(trigger.bound.clause_count());
                 }
                 if let Some(rule) = self.pending_trigger_program(trigger) {
-                    programs.write_trigger(rule, trigger.final_modes(), frames, &mut frame);
+                    programs.write_trigger(
+                        rule,
+                        trigger.modes_chosen.then_some(&trigger.bound),
+                        frames,
+                        &mut frame,
+                    );
                 }
                 frames.push(frame);
             }
@@ -990,26 +998,24 @@ impl Game {
             StackObject::Spell(spell) => {
                 frame.kind = kind::SPELL;
                 if !chosen_modes.is_empty() || spell.announced_costs.spliced().next().is_some() {
-                    frame.program(
-                        &SpellProgram::new(
-                            &self.state[spell.object],
-                            &chosen_modes,
-                            &spell.announced_costs,
-                        )
-                        .effects(),
-                    );
+                    frame.program(&spell.bound.displayed());
                 }
             }
             StackObject::ActivatedAbility(ability) => {
                 frame.kind = kind::ACTIVATED_ABILITY;
                 if ability.program || !chosen_modes.is_empty() {
-                    programs.write(&ability.effects, frames, &mut frame);
+                    match ability.bound.displayed() {
+                        std::borrow::Cow::Borrowed(body) => {
+                            programs.write(body, frames, &mut frame)
+                        }
+                        std::borrow::Cow::Owned(body) => frame.program(&body),
+                    }
                 }
             }
             StackObject::TriggeredAbility(ability) => {
                 frame.kind = kind::TRIGGERED_ABILITY;
                 if let Some(rule) = crate::flow::resolution::stacked_trigger_program(ability) {
-                    programs.write_trigger(rule, Some(&ability.chosen_modes), frames, &mut frame);
+                    programs.write_trigger(rule, Some(&ability.bound), frames, &mut frame);
                 }
             }
         }
@@ -1088,14 +1094,7 @@ impl Game {
         }
         if let Some((object, cast)) = self.pending_spell_cast() {
             if !chosen_modes.is_empty() || cast.announced_costs.spliced().next().is_some() {
-                frame.program(
-                    &SpellProgram::new(
-                        cast.spell(&self.state[object]),
-                        &chosen_modes,
-                        &cast.announced_costs,
-                    )
-                    .effects(),
-                );
+                frame.program(&self.announced_spell(object)?.bound.displayed());
             }
         } else if !chosen_modes.is_empty() {
             if let Some(activation) = pending.activation_program() {
@@ -1246,6 +1245,8 @@ mod tests {
 
     #[test]
     fn trigger_rows_preserve_context_conditions_and_chosen_modes() {
+        use std::sync::Arc;
+
         use crate::state::ability::{Condition, InlineTrigger, Modes};
 
         let gain = InlineTrigger::new(TriggerCarrier::Delayed, vec![Effect::gain_life(1)]);
@@ -1259,23 +1260,29 @@ mod tests {
                 ..Default::default()
             })),
         );
+        let gain = Arc::new(gain);
+        let modal = Arc::new(modal);
+        let bound_gain = BoundProgram::inline_trigger(&gain, &[]).unwrap();
+        let bound_modal = BoundProgram::inline_trigger(&modal, &[1]).unwrap();
+        let no_modes = BoundProgram::inline_trigger(&modal, &[]).unwrap();
         let rows = [
-            (gain.clone(), None),
-            (gain, Some([].as_slice())),
-            (other, None),
-            (conditional, None),
-            (modal.clone(), None),
-            (modal, Some([1].as_slice())),
+            (gain.rule(), None),
+            (gain.rule(), Some(&bound_gain)),
+            (other.rule(), None),
+            (conditional.rule(), None),
+            (modal.rule(), None),
+            (modal.rule(), Some(&bound_modal)),
+            (modal.rule(), Some(&no_modes)),
         ];
         let mut programs = FramePrograms::default();
         let mut frames = Vec::new();
-        for (index, (trigger, modes)) in rows.iter().enumerate() {
+        for (index, (rule, bound)) in rows.into_iter().enumerate() {
             let mut frame = ContinuationFrame {
                 triggering_amount: index as i32,
                 ..Default::default()
             };
-            programs.write_trigger(trigger.rule(), *modes, &frames, &mut frame);
-            let expected = ProgramProjection::of_trigger(&trigger.rule().shown(*modes));
+            programs.write_trigger(rule, bound, &frames, &mut frame);
+            let expected = ProgramProjection::of_trigger(&rule.shown(bound));
             assert_eq!(frame.program, expected.tokens);
             assert_eq!(frame.program_description, expected.description);
             assert_eq!(frame.triggering_amount, index as i32);

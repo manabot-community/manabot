@@ -792,8 +792,8 @@ fn cr_707_10_fork_changes_the_copy_color_and_keeps_the_mode() {
     else {
         panic!("expected Emerald Charm and its copy");
     };
-    assert_eq!(charm.chosen_modes, [2]);
-    assert_eq!(copy.chosen_modes, charm.chosen_modes);
+    assert_eq!(charm.bound.chosen_modes().as_slice(), [2]);
+    assert_eq!(copy.bound.chosen_modes(), charm.bound.chosen_modes());
     assert_eq!(
         s.game().state[copy.object].mana_value_cost(),
         s.game().state[charm.object].mana_value_cost()

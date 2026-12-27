@@ -890,7 +890,7 @@ fn narsets_reversal_copy_of_a_modal_spell_keeps_the_mode() {
         .stack_objects
         .iter()
         .filter_map(|object| match object {
-            StackObject::Spell(spell) => Some(spell.chosen_modes.clone()),
+            StackObject::Spell(spell) => Some(spell.bound.chosen_modes().into_vec()),
             _ => None,
         })
         .collect();

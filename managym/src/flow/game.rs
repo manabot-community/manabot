@@ -905,8 +905,11 @@ impl HybridAnnouncement {
 /// controller and X stay fixed while targets are chosen for each clause.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct ActivatedTargeting {
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub chosen_modes: Vec<usize>,
+    #[serde(
+        flatten,
+        serialize_with = "crate::state::stack_object::serialize_ability_modes"
+    )]
+    pub bound: crate::state::bound_program::BoundProgram,
     pub player: PlayerId,
     pub source: ActivationSource,
     pub ability_index: usize,
@@ -939,26 +942,9 @@ pub struct SpellTargeting {
         flatten,
         serialize_with = "crate::state::stack_object::serialize_spell_modes"
     )]
-    pub chosen_modes: Vec<usize>,
+    pub bound: crate::state::bound_program::BoundProgram,
     #[serde(flatten, serialize_with = "TargetAnnouncement::serialize_spell")]
     pub targets: TargetAnnouncement,
-}
-
-impl SpellTargeting {
-    pub fn new(
-        player: PlayerId,
-        object: ObjectId,
-        cast: CastChoices,
-        chosen_modes: Vec<usize>,
-    ) -> Self {
-        Self {
-            player,
-            object,
-            cast,
-            chosen_modes,
-            targets: TargetAnnouncement::default(),
-        }
-    }
 }
 
 /// The spell, activation or triggered ability awaiting sequential
@@ -1142,8 +1128,11 @@ pub enum PendingChoice {
     /// before its targets, because its division reads that Equipment's mana
     /// value (CR 602.2b, 601.2d, 701.3d).
     ActivationUnattach {
-        #[serde(skip_serializing_if = "Vec::is_empty")]
-        chosen_modes: Vec<usize>,
+        #[serde(
+            flatten,
+            serialize_with = "crate::state::stack_object::serialize_ability_modes"
+        )]
+        bound: crate::state::bound_program::BoundProgram,
         player: PlayerId,
         source: ActivationSource,
         ability_index: usize,
@@ -1165,7 +1154,7 @@ pub enum PendingChoice {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         chosen_modes: Vec<usize>,
     },
-    /// Choosing targets for requirement `targeting.targets.clause` of the
+    /// Choosing targets at `targeting.targets.cursor` of the
     /// card's `target_requirements()` (CR 601.2c).
     ChooseTargets {
         #[serde(flatten)]

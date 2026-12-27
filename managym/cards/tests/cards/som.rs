@@ -1388,7 +1388,7 @@ fn precursor_golem_copies_the_paid_x_kicker_and_chosen_mode() {
             };
             assert_eq!(copy.x, original.x);
             assert_eq!(copy.announced_costs, original.announced_costs);
-            assert_eq!(copy.chosen_modes, original.chosen_modes);
+            assert_eq!(copy.bound.chosen_modes(), original.bound.chosen_modes());
         }
         settle(&mut s);
         assert!(s.battlefield_permanents_named(0, "Golem Token").is_empty());
