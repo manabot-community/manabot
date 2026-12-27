@@ -13523,6 +13523,36 @@ mod creatures_part_four_interactions {
         assert_eq!(pt(&s, ygra), (8, 8));
     }
 
+    /// Ygra's Ward—Sacrifice a Food (CR 702.21a): the spell is countered
+    /// unless its controller sacrifices a Food, and Ygra's own static makes
+    /// the opponent's creatures Foods.
+    #[test]
+    fn ygra_ward_counters_unless_the_caster_sacrifices_a_food() {
+        let mut s = auto(&["Ygra, Eater of All", "Gray Ogre", "Lightning Bolt"]);
+        s.game_mut().skip_trivial = false;
+        let ygra = s.force_permanent_on_battlefield(1, "Ygra, Eater of All");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre_card = crate::support::inspect::card_of(&s, ogre);
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(ygra)));
+        crate::support::play::pay_rest(&mut s);
+        crate::support::play::resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let mut declined = s.clone();
+        choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut declined);
+        let damage = |s: &Scenario| s.game().state.permanents[ygra].as_ref().unwrap().damage;
+        assert_eq!(damage(&declined), 0, "the Bolt was countered");
+        assert_eq!(
+            crate::support::inspect::zone_of(&declined, ogre_card),
+            Some(ZoneType::Battlefield)
+        );
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert_eq!(crate::support::inspect::zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+        assert_eq!(damage(&s), 3, "the Bolt resolved after the Food was paid");
+    }
+
     #[test]
     fn stormsplitter_copies_itself_per_spell_and_exiles_the_tokens_at_end_step() {
         let mut s = auto(&["Stormsplitter", "Opt", "Shock"]);
