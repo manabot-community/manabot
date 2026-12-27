@@ -1,0 +1,253 @@
+<h1>Ship Review: BLB 1 — 29 Bloomburrow Permanents &amp; Entry-Time Characteristics</h1>
+
+<p>
+  <strong>Outcome:</strong> Ships <strong>29 of 30</strong> assigned Bloomburrow (BLB 1) enchantments, artifacts, lands, and planeswalkers
+  (26 in <code>blb.json</code>, plus reprints Charmed Sleep in <code>eld.json</code>, Colossification in <code>iko.json</code>, and
+  Sword of Vengeance in <code>m11.json</code>), 2 printed BLB tokens (<code>token.sword</code>, <code>token.wall_0_4_w_defender</code>),
+  <code>CounterKind::Supply</code>, and batch-snapshotted entry-time characteristics in <code>TurnState.entered_characteristics</code>.
+  One assigned card — <strong>Heirloom Epic</strong> — stays out (blocked on a missing payment-solver mechanic, <code>creatures_pay_mana-solver</code>).
+</p>
+
+<h2>What changes</h2>
+<ul>
+  <li><strong>Card catalog &amp; printings:</strong> 29 cards and 2 printed BLB tokens admitted with refreshed Scryfall fixtures, printing tables, and 77 new Oracle ruling ledger rows (0 missing, 0 stale across <code>blb</code>, <code>eld</code>, <code>iko</code>, <code>m11</code>).</li>
+  <li><strong>Entry-time history (CR 603.6a, 400.7, 611.3c):</strong> <code>PermanentsEnteredThisTurn</code> now checks what a permanent was <em>as it entered</em> via a batch-captured <strong>LKI</strong> (last known information — a frozen snapshot of types, subtypes, and stats at a rules moment). Lilypad Village still unlocks when a Bird, Frog, Otter, or Rat enters under your control and later gets turned into a Food by Sugar Coat, stolen, or destroyed — while a Bear that later becomes a Frog does not unlock it. Simultaneous entrants (like Vren's Rat tokens) see each other on one shared board.</li>
+  <li><strong>Public surface:</strong> <code>CounterKind::Supply</code> appended at ordinal 82 (<code>CounterKind::ALL</code> grows 81 &rarr; 82) for Stocking the Pantry; projects through existing sparse counter fact rows with zero observation layout drift.</li>
+  <li><strong>Stress cohort:</strong> 8 new <code>bench_states</code> scenarios in <code>managym/examples/bench_states/blb_permanents.rs</code>.</li>
+</ul>
+
+<p>Real output from <code>uv run python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv</code>:</p>
+<pre><code>## Batch (.lf/scratch/batch.tsv)
+
+| Slice   | Assigned | Printed | Eligible | Ready | Blocked |
+|---------|----------|---------|----------|-------|---------|
+| slice-1 | 14       | 14      | 14       | 14    | 0       |
+| slice-2 | 13       | 13      | 13       | 13    | 0       |
+| slice-3 | 1        | 1       | 1        | 1     | 0       |
+| slice-4 | 1        | 1       | 1        | 1     | 0       |
+| slice-5 | 1        | 0       | 0        | 0     | 1       |
+
+Blocked:
+- Heirloom Epic — creatures_pay_mana-solver
+
+## Problems
+None</code></pre>
+
+<p>Try the BLB 1 witnesses or the simultaneous-entry stress board locally:</p>
+<pre><code>cargo test --manifest-path managym/Cargo.toml -p managym-cards --test a_c blb::artifacts_and_auras
+cargo run --release --manifest-path managym/Cargo.toml --features benchmark --example bench_states -- --sizes 16,32,64 lilypad-rats</code></pre>
+
+<h2>How it works</h2>
+<p>
+  Click any node in the map to inspect the exact diffs, data structures, and performance numbers for each piece.
+</p>
+
+<div class="lf-split">
+  <div class="lf-sticky">
+    <lf-map group="part">
+      <lf-node key="batch" title="Batch Entry Snapshot" kicker="proposed_event.rs" delta="+43 lines" diff="changed">
+        Captures all committed battlefield arrivals against one settled layer board.
+      </lf-node>
+      <lf-node key="supply" title="Supply Counter &amp; Cards" kicker="permanent.rs / blb.json" delta="29 cards + 2 tokens" diff="added">
+        Appends CounterKind::Supply (ordinal 82) and authors the 29 card programs.
+      </lf-node>
+      <lf-node key="turn" title="Turn Entry Storage &amp; Hash" kicker="turn.rs / hash.rs" delta="8B cold Arc" diff="changed">
+        Cold copy-on-write Vec&lt;PermanentLki&gt;, omitted from serde/hash when empty.
+      </lf-node>
+      <lf-node key="readers" title="History &amp; Equivalence Readers" kicker="value / layers / interchangeable" delta="4 callsites" diff="changed">
+        Consults entry LKI for PermanentsEnteredThisTurn and state deduplication.
+      </lf-node>
+      <lf-node key="perf" title="Performance &amp; Engine Budget" kicker="bench_states / CI" delta="3.95× faster N=64" diff="changed">
+        Collapses O(N²) layer rebuilds to 1 board; zero main digest drift.
+      </lf-node>
+
+      <lf-tier label="Commit &amp; Catalog">batch supply</lf-tier>
+      <lf-tier label="Turn State">turn</lf-tier>
+      <lf-tier label="Consumers &amp; Perf">readers perf</lf-tier>
+
+      <lf-edge from="batch" to="turn" diff="added"/>
+      <lf-edge from="turn" to="readers" diff="changed"/>
+      <lf-edge from="turn" to="perf" diff="changed"/>
+    </lf-map>
+  </div>
+
+  <div>
+    <section data-panel="part:batch">
+      <h3>Batch Entry Snapshot (CR 603.6a, 611.3c)</h3>
+      <p>
+        In <code>advance_event_batch</code>, after all zone moves in the event batch commit and control/entering-blocker updates settle
+        (but before triggered abilities run), <code>snapshot_batch_entries</code> captures entry-time characteristics for every committed
+        battlefield arrival. Because it is gated on <code>HistoryMask::ENTERED_PERMANENTS</code>, matches without cards like Lilypad Village
+        do zero snapshot work.
+      </p>
+      <lf-diff path="managym/src/flow/proposed_event.rs" lines="3844-3856">
+        <lf-note line="3847">Pool-level gate: skipped completely unless a card in the match reads entry history.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/proposed_event.rs" lines="4296-4323">
+        <lf-note line="4301">Extracted helper avoids an inline +0.6% bench_steps instruction regression on non-mechanic boards.</lf-note>
+        <lf-note line="4312">All simultaneous arrivals (e.g. Vren's Rats) read the same settled layer board once.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/game.rs" lines="2299-2315">
+        <lf-note line="2307">Does not invalidate DerivedCache.board; uses Arc::make_mut copy-on-write so search forks stay O(1).</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="part:supply">
+      <h3><code>CounterKind::Supply</code> &amp; Card Programs</h3>
+      <p>
+        <code>CounterKind::Supply</code> is appended at the end of <code>CounterKind</code> (ordinal 82) so all existing ordinals,
+        serialized keys, and learning-token IDs stay untouched. Stocking the Pantry composes <code>PutsCountersOn</code> with
+        <code>RemoveCounters</code>; Lilypad Village composes <code>PermanentsEnteredThisTurn</code>.
+      </p>
+      <lf-diff path="managym/state/src/permanent.rs" lines="185-191">
+        <lf-note line="189">Appended after Flood to preserve all 81 existing counter ordinals.</lf-note>
+      </lf-diff>
+      <lf-file path="managym/cards/data/blb.json" lines="8617-8653"></lf-file>
+      <lf-file path="managym/cards/data/blb.json" lines="5183-5229"></lf-file>
+    </section>
+
+    <section data-panel="part:turn">
+      <h3>Turn Entry Storage &amp; Canonical Hash</h3>
+      <p>
+        <code>TurnState.entered_characteristics</code> is an 8-byte cold <code>Option&lt;Arc&lt;Vec&lt;PermanentLki&gt;&gt;&gt;</code>
+        (<strong>CoW</strong> = copy-on-write on search forks) cleared at turn start. Each <code>PermanentLki</code> already owns its
+        exact <code>object: ObjectId</code>, avoiding duplicated key tuples. Both <code>TurnState</code> and <code>CanonicalTurn</code>
+        omit the field when empty, so all existing <code>main</code> replays and state digests are byte-identical.
+      </p>
+      <lf-diff path="managym/src/flow/turn.rs" lines="772-782">
+        <lf-note line="778">Single identity owner: PermanentLki.object replaces a redundant (ObjectId, PermanentLki) pair.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/turn.rs" lines="1282-1292"></lf-diff>
+      <lf-diff path="managym/src/state/hash.rs" lines="156-163">
+        <lf-note line="160">Empty slice skipped in CanonicalTurn so non-mechanic matches keep exact main hashes.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="part:readers">
+      <h3>History &amp; Interchangeability Readers</h3>
+      <p>
+        <code>Game::matching_entries</code> passes <code>turn.entered_as(object)</code> to both resolution-time (<code>resolution.rs</code>)
+        and layer-time (<code>layers.rs</code>) evaluators, falling back to live/departure lookup when no entry snapshot exists.
+        <strong>Interchangeability</strong> (collapsing identical permanents to prune duplicate decision branches in <code>interchangeable.rs</code>)
+        also compares entry snapshots so two permanents that entered differently stay distinct.
+      </p>
+      <lf-diff path="managym/src/flow/value.rs" lines="57-73">
+        <lf-note line="69">Consults frozen entry LKI when present; Oakhollow Village still uses live CardPredicate.entered_this_turn.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/interchangeable.rs" lines="3405-3425">
+        <lf-note line="3409">Prevents collapsing two permanents whose entry-time characteristics differed.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="part:perf">
+      <h3>Performance &amp; Engine Budget</h3>
+      <p>
+        <strong>Local <code>mini-heart</code> release benchmarks (<code>c0ab48cb7</code> vs merge base <code>27fa9e8f3</code>):</strong>
+        moving entry capture from per-move <code>zones.rs</code> to one batch call in <code>advance_event_batch</code> eliminated
+        an O(N&sup2;) layer-board rebuild on simultaneous entry.
+      </p>
+      <table>
+        <thead>
+          <tr><th>Workload</th><th>Base (<code>27fa9e8f3</code>)</th><th>Head (<code>c0ab48cb7</code>)</th><th>Delta</th><th>Digests / Counts</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>bench_steps</code> (retired instructions)</td>
+            <td>25,847,206,194</td>
+            <td>25,849,006,299</td>
+            <td><strong>+0.007%</strong></td>
+            <td>Exact match: 512 games, 119,452 steps, 0 caps, digest <code data-no-check>143573614047661880</code></td>
+          </tr>
+          <tr>
+            <td><code>bench_search</code> (retired instructions)</td>
+            <td>275,355,661,748</td>
+            <td>275,597,492,726</td>
+            <td><strong>+0.088%</strong></td>
+            <td>Exact match: action counts, 0 caps, all 3 seed &amp; BLAKE3 score digests</td>
+          </tr>
+          <tr>
+            <td><code>bench_states</code> <code>lilypad-rats</code> (<code>N=16/32/64</code>, 7-run median)</td>
+            <td>85.04 / 213.04 / 660.42 &micro;s<br/>(16 / 32 / 64 boards; 7.77&times;)</td>
+            <td>53.33 / 86.92 / 167.08 &micro;s<br/>(1 / 1 / 1 board; 3.13&times;)</td>
+            <td><strong>3.95&times; faster</strong> at N=64</td>
+            <td>Digest updated <code data-no-check>d403383a…</code> &rarr; <code data-no-check>bfaaa054…</code> (fixed branch-only CR 603.6a Rat sizing 2/2,3/3,4/4 &rarr; 4/4,4/4,4/4)</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        All 6 other BLB 1 stress boards (<code>city-rabbits</code>, <code>festival-spells</code>, <code>tumbler-tokens</code>,
+        <code>tumbler-distinct</code>, <code>gossip-hits</code>, <code>pantry-counters</code>) scale linearly with 1 board build.
+        The remaining ~52% of <code>resolve_top_of_stack</code> samples on <code>lilypad-rats</code> sit in the single shared
+        <code>layer_board &rarr; evaluate_board</code> build (same as <code>vren-rats</code> without Lilypad Village).
+      </p>
+      <h4>CI <code>Engine Budget</code> (PR #1300 run <code>52142870285</code>, Ubuntu 24.04 AMD EPYC 9V74)</h4>
+      <p>
+        Candidate <code>c0ab48cb7</code> vs reference <code data-no-check>e57d1d57b</code> rebuilt on the same runner —
+        <strong>PASS: within the recorded budget</strong>, with zero digest changes across all workloads.
+      </p>
+      <table>
+        <thead>
+          <tr><th>Check</th><th>Reference (<code data-no-check>e57d1d57b</code>)</th><th>Candidate (<code>c0ab48cb7</code>)</th><th>Result</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Steps throughput (512 games, 119,452 steps)</td><td>22,323.3/s</td><td><strong>25,305.0/s</strong></td><td>ok (+13.4%)</td></tr>
+          <tr><td>Search total (seeds 1 / 2 / 3)</td><td>85.490 s</td><td><strong>63.313 s</strong> (24.97 / 23.19 / 15.15 s)</td><td>ok (&minus;25.9%)</td></tr>
+          <tr><td>Search worst reply</td><td>2.104 s</td><td><strong>1.545 s</strong> (seed 1)</td><td>ok (&minus;26.6%)</td></tr>
+          <tr><td>Steps &amp; search seed digests</td><td>All 4 match</td><td>All 4 match</td><td>ok (0 drift)</td></tr>
+        </tbody>
+      </table>
+      <p>
+        Paired against direct merge base <code>27fa9e8f3</code> on <code>mini-heart</code> above, non-mechanic boards stay flat
+        (+0.007% retired instructions on <code>bench_steps</code>, +0.088% on <code>bench_search</code>) because
+        <code>snapshot_batch_entries</code> is gated behind <code>HistoryMask::ENTERED_PERMANENTS</code> and extracted out of the
+        hot <code>advance_event_batch</code> loop.
+      </p>
+    </section>
+  </div>
+</div>
+
+<h2>Trade-offs &amp; settled defaults</h2>
+<ul>
+  <li><strong>Deferring Heirloom Epic (29/30 shipped):</strong> Adding <code>creatures_pay_mana</code> requires payment-solver changes across <code>flow/mana/</code>, <code>coupled.rs</code>, <code>Toward::CreatureMana</code>, and policy/text projections because creature taps pay any owed mana pip alongside <code>{T}</code> (unlike spell-only Convoke or generic-only Waterbend). Keeping it out of this card batch avoids mixing a solver change with 29 independent cards.</li>
+  <li><strong>Extracted helper vs inline batch snapshot:</strong> An inline loop in <code>advance_event_batch</code> caused a repeatable +0.55% to +0.64% retired-instruction increase on <code>bench_steps</code> (likely code-layout/inlining pressure on the hot path); extracting <code>snapshot_batch_entries</code> brought it back to +0.007%.</li>
+  <li><strong>Linear <code>Vec&lt;PermanentLki&gt;</code> scan in <code>TurnState::entered_as</code>:</strong> Left as a linear scan rather than a hash map because <code>lilypad-rats</code> action queries measured only 1.88 / 2.79 / 4.50 &micro;s at N = 16 / 32 / 64 (2 of 354 samples).</li>
+  <li><strong>Entry-time vs live characteristics:</strong> <code>PermanentsEnteredThisTurn</code> (Lilypad Village, CR 603.6a) reads frozen entry LKI, while <code>CardPredicate.entered_this_turn</code> (Oakhollow Village, CR 608.2h) intentionally keeps reading live battlefield characteristics.</li>
+  <li><strong>Security &amp; contract surface:</strong> Pure deterministic game rules and card catalog data (no network, auth, or untrusted input paths). Public surface adds only <code>CounterKind::Supply</code> (ordinal 82). Run <code>lf tech-review</code> only if generalizing turn-entry history across policy/observation schemas in a follow-up Task.</li>
+</ul>
+
+<h2>Fixed here</h2>
+<ul>
+  <li>Corrected PR #1300 title and body: fixed the inverted Lilypad Village statement ("has since become a Frog" &rarr; Bird/Frog/Otter/Rat that changed types, changed controllers, or left), removed branch-internal framing of new cards as fixes to <code>main</code>, and documented the 29/30 scope with Heirloom Epic's <code>creatures_pay_mana-solver</code> blocker and ruling hashes.</li>
+  <li>Updated <code>.lf/scratch/tour.yaml</code> (corrected <code>blb.json</code> count 27 &rarr; 26, added <code>managym/src/state/hash.rs</code>, hid <code>explicit_token_names.json</code>) and cleaned the resolved simultaneous-entry snapshot note out of <code>.lf/scratch/plan.md</code>.</li>
+</ul>
+
+<h2>Outside findings &amp; open questions</h2>
+
+<lf-component name="decision" id="f1" title="1. File follow-up Task for Heirloom Epic (creatures_pay_mana-solver)" recommendation="File Task">
+  <p>
+    <strong>Practical effect &amp; cost:</strong> Unblocks the 30th assigned BLB 1 card (<strong>Heirloom Epic</strong>) and its 3 WotC rulings
+    (<code data-no-check>08dd82f155a2</code>, <code data-no-check>71faf2717c63</code>, <code data-no-check>87378af5e1cd</code>).
+    Medium scope: requires a dedicated engine/solver Task adding <code>ActivatedAbilityDefinition.creatures_pay_mana</code>,
+    <code>Toward::CreatureMana</code>, mana-ability coupling in <code>flow/mana/</code> &amp; <code>coupled.rs</code>, and
+    <code>PolicyInput</code>/<code>ability_description</code> projections (full spec preserved in <code>.lf/scratch/plan.md</code>).
+  </p>
+  <button data-lf='{"kind":"work.create","title":"Add creatures_pay_mana solver support and Heirloom Epic"}'>File Heirloom Epic Task</button>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Project historical entry types to observations after departure or type change" recommendation="File Task">
+  <p>
+    <strong>Practical effect &amp; cost:</strong> Today <code>Observation</code> / <code>PolicyInput</code> / <code>text_observation</code> /
+    <code>Academy</code> expose <code>PermanentData.entered_this_turn</code> only on live permanents with current characteristics
+    (<code>managym/cards/tests/cards/observability.rs:945</code>). If a Frog enters and then dies or gets Sugar Coated while Lilypad Village
+    is still in hand or tapped, agents lose visibility of that entry fact until Lilypad Village's activation becomes legal.
+    Low urgency; fixing requires adding a sparse turn-entry observation/policy row across all <code>PermanentsEnteredThisTurn</code> consumers.
+  </p>
+  <button data-lf='{"kind":"work.create","title":"Project turn entry-time characteristics to observations and PolicyInput"}'>File Entry-History Observability Task</button>
+</lf-component>
+
+<h3>Dropped (no Task needed)</h3>
+<ul>
+  <li><strong><code>external_position.rs</code> entry-LKI omission:</strong> External position imports only supply a boolean <code>entered_this_turn</code> per live permanent; <code>matching_entries</code> cleanly falls back to live characteristics when no entry snapshot is recorded.</li>
+  <li><strong><code>interchangeable.rs</code> non-creature-type entry-LKI fields:</strong> Omitting <code>battlefield</code>/<code>power</code>/<code>toughness</code>/<code>counters</code>/<code>designations</code> only matters if a <code>PermanentsEnteredThisTurn { another: true }</code> card sees two permanents enter under different transient non-creature-type layers and later converge; no BLB 1 card uses <code>another: true</code>.</li>
+  <li><strong>Minor witness sub-cases</strong> (<code>stocking_the_pantry</code> 2 counters in 1 event / opponent putting counters, <code>wishing_well</code> <code>CountersPut</code> on source departure, <code>builders_talent</code> L2 simultaneous batch): rely on shared engine primitives already verified elsewhere.</li>
+</ul>

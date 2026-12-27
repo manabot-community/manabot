@@ -1,19 +1,23 @@
 at: c0ab48cb77a662a66c9ec6c32fa69538f14a4d7f
 first:
   - path: managym/state/src/permanent.rs
-    why: Supply counter kind
+    why: Supply counter kind (ordinal 82)
   - path: managym/src/flow/
-    why: Entry-characteristics snapshot and engine plumbing
+    why: Entry-characteristics snapshot, batch commit, and lookups
+  - path: managym/src/state/hash.rs
+    why: CanonicalTurn hash inclusion for entry characteristics
   - path: managym/cards/data/blb.json
-    why: 27 BLB card definitions
+    why: 26 Bloomburrow card definitions
   - path: managym/cards/data/
-    why: ELD, IKO, M11 cards and tokens
+    why: ELD, IKO, M11 cards and two BLB tokens
   - path: managym/cards/tests/cards/
-    why: Card behavior tests
+    why: Directed card and Oracle ruling witnesses
   - path: managym/examples/bench_states/
-    why: Permanent-entry benchmark
+    why: BLB permanents benchmark cohort (8 states)
 hide:
   - path: managym/tests/fixtures/
-    why: Scryfall and ruling fixtures
+    why: Regenerated Scryfall and Oracle ruling fixtures
   - path: managym/cards/src/printings/
-    why: Printing tables
+    why: Refreshed printing tables
+  - path: managym/cards/tests/fixtures/explicit_token_names.json
+    why: Mechanical token-name test fixture
