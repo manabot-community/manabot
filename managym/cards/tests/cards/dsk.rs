@@ -11067,3 +11067,180 @@ mod hauntwoods_shrieker {
         assert!(revealed(&mut s, object));
     }
 }
+
+/// Oracle ruling witnesses for DSK creatures part 2.
+mod part_two_rulings {
+    use super::*;
+
+    fn cast_at(s: &mut Scenario, name: &str, target: Target) {
+        let card = force_new_card_in_hand(s, 0, name);
+        cast_card(s, card);
+        assert!(s.choose_target(target));
+        spend_colorless(s);
+    }
+
+    /// Ruling cc689f72c5e0: a creature that lost flying can gain it again.
+    #[test]
+    fn a_grounded_creature_can_gain_flying_from_another_effect() {
+        let mut s = five_color_setup(&["Fear of Falling", "Jump Scare"]);
+        let id = s.force_permanent_on_battlefield(0, "Fear of Falling");
+        let flyer = s.force_permanent_on_battlefield(1, "Fear of Falling");
+        dsk5_attack(&mut s, id);
+        assert!(s.choose_target(Target::Permanent(flyer)));
+        settle(&mut s);
+        assert!(!keywords(&s, flyer).has(Keyword::Flying));
+        s.set_player_mana_pool(0, "W");
+        cast_at(&mut s, "Jump Scare", Target::Permanent(flyer));
+        settle(&mut s);
+        assert!(keywords(&s, flyer).has(Keyword::Flying));
+    }
+
+    /// Ruling 7e5ec97cfae0: an uncounterable spell is a legal target and
+    /// survives, yet its controller still manifests dread.
+    #[test]
+    fn an_uncounterable_spell_is_not_countered_but_its_controller_manifests() {
+        let mut s = five_color_setup(&["Fear of Impostors", "Lightning Bolt", "Dovin's Veto", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let bolt_card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt_card);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let veto = force_new_card_in_hand(&mut s, 0, "Dovin's Veto");
+        s.set_player_mana_pool(0, "WU");
+        cast_card(&mut s, veto);
+        assert!(s.choose_target(Target::StackSpell(now(&s, bolt_card))));
+        s.set_player_mana_pool(0, "1UU");
+        cast(&mut s, "Fear of Impostors");
+        spend_colorless(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        s.step_action(0);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, veto), Some(ZoneType::Graveyard));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Fear of Impostors").len(),
+            1
+        );
+        assert_eq!(permanent(&s, ogre).damage, 0, "Veto still countered the Bolt");
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3, "Bolt, Veto and the unmanifested dread card");
+    }
+
+    /// Ruling 1e57b378fd2d: an illegal target fizzles the whole ability.
+    #[test]
+    fn fear_of_lost_teeth_fizzles_without_its_target() {
+        let mut s = five_color_setup(&["Fear of Lost Teeth", "Gray Ogre", "Lightning Bolt"]);
+        let id = s.force_permanent_on_battlefield(0, "Fear of Lost Teeth");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let before = s.life(0);
+        bolt(&mut s, id);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        s.set_player_mana_pool(0, "R");
+        cast_at(&mut s, "Lightning Bolt", Target::Permanent(ogre));
+        settle(&mut s);
+        assert_eq!(s.life(0), before);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    }
+
+    /// Ruling bf90f4146481: revealing a library with no land puts every card
+    /// back; nothing is drawn or lost.
+    #[test]
+    fn house_cartographer_with_no_land_keeps_the_library_intact() {
+        let mut s = five_color_setup(&["House Cartographer", "Gray Ogre"]);
+        let id = s.force_permanent_on_battlefield(0, "House Cartographer");
+        clear_summoning_sickness(&mut s, id);
+        for card in library(&s, 0) {
+            if ["Forest", "Island", "Swamp", "Mountain", "Plains"]
+                .contains(&s.game().state[card].name.as_str())
+            {
+                move_card(&mut s, card, ZoneType::Graveyard);
+            }
+        }
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[id]);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        let before = (hand(&s, 0).len(), library(&s, 0).len());
+        settle(&mut s);
+        assert_eq!((hand(&s, 0).len(), library(&s, 0).len()), before);
+    }
+
+    /// Ruling 2a800feec3d6: the put-onto-the-battlefield mode is not a land
+    /// play, so it works after the turn's land drop.
+    #[test]
+    fn insidious_fungus_puts_a_land_after_the_land_drop() {
+        let mut s = five_color_setup(&["Insidious Fungus", "Forest"]);
+        let id = s.force_permanent_on_battlefield(0, "Insidious Fungus");
+        clear_summoning_sickness(&mut s, id);
+        s.game_mut().state.turn.lands_played = 1;
+        let forest = pin_top(&mut s, &["Forest"])[0];
+        activate(&mut s, id, 0);
+        choose_mode(&mut s, 2);
+        spend_colorless(&mut s);
+        for _ in 0..20 {
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            }
+            if matches!(
+                s.action_space().kind,
+                ActionSpaceKind::LookAndSelect | ActionSpaceKind::Discard
+            ) {
+                select_card(&mut s, forest);
+            } else {
+                s.pass_priority();
+            }
+        }
+        assert!(s
+            .battlefield_permanents_named(0, "Forest")
+            .iter()
+            .any(|f| tapped(&s, *f)));
+        assert_eq!(s.game().state.turn.lands_played, 1);
+    }
+
+    /// Ruling 128d9124e53d: power is checked on entry only; growing past 2
+    /// with the trigger on the stack still allows the loot.
+    #[test]
+    fn irreverent_gremlin_loots_when_the_creature_grows_in_response() {
+        let mut s = five_color_setup(&["Irreverent Gremlin", "Gray Ogre", "Forest", "Giant Growth"]);
+        s.force_permanent_on_battlefield(0, "Irreverent Gremlin");
+        move_to_hand(&mut s, "Forest");
+        let id = library_card(&s, 0, "Gray Ogre");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..20 {
+            if !s.game().state.stack_objects.is_empty()
+                && s.action_space().player == Some(PlayerId(0))
+            {
+                break;
+            }
+            if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+                s.step_action(0);
+            } else {
+                s.pass_priority();
+            }
+        }
+        let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+        s.set_player_mana_pool(0, "G");
+        cast_at(&mut s, "Giant Growth", Target::Permanent(ogre));
+        assert_eq!(creature_stats(&s, ogre).0, 2);
+        for _ in 0..20 {
+            match s.action_space().kind {
+                ActionSpaceKind::Priority
+                    if s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty() =>
+                {
+                    break
+                }
+                ActionSpaceKind::Modal => choose_mode(&mut s, 0),
+                ActionSpaceKind::PayOrNot => {
+                    choose(&mut s, |a| matches!(a, Action::PayCost { .. }))
+                }
+                ActionSpaceKind::Discard => s.step_action(0),
+                _ => s.pass_priority(),
+            }
+        }
+        assert_eq!(creature_stats(&s, ogre).0, 5);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+    }
+}
