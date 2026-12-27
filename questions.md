@@ -13,3 +13,5 @@ Slice 5 uses the saved Slice 4 binaries and probes in perf/measure/grants/. Limi
 Slice 6 compares to the saved timing/ binaries, limiting release compilation to the three requested examples. The engine already enables Serde rc, so use its value serialization for Arc. Split halves live in inset, so inset.is_none() also excludes split cards. PlayCost::is_alternative already includes WithoutPayingManaCost. Verify those choices with debug tests and the saved byte comparisons.
 
 The eight-slot exile list added 1,624 allocations to Waltz search at size 16. Try 16 inline slots (64 extra stack bytes per window), still unbounded on spill, with identical checks. This is the only tuning change between shared/ and inline/.
+
+CI repair on 7c01c804e2 moves the misplaced 608.2b ledger row under its existing rule/URL sort. Both macOS package jobs were cancelled with no recorded steps, so the repaired head's workflow supplies package evidence.
