@@ -1353,7 +1353,7 @@ or keep the card JSON name of a Rust field that was renamed:
 | `any_clause_of` | `ObjectClause.any_of` | Avoids colliding with `CardPredicate.any_of` flattened into the same object. |
 | `SelectCards` | `Effect::SelectObjects` | Card JSON keeps `"SelectCards"` for the effect now named `SelectObjects`. |
 | `{"Triggered": { ... }}` | `TriggeredAbility` | Card JSON, `cards.bin`, and `0.4.x` tokens keep the `Ability::Triggered` wrapper for the `TriggeredAbility` struct. |
-| `dealt_damage_this_turn` | `WirePredicate` (`was_dealt_damage_this_turn`) | Card JSON, `cards.bin`, and `0.4.x` tokens keep `"dealt_damage_this_turn"` for the Rust flag renamed to distinguish it from `has_dealt_damage_this_turn`. |
+| `dealt_damage_this_turn` | `CardPredicate.was_dealt_damage_this_turn` | Card JSON, `cards.bin`, and `0.4.x` tokens keep `"dealt_damage_this_turn"` for the Rust flag renamed on `WirePredicate` (`predicate/wire.rs`) to distinguish it from `has_dealt_damage_this_turn`. |
 | `left_door_unlocked` | `RoomDoor::Left` | Matches the `Designation` wire name for the left Room door. |
 | `right_door_unlocked` | `RoomDoor::Right` | Matches the `Designation` wire name for the right Room door. |
 
