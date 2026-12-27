@@ -483,13 +483,6 @@ impl Program {
         }
     }
 
-    pub fn into_selected(self, chosen: &[usize]) -> Vec<Effect> {
-        match self {
-            Self::Effects(effects) => effects,
-            Self::Modes(modes) => modes.selected(chosen).cloned().collect(),
-        }
-    }
-
     /// The target clauses of the unconditional instructions, or of the chosen
     /// bullets numbered across modes.
     pub fn target_clauses_in_modes(&self, chosen: &[usize]) -> TargetClauses<'_> {

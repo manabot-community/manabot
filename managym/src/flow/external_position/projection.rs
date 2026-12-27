@@ -314,7 +314,7 @@ impl ExternalPosition {
                 let modes = match item {
                     StackObject::Spell(spell) => spell.bound.chosen_modes().into_vec(),
                     StackObject::TriggeredAbility(trigger) => trigger.chosen_modes.clone(),
-                    StackObject::ActivatedAbility(a) => a.chosen_modes.clone(),
+                    StackObject::ActivatedAbility(a) => a.bound.chosen_modes().into_vec(),
                 };
                 let occupied_groups = item
                     .target_req_indices()

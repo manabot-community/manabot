@@ -929,9 +929,7 @@ impl Game {
             &targeting.spent,
         );
         let targets = &targeting.targets;
-        let requirements = targeting
-            .ability
-            .target_clauses_for_modes(&targeting.chosen_modes);
+        let requirements = targeting.bound.clauses();
         let clause = *requirements.get(targets.clause)?;
         let can_decline = targets.current_count() >= context.minimum(clause);
         let chooser = context.chooser(clause)?;
@@ -995,9 +993,7 @@ impl Game {
         );
         let step = self.advance_target_announcement(
             context,
-            &targeting
-                .ability
-                .target_clauses_for_modes(&targeting.chosen_modes),
+            &targeting.bound.clauses(),
             &mut targeting.targets,
             false,
             enough_targets,
@@ -1069,9 +1065,7 @@ impl Game {
                 );
                 let step = self.select_clause_target(
                     context,
-                    &targeting
-                        .ability
-                        .target_clauses_for_modes(&targeting.chosen_modes),
+                    &targeting.bound.clauses(),
                     &mut targeting.targets,
                     actor,
                     target,

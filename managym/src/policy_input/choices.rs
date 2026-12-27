@@ -378,20 +378,28 @@ impl<'game> Projection<'game> {
         targeting: &'a SpellTargeting,
     ) -> Result<Instructions<'a>, PolicyInputError> {
         self.announce(targeting.object)?;
-        Ok(Instructions::spell(&targeting.bound))
+        Ok(Instructions::bound(&targeting.bound))
+    }
+
+    // A scavenge preview replaces its symbolic amount as mana is paid.
+    // Its prompt and target spans must use the same current instructions.
+    fn activation_text<'a>(
+        bound: &'a crate::state::bound_program::BoundProgram,
+        effects: &'a Cow<'_, AbilityProgram>,
+    ) -> Result<(Program, Instructions<'a>), PolicyInputError> {
+        if let Cow::Owned(AbilityProgram::Effects(body)) = effects {
+            return Ok((program(body)?, Instructions::whole(body)));
+        }
+        Ok((program(&bound.displayed())?, Instructions::bound(bound)))
     }
 
     fn activation_targeting<'a>(
         &mut self,
-        t: &ActivatedTargeting,
-        effects: &'a AbilityProgram,
+        t: &'a ActivatedTargeting,
+        effects: &'a Cow<'_, AbilityProgram>,
     ) -> Result<Instructions<'a>, PolicyInputError> {
-        let node = self.announce_activation(
-            t.player,
-            t.source,
-            program(&effects.selected(&t.chosen_modes))?,
-            t.x,
-        );
+        let (body, text) = Self::activation_text(&t.bound, effects)?;
+        let node = self.announce_activation(t.player, t.source, body, t.x);
         // The announced Equipment stays attached until payment (CR 601.2h);
         // the node keeps which one was chosen.
         for object in t.spent.paid_as(How::Unattached) {
@@ -400,7 +408,6 @@ impl<'game> Projection<'game> {
                     .push((answer(AnswerLabel::Selected), equipment));
             }
         }
-        let text = Instructions::of(effects, &t.chosen_modes);
         self.bind(
             node,
             &text,
@@ -621,7 +628,7 @@ impl<'game> Projection<'game> {
                 node
             }
             Operation::Activation {
-                chosen_modes,
+                bound,
                 ability,
                 source,
                 x,
@@ -634,19 +641,9 @@ impl<'game> Projection<'game> {
                     divisions: target_divisions,
                 } = answers;
                 let effects = self.activation_effects(*source, ability);
-                let node = self.announce_activation(
-                    player,
-                    *source,
-                    program(&effects.selected(chosen_modes))?,
-                    *x,
-                );
-                self.bind(
-                    node,
-                    &Instructions::of(&effects, chosen_modes),
-                    targets,
-                    target_req_indices,
-                    target_divisions,
-                )?;
+                let (body, text) = Self::activation_text(bound, &effects)?;
+                let node = self.announce_activation(player, *source, body, *x);
+                self.bind(node, &text, targets, target_req_indices, target_divisions)?;
                 node
             }
         };
@@ -2533,17 +2530,16 @@ impl<'game> Projection<'game> {
                     source,
                     ability,
                     x,
-                    chosen_modes,
+                    bound,
                     ..
                 }),
                 _,
             ) => {
                 self.ask_term = Some(AskTerm::Unattach);
-                let text = if chosen_modes.is_empty() {
+                let text = if bound.mode_count() == 0 {
                     self.activation_program(*source, ability, None)?
                 } else {
-                    let effects = self.activation_effects(*source, ability);
-                    program(&effects.selected(chosen_modes))?
+                    program(&bound.displayed())?
                 };
                 self.announce_activation(*player, *source, text, *x);
                 self.offers(actions, |view, action| {
@@ -2695,7 +2691,7 @@ impl<'game> Projection<'game> {
                 let effects = self.activation_effects(t.source, &t.ability);
                 let node =
                     self.announce_activation(t.player, t.source, program(effects.as_ref())?, t.x);
-                for &mode in &t.chosen_modes {
+                for mode in t.bound.chosen_modes() {
                     self.nodes[node].programs.push(vec![
                         TextTerm::ChosenMode.word(),
                         (TokenKind::Integer as u16, mode as i32),

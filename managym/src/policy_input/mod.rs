@@ -1163,7 +1163,7 @@ impl Projection<'_> {
             StackObject::ActivatedAbility(a) => self.node(
                 NodeData::Effect(ability),
                 Some(a.source_definition_id),
-                program(&a.effects)?,
+                program(&a.bound.displayed())?,
             ),
         };
         if copy_face.is_none() {

@@ -890,7 +890,7 @@ impl Game {
                 .flags();
             }
             StackObject::ActivatedAbility(ability) => {
-                program.read_modes(&ability.chosen_modes);
+                program.read_modes(&ability.bound.chosen_modes());
                 program.source = self.visible_reference(ability.source_object(), viewer);
                 program.inherited_from = ability.inherited_from.map(|id| id.0);
                 program.source_transforms = ability.source_transforms;
@@ -1100,14 +1100,14 @@ impl Game {
                         self.read_spell(*object, viewer, &mut program)?;
                     }
                     Operation::Activation {
-                        chosen_modes,
+                        bound,
                         source,
                         ability_index,
                         answers,
                         x,
                         ..
                     } => {
-                        program.read_modes(chosen_modes);
+                        program.read_modes(&bound.chosen_modes());
                         program.targets = self.answered_targets(answers, viewer);
                         program.source = self.activation_source(*source, viewer);
                         program.ability = Some(*ability_index);
@@ -1220,7 +1220,7 @@ impl Game {
                 program.ability = Some(*ability_index);
             }
             PendingChoice::ActivationUnattach {
-                chosen_modes,
+                bound,
                 x,
                 source,
                 ability_index,
@@ -1229,7 +1229,7 @@ impl Game {
                 program.source = self.activation_source(*source, viewer);
                 program.ability = Some(*ability_index);
                 program.x = *x;
-                program.read_modes(chosen_modes);
+                program.read_modes(&bound.chosen_modes());
             }
             PendingChoice::ActivationHybrid {
                 source,
@@ -1295,7 +1295,7 @@ impl Game {
         viewer: PlayerId,
         program: &mut DecisionProgram,
     ) {
-        program.read_modes(&targeting.chosen_modes);
+        program.read_modes(&targeting.bound.chosen_modes());
         program.source = self.activation_source(targeting.source, viewer);
         program.x = targeting.x;
         program.ability = Some(targeting.ability_index);

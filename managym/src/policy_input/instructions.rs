@@ -45,7 +45,7 @@ impl<'a> Instructions<'a> {
         }
     }
 
-    pub fn spell(bound: &'a BoundProgram) -> Self {
+    pub fn bound(bound: &'a BoundProgram) -> Self {
         let spliced = bound.has_splice();
         Self {
             spans: bound
@@ -64,8 +64,14 @@ impl<'a> Instructions<'a> {
 
     pub fn stack(item: &'a StackObject) -> Self {
         match item {
-            StackObject::Spell(s) => Self::spell(&s.bound),
-            StackObject::ActivatedAbility(a) => Self::whole(&a.effects),
+            StackObject::Spell(s) => Self::bound(&s.bound),
+            StackObject::ActivatedAbility(a) => Self {
+                // Stacked activations have historically used one span for
+                // their captured instructions, including modal activations.
+                spans: vec![a.bound.displayed()],
+                whole: true,
+                bound: Some(&a.bound),
+            },
             StackObject::TriggeredAbility(t) => {
                 Self::of(stacked_trigger_rule(t).program, &t.chosen_modes)
             }
@@ -100,7 +106,9 @@ impl<'a> Instructions<'a> {
             let id = bound.clause_id(requirement).ok_or_else(|| {
                 PolicyInputError::projection("target has no consuming instruction")
             })?;
-            return Ok((usize::from(id.segment), usize::from(id.local)));
+            if !self.whole {
+                return Ok((usize::from(id.segment), usize::from(id.local)));
+            }
         }
         if self.whole {
             return Ok((0, requirement));
@@ -176,6 +184,23 @@ impl<'a> Instructions<'a> {
             operand,
         ))
     }
+}
+
+#[test]
+fn whole_instruction_spans_reject_unbound_targets() {
+    use crate::state::ability::{ObjectSelector, TargetSpec};
+    let bound = BoundProgram::captured(
+        vec![Effect::deal_damage(
+            1,
+            ObjectSelector::target(TargetSpec::any_target()),
+        )]
+        .into(),
+        &[],
+    )
+    .unwrap();
+    let text = Instructions::bound(&bound);
+    assert_eq!(text.clause(0).unwrap(), (0, 0));
+    assert!(text.clause(1).is_err());
 }
 
 #[test]

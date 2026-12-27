@@ -564,9 +564,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
     let key = GrantKey::new(Some(PermanentId(2)), Timestamp(9), Some(1));
 
     let mut activated = ActivatedAbilityOnStack {
-        chosen_modes: Vec::new(),
-        effects: Vec::new(),
-        requirement_bases: None,
+        bound: Default::default(),
         copiable_ability: None,
         program: false,
         cant_be_copied: false,

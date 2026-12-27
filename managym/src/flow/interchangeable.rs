@@ -1018,9 +1018,7 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_activated_ability_on_stack(&mut self, ability: &ActivatedAbilityOnStack) {
         let ActivatedAbilityOnStack {
-            chosen_modes: _,
-            effects: _,
-            requirement_bases: _,
+            bound: _,
             copiable_ability: _,
             program: _,
             cant_be_copied: _,
@@ -1347,7 +1345,7 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_activated_targeting(&mut self, targeting: &ActivatedTargeting) {
         let ActivatedTargeting {
-            chosen_modes: _,
+            bound: _,
             player: _,
             source,
             ability_index: _,
@@ -1451,7 +1449,7 @@ impl<'a> ReferenceCensus<'a> {
                 hybrid: _,
             }
             | PendingChoice::ActivationUnattach {
-                chosen_modes: _,
+                bound: _,
                 player: _,
                 source,
                 ability_index: _,
@@ -1507,7 +1505,7 @@ impl<'a> ReferenceCensus<'a> {
                 self.walk_cast_choices(cast);
             }
             Operation::Activation {
-                chosen_modes: _,
+                bound: _,
                 source,
                 ability_index: _,
                 ability,

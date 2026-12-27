@@ -2415,7 +2415,7 @@ impl Game {
                     t.ability_index,
                     &t.ability,
                     t.x,
-                    &t.chosen_modes,
+                    &t.bound.chosen_modes(),
                 ) else {
                     return None;
                 };

@@ -3005,7 +3005,7 @@ fn activation_targeting_keeps_v16_compact_and_explicit_clause_fields() {
         unreachable!()
     };
     let mut activation = ActivatedTargeting {
-        chosen_modes: vec![],
+        bound: Default::default(),
         player: PlayerId(0),
         source: ActivationSource::Permanent(source),
         ability_index: 0,

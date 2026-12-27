@@ -6849,8 +6849,8 @@ fn input_projects_stack_ability_source_and_paid_power() {
         panic!("expected a station ability");
     };
     let amount = ability
-        .effects
-        .iter()
+        .bound
+        .effects()
         .find_map(Effect::paid_cost_amount)
         .unwrap();
     let paid_power = program(&(&amount, 3)).unwrap();
@@ -8235,7 +8235,7 @@ fn varolz_scavenge_projects_the_graveyard_card_and_effective_activation() {
         panic!("expected Scavenge on the stack");
     };
     assert!(stacked.program);
-    assert_eq!(stacked.effects, effects);
+    assert_eq!(stacked.bound.displayed().as_ref(), effects);
     for seat in [player, PlayerId(1)] {
         assert_eq!(game.action_space().unwrap().player, Some(seat));
         assert!(game
@@ -8352,7 +8352,10 @@ fn varolz_scavenge_projects_independently_reduced_printed_and_granted_costs() {
             panic!("expected Scavenge on the stack");
         };
         assert!(stacked.program);
-        assert_eq!(stacked.effects, expected.effects.selected(&[]).as_ref());
+        assert_eq!(
+            stacked.bound.displayed().as_ref(),
+            expected.effects.selected(&[]).as_ref()
+        );
         assert_eq!(branch.state.players[0].mana_pool.total(), index as u16);
     }
 }

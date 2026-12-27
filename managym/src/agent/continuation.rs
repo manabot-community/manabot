@@ -981,7 +981,12 @@ impl Game {
             StackObject::ActivatedAbility(ability) => {
                 frame.kind = kind::ACTIVATED_ABILITY;
                 if ability.program || !chosen_modes.is_empty() {
-                    programs.write(&ability.effects, frames, &mut frame);
+                    match ability.bound.displayed() {
+                        std::borrow::Cow::Borrowed(body) => {
+                            programs.write(body, frames, &mut frame)
+                        }
+                        std::borrow::Cow::Owned(body) => frame.program(&body),
+                    }
                 }
             }
             StackObject::TriggeredAbility(ability) => {

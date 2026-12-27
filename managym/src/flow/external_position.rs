@@ -1365,16 +1365,17 @@ impl Game {
                 StackKind::Ability => {
                     let ability = resolved.map(|(face, index)| &face.activated_abilities[index]);
                     StackObject::ActivatedAbility(ActivatedAbilityOnStack {
-                        chosen_modes: announced.modes.clone(),
-                        effects: ability.map_or_else(Vec::new, |ability| {
-                            ability.effects.selected(&announced.modes).into_owned()
-                        }),
-                        requirement_bases: ability.and_then(|ability| {
-                            ability
-                                .effects
-                                .modes()
-                                .and_then(|modes| modes.requirement_bases(&announced.modes))
-                        }),
+                        bound: match resolved {
+                            Some((face, index)) => {
+                                managym_state::bound_program::BoundProgram::printed_activation(
+                                    face,
+                                    index,
+                                    &announced.modes,
+                                )
+                                .ok_or_else(|| invalid("invalid stack activation"))?
+                            }
+                            None => Default::default(),
+                        },
                         copiable_ability: None,
                         program: ability.is_none(),
                         cant_be_copied: ability.is_some_and(|ability| ability.cant_be_copied),

@@ -4750,7 +4750,7 @@ impl Game {
             source,
             ability_index,
             ability,
-            chosen_modes,
+            bound,
             copiable_ability,
             x,
             ..
@@ -4765,7 +4765,7 @@ impl Game {
             source,
             ability_index,
             ability,
-            chosen_modes,
+            bound,
             copiable_ability,
             x,
             targets: Default::default(),
@@ -6075,20 +6075,40 @@ impl Game {
         copiable_ability: Option<Arc<CopyException>>,
         x: i32,
     ) -> Result<(), AgentError> {
-        self.advance_activation_modes(
-            ActivatedTargeting {
-                player,
-                source,
-                ability_index,
-                ability,
-                copiable_ability,
-                x,
-                chosen_modes: Vec::new(),
-                targets: Default::default(),
-                spent: Default::default(),
-            },
-            false,
-        )
+        let mut targeting = ActivatedTargeting {
+            player,
+            source,
+            ability_index,
+            ability,
+            copiable_ability,
+            x,
+            bound: Default::default(),
+            targets: Default::default(),
+            spent: Default::default(),
+        };
+        if targeting.ability.effects.modes().is_none() {
+            self.bind_activation(&mut targeting, None)?;
+        }
+        self.advance_activation_modes(targeting, false)
+    }
+
+    fn bind_activation(
+        &self,
+        targeting: &mut ActivatedTargeting,
+        mode: Option<usize>,
+    ) -> Result<(), AgentError> {
+        let object = self
+            .activation_object(targeting.source)
+            .ok_or_else(|| AgentError("missing activation source".into()))?;
+        targeting
+            .bound
+            .append_activation(
+                self.state[object].copiable_face(),
+                targeting.ability_index,
+                &targeting.ability.effects,
+                mode,
+            )
+            .ok_or_else(|| AgentError("invalid activated program".into()))
     }
 
     pub(super) fn activation_mode_selection(
@@ -6169,7 +6189,7 @@ impl Game {
             t.ability_index,
             &t.ability,
             t.x,
-            &t.chosen_modes,
+            &t.bound.chosen_modes(),
         );
         if !matches!(selection, ModeSelection::Choose(actions) if actions.contains(action)) {
             return Err(AgentError("illegal activation mode".into()));
@@ -6178,7 +6198,7 @@ impl Game {
             unreachable!()
         };
         if let Action::ChooseMode { mode, .. } = action {
-            t.chosen_modes.push(*mode);
+            self.bind_activation(&mut t, Some(*mode))?;
             if let Some(cost) = t.ability.effects.modes().and_then(|r| r.costs.get(*mode)) {
                 t.ability.mana_cost = t.ability.mana_cost.plus(cost);
             }
@@ -6198,7 +6218,7 @@ impl Game {
                 t.ability_index,
                 &t.ability,
                 t.x,
-                &t.chosen_modes,
+                &t.bound.chosen_modes(),
             ) {
                 ModeSelection::Choose(_) => {
                     self.pending_choice = Some(PendingChoice::ActivationMode(t));
@@ -6213,8 +6233,8 @@ impl Game {
         if let Some(cost) = self.deferred_activation_cost(t.player, t.source, &t.ability) {
             t.ability.mana_cost = cost;
         }
-        self.finish_mode_choice(t.player, None, t.chosen_modes.len());
-        if Self::unattach_division(&t.ability, &t.chosen_modes) {
+        self.finish_mode_choice(t.player, None, t.bound.mode_count());
+        if Self::unattach_division(&t.ability, &t.bound.chosen_modes()) {
             let options: Vec<_> = self
                 .activation_unattach_options(
                     t.player,
@@ -6222,7 +6242,7 @@ impl Game {
                     t.ability_index,
                     &t.ability,
                     t.x,
-                    &t.chosen_modes,
+                    &t.bound.chosen_modes(),
                 )
                 .collect();
             if options.is_empty() {
@@ -6235,7 +6255,7 @@ impl Game {
                 ability: t.ability,
                 copiable_ability: t.copiable_ability,
                 x: t.x,
-                chosen_modes: t.chosen_modes,
+                bound: t.bound,
                 options,
             });
             return Ok(());
@@ -6246,7 +6266,7 @@ impl Game {
             t.ability_index,
             &t.ability,
             t.x,
-            &t.chosen_modes,
+            &t.bound.chosen_modes(),
             &t.spent,
         ) {
             return Err(AgentError("no legal ability targets".into()));
@@ -6271,7 +6291,7 @@ impl Game {
             Operation::Activation {
                 source: targeting.source,
                 ability_index: targeting.ability_index,
-                chosen_modes: targeting.chosen_modes,
+                bound: targeting.bound,
                 ability: targeting.ability,
                 copiable_ability: targeting.copiable_ability,
                 answers,
@@ -6289,7 +6309,7 @@ impl Game {
         permanent_id: PermanentId,
         ability_index: usize,
         ability: EffectiveActivation,
-        chosen_modes: Vec<usize>,
+        bound: crate::state::bound_program::BoundProgram,
         x: i32,
         tap: bool,
     ) -> Result<ActivatedAbilityOnStack, AgentError> {
@@ -6332,7 +6352,7 @@ impl Game {
             }
             self.tap_permanent(permanent_id, false, Some(player));
         }
-        self.record_activation(permanent_id, &ability, &chosen_modes);
+        self.record_activation(permanent_id, &ability, &bound.chosen_modes());
 
         let id = self.state.id_gen_mut().next_id();
         self.coverage_activated(id, source_object, ability_index, &ability);
@@ -6340,13 +6360,7 @@ impl Game {
             answers: TargetAnswers::default(),
             copiable_ability: None,
             cant_be_copied: ability.cant_be_copied,
-            requirement_bases: ability
-                .ability
-                .effects
-                .modes()
-                .and_then(|modes| modes.requirement_bases(&chosen_modes)),
-            effects: ability.ability.effects.into_selected(&chosen_modes),
-            chosen_modes,
+            bound,
             program,
             source_transforms,
             inherited_from,
@@ -6375,7 +6389,7 @@ impl Game {
         card: CardId,
         ability_index: usize,
         ability: EffectiveActivation,
-        chosen_modes: Vec<usize>,
+        bound: crate::state::bound_program::BoundProgram,
         receipt: &PaymentReceipt,
         x: i32,
     ) -> Result<ActivatedAbilityOnStack, AgentError> {
@@ -6414,19 +6428,19 @@ impl Game {
             None,
             &effects,
         );
-        let effects = match effects {
-            Cow::Borrowed(_) => ability.ability.effects,
-            Cow::Owned(bound) => bound,
+        // Scavenge reads power after mana abilities finish (CR 702.97a).
+        let bound = match effects {
+            Cow::Borrowed(_) => bound,
+            Cow::Owned(effects) => {
+                crate::state::bound_program::BoundProgram::captured(effects, &[])
+                    .ok_or_else(|| AgentError("invalid scavenge program".into()))?
+            }
         };
         Ok(ActivatedAbilityOnStack {
             answers: TargetAnswers::default(),
             copiable_ability: None,
             cant_be_copied: ability.ability.cant_be_copied,
-            requirement_bases: effects
-                .modes()
-                .and_then(|modes| modes.requirement_bases(&chosen_modes)),
-            effects: effects.into_selected(&chosen_modes),
-            chosen_modes,
+            bound,
             program,
             source_transforms: 0,
             inherited_from: None,

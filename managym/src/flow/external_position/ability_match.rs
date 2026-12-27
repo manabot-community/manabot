@@ -218,7 +218,7 @@ impl StackItem {
         &self,
         source: CardDefId,
         zone: Option<ZoneType>,
-    ) -> Option<(&'static PrintedCharacteristics, usize)> {
+    ) -> Option<(&'static std::sync::Arc<PrintedCharacteristics>, usize)> {
         let identity = self.ability.as_ref()?;
         let announced = &self.announced;
         if identity.kind != self.kind

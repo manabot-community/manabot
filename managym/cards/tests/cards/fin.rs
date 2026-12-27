@@ -20483,9 +20483,17 @@ fn modal_activated_copy_keeps_repeated_bullets_without_reannouncement() {
     choose_mode(&mut s, 0);
     choose_mode(&mut s, 0);
     let original = top_ability(&s);
+    let bound = top_activation(&s).bound.clone();
     mimic(&mut s, gogo, 1, original);
     assert_ne!(top_ability(&s), original);
-    assert_eq!(top_activation(&s).chosen_modes, [0, 0]);
+    let copy = &top_activation(&s).bound;
+    assert_eq!(copy.chosen_modes().as_slice(), [0, 0]);
+    for segment in copy.segments() {
+        assert!(std::ptr::eq(
+            segment.effects(),
+            bound.segments()[0].effects()
+        ));
+    }
     settle(&mut s);
     assert_eq!(s.life(0), life + 4);
 }

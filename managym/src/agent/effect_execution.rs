@@ -984,7 +984,7 @@ impl<'a> Projection<'a> {
                 self.field(field::X, &ability.x);
                 self.field(field::SOURCE_TRANSFORMS, &ability.source_transforms);
                 self.field(field::INHERITED_DEFINITION, &ability.inherited_from);
-                self.effects(field::CAPTURED_ACTIVATION, &ability.effects);
+                self.effects(field::CAPTURED_ACTIVATION, &ability.bound.displayed());
                 for target in &ability.answers.chosen {
                     self.target(field::TARGET, *target);
                 }
@@ -1101,7 +1101,7 @@ impl<'a> Projection<'a> {
             Operation::Activation {
                 source,
                 ability_index,
-                chosen_modes,
+                bound,
                 answers,
                 x,
                 ..
@@ -1116,7 +1116,7 @@ impl<'a> Projection<'a> {
                 }
                 self.field(field::ABILITY, ability_index);
                 self.field(field::X, x);
-                self.activation_answers(chosen_modes, answers);
+                self.activation_answers(&bound.chosen_modes(), answers);
                 for target in &answers.chosen {
                     self.target(field::TARGET, *target);
                 }
@@ -1187,12 +1187,9 @@ impl<'a> Projection<'a> {
             || match &payment.operation {
                 Operation::Spell { .. } => spell
                     .is_some_and(|spell| spell.bound.context_reads().reads(ContextMask::PAID_COST)),
-                Operation::Activation {
-                    ability,
-                    chosen_modes,
-                    ..
-                } => ContextMask::effects(ability.effects.in_modes(chosen_modes))
-                    .reads(ContextMask::PAID_COST),
+                Operation::Activation { bound, .. } => {
+                    bound.context_reads().reads(ContextMask::PAID_COST)
+                }
             },
         );
         Ok(())
@@ -2066,11 +2063,9 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) -> Resul
             out.cost_grantors(&spell.announced_costs);
             out.division(&spell.answers.chosen, &spell.answers.divisions);
         }
-        Operation::Activation {
-            answers,
-            chosen_modes,
-            ..
-        } => out.activation_answers(chosen_modes, answers),
+        Operation::Activation { answers, bound, .. } => {
+            out.activation_answers(&bound.chosen_modes(), answers)
+        }
     }
     let required = payment.owed.first();
     match required {
@@ -2258,11 +2253,11 @@ impl Game {
     fn project_announcement(&self, out: &mut Projection<'_>) -> Result<(), AgentError> {
         let modes: &[usize] = match &self.pending_choice {
             Some(PendingChoice::ChooseTargets { targeting, .. }) => &targeting.bound.chosen_modes(),
-            Some(PendingChoice::ActivatedTarget(t)) => &t.chosen_modes,
-            Some(PendingChoice::ActivationUnattach { chosen_modes, .. }) => chosen_modes,
+            Some(PendingChoice::ActivatedTarget(t)) => &t.bound.chosen_modes(),
+            Some(PendingChoice::ActivationUnattach { bound, .. }) => &bound.chosen_modes(),
             Some(PendingChoice::DivideAmount { parent, .. }) => match parent.as_ref() {
                 DivisionParent::Spell(t) => &t.bound.chosen_modes(),
-                DivisionParent::Activation(t) => &t.chosen_modes,
+                DivisionParent::Activation(t) => &t.bound.chosen_modes(),
                 DivisionParent::Trigger { .. } => &[],
             },
             Some(PendingChoice::Pay { payment, .. }) => {
@@ -2331,14 +2326,14 @@ impl Game {
         let StackObject::ActivatedAbility(ability) = object else {
             return None;
         };
-        let amount = ability.effects.iter().find_map(Effect::paid_cost_amount)?;
+        let amount = ability.bound.effects().find_map(Effect::paid_cost_amount)?;
         let value = self.paid_cost_value(&amount, ability.controller, &ability.paid);
         Some((amount, value))
     }
 
     pub(crate) fn stack_object_reads(&self, object: &StackObject) -> ContextMask {
         match object {
-            StackObject::ActivatedAbility(ability) => ContextMask::effects(&ability.effects),
+            StackObject::ActivatedAbility(ability) => ability.bound.context_reads(),
             StackObject::TriggeredAbility(ability) => {
                 crate::flow::resolution::stacked_trigger_reads(ability)
             }
@@ -3556,9 +3551,7 @@ mod tests {
         let frame = projected_frame(&game, |out| {
             out.completion(&FrameCompletion::Activated {
                 ability: ActivatedAbilityOnStack {
-                    chosen_modes: Vec::new(),
-                    effects: Vec::new(),
-                    requirement_bases: None,
+                    bound: Default::default(),
                     copiable_ability: None,
                     program: false,
                     cant_be_copied: false,

@@ -1,4 +1,3 @@
-use super::ability::Effect;
 use super::card::{AbilityGrant, CardDefId};
 use super::game_object::{
     AbilitySource, Exact, ObjectId, PermanentLki, PlayerId, PublicId, Target,
@@ -543,14 +542,8 @@ pub struct SpellLki {
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct ActivatedAbilityOnStack {
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub chosen_modes: Vec<usize>,
-    /// Chosen effects, captured before costs; resolution never re-reads a source.
-    pub effects: Vec<Effect>,
-    /// A modal ability's `ClauseTarget(i)` is local to its bullet: the global
-    /// requirement index where each requirement's bullet starts (CR 700.2).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub requirement_bases: Option<Box<[usize]>>,
+    #[serde(flatten, serialize_with = "serialize_activation_program")]
+    pub bound: crate::bound_program::BoundProgram,
     /// The exact activated ability when its effect makes it a copiable value.
     #[serde(rename = "copy_ability", skip_serializing_if = "Option::is_none")]
     pub copiable_ability: Option<std::sync::Arc<crate::effect::CopyException>>,
@@ -598,6 +591,34 @@ pub struct ActivatedAbilityOnStack {
     /// tapped, sacrificed, discarded or exiled for its cost.
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub paid: PaymentReceipt,
+}
+
+pub fn serialize_ability_modes<S: serde::Serializer>(
+    bound: &crate::bound_program::BoundProgram,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::ser::SerializeMap;
+    let mut map = serializer.serialize_map(None)?;
+    if bound.mode_count() != 0 {
+        map.serialize_entry("chosen_modes", bound.chosen_modes().as_slice())?;
+    }
+    map.end()
+}
+
+fn serialize_activation_program<S: serde::Serializer>(
+    bound: &crate::bound_program::BoundProgram,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::ser::SerializeMap;
+    let mut map = serializer.serialize_map(None)?;
+    if bound.mode_count() != 0 {
+        map.serialize_entry("chosen_modes", bound.chosen_modes().as_slice())?;
+    }
+    map.serialize_entry("effects", &bound.displayed())?;
+    if let Some(bases) = bound.requirement_bases() {
+        map.serialize_entry("requirement_bases", &bases)?;
+    }
+    map.end()
 }
 
 fn serialize_activation_source<S: serde::Serializer>(

@@ -2983,9 +2983,9 @@ impl Observation {
                         (!details.is_empty())
                             .then(|| format!("{} — {}", card.name, details.join("; ")))
                     }
-                    StackObject::ActivatedAbility(a) => {
-                        Some(super::ability_description::effects_description(&a.effects))
-                    }
+                    StackObject::ActivatedAbility(a) => Some(
+                        super::ability_description::effects_description(&a.bound.displayed()),
+                    ),
                     StackObject::TriggeredAbility(a) => {
                         let mut text = descriptions.stacked(game, a);
                         if let Some(event) = a
@@ -3038,7 +3038,7 @@ impl Observation {
                     crate::state::ability::single_mode(&trigger.chosen_modes)
                 }
                 StackObject::ActivatedAbility(a) => {
-                    crate::state::ability::single_mode(&a.chosen_modes)
+                    crate::state::ability::single_mode(&a.bound.chosen_modes())
                 }
             },
             ability_index: shown_source

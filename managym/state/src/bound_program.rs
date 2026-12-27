@@ -44,9 +44,26 @@ impl SegmentFacts {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+enum ProgramRef {
+    Spell(Arc<PrintedCharacteristics>),
+    Activated(Arc<PrintedCharacteristics>, usize),
+    Effects(Arc<Program>),
+}
+
+impl ProgramRef {
+    fn program(&self) -> &Program {
+        match self {
+            Self::Spell(face) => &face.spell_effects,
+            Self::Activated(face, index) => &face.activated_abilities[*index].effects,
+            Self::Effects(program) => program,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BoundSegment {
     kind: SegmentKind,
-    face: Arc<PrintedCharacteristics>,
+    source: ProgramRef,
     facts: SegmentFacts,
 }
 
@@ -56,7 +73,7 @@ impl BoundSegment {
     }
 
     pub fn effects(&self) -> &[Effect] {
-        match (&self.face.spell_effects, self.kind) {
+        match (self.source.program(), self.kind) {
             (Program::Effects(effects), _) => effects,
             (Program::Modes(modes), SegmentKind::Mode(index)) => &modes.modes[usize::from(index)],
             _ => &[],
@@ -96,21 +113,7 @@ impl BoundProgram {
         modes: &[usize],
         printed: Option<SegmentFacts>,
     ) -> Option<Self> {
-        let mut bound = Self::default();
-        match &face.spell_effects {
-            Program::Effects(_) => bound.append_spell(face, SegmentKind::Main, printed)?,
-            Program::Modes(rule) => {
-                for &index in modes {
-                    let facts = SegmentFacts::of(rule.modes.get(index)?)?;
-                    bound.append_spell(
-                        face,
-                        SegmentKind::Mode(index.try_into().ok()?),
-                        Some(facts),
-                    )?;
-                }
-            }
-        }
-        Some(bound)
+        Self::select(ProgramRef::Spell(Arc::clone(face)), modes, printed)
     }
 
     pub fn splice(
@@ -119,24 +122,91 @@ impl BoundProgram {
         face: &Arc<PrintedCharacteristics>,
         printed: Option<SegmentFacts>,
     ) -> Option<()> {
-        self.append_spell(face, SegmentKind::Splice(id), printed)
+        self.append(
+            ProgramRef::Spell(Arc::clone(face)),
+            SegmentKind::Splice(id),
+            printed,
+        )
     }
 
-    fn append_spell(
+    /// Capture the effective ability once. Each subsequent pick, including
+    /// repeated modes, shares the first pick's immutable source.
+    pub fn append_activation(
         &mut self,
         face: &Arc<PrintedCharacteristics>,
+        index: usize,
+        effects: &Program,
+        mode: Option<usize>,
+    ) -> Option<()> {
+        let source = if let Some(first) = self.segments.first() {
+            first.source.clone()
+        } else if face
+            .activated_abilities
+            .get(index)
+            .is_some_and(|a| &a.effects == effects)
+        {
+            ProgramRef::Activated(Arc::clone(face), index)
+        } else {
+            ProgramRef::Effects(Arc::new(effects.clone()))
+        };
+        let kind = match mode {
+            Some(i) => SegmentKind::Mode(i.try_into().ok()?),
+            None => SegmentKind::Main,
+        };
+        self.append(source, kind, None)
+    }
+
+    pub fn printed_activation(
+        face: &Arc<PrintedCharacteristics>,
+        index: usize,
+        modes: &[usize],
+    ) -> Option<Self> {
+        face.activated_abilities.get(index)?;
+        Self::select(ProgramRef::Activated(Arc::clone(face), index), modes, None)
+    }
+
+    pub fn captured(program: Program, modes: &[usize]) -> Option<Self> {
+        Self::select(ProgramRef::Effects(Arc::new(program)), modes, None)
+    }
+
+    fn select(source: ProgramRef, modes: &[usize], printed: Option<SegmentFacts>) -> Option<Self> {
+        let mut bound = Self::default();
+        match source.program() {
+            Program::Effects(_) => bound.append(source, SegmentKind::Main, printed)?,
+            Program::Modes(_) => {
+                for &index in modes {
+                    bound.append(
+                        source.clone(),
+                        SegmentKind::Mode(index.try_into().ok()?),
+                        None,
+                    )?;
+                }
+            }
+        }
+        Some(bound)
+    }
+
+    fn append(
+        &mut self,
+        source: ProgramRef,
         kind: SegmentKind,
         printed: Option<SegmentFacts>,
     ) -> Option<()> {
         u16::try_from(self.segments.len()).ok()?;
-        let facts = match (printed, &face.spell_effects) {
-            (Some(facts), _) => facts,
-            (None, Program::Effects(effects)) => SegmentFacts::of(effects)?,
-            (None, Program::Modes(_)) => return None,
+        let effects = match (source.program(), kind) {
+            (Program::Modes(rule), SegmentKind::Mode(index)) => {
+                rule.modes.get(usize::from(index))?
+            }
+            (Program::Effects(effects), SegmentKind::Main | SegmentKind::Splice(_)) => effects,
+            _ => return None,
+        };
+        let facts = match printed {
+            Some(facts) => facts,
+            None => SegmentFacts::of(effects)?,
         };
         self.segments.push(BoundSegment {
             kind,
-            face: Arc::clone(face),
+            source,
             facts,
         });
         Some(())
@@ -144,6 +214,10 @@ impl BoundProgram {
 
     pub fn segments(&self) -> &[BoundSegment] {
         &self.segments
+    }
+
+    pub fn effects(&self) -> impl Iterator<Item = &Effect> {
+        self.segments.iter().flat_map(BoundSegment::effects)
     }
 
     pub fn has_splice(&self) -> bool {
@@ -216,6 +290,18 @@ impl BoundProgram {
         clauses
     }
 
+    pub fn requirement_bases(&self) -> Option<Box<[usize]>> {
+        if self.mode_count() < 2 {
+            return None;
+        }
+        crate::ability::requirement_bases(
+            self.segments
+                .iter()
+                .take(self.mode_count())
+                .map(BoundSegment::clause_count),
+        )
+    }
+
     pub fn requirements(&self) -> Cow<'_, [TargetRequirement]> {
         clause_requirements(self.clauses())
     }
@@ -255,5 +341,7 @@ fn single_spell_is_inline() {
     assert!(!bound.segments.spilled());
     assert!(std::mem::size_of::<BoundProgram>() <= 56);
     let fork = bound.clone();
-    assert!(Arc::ptr_eq(&face, &fork.segments[0].face));
+    assert!(
+        matches!(&fork.segments[0].source, ProgramRef::Spell(shared) if Arc::ptr_eq(&face, shared))
+    );
 }

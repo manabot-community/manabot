@@ -298,8 +298,7 @@ impl Game {
                     if self.activation_priced_by_targets(player, &targeting.ability) =>
                 {
                     let ability = &targeting.ability;
-                    let requirements =
-                        ability.target_requirements_for_modes(&targeting.chosen_modes);
+                    let requirements = targeting.bound.requirements();
                     let completes = targeting.targets.clause + 1 == requirements.len()
                         && targeting.targets.current_count() + 1
                             >= requirements[targeting.targets.clause]

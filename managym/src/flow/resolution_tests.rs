@@ -556,13 +556,14 @@ fn stack(
                 ..Default::default()
             }];
             StackObject::ActivatedAbility(ActivatedAbilityOnStack {
-                chosen_modes: Vec::new(),
-                requirement_bases: None,
+                bound: managym_state::bound_program::BoundProgram::captured(
+                    game.state[source_object].activated_abilities[0]
+                        .effects
+                        .clone(),
+                    &[],
+                )
+                .unwrap(),
                 copiable_ability: None,
-                effects: game.state[source_object].activated_abilities[0]
-                    .effects
-                    .selected(&[])
-                    .into_owned(),
                 program: false,
                 cant_be_copied: false,
                 source_transforms: 0,
@@ -4049,7 +4050,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                     ..Default::default()
                 },
             ),
-            vec![],
+            Default::default(),
             &Default::default(),
             0,
         )
@@ -13679,7 +13680,7 @@ fn bullet_start_clause_moves_the_cursor_even_when_empty() {
 }
 
 #[test]
-fn activated_modal_requirements_shift_relations_by_their_bullet_base() {
+fn activated_modal_segments_preserve_stack_wire_order() {
     use crate::state::ability::TargetRelation;
 
     let player = PlayerId(0);
@@ -13693,41 +13694,46 @@ fn activated_modal_requirements_shift_relations_by_their_bullet_base() {
         effects: Vec::new(),
     };
     let id = game.state.id_gen.next_id();
-    let ability = |requirement_bases| {
-        StackObject::ActivatedAbility(ActivatedAbilityOnStack {
-            chosen_modes: vec![0, 1],
-            requirement_bases,
-            copiable_ability: None,
-            effects: vec![clause(TargetSpec::creature(), Vec::new()), related.clone()],
-            program: false,
-            cant_be_copied: false,
-            source_transforms: 0,
-            inherited_from: None,
-            id,
-            controller: player,
-            source_definition_id: game.state[source_object].definition_id,
-            source_object,
-            ability_index: 0,
-            answers: TargetAnswers {
-                chosen: Vec::new(),
-                clauses: Vec::new(),
-                divisions: Vec::new(),
-            },
-            attached: None,
-            x: 0,
-            loyalty_change: None,
-            linked_set: None,
-            acquired: None,
-            paid: Default::default(),
-        })
+    let first = clause(TargetSpec::creature(), Vec::new());
+    let program = crate::state::ability::Modes {
+        modes: vec![vec![first.clone()], vec![first.clone(), related.clone()]],
+        ..Default::default()
+    }
+    .into();
+    let activation = ActivatedAbilityOnStack {
+        bound: managym_state::bound_program::BoundProgram::captured(program, &[0, 1]).unwrap(),
+        copiable_ability: None,
+        program: false,
+        cant_be_copied: false,
+        source_transforms: 0,
+        inherited_from: None,
+        id,
+        controller: player,
+        source_definition_id: game.state[source_object].definition_id,
+        source_object,
+        ability_index: 0,
+        answers: TargetAnswers {
+            chosen: Vec::new(),
+            clauses: Vec::new(),
+            divisions: Vec::new(),
+        },
+        attached: None,
+        x: 0,
+        loyalty_change: None,
+        linked_set: None,
+        acquired: None,
+        paid: Default::default(),
     };
-    let relation = |stacked: &StackObject| game.stack_target_requirements(stacked)[1].relation;
     assert_eq!(
-        relation(&ability(None)),
-        Some(TargetRelation::SameControllerAs(0))
+        activation.bound.clause_id(2),
+        Some(managym_state::bound_program::ClauseId {
+            segment: 1,
+            local: 1
+        })
     );
-    assert_eq!(
-        relation(&ability(Some(vec![0, 1].into()))),
-        Some(TargetRelation::SameControllerAs(1))
-    );
+    let wire = serde_json::to_string(&activation).unwrap();
+    let effects = serde_json::to_string(&[first.clone(), first, related]).unwrap();
+    assert!(wire.starts_with(&format!(
+        r#"{{"chosen_modes":[0,1],"effects":{effects},"requirement_bases":[0,1,1],"id":"#
+    )));
 }

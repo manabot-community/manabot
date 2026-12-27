@@ -35,14 +35,13 @@ use crate::{
     },
     state::{
         ability::{
-            clause_requirements, effect_target_clauses, Actor, Aggregate, AttachHost,
-            BoundController, CastFrom, CastManaValue, CastWindow, CompareOp, Condition,
-            ContextMask, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-            EffectValue, Except, ExileStop, ExileViewer, HistoryTurn, LibraryEnd, LinkedChooser,
-            LinkedExile, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector,
-            PropertyValue, TargetClauseRef, TargetRequirement, TargetSpec, TargetsTogether,
-            TriggerCondition, TriggerRule, TriggerSubject, TriggeredAbility, TurnStep, ValueNeeds,
-            SELECT_EXACTLY_MAX,
+            Actor, Aggregate, AttachHost, BoundController, CastFrom, CastManaValue, CastWindow,
+            CompareOp, Condition, ContextMask, CopyTargets, DelayedEvent, DelayedExpiry,
+            DelayedFrequency, Effect, EffectValue, Except, ExileStop, ExileViewer, HistoryTurn,
+            LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty, ObjectSelector, PaymentCost,
+            PlayerSelector, PropertyValue, TargetClauseRef, TargetRequirement, TargetSpec,
+            TargetsTogether, TriggerCondition, TriggerRule, TriggerSubject, TriggeredAbility,
+            TurnStep, ValueNeeds, SELECT_EXACTLY_MAX,
         },
         binding::ZoneSelection,
         card::{
@@ -2199,11 +2198,7 @@ impl Game {
         for segment in main {
             effects.extend_from_slice(segment.effects());
         }
-        let bases = if main.len() > 1 {
-            crate::state::ability::requirement_bases(main.iter().map(|s| s.clause_count()))
-        } else {
-            None
-        };
+        let bases = program.requirement_bases();
         let mut targets = targets;
         let mut splice_targets = smallvec::SmallVec::<[Vec<ResolutionTarget>; 2]>::new();
         if !splices.is_empty() {
@@ -2533,10 +2528,10 @@ impl Game {
         source: Option<AbilitySource>,
         targets: Vec<ResolutionTarget>,
     ) {
+        let effects = ability.bound.displayed().into_owned();
         let counted_key = ability
             .ability_key()
-            .filter(|_| ability.effects.iter().any(Effect::reads_resolution_count));
-        let effects = ability.effects;
+            .filter(|_| effects.iter().any(Effect::reads_resolution_count));
         let resolutions_this_turn = counted_key
             .map(|key| self.state.record_ability_resolution(key))
             .unwrap_or(0);
@@ -2577,7 +2572,7 @@ impl Game {
                 ability.controller,
                 effects,
                 targets,
-                ability.requirement_bases,
+                ability.bound.requirement_bases(),
                 &AnnouncedCosts::NONE,
             )
         };
@@ -2691,15 +2686,7 @@ impl Game {
     ) -> Cow<'a, [TargetRequirement]> {
         match stacked {
             StackObject::Spell(spell) => spell.bound.requirements(),
-            StackObject::ActivatedAbility(ability) => {
-                let mut clauses = effect_target_clauses(&ability.effects);
-                if let Some(bases) = ability.requirement_bases.as_deref() {
-                    for (clause, &base) in clauses.iter_mut().zip(bases) {
-                        *clause = clause.after(base);
-                    }
-                }
-                clause_requirements(clauses)
-            }
+            StackObject::ActivatedAbility(ability) => ability.bound.requirements(),
             StackObject::TriggeredAbility(trigger) => {
                 stacked_trigger_rule(trigger).target_requirements(Some(&trigger.chosen_modes))
             }

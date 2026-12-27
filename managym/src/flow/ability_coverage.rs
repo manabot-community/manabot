@@ -577,8 +577,11 @@ mod tests {
             Some(AttachmentTarget::Permanent(source));
         game.ability_coverage = Some(Box::default());
         let ability = game.characteristics(ogre).activated_abilities[0].clone();
+        let bound =
+            crate::state::bound_program::BoundProgram::captured(ability.effects.clone(), &[])
+                .unwrap();
         let stacked = game
-            .prepare_activated_ability(player, ogre, 0, ability, vec![], 0, false)
+            .prepare_activated_ability(player, ogre, 0, ability, bound, 0, false)
             .unwrap();
         let original = Target::StackAbility(stacked.id);
         game.push_to_stack(StackObject::ActivatedAbility(stacked));
