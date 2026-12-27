@@ -6685,6 +6685,78 @@ mod creatures_1b {
         assert_eq!(bodyguard_stats(&s), (2, 1));
     }
 
+    /// Treetop Sentries: forage by exiling three graveyard cards draws one
+    /// (CR 701.61a); the exiled cards leave the graveyard.
+    #[test]
+    fn treetop_sentries_forages_three_cards_to_draw() {
+        use crate::support::{game::plant_in_graveyard, play::settle};
+        let mut s = five_color_setup(&["Treetop Sentries", "Hill Giant"]);
+        for _ in 0..3 {
+            plant_in_graveyard(&mut s, 0, "Hill Giant");
+        }
+        let hand = s.zone_size(0, ZoneType::Hand);
+        enter_to_decision(&mut s, "Treetop Sentries");
+        for _ in 0..3 {
+            pick_any_card(&mut s);
+        }
+        settle(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(foraged_by(&s, 0), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 3);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    /// Sacrificing a Food is the other way to forage and also draws.
+    #[test]
+    fn treetop_sentries_sacrifices_a_food_to_draw() {
+        use crate::support::play::settle;
+        let mut s = five_color_setup(&["Treetop Sentries", "Hill Giant"]);
+        s.game_mut()
+            .create_token("token.food", PlayerId(0))
+            .unwrap();
+        let hand = s.zone_size(0, ZoneType::Hand);
+        enter_to_decision(&mut s, "Treetop Sentries");
+        pick_any_card(&mut s);
+        settle(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(foraged_by(&s, 0), 1);
+        assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    /// Declining keeps the Food and draws nothing.
+    #[test]
+    fn treetop_sentries_may_decline_to_forage() {
+        let mut s = five_color_setup(&["Treetop Sentries", "Hill Giant"]);
+        s.game_mut()
+            .create_token("token.food", PlayerId(0))
+            .unwrap();
+        let hand = s.zone_size(0, ZoneType::Hand);
+        enter_to_decision(&mut s, "Treetop Sentries");
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        resolve_everything(&mut s);
+        assert_eq!(foraged_by(&s, 0), 0);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    }
+
+    /// With two graveyard cards and no Food the forage cannot be paid: no
+    /// offer, no draw.
+    #[test]
+    fn treetop_sentries_without_forage_resources_draws_nothing() {
+        use crate::support::{game::plant_in_graveyard, play::enter_and_settle};
+        let mut s = five_color_setup(&["Treetop Sentries", "Hill Giant"]);
+        plant_in_graveyard(&mut s, 0, "Hill Giant");
+        plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        enter_and_settle(&mut s, "Treetop Sentries");
+        resolve_everything(&mut s);
+        assert_eq!(foraged_by(&s, 0), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    }
+
     /// Corpseberry Cultivator grows once per forage, whether it comes from
     /// its own beginning-of-combat forage or from Camellia's activation.
     #[test]
@@ -13388,7 +13460,10 @@ mod creatures_part_four_interactions {
         assert!(s.choose_target(Target::Permanent(first)));
         settle(&mut s);
         let copies = s.battlefield_permanents_named(0, "Stormsplitter");
-        assert!(!copies.contains(&first), "Doom Blade destroyed the original");
+        assert!(
+            !copies.contains(&first),
+            "Doom Blade destroyed the original"
+        );
         assert_eq!(
             copies.len(),
             2,

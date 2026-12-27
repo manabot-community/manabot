@@ -2394,6 +2394,13 @@ fn mana_ability_follows_cr_605_1a_not_what_the_payment_engine_runs() {
         vec![mana.clone()],
     );
     assert!(hand_and_tap.is_mana_ability() && hand_and_tap.pays_inline());
+    // CR 701.61a: forage is a chosen exile-or-sacrifice the payment engine
+    // cannot run inline, so a forage mana ability goes on the stack.
+    let forage = with(
+        vec![PaymentCost::source(How::Tapped), PaymentCost::Forage],
+        vec![mana.clone()],
+    );
+    assert!(forage.mana_parts().is_none() && !forage.pays_inline());
     // Mana added by a nested instruction counts.
     let nested = with(
         tap(),
@@ -3010,6 +3017,7 @@ impl ActivatedAbilityDefinition {
             || self.pays_with(&ObjectSelector::This, How::Returned)
             || self.discards_source()
             || self.discards_single_card()
+            || self.has_forage_cost()
             || self.has_grantor_cost()
             || self.tap_power().is_some()
             || self.stations()
@@ -3040,6 +3048,14 @@ impl ActivatedAbilityDefinition {
             } => Some(clause.as_ref()),
             _ => None,
         })
+    }
+
+    /// CR 701.61a: forage is a chosen exile-or-sacrifice, so the payment
+    /// engine cannot pay it inline and the activation goes on the stack.
+    pub fn has_forage_cost(&self) -> bool {
+        self.costs
+            .iter()
+            .any(|cost| matches!(cost, PaymentCost::Forage))
     }
 
     /// Whether the activation must exile selected graveyard cards.

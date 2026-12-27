@@ -8446,6 +8446,32 @@
     "text_box": "When this creature enters, until end of turn, target creature you control gains vigilance and gets +X/+X, where X is the number of creatures you control."
   },
   {
+    "key": "blb.treetop_sentries",
+    "scryfall_id": "e16d4d6e-1fe5-4ff6-9877-8c849a24f5e0",
+    "name": "Treetop Sentries",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Squirrel", "Archer"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": "Forage",
+              "if_paid": [{"effect": "DrawCards", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Reach\nWhen this creature enters, you may forage. If you do, draw a card. (To forage, exile three cards from your graveyard or sacrifice a Food.)"
+  },
+  {
     "key": "blb.valley_flamecaller",
     "scryfall_id": "a0812db4-b7d1-4cf7-aaa5-9c0e784079a1",
     "name": "Valley Flamecaller",
@@ -9026,6 +9052,7 @@
               "predicate": {"card_type": "Creature", "max_mana_value": 3},
               "max": 1,
               "effects": [
+                {"effect": "Reveal", "what": "Selected"},
                 {
                   "effect": "If",
                   "condition": "YourTurn",
