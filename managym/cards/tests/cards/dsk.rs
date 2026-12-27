@@ -10780,7 +10780,7 @@ fn unlock_door_directly(s: &mut Scenario, room: PermanentId, door: Designation) 
 }
 
 #[test]
-fn rootwise_survivor_animates_a_land_with_temporary_haste() {
+fn rootwise_survivor_animates_a_land_with_haste() {
     let mut s = five_color_unfunded_setup(&["Rootwise Survivor", "Forest"]);
     let survivor = s.force_permanent_on_battlefield(0, "Rootwise Survivor");
     let forest = s.force_permanent_on_battlefield(0, "Forest");
@@ -10794,6 +10794,30 @@ fn rootwise_survivor_animates_a_land_with_temporary_haste() {
     assert_eq!(creature_stats(&s, forest), (3, 3));
     assert!(keywords(&s, forest).has(Keyword::Haste));
     assert!(keywords(&s, survivor).has(Keyword::Haste));
+}
+
+#[test]
+fn rootwise_survivor_land_keeps_haste_and_creature_status_on_later_turns() {
+    let mut s = five_color_unfunded_setup(&["Rootwise Survivor", "Forest"]);
+    let survivor = s.force_permanent_on_battlefield(0, "Rootwise Survivor");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    clear_summoning_sickness(&mut s, survivor);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[survivor]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(s.choose_target(Target::Permanent(forest)));
+    settle(&mut s);
+    assert!(keywords(&s, forest).has(Keyword::Haste));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(
+        keywords(&s, forest).has(Keyword::Haste),
+        "no duration: haste is permanent"
+    );
+    assert_eq!(
+        creature_stats(&s, forest),
+        (3, 3),
+        "still an Elemental creature"
+    );
 }
 
 #[test]
