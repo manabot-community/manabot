@@ -135,11 +135,14 @@ pub(crate) fn analyze_face(
     }
     Ok(CompiledFace {
         history: analysis.reads,
-        spell: face
-            .spell_effects
-            .modes()
-            .is_none()
-            .then(|| face.spell_effects.context_reads()),
+        spell: match &face.spell_effects {
+            crate::state::ability::Program::Effects(effects) => Some(
+                crate::state::bound_program::SegmentFacts::of(effects).ok_or_else(|| {
+                    ContentError(format!("{} has too many target clauses", face.name))
+                })?,
+            ),
+            crate::state::ability::Program::Modes(_) => None,
+        },
         triggers: face
             .abilities
             .iter()

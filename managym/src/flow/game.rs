@@ -939,26 +939,9 @@ pub struct SpellTargeting {
         flatten,
         serialize_with = "crate::state::stack_object::serialize_spell_modes"
     )]
-    pub chosen_modes: Vec<usize>,
+    pub bound: crate::state::bound_program::BoundProgram,
     #[serde(flatten, serialize_with = "TargetAnnouncement::serialize_spell")]
     pub targets: TargetAnnouncement,
-}
-
-impl SpellTargeting {
-    pub fn new(
-        player: PlayerId,
-        object: ObjectId,
-        cast: CastChoices,
-        chosen_modes: Vec<usize>,
-    ) -> Self {
-        Self {
-            player,
-            object,
-            cast,
-            chosen_modes,
-            targets: TargetAnnouncement::default(),
-        }
-    }
 }
 
 /// The spell, activation or triggered ability awaiting sequential

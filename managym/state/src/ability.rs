@@ -5027,14 +5027,19 @@ impl Modes {
     /// bullet's first requirement, so `ClauseTarget(i)` is local to its bullet
     /// (CR 700.2). `None` when every base is zero.
     pub fn requirement_bases(&self, chosen: &[usize]) -> Option<Box<[usize]>> {
-        let mut bases = Vec::new();
-        for effects in self.selected_modes(chosen) {
-            let count = effect_target_clauses(effects).len();
-            let base = bases.len();
-            bases.extend(std::iter::repeat_n(base, count));
-        }
-        bases.iter().any(|&base| base != 0).then(|| bases.into())
+        requirement_bases(
+            self.selected_modes(chosen)
+                .map(|effects| effect_target_clauses(effects).len()),
+        )
     }
+}
+
+pub fn requirement_bases(counts: impl IntoIterator<Item = usize>) -> Option<Box<[usize]>> {
+    let mut bases = Vec::new();
+    for count in counts {
+        bases.extend(std::iter::repeat_n(bases.len(), count));
+    }
+    bases.iter().any(|&base| base != 0).then(|| bases.into())
 }
 
 pub fn single_mode(chosen: &[usize]) -> Option<usize> {

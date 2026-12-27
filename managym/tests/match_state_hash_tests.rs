@@ -386,7 +386,7 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
         announced_costs: Default::default(),
         spent: Default::default(),
         extra_entry_counters: None,
-        chosen_modes: Vec::new(),
+        bound: Default::default(),
         sneak_defender: None,
         gift_recipient: None,
     };
@@ -410,9 +410,20 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
         serde_json::json!([{"Printed":{"slot":2,"kind":"Bargain"}}])
     );
     assert_eq!(serialized.get("mode"), Some(&serde_json::Value::Null));
-    spell.chosen_modes.push(2);
+    let face = Arc::new(PrintedCharacteristics {
+        spell_effects: managym::state::ability::Modes {
+            modes: vec![vec![]; 5],
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    });
+    let bind = |modes: &[usize]| {
+        managym::state::bound_program::BoundProgram::spell(&face, modes, None).unwrap()
+    };
+    spell.bound = bind(&[2]);
     assert_eq!(serde_json::to_value(&spell).unwrap()["mode"], 2);
-    spell.chosen_modes.push(4);
+    spell.bound = bind(&[2, 4]);
     let multiple = serde_json::to_value(&spell).unwrap();
     assert!(multiple.get("mode").is_none());
     assert_eq!(multiple["chosen_modes"], serde_json::json!([2, 4]));

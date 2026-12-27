@@ -26,7 +26,6 @@ use crate::{
         game::{DivisionParent, Game, PendingChoice},
         payment::CostComponent,
         selection_sampling::VisibleObjects,
-        spell_program::SpellProgram,
         trigger::{DelayedTrigger, DelayedTriggerEvent, PendingTrigger},
     },
     state::{
@@ -976,14 +975,7 @@ impl Game {
             StackObject::Spell(spell) => {
                 frame.kind = kind::SPELL;
                 if !chosen_modes.is_empty() || spell.announced_costs.spliced().next().is_some() {
-                    frame.program(
-                        &SpellProgram::new(
-                            &self.state[spell.object],
-                            &chosen_modes,
-                            &spell.announced_costs,
-                        )
-                        .effects(),
-                    );
+                    frame.program(&spell.bound.displayed());
                 }
             }
             StackObject::ActivatedAbility(ability) => {
@@ -1076,14 +1068,7 @@ impl Game {
         }
         if let Some((object, cast)) = self.pending_spell_cast() {
             if !chosen_modes.is_empty() || cast.announced_costs.spliced().next().is_some() {
-                frame.program(
-                    &SpellProgram::new(
-                        cast.spell(&self.state[object]),
-                        &chosen_modes,
-                        &cast.announced_costs,
-                    )
-                    .effects(),
-                );
+                frame.program(&self.announced_spell(object)?.bound.displayed());
             }
         } else if !chosen_modes.is_empty() {
             if let Some(activation) = pending.activation_program() {

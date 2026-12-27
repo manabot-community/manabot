@@ -442,7 +442,7 @@ pub struct SpellOnStack {
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub storm: u8,
     #[serde(flatten, serialize_with = "serialize_spell_modes")]
-    pub chosen_modes: Vec<usize>,
+    pub bound: crate::bound_program::BoundProgram,
     /// The mana actually spent to cast it (CR 601.2h), for "mana spent to
     /// cast" and converge; empty for a spell cast without paying mana.
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
@@ -464,13 +464,14 @@ pub struct SpellOnStack {
 
 /// Preserve the v16 scalar field for positions expressible by a single mode.
 pub fn serialize_spell_modes<S: serde::Serializer>(
-    chosen: &[usize],
+    bound: &crate::bound_program::BoundProgram,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     use serde::ser::SerializeMap;
+    let chosen = bound.chosen_modes();
     let mut map = serializer.serialize_map(Some(1))?;
     if chosen.len() > 1 {
-        map.serialize_entry("chosen_modes", chosen)?;
+        map.serialize_entry("chosen_modes", chosen.as_slice())?;
     } else {
         map.serialize_entry("mode", &chosen.first())?;
     }

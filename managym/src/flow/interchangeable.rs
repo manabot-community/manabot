@@ -892,7 +892,7 @@ impl<'a> ReferenceCensus<'a> {
             x: _,
             storm: _,
             announced_costs,
-            chosen_modes: _,
+            bound: _,
             spent,
             extra_entry_counters: _,
             sneak_defender,
@@ -1372,7 +1372,7 @@ impl<'a> ReferenceCensus<'a> {
             player: _,
             object,
             cast,
-            chosen_modes: _,
+            bound: _,
             targets,
         } = targeting;
         self.mark_object(*object);

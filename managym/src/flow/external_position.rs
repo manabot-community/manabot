@@ -3,7 +3,7 @@
 //! completion of the deck rosters, not a claim about the referee's deal.
 
 use super::history_reads::PlayerHistoryFact;
-use crate::flow::spell_program::SpellProgram;
+use crate::flow::spell_program::bind_spell;
 use crate::state::stack_object::TriggerOccurrence;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -1319,8 +1319,16 @@ impl Game {
                     if !modes_match {
                         return Err(invalid("stack spell has unmatched modes"));
                     }
-                    let requirements =
-                        SpellProgram::new(spell, &announced.modes, &announced_costs).requirements();
+                    let bound = bind_spell(
+                        spell.definition_id,
+                        spell
+                            .front_or_inset(Default::default())
+                            .ok_or_else(|| invalid("missing stack face"))?,
+                        &announced.modes,
+                        &announced_costs,
+                    )
+                    .ok_or_else(|| invalid("invalid stack spell program"))?;
+                    let requirements = bound.requirements();
                     if requirements.len() != announced.target_groups.len()
                         || requirements
                             .iter()
@@ -1348,7 +1356,7 @@ impl Game {
                         announced_costs,
                         x,
                         storm: 0,
-                        chosen_modes: announced.modes.clone(),
+                        bound,
                         spent: Default::default(),
                         extra_entry_counters: None,
                         sneak_defender: None,

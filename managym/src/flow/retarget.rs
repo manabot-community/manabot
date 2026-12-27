@@ -121,7 +121,7 @@ impl Game {
             Retargeted::Stack(target) => (None, Some(*target)),
             Retargeted::Copy(copy) => (copy.face.as_ref(), None),
         };
-        let requirements = self.stack_target_requirements(stacked, face);
+        let requirements = self.stack_target_requirements(stacked);
         let controller = stacked.controller();
         // A retargetable object always has a source; only an inherent player ability lacks one.
         let source = stacked.effect_source()?;
@@ -509,9 +509,14 @@ impl Game {
             StackObject::ActivatedAbility(ability) if ability.cant_be_copied => return None,
             StackObject::Spell(spell) => {
                 if !exceptions.is_empty() {
-                    face.as_mut()
-                        .expect("copiable spell has a face")
-                        .apply_copy_exceptions(exceptions);
+                    let copy = face.as_mut()?;
+                    copy.apply_copy_exceptions(exceptions);
+                    spell.bound = super::spell_program::bind_spell(
+                        copy.definition_id,
+                        copy.front_or_inset(Default::default())?,
+                        &spell.bound.chosen_modes(),
+                        &spell.announced_costs,
+                    )?;
                 }
                 // A copy retains prepare-spell identity (CR 723.3d), but
                 // it was never cast (CR 707.10) and does not inherit flashback's
@@ -615,7 +620,7 @@ impl Game {
         if slots == 0 {
             return Vec::new();
         }
-        let requirements = self.stack_target_requirements(&stacked, Some(&face));
+        let requirements = self.stack_target_requirements(&stacked);
         let targeting = self.spell_targeting_source(controller, &face);
         candidates
             .into_iter()

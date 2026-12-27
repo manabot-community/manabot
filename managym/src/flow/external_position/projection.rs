@@ -312,7 +312,7 @@ impl ExternalPosition {
                     Some(object.definition_id) == item.source_definition_id()
                 });
                 let modes = match item {
-                    StackObject::Spell(spell) => spell.chosen_modes.clone(),
+                    StackObject::Spell(spell) => spell.bound.chosen_modes().into_vec(),
                     StackObject::TriggeredAbility(trigger) => trigger.chosen_modes.clone(),
                     StackObject::ActivatedAbility(a) => a.chosen_modes.clone(),
                 };
@@ -322,7 +322,7 @@ impl ExternalPosition {
                     .max()
                     .map_or(usize::from(!item.targets().is_empty()), |&index| index + 1);
                 let target_group_count = game
-                    .stack_target_requirements(item, None)
+                    .stack_target_requirements(item)
                     .len()
                     .max(occupied_groups);
                 let mut ability = match item {

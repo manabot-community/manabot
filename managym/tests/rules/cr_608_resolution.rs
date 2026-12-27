@@ -616,7 +616,7 @@ fn cr_608_2c_declining_an_optional_mode_keeps_the_next_mode() {
     });
     cast_card(&mut s, spell);
     choose_mode(&mut s, 1);
-    assert_eq!(top_spell(&s).chosen_modes, [1, 2]);
+    assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [1, 2]);
     resolve_top(&mut s);
     assert_eq!(s.game().characteristics(creature).pt(), (2, 2));
     assert!(s.take_action_by_type(ActionType::DeclineChoice));

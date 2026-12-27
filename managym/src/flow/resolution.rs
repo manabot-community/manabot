@@ -1,5 +1,4 @@
 use super::history_reads::PlayerHistoryFact;
-use crate::flow::spell_program::SpellProgram;
 use crate::state::ability::{
     AbilitySet, CounterDestination, EntersUnder, InlineTrigger, ObjectClause, Program,
     TriggerCarrier,
@@ -2191,12 +2190,38 @@ impl Game {
         targets: Vec<ResolutionTarget>,
     ) {
         let object = spell.object;
-        let program = SpellProgram::new(
-            &self.state[object],
-            &spell.chosen_modes,
-            &spell.announced_costs,
-        );
-        let mut effects = program.main_effects();
+        use crate::state::bound_program::SegmentKind;
+        let program = &spell.bound;
+        let segments = program.segments();
+        let main_count = segments.partition_point(|s| !matches!(s.kind(), SegmentKind::Splice(_)));
+        let (main, splices) = segments.split_at(main_count);
+        let mut effects = Vec::with_capacity(main.iter().map(|s| s.effects().len()).sum());
+        for segment in main {
+            effects.extend_from_slice(segment.effects());
+        }
+        let bases = if main.len() > 1 {
+            crate::state::ability::requirement_bases(main.iter().map(|s| s.clause_count()))
+        } else {
+            None
+        };
+        let mut targets = targets;
+        let mut splice_targets = smallvec::SmallVec::<[Vec<ResolutionTarget>; 2]>::new();
+        if !splices.is_empty() {
+            splice_targets.resize_with(splices.len(), Vec::new);
+            targets.retain(|slot| {
+                let Some(id) = program.clause_id(slot.requirement) else {
+                    return false;
+                };
+                let Some(splice) = usize::from(id.segment).checked_sub(main_count) else {
+                    return true;
+                };
+                splice_targets[splice].push(ResolutionTarget {
+                    requirement: usize::from(id.local),
+                    ..*slot
+                });
+                false
+            });
+        }
         // CR 702.174b: the promised opponent gets the gift before the
         // spell's other effects.
         // A permanent spell's gift is a trigger on entry instead.
@@ -2228,25 +2253,12 @@ impl Game {
                 object,
                 attach_to: None,
             },
-            ..EffectFrame::for_stack(
-                spell.controller,
-                effects,
-                targets,
-                program.requirement_bases(),
-                &announced_costs,
-            )
+            ..EffectFrame::for_stack(spell.controller, effects, targets, bases, &announced_costs)
         };
         // CR 702.47: legality was checked for the entire spell. Execute
         // each text in a fresh scope, retaining its local clause numbering.
         // Only the last scope finishes the spell and moves its source.
-        for (offset, effects) in program.resolution_suffixes() {
-            let start = frame
-                .targets
-                .partition_point(|target| target.requirement < offset);
-            let mut local = frame.targets.split_off(start);
-            for target in &mut local {
-                target.requirement -= offset;
-            }
+        for (segment, local) in splices.iter().zip(splice_targets).rev() {
             let next = EffectFrame {
                 source_identity: source,
                 announced_costs: frame.announced_costs.clone(),
@@ -2257,7 +2269,7 @@ impl Game {
                 completion: frame.completion,
                 ..EffectFrame::for_stack(
                     spell.controller,
-                    effects,
+                    segment.effects().to_vec(),
                     local,
                     None,
                     &frame.announced_costs,
@@ -2676,15 +2688,9 @@ impl Game {
     pub(crate) fn stack_target_requirements<'a>(
         &'a self,
         stacked: &'a StackObject,
-        copy_face: Option<&'a Object>,
     ) -> Cow<'a, [TargetRequirement]> {
         match stacked {
-            StackObject::Spell(spell) => SpellProgram::new(
-                copy_face.unwrap_or_else(|| &self.state[spell.object]),
-                &spell.chosen_modes,
-                &spell.announced_costs,
-            )
-            .requirements(),
+            StackObject::Spell(spell) => spell.bound.requirements(),
             StackObject::ActivatedAbility(ability) => {
                 let mut clauses = effect_target_clauses(&ability.effects);
                 if let Some(bases) = ability.requirement_bases.as_deref() {
@@ -2721,7 +2727,7 @@ impl Game {
         if source.is_none() && !room {
             return None;
         }
-        let requirements = self.stack_target_requirements(stacked, None);
+        let requirements = self.stack_target_requirements(stacked);
         let divisions = stacked.target_divisions();
         let targeting = self.stack_targeting_source(stacked, None);
         let mut slots: Vec<_> = stacked

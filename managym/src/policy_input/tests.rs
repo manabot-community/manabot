@@ -11374,6 +11374,11 @@ fn splice_policy_follows_private_picks_and_public_clauses() {
     let pick =
         |card| move |a: &Action| matches!(a, Action::SelectCard {object, ..} if *object == card);
     replay_choice(&mut game, &mut replay, pick(breach));
+    let bound = |game: &Game| match &game.state.stack_objects[0] {
+        StackObject::Spell(spell) => spell.bound.clone(),
+        _ => panic!("expected the announced spell"),
+    };
+    assert!(!bound(&game).has_splice());
     check_views(&game, |input| {
         let view = Observation::for_player(&game, input.viewer);
         assert!(!view.to_json().contains("spliced_cards"));
@@ -11407,6 +11412,15 @@ fn splice_policy_follows_private_picks_and_public_clauses() {
         Err(MaterializeError::UnsupportedActingPrompt)
     ));
     replay_choice(&mut game, &mut replay, pick(vengeance));
+    let revealed = bound(&game);
+    assert_eq!(revealed.segments().len(), 3);
+    assert_eq!(
+        revealed.clause_id(1),
+        Some(crate::state::bound_program::ClauseId {
+            segment: 2,
+            local: 0
+        })
+    );
     for target in [
         Some(Target::Permanent(ogre)),
         Some(Target::GraveyardCard(legend)),
@@ -11421,6 +11435,11 @@ fn splice_policy_follows_private_picks_and_public_clauses() {
         });
         for fork in [game.fork_observed(), game.fork_unobserved()] {
             assert!(crate::search_state::witness(&game) == crate::search_state::witness(&fork));
+            let copied = bound(&fork);
+            assert_eq!(copied.segments().len(), revealed.segments().len());
+            for (a, b) in revealed.segments().iter().zip(copied.segments()) {
+                assert!(std::ptr::eq(a.effects(), b.effects()));
+            }
         }
         if let Some(expected) = target {
             replay_choice(

@@ -373,18 +373,12 @@ impl<'game> Projection<'game> {
         Ok(node)
     }
 
-    fn spell_targeting(
+    fn spell_targeting<'a>(
         &mut self,
-        targeting: &SpellTargeting,
-    ) -> Result<Instructions<'game>, PolicyInputError> {
-        let t = targeting;
-        let face = t.cast.spell(&self.game.state[t.object]);
-        self.announce(t.object)?;
-        Ok(Instructions::spell(
-            face,
-            &t.chosen_modes,
-            &t.cast.announced_costs,
-        ))
+        targeting: &'a SpellTargeting,
+    ) -> Result<Instructions<'a>, PolicyInputError> {
+        self.announce(targeting.object)?;
+        Ok(Instructions::spell(&targeting.bound))
     }
 
     fn activation_targeting<'a>(
@@ -1349,7 +1343,7 @@ impl<'game> Projection<'game> {
             Retargeted::Copy(copy) => copy.face.as_ref(),
             Retargeted::Stack(_) => None,
         };
-        let text = Instructions::stack(game, item, copy_face);
+        let text = Instructions::stack(item);
         let node = match object {
             Retargeted::Stack(target) => self.targets[target],
             Retargeted::Copy(copy) => {

@@ -6435,14 +6435,6 @@ impl PrintedCharacteristics {
         rule.fixed_for(costs.has_optional_additional_cost())
     }
 
-    pub fn spell_effects_for_modes(&self, chosen: &[usize]) -> Vec<Effect> {
-        // Counted first: collecting the flattened iterator regrows large effects.
-        let selected = self.spell_effects.in_modes(chosen);
-        let mut effects = Vec::with_capacity(selected.clone().count());
-        effects.extend(selected.cloned());
-        effects
-    }
-
     pub fn target_requirements_for_modes(&self, chosen: &[usize]) -> Cow<'_, [TargetRequirement]> {
         self.spell_effects.target_requirements_in_modes(chosen)
     }

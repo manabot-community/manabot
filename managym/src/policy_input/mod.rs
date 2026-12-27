@@ -18,7 +18,6 @@ pub(crate) mod slabs;
 pub(crate) mod tests;
 mod words;
 
-use crate::flow::spell_program::SpellProgram;
 use words::{AnswerLabel, AskTerm, TextTerm};
 
 #[cfg(feature = "python")]
@@ -856,7 +855,7 @@ impl Projection<'_> {
         self.sideboard(seats, actions);
         for item in game.state.stack_objects.iter() {
             let node = self.targets[&item.as_target()];
-            self.stack_links(node, item, &Instructions::stack(game, item, None))?;
+            self.stack_links(node, item, &Instructions::stack(item))?;
         }
         for control in game.state.turn.player_controls.iter() {
             let mut text = program(&Effect::ControlPlayer {
@@ -1104,7 +1103,7 @@ impl Projection<'_> {
                         card.definition_id
                     },
                     s.profile,
-                    &SpellProgram::new(card, &s.chosen_modes, &s.announced_costs).effects(),
+                    &s.bound.displayed(),
                     s.leave_stack,
                 )?;
                 for (definition, _) in s.announced_costs.spliced() {

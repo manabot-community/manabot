@@ -208,12 +208,12 @@ pub fn external_announced(
         .map(|i| item.target_clause(i))
         .collect();
     let modes = match item {
-        StackObject::Spell(spell) => spell.chosen_modes.clone(),
+        StackObject::Spell(spell) => spell.bound.chosen_modes().into_vec(),
         StackObject::TriggeredAbility(trigger) => trigger.chosen_modes.clone(),
         StackObject::ActivatedAbility(a) => a.chosen_modes.clone(),
     };
     Ok((
-        game.stack_target_requirements(item, None).len(),
+        game.stack_target_requirements(item).len(),
         target_clauses,
         modes,
     ))

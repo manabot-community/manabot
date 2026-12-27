@@ -16,7 +16,7 @@ use crate::state::ability::{Condition, ContextMask};
 #[derive(Clone)]
 pub(crate) struct CompiledFace {
     /// Modal spells depend on the bullets chosen at cast time.
-    pub(crate) spell: Option<ContextMask>,
+    pub(crate) spell: Option<crate::state::bound_program::SegmentFacts>,
     /// Before mode selection, in printed ability slot order.
     pub(crate) triggers: Box<[ContextMask]>,
     pub(crate) history: crate::flow::history_reads::HistoryMask,

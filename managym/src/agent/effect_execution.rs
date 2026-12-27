@@ -700,7 +700,7 @@ impl<'a> Projection<'a> {
         if let Some(recipient) = spell.gift_recipient {
             self.field(field::GIFT_RECIPIENT, &recipient);
         }
-        self.spell_modes(&spell.chosen_modes);
+        self.spell_modes(&spell.bound.chosen_modes());
         self.division(&spell.answers.chosen, &spell.answers.divisions);
         self.field(field::TARGET_CLAUSES, &spell.answers.clauses);
         for target in &spell.answers.chosen {
@@ -1091,7 +1091,7 @@ impl<'a> Projection<'a> {
                 if spell.flash_cleanup_sacrifice {
                     self.field(field::SACRIFICE_AT_NEXT_CLEANUP, &true);
                 }
-                self.spell_modes(&spell.chosen_modes);
+                self.spell_modes(&spell.bound.chosen_modes());
                 self.field(field::TARGET_CLAUSES, &spell.answers.clauses);
                 self.division(&spell.answers.chosen, &spell.answers.divisions);
                 for target in &spell.answers.chosen {
@@ -1185,18 +1185,8 @@ impl<'a> Projection<'a> {
             None,
             payment.stage != CostStage::ChosenCostsMade,
             || match &payment.operation {
-                Operation::Spell { object, cast, .. } => {
-                    let spell = spell.expect("checked announced spell");
-                    spell_face(&game.state[*object], cast.profile).is_some_and(|face| {
-                        crate::flow::spell_program::SpellProgram::new(
-                            face,
-                            &spell.chosen_modes,
-                            &cast.announced_costs,
-                        )
-                        .context_reads(game.state[*object].definition_id)
-                        .reads(ContextMask::PAID_COST)
-                    })
-                }
+                Operation::Spell { .. } => spell
+                    .is_some_and(|spell| spell.bound.context_reads().reads(ContextMask::PAID_COST)),
                 Operation::Activation {
                     ability,
                     chosen_modes,
@@ -2267,11 +2257,11 @@ impl Game {
 
     fn project_announcement(&self, out: &mut Projection<'_>) -> Result<(), AgentError> {
         let modes: &[usize] = match &self.pending_choice {
-            Some(PendingChoice::ChooseTargets { targeting, .. }) => &targeting.chosen_modes,
+            Some(PendingChoice::ChooseTargets { targeting, .. }) => &targeting.bound.chosen_modes(),
             Some(PendingChoice::ActivatedTarget(t)) => &t.chosen_modes,
             Some(PendingChoice::ActivationUnattach { chosen_modes, .. }) => chosen_modes,
             Some(PendingChoice::DivideAmount { parent, .. }) => match parent.as_ref() {
-                DivisionParent::Spell(t) => &t.chosen_modes,
+                DivisionParent::Spell(t) => &t.bound.chosen_modes(),
                 DivisionParent::Activation(t) => &t.chosen_modes,
                 DivisionParent::Trigger { .. } => &[],
             },
@@ -2352,12 +2342,7 @@ impl Game {
             StackObject::TriggeredAbility(ability) => {
                 crate::flow::resolution::stacked_trigger_reads(ability)
             }
-            StackObject::Spell(spell) => crate::flow::spell_program::SpellProgram::new(
-                &self.state[spell.object],
-                &spell.chosen_modes,
-                &spell.announced_costs,
-            )
-            .context_reads(self.state[spell.object].definition_id),
+            StackObject::Spell(spell) => spell.bound.context_reads(),
         }
     }
 }

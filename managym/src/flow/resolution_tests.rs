@@ -13721,8 +13721,7 @@ fn activated_modal_requirements_shift_relations_by_their_bullet_base() {
             paid: Default::default(),
         })
     };
-    let relation =
-        |stacked: &StackObject| game.stack_target_requirements(stacked, None)[1].relation;
+    let relation = |stacked: &StackObject| game.stack_target_requirements(stacked)[1].relation;
     assert_eq!(
         relation(&ability(None)),
         Some(TargetRelation::SameControllerAs(0))

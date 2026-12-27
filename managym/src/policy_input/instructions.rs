@@ -6,14 +6,9 @@ use crate::{
     flow::resolution::stacked_trigger_rule,
     state::{
         ability::{ContextMask, Effect, Program as AbilityProgram},
-        game_object::Object,
+        bound_program::{BoundProgram, SegmentKind},
         stack_object::StackObject,
     },
-    Game,
-};
-use crate::{
-    flow::spell_program::SpellProgram,
-    state::{card::PrintedCharacteristics, stack_object::AnnouncedCosts},
 };
 use std::borrow::Cow;
 
@@ -38,6 +33,7 @@ pub(super) fn effect_program(effects: &[Effect]) -> Result<Program, PolicyInputE
 pub(super) struct Instructions<'a> {
     spans: Vec<Cow<'a, [Effect]>>,
     whole: bool,
+    bound: Option<&'a BoundProgram>,
 }
 
 impl<'a> Instructions<'a> {
@@ -45,33 +41,30 @@ impl<'a> Instructions<'a> {
         Self {
             spans: vec![Cow::Borrowed(effects)],
             whole: true,
+            bound: None,
         }
     }
 
-    pub fn spell(
-        face: &'a PrintedCharacteristics,
-        modes: &[usize],
-        costs: &AnnouncedCosts,
-    ) -> Self {
-        if costs.spliced().next().is_none() {
-            return Self::of(&face.spell_effects, modes);
-        }
+    pub fn spell(bound: &'a BoundProgram) -> Self {
+        let spliced = bound.has_splice();
         Self {
-            spans: SpellProgram::new(face, modes, costs)
+            spans: bound
                 .segments()
-                .map(Cow::Owned)
+                .iter()
+                .map(|segment| segment.displayed(spliced))
                 .collect(),
-            whole: false,
+            whole: !spliced
+                && bound
+                    .segments()
+                    .first()
+                    .is_some_and(|s| s.kind() == SegmentKind::Main),
+            bound: Some(bound),
         }
     }
 
-    pub fn stack(game: &'a Game, item: &'a StackObject, copy_face: Option<&'a Object>) -> Self {
+    pub fn stack(item: &'a StackObject) -> Self {
         match item {
-            StackObject::Spell(s) => Self::spell(
-                copy_face.unwrap_or_else(|| &game.state[s.object]),
-                &s.chosen_modes,
-                &s.announced_costs,
-            ),
+            StackObject::Spell(s) => Self::spell(&s.bound),
             StackObject::ActivatedAbility(a) => Self::whole(&a.effects),
             StackObject::TriggeredAbility(t) => {
                 Self::of(stacked_trigger_rule(t).program, &t.chosen_modes)
@@ -82,6 +75,9 @@ impl<'a> Instructions<'a> {
     /// Whether the selected instructions read `read`, from the face the
     /// policy input already resolved (a pending copy's original may have left).
     pub fn reads(&self, read: ContextMask) -> bool {
+        if let Some(bound) = self.bound {
+            return bound.context_reads().reads(read);
+        }
         ContextMask::effects(self.spans.iter().flat_map(|span| span.iter())).reads(read)
     }
 
@@ -94,11 +90,18 @@ impl<'a> Instructions<'a> {
                     .map(|&mode| Cow::Borrowed(rule.modes[mode].as_slice()))
                     .collect(),
                 whole: false,
+                bound: None,
             },
         }
     }
 
     fn clause(&self, requirement: usize) -> Result<(usize, usize), PolicyInputError> {
+        if let Some(bound) = self.bound {
+            let id = bound.clause_id(requirement).ok_or_else(|| {
+                PolicyInputError::projection("target has no consuming instruction")
+            })?;
+            return Ok((usize::from(id.segment), usize::from(id.local)));
+        }
         if self.whole {
             return Ok((0, requirement));
         }

@@ -2110,7 +2110,7 @@ impl Game {
             let modes = match event {
                 GameEvent::SpellCast { object_id, .. } if self.spell_is_modal(*object_id) => self
                     .spell_on_stack(*object_id)
-                    .map_or(0, |spell| spell.chosen_modes.len() as u8),
+                    .map_or(0, |spell| spell.bound.mode_count() as u8),
                 _ => 0,
             };
             let source_object = source.object;

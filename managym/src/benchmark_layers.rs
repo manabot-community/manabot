@@ -2,7 +2,6 @@
 //! Timers are inclusive and overlap (board includes dependency and clone time).
 //! Allocation traffic is measured separately by `allocator`.
 
-use crate::flow::spell_program::SpellProgram;
 use std::{cell::RefCell, time::Instant};
 
 #[derive(Clone, Default, serde::Serialize)]
@@ -109,12 +108,7 @@ pub fn cast_targets(game: &crate::Game) -> Vec<crate::agent::action::Action> {
         panic!("quality-targets must be choosing targets");
     };
     let spell = targeting.cast.spell(&game.state[targeting.object]);
-    let requirements = SpellProgram::new(
-        spell,
-        &targeting.chosen_modes,
-        &targeting.cast.announced_costs,
-    )
-    .requirements();
+    let requirements = targeting.bound.requirements();
     let requirement = &requirements[targeting.targets.clause];
     assert_eq!(
         (

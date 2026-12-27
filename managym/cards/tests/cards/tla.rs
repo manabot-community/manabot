@@ -3258,7 +3258,7 @@ fn azula_announces_both_modes_then_binds_independent_targets_including_same_obje
         assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
         assert_eq!(s.action_space().actions.len(), 2);
         choose_mode(&mut s, 0);
-        assert_eq!(top_spell(&s).chosen_modes, [0]);
+        assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [0]);
         choose_mode(&mut s, 1);
         assert!(s.choose_target(Target::Permanent(first)));
         assert!(s.choose_target(Target::Permanent(second)));

@@ -883,7 +883,7 @@ impl Game {
         match object {
             StackObject::Spell(spell) => {
                 program.source = self.object_reference(spell.object, viewer);
-                program.read_modes(&spell.chosen_modes);
+                program.read_modes(&spell.bound.chosen_modes());
                 program.granted_keywords = KeywordData::from_keywords(
                     &self.spell_keywords(spell.object, spell.controller),
                 )
@@ -1284,7 +1284,7 @@ impl Game {
         program.kicked = spell.announced_costs.has_optional_additional_cost();
         program.spell_profile = spell_profile_code(spell.profile);
         program.x = i32::from(spell.x);
-        program.read_modes(&spell.chosen_modes);
+        program.read_modes(&spell.bound.chosen_modes());
         program.targets = self.answered_targets(&spell.answers, viewer);
         Ok(())
     }

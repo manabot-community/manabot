@@ -1072,7 +1072,7 @@ impl Game {
                         _ => false,
                     }
                 })?;
-                self.stack_target_requirements(resolving, None)
+                self.stack_target_requirements(resolving)
                     .get(frame.active_requirement)
                     .map(|requirement| requirement.spec.clone())
             });

@@ -12,7 +12,7 @@
 // this card from your graveyard").
 
 use super::history_reads::{HistoryMask, PlayerHistoryFact};
-use crate::flow::spell_program::SpellProgram;
+use crate::flow::spell_program::{bind_spell, candidate_clauses};
 use crate::state::ability::{AbilityKey, AbilitySet};
 use crate::state::card::{
     mana_output_min_spell_mana_value, EntryScope, ManaPaymentAssist, ReplacementEffect,
@@ -234,7 +234,7 @@ impl SpellTargeting {
         spell.x = self.cast.x;
         spell.announced_costs = self.cast.announced_costs.clone();
         spell.gift_recipient = spell.announced_costs.gift_recipient(spell.controller);
-        spell.chosen_modes = self.chosen_modes;
+        spell.bound = self.bound;
         spell.answers = self.targets.answers;
         self.cast
     }
@@ -2927,7 +2927,7 @@ impl Game {
         if spell.spell_modes().is_some() {
             return None;
         }
-        let clauses = SpellProgram::new(spell, &[], &cast.announced_costs).clauses();
+        let clauses = candidate_clauses(spell, &[], &cast.announced_costs);
         clauses
             .iter()
             .any(|clause| clause.mana_value_depends_on_x())
@@ -3538,7 +3538,7 @@ impl Game {
                 player,
                 object,
                 cast,
-                &SpellProgram::new(spell, &[], &cast.announced_costs).clauses(),
+                &candidate_clauses(spell, &[], &cast.announced_costs),
             )
         {
             return None;
@@ -4204,12 +4204,11 @@ impl Game {
         cast: &CastChoices,
         mode: usize,
     ) -> bool {
-        let requirements = SpellProgram::new(
+        let requirements = candidate_clauses(
             cast.spell(&self.state[object]),
             &[mode],
             &cast.announced_costs,
-        )
-        .clauses();
+        );
         self.spell_targets_available(player, object, cast, &requirements)
     }
 
@@ -4537,12 +4536,12 @@ impl Game {
                     ModeSelection::Complete => {
                         let when_kicked = rule.and_then(|rule| rule.when_kicked);
                         self.finish_mode_choice(player, when_kicked, chosen_modes.len());
-                        return self.advance_target_selection(SpellTargeting::new(
+                        return self.advance_target_selection(self.spell_targeting(
                             player,
                             object,
                             cast,
                             chosen_modes,
-                        ));
+                        )?);
                     }
                     ModeSelection::Choose(_) => true,
                     ModeSelection::Impossible => false,
@@ -4931,7 +4930,12 @@ impl Game {
                 .spell_modes()
                 .and_then(|rule| rule.when_kicked);
             self.finish_mode_choice(player, when_kicked, chosen_modes.len());
-            self.advance_target_selection(SpellTargeting::new(player, object, cast, chosen_modes))
+            self.advance_target_selection(self.spell_targeting(
+                player,
+                object,
+                cast,
+                chosen_modes,
+            )?)
         }
     }
 
@@ -4950,6 +4954,40 @@ impl Game {
         }
         let targets: Vec<Target> = chosen.iter().copied().chain([target]).collect();
         self.can_pay_cast_with_targets(player, object, cast, Some(&targets))
+    }
+
+    fn spell_targeting(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        chosen_modes: Vec<usize>,
+    ) -> Result<SpellTargeting, AgentError> {
+        let spell = self.announced_spell(object)?;
+        let bound = if chosen_modes == spell.bound.chosen_modes().as_slice()
+            && spell
+                .announced_costs
+                .spliced()
+                .eq(cast.announced_costs.spliced())
+        {
+            spell.bound.clone()
+        } else {
+            let card = &self.state[object];
+            bind_spell(
+                card.definition_id,
+                cast.spell(card),
+                &chosen_modes,
+                &cast.announced_costs,
+            )
+            .ok_or_else(|| AgentError("invalid spell modes or spliced text".into()))?
+        };
+        Ok(SpellTargeting {
+            player,
+            object,
+            cast,
+            bound,
+            targets: Default::default(),
+        })
     }
 
     pub(super) fn finish_casting(&mut self, targeting: SpellTargeting) -> Result<(), AgentError> {
@@ -5018,7 +5056,7 @@ impl Game {
                 cast,
                 chosen_modes,
                 ..
-            }) => SpellTargeting::new(*player, *object, cast.clone(), chosen_modes.clone()),
+            }) => self.spell_targeting(*player, *object, cast.clone(), chosen_modes.clone())?,
             Some(PendingChoice::AnnounceAdditionalCount {
                 player,
                 object,
@@ -5058,7 +5096,7 @@ impl Game {
                 player,
                 object,
                 cast,
-            }) => SpellTargeting::new(*player, *object, cast.clone(), Vec::new()),
+            }) => self.spell_targeting(*player, *object, cast.clone(), Vec::new())?,
             _ => return Ok(()),
         };
         let sneaked = self.cast_sneaks(targeting.object, &targeting.cast);

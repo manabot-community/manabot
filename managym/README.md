@@ -416,8 +416,8 @@ Spells, activated abilities, and triggered abilities all hold a `Program`
 (`Program::Effects` or `Program::Modes`), so a spell or ability's controller
 chooses CR 700.2 modes from `Program::Modes` before choosing targets during
 casting, activation, or trigger placement (CR 601.2b, 602.2b, 603.3c, 700.2b).
-Once modes and any spliced cards settle, announcement constructs one
-`BoundProgram` (`state/bound_program.rs`, built via `flow/spell_program.rs`)
+Once modes and any spliced cards settle, [spell binding](src/flow/spell_program.rs)
+constructs one [`BoundProgram`](state/src/bound_program.rs)
 holding `SmallVec<[BoundSegment; 1]>` (`Main`, `Mode(u16)`, `Splice(CardDefId)`)
 backed by immutable `Arc` `ProgramRef` slices and a `CastConditions` mask.
 `BoundProgram` is the sole owner of chosen modes and captured activated

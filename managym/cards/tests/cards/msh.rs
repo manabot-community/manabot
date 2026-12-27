@@ -1723,7 +1723,7 @@ fn loki_laufeyson_copy_keeps_teamwork_and_both_modes() {
     assert!(spells
         .iter()
         .all(|spell| spell.announced_costs.has_optional_additional_cost()
-            && spell.chosen_modes.len() == 2));
+            && spell.bound.chosen_modes().len() == 2));
 }
 
 /// CR 608.2h: Loki's delayed copy still reads his last known power after he
