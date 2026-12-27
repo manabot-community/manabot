@@ -286,7 +286,7 @@ fn mild_mannered_librarian_still_draws_when_destroyed_in_response() {
 }
 
 /// Cranial Insertion 3912#q1: Kogla's ability needs a Human, so it only saves
-/// Kogla when the Librarian's becomes-a-Werewolf ability resolves after it.
+/// the Librarian when the Librarian's becomes-a-Werewolf ability resolves after it.
 #[test]
 fn kogla_returns_the_librarian_only_while_it_is_still_a_human() {
     use managym::state::game_object::Target;
