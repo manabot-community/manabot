@@ -11099,7 +11099,12 @@ mod part_two_rulings {
     /// survives, yet its controller still manifests dread.
     #[test]
     fn an_uncounterable_spell_is_not_countered_but_its_controller_manifests() {
-        let mut s = five_color_setup(&["Fear of Impostors", "Lightning Bolt", "Dovin's Veto", "Gray Ogre"]);
+        let mut s = five_color_setup(&[
+            "Fear of Impostors",
+            "Lightning Bolt",
+            "Dovin's Veto",
+            "Gray Ogre",
+        ]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let bolt_card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
         cast_card(&mut s, bolt_card);
@@ -11121,8 +11126,16 @@ mod part_two_rulings {
             s.battlefield_permanents_named(0, "Fear of Impostors").len(),
             1
         );
-        assert_eq!(permanent(&s, ogre).damage, 0, "Veto still countered the Bolt");
-        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3, "Bolt, Veto and the unmanifested dread card");
+        assert_eq!(
+            permanent(&s, ogre).damage,
+            0,
+            "Veto still countered the Bolt"
+        );
+        assert_eq!(
+            s.zone_size(0, ZoneType::Graveyard),
+            3,
+            "Bolt, Veto and the unmanifested dread card"
+        );
     }
 
     /// Ruling 1e57b378fd2d: an illegal target fizzles the whole ability.
@@ -11202,7 +11215,8 @@ mod part_two_rulings {
     /// with the trigger on the stack still allows the loot.
     #[test]
     fn irreverent_gremlin_loots_when_the_creature_grows_in_response() {
-        let mut s = five_color_setup(&["Irreverent Gremlin", "Gray Ogre", "Forest", "Giant Growth"]);
+        let mut s =
+            five_color_setup(&["Irreverent Gremlin", "Gray Ogre", "Forest", "Giant Growth"]);
         s.force_permanent_on_battlefield(0, "Irreverent Gremlin");
         move_to_hand(&mut s, "Forest");
         let id = library_card(&s, 0, "Gray Ogre");
