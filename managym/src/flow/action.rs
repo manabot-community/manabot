@@ -454,8 +454,19 @@ impl Game {
                             ) if play.terms.leave_stack == LeaveStack::Exile => {
                                 "with granted flashback".into()
                             }
-                            (_, PlayScope::ThisCard(ZoneType::Graveyard), _) => {
+                            (
+                                _,
+                                PlayScope::ThisCard(ZoneType::Graveyard)
+                                | PlayScope::Zone {
+                                    zone: ZoneType::Graveyard,
+                                    ..
+                                },
+                                _,
+                            ) => {
                                 match play.terms.additional_costs.as_slice() {
+                                    [crate::state::ability::PaymentCost::Forage] => {
+                                        "from graveyard by foraging".into()
+                                    }
                                     [crate::state::ability::PaymentCost::RemoveCounters {
                                         count,
                                         ..
