@@ -377,3 +377,7 @@ For `ship-review` / separate follow-ups (do not block `c793e9`):
 ## Pass 5 result (card-implement)
 - Talion Vehicle P/T witness added (commit "Witness Talion matching a Vehicle..."); extension rebuilt; test_check_scryfall + coverage_audit 88 pass; coverage report 0 problems.
 - Remaining review item 1: Tangled Colony wither/-1/-1 counters; Will second activation stacking/sorcery-speed/persists after leaving; Yenna non-enchantment same name, CR 608.2b fizzle, shroud host, no legal host. Then rerun the gate list in Review targets.
+
+## Pass 6 result
+- Will: added persists-after-leaving/second-activation and sorcery-speed tests (7 will_scion tests pass in s_z). Stacking by value not distinguishable with Serra Angel (3 generic); skipped.
+- Remaining: Tangled Colony wither/-1/-1 counters; Yenna non-enchantment same name, CR 608.2b fizzle, Aura token on shroud host, Aura token with no legal host; then rerun Review-targets gate list (all woe::, rules_tests).
