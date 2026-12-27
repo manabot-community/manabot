@@ -1,7 +1,9 @@
 //! Planar Chaos card behavior.
-use crate::support::game::{five_color_setup, set_counters, until_end_of_turn, Scenario};
+use crate::support::game::{
+    five_color_setup, force_new_card_in_hand, set_counters, until_end_of_turn, Scenario,
+};
 use crate::support::inspect::{card_of, zone_of};
-use crate::support::play::{cast, settle};
+use crate::support::play::{activate_card, cast, settle};
 use managym::state::{
     card::{Keyword, Keywords, ReplacementEffect},
     effect::Modification,
@@ -511,4 +513,121 @@ fn urborg_and_yavimaya_grant_separate_mana_choices_not_additive_mana() {
             "yavimaya {yavimaya}, two lands {two_lands}"
         );
     }
+}
+
+/// The mana from Simian Spirit Guide's exile pays for a spell cast right after
+/// it, with no land on the battlefield (CR 605.3b).
+#[test]
+fn simian_spirit_guide_mana_pays_for_a_spell_without_lands() {
+    let mut s =
+        crate::support::game::five_color_unfunded_setup(&["Simian Spirit Guide", "Lightning Bolt"]);
+    let guide = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
+    activate_card(&mut s, guide, 0);
+    assert_eq!(zone_of(&s, guide), Some(ZoneType::Exile));
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 1);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(managym::state::game_object::Target::Player(
+        managym::state::game_object::PlayerId(1)
+    )));
+    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 0);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+}
+
+/// Oracle ruling: Simian Spirit Guide's mana cannot pay a cost that begins by
+/// returning the Simian (ninjutsu) to hand — hand mana is not available while
+/// costs are paid, so {2}{U}{B} stays unaffordable with only three other mana.
+#[test]
+fn simian_spirit_guide_cannot_pay_for_the_ninjutsu_that_returns_it() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = combat_priority_setup(&["Fallen Shinobi", "Simian Spirit Guide"]);
+    let guide = s.force_permanent_on_battlefield(0, "Simian Spirit Guide");
+    clear_summoning_sickness(&mut s, guide);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, guide);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let shinobi = force_new_card_in_hand(&mut s, 0, "Fallen Shinobi");
+    // The fixture's untapped Mountain makes this three mana; counting the
+    // returned Simian's own hand mana would make the {2}{U}{B} cost four.
+    s.set_player_mana_pool(0, "UB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, managym::agent::action::Action::ActivateCardAbility { object, .. } if *object == shinobi)));
+}
+
+/// CR 605.1a: the hand activation is marked as a mana ability for viewers, and
+/// the opponent sees the card only after it is exiled (CR 406.3).
+#[test]
+fn simian_spirit_guide_activation_is_a_mana_ability_and_the_hand_stays_private() {
+    use managym::agent::observation::Observation;
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Simian Spirit Guide"]);
+    let guide = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let mine = Observation::for_player(s.game(), PlayerId(0));
+    assert!(mine.action_space.actions.iter().any(|a| a.is_mana_ability
+        && a.action_type == managym::agent::action::ActionType::PriorityActivateAbility));
+    let theirs = Observation::for_player(s.game(), PlayerId(1));
+    assert!(
+        !theirs.to_json().contains("Simian Spirit Guide"),
+        "the opponent never sees the hand card"
+    );
+    activate_card(&mut s, guide, 0);
+    let theirs = Observation::for_player(s.game(), PlayerId(1));
+    assert!(theirs.to_json().contains("Simian Spirit Guide"));
+}
+
+/// CR 605.1a: a lock on nonmana activations leaves the hand mana ability, a
+/// lock on every activation removes it.
+#[test]
+fn simian_spirit_guide_hand_mana_obeys_activation_locks() {
+    use managym::agent::action::Action;
+    use managym::state::effect::EffectDuration;
+    for (lock, offered) in [
+        (Modification::CantCastOrActivateNonmana, true),
+        (Modification::CantCastOrActivate, false),
+    ] {
+        let mut s = five_color_setup(&["Simian Spirit Guide"]);
+        let guide = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
+        crate::support::game::player_effect(&mut s, 0, lock.clone(), EffectDuration::EndOfTurn);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let listed =
+            s.action_space().actions.iter().any(
+                |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == guide),
+            );
+        assert_eq!(listed, offered, "{lock:?}");
+    }
+}
+
+/// CR 117.3c, 605.3b. After the active player passes, the opponent
+/// can activate a mana ability and keep priority.
+#[test]
+fn simian_spirit_guide_activation_keeps_priority_with_the_activator() {
+    let mut s = five_color_setup(&["Simian Spirit Guide"]);
+    let guide = force_new_card_in_hand(&mut s, 1, "Simian Spirit Guide");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let step = s.current_step();
+    s.pass_priority();
+    let opponent = Some(managym::state::game_object::PlayerId(1));
+    assert_eq!(s.action_space().player, opponent);
+    activate_card(&mut s, guide, 0);
+    assert_eq!(s.action_space().player, opponent);
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::Priority
+    );
+    s.pass_priority();
+    assert_eq!(s.current_step(), step, "activation resets the earlier pass");
+    assert_eq!(
+        s.action_space().player,
+        Some(managym::state::game_object::PlayerId(0))
+    );
 }

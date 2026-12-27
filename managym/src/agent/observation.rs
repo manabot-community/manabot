@@ -1,5 +1,4 @@
 mod permanent;
-use crate::flow::spell_program::SpellProgram;
 pub use permanent::{CharacteristicsData, PermanentData};
 
 use crate::cards::names::NameOption;
@@ -834,7 +833,7 @@ impl CopyData {
                 |name| ContinuousEffectData::record(name, "Indefinite".into(), source, timestamp);
             let row = match exception {
                 CopyException::AddSubtypes(types) => ContinuousEffectData {
-                    subtypes: types.clone(),
+                    subtypes: types.iter().map(ToString::to_string).collect(),
                     ..record("AddSubtypes")
                 },
                 CopyException::GrantTriggered(ability) => {
@@ -872,7 +871,7 @@ impl CopyData {
             registry_key: copy.of.0 as i32,
             name: default_content_pack()
                 .definition(copy.of)
-                .map(|definition| definition.name.clone())
+                .map(|definition| definition.name.to_string())
                 .unwrap_or_default(),
             exceptions,
         }
@@ -1087,7 +1086,7 @@ impl ContinuousEffectData {
             source_registry_key: source.map(|id| id.0 as i32),
             source_name: source
                 .and_then(|id| default_content_pack().definition(id))
-                .map(|definition| definition.name.clone()),
+                .map(|definition| definition.name.to_string()),
             timestamp,
             ..Default::default()
         }
@@ -1115,7 +1114,7 @@ impl ContinuousEffectData {
                     .expect("SBA token program");
             }
             Modification::SetCreatureTypes(subtypes) | Modification::AddSubtypes(subtypes) => {
-                data.subtypes = subtypes.clone();
+                data.subtypes = subtypes.iter().map(ToString::to_string).collect();
             }
             Modification::LoyaltyAtInstantSpeed(_)
             | Modification::CantCast(_)
@@ -1769,14 +1768,29 @@ impl Observation {
             policy_history: Default::default(),
         };
         let added_colors = game.global_added_colors();
+        let adds_types = game.has_off_battlefield_creature_types();
         for (owner, object) in game.functioning_command_objects(None) {
-            observation.push_public_card(game, object, ZoneType::Command, owner, added_colors);
+            observation.push_public_card(
+                game,
+                object,
+                ZoneType::Command,
+                owner,
+                added_colors,
+                adds_types,
+            );
         }
         for owner in [first, second] {
             for zone in [ZoneType::Graveyard, ZoneType::Exile] {
                 for &object in game.state.zones.zone_objects(zone, owner).iter() {
                     if Self::public_card_zone(game, object) == Some(zone) {
-                        observation.push_public_card(game, object, zone, owner, added_colors);
+                        observation.push_public_card(
+                            game,
+                            object,
+                            zone,
+                            owner,
+                            added_colors,
+                            adds_types,
+                        );
                     }
                 }
             }
@@ -1880,7 +1894,7 @@ impl Observation {
                     candidate_id: card.public_id.0 as i32,
                     owner_id: game.state.players[card.owner.0].id.0 as i32,
                     registry_key: card.definition.0 as i32,
-                    name: face.name.clone(),
+                    name: face.name.to_string(),
                     text_box: Arc::clone(&face.text_box),
                 }
             })
@@ -2221,7 +2235,7 @@ impl Observation {
     fn rank_graveyards(&mut self, game: &Game) {
         if !game
             .history_reads()
-            .reads(crate::flow::history_reads::HistoryReads::GRAVEYARD_ORDER)
+            .reads(crate::flow::history_reads::HistoryMask::GRAVEYARD_ORDER)
         {
             return;
         }
@@ -2256,6 +2270,7 @@ impl Observation {
             + visible.opponent_hand().len();
         let mut cards = [Vec::with_capacity(agent_cap), Vec::with_capacity(opp_cap)];
         let added_colors = game.global_added_colors();
+        let adds_types = game.has_off_battlefield_creature_types();
         visit_visible_cards(game, visible, |id, zone| {
             let seat = usize::from(game.state[id].owner != agent_player);
             let player = if seat == 0 {
@@ -2266,7 +2281,7 @@ impl Observation {
             let card = VisibleCard::new(game, id, zone, added_colors);
             player.graveyard_lessons += i32::from(card.graveyard_lesson(zone));
             let drawn = zone == ZoneType::Hand && game.drawn_this_turn(agent_player, id);
-            cards[seat].push(Self::card_data(game, id, zone, card, drawn));
+            cards[seat].push(Self::card_data(game, id, zone, card, drawn, adds_types));
         });
         cards
     }
@@ -2276,6 +2291,7 @@ impl Observation {
         game: &Game,
         spell: &crate::state::stack_object::SpellOnStack,
         viewer: Option<PlayerId>,
+        adds_types: bool,
     ) -> SpellData {
         let object = &game.state[spell.object];
         // CR 708.5: only its controller may look at a face-down spell.
@@ -2287,7 +2303,7 @@ impl Observation {
         SpellData {
             object_id: game.observed_object_id(spell.object).0 as i32,
             owner_id: game.state.players[object.owner.0].id.0 as i32,
-            registry_key: looked_at.map_or(object.registry_key.0, |id| id.0) as i32,
+            registry_key: looked_at.map_or(object.registry_key().0, |id| id.0) as i32,
             is_copy: !object.is_card(),
             has_announced_x: has_x,
             cast_from_graveyard: spell.cast_from == Some(ZoneType::Graveyard),
@@ -2297,6 +2313,11 @@ impl Observation {
                 CharacteristicsData {
                     power,
                     toughness,
+                    is_ally: object.has_subtype("Ally")
+                        || adds_types
+                            && game
+                                .effective_off_battlefield_subtypes(spell.object)
+                                .is_some_and(|all| all.iter().any(|t| t == "Ally")),
                     ..Self::printed_characteristics_data(
                         game,
                         spell.object,
@@ -2347,6 +2368,8 @@ impl Observation {
 
     fn populate_stack_objects(&mut self, game: &Game, viewer: Option<PlayerId>) {
         let mut descriptions = TriggerDescriptions::default();
+        let adds_types =
+            !game.state.stack_objects.is_empty() && game.has_off_battlefield_creature_types();
         self.stack_objects.reserve(game.state.stack_objects.len());
         for object in game.state.stack_objects.iter().rev() {
             self.stack_objects.push(Self::stack_object_data(
@@ -2354,6 +2377,7 @@ impl Observation {
                 object,
                 viewer,
                 &mut descriptions,
+                adds_types,
             ));
         }
     }
@@ -2366,6 +2390,7 @@ impl Observation {
         zone: ZoneType,
         side: PlayerId,
         added_colors: u8,
+        adds_types: bool,
     ) {
         let (player, cards) = if side.0 == self.agent.player_index as usize {
             (&mut self.agent, &mut self.agent_cards)
@@ -2374,7 +2399,7 @@ impl Observation {
         };
         let card = VisibleCard::new(game, id, zone, added_colors);
         player.graveyard_lessons += i32::from(card.graveyard_lesson(zone));
-        cards.push(Self::card_data(game, id, zone, card, false));
+        cards.push(Self::card_data(game, id, zone, card, false, adds_types));
     }
 
     fn permanent_data(
@@ -2610,7 +2635,11 @@ impl Observation {
             },
             granted_firebending: i32::from(characteristics.firebending),
             toxic: characteristics.toxic_value() as u32,
-            temp_subtypes: characteristics.added_subtypes.clone(),
+            temp_subtypes: characteristics
+                .added_subtypes
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
             cant_be_blocked_this_turn,
             is_animated: characteristics.is_animated,
             has_exile_link: game.state.exile_links.iter().any(|link| {
@@ -2658,9 +2687,14 @@ impl Observation {
                 .name_set
                 .then(|| characteristics.name.to_string()),
             // All creature types is projected by its shared-effect row.
-            creature_types: characteristics
-                .creature_types_set
-                .then(|| characteristics.creature_types.listed().to_vec()),
+            creature_types: characteristics.creature_types_set.then(|| {
+                characteristics
+                    .creature_types
+                    .listed()
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect()
+            }),
             is_granted_land: characteristics.is_land() && !object.types.is_land(),
             attacked_permanent: combat.attacked_permanent,
             blocking: if permanent.attacking {
@@ -2752,7 +2786,7 @@ impl Observation {
             owner_id: game.state.players[live.owner.0].id.0 as i32,
             is_token: !live.is_card(),
             characteristics: permanent::CharacteristicsData {
-                name: characteristics.name.clone(),
+                name: characteristics.name.to_string(),
                 text_box: Arc::clone(&object.text_box),
                 power: characteristics.power,
                 toughness: characteristics.toughness,
@@ -2793,10 +2827,15 @@ impl Observation {
         zone: ZoneType,
         card: VisibleCard,
         drawn_this_turn: bool,
+        adds_types: bool,
     ) -> CardData {
         let (colors, color_sources) = Self::off_board_colors(game, id, card.color_override);
         let mut characteristics = Self::printed_characteristics_data(game, id, card.is_lesson);
         (characteristics.power, characteristics.toughness) = card.power_toughness;
+        characteristics.is_ally |= adds_types
+            && game
+                .effective_off_battlefield_subtypes(id)
+                .is_some_and(|subtypes| subtypes.iter().any(|t| t == "Ally"));
         if game.state[id].kind() == crate::state::game_object::ObjectKind::Emblem {
             characteristics.name = game.unnamed_label(id).into();
             let (definition, face) = game.state[id].retained_base();
@@ -2865,7 +2904,7 @@ impl Observation {
         is_lesson: bool,
     ) -> CharacteristicsData {
         CharacteristicsData {
-            name: object.name.clone(),
+            name: object.name.to_string(),
             text_box: Arc::clone(&object.text_box),
             power: object.power.unwrap_or(0),
             toughness: object.toughness.unwrap_or(0),
@@ -2892,6 +2931,7 @@ impl Observation {
         stack_object: &'a StackObject,
         viewer: Option<PlayerId>,
         descriptions: &mut TriggerDescriptions<'a>,
+        adds_types: bool,
     ) -> StackObjectData {
         let source = stack_object.source_object();
         let shown_source = source.is_some()
@@ -2952,20 +2992,18 @@ impl Observation {
                     StackObject::Spell(spell) => {
                         let card = &game.state[spell.object];
                         let mut details = Vec::new();
-                        if spell.chosen_modes.len() > 1 {
+                        if spell.bound.mode_count() > 1 {
                             use super::ability_description::effects_description;
-                            // Each mode numbers its own target clauses (CR 700.2).
-                            let costs = &spell.announced_costs;
-                            let chosen = &spell.chosen_modes;
-                            details.push(match card.spell_modes() {
-                                Some(modes) if costs.spliced().next().is_none() => modes
-                                    .selected_modes(chosen)
-                                    .map(effects_description)
+                            details.push(if spell.bound.has_splice() {
+                                effects_description(&spell.bound.displayed())
+                            } else {
+                                spell
+                                    .bound
+                                    .segments()
+                                    .iter()
+                                    .map(|segment| effects_description(segment.effects()))
                                     .collect::<Vec<_>>()
-                                    .join(". "),
-                                _ => effects_description(
-                                    &SpellProgram::new(card, chosen, costs).effects(),
-                                ),
+                                    .join(". ")
                             });
                         }
                         if spell.answers.divisions.iter().any(|&amount| amount > 0) {
@@ -2986,9 +3024,9 @@ impl Observation {
                         (!details.is_empty())
                             .then(|| format!("{} — {}", card.name, details.join("; ")))
                     }
-                    StackObject::ActivatedAbility(a) => {
-                        Some(super::ability_description::effects_description(&a.effects))
-                    }
+                    StackObject::ActivatedAbility(a) => Some(
+                        super::ability_description::effects_description(&a.bound.displayed()),
+                    ),
                     StackObject::TriggeredAbility(a) => {
                         let mut text = descriptions.stacked(game, a);
                         if let Some(event) = a
@@ -3033,17 +3071,7 @@ impl Observation {
                     .map(|lki| lki.presentation_id.0 as i32),
                 _ => None,
             },
-            chosen_mode: match stack_object {
-                StackObject::Spell(spell) => {
-                    crate::state::ability::single_mode(&spell.chosen_modes)
-                }
-                StackObject::TriggeredAbility(trigger) => {
-                    crate::state::ability::single_mode(&trigger.chosen_modes)
-                }
-                StackObject::ActivatedAbility(a) => {
-                    crate::state::ability::single_mode(&a.chosen_modes)
-                }
-            },
+            chosen_mode: crate::state::ability::single_mode(&stack_object.bound().chosen_modes()),
             ability_index: shown_source
                 .then(|| stack_object.ability_index())
                 .flatten()
@@ -3061,7 +3089,7 @@ impl Observation {
             kicked: stack_object.kicked(),
             buyback: matches!(stack_object, StackObject::Spell(spell) if spell.announced_costs.was_buyback_paid()),
             evidence_collected: matches!(stack_object, StackObject::Spell(spell) if spell.announced_costs.was_evidence_collected()),
-            cast_condition_met: matches!(stack_object, StackObject::Spell(spell) if spell.cast_condition_met),
+            cast_condition_met: matches!(stack_object, StackObject::Spell(spell) if spell.cast_condition_met()),
             additional_cost_count: game
                 .stack_additional_count(stack_object)
                 .map_or(0, |(_, n)| n),
@@ -3077,7 +3105,7 @@ impl Observation {
                     .announced_costs
                     .spliced()
                     .filter_map(|(id, _)| default_content_pack().definition(id))
-                    .map(|definition| definition.printed.name.clone())
+                    .map(|definition| definition.printed.name.to_string())
                     .collect(),
                 _ => Vec::new(),
             },
@@ -3120,7 +3148,9 @@ impl Observation {
             colors,
             color_sources,
             spell: match stack_object {
-                StackObject::Spell(spell) => Some(Self::spell_data(game, spell, viewer)),
+                StackObject::Spell(spell) => {
+                    Some(Self::spell_data(game, spell, viewer, adds_types))
+                }
                 _ => None,
             },
             targets: stack_object
@@ -3426,6 +3456,7 @@ impl Observation {
             | GameEvent::Connived { .. }
             | GameEvent::RingTempted { .. }
             | GameEvent::Investigated { .. }
+            | GameEvent::Foraged { .. }
             | GameEvent::GaveGift { .. }
             | GameEvent::AttackersDeclared { .. }
             | GameEvent::AttackersUnblocked { .. }
@@ -3574,6 +3605,15 @@ impl Observation {
                     .activated_abilities
                     .get(*ability_index)
                     .is_some_and(|ability| ability.pays_inline()),
+                // CR 605.1a: a hand ability that adds mana and doesn't use the stack.
+                Action::ActivateCardAbility {
+                    object,
+                    player,
+                    ability_index,
+                } => game.state.card_id(*object).is_some_and(|card| {
+                    game.card_ability_in_zone(*player, card, *ability_index)
+                        .is_some_and(|ability| ability.is_mana_ability())
+                }),
                 _ => false,
             },
             announces_x: mode_index.is_some() && game.announces_x(),
@@ -3654,7 +3694,7 @@ impl Observation {
             | Action::ScryCard { object, .. }
             | Action::SelectCard { object, .. }
             | Action::LearnDiscard { object, .. } => smallvec![game.observed_object_id(*object)],
-            Action::UnlockDoor { object, .. } => smallvec![game
+            Action::UnlockDoor { object, .. } | Action::LockDoor { object, .. } => smallvec![game
                 .state
                 .permanent_of(*object)
                 .and_then(|id| game.state.permanents[id].as_ref())
@@ -4776,7 +4816,7 @@ impl VisibleCard {
             is_lesson: object.has_subtype("Lesson"),
             power_toughness: game.object_pt(object_id),
             id: object.id.0 as i32,
-            registry_key: object.registry_key.0 as i32,
+            registry_key: object.registry_key().0 as i32,
             is_token: matches!(
                 object.kind(),
                 crate::state::game_object::ObjectKind::Token

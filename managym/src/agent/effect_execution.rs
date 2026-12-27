@@ -41,7 +41,7 @@ use crate::{
         selection_sampling::VisibleObjects,
     },
     state::{
-        ability::{ContextRead, Effect, EffectValue},
+        ability::{ContextMask, Effect, EffectValue},
         card::CardDefId,
         effect::CopyException,
         game_object::{AttachmentTarget, CopiableValues, ObjectId, PermanentLki, PlayerId, Target},
@@ -570,7 +570,7 @@ impl<'a> Projection<'a> {
             .and_then(|id| {
                 default_content_pack()
                     .definition(crate::state::card::CardDefId(id))
-                    .map(|definition| definition.name.clone())
+                    .map(|definition| definition.name.to_string())
             })
             .unwrap_or_else(|| "an unrevealed object".into())
     }
@@ -675,7 +675,7 @@ impl<'a> Projection<'a> {
                 game.state
                     .recorded_spell_printing(spell.object, spell.profile)
                     .name
-                    .clone()
+                    .to_string()
             };
             format!(
                 "Last known spell {}: mana value {}, {} color(s), {} mana spent.",
@@ -700,9 +700,9 @@ impl<'a> Projection<'a> {
         if let Some(recipient) = spell.gift_recipient {
             self.field(field::GIFT_RECIPIENT, &recipient);
         }
-        self.spell_modes(&spell.chosen_modes);
+        self.spell_modes(&spell.bound.chosen_modes());
         self.division(&spell.answers.chosen, &spell.answers.divisions);
-        self.field(field::TARGET_CLAUSES, &spell.answers.clauses);
+        self.field(field::TARGET_CLAUSES, &spell.answers.indices().as_slice());
         for target in &spell.answers.chosen {
             self.target(field::TARGET, *target);
         }
@@ -984,7 +984,7 @@ impl<'a> Projection<'a> {
                 self.field(field::X, &ability.x);
                 self.field(field::SOURCE_TRANSFORMS, &ability.source_transforms);
                 self.field(field::INHERITED_DEFINITION, &ability.inherited_from);
-                self.effects(field::CAPTURED_ACTIVATION, &ability.effects);
+                self.effects(field::CAPTURED_ACTIVATION, &ability.bound.displayed());
                 for target in &ability.answers.chosen {
                     self.target(field::TARGET, *target);
                 }
@@ -1091,8 +1091,8 @@ impl<'a> Projection<'a> {
                 if spell.flash_cleanup_sacrifice {
                     self.field(field::SACRIFICE_AT_NEXT_CLEANUP, &true);
                 }
-                self.spell_modes(&spell.chosen_modes);
-                self.field(field::TARGET_CLAUSES, &spell.answers.clauses);
+                self.spell_modes(&spell.bound.chosen_modes());
+                self.field(field::TARGET_CLAUSES, &spell.answers.indices().as_slice());
                 self.division(&spell.answers.chosen, &spell.answers.divisions);
                 for target in &spell.answers.chosen {
                     self.target(field::TARGET, *target);
@@ -1101,7 +1101,7 @@ impl<'a> Projection<'a> {
             Operation::Activation {
                 source,
                 ability_index,
-                chosen_modes,
+                bound,
                 answers,
                 x,
                 ..
@@ -1116,7 +1116,7 @@ impl<'a> Projection<'a> {
                 }
                 self.field(field::ABILITY, ability_index);
                 self.field(field::X, x);
-                self.activation_answers(chosen_modes, answers);
+                self.activation_answers(&bound.chosen_modes(), answers);
                 for target in &answers.chosen {
                     self.target(field::TARGET, *target);
                 }
@@ -1185,24 +1185,11 @@ impl<'a> Projection<'a> {
             None,
             payment.stage != CostStage::ChosenCostsMade,
             || match &payment.operation {
-                Operation::Spell { object, cast, .. } => {
-                    let spell = spell.expect("checked announced spell");
-                    spell_face(&game.state[*object], cast.profile).is_some_and(|face| {
-                        ContextRead::PaidCost.in_effects(
-                            crate::flow::spell_program::SpellProgram::new(
-                                face,
-                                &spell.chosen_modes,
-                                &cast.announced_costs,
-                            )
-                            .instructions(),
-                        )
-                    })
+                Operation::Spell { .. } => spell
+                    .is_some_and(|spell| spell.bound.context_reads().reads(ContextMask::PAID_COST)),
+                Operation::Activation { bound, .. } => {
+                    bound.context_reads().reads(ContextMask::PAID_COST)
                 }
-                Operation::Activation {
-                    ability,
-                    chosen_modes,
-                    ..
-                } => ContextRead::PaidCost.in_effects(ability.effects.in_modes(chosen_modes)),
             },
         );
         Ok(())
@@ -1374,7 +1361,11 @@ impl<'a> Projection<'a> {
                 .append_copiable_definition(values)
                 .expect("copiable definition tokens");
         }
-        if let Some(faces) = values.faces.as_ref().filter(|faces| faces.back_up) {
+        if let Some(faces) = values
+            .faces
+            .as_ref()
+            .filter(|faces| faces.orientation == crate::state::game_object::Orientation::Back)
+        {
             let (front, _) = &faces.front;
             self.reference(
                 field::COPY_FRONT_FACE,
@@ -1955,6 +1946,7 @@ pub(crate) fn contribution_phrase(
         How::Discarded => "discarded",
         How::Returned => "returned",
         How::Beheld => "beheld",
+        How::Revealed => "revealed",
         How::Chosen => "chosen",
         How::Blighted => "blighted",
         How::Exerted => "exerted",
@@ -2053,31 +2045,19 @@ fn shown_contributions(
     })
 }
 
-/// Whether the frame of `source`, an object defined by `definition`, shows
-/// anything of `spent`, what was paid for it or for the spell that became
-/// it. It does when the payment says something the frame does not: another
-/// object contributed (`shown_contributions`), life was paid, a spend effect
-/// applied (Animal Attendant's counter), or the definition counts the mana
-/// spent (Toph, converge). Mana that no rule reads, and the source's own
-/// printed cost, stay on the receipt and out of the observation.
-pub(crate) fn receipt_matters(
+/// Hide the source's own printed cost and mana no rule reads, unless
+/// another contribution or spend effect makes the receipt visible.
+fn receipt_matters(
     spent: &PaymentReceipt,
-    definition: Option<CardDefId>,
     source: Option<ObjectId>,
+    reads_mana: impl FnOnce() -> bool,
 ) -> bool {
-    if spent.is_empty() {
-        return false;
-    }
-    if spent.mana().iter().any(|unit| unit.effect.is_some())
-        || shown_contributions(spent, source).next().is_some()
-        || spent.life() > 0
-        || spent.cast_keyword().is_some()
-    {
-        return true;
-    }
-    definition
-        .and_then(crate::cards::content_pack::spent_mana_read)
-        .is_some()
+    !spent.is_empty()
+        && (spent.mana().iter().any(|unit| unit.effect.is_some())
+            || shown_contributions(spent, source).next().is_some()
+            || spent.life() > 0
+            || spent.cast_keyword().is_some()
+            || reads_mana())
 }
 
 /// Project the outstanding cost and committed payment onto its announcement frame.
@@ -2088,11 +2068,9 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) -> Resul
             out.cost_grantors(&spell.announced_costs);
             out.division(&spell.answers.chosen, &spell.answers.divisions);
         }
-        Operation::Activation {
-            answers,
-            chosen_modes,
-            ..
-        } => out.activation_answers(chosen_modes, answers),
+        Operation::Activation { answers, bound, .. } => {
+            out.activation_answers(&bound.chosen_modes(), answers)
+        }
     }
     let required = payment.owed.first();
     match required {
@@ -2279,12 +2257,12 @@ impl Game {
 
     fn project_announcement(&self, out: &mut Projection<'_>) -> Result<(), AgentError> {
         let modes: &[usize] = match &self.pending_choice {
-            Some(PendingChoice::ChooseTargets { targeting, .. }) => &targeting.chosen_modes,
-            Some(PendingChoice::ActivatedTarget(t)) => &t.chosen_modes,
-            Some(PendingChoice::ActivationUnattach { chosen_modes, .. }) => chosen_modes,
+            Some(PendingChoice::ChooseTargets { targeting, .. }) => &targeting.bound.chosen_modes(),
+            Some(PendingChoice::ActivatedTarget(t)) => &t.bound.chosen_modes(),
+            Some(PendingChoice::ActivationUnattach { bound, .. }) => &bound.chosen_modes(),
             Some(PendingChoice::DivideAmount { parent, .. }) => match parent.as_ref() {
-                DivisionParent::Spell(t) => &t.chosen_modes,
-                DivisionParent::Activation(t) => &t.chosen_modes,
+                DivisionParent::Spell(t) => &t.bound.chosen_modes(),
+                DivisionParent::Activation(t) => &t.bound.chosen_modes(),
                 DivisionParent::Trigger { .. } => &[],
             },
             Some(PendingChoice::Pay { payment, .. }) => {
@@ -2302,7 +2280,8 @@ impl Game {
     }
 
     pub(crate) fn stack_source_power(&self, object: &StackObject) -> Option<i32> {
-        self.stack_object_reads(object, ContextRead::SourcePower)
+        self.stack_object_reads(object)
+            .reads(ContextMask::SOURCE_POWER)
             .then(|| self.permanent_power_or_lki(object.source_object()?))
             .flatten()
     }
@@ -2352,25 +2331,18 @@ impl Game {
         let StackObject::ActivatedAbility(ability) = object else {
             return None;
         };
-        let amount = ability.effects.iter().find_map(Effect::paid_cost_amount)?;
+        let amount = ability.bound.effects().find_map(Effect::paid_cost_amount)?;
         let value = self.paid_cost_value(&amount, ability.controller, &ability.paid);
         Some((amount, value))
     }
 
-    pub(crate) fn stack_object_reads(&self, object: &StackObject, read: ContextRead) -> bool {
+    pub(crate) fn stack_object_reads(&self, object: &StackObject) -> ContextMask {
         match object {
-            StackObject::ActivatedAbility(ability) => read.in_effects(&ability.effects),
+            StackObject::ActivatedAbility(ability) => ability.bound.context_reads(),
             StackObject::TriggeredAbility(ability) => {
-                crate::flow::resolution::stacked_trigger_rule(ability).reads(read)
+                crate::flow::resolution::stacked_trigger_reads(ability)
             }
-            StackObject::Spell(spell) => read.in_effects(
-                crate::flow::spell_program::SpellProgram::new(
-                    &self.state[spell.object],
-                    &spell.chosen_modes,
-                    &spell.announced_costs,
-                )
-                .instructions(),
-            ),
+            StackObject::Spell(spell) => spell.bound.context_reads(),
         }
     }
 }
@@ -2401,9 +2373,10 @@ pub(crate) fn division_description(
 fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
     let game = out.visible.game;
     out.division(object.targets(), object.target_divisions());
+    let context = game.stack_object_reads(object);
     // "The number of soul counters on this artifact" after it was sacrificed
     // to pay the cost: the source's last known information (CR 608.2h).
-    if game.stack_object_reads(object, ContextRead::SourceLki) {
+    if context.reads(ContextMask::SOURCE_LKI) {
         if let Some(source) = object.source_object() {
             out.retained_object(source);
         }
@@ -2411,7 +2384,7 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
     if let StackObject::TriggeredAbility(ability) = object {
         if let Some(target) = ability
             .context
-            .filter(|_| game.stack_object_reads(object, ContextRead::TriggeringObject))
+            .filter(|_| context.reads(ContextMask::TRIGGERING_OBJECT))
         {
             out.retained_target(target, ability.departed.as_deref());
         }
@@ -2427,14 +2400,25 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
             out.summary(|| format!("Additional entry counters: {}.", counters.note()));
         }
     }
-    if let Some(spent) = super::continuation::stack_receipt(object) {
-        if game.stack_object_reads(object, ContextRead::SpellManaSources) {
+    let source = object.source_object();
+    let spent = match object {
+        StackObject::Spell(spell) => &spell.spent,
+        StackObject::TriggeredAbility(ability) => &ability.spent,
+        StackObject::ActivatedAbility(ability) => &ability.paid,
+    };
+    if receipt_matters(spent, source, || {
+        object
+            .source_definition_id()
+            .and_then(|id| game.spent_mana_read(id, source))
+            .is_some()
+    }) {
+        if context.reads(ContextMask::SPELL_MANA_SOURCES) {
             for origin in spent.mana_sources() {
                 out.object(field::PAID_SOURCE, origin.object);
             }
         }
-        out.receipt(spent, object.source_object(), false, || {
-            game.stack_object_reads(object, ContextRead::PaidCost)
+        out.receipt(spent, source, false, || {
+            context.reads(ContextMask::PAID_COST)
         });
     }
 }
@@ -2448,7 +2432,7 @@ fn project_pending_trigger(
     let game = out.visible.game;
     if let Some(target) = trigger.context.filter(|_| {
         game.pending_trigger_rule(trigger)
-            .is_some_and(|rule| rule.reads(ContextRead::TriggeringObject))
+            .is_some_and(|rule| rule.context_reads().reads(ContextMask::TRIGGERING_OBJECT))
     }) {
         out.retained_target(target, trigger.departed.as_deref());
     }
@@ -2456,12 +2440,12 @@ fn project_pending_trigger(
 
 /// Decisions following this frame resume with its receipt up to the next frame.
 fn frame_reads_paid_cost(frame: &EffectFrame, following: &[ResolutionRef<'_>]) -> bool {
-    let read = ContextRead::PaidCost;
-    if read.in_effects(&frame.queue)
+    let paid = |effects: &[Effect]| ContextMask::effects(effects).reads(ContextMask::PAID_COST);
+    if ContextMask::effects(&frame.queue).reads(ContextMask::PAID_COST)
         || frame
             .iteration
             .as_ref()
-            .is_some_and(|iteration| read.in_effects(&iteration.effects))
+            .is_some_and(|iteration| paid(&iteration.effects))
     {
         return true;
     }
@@ -2469,10 +2453,7 @@ fn frame_reads_paid_cost(frame: &EffectFrame, following: &[ResolutionRef<'_>]) -
         let ResolutionRef::Decision(decision) = part else {
             break;
         };
-        if decision
-            .instructions()
-            .any(|(_, effects)| read.in_effects(effects))
-        {
+        if decision.instructions().any(|(_, effects)| paid(effects)) {
             return true;
         }
     }
@@ -2505,7 +2486,7 @@ fn project_frame(
     if let Some(attached) = effect.attached {
         out.retained_object(attached);
     }
-    for target in &effect.targets {
+    for target in &effect.targets.slots {
         out.retained_target(target.target, None);
     }
     if !effect.queue.is_empty() {
@@ -2583,19 +2564,18 @@ fn project_frame(
     if effect.countered != 0 {
         out.field(field::COUNTERED_THIS_WAY, &effect.countered);
     }
-    let source_definition = effect
-        .source()
-        .and_then(|object| game.observed_source_definition(object));
-    if receipt_matters(&effect.spent, source_definition, effect.source()) {
-        if source_definition
-            .and_then(crate::cards::content_pack::spent_mana_read)
-            .is_some_and(|read| read.sources)
-        {
+    let source = effect.source();
+    let mana_read = source
+        .filter(|_| !effect.spent.is_empty())
+        .and_then(|object| game.observed_source_definition(object))
+        .and_then(|id| game.spent_mana_read(id, source));
+    if receipt_matters(&effect.spent, source, || mana_read.is_some()) {
+        if mana_read.is_some_and(|read| read.sources) {
             for origin in effect.spent.mana_sources() {
                 out.object(field::PAID_SOURCE, origin.object);
             }
         }
-        out.receipt(&effect.spent, effect.source(), false, || {
+        out.receipt(&effect.spent, source, false, || {
             frame_reads_paid_cost(effect, following)
         });
     }
@@ -2617,14 +2597,15 @@ fn project_frame(
             &iteration.remaining.len(),
         );
         for target in &iteration.remaining {
+            let requirement = iteration.layout.flat(target.clause).unwrap_or_default();
             out.retained_target(target.target, None);
             out.target(field::REMAINING_TARGET, target.target);
             out.field_with_note(
                 field::TARGET_ELIGIBILITY,
-                &(target.requirement, target.legal),
+                &(requirement, target.legal),
                 || {
                     let legal = if target.legal { "legal" } else { "illegal" };
-                    format!("clause {} {legal}", target.requirement + 1)
+                    format!("clause {} {legal}", requirement + 1)
                 },
             );
         }
@@ -3405,7 +3386,7 @@ mod tests {
         },
         flow::{decision::SuspendedResolution, zones::TransformCause},
         state::{
-            ability::{Ability, Aggregate, ObjectProperty, ObjectSelector},
+            ability::{Aggregate, ObjectProperty, ObjectSelector, TriggeredAbility},
             effect::EffectDuration,
             game_object::{Object, ObjectKind, PublicId},
             permanent::CounterKind,
@@ -3512,10 +3493,7 @@ mod tests {
         };
         let notes = [
             CostComponent::Discard,
-            CostComponent::DiscardMatching(Box::new(CardPredicate {
-                subtype: Some("Mountain".into()),
-                ..Default::default()
-            })),
+            CostComponent::DiscardMatching(Box::new(CardPredicate::subtype("Mountain"))),
             remove(CounterKind::Charge),
             remove(CounterKind::PlusOnePlusOne),
         ]
@@ -3576,9 +3554,7 @@ mod tests {
         let frame = projected_frame(&game, |out| {
             out.completion(&FrameCompletion::Activated {
                 ability: ActivatedAbilityOnStack {
-                    chosen_modes: Vec::new(),
-                    effects: Vec::new(),
-                    requirement_bases: None,
+                    bound: Default::default(),
                     copiable_ability: None,
                     program: false,
                     cant_be_copied: false,
@@ -4166,7 +4142,7 @@ mod tests {
         let cecil = pack
             .instantiate("Cecil, Dark Knight", viewer, PublicId(0))
             .unwrap();
-        let inherited = CopyException::GrantTriggered(Box::new(Ability::Triggered {
+        let inherited = CopyException::GrantTriggered(Box::new(TriggeredAbility {
             condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
             program: vec![Effect::gain_life(2)].into(),
@@ -4394,28 +4370,35 @@ mod tests {
         let definition = game.state[object].definition_id;
         game.move_object(object, ZoneType::Graveyard);
         let id = game.state.id_gen_mut().next_id();
+        let face = Arc::new(PrintedCharacteristics {
+            abilities: vec![TriggeredAbility {
+                condition: TriggerCondition::DealsDamage {
+                    kind: DamageKind::Any,
+                    source: TriggerSubject::This,
+                    to: DamageRecipientFilter::Any,
+                    per: Per::Batch,
+                    min_amount: None,
+                    max_amount: None,
+                },
+                intervening_if: None,
+                program: vec![Effect::draw_cards(
+                    ObjectSelector::This.property(ObjectProperty::ManaValue, Aggregate::Sum),
+                )]
+                .into(),
+            }],
+            ..Default::default()
+        });
         game.state
             .stack_objects_mut()
             .push(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-                source_face: Some(Arc::new(PrintedCharacteristics {
-                    abilities: vec![Ability::Triggered {
-                        condition: TriggerCondition::DealsDamage {
-                            kind: DamageKind::Any,
-                            source: TriggerSubject::This,
-                            to: DamageRecipientFilter::Any,
-                            per: Per::Batch,
-                            min_amount: None,
-                            max_amount: None,
-                        },
-                        intervening_if: None,
-                        program: vec![Effect::draw_cards(
-                            ObjectSelector::This
-                                .property(ObjectProperty::ManaValue, Aggregate::Sum),
-                        )]
-                        .into(),
-                    }],
-                    ..Default::default()
-                })),
+                bound: crate::state::bound_program::BoundProgram::printed_trigger(
+                    &face,
+                    0,
+                    &[],
+                    None,
+                )
+                .unwrap(),
+                source_face: Some(face),
                 source_transforms: 0,
                 id,
                 source_definition_id: Some(definition),

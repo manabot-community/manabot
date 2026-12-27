@@ -201,10 +201,12 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
                     Some(source),
                     PlayerId(0),
                     [Affected::Player(PlayerId(0))],
-                    Modification::NextSpellHasStorm(Box::new(CardPredicate {
-                        card_types_any: vec![CardType::Instant, CardType::Sorcery].into(),
-                        ..Default::default()
-                    })),
+                    Modification::NextSpellHasStorm(Box::new(CardPredicate::default().with(
+                        |fields| {
+                            fields.card_types_any =
+                                vec![CardType::Instant, CardType::Sorcery].into()
+                        },
+                    ))),
                     EffectDuration::EndOfTurn,
                 );
             }

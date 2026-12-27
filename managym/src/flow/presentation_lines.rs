@@ -591,7 +591,9 @@ impl Game {
             },
             DieRolled { .. } => return vec![],
             Connived { .. } => return vec![],
-            RingTempted { .. } | Investigated { .. } | GaveGift { .. } => return vec![],
+            RingTempted { .. } | Investigated { .. } | Foraged { .. } | GaveGift { .. } => {
+                return vec![]
+            }
             Surveilled { player } => Kind::Looked {
                 player: seat(*player),
                 action: LookAction::Surveil,
@@ -680,7 +682,7 @@ impl Game {
                 };
                 Kind::Revealed {
                     player: seat(*owner),
-                    cards: vec![card.printed.name.clone()],
+                    cards: vec![card.printed.name.to_string()],
                 }
             }
             AbilityTriggered {

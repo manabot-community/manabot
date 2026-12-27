@@ -1723,7 +1723,7 @@ fn loki_laufeyson_copy_keeps_teamwork_and_both_modes() {
     assert!(spells
         .iter()
         .all(|spell| spell.announced_costs.has_optional_additional_cost()
-            && spell.chosen_modes.len() == 2));
+            && spell.bound.chosen_modes().len() == 2));
 }
 
 /// CR 608.2h: Loki's delayed copy still reads his last known power after he
@@ -8807,7 +8807,7 @@ fn powerful_broker_does_not_trigger_proliferate_watchers() {
         play::activate,
     };
     use managym::state::{
-        ability::{Ability, Actor, Effect, KeywordAction, TriggerCondition},
+        ability::{Actor, Effect, KeywordAction, TriggerCondition, TriggeredAbility},
         game_object::Target,
         permanent::CounterKind,
     };
@@ -8818,7 +8818,7 @@ fn powerful_broker_does_not_trigger_proliferate_watchers() {
     inject_ability(
         &mut s,
         tam_object,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::Performs {
                 who: Actor::You,
                 any_of: vec![KeywordAction::Proliferate],
@@ -11200,7 +11200,7 @@ fn mighty_thor_cannot_flicker_a_token() {
     ready(&mut s, thor);
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     attack_with(&mut s, thor);
-    let name = s.game().characteristics(token).name.clone();
+    let name = s.game().characteristics(token).name.to_string();
     assert!(
         !s.action_space().actions.iter().any(|a| matches!(
             a,
@@ -11239,7 +11239,7 @@ fn shuri_discounts_artifacts_and_copies_one_onto_another() {
     assert!(s.choose_target(Target::Permanent(hammer)));
     spend_colorless(&mut s);
     settle(&mut s);
-    let name = s.game().characteristics(rings).name.clone();
+    let name = s.game().characteristics(rings).name.to_string();
     assert_eq!(&*name, "Mjölnir, Hammer of Thor");
 }
 
@@ -11300,7 +11300,7 @@ fn ultron_ignores_an_artifact_token_entering() {
         .game_mut()
         .create_token("token.treasure", PlayerId(0))
         .unwrap();
-    let name = s.game().characteristics(treasure).name.clone();
+    let name = s.game().characteristics(treasure).name.to_string();
     s.game_mut().scenario_refresh_priority().unwrap();
     for _ in 0..4 {
         let space = s.action_space();

@@ -352,11 +352,11 @@ fn snapshot(
             .combat
             .as_ref()
             .is_some_and(|combat| combat.is_blocking(id));
-        printed.name = view.name.clone();
+        printed.name = view.name;
         printed.power = Some(view.power);
         printed.toughness = Some(view.toughness);
         printed.types = view.types;
-        printed.subtypes = view.subtypes.clone();
+        printed.subtypes = view.subtypes.to_vec();
         printed.color_override = Some(view.colors.clone());
         printed.keywords = view.keywords;
         printed.mana_abilities = view.mana_abilities.clone();
@@ -418,7 +418,7 @@ fn snapshot(
         role,
         definition: data.definition_id.catalog_id().map(|id| id.0),
         appearance: Some(game.observed_object_id(object).0),
-        name: Some(printed.name.clone()),
+        name: Some(printed.name.to_string()),
         description,
         power,
         toughness,
@@ -503,6 +503,7 @@ enum SpecialChoiceKind {
     PassPriority,
     TurnFaceUp,
     UnlockDoor,
+    LockDoor,
     TakeCompanion,
     Foretell,
 }
@@ -512,6 +513,7 @@ fn public_choice_kind(action: &Action) -> &'static str {
         Action::PassPriority { .. } => SpecialChoiceKind::PassPriority.into(),
         Action::TurnFaceUp { .. } => SpecialChoiceKind::TurnFaceUp.into(),
         Action::UnlockDoor { .. } => SpecialChoiceKind::UnlockDoor.into(),
+        Action::LockDoor { .. } => SpecialChoiceKind::LockDoor.into(),
         Action::TakeCompanion { .. } => SpecialChoiceKind::TakeCompanion.into(),
         Action::Foretell { .. } => SpecialChoiceKind::Foretell.into(),
         _ => action.action_type().into(),
@@ -858,7 +860,7 @@ pub(crate) fn capture(
                 .push(reference(game, *object, viewer, true));
             true
         }
-        Action::TurnFaceUp { object, .. } | Action::UnlockDoor { object, .. } | Action::TakeCompanion { object, .. } => {
+        Action::TurnFaceUp { object, .. } | Action::UnlockDoor { object, .. } | Action::LockDoor { object, .. } | Action::TakeCompanion { object, .. } => {
             choice
                 .references
                 .push(reference(game, *object, viewer, false));

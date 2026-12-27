@@ -12,7 +12,6 @@ use crate::{
         game::{Game, GameOutcome},
         priority::LoopSample,
         proposed_event::{EventBinding, ProposedEvent},
-        statics::BoardFeature,
         turn::{PhaseKind, StepKind, TurnState, PHASE_STEPS},
     },
     state::{
@@ -315,9 +314,7 @@ impl Game {
         if !self.state.turn.player_controls.is_empty() {
             self.state.end_cleanup_control_interval();
         }
-        let printed = self.may_have_board_feature(BoardFeature::Skip)
-            && self.with_layer_board(|board| board.arithmetic.skip_replacements);
-        if !printed {
+        if !self.has_printed_skip_replacement() {
             if !self.state.effects.has_replacement() {
                 self.advance_to_next_step();
                 return None;
@@ -403,7 +400,10 @@ impl Game {
         if turn_step == TurnStep::Combat && self.skips(active, Skipped::CombatPhases) {
             return Some(PHASE_STEPS[phase].len() - 1);
         }
-        self.skips(active, Skipped::Step(turn_step)).then_some(step)
+        let skips_second_main = kind == StepKind::PostcombatMain
+            && self.state.turn.history[active.0].postcombat_mains == 0
+            && self.skips(active, Skipped::Step(TurnStep::SecondMain));
+        (skips_second_main || self.skips(active, Skipped::Step(turn_step))).then_some(step)
     }
 
     /// Give the active player priority with no passes yet in the round, as
@@ -461,22 +461,22 @@ impl Game {
         let active = self.active_player();
         match step {
             StepKind::BeginningOfCombat => {
-                super::turn::saturating_bump(
-                    &mut self
-                        .state
-                        .record_player(active, PlayerHistoryFact::CombatPhases)
-                        .combat_phases,
-                    1,
-                );
+                let history = self
+                    .state
+                    .record_player(active, PlayerHistoryFact::CombatPhases);
+                super::turn::saturating_bump(&mut history.combat_phases, 1);
+            }
+            StepKind::PostcombatMain => {
+                let history = self
+                    .state
+                    .record_player(active, PlayerHistoryFact::PostcombatMains);
+                super::turn::saturating_bump(&mut history.postcombat_mains, 1);
             }
             StepKind::End => {
-                super::turn::saturating_bump(
-                    &mut self
-                        .state
-                        .record_player(active, PlayerHistoryFact::EndSteps)
-                        .end_steps,
-                    1,
-                );
+                let history = self
+                    .state
+                    .record_player(active, PlayerHistoryFact::EndSteps);
+                super::turn::saturating_bump(&mut history.end_steps, 1);
                 self.expire_end_step_cast_grants(active);
             }
             _ => {}

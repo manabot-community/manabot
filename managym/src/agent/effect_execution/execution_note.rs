@@ -11,8 +11,8 @@ use crate::{
         behold_description, card_type, choose_description, color_word, continuous_description,
         copy_exceptions_text, cost_description, counter_description, effects_description,
         keywords_description, mana_description, object_selector_description, paid_object_name,
-        play_keyword_words, play_terms_description, predicate_description, toward_words,
-        triggered_ability_description, value_choice_description, zone_word,
+        paid_object_verb, play_keyword_words, play_terms_description, predicate_description,
+        toward_words, triggered_ability_description, value_choice_description, zone_word,
     },
     flow::{
         game::{CastAlternative, CastChoices, HarmonizeTap},
@@ -27,7 +27,7 @@ use crate::{
         effect::{CopyException, EffectDuration, Modification},
         game_object::{BattlefieldFacts, PermanentLki, PlayerId},
         mana::{Color, Mana, ManaCost, ManaSpending},
-        payment::{How, Toward},
+        payment::Toward,
         permanent::{CounterKind, Counters, Parity, ValueChoice},
         permission::{LeaveStack, PlayDuration, PlayKeyword},
         predicate::CardPredicate,
@@ -127,7 +127,7 @@ impl ExecutionNote for CardDefId {
     fn note(&self) -> String {
         default_content_pack()
             .definition(*self)
-            .map_or_else(|| "an unrevealed card".into(), |card| card.name.clone())
+            .map_or_else(|| "an unrevealed card".into(), |card| card.name.to_string())
     }
 }
 
@@ -545,23 +545,6 @@ fn pip_words(pip: CostPip) -> String {
     }
 }
 
-fn how_words(how: How) -> &'static str {
-    match how {
-        How::Tapped => "tap",
-        How::Sacrificed => "sacrifice",
-        How::Exiled => "exile",
-        How::Discarded => "discard",
-        How::Returned => "return to hand",
-        How::Beheld => "behold",
-        How::Chosen => "choose",
-        How::Blighted => "blight",
-        How::Exerted => "exert",
-        How::Unattached => "unattach",
-        How::LibraryBottom => "put on the bottom of your library",
-        How::CounterRemoved(_) => "remove a counter from",
-    }
-}
-
 /// " to crew", or nothing for a cost's printed part.
 fn purpose(toward: Toward) -> String {
     match toward {
@@ -610,7 +593,7 @@ impl ExecutionNote for CostComponent {
                 let branches: Vec<_> = branches.iter().map(|parts| parts.note()).collect();
                 format!("one of {}", branches.join(" or "))
             }
-            Self::Exile { what } => format!("exile {}", object_selector_description(what)),
+            Self::Exile { what, .. } => format!("exile {}", object_selector_description(what)),
             Self::Behold {
                 predicate,
                 remaining,
@@ -768,7 +751,7 @@ impl ExecutionNote for CostComponent {
                 format!("put {} on this", counted_counters(*kind, i64::from(*count)))
             }
             Self::Loyalty(amount) => format!("loyalty {amount:+}"),
-            Self::Source(how) => format!("{} this", how_words(*how)),
+            Self::Source(how) => format!("{} this", paid_object_verb(*how)).to_ascii_lowercase(),
             Self::ExileGrantor(_) => {
                 format!("exile {}", paid_object_name(&ObjectSelector::Grantor))
             }
@@ -970,11 +953,11 @@ pub(super) fn lki_characteristics_description(lki: &PermanentLki) -> String {
     let mut facts = vec![if name.is_empty() {
         "nameless".to_owned()
     } else {
-        name.clone()
+        name.to_string()
     }];
     let type_words: Vec<_> = supertypes
         .iter()
-        .map(String::as_str)
+        .map(|kind| kind.as_str())
         .chain(types.types.iter().map(|card| card_type(*card)))
         .collect();
     let mut type_line = type_words.join(" ");

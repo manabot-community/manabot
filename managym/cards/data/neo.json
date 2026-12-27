@@ -1423,6 +1423,25 @@
     "text_box": "{T}: Add {R}.\nChannel — {3}{R}, Discard this card: Create two 1/1 colorless Spirit creature tokens. They gain haste until end of turn. This ability costs {1} less to activate for each legendary creature you control."
   },
   {
+    "key": "neo.spirited_companion",
+    "scryfall_id": "5aa91a9e-2fe2-43bc-aa9c-cfb8a71829ff",
+    "name": "Spirited Companion",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Dog"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, draw a card."
+  },
+  {
     "key": "neo.takenuma_abandoned_mire",
     "scryfall_id": "499037cc-a577-41cb-8ca2-5e117945634f",
     "name": "Takenuma, Abandoned Mire",

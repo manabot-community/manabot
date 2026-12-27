@@ -16,7 +16,8 @@ use managym::{
     flow::turn::StepKind,
     state::{
         ability::{
-            Ability, Effect, Modes, ObjectSelector, Program, TriggerCondition, TriggerSubject,
+            Effect, Modes, ObjectSelector, Program, TriggerCondition, TriggerSubject,
+            TriggeredAbility,
         },
         effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId, Target},
@@ -566,8 +567,8 @@ fn delney_doubles_ardents_trigger_when_a_manifest_enters() {
     s.assert_life(1, 18);
 }
 
-fn face_up_trigger(subject: TriggerSubject, program: impl Into<Program>) -> Ability {
-    Ability::Triggered {
+fn face_up_trigger(subject: TriggerSubject, program: impl Into<Program>) -> TriggeredAbility {
+    TriggeredAbility {
         condition: TriggerCondition::TurnedFaceUp { subject },
         intervening_if: None,
         program: program.into(),
@@ -625,7 +626,7 @@ fn turn_manifest_up(s: &mut Scenario, object: ObjectId, cost: &str) {
     assert_eq!(s.game().permanent_object(permanent), Some(object));
     assert!(s.game().state[object].abilities.iter().any(|a| matches!(
         a,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::TurnedFaceUp { .. },
             ..
         }
@@ -2642,10 +2643,9 @@ fn a_static_gated_on_a_solved_case_applies_only_while_solved() {
         .statics
         .push(StaticAbility::continuous(
             StaticScope::you_control(CardPredicate::creature()),
-            Some(Condition::SourceMatches(CardPredicate {
-                designation: Some(managym::state::permanent::Designation::Solved),
-                ..CardPredicate::default()
-            })),
+            Some(Condition::SourceMatches(CardPredicate::default().with(
+                |fields| fields.designation = Some(managym::state::permanent::Designation::Solved),
+            ))),
             vec![Modification::pump(1, 1)],
         ));
     enter_creatures(&mut s, 5);

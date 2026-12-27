@@ -1136,14 +1136,13 @@ fn fleshgorger_permissions_test_the_selected_prototype_and_compose_with_free_cas
             PlayDuration::WhileInZone,
             PlayTerms {
                 cost: PlayCost::WithoutPayingManaCost,
-                predicate: CardPredicate {
-                    colors_any: if black_only {
+                predicate: CardPredicate::default().with(|w| {
+                    w.colors_any = if black_only {
                         vec![Color::Black]
                     } else {
                         vec![]
-                    },
-                    ..Default::default()
-                },
+                    }
+                }),
                 ..Default::default()
             },
         ));
@@ -1560,6 +1559,42 @@ fn the_mightstone_and_weakstone_mana_can_pay_an_activated_ability() {
     s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_activate(&s, clamp));
+}
+
+/// Bitter Reunion: discard to draw two on entering (declining draws nothing),
+/// and {1}, sacrifice gives creatures haste.
+#[test]
+fn bitter_reunion_rummages_and_grants_haste() {
+    use crate::support::game::{
+        enters_battlefield_with_triggers, five_color_setup, force_new_card_in_hand,
+    };
+    use crate::support::inspect::{hand, keywords};
+    use crate::support::play::{activate, resolve_top, select_card, settle, stack_departures};
+    use managym::state::card::Keyword;
+    for accept in [false, true] {
+        let mut s = five_color_setup(&["Bitter Reunion", "Gray Ogre"]);
+        let fodder = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let before = hand(&s, 0).len();
+        enters_battlefield_with_triggers(&mut s, 0, "Bitter Reunion");
+        stack_departures(&mut s);
+        resolve_top(&mut s);
+        if accept {
+            select_card(&mut s, fodder);
+        }
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), if accept { before + 1 } else { before });
+    }
+
+    let mut s = five_color_setup(&["Bitter Reunion", "Gray Ogre"]);
+    let reunion = s.force_permanent_on_battlefield(0, "Bitter Reunion");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, reunion, 0);
+    settle(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::Haste));
+    assert!(s
+        .battlefield_permanents_named(0, "Bitter Reunion")
+        .is_empty());
 }
 
 /// Steel Seraph's combat trigger lets its controller choose which of flying,

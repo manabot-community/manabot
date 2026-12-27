@@ -236,7 +236,7 @@ fn eye_of_ugin_tutors_a_colorless_creature_card() {
     let offered = offered_cards_with_aliases(&s);
     let mut names: Vec<String> = offered
         .iter()
-        .map(|&card| s.game().state[card].name.clone())
+        .map(|&card| s.game().state[card].name.to_string())
         .collect();
     names.sort();
     names.dedup();
@@ -1068,7 +1068,7 @@ mod jace_the_mind_sculptor {
             known(&s, 0, false).is_empty(),
             "the shuffle retires the look"
         );
-        let name = s.game().state[top[0]].name.clone();
+        let name = s.game().state[top[0]].name.to_string();
         assert!(s
             .game()
             .known_decklist(PlayerId(0))

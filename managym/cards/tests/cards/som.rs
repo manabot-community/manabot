@@ -221,8 +221,8 @@ fn a_countered_x_spell_keeps_its_stack_mana_value_for_its_cast_trigger() {
         agent::observation::Observation,
         state::{
             ability::{
-                Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue,
-                ObjectProperty, ObjectSelector, PlayerSelector, TriggerCondition,
+                Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty,
+                ObjectSelector, PlayerSelector, TriggerCondition, TriggeredAbility,
             },
             game_object::{PlayerId, Target},
             player::ManaPayment,
@@ -241,7 +241,7 @@ fn a_countered_x_spell_keeps_its_stack_mana_value_for_its_cast_trigger() {
     inject_ability(
         &mut s,
         watcher,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::casts(Actor::Opponent, CardPredicate::default()),
             intervening_if: Some(Condition::compare(mana_value.clone(), CompareOp::Eq, 5)),
             program: vec![Effect::LoseLife {
@@ -332,7 +332,7 @@ fn genesis_wave_simultaneous_entry_and_graveyard_rest() {
 
     let names: Vec<_> = offered_cards(&s)
         .into_iter()
-        .map(|id| s.game().state[id].name.clone())
+        .map(|id| s.game().state[id].name.to_string())
         .collect();
     assert_eq!(names.len(), 3);
     assert!(names.iter().any(|n| n == "Impact Tremors"));
@@ -1388,7 +1388,7 @@ fn precursor_golem_copies_the_paid_x_kicker_and_chosen_mode() {
             };
             assert_eq!(copy.x, original.x);
             assert_eq!(copy.announced_costs, original.announced_costs);
-            assert_eq!(copy.chosen_modes, original.chosen_modes);
+            assert_eq!(copy.bound.chosen_modes(), original.bound.chosen_modes());
         }
         settle(&mut s);
         assert!(s.battlefield_permanents_named(0, "Golem Token").is_empty());

@@ -3,6 +3,7 @@
 // restrictions; ManaPool keeps, unit for unit, which object produced a
 // player's mana, so the receipt of a later payment (`payment`) can name it.
 
+use crate::symbol::SubtypeId;
 use std::{collections::BTreeSet, sync::Arc};
 
 use crate::{
@@ -261,16 +262,19 @@ pub enum SpendPredicate {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         permanent: bool,
     },
-    /// Paying the mana cost to unlock a Room's door (CR 116.2k, 709.5).
+    /// Unlocking a Room door as a special action (CR 116.2k, 709.5e).
     UnlockDoor,
+    /// Turning a permanent face up as a special action (CR 116.2b).
+    TurnFaceUp,
 }
 
 impl SpendPredicate {
     pub(crate) fn chosen_subtype_predicate(&self) -> Option<&CardPredicate> {
-        let (Self::Spell(source) | Self::Activated { source, .. }) = self else {
-            return None;
+        let source = match self {
+            Self::Spell(source) | Self::Activated { source, .. } => source,
+            Self::UnlockDoor | Self::TurnFaceUp => return None,
         };
-        (source.source_relation == Some(SourceRelation::ChosenSubtype)).then_some(source)
+        (source.source_relation() == Some(SourceRelation::ChosenSubtype)).then_some(source)
     }
 
     fn bind_chosen_subtype(&self, chosen: Option<&ValueChoice>) -> Option<Self> {
@@ -287,7 +291,7 @@ impl SpendPredicate {
                 equip: *equip,
                 permanent: *permanent,
             },
-            Self::UnlockDoor => Self::UnlockDoor,
+            Self::UnlockDoor | Self::TurnFaceUp => self.clone(),
         })
     }
 
@@ -342,7 +346,8 @@ impl SpendPredicate {
                     && (!permanent || *zone == ZoneType::Battlefield)
                     && object.matches_predicate(source)
             }
-            (Self::UnlockDoor, SpendingContext::UnlockDoor) => true,
+            (Self::UnlockDoor, SpendingContext::UnlockDoor)
+            | (Self::TurnFaceUp, SpendingContext::TurnFaceUp) => true,
             _ => false,
         }
     }
@@ -579,8 +584,10 @@ impl ManaRestriction {
     pub fn min_spell_mana_value(&self) -> Option<u8> {
         self.predicates()
             .filter_map(|predicate| match predicate {
-                SpendPredicate::Spell(spell) => spell.min_mana_value,
-                SpendPredicate::Activated { .. } | SpendPredicate::UnlockDoor => None,
+                SpendPredicate::Spell(spell) => spell.min_mana_value(),
+                SpendPredicate::Activated { .. }
+                | SpendPredicate::UnlockDoor
+                | SpendPredicate::TurnFaceUp => None,
             })
             .max()
     }
@@ -610,9 +617,10 @@ impl ManaRestriction {
             parts.push(format!("abilities of {} sources", sources.join(" or ")));
         }
         let subject = |predicate: &CardPredicate, noun: &str| {
+            let predicate = predicate.wire();
             let chosen = predicate.source_relation == Some(SourceRelation::ChosenSubtype);
             let mut words = Vec::new();
-            if predicate.none_of == CardPredicate::colorless().none_of {
+            if predicate.none_of == CardPredicate::colorless().none_of() {
                 words.push("colorless".to_string());
             }
             if let Some(supertype) = &predicate.supertype {
@@ -682,7 +690,8 @@ impl ManaRestriction {
                 SpendPredicate::Activated { source, .. } if source.sole_subtype().is_none() => {
                     format!("abilities of {}", subject(source, "sources"))
                 }
-                SpendPredicate::UnlockDoor => "unlocking doors".into(),
+                SpendPredicate::UnlockDoor => "unlocking a door".into(),
+                SpendPredicate::TurnFaceUp => "turning a permanent face up".into(),
                 _ => continue,
             };
             parts.push(part);
@@ -903,7 +912,7 @@ impl ManaClass {
 pub struct SpendingObject {
     pub types: CardTypes,
     /// Sorted and deduplicated.
-    pub subtypes: Vec<String>,
+    pub subtypes: Vec<SubtypeId>,
     /// It has all creature types (CR 205.3m) beyond those listed.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub all_creature_types: bool,
@@ -936,14 +945,14 @@ impl std::hash::Hash for SpendingObject {
 }
 
 impl SpendingObject {
-    pub fn new<'a>(
-        subtypes: impl IntoIterator<Item = &'a str>,
+    pub fn new(
+        subtypes: impl IntoIterator<Item = SubtypeId>,
         all_creature_types: bool,
         types: &CardTypes,
         colors: u8,
     ) -> Arc<Self> {
         use std::hash::{Hash, Hasher};
-        let mut subtypes = subtypes.into_iter().map(String::from).collect::<Vec<_>>();
+        let mut subtypes = subtypes.into_iter().collect::<Vec<_>>();
         subtypes.sort_unstable();
         subtypes.dedup();
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -960,29 +969,20 @@ impl SpendingObject {
         })
     }
 
-    fn has_subtype(&self, name: &str) -> bool {
-        self.subtypes
-            .binary_search_by(|subtype| subtype.as_str().cmp(name))
-            .is_ok()
-            || (self.all_creature_types && crate::subtype::is_creature_type(name))
-    }
-
     fn matches_predicate(&self, predicate: &CardPredicate) -> bool {
-        predicate.matches(None, |p| {
-            p.matches_card_types(|kind| self.types.types.contains(&kind))
-                && p.matches_subtypes(|subtype| self.has_subtype(subtype))
-                && (p.colors_any.is_empty()
-                    || p.colors_any
-                        .iter()
-                        .any(|color| self.colors & color.bit() != 0))
-        })
+        predicate.matches_spending(
+            self.types.types,
+            &self.subtypes,
+            self.all_creature_types,
+            self.colors,
+        )
     }
 
     /// Whether this snapshot names exactly these subtypes (in any order, with
     /// repeats), so a rebuilt view can keep sharing it without allocating.
     pub fn describes(
         &self,
-        subtypes: &[String],
+        subtypes: &[SubtypeId],
         all_creature_types: bool,
         types: &CardTypes,
         colors: u8,
@@ -1023,20 +1023,16 @@ impl SpellSnapshot {
     /// mana value (CR 202.3e).
     fn matches(&self, predicate: &CardPredicate, x: u8, added_colors: u8) -> bool {
         let spell = &*self.0;
-        predicate.matches_printing_with_source(
+        predicate.matches(
+            &crate::predicate::PrintedTarget {
+                mana_value: spell
+                    .mana_cost
+                    .as_ref()
+                    .map_or(0, |cost| cost.mana_value_at(x)),
+                added_colors,
+                ..crate::predicate::PrintedTarget::new(spell, ObjectKind::Card)
+            },
             None,
-            |_| false,
-            spell,
-            ObjectKind::Card,
-            spell
-                .mana_cost
-                .as_ref()
-                .map_or(0, |cost| cost.mana_value_at(x)),
-            (spell.power.unwrap_or(0), spell.toughness.unwrap_or(0)),
-            None,
-            false,
-            None,
-            added_colors,
         )
     }
 }
@@ -1061,9 +1057,8 @@ impl serde::Serialize for SpellSnapshot {
     }
 }
 
-/// Why a cost is paid (CR 106.6): casting an announced spell, activating an
-/// ability of a source in a zone, or a cost an effect asks for while it
-/// resolves, which no casting or activation restriction admits.
+/// Why a cost is paid (CR 106.6): casting, activating, taking a special
+/// action, or paying a cost an effect asks for during resolution.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub enum SpendingContext {
     #[default]
@@ -1092,8 +1087,10 @@ pub enum SpendingContext {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         equip: bool,
     },
-    /// Unlocking a Room's door (CR 116.2k): a special action's cost.
+    /// CR 116.2k: pay to unlock a locked Room door.
     UnlockDoor,
+    /// CR 116.2b: pay to turn a permanent face up.
+    TurnFaceUp,
 }
 
 impl SpendingContext {
@@ -1113,7 +1110,7 @@ impl SpendingContext {
     ) -> Self {
         Self::Cast {
             spell: SpellSnapshot(Arc::new(PrintedCharacteristics {
-                subtypes: subtypes.into_iter().map(String::from).collect(),
+                subtypes: subtypes.into_iter().map(SubtypeId::from).collect(),
                 types: crate::card::CardTypes::new(types),
                 ..Default::default()
             })),
@@ -1128,13 +1125,24 @@ impl SpendingContext {
     pub fn ability<'a>(subtypes: impl IntoIterator<Item = &'a str>) -> Self {
         Self::Activate {
             zone: ZoneType::Battlefield,
-            source: SpendingObject::new(subtypes, false, &CardTypes::default(), 0),
+            source: SpendingObject::new(
+                subtypes.into_iter().map(SubtypeId::from),
+                false,
+                &CardTypes::default(),
+                0,
+            ),
             equip: false,
         }
     }
 
     pub fn is_resolving(&self) -> bool {
         matches!(self, Self::Resolving)
+    }
+
+    /// A special-action payment's completion already names the action in
+    /// the retained decision, so the serialized cost need not repeat it.
+    fn is_implicit(&self) -> bool {
+        matches!(self, Self::Resolving | Self::UnlockDoor | Self::TurnFaceUp)
     }
 }
 
@@ -1166,8 +1174,8 @@ pub enum ManaSpending {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub struct ManaCost {
     /// The payment's purpose, which decides the restricted mana it may use:
-    /// set for a cast spell or an activation, never for resolving effects.
-    #[serde(skip_serializing_if = "SpendingContext::is_resolving")]
+    /// set for a cast spell, an activation or a special action.
+    #[serde(skip_serializing_if = "SpendingContext::is_implicit")]
     pub purpose: SpendingContext,
     pub cost: [u8; 7],
     /// The total of these symbols. It is the object's mana value (CR 202.3)
@@ -2888,7 +2896,7 @@ mod tests {
             assert_eq!(restriction.describe(), description);
             assert!(!restriction.allows(&cast));
             assert!(!restriction.allows(&ability));
-            let bound = CardPredicate { subtype: Some("Elf".into()), ..base };
+            let bound = base.with(|fields| fields.subtype = Some("Elf".into()));
             assert_eq!(restriction.bind_chosen_subtype(Some(&elf)), ManaRestriction::only_predicates([
                 SpendPredicate::Spell(bound.clone()), SpendPredicate::activated(bound),
             ].into()));
@@ -2932,13 +2940,13 @@ mod tests {
 
     #[test]
     fn spending_predicates_match_composed_cast_and_activation_subjects() {
-        let predicate = CardPredicate {
-            any_of: vec![
-                CardPredicate::card_type(CardType::Artifact),
-                CardPredicate::subtype("Ally"),
-            ],
-            ..CardPredicate::excluding(CardPredicate::subtype("Equipment"))
-        };
+        let predicate =
+            CardPredicate::excluding(CardPredicate::subtype("Equipment")).with(|fields| {
+                fields.any_of = vec![
+                    CardPredicate::card_type(CardType::Artifact),
+                    CardPredicate::subtype("Ally"),
+                ]
+            });
         let spell = SpendPredicate::Spell(predicate.clone());
         let activation = SpendPredicate::activated(predicate);
         let ally = SpendingContext::cast(["Ally"], [CardType::Creature]);
@@ -2965,7 +2973,7 @@ mod tests {
         assert!(equip.matches(&SpendingContext::Activate {
             zone: crate::zone::ZoneType::Battlefield,
             source: SpendingObject::new(
-                ["Equipment"],
+                ["Equipment".into()],
                 false,
                 &crate::card::CardTypes::new([CardType::Artifact]),
                 0,
@@ -3425,19 +3433,10 @@ mod tests {
     /// CR 106.6: a mana-value floor and an {X} requirement each name their own purpose.
     #[test]
     fn restriction_describes_mana_value_floor_and_x_spells() {
-        let creature = || CardPredicate {
-            card_type: Some(CardType::Creature),
-            ..CardPredicate::default()
-        };
+        let creature = || CardPredicate::card_type(CardType::Creature);
         let restriction = ManaRestriction::only_predicates(std::collections::BTreeSet::from([
-            SpendPredicate::Spell(CardPredicate {
-                min_mana_value: Some(4),
-                ..creature()
-            }),
-            SpendPredicate::Spell(CardPredicate {
-                has_x_in_mana_cost: true,
-                ..creature()
-            }),
+            SpendPredicate::Spell(creature().with(|fields| fields.min_mana_value = Some(4))),
+            SpendPredicate::Spell(creature().with(|fields| fields.has_x_in_mana_cost = true)),
             SpendPredicate::UnlockDoor,
         ]));
         assert_eq!(restriction.min_spell_mana_value(), Some(4));
@@ -3450,11 +3449,11 @@ mod tests {
             text.contains("creature spells with {X} in their mana costs"),
             "{text}"
         );
-        assert!(text.contains("unlocking doors"), "{text}");
+        assert!(text.contains("unlocking a door"), "{text}");
         let door_only = ManaRestriction::only_predicates(std::collections::BTreeSet::from([
             SpendPredicate::UnlockDoor,
         ]));
-        assert_eq!(door_only.describe(), "unlocking doors");
+        assert_eq!(door_only.describe(), "unlocking a door");
     }
 
     /// No subtype vocabulary is privileged: a restriction naming any subtype

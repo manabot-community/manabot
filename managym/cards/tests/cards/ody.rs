@@ -89,10 +89,9 @@ fn cr_118_12_standstill_does_not_draw_after_exile() {
     s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
         effects: vec![Effect::exile(ObjectSelector::target(
             managym::state::ability::TargetSpec::permanent(
-                managym::state::predicate::CardPredicate {
-                    card_type: Some(managym::state::card::CardType::Enchantment),
-                    ..Default::default()
-                },
+                managym::state::predicate::CardPredicate::card_type(
+                    managym::state::card::CardType::Enchantment,
+                ),
             ),
         ))]
         .into(),

@@ -576,10 +576,9 @@ fn spell_cost_modifiers_read_the_prepared_spell() {
     let source = card_of(&reduced, laureate);
     reduced.game_mut().state[source].statics.push(
         CostModification::reduce(
-            CostSubject::spells(CardPredicate {
-                colors_any: vec![Color::White],
-                ..Default::default()
-            }),
+            CostSubject::spells(
+                CardPredicate::default().with(|fields| fields.colors_any = vec![Color::White]),
+            ),
             1,
         )
         .into(),
@@ -984,7 +983,7 @@ fn copying_a_prepare_spell_preserves_its_rules_identity() {
         play::{cast, resolve_top},
     };
     use managym::state::{
-        ability::{Ability, Actor, Effect, HistoryTurn, TriggerCondition},
+        ability::{Actor, Effect, HistoryTurn, TriggerCondition, TriggeredAbility},
         card::CardType,
         predicate::CardPredicate,
         stack_object::StackObject,
@@ -996,13 +995,10 @@ fn copying_a_prepare_spell_preserves_its_rules_identity() {
     inject_ability(
         &mut s,
         source,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::casts(
                 Actor::You,
-                CardPredicate {
-                    card_type: Some(CardType::Sorcery),
-                    ..Default::default()
-                },
+                CardPredicate::card_type(CardType::Sorcery),
             ),
             intervening_if: None,
             program: vec![Effect::CopyTriggeringObject].into(),
@@ -4926,7 +4922,8 @@ fn moment_of_reckoning_can_choose_zero_modes_without_targets() {
     let mut s = five_color_setup(&["Moment of Reckoning"]);
     cast_moment_of_reckoning(&mut s);
     assert!(crate::support::inspect::top_spell(&s)
-        .chosen_modes
+        .bound
+        .chosen_modes()
         .is_empty());
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Graveyard, 1);
@@ -4972,7 +4969,7 @@ fn moment_of_reckoning_repeated_modes_resolve_in_announced_order() {
         let mut s = s.clone();
         assert!(s.choose_target(Target::GraveyardCard(first)));
         assert!(s.choose_target(Target::GraveyardCard(second)));
-        assert_eq!(top_spell(&s).chosen_modes, [0, 0, 1, 1]);
+        assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [0, 0, 1, 1]);
         // Targeting the Administrator also triggers its repartee ability.
         assert_eq!(s.game().state.stack_objects.len(), 2);
         resolve_top(&mut s);
@@ -5080,7 +5077,7 @@ fn moment_of_reckoning_copy_keeps_repeated_modes_and_retargets_each() {
     for target in [bear, angel] {
         assert!(s.choose_target(Target::Permanent(target)));
     }
-    assert_eq!(top_spell(&s).chosen_modes, [0, 0]);
+    assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [0, 0]);
     resolve_top(&mut s);
     assert!(s.game().permanent_object(bear).is_none());
     assert!(s.game().permanent_object(angel).is_none());
@@ -10673,7 +10670,7 @@ fn composition_applied_geometry_ruling_copies_printed_token_and_copy_values() {
     let clone = permanent_of(&s, crate::support::inspect::now(&s, clone)).unwrap();
     let third = geometry(&mut s, clone);
     assert_eq!(composition_pt(&s, third), (6, 6));
-    let name = s.game().characteristics(third).name.clone();
+    let name = s.game().characteristics(third).name.to_string();
     assert_eq!(name.as_str(), "Gray Ogre");
 }
 
@@ -12323,10 +12320,10 @@ fn petrified_hamlet_forgets_its_name_across_zones_and_copies() {
     abilities.push(ActivatedAbilityDefinition {
         effects: vec![Effect::BecomeCopy {
             what: ObjectSelector::This,
-            of: ObjectSelector::target(TargetSpec::permanent(CardPredicate {
-                named: Some("Petrified Hamlet".into()),
-                ..CardPredicate::default()
-            })),
+            of: ObjectSelector::target(TargetSpec::permanent(
+                CardPredicate::default()
+                    .with(|fields| fields.named = Some("Petrified Hamlet".into())),
+            )),
             exceptions: Vec::new(),
             retain_ability: false,
             duration: None,

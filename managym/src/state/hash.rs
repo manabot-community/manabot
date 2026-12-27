@@ -474,7 +474,9 @@ impl<'a> CanonicalMatchState<'a> {
                 },
                 front_definition_id: object
                     .form_faces()
-                    .filter(|faces| faces.back_up)
+                    .filter(|faces| {
+                        faces.orientation == crate::state::game_object::Orientation::Back
+                    })
                     .map(|faces| faces.front.0),
                 owner: object.owner,
             })

@@ -86,6 +86,7 @@ fn same_player(a: &PlayerData, b: &PlayerData) -> bool {
     let mut b = b.clone();
     b.turn_history.combat_phases = a.turn_history.combat_phases;
     b.turn_history.end_steps = a.turn_history.end_steps;
+    b.turn_history.postcombat_mains = a.turn_history.postcombat_mains;
     *a == b
 }
 

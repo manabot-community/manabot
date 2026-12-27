@@ -318,6 +318,8 @@ class PlayerTurnHistoryView(ProtocolModel):
         default=0, exclude_if=lambda value: not value
     )
     creatures_left: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    foods_sacrificed: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    descended: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     proliferated: bool = Field(default=False, exclude_if=lambda value: not value)
     counters_put_on_creatures: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
@@ -338,6 +340,7 @@ class PlayerTurnHistoryView(ProtocolModel):
     )
     combat_phases: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     end_steps: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    postcombat_mains: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     life_lost: UInt32 = Field(default=0, exclude_if=lambda value: not value)
 
 

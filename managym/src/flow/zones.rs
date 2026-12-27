@@ -2,7 +2,7 @@
 // Zone management, card movement, and utility methods on Game.
 
 use super::history_reads::PlayerHistoryFact;
-use crate::state::permanent::{Designation, RoomDoor};
+use crate::state::permanent::{Designation, RoomDoor, RoomDoorMode};
 use crate::state::stack_object::TargetAnswers;
 use std::{collections::VecDeque, sync::Arc};
 
@@ -21,7 +21,7 @@ use crate::{
             EntryFace, EventBatch, EventBinding, EventResult, LibraryDeparture, MadnessMove,
             MoveContext, PendingEvent, ProposedEvent, ReplacementId, ZoneEntry,
         },
-        statics::{Asker, LayerBoard},
+        statics::{Asker, BoardFeature, LayerBoard},
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
@@ -35,8 +35,8 @@ use crate::{
         },
         effect::{Affected, ContinuousEffect, CopyException, EffectDuration, Modification},
         game_object::{
-            AbilitySource, CardId, Object, ObjectId, PermanentId, PermanentLki, PlayerId, PublicId,
-            Target, TransformingFaces,
+            AbilitySource, CardId, Object, ObjectId, Orientation, PermanentId, PermanentLki,
+            PlayerId, PublicId, Target, TransformingFaces,
         },
         mana::ManaCost,
         payment::{How, Toward},
@@ -162,7 +162,7 @@ fn show_back_face(object: &mut Object) {
     let faces = default_content_pack()
         .transforming_faces(object)
         .expect("offered back face");
-    debug_assert!(!faces.back_up);
+    debug_assert_eq!(faces.orientation, Orientation::Front);
     object.show_transforming_face(faces.turned_over());
 }
 
@@ -501,7 +501,7 @@ impl Game {
         use crate::state::ability::{Effect, ObjectSelector};
         use crate::state::card::Restriction;
         use crate::state::effect::{EffectDuration, Modification};
-        if !self.may_have_board_feature(super::statics::BoardFeature::MayNotUntap) {
+        if !self.may_have_board_feature(BoardFeature::MayNotUntap) {
             return None;
         }
         let asked = self
@@ -551,7 +551,7 @@ impl Game {
             ability::{Effect, ObjectSelector},
             predicate::CardPredicate,
         };
-        if !self.may_have_board_feature(super::statics::BoardFeature::UntapLimit) {
+        if !self.may_have_board_feature(BoardFeature::UntapLimit) {
             return None;
         }
         // Each distinct predicate keeps its smallest limit; a source ability
@@ -734,6 +734,7 @@ impl Game {
             reveals.push(Effect::OptionalPayment {
                 cost: Box::new(PaymentCost::Mana(ManaCost::default())),
                 repeat: false,
+                max_times: None,
                 if_paid: vec![
                     Effect::Reveal {
                         what: ObjectSelector::This,
@@ -751,7 +752,7 @@ impl Game {
         for cost in self.state[card].miracle_costs() {
             offer(cost);
         }
-        if self.with_layer_board(|board| board.static_kinds.cards_in_hand_have_miracle) {
+        if self.with_layer_board(|board| board.has_feature(BoardFeature::CardsInHandHaveMiracle)) {
             self.for_each_functioning_static(Some(player), |source, ability| {
                 if let StaticAbility::CardsInHandHaveMiracle { predicate, cost } = ability {
                     if self.object_matches_predicate(card, predicate, Asker::Source(source.object))
@@ -893,7 +894,7 @@ impl Game {
         let event = self.state.record_draw(player);
         if self
             .history_reads()
-            .reads(super::history_reads::HistoryReads::DRAWN)
+            .reads(super::history_reads::HistoryMask::DRAWN)
         {
             self.state.record_drawn_card(drawn.arrival.id());
         }
@@ -1113,12 +1114,7 @@ impl Game {
     pub(super) fn add_object(&mut self, object: Object) -> ObjectId {
         if self.state.disclosure.is_open() {
             let (definition, printed) = object.retained_definition();
-            use super::history_reads::HistoryReads;
-            let reads = if definition == CardDefId::ANONYMOUS {
-                HistoryReads::program(printed)
-            } else {
-                HistoryReads::definition(definition)
-            };
+            let reads = crate::compiler::face_history(default_content_pack(), definition, printed);
             let previous = self.pool_history_reads;
             self.pool_history_reads.include(reads);
             if previous != self.pool_history_reads {
@@ -1229,6 +1225,51 @@ impl Game {
             fully_unlocked,
         });
         true
+    }
+
+    /// CR 709.5e: lock an unlocked door. Locking is not unlocking, so no
+    /// unlock trigger fires.
+    pub(crate) fn lock_door(&mut self, id: PermanentId, door: RoomDoor) -> bool {
+        let Some(true) = self
+            .state
+            .edit_permanent(id, |p| p.set_designation(door.designation(), false))
+        else {
+            return false;
+        };
+        self.show_room_doors(id);
+        true
+    }
+
+    /// The doors `mode` may change on this Room, as the actions that change them.
+    pub(crate) fn room_door_actions(
+        &self,
+        player: PlayerId,
+        room: ObjectId,
+        mode: RoomDoorMode,
+    ) -> Vec<crate::agent::action::Action> {
+        let Some(id) = self.state.permanent_of(room) else {
+            return Vec::new();
+        };
+        let permanent = self.live_permanent(id);
+        RoomDoor::ALL
+            .into_iter()
+            .filter_map(|door| {
+                let unlocked = permanent.has_designation(door.designation());
+                mode.changes(unlocked).then_some(if unlocked {
+                    crate::agent::action::Action::LockDoor {
+                        player,
+                        object: room,
+                        door,
+                    }
+                } else {
+                    crate::agent::action::Action::UnlockDoor {
+                        player,
+                        object: room,
+                        door,
+                    }
+                })
+            })
+            .collect()
     }
 
     /// Show the face of a Room's currently unlocked doors (CR 709.5).
@@ -1546,10 +1587,14 @@ impl Game {
             answers,
             x: cast.x,
             storm: 0,
-            cast_condition_met: false,
             gift_recipient: cast.announced_costs.gift_recipient(controller),
             announced_costs: cast.announced_costs.clone(),
-            chosen_modes: Vec::new(),
+            bound: super::spell_program::bind_spell(
+                source_definition_id,
+                self.state[object].front_or_inset(Default::default())?,
+                &[],
+                &cast.announced_costs,
+            )?,
             spent: Default::default(),
             extra_entry_counters: None,
             sneak_defender: None,
@@ -2105,6 +2150,7 @@ impl Game {
                     cast_from: spell.cast_from,
                     cast_keyword: lki.spent.cast_keyword(),
                     gift_recipient: spell.gift_recipient,
+                    cast_spell: self.spell_was_cast(&spell).then_some(spell.object),
                 });
                 let object = spell.object;
                 self.retain_departed_spell(spell);
@@ -2193,6 +2239,21 @@ impl Game {
         let madness_fallback =
             entry.madness == Some(MadnessMove::Fallback) && old_zone != Some(to_zone);
         if to_zone == ZoneType::Graveyard {
+            // CR 700.11: the card's owner descends, from any zone. The face
+            // is the one the graveyard shows (CR 712.8a, 715.4), not the
+            // battlefield or stack face it left.
+            if is_card
+                && old_zone.is_some_and(|zone| zone != to_zone)
+                && self.state[object_id].types.is_permanent()
+            {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(owner, PlayerHistoryFact::Descended)
+                        .descended,
+                    1,
+                );
+            }
             self.state.record_graveyard_arrival(
                 object_id,
                 GraveyardArrival::from_move(old_zone, entry.discard.is_some() || madness_fallback),
@@ -2339,6 +2400,13 @@ impl Game {
             // CR 607.2a, 400.7d: cards exiled to pay the spell's cost stay
             // linked to the permanent it becomes.
             for exiled_object in linked_exiles {
+                // Permanent costs name the battlefield object, behold names
+                // the exile arrival. Only the immediate successor can link.
+                let exiled_object = self
+                    .state
+                    .zones
+                    .successor(exiled_object)
+                    .unwrap_or(exiled_object);
                 if self.state.zones.zone_of(exiled_object) == Some(ZoneType::Exile) {
                     let ability_set = self.linked_to_printed(object_id).set;
                     self.state.link_exile(
@@ -2365,7 +2433,7 @@ impl Game {
                     holder,
                     [Affected::Object(object_id)],
                     Modification::GrantTriggered(Box::new(
-                        crate::state::ability::Ability::blitz_dies(),
+                        crate::state::ability::TriggeredAbility::blitz_dies(),
                     )),
                     EffectDuration::Indefinite,
                 );
@@ -2505,7 +2573,7 @@ impl Game {
     ) -> Option<TransformingFaces> {
         let object = &self.state[self.permanent_object(permanent)?];
         let mut faces = default_content_pack().transforming_faces(object)?;
-        faces.back_up = !faces.back_up;
+        faces.orientation = faces.orientation.opposite();
         if !object.copy_overrides_faces() && faces.shown().1.types.is_instant_or_sorcery() {
             return None;
         }
@@ -2516,8 +2584,12 @@ impl Game {
         let allowed = match cause {
             TransformCause::Instruction => !daybound && !nightbound,
             TransformCause::DayNight => match self.state.turn.day_night {
-                Some(DayNight::Night) => faces.back_up && daybound && !nightbound,
-                Some(DayNight::Day) => !faces.back_up && nightbound && !daybound,
+                Some(DayNight::Night) => {
+                    faces.orientation == Orientation::Back && daybound && !nightbound
+                }
+                Some(DayNight::Day) => {
+                    faces.orientation == Orientation::Front && nightbound && !daybound
+                }
                 None => false,
             },
         };

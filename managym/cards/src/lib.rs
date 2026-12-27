@@ -1,7 +1,7 @@
 //! The link-time catalog of cards, tokens and emblems for the rules engine.
 //!
 //! Definitions are authored as JSON under `data/`: one `<set>.json` per set of
-//! first printing, plus `tokens.json`, `emblems.json` and `meld_results.json`.
+//! first printing, plus tokens, emblems, meld results and dungeons.
 //! Each row is the engine's own definition type. `build.rs` reads, validates
 //! and compiles them into binary blobs that this crate embeds and decodes on
 //! first use.
@@ -33,6 +33,7 @@ pub fn managym_card_sets() -> CardSets {
         cards: catalog,
         tokens: token_catalog,
         emblems: emblem_catalog,
+        dungeons: || Reader::new(blob!("dungeons")).rows(),
         meld_results: || Reader::new(blob!("meld_results")).rows(),
         oracle_id_by_key: |key| printings::oracle_ids_by_key().get(key).copied(),
         key_by_oracle_id: |id| printings::keys_by_oracle_id().get(id).copied(),

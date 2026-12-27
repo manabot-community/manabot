@@ -3125,6 +3125,33 @@ fn beseech_the_mirror_casts_the_found_card_only_when_bargained_and_small() {
     }
 }
 
+/// Up the Beanstalk draws on entering and for each spell of mana value 5 or
+/// more, but not for cheaper spells.
+#[test]
+fn up_the_beanstalk_draws_for_entering_and_mana_value_five_or_more() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::hand;
+    use crate::support::play::{enter_and_settle, resolve_everything};
+    let mut s = five_color_setup(&["Up the Beanstalk", "Shivan Dragon", "Gray Ogre"]);
+    let before = hand(&s, 0).len();
+    enter_and_settle(&mut s, "Up the Beanstalk");
+    assert_eq!(hand(&s, 0).len(), before + 1);
+
+    s.set_player_mana_pool(0, "2R");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let before = hand(&s, 0).len();
+    cast_card(&mut s, ogre);
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), before - 1, "mana value 3 draws nothing");
+
+    s.set_player_mana_pool(0, "4RR");
+    let dragon = force_new_card_in_hand(&mut s, 0, "Shivan Dragon");
+    let before = hand(&s, 0).len();
+    cast_card(&mut s, dragon);
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), before, "cast one, drew one");
+}
+
 mod the_huntsmans_redemption {
     use crate::support::{
         game::five_color_setup,
@@ -3495,6 +3522,35 @@ fn feral_encounter_has_a_creature_deal_damage_at_the_next_combat() {
     assert!(s.choose_target(Target::Permanent(giant)));
     settle(&mut s);
     assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
+}
+
+/// Pay {1} at the beginning of combat, then target a creature: it gets +1/+1
+/// and "whenever this attacks, scry 1" from the Sorcerer Role.
+#[test]
+fn spellbook_vendor_attaches_a_sorcerer_role_after_paying_one() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::choose;
+    let mut s = five_color_setup(&["Spellbook Vendor", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Spellbook Vendor");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Plains");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    crate::support::play::pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let roles = s.battlefield_permanents_named(0, "Sorcerer");
+    assert_eq!(roles.len(), 1);
+    let c = s.game().characteristics(ogre);
+    assert_eq!((c.power, c.toughness), (3, 3));
 }
 
 fn resolve_adventure(s: &mut Scenario, name: &str, target: Option<Target>) -> ObjectId {
@@ -4442,7 +4498,7 @@ mod virtues {
             .stack_objects
             .iter()
             .filter_map(|o| match o {
-                StackObject::TriggeredAbility(t) => Some(t.chosen_modes.clone()),
+                StackObject::TriggeredAbility(t) => Some(t.bound.chosen_modes().into_vec()),
                 _ => None,
             })
             .collect();
@@ -9514,7 +9570,7 @@ fn rowans_grim_search_bargained_keeps_the_chosen_cards_and_bins_the_rest() {
         // Moving a card gives it a new object id (CR 400.7): compare by name.
         let mut kept_names: Vec<String> = kept
             .iter()
-            .map(|&card| s.game().state[card].name.clone())
+            .map(|&card| s.game().state[card].name.to_string())
             .collect();
         for &card in &kept {
             select_card(&mut s, card);
@@ -9523,7 +9579,7 @@ fn rowans_grim_search_bargained_keeps_the_chosen_cards_and_bins_the_rest() {
         assert_eq!(hand(&s, 0).len(), 2, "keep {keep}");
         let mut drawn: Vec<String> = hand(&s, 0)
             .iter()
-            .map(|&card| s.game().state[card].name.clone())
+            .map(|&card| s.game().state[card].name.to_string())
             .collect();
         kept_names.sort();
         drawn.sort();
@@ -9877,7 +9933,7 @@ fn a_copy_of_faerie_fencing_was_never_cast() {
         panic!("Faerie Fencing is a spell")
     };
     let original_object = original_spell.object;
-    assert!(original_spell.cast_condition_met);
+    assert!(original_spell.cast_condition_met());
     assert!(s.choose_target(Target::StackSpell(original_object)));
     settle_payment(&mut s);
     s.pass_priority();
@@ -9887,7 +9943,7 @@ fn a_copy_of_faerie_fencing_was_never_cast() {
         panic!("the copy is a spell")
     };
     assert!(!s.game().state[copy.object].is_card());
-    assert!(!copy.cast_condition_met);
+    assert!(!copy.cast_condition_met());
     // The copy resolves first and gives only -X/-X; the original, cast with
     // a Faerie, adds -(X+3)/-(X+3) and finishes the 5/5.
     s.pass_priority();
@@ -11722,6 +11778,37 @@ mod ruling_witnesses {
         assert!(!managym::state::subtype::is_creature_type("Food"));
         assert!(managym::state::subtype::is_creature_type("Rat"));
     }
+}
+
+/// Oracle ruling: the target is chosen only for the reflexive ability, which
+/// then waits on the stack where each player may respond.
+#[test]
+fn spellbook_vendor_chooses_its_target_for_a_reflexive_ability_on_the_stack() {
+    use crate::support::{game::five_color_setup, play::choose};
+    let mut s = five_color_setup(&["Spellbook Vendor", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Spellbook Vendor");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Plains");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    crate::support::play::pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "reflexive ability awaits responses"
+    );
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Sorcerer").len(), 1);
 }
 
 fn faeries(s: &Scenario, player: usize) -> Vec<PermanentId> {

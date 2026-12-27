@@ -905,13 +905,17 @@ fn pinned_chosen_tap_cannot_also_produce_mana() {
         coupled: None,
         life_colors: 0,
         cache: None,
-        sources: Arc::new(vec![source(0, Some("U"), vec![]), source(1, None, vec![])]),
+        sources: Arc::new(vec![
+            source(0, Some("U"), vec![]),
+            source(1, None, vec![]),
+            source(2, None, vec![]),
+        ]),
         life: life_budget(3),
     };
     let obligations = [
         Obligation::Choose(ChosenObjects {
             how: How::Tapped,
-            candidates: vec![PermanentId(0), PermanentId(1)].into(),
+            candidates: vec![PermanentId(0), PermanentId(1), PermanentId(2)].into(),
             remaining: 1,
         }),
         pay("U"),
@@ -924,7 +928,13 @@ fn pinned_chosen_tap_cannot_also_produce_mana() {
     };
     assert!(!payable(0));
     assert!(payable(1));
-    assert!(!payable(2));
+    assert!(payable(2));
+    assert!(!payable(3));
+
+    let mut classes = super::SourceClassCache::new(&model, &obligations, &[]);
+    classes.insert(1, (), payable(1));
+    assert_eq!(classes.get(2, ()), Some(true));
+    assert_eq!(classes.get(0, ()), None);
 }
 
 #[test]
@@ -1635,6 +1645,42 @@ fn payment_search_bounds_modal_and_restricted_bottlenecks() {
             count == 8
         )
         .is_none());
+    }
+}
+
+#[test]
+fn chosen_candidates_preserve_source_order_and_live_cost_reservations() {
+    let mut model = forests(96);
+    // A Food reserved for its own tap and sacrifice cannot also tap for Baylen.
+    model.reserve(super::SourceReservation::owed(PermanentId(63), true, true));
+    model.reserve(super::SourceReservation::owed(PermanentId(64), false, true));
+    let mut resources = model.resources();
+    resources.present[65] = false;
+    resources.untapped[66] = false;
+    for count in [8, 36] {
+        let ids: Vec<_> = (60..60 + count)
+            .rev()
+            .filter(|&i| i != 62)
+            .map(PermanentId)
+            .collect();
+        let candidates = super::ChosenCandidates::from(ids.clone());
+        for how in [How::Tapped, How::Sacrificed, How::Exiled] {
+            let choice = ChosenObjects {
+                how,
+                remaining: 2,
+                candidates: candidates.clone(),
+            };
+            let unavailable = if how == How::Tapped { 66 } else { 64 };
+            let expected: Vec<_> = (0..96)
+                .filter(|&i| ids.contains(&PermanentId(i)) && ![63, 65, unavailable].contains(&i))
+                .collect();
+            assert_eq!(
+                model
+                    .chosen_candidates(&resources, &choice)
+                    .collect::<Vec<_>>(),
+                expected
+            );
+        }
     }
 }
 
@@ -2632,7 +2678,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
         }
         for ability in abilities {
             if !ability.mana_suffix().is_empty() {
-                suffixes.push(definition.name.clone());
+                suffixes.push(definition.name.to_string());
             }
         }
     }
@@ -2678,10 +2724,8 @@ fn purpose_projected_groups_collapse_identically_usable_restrictions_and_preserv
         "Spirit", "Zombie", "Beast", "Bird", "Warrior", "Knight",
     ];
     let courtyard = |index: usize, subtype: &str| -> ManaSource {
-        let creature = CardPredicate {
-            card_type: Some(CardType::Creature),
-            ..CardPredicate::subtype(subtype)
-        };
+        let creature = CardPredicate::subtype(subtype)
+            .with(|fields| fields.card_type = Some(CardType::Creature));
         let restriction = ManaRestriction::only_predicates(BTreeSet::from([
             SpendPredicate::Spell(creature.clone()),
             SpendPredicate::activated(creature),
@@ -3666,6 +3710,48 @@ fn tap_and_sacrifice_offers_require_an_independent_payer() {
         .plan(pool.clone(), cost.to_vec(), SourcePolicy::All)
         .is_some());
     check(&model, 1, false);
+}
+
+#[test]
+fn tap_and_sacrifice_reuses_only_independent_chosen_tokens() {
+    for land in [false, true] {
+        let cache = std::cell::RefCell::new(super::PaymentCache::default());
+        let mut model = forests(0);
+        model.cache = Some(&cache);
+        let mut payer = tapping_ability(vec![Mana::parse("U")]);
+        payer.tap_source = false;
+        payer.chosen = Some(ChosenObjects {
+            how: How::Tapped,
+            remaining: 2,
+            candidates: vec![PermanentId(1), PermanentId(2)].into(),
+        });
+        model.sources = Arc::new(vec![
+            source(0, None, vec![payer]),
+            source(1, None, vec![]),
+            source(2, None, vec![]),
+            source(3, None, vec![]),
+            source(4, land.then_some("G"), vec![]),
+        ]);
+        let pool = Mana::default();
+        let cost = [pay(if land { "GU" } else { "U" })];
+        let check = |id| {
+            let mut query = PaymentQuery::new(&pool, &cost);
+            query.reservations[0] =
+                Some(super::SourceReservation::owed(PermanentId(id), true, true));
+            model.payable(query)
+        };
+        assert!(check(3));
+        {
+            let cache = cache.borrow();
+            assert_eq!(cache.entries.len(), 1);
+            assert!(Arc::ptr_eq(&cache.entries[0].sources, &model.sources));
+        }
+        assert!(!check(1));
+        assert_eq!(cache.borrow().entries.len(), 2);
+        if land {
+            assert!(!check(4));
+        }
+    }
 }
 
 #[test]

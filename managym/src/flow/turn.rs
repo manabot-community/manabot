@@ -299,6 +299,13 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub end_steps: u16,
+    /// Postcombat main phases begun during this player's turn (CR 500.8,
+    /// 500.11, 505.1a): the first is the turn's second main phase and later
+    /// ones are additional main phases, which are not "your second main
+    /// phase".
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub postcombat_mains: u16,
     /// This player has flipped a coin this turn (CR 705), whether or not
     /// their flip was replaced.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -333,6 +340,16 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub creatures_left: u16,
+    /// Food permanents this player sacrificed (CR 701.21a, 111.10b), by
+    /// last known information (CR 608.2h).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub foods_sacrificed: u16,
+    /// Permanent cards put into this player's graveyard from anywhere
+    /// (CR 700.11).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub descended: u16,
 }
 
 impl PlayerTurnHistory {
@@ -363,6 +380,8 @@ impl PlayerTurnHistory {
             TurnCount::DilemmasFaced => u32::from(self.dilemmas_faced),
             TurnCount::PermanentsReturnedToHand => u32::from(self.permanents_returned_to_hand),
             TurnCount::CreaturesLeft => u32::from(self.creatures_left),
+            TurnCount::FoodsSacrificed => u32::from(self.foods_sacrificed),
+            TurnCount::Descended => u32::from(self.descended),
         })
     }
 
@@ -371,8 +390,11 @@ impl PlayerTurnHistory {
             KeywordAction::Search => self.searched_library,
             KeywordAction::Scry => self.scried,
             KeywordAction::Surveil => self.surveilled,
-            // Turn history has no connive, investigate or gift column; no card asks for either.
-            KeywordAction::Connive | KeywordAction::Investigate | KeywordAction::GiveGift => false,
+            // No card asks turn history about these keyword actions.
+            KeywordAction::Connive
+            | KeywordAction::Investigate
+            | KeywordAction::Forage
+            | KeywordAction::GiveGift => false,
             KeywordAction::Proliferate => self.proliferated,
             KeywordAction::Discard => self.cards_discarded > 0,
             KeywordAction::FaceDilemma => self.dilemmas_faced > 0,
@@ -753,7 +775,7 @@ pub struct TurnState {
     /// damage to a permanent (CR 608.2h), read by "dealt damage this turn by
     /// a source you controlled". Derived from the same events as
     /// `damage_pairs`, recorded only when a card in the match reads it
-    /// (`HistoryReads::DAMAGE_CONTROLLERS`). Boxed to stay within
+    /// (`HistoryMask::DAMAGE_CONTROLLERS`). Boxed to stay within
     /// `TrackedState`'s inline footprint ceiling.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub damage_controllers: Option<Box<Vec<(PlayerId, ObjectId)>>>,
@@ -1525,7 +1547,10 @@ impl TurnState {
         self.crewed_this_turn.clear();
         self.counters_put_this_turn.clear();
         self.targeted_this_turn.clear();
-        let history = std::mem::take(&mut self.history);
+        let mut history = std::mem::take(&mut self.history);
+        // Only the current turn reads the main-phase count. Keep it out of
+        // completed-turn history so it does not change later replay digests.
+        history[self.active_player.0].postcombat_mains = 0;
         self.graveyard_arrivals.clear();
         self.drawn_this_turn.clear();
         self.entered_this_turn.clear();
@@ -1843,10 +1868,7 @@ mod schedule_tests {
                 after_main: false,
             },
             AdditionalCombat {
-                attackers: Some(CardPredicate {
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                }),
+                attackers: Some(CardPredicate::card_type(CardType::Land)),
                 followed_by_main: false,
                 after_main: false,
             },

@@ -1044,7 +1044,7 @@ impl Game {
         )
     }
 
-    /// Hand cards revealed for behold or splice. A card revealed
+    /// Hand cards revealed for behold, splice, or a reveal cost. A card revealed
     /// to pay a cost stays revealed until the spell leaves the stack (CR
     /// 701.20a); the spell holds the reveal references, so the
     /// reveal ends with the spell or once the card leaves the hand. A
@@ -1061,6 +1061,7 @@ impl Game {
                 spell
                     .spent
                     .paid_as(How::Beheld)
+                    .chain(spell.spent.paid_as(How::Revealed))
                     .chain(spell.announced_costs.spliced().filter_map(|(_, id)| id))
                     .filter(|&object| self.state.zones.zone_of(object) == Some(ZoneType::Hand))
             })
@@ -1152,10 +1153,8 @@ impl Game {
                         for source in domain.sources() {
                             if let Some(slots) = slots {
                                 let mut source = source.clone();
-                                source.predicate = CardPredicate {
-                                    any_of: slots.to_vec(),
-                                    ..CardPredicate::default()
-                                };
+                                source.predicate = CardPredicate::default()
+                                    .with(|fields| fields.any_of = slots.to_vec());
                                 retain(Some(&source), selected);
                             } else {
                                 retain(Some(source), selected);
@@ -1288,7 +1287,7 @@ impl Game {
         let mut take = |mut counts: BTreeMap<String, u32>| {
             let mut chosen: Vec<_> = pool
                 .extract_if(.., |object| {
-                    let name = &self.state[*object].retained_base().1.name;
+                    let name = self.state[*object].retained_base().1.name.as_str();
                     if let Some(count) = counts.get_mut(name).filter(|count| **count > 0) {
                         *count -= 1;
                         return true;
@@ -1333,7 +1332,7 @@ impl Game {
         };
         let inspections = &commitments.inspections;
         for object in unseen {
-            pool.entry(self.state[object].retained_base().1.name.clone())
+            pool.entry(self.state[object].retained_base().1.name.to_string())
                 .or_default()
                 .push(object);
         }

@@ -54,10 +54,9 @@ fn copy_until_end_of_turn(
     };
 
     let named = |name: &str| {
-        ObjectSelector::each(ObjectClause::permanent(CardPredicate {
-            named: Some(name.into()),
-            ..Default::default()
-        }))
+        ObjectSelector::each(ObjectClause::permanent(
+            CardPredicate::default().with(|fields| fields.named = Some(name.into())),
+        ))
     };
     let spell = move_to_hand(s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::BecomeCopy {
@@ -83,10 +82,10 @@ fn cr_613_7a_hammer_renewal_preserves_older_and_newer_granted_statics() {
         let source = s.force_permanent_on_battlefield(0, "Mountain");
         let object = card_of(s, source);
         s.game_mut().state[object].statics = vec![continuous(
-            StaticScope::all(CardPredicate {
-                named: Some("Colossus Hammer".into()),
-                ..Default::default()
-            }),
+            StaticScope::all(
+                CardPredicate::default()
+                    .with(|fields| fields.named = Some("Colossus Hammer".into())),
+            ),
             vec![Modification::GrantStatic(Box::new(continuous(
                 StaticScope::Attached,
                 vec![modification],
@@ -896,7 +895,7 @@ fn cr_613_two_recipients_of_one_static_grant_have_independent_turn_limits() {
         play::enter_and_settle,
     };
     use managym::state::{
-        ability::{Ability, AbilitySet, Effect, TriggerCondition, TriggerSubject},
+        ability::{AbilitySet, Effect, TriggerCondition, TriggerSubject, TriggeredAbility},
         card::{CardType, StaticScope},
         permanent::CounterKind,
         predicate::CardPredicate,
@@ -905,7 +904,7 @@ fn cr_613_two_recipients_of_one_static_grant_have_independent_turn_limits() {
     let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
     let recipients =
         ["Gray Ogre", "Hill Giant"].map(|name| s.force_permanent_on_battlefield(0, name));
-    let trigger = Ability::Triggered {
+    let trigger = TriggeredAbility {
         condition: TriggerCondition::OnceEachTurn {
             max: 1,
             condition: Box::new(TriggerCondition::EntersTheBattlefield {
@@ -1032,10 +1031,7 @@ fn cr_613_dependency_overrides_timestamps_and_continues_across_layers() {
             name: "Urborg witness".into(),
             types: CardTypes::new([CardType::Land]),
             statics: vec![continuous(
-                StaticScope::all(CardPredicate {
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                }),
+                StaticScope::all(CardPredicate::card_type(CardType::Land)),
                 vec![Modification::AddSubtypes(vec!["Swamp".into()])],
             )],
             ..Default::default()
@@ -1148,15 +1144,13 @@ fn graveyard_count_reads_each_cards_mana_value_cda_power_and_arrival() {
         613_543,
     );
     s.advance_to_active_step(0, StepKind::Main);
-    let filter = CardPredicate {
-        any_of: vec![CardPredicate {
-            min_mana_value: Some(3),
-            min_power: Some(2),
-            from_battlefield_this_turn: true,
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
+    let filter = CardPredicate::default().with(|w| {
+        w.any_of = vec![CardPredicate::default().with(|fields| {
+            fields.min_mana_value = Some(3);
+            fields.min_power = Some(2);
+            fields.from_battlefield_this_turn = true;
+        })]
+    });
     let counter = layer_fixture(
         &mut s,
         "Gray Ogre",
@@ -1212,10 +1206,7 @@ fn cr_613_humility_opalescence_and_dress_down_cda_timestamp_orders() {
             &[CardType::Enchantment],
             "{2}{W}{W}",
             vec![continuous(
-                StaticScope::other(CardPredicate {
-                    card_type: Some(CardType::Enchantment),
-                    ..Default::default()
-                }),
+                StaticScope::other(CardPredicate::card_type(CardType::Enchantment)),
                 vec![
                     Modification::BecomeCreature,
                     Modification::SetBasePt {
@@ -1418,7 +1409,7 @@ fn cr_613_ygra_imprisoned_retains_food_grants_and_painter_retains_color() {
 #[test]
 fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
     use managym::state::{
-        ability::{Ability, Condition, Effect, TriggerCondition},
+        ability::{Condition, Effect, TriggerCondition, TriggeredAbility},
         card::{ActivatedAbilityDefinition, CardType, StaticAbility, StaticLandType, StaticScope},
         mana::Mana,
         predicate::CardPredicate,
@@ -1430,10 +1421,7 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
             &[CardType::Land],
             "{0}",
             vec![continuous(
-                StaticScope::all(CardPredicate {
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                }),
+                StaticScope::all(CardPredicate::card_type(CardType::Land)),
                 vec![Modification::AddSubtypes(vec!["Swamp".into()])],
             )],
         );
@@ -1442,10 +1430,7 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
             &[CardType::Enchantment],
             "{2}{R}",
             vec![continuous(
-                StaticScope::all(CardPredicate {
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                }),
+                StaticScope::all(CardPredicate::card_type(CardType::Land)),
                 vec![Modification::LoseNonManaAbilities],
             )],
         );
@@ -1481,7 +1466,7 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
         vec![],
     );
     saga.subtypes = vec!["Saga".into()];
-    saga.abilities = vec![Ability::Triggered {
+    saga.abilities = vec![TriggeredAbility {
         condition: TriggerCondition::Chapter { chapter: 3 },
         intervening_if: None,
         program: vec![Effect::draw_cards(
@@ -1530,7 +1515,8 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
 fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
     use managym::state::{
         ability::{
-            Ability, Actor, Effect, EffectValue, TriggerCondition, TriggerSubject, TurnStep,
+            Actor, Effect, EffectValue, TriggerCondition, TriggerSubject, TriggeredAbility,
+            TurnStep,
         },
         card::{CardType, StaticScope},
         predicate::CardPredicate,
@@ -1544,10 +1530,7 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
             &[CardType::Enchantment],
             "{2}{W}{W}",
             vec![continuous(
-                StaticScope::other(CardPredicate {
-                    card_type: Some(CardType::Enchantment),
-                    ..Default::default()
-                }),
+                StaticScope::other(CardPredicate::card_type(CardType::Enchantment)),
                 vec![
                     Modification::BecomeCreature,
                     Modification::SetBasePt {
@@ -1574,7 +1557,7 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
         )],
     );
     dress.abilities = vec![
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
                 per: managym::state::ability::Per::Object,
@@ -1582,7 +1565,7 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
             intervening_if: None,
             program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
         },
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: None,
             program: vec![Effect::sacrifice_this()].into(),
@@ -1653,10 +1636,7 @@ fn cr_613_tap_condition_invalidates_cache_and_dependency_loop_uses_timestamps() 
             &[CardType::Enchantment],
             "{1}",
             vec![continuous(
-                StaticScope::all(CardPredicate {
-                    card_type: Some(CardType::Enchantment),
-                    ..Default::default()
-                }),
+                StaticScope::all(CardPredicate::card_type(CardType::Enchantment)),
                 vec![Modification::AddTypes(vec![CardType::Artifact])],
             )],
         );
@@ -1665,10 +1645,7 @@ fn cr_613_tap_condition_invalidates_cache_and_dependency_loop_uses_timestamps() 
             &[CardType::Artifact],
             "{1}",
             vec![continuous(
-                StaticScope::all(CardPredicate {
-                    card_type: Some(CardType::Artifact),
-                    ..Default::default()
-                }),
+                StaticScope::all(CardPredicate::card_type(CardType::Artifact)),
                 vec![Modification::AddTypes(vec![CardType::Enchantment])],
             )],
         );
@@ -1756,7 +1733,7 @@ fn cr_613_dependency_loop_keeps_timestamp_order_and_copy_ignores_grants_and_loss
 #[test]
 fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
     use managym::state::{
-        ability::{Ability, Condition, Effect, ObjectSelector, TriggerCondition},
+        ability::{Condition, Effect, ObjectSelector, TriggerCondition, TriggeredAbility},
         card::{ActivatedAbilityDefinition, CardType, StaticAbility, StaticLandType},
         mana::{Mana, ManaCost},
         permanent::CounterKind,
@@ -1788,7 +1765,7 @@ fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
     saga.abilities = grants
         .into_iter()
         .enumerate()
-        .map(|(i, grant)| Ability::Triggered {
+        .map(|(i, grant)| TriggeredAbility {
             condition: TriggerCondition::Chapter {
                 chapter: (i + 1) as u8,
             },
@@ -1800,7 +1777,7 @@ fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
             .into(),
         })
         .collect();
-    saga.abilities.push(Ability::Triggered {
+    saga.abilities.push(TriggeredAbility {
         condition: TriggerCondition::Chapter { chapter: 3 },
         intervening_if: None,
         program: vec![Effect::draw_cards(
@@ -1944,10 +1921,9 @@ fn cr_613_source_relative_alternatives_agree_in_layers_and_rule_restrictions() {
         predicate::CardPredicate,
     };
     let (mut s, ogre) = ogre_scenario();
-    let scope = StaticScope::all(CardPredicate {
-        any_of: vec![CardPredicate::namesake()],
-        ..Default::default()
-    });
+    let scope = StaticScope::all(
+        CardPredicate::default().with(|fields| fields.any_of = vec![CardPredicate::namesake()]),
+    );
     layer_fixture(
         &mut s,
         "Gray Ogre",
@@ -1993,10 +1969,9 @@ fn cr_613_power_modifiers_count_namesakes_of_each_source() {
 
     let (mut s, _) = ogre_scenario();
     let mut namesake_counter = |name| {
-        let count = ObjectSelector::each_you_control(CardPredicate {
-            any_of: vec![CardPredicate::namesake()],
-            ..Default::default()
-        })
+        let count = ObjectSelector::each_you_control(
+            CardPredicate::default().with(|fields| fields.any_of = vec![CardPredicate::namesake()]),
+        )
         .count();
         let modifier = continuous(
             StaticScope::This,
@@ -2034,21 +2009,18 @@ fn cr_613_keyword_predicate_dependency_overrides_grant_timestamp() {
                 vec![Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))],
             )],
         );
-        let trample_grant = witness(
-            "Flying creatures trample",
-            &[CardType::Enchantment],
-            "{1}",
-            vec![continuous(
-                StaticScope::all(CardPredicate {
-                    any_of: vec![CardPredicate {
-                        keyword: Some(Keyword::Flying),
-                        ..Default::default()
-                    }],
-                    ..CardPredicate::creature()
-                }),
-                vec![Modification::AddKeywords(Keywords::of(&[Keyword::Trample]))],
-            )],
-        );
+        let trample_grant =
+            witness(
+                "Flying creatures trample",
+                &[CardType::Enchantment],
+                "{1}",
+                vec![continuous(
+                    StaticScope::all(CardPredicate::creature().with(|fields| {
+                        fields.any_of = vec![CardPredicate::keyword(Keyword::Flying)]
+                    })),
+                    vec![Modification::AddKeywords(Keywords::of(&[Keyword::Trample]))],
+                )],
+            );
         let grants = if flying_first {
             [flying_grant, trample_grant]
         } else {
@@ -2194,10 +2166,7 @@ fn cr_205_1b_artifact_animation_preserves_enchantment_type() {
 
 fn white_creatures() -> managym::state::predicate::CardPredicate {
     use managym::state::{mana::Color, predicate::CardPredicate};
-    CardPredicate {
-        colors_any: vec![Color::White],
-        ..CardPredicate::creature()
-    }
+    CardPredicate::creature().with(|fields| fields.colors_any = vec![Color::White])
 }
 
 fn white_anthem(s: &mut Scenario) {
@@ -2286,7 +2255,7 @@ fn cr_611_3b_static_boost_tracks_creature_color() {
 fn cr_611_3c_entry_triggers_see_the_static_boost_immediately() {
     use crate::support::play::{cast_card, resolve_top, settle};
     use managym::state::{
-        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility},
         predicate::CardPredicate,
     };
     let mut s = five_color_setup(&["Sol Ring", "Healer's Hawk"]);
@@ -2297,13 +2266,12 @@ fn cr_611_3c_entry_triggers_see_the_static_boost_immediately() {
         inject_ability(
             &mut s,
             watcher,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::any(CardPredicate {
-                        min_power: Some(min_power),
-                        max_power: Some(max_power),
-                        ..CardPredicate::creature()
-                    }),
+                    subject: TriggerSubject::any(CardPredicate::creature().with(|fields| {
+                        fields.min_power = Some(min_power);
+                        fields.max_power = Some(max_power);
+                    })),
                     per: managym::state::ability::Per::Object,
                 },
                 intervening_if: None,

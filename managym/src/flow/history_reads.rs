@@ -1,20 +1,13 @@
 //! Turn history and spell payment facts that can affect rules in this match.
 
-use std::{any::Any, sync::LazyLock};
-
 use crate::{
-    cards::content_pack::{default_content_pack, SpentManaRead},
+    cards::content_pack::default_content_pack,
     flow::{statics::Characteristics, turn::TurnState},
     state::{
-        ability::{
-            Actor, AttackSize, Condition, EffectValue, HistoryTurn, KeywordAction,
-            TriggerCondition, TurnCount, TurnOccurrence,
-        },
-        card::{CardDefId, Keyword},
+        ability::{HistoryTurn, KeywordAction, TurnCount},
         game_object::ObjectId,
-        permanent::{CounterKind, PermanentHistoryFlag},
+        permanent::PermanentHistoryFlag,
         predicate::{CardPredicate, GraveyardArrival},
-        walk::{Visitor, Walk},
     },
 };
 
@@ -62,6 +55,7 @@ player_history_facts! {
     MaxAttackBatchPower,
     CombatPhases,
     EndSteps,
+    PostcombatMains,
     FlippedCoin,
     SpellsCast,
     PlaysOutsideHand,
@@ -71,38 +65,40 @@ player_history_facts! {
     DilemmasFaced,
     PermanentsReturnedToHand,
     CreaturesLeft,
+    FoodsSacrificed,
+    Descended,
 }
 
 impl PlayerHistoryFact {
     pub(crate) const fn offset(turn: HistoryTurn) -> u32 {
         match turn {
-            HistoryTurn::ThisTurn => HistoryReads::OBJECT_COUNT as u32,
-            HistoryTurn::LastTurn => HistoryReads::OBJECT_COUNT as u32 + Self::ALL.len() as u32,
+            HistoryTurn::ThisTurn => HistoryMask::OBJECT_COUNT as u32,
+            HistoryTurn::LastTurn => HistoryMask::OBJECT_COUNT as u32 + Self::ALL.len() as u32,
         }
     }
 
-    pub(crate) const fn bit(self, turn: HistoryTurn) -> HistoryReads {
-        HistoryReads::from_bit((Self::offset(turn) + self as u32) as usize)
+    pub(crate) const fn bit(self, turn: HistoryTurn) -> HistoryMask {
+        HistoryMask::from_bit((Self::offset(turn) + self as u32) as usize)
     }
 
     #[cfg(any(feature = "python", test))]
-    const fn turn_mask(turn: HistoryTurn) -> HistoryReads {
-        let mut mask = HistoryReads::EMPTY;
+    const fn turn_mask(turn: HistoryTurn) -> HistoryMask {
+        let mut mask = HistoryMask::EMPTY;
         let mut fact = 0;
         while fact < Self::ALL.len() {
-            mask = mask.union(HistoryReads::from_bit(Self::offset(turn) as usize + fact));
+            mask = mask.union(HistoryMask::from_bit(Self::offset(turn) as usize + fact));
             fact += 1;
         }
         mask
     }
 
     #[cfg(test)]
-    pub(crate) fn reader(self, turn: HistoryTurn) -> HistoryReads {
+    pub(crate) fn reader(self, turn: HistoryTurn) -> HistoryMask {
         self.bit(turn)
     }
 
     /// Facts a `TurnHistory` value of `count` reads on `turn`.
-    pub(crate) fn count_reads(count: TurnCount, turn: HistoryTurn) -> HistoryReads {
+    pub(crate) fn count_reads(count: TurnCount, turn: HistoryTurn) -> HistoryMask {
         (match count {
             TurnCount::PermanentsSacrificed => Self::PermanentsSacrificed,
             TurnCount::CardsDrawn => Self::CardsDrawn,
@@ -126,6 +122,8 @@ impl PlayerHistoryFact {
             TurnCount::DilemmasFaced => Self::DilemmasFaced,
             TurnCount::PermanentsReturnedToHand => Self::PermanentsReturnedToHand,
             TurnCount::CreaturesLeft => Self::CreaturesLeft,
+            TurnCount::FoodsSacrificed => Self::FoodsSacrificed,
+            TurnCount::Descended => Self::Descended,
             TurnCount::DamageTaken => {
                 return Self::CombatDamageTaken
                     .bit(turn)
@@ -135,7 +133,7 @@ impl PlayerHistoryFact {
         .bit(turn)
     }
 
-    fn performed_reads(actions: &[KeywordAction]) -> HistoryReads {
+    pub(crate) fn performed_reads(actions: &[KeywordAction]) -> HistoryMask {
         actions
             .iter()
             .filter_map(|action| {
@@ -153,13 +151,13 @@ impl PlayerHistoryFact {
                     _ => return None,
                 })
             })
-            .fold(HistoryReads::EMPTY, |mask, fact| {
+            .fold(HistoryMask::EMPTY, |mask, fact| {
                 mask.union(fact.bit(HistoryTurn::ThisTurn))
             })
     }
 }
 
-/// One committed turn-history write: the bit it changed in the `HistoryReads`
+/// One committed turn-history write: the bit it changed in the `HistoryMask`
 /// space, or every bit for an untyped write or a turn rollover.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(transparent)]
@@ -168,8 +166,8 @@ pub(crate) struct HistoryWrite(u8);
 impl HistoryWrite {
     pub(crate) const ALL: Self = Self(u8::MAX);
 
-    /// The write of a single object fact such as `HistoryReads::ENTRY`.
-    pub(crate) const fn object(fact: HistoryReads) -> Self {
+    /// The write of a single object fact such as `HistoryMask::ENTRY`.
+    pub(crate) const fn object(fact: HistoryMask) -> Self {
         let mut word = 0;
         while word < WORDS {
             if fact.0[word] != 0 {
@@ -188,18 +186,18 @@ impl HistoryWrite {
         Self((PlayerHistoryFact::offset(turn) + fact as u32) as u8)
     }
 
-    pub(crate) fn reads(self) -> HistoryReads {
+    pub(crate) fn reads(self) -> HistoryMask {
         if self == Self::ALL {
-            HistoryReads::ALL
+            HistoryMask::ALL
         } else {
-            HistoryReads::from_bit(usize::from(self.0))
+            HistoryMask::from_bit(usize::from(self.0))
         }
     }
 }
 
 const _: () = assert!(BIT_COUNT < u8::MAX as usize);
 
-const TURN_BIT: usize = HistoryReads::OBJECT_COUNT + 2 * PlayerHistoryFact::ALL.len();
+const TURN_BIT: usize = HistoryMask::OBJECT_COUNT + 2 * PlayerHistoryFact::ALL.len();
 const BIT_COUNT: usize = TURN_BIT + 1;
 const WORDS: usize = if BIT_COUNT.div_ceil(64) > 3 {
     BIT_COUNT.div_ceil(64)
@@ -210,11 +208,11 @@ const WORDS: usize = if BIT_COUNT.div_ceil(64) > 3 {
 /// Inline bitset over object and per-turn player history facts; grows with
 /// the fact vocabulary.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct HistoryReads([u64; WORDS]);
+pub(crate) struct HistoryMask([u64; WORDS]);
 
 macro_rules! object_history_bits {
     ($($fact:ident = $bit:literal),+ $(,)?) => {
-        impl HistoryReads {
+        impl HistoryMask {
             pub(crate) const OBJECT_COUNT: usize = [$($bit),+].len();
             $(pub(crate) const $fact: Self = Self::from_bit($bit);)+
 
@@ -253,7 +251,7 @@ object_history_bits! {
     DAMAGE_DEALT_LOG = 21,
 }
 
-impl HistoryReads {
+impl HistoryMask {
     pub(crate) const EMPTY: Self = Self([0; WORDS]);
     pub(crate) const ALL: Self = Self([u64::MAX; WORDS]);
     // Choices and visible ranks must not depend on either hidden roster.
@@ -266,7 +264,7 @@ impl HistoryReads {
     }
 
     /// Only rollover (or a conservative ALL write) changes the turn owner and counts.
-    pub(super) const TURN: Self = Self::from_bit(TURN_BIT);
+    pub(crate) const TURN: Self = Self::from_bit(TURN_BIT);
     const SOURCE_FACTS: Self = Self::SOURCE_COMBAT_DAMAGE
         .union(Self::SOURCE_COUNTERS_PUT)
         .union(Self::SOURCE_DAMAGE);
@@ -350,7 +348,7 @@ impl HistoryReads {
         self.reads(fact.bit(turn))
     }
 
-    pub(super) fn include(&mut self, reads: Self) {
+    pub(crate) fn include(&mut self, reads: Self) {
         *self = self.union(reads);
     }
 
@@ -364,15 +362,14 @@ impl HistoryReads {
         }
     }
 
-    pub(crate) fn definition(id: CardDefId) -> Self {
-        static READS: LazyLock<Vec<HistoryReads>> = LazyLock::new(catalog_reads);
-        READS.get(id.0 as usize).copied().unwrap_or(Self::ALL)
-    }
-
     pub(crate) fn card_name_reads_graveyard_order(name: &str) -> bool {
         default_content_pack()
             .definition_id(name)
-            .is_some_and(|id| Self::definition(id).reads(Self::GRAVEYARD_ORDER))
+            .is_some_and(|id| {
+                default_content_pack()
+                    .transitive_history(id)
+                    .reads(Self::GRAVEYARD_ORDER)
+            })
     }
 
     /// Only public cube pools opt closed matches into graveyard ordering; literal packs stay private.
@@ -388,18 +385,7 @@ impl HistoryReads {
     }
 
     pub(super) fn graveyard_order_predicates() -> &'static [CardPredicate] {
-        static PREDICATES: LazyLock<Vec<CardPredicate>> = LazyLock::new(|| {
-            HistoryReads::catalog_predicates(|node| {
-                match node.downcast_ref::<crate::state::ability::ObjectSelector>()? {
-                    crate::state::ability::ObjectSelector::GraveyardTopMatching {
-                        predicate,
-                        ..
-                    } => Some(predicate),
-                    _ => None,
-                }
-            })
-        });
-        &PREDICATES
+        &default_content_pack().queries.graveyard_order
     }
 
     /// Every producer predicate a catalog rule can ask of the mana that paid
@@ -409,51 +395,7 @@ impl HistoryReads {
     /// distinguishes its own live permanent, which `mana_sources_in_use()`
     /// already preserves while that permanent is on the battlefield.
     pub(super) fn mana_source_predicates() -> &'static [CardPredicate] {
-        static PREDICATES: LazyLock<Vec<CardPredicate>> = LazyLock::new(|| {
-            HistoryReads::catalog_predicates(|node| match node.downcast_ref::<Condition>()? {
-                Condition::SpellManaFrom(predicate) => Some(predicate),
-                Condition::TriggeringSpellManaFrom(predicate)
-                    if predicate.source_relation
-                        != Some(crate::state::predicate::SourceRelation::This) =>
-                {
-                    Some(predicate)
-                }
-                _ => None,
-            })
-        });
-        &PREDICATES
-    }
-
-    fn catalog_predicates(select: fn(&dyn Any) -> Option<&CardPredicate>) -> Vec<CardPredicate> {
-        struct Collector(Vec<CardPredicate>, fn(&dyn Any) -> Option<&CardPredicate>);
-        impl Visitor for Collector {
-            fn node(&mut self, node: &dyn Any) {
-                if let Some(predicate) = (self.1)(node) {
-                    if !self.0.contains(predicate) {
-                        self.0.push(predicate.clone());
-                    }
-                }
-            }
-        }
-        let mut collector = Collector(Vec::new(), select);
-        for definition in default_content_pack().definitions() {
-            definition.walk(&mut collector);
-        }
-        collector.0
-    }
-
-    pub(super) fn program(program: &impl Walk) -> Self {
-        Self::scan(program, |_, _| {})
-    }
-
-    fn scan(program: &impl Walk, dependency: impl FnMut(&str, &str)) -> Self {
-        let mut reader = Reader {
-            reads: Self::EMPTY,
-            skip_value: None,
-            dependency,
-        };
-        program.walk(&mut reader);
-        reader.reads
+        &default_content_pack().queries.mana_sources
     }
 
     pub(super) fn source_abilities(view: &Characteristics, possible: Self) -> Self {
@@ -465,27 +407,20 @@ impl HistoryReads {
         {
             facts = facts.union(Self::ENTRY);
         }
-        // CR 121.1: which source can ask for the cards drawn this turn.
-        if possible.reads(Self::DRAWN) {
-            for trigger in &view.triggered_abilities {
-                facts = facts.union(Self::program(&trigger.ability).intersection(Self::DRAWN));
-            }
+        let mut triggers = possible.intersection(Self::DRAWN.union(Self::MANA_SOURCES));
+        if possible.reads(Self::SOURCE_FACTS) {
+            triggers.include(Self::SOURCE_FACTS);
         }
-        // CR 601.2h: which source asks where the spell's mana came from.
-        if possible.reads(Self::MANA_SOURCES) {
+        if !triggers.is_empty() {
             for trigger in &view.triggered_abilities {
-                facts =
-                    facts.union(Self::program(&trigger.ability).intersection(Self::MANA_SOURCES));
+                facts.include(crate::compiler::history(&trigger.ability).intersection(triggers));
             }
         }
         if possible.reads(Self::SOURCE_FACTS) {
-            for trigger in &view.triggered_abilities {
-                facts =
-                    facts.union(Self::program(&trigger.ability).intersection(Self::SOURCE_FACTS));
-            }
             for ability in &view.activated_abilities {
-                facts =
-                    facts.union(Self::program(&ability.ability).intersection(Self::SOURCE_FACTS));
+                facts = facts.union(
+                    crate::compiler::history(&ability.ability).intersection(Self::SOURCE_FACTS),
+                );
             }
         }
         facts
@@ -499,246 +434,14 @@ impl HistoryReads {
     }
 }
 
-/// Which facts a definition reads from the mana spent to cast it.
-pub(crate) fn spent_mana_read(program: &impl Walk) -> Option<SpentManaRead> {
-    #[derive(Default)]
-    struct Spent {
-        colors: bool,
-        amount: bool,
-        sources: bool,
-    }
-    impl Visitor for Spent {
-        fn field(&mut self, owner: &'static str, field: &'static str, value: &dyn Any) {
-            self.colors |= owner.ends_with("::ManaSpentToCast")
-                && field == "color"
-                && value
-                    .downcast_ref::<Option<crate::state::mana::Color>>()
-                    .is_some_and(Option::is_some);
-        }
-        fn variant(&mut self, _ty: &'static str, name: &'static str) {
-            match name {
-                "ColorsSpentToCast" | "ColorsSpent" | "NoteManaTypeSpent" => self.colors = true,
-                "ManaSpentToCast" => self.amount = true,
-                "SpellManaFrom" | "TriggeringSpellManaFrom" => self.sources = true,
-                _ => {}
-            }
-        }
-    }
-    let mut spent = Spent::default();
-    program.walk(&mut spent);
-    (spent.colors || spent.amount || spent.sources).then_some(SpentManaRead {
-        colors: spent.colors,
-        sources: spent.sources,
-    })
-}
-
-/// Reads the facts a program's nodes ask about. Each handler downcasts one
-/// AST node type or names one variant or field; everything else is ignored.
-struct Reader<F> {
-    // Walk visits the comparison before its operands. Only the exact
-    // operand covered by a turn flag can skip its object-history read.
-    skip_value: Option<*const EffectValue>,
-    reads: HistoryReads,
-    dependency: F,
-}
-
-impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
-    fn node(&mut self, node: &dyn Any) {
-        use HistoryTurn::ThisTurn;
-        use PlayerHistoryFact as Player;
-
-        let reads = if let Some(trigger) = node.downcast_ref::<TriggerCondition>() {
-            match trigger {
-                TriggerCondition::BecomesTapped {
-                    first_this_turn: true,
-                    ..
-                } => HistoryReads::FIRST_TAP,
-                TriggerCondition::PutsCountersOn {
-                    first_this_turn: true,
-                    ..
-                } => HistoryReads::COUNTERS_PUT,
-                TriggerCondition::BecomesTargeted {
-                    first_this_turn: true,
-                    ..
-                } => HistoryReads::TARGETED_THIS_TURN,
-                TriggerCondition::Attacks {
-                    nth: Some(_),
-                    attackers,
-                    ..
-                } => {
-                    if matches!(attackers, AttackSize::TotalPowerAtLeast(_)) {
-                        HistoryReads::ATTACKS.union(Player::MaxAttackBatchPower.bit(ThisTurn))
-                    } else {
-                        HistoryReads::ATTACKS
-                    }
-                }
-                TriggerCondition::Draws { nth: Some(_), .. } => Player::CardsDrawn.bit(ThisTurn),
-                TriggerCondition::Casts { nth: Some(_), .. } => Player::SpellsCast.bit(ThisTurn),
-                TriggerCondition::GainsLife { nth: Some(_), .. } => Player::LifeGains.bit(ThisTurn),
-                _ => return,
-            }
-        } else if let Some(value) = node.downcast_ref::<EffectValue>() {
-            if self.skip_value == Some(std::ptr::from_ref(value)) {
-                self.skip_value = None;
-                return;
-            }
-            match value {
-                EffectValue::PermanentsEnteredThisTurn { .. } => HistoryReads::ENTERED_PERMANENTS,
-                EffectValue::TurnHistory { count, turn, .. } => Player::count_reads(*count, *turn),
-                EffectValue::AttackedThisTurn(_) | EffectValue::AttackedThisTurnBy { .. } => {
-                    HistoryReads::ATTACKS
-                }
-                EffectValue::DamageDealtThisTurn { .. } => HistoryReads::DAMAGE_DEALT_LOG,
-                _ => return,
-            }
-        } else if let Some(condition) = node.downcast_ref::<Condition>() {
-            match condition {
-                Condition::PermanentLeftThisTurn { nonland, .. } => if *nonland {
-                    Player::NonlandPermanentsLeft
-                } else {
-                    Player::PermanentsLeft
-                }
-                .bit(ThisTurn),
-                Condition::PerformedThisTurn { any_of, .. } => Player::performed_reads(any_of),
-                Condition::FirstOfTurn(TurnOccurrence::CombatPhase) => {
-                    Player::CombatPhases.bit(ThisTurn)
-                }
-                Condition::FirstOfTurn(TurnOccurrence::EndStep) => Player::EndSteps.bit(ThisTurn),
-                Condition::Compare { left, .. } if condition.is_default_attacked_this_turn() => {
-                    self.skip_value = Some(std::ptr::from_ref(left.as_ref()));
-                    Player::Attacked.bit(ThisTurn)
-                }
-                Condition::Compare { left, .. } if condition.is_land_entered_this_turn() => {
-                    self.skip_value = Some(std::ptr::from_ref(left.as_ref()));
-                    Player::LandEntered.bit(ThisTurn)
-                }
-                _ => return,
-            }
-        } else {
-            return;
-        };
-        self.reads.include(reads);
-    }
-
-    fn field(&mut self, _owner: &'static str, field: &'static str, value: &dyn Any) {
-        let set = value.downcast_ref::<bool>() == Some(&true);
-        let reads = match field {
-            "damaged_by" if value.downcast_ref::<Actor>().is_some_and(|a| !a.is_any()) => {
-                HistoryReads::DAMAGE_CONTROLLERS
-            }
-            "dealt_damage_this_turn" if set => HistoryReads::DAMAGE_TAKEN,
-            "has_dealt_damage_this_turn" if set => HistoryReads::DAMAGE_DEALT,
-            "counter_put_by_you_this_turn"
-                if value
-                    .downcast_ref::<Option<CounterKind>>()
-                    .is_some_and(Option::is_some) =>
-            {
-                HistoryReads::COUNTERS_PUT
-            }
-            "crewed_source_this_turn" | "attacked_this_turn" if set => {
-                if field == "attacked_this_turn" {
-                    HistoryReads::ATTACKS
-                } else {
-                    HistoryReads::CREWED
-                }
-            }
-            "entered_this_turn" if set => HistoryReads::ENTRY,
-            "from_battlefield_this_turn" | "put_into_graveyard_this_turn" if set => {
-                HistoryReads::GRAVEYARD_ARRIVAL
-            }
-            "discarded_this_turn" if set => HistoryReads::DISCARDED,
-            "token_name" | "emblem_key" | "back_face" | "result" => {
-                let name = value
-                    .downcast_ref::<String>()
-                    .or_else(|| value.downcast_ref::<Option<String>>()?.as_ref());
-                if let Some(name) = name {
-                    (self.dependency)(field, name);
-                }
-                return;
-            }
-            _ => return,
-        };
-        self.reads.include(reads);
-    }
-
-    fn variant(&mut self, ty: &'static str, name: &'static str) {
-        use HistoryTurn::{LastTurn, ThisTurn};
-        use PlayerHistoryFact as Player;
-
-        const DAYBOUND: &str = Keyword::Daybound.name();
-        const NIGHTBOUND: &str = Keyword::Nightbound.name();
-        let reads = match name {
-            "Expend" => Player::ManaSpentCasting.bit(ThisTurn),
-            "GraveyardTopMatching" => HistoryReads::GRAVEYARD_ORDER,
-            "ManaSpentToCast" => HistoryReads::MANA_SPENT,
-            "SpellManaFrom" => HistoryReads::MANA_SPENT.union(HistoryReads::MANA_SOURCES),
-            "TriggeringSpellManaFrom" => HistoryReads::MANA_SOURCES,
-            "CastThisTurn"
-            | "CastAnotherThisTurn"
-            | "FirstSpellOfGame"
-            | "CastAnotherNamedThisGame" => Player::SpellsCast.bit(ThisTurn),
-            "Surge" if ty == "AlternativeCost" => Player::SpellsCast.bit(ThisTurn),
-            "WarpedThisTurn" => Player::Warped.bit(ThisTurn),
-            "SetDayNight" => Player::SpellsCast.bit(LastTurn),
-            "AttackedThisCombat" => HistoryReads::ATTACKS,
-            "DealtCombatDamageBy" => HistoryReads::COMBAT_HITS,
-            "CrewedByThis" => HistoryReads::CREWED,
-            "PutCounterOnSourceThisTurn" => HistoryReads::SOURCE_COUNTERS_PUT,
-            "CreatureDamagedByThis" => HistoryReads::DAMAGE_PAIRS,
-            "DamagedBySourceInCombat" => HistoryReads::COMBAT_HITS,
-            "SourceDealtCombatDamage" => HistoryReads::SOURCE_COMBAT_DAMAGE,
-            "SourceDealtDamage" => HistoryReads::SOURCE_DAMAGE,
-            "SourceDamagedCreatureThisTurn" => HistoryReads::DAMAGE_PAIRS,
-            "DrawnThisTurn" => HistoryReads::DRAWN,
-            "ManaSpent" | "ColorsSpent" | "ColorsSpentToCast" | "NoteManaTypeSpent" => {
-                HistoryReads::MANA_SPENT
-            }
-            "BentAllFourThisTurn" => Player::Bent.bit(ThisTurn),
-            "FirstCoinFlipWins" => Player::FlippedCoin.bit(ThisTurn),
-            "ReuseExhaustOnceEachTurn" => Player::ExhaustActivations.bit(ThisTurn),
-            DAYBOUND | NIGHTBOUND => Player::SpellsCast.bit(LastTurn),
-            _ => return,
-        };
-        self.reads.include(reads);
-    }
-}
-
-fn catalog_reads() -> Vec<HistoryReads> {
-    let pack = default_content_pack();
-    let mut dependencies = Vec::with_capacity(pack.len());
-    let mut catalog = Vec::with_capacity(pack.len());
-    for definition in pack.definitions() {
-        let mut children = Vec::new();
-        catalog.push(HistoryReads::scan(definition, |field, name| {
-            children.push(match field {
-                "token_name" => pack.token_id(name),
-                "emblem_key" => pack.emblem_id(name),
-                _ => pack.definition_id(name),
-            });
-        }));
-        dependencies.push(children);
-    }
-
-    // Definitions may create each other. Propagate until no row gains a bit.
-    loop {
-        let mut changed = false;
-        for (id, children) in dependencies.iter().enumerate() {
-            let mut reads = catalog[id];
-            for &child in children {
-                reads.include(child.map_or(HistoryReads::ALL, |id| catalog[id.0 as usize]));
-            }
-            changed |= reads != catalog[id];
-            catalog[id] = reads;
-        }
-        if !changed {
-            return catalog;
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::{
+        ability::Condition,
+        walk::{Visitor, Walk},
+    };
+    use std::any::Any;
 
     #[test]
     fn catalog_history_readers() {
@@ -747,47 +450,41 @@ mod tests {
 
         // A new reader variant needs a catalog witness for the fact it reads.
         let cases = [
-            (HistoryReads::FIRST_TAP, "msh.captain_america_living_legend"),
-            (HistoryReads::DAMAGE_TAKEN, "fin.qutrub_forayer"),
-            (HistoryReads::DAMAGE_DEALT, "msh.red_guardian_super_soldier"),
-            (HistoryReads::COUNTERS_PUT, "msh.kid_loki"),
-            (HistoryReads::COUNTERS_PUT, "tdm.stalwart_successor"),
+            (HistoryMask::FIRST_TAP, "msh.captain_america_living_legend"),
+            (HistoryMask::DAMAGE_TAKEN, "fin.qutrub_forayer"),
+            (HistoryMask::DAMAGE_DEALT, "msh.red_guardian_super_soldier"),
+            (HistoryMask::COUNTERS_PUT, "msh.kid_loki"),
+            (HistoryMask::COUNTERS_PUT, "tdm.stalwart_successor"),
+            (HistoryMask::TARGETED_THIS_TURN, "blb.emberheart_challenger"),
+            (HistoryMask::SOURCE_DAMAGE, "tdm.karakyk_guardian"),
+            (HistoryMask::DRAWN, "leg.sylvan_library"),
+            (HistoryMask::ATTACKS, "khm.varragoth_bloodsky_sire"),
+            (HistoryMask::ENTRY, "fra.gallia_the_merrymaker"),
+            (HistoryMask::DAMAGE_PAIRS, "dka.predator_ooze"),
+            (HistoryMask::DAMAGE_CONTROLLERS, "neo.kumano_faces_kakkazan"),
+            (HistoryMask::COMBAT_HITS, "fin.blitzball"),
+            (HistoryMask::CREWED, "fin.balthier_and_fran"),
             (
-                HistoryReads::TARGETED_THIS_TURN,
-                "blb.emberheart_challenger",
-            ),
-            (HistoryReads::SOURCE_DAMAGE, "tdm.karakyk_guardian"),
-            (HistoryReads::DRAWN, "leg.sylvan_library"),
-            (HistoryReads::ATTACKS, "khm.varragoth_bloodsky_sire"),
-            (HistoryReads::ENTRY, "fra.gallia_the_merrymaker"),
-            (HistoryReads::DAMAGE_PAIRS, "dka.predator_ooze"),
-            (
-                HistoryReads::DAMAGE_CONTROLLERS,
-                "neo.kumano_faces_kakkazan",
-            ),
-            (HistoryReads::COMBAT_HITS, "fin.blitzball"),
-            (HistoryReads::CREWED, "fin.balthier_and_fran"),
-            (
-                HistoryReads::GRAVEYARD_ARRIVAL,
+                HistoryMask::GRAVEYARD_ARRIVAL,
                 "msh.night_nurse_healer_of_heroes",
             ),
             (
-                HistoryReads::SOURCE_COMBAT_DAMAGE,
+                HistoryMask::SOURCE_COMBAT_DAMAGE,
                 "fra.ruric_thar_magecrusher",
             ),
-            (HistoryReads::SOURCE_COUNTERS_PUT, "sos.fractal_tender"),
+            (HistoryMask::SOURCE_COUNTERS_PUT, "sos.fractal_tender"),
             (
-                HistoryReads::ENTERED_PERMANENTS,
+                HistoryMask::ENTERED_PERMANENTS,
                 "msh.iron_man_master_of_machines",
             ),
-            (HistoryReads::DISCARDED, "spm.spider_islanders"),
-            (HistoryReads::DISCARDED, "spm.norman_osborn"),
-            (HistoryReads::MANA_SPENT, "tle.toph_greatest_earthbender"),
-            (HistoryReads::MANA_SPENT, "tle.uncle_s_musings"),
-            (HistoryReads::MANA_SPENT, "fin.the_emperor_of_palamecia"),
-            (HistoryReads::MANA_SPENT, "sos.magmablood_archaic"),
-            (HistoryReads::MANA_SOURCES, "afr.devour_intellect"),
-            (HistoryReads::MANA_SOURCES, "hob.smaug_wicked_worm"),
+            (HistoryMask::DISCARDED, "spm.spider_islanders"),
+            (HistoryMask::DISCARDED, "spm.norman_osborn"),
+            (HistoryMask::MANA_SPENT, "tle.toph_greatest_earthbender"),
+            (HistoryMask::MANA_SPENT, "tle.uncle_s_musings"),
+            (HistoryMask::MANA_SPENT, "fin.the_emperor_of_palamecia"),
+            (HistoryMask::MANA_SPENT, "sos.magmablood_archaic"),
+            (HistoryMask::MANA_SOURCES, "afr.devour_intellect"),
+            (HistoryMask::MANA_SOURCES, "hob.smaug_wicked_worm"),
         ];
         let pack = default_content_pack();
         for (fact, key) in cases {
@@ -795,12 +492,12 @@ mod tests {
                 .definition_entries()
                 .find(|(_, row)| row.key == key)
                 .unwrap_or_else(|| panic!("missing catalog witness {key}"));
-            let reads = HistoryReads::definition(id);
-            assert_ne!(reads, HistoryReads::ALL, "{key} fell back to all reads");
+            let reads = pack.transitive_history(id);
+            assert_ne!(reads, HistoryMask::ALL, "{key} fell back to all reads");
             assert!(reads.reads(fact), "{key} is missing history bit {fact:?}");
-            if matches!(fact, HistoryReads::MANA_SPENT | HistoryReads::MANA_SOURCES) {
+            if matches!(fact, HistoryMask::MANA_SPENT | HistoryMask::MANA_SOURCES) {
                 assert!(
-                    HistoryReads::program(definition).reads(fact),
+                    crate::compiler::history(definition).reads(fact),
                     "{key}'s own rules should read {fact:?}"
                 );
             }
@@ -810,39 +507,40 @@ mod tests {
             .find(|(_, row)| row.key == "lci.thousand_moons_smithy")
             .expect("missing catalog witness lci.thousand_moons_smithy");
         assert!(
-            HistoryReads::definition(smithy_id).reads(HistoryReads::MANA_SOURCES),
+            pack.transitive_history(smithy_id)
+                .reads(HistoryMask::MANA_SOURCES),
             "lci.thousand_moons_smithy should inherit MANA_SOURCES from Barracks of the Thousand"
         );
         let (_, barracks) = pack
             .back_face_row(smithy_id)
             .expect("missing Barracks of the Thousand back face");
         assert!(
-            HistoryReads::program(barracks).reads(HistoryReads::MANA_SOURCES),
+            crate::compiler::history(barracks).reads(HistoryMask::MANA_SOURCES),
             "Barracks of the Thousand should read MANA_SOURCES"
         );
         for (id, definition) in pack.definition_entries() {
-            if let Some(read) = crate::cards::content_pack::spent_mana_read(id) {
-                let history = HistoryReads::program(definition);
+            if let Some(read) = pack.compiled(id, &definition.printed).unwrap().spent {
+                let history = crate::compiler::history(definition);
                 if read.colors || !read.sources {
                     assert!(
-                        history.reads(HistoryReads::MANA_SPENT),
-                        "{}'s payment receipt read is missing MANA_SPENT from HistoryReads",
+                        history.reads(HistoryMask::MANA_SPENT),
+                        "{}'s payment receipt read is missing MANA_SPENT from HistoryMask",
                         definition.key
                     );
                 }
                 if read.sources {
                     assert!(
-                        history.reads(HistoryReads::MANA_SOURCES),
-                        "{}'s payment receipt read is missing MANA_SOURCES from HistoryReads",
+                        history.reads(HistoryMask::MANA_SOURCES),
+                        "{}'s payment receipt read is missing MANA_SOURCES from HistoryMask",
                         definition.key
                     );
                 }
             }
         }
         assert!(
-            HistoryReads::mana_source_predicates()
+            HistoryMask::mana_source_predicates()
                 .iter()
-                .all(|predicate| !predicate.reads_source()),
+                .all(|predicate| !predicate.reads(crate::state::predicate::PredicateDomain::SOURCE)),
             "mana_source_predicates() is evaluated without a source in same_mana_source_reads"
         );
 
@@ -870,6 +568,8 @@ mod tests {
             // FirstOfTurn
             ("Genji Glove", Player::CombatPhases, ThisTurn),
             ("Y'shtola Rhul", Player::EndSteps, ThisTurn),
+            // BeginningOf SecondMain
+            ("Acrobatic Cheerleader", Player::PostcombatMains, ThisTurn),
             // SetDayNight, Daybound and Nightbound
             ("Into the Night", Player::SpellsCast, LastTurn),
             ("Fearful Villager", Player::SpellsCast, LastTurn),
@@ -893,8 +593,8 @@ mod tests {
                 LastTurn => ThisTurn,
             };
             for reads in [
-                HistoryReads::program(pack.definition(id).unwrap()),
-                HistoryReads::definition(id),
+                crate::compiler::history(pack.definition(id).unwrap()),
+                pack.transitive_history(id),
             ] {
                 assert!(
                     reads.reads_player(fact, turn),
@@ -909,7 +609,7 @@ mod tests {
             }
         }
         let forest = pack.definition_id("Forest").unwrap();
-        assert_eq!(HistoryReads::definition(forest), HistoryReads::default());
+        assert_eq!(pack.transitive_history(forest), HistoryMask::default());
     }
 
     /// Every key `Serialize` writes for a catalog row must be a field or
@@ -993,25 +693,25 @@ mod tests {
                 Condition::attacked_this_turn(),
                 Condition::attacked_with_this_turn(CardPredicate::creature()),
                 PlayerHistoryFact::Attacked,
-                HistoryReads::ATTACKS,
+                HistoryMask::ATTACKS,
             ),
             (
                 Condition::permanent_entered_this_turn(CardPredicate::land()),
                 Condition::permanent_entered_this_turn(CardPredicate::creature()),
                 PlayerHistoryFact::LandEntered,
-                HistoryReads::ENTERED_PERMANENTS,
+                HistoryMask::ENTERED_PERMANENTS,
             ),
         ] {
             let bit = fact.bit(HistoryTurn::ThisTurn);
-            let mut scan = crate::flow::layers::ReadSet::default();
+            let mut scan = crate::compiler::StateReads::default();
             scan.condition(&flag);
-            assert_eq!(scan.state.history, bit);
-            assert_eq!(HistoryReads::program(&flag), bit);
-            assert_eq!(HistoryReads::program(&filtered), objects);
+            assert_eq!(scan.history, bit);
+            assert_eq!(crate::compiler::history(&flag), bit);
+            assert_eq!(crate::compiler::history(&filtered), objects);
             let two = Condition::at_least(flag.at_least_one_value().unwrap().clone(), 2);
-            assert_eq!(HistoryReads::program(&two), objects);
+            assert_eq!(crate::compiler::history(&two), objects);
             assert_eq!(
-                HistoryReads::program(&Condition::AllOf(vec![flag, two])),
+                crate::compiler::history(&Condition::AllOf(vec![flag, two])),
                 bit.union(objects)
             );
         }

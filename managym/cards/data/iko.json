@@ -833,6 +833,32 @@
     "text_box": "Whenever you cast a noncreature spell, create an X/X blue Shark creature token with flying, where X is that spell's mana value.\nCycling {X}{1}{U} ({X}{1}{U}, Discard this card: Draw a card.)\nWhen you cycle this card, create an X/X blue Shark creature token with flying."
   },
   {
+    "key": "iko.sprite_dragon",
+    "scryfall_id": "281f6118-adb8-4a7d-9c77-5570f3399e6e",
+    "name": "Sprite Dragon",
+    "mana_cost": "{U}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Dragon"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying", "haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, haste\nWhenever you cast a noncreature spell, put a +1/+1 counter on this creature."
+  },
+  {
     "key": "iko.umori_the_collector",
     "scryfall_id": "75ac31e0-ac70-4ee6-b2b1-cc445ffa1da9",
     "name": "Umori, the Collector",

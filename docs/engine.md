@@ -1183,12 +1183,19 @@ See [how the policy reads names and references](observation-and-model.md#catalog
 ## Cards as programs
 
 Cards live in per-set authoring JSON files under [`managym/cards/data/`](../managym/cards/data/)
-(`<set>.json` for cards, `tokens.json`, `emblems.json`, and `meld_results.json`).
+(`<set>.json` for cards, `tokens.json`, `emblems.json`, `meld_results.json`,
+and `dungeons.json`).
 At build time, `managym/cards/build.rs` parses and validates every file and
-compiles the catalog into a compact binary blob (`OUT_DIR/cards.bin`) embedded
+compiles the catalog into compact binary blobs (`OUT_DIR/cards.bin`,
+`tokens.bin`, `emblems.bin`, `meld_results.bin`, and `dungeons.bin`) embedded
 via `include_bytes!` and decoded once into `OnceLock` as the engine's own
-`CardDefinition` values. There is still one card representation: no card text
-parser, no card-specific logic, no mirror structs, and no intermediate language.
+definition values. At registration, `ContentPack::register` runs
+`managym/src/compiler/` once per row to lower keyword triggers in place and
+record each face's dependencies, cast-completion predicate, and nonmodal
+clause counts in `CompiledFace`. Catalog decoding interns names and subtypes
+on the printed face itself so detached copies retain their symbols.
+There is still one card representation: no card text parser, no card-specific
+logic, no mirror structs, and no second copy of card programs.
 
 From [`managym/cards/data/lea.json`](../managym/cards/data/lea.json):
 
@@ -1227,6 +1234,16 @@ And a damage effect (such as `lea.lightning_bolt`):
 }
 ```
 
+[Dungeons](../managym/cards/data/dungeons.json) (CR 309) have one entry per
+`DungeonId`. List rooms from top to bottom, starting at index 0. Each room
+needs a `name` and nonempty `effects` validated like printed effects. The
+`next` arrows must point to distinct later rooms. The build checks that every
+room is reachable and exactly one room omits `next` (the bottommost room).
+
+`ContentPack` loads the graphs from `dungeons.bin`. Venturing moves the
+player's `PlayerDungeon` marker and enqueues the room's effects. Dungeon data
+stays outside `content_digest` on `0.4.x`.
+
 The authoring format (`managym/state/src/authoring.rs`, `authoring` feature) is
 a strict JSON serialization of `managym-state`'s types:
 
@@ -1257,10 +1274,15 @@ a strict JSON serialization of `managym-state`'s types:
   the engine.
 - **Strict validation and canonical formatting.** Unknown fields, duplicate
   keys, invalid mana strings, mismatched `<set>.` key prefixes, invalid CDAs,
-  runtime-only AST variants (such as `Effect::EnterRoom`,
-  `Effect::ChooseRingBearer`, and `Modification::SetLoyalty`),
-  and manually duplicated Ward/Vanishing/Fading triggers fail `cargo check -p managym-cards`
-  with the file, card key, and JSON path. Run `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`
+  runtime-only AST variants (all five runtime-only `Effect` ops — `BindColor`,
+  `RestoreController`, `EnterRoom`, `ChooseRingBearer`, and `Enlist` — plus
+  `Modification::SetLoyalty`), and manually duplicated Ward/Vanishing/Fading
+  triggers fail `cargo check -p managym-cards` with the file, card key, and
+  JSON path. For example, putting `"Enlist"` in a spell's effects produces
+  `unknown or misshapen Effect variant "Enlist"`. Programmatic registration
+  also rejects runtime-only effects in `compiler::lower`.
+
+  Run `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`
   from `managym/` to rewrite edited data files in canonical key and card order.
 - **Catalog invariants (`--test catalog`).** [`definitions.rs`](../managym/cards/tests/cards/definitions.rs)
   walks every card, back face, token, emblem, and meld result (including
@@ -1299,7 +1321,8 @@ a strict JSON serialization of `managym-state`'s types:
   - `AdditionalCostPaid(kind)` and `TimesAdditionalCostPaid(kind)` require a
     matching printed cost on the same face. In `0.4.x`, use `Kicked` for
     Kicker, Multikicker, Entwine and Optional, `TimesKicked` for kicker counts,
-    `OffspringPaid` for Offspring and `GiftPromised` for Gift. Bargain requires
+    `OffspringPaid` for Offspring and `GiftPromised` for Gift. The last two
+    identify specific costs through `Condition::additional_cost_paid()`. Bargain requires
     `{"AdditionalCostPaid": "Bargain"}` even though it sets the kicked bit.
   - Every authored activated ability must agree between CR 605.1a
     (`ActivatedAbilityDefinition::is_mana_ability` — no loyalty cost, no target
@@ -1329,6 +1352,8 @@ or keep the card JSON name of a Rust field that was renamed:
 | `then` | `Effect::OnNthResolutionThisTurn.effect` | Avoids colliding with the `"effect"` tag on `Effect`. |
 | `any_clause_of` | `ObjectClause.any_of` | Avoids colliding with `CardPredicate.any_of` flattened into the same object. |
 | `SelectCards` | `Effect::SelectObjects` | Card JSON keeps `"SelectCards"` for the effect now named `SelectObjects`. |
+| `{"Triggered": { ... }}` | `TriggeredAbility` | Card JSON, `cards.bin`, and `0.4.x` tokens keep the `Ability::Triggered` wrapper for the `TriggeredAbility` struct. |
+| `dealt_damage_this_turn` | `CardPredicate.was_dealt_damage_this_turn` | Card JSON, `cards.bin`, and `0.4.x` tokens keep `"dealt_damage_this_turn"` for the Rust flag renamed on `WirePredicate` (`predicate/wire.rs`) to distinguish it from `has_dealt_damage_this_turn`. |
 | `left_door_unlocked` | `RoomDoor::Left` | Matches the `Designation` wire name for the left Room door. |
 | `right_door_unlocked` | `RoomDoor::Right` | Matches the `Designation` wire name for the right Room door. |
 
@@ -1346,8 +1371,9 @@ graveyard restores Monica Rambeau.
 
 `TriggerCondition::Transforms` can match the permanent's resulting characteristics
 through a `CardPredicate`. Huntmaster of the Fells uses one ability for entry
-and for transforming back into its named front face. Both Werewolf upkeep
-wordings read `EffectValue::TurnHistory` from the same cast records. The front
+and for transforming back into its named front face. Use `"face_down": true`
+in a permanent predicate to match face-down status (CR 110.5, 708.2).
+Both Werewolf upkeep wordings read `EffectValue::TurnHistory` from the same cast records. The front
 checks the sum across players, and the back checks the most spells any one
 player cast during the preceding turn. The cast record also identifies that
 turn's active player, including when an extra turn keeps the same player active.
@@ -1546,10 +1572,10 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   or more modes for an activation emits one `FacedDilemma` event (CR 700.17).
 
   When `allow_repeat` permits repeated picks (CR 700.2d), each pick stays
-  in the ordered list. Give each targeted bullet an explicit
-  `Effect::TargetClause` so repeated picks get independent targets, even
-  when they name the same object. Copies keep the chosen modes (CR 700.2g)
-  and retarget the existing clauses.
+  in the ordered list. Each pick has independent targets, whether the
+  bullet infers a single target or declares explicit `Effect::TargetClause`
+  instructions. Repeated picks can name the same object. Copies keep the
+  chosen modes (CR 700.2g) and retarget the existing clauses.
 
   In [Foundations](../managym/cards/data/fdn.json), Seeker's Folly puts
   modes under `spell_effects` and Wardens of the Cycle pairs a modal trigger
@@ -1989,7 +2015,9 @@ source's own designation uses `Condition::SourceMatches` (for example,
 end-step solve trigger with `{"Not": {"if": "SourceMatches", "designation": "solved"}}`
 and its solved bonus with `{"if": "SourceMatches", "designation": "solved"}`).
 
-Use `SourceRelation` to compare a candidate with the asking ability's source.
+Use `"source_relation"` to compare a candidate with the asking ability's source
+(in Rust, `WirePredicate` lowers numeric and parity relations into
+`PredicateNode::Compare` leaves and the remaining relations into `RelKind`).
 
 ```jsonc
 // Banner of Kinship: "creatures you control of the chosen type"
@@ -2001,6 +2029,17 @@ Use `SourceRelation` to compare a candidate with the asking ability's source.
 // Emrakul / Worldspine Wurm: this exact arriving card off the battlefield
 {"source_relation": "This"}
 ```
+
+Card JSON keeps the flat [`WirePredicate`](../managym/state/src/predicate/wire.rs)
+shape. At load time each `CardPredicate` packs common tests into a
+`FastLeafMask` and records the facts it needs in `PredicateDomain`. The mask
+and remaining leaves must all match. The node also stores the alternatives
+and exclusions as shared child lists. Battlefield permanents, last known
+information and printed cards supply facts through `PredicateTarget`.
+
+In Rust, build a predicate with `CardPredicate::creature()`, for example,
+and add restrictions with `.with(|fields| fields.tapped = true)`. The builder
+recomputes the read mask, including the reads of any nested predicates.
 
 Every engine matching verb takes an `Asker` that identifies the source context.
 
@@ -2025,9 +2064,10 @@ game.object_matches_predicate(candidate, &CardPredicate::creature(), Asker::Rule
   Use `Asker::if_present` when the source may be unavailable during play.
   The catalog audit rejects source relations in slots that can run without it.
   [Catalog audit](../managym/cards/tests/cards/definitions.rs)
-- `CardPredicate::matches` checks the whole predicate, including
-  `any_of` and `none_of`, before matching. A missing required source triggers a
-  debug assertion and fails the entire predicate in release builds.
+- `PredicateDomain::SOURCE` records at lowering whether any branch — including
+  under `any_of` or `none_of` — requires a source. Before evaluating leaves, a
+  missing required source triggers a debug assertion and fails the entire
+  predicate in release builds.
 
 ### Object clauses
 
@@ -2338,7 +2378,7 @@ the next end step. Without a match, neither spell creates a trigger. Leaving
 the battlefield breaks the trigger's reference even if the card returns
 (CR 400.7).
 
-`HistoryReads::GRAVEYARD_ORDER` scans both admitted rosters in open games.
+`HistoryMask::GRAVEYARD_ORDER` scans both admitted rosters in open games.
 In closed games it never inspects private submitted cards; it enables only
 when a public rule (`GameSetup::closed_graveyard_order`) or publicly declared
 eligible cube/pool (such as a Pitfight `CardPool` or `SealedPacks::Cube`)
@@ -2365,6 +2405,7 @@ card or gained the life. The ability still belongs to its source controller.
 
 | Condition | Rules meaning |
 | --- | --- |
+| `AsCast(condition)` | The compiler schedules the condition for cast completion (CR 601.2i). The bound spell keeps the result in `CastConditions`. A stack copy clears it (CR 707.10). Use only inside `spell_effects`. Version 61 records one bit, so repeated reads must use the same inner condition. [Faerie Fencing](../managym/cards/data/woe.json) grants the extra `-3/-3` if its caster controlled a Faerie when casting finished, even if that Faerie leaves before resolution. |
 | `AttachedTo { attachment, host, predicate }` | At least one selected attachment is attached to a permanent matching both `host` and `predicate`. Set `"attachment": "This"` when the source itself is the attachment. |
 | `Compare` over `EffectValue::TurnHistory` | Compare a `TurnHistory` value against a threshold (`"op": "Ge"`) for player totals such as `NoncombatDamageTaken` (omitting `"turn"` for `ThisTurn` and `"aggregate"` for `Sum`). `SourceDealtCombatDamage` tracks the source's battlefield incarnation. `DealtCombatDamageBy` filters this turn's combat hits by their source at the time of damage. |
 | `Compare` over `EffectValue::PermanentsEnteredThisTurn` | Use `{"if": "Compare", "left": {"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Land"}}, "op": "Ge", "right": 1}` for a land entering under your control this turn. Set `"another": true` on the value to exclude the source, or raise `"right"` for thresholds such as Spider-UK’s two creatures. |
@@ -2601,8 +2642,18 @@ gets no reveal choice.
 | --- | --- |
 | `Target` | First in the active clause |
 | `Targets` | All in the active clause |
-| `ClauseTarget(i)` | All in clause `i` |
+| `ClauseTarget(i)` | All in clause `i` of the active segment |
 | `AllTargets` | All across clauses |
+
+Each mode pick and each spliced card gets its own segment, even on a repeat.
+`ClauseId { segment, local }` keeps that identity through copies and retargeting.
+Number `ClauseTarget(i)`, `PlayerSelector::TargetClause(i)` and all
+`TargetRelation` references from zero within the segment. For example, mode 4
+of [Quandrix Command](../managym/cards/data/stx.json) always numbers the
+player 0 and the graveyard cards 1. The cards require `{"OwnedByEarlier": 0}`.
+The shuffle uses `{"TargetClause": 0}` for the player and `{"ClauseTarget": 1}`
+for the cards. `DistinctFromEarlier` excludes targets only within its segment,
+so different modes or splices can target the same object (CR 115.3, 702.47).
 
 A declined or wholly illegal clause selects nothing. `Except::Target`
 excludes every present target of the active clause. Damage and counter
@@ -2681,8 +2732,8 @@ The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests
   clause in scope. Keep indexed reads within the placed clauses and outside
   `ForEachTarget`.
 - At most one mandatory later clause may depend on an earlier one.
-  A mandatory `DistinctFromEarlier` clause requires every earlier clause
-  to have a minimum of at most one.
+  A mandatory `DistinctFromEarlier` clause requires every earlier clause in the
+  same segment to have a minimum of at most one.
 - Use `TargetChooser::TriggeringPlayer` and `BoundController::TriggeringPlayer`
   only in triggered abilities.
 - Put `TargetRequirement.condition` only on a players-only first clause.
@@ -2966,6 +3017,13 @@ Comeuppance proposes its retaliation as a separate damage event (CR 615.5).
 If opposing effects keep generating mandatory retaliation, the event pipeline
 can draw the game before the current spell finishes resolving (CR 104.4b).
 [Anti-Venom](../managym/cards/data/spm.json) · [Nine Lives](../managym/cards/data/m21.json) · [Comeuppance](../managym/cards/data/c14.json)
+
+`DamageTransform::AtLeast` and dynamic `DamageTransform::Add(EffectValue)` evaluate
+live when the damage event would occur (`EvaluationTime::Continuous`), never at
+entry or cast time. For example, [Ojer Axonil, Deepest Might](../managym/cards/data/lci.json)
+uses `{"AtLeast": {"value": "Property", "of": "This", "property": "Power"}}`:
+pumping Ojer Axonil from 4 to 6 power before a red noncombat damage source
+resolves raises 1 damage to an opponent to 6.
 
 [Soul-Scar Mage](../managym/cards/data/akh.json) uses
 `{"ReplaceWithCounters": "minus_one_minus_one"}` for noncombat damage your
@@ -4268,9 +4326,18 @@ and `{0}` with three or more.
 
   Both statics and records check the casting zone, spell predicate, and
   `"condition"`. Conditions and dynamic amounts use the effect's
-  controller. The engine locks matching one-shot modifiers when it fixes the
-  price (CR 601.2f) and spends them when casting completes. Live records
-  expose the filter, origin, price change, floor, and condition through
+  controller. `Modification::SpellCost` locks its amount when
+  `ApplyContinuous` resolves (`EvaluationTime::ResolutionStart`, CR 608.2h).
+  If you have lost 3 life when [Rowan, Scion of War](../managym/cards/data/woe.json)'s
+  ability resolves, the discount stays at `{3}` even if you lose more life.
+  Each copy locks its own amount.
+
+  Printed `StaticAbility::CostModification` and one-shot
+  `Modification::NextSpellCost` grants read their amounts when the matching
+  spell's price is fixed (CR 601.2f). This is when affinity from
+  [Don & Raph, Hard Science](../managym/cards/data/tmt.json) counts artifacts.
+  The engine spends matching one-shot modifiers when casting completes.
+  Live records expose the filter, origin, price change, floor and condition through
   `ContinuousEffectData.description` and `.program`.
 - **Changes.** `CostChange::Increase` and `CostChange::Reduce` take a
   `ManaAmount` — `{"Generic": <value>}` for a number or `EffectValue`, or
@@ -4351,7 +4418,9 @@ Use `{"Activated": {"source": <predicate>}}` for abilities of matching sources.
 `Only` list. After binding, an activation predicate can read only the card
 types, subtypes, and colors captured at activation.
 [Cargo Ship](../managym/cards/data/fin.json) uses `{"card_type": "Artifact"}`
-for both `Spell` and `Activated` spending.
+for both `Spell` and `Activated` spending. Include `"UnlockDoor"` or
+`"TurnFaceUp"` in `Only` to permit the corresponding special action
+(CR 116.2b, 116.2k).
 
 For subtype restrictions, list `{"Spell": {"subtype": "Angel"}}` or both
 `{"Spell": {"subtype": "Ally"}}` and `{"Activated": {"source": {"subtype": "Ally"}}}`
@@ -5179,9 +5248,23 @@ it:
 | Ability on the stack | CR 113, 602, 603 | `StackObject::ActivatedAbility`, `StackObject::TriggeredAbility` | source, effects and choices; not an `Object` |
 | Emblem | CR 114 | `Object` with `ObjectKind::Emblem`, from an `EmblemDefinition` | its own abilities in its controller’s command zone |
 
-`Card` is a small `Copy` value written once at setup: `owner`, `definition`
-and the `PublicId` observations show for it. `GameState::cards` holds both
-main decks, both sideboards, and any starting command-zone cards and never grows.
+`Card` is a small `Copy` value: `owner`, `definition` and the `PublicId`
+observations show for it. `GameState::cards` (`CardVec`) stores both main decks,
+both sideboards, and any starting command-zone cards in a dense initial slice,
+and appends cards created during play (such as conjured cards or opened booster
+packs) to a `CardId`-sorted copy-on-write tail. Every `CardId` stays equal to
+its card's object slot, so lookups between cards and objects stay arithmetic
+and serialized `CardId` numbers stay unchanged.
+
+An ordinary front-face object on its own printing needs no `Object.form`.
+Other appearances use a boxed `ObjectForm`. Its `CopiableForm` distinguishes
+a printed face, inset, Room or meld from a copy with its own `CopyEffect`.
+Only a pair of faces stores an `Orientation`. A transforming token can apply
+exceptions to each raw face as it turns, or a copy effect can supply both
+faces. A copied Room keeps its combined card separately from the physical
+printing it will return to on a zone change. A `FaceDownForm` mask hides the
+shown face without discarding it. Emblems and conspiracies can also retain
+a `ValueChoice`.
 
 An object's kind is fixed when the object is made. A copy of a permanent spell
 resolves into a token (CR 111.12, 608.3f): the permanent is a new object of
@@ -6060,9 +6143,13 @@ and sideboard counts. Permanent and keyword counter timestamps are inputs to
 layer evaluation. The legacy `CardData.x` field is empty on non-stack
 cards.
 
-`HistoryReads` gates the turn and card history in node programs and
-`Answers` edges. Viewer event logs and decision-memory recordings stay
-separate. For cross-turn inference see [belief and memory](belief-and-memory.md).
+`HistoryMask` gates the turn and card history projected into node programs
+and `Answers` edges. In open games, `ContentPack::transitive_history` includes
+facts read by reachable token, emblem, meld and back-face definitions. Closed
+games use `HistoryMask::closed` regardless of the hidden decklists.
+Viewer event logs and decision-memory recordings stay separate. For
+cross-turn inference see
+[belief and memory](belief-and-memory.md).
 The [field inventory](../managym/src/policy_input/coverage.rs) checks the
 admitted vocabulary for every object history bit and projects each player
 history bit in isolation for both the current and previous turn.
@@ -6856,5 +6943,6 @@ shuffles.
 | Replay verification and records | [`managym/recording.py`](../managym/recording.py), [`managym/replay.py`](../managym/replay.py), [`manabot/sim/replay.py`](../manabot/sim/replay.py) |
 | Possible worlds | [`possible_worlds.rs`](../managym/src/possible_worlds.rs) |
 | Cards and rules types | [`managym/cards/data/`](../managym/cards/data/), [`managym/state/`](../managym/state/) |
+| Definition lowering and masks | [`managym/src/compiler/`](../managym/src/compiler/) |
 | Worlds | [`world.rs`](../managym/src/world.rs), [WORLDS.md](../WORLDS.md) |
 | Python bindings | [`managym/src/python/`](../managym/src/python/), `managym` |

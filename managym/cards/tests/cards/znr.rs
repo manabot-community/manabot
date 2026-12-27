@@ -391,10 +391,8 @@ fn felidar_retreat_grants_vigilance_without_counters_but_not_to_a_late_creature(
             controlled_by: managym::state::ability::Actor::You,
             effects_only: true,
             kind: Some(CounterKind::PlusOnePlusOne),
-            predicate: CardPredicate {
-                named: Some("Gray Ogre".into()),
-                ..CardPredicate::creature()
-            },
+            predicate: CardPredicate::creature()
+                .with(|fields| fields.named = Some("Gray Ogre".into())),
             multiplier: 0,
             additional: 0,
             who: managym::state::ability::Actor::AnyPlayer,
@@ -582,7 +580,7 @@ fn glasspool_chosen_name_matches_only_the_face_cast_or_played() {
     use managym::{
         agent::action::Action,
         state::{
-            ability::{Ability, Actor, Effect, TriggerCondition},
+            ability::{Actor, Effect, TriggerCondition, TriggeredAbility},
             card::SpellProfile,
             predicate::{CardPredicate, SourceRelation},
         },
@@ -597,10 +595,7 @@ fn glasspool_chosen_name_matches_only_the_face_cast_or_played() {
         choose_entry_value(&mut s, name);
         let spyglass = s.battlefield_permanents_named(0, "Sorcerous Spyglass")[0];
         let source = card_of(&s, spyglass);
-        let named = CardPredicate {
-            source_relation: Some(SourceRelation::ChosenName),
-            ..Default::default()
-        };
+        let named = CardPredicate::default().with_source(SourceRelation::ChosenName);
         // Use the Spyglass's real name choice with both event predicates.
         // Their different life gains identify which face matched.
         for (condition, amount) in [
@@ -610,7 +605,7 @@ fn glasspool_chosen_name_matches_only_the_face_cast_or_played() {
             inject_ability(
                 &mut s,
                 source,
-                Ability::Triggered {
+                TriggeredAbility {
                     condition,
                     intervening_if: None,
                     program: vec![Effect::gain_life(amount)].into(),

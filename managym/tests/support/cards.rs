@@ -560,7 +560,7 @@ pub fn assert_sets_juggernaut_characteristics(
         vec![CardType::Creature],
         "{aura}: no longer an artifact"
     );
-    assert_eq!(set.subtypes, vec![subtype.to_string()], "{aura}");
+    assert_eq!(set.subtypes.as_slice(), [subtype], "{aura}");
     assert_eq!(set.colors, colors.iter().copied().collect(), "{aura}");
     assert_eq!(set.pt(), (1, 1), "{aura}");
     assert!(
@@ -633,7 +633,10 @@ pub fn assert_vehicle_subtype_replaced(aura: &str, subtype: &str) {
     cast(&mut s, aura);
     assert!(s.choose_target(Target::Permanent(vehicle)));
     settle(&mut s);
-    assert_eq!(s.game().characteristics(vehicle).subtypes, [subtype]);
+    assert_eq!(
+        s.game().characteristics(vehicle).subtypes.as_slice(),
+        [subtype]
+    );
 }
 
 pub fn assert_optional_revealed_search(name: &str, eligible: &[&str], excluded: &[&str]) {
@@ -1921,20 +1924,18 @@ pub fn typecycling_is_cycling(card: &str, land: &str) {
     use managym::{
         agent::action::{Action, ActionSpaceKind},
         state::{
-            ability::{Ability, Effect, TriggerCondition},
+            ability::{Effect, TriggerCondition, TriggeredAbility},
             zone::ZoneType,
         },
     };
 
     let mut s = five_color_setup(&[card]);
     let cycler = force_new_card_in_hand(&mut s, 0, card);
-    s.game_mut().state[cycler]
-        .abilities
-        .push(Ability::Triggered {
-            condition: TriggerCondition::YouCycleThis,
-            intervening_if: None,
-            program: vec![Effect::gain_life(1)].into(),
-        });
+    s.game_mut().state[cycler].abilities.push(TriggeredAbility {
+        condition: TriggerCondition::YouCycleThis,
+        intervening_if: None,
+        program: vec![Effect::gain_life(1)].into(),
+    });
     let life = s.life(0);
     s.set_player_mana_pool(0, "1");
     activate_card(&mut s, cycler, 0);
@@ -2161,13 +2162,15 @@ pub fn triomes_become_mountains_under_magus_of_the_moon(lands: &[Triome]) {
 
 /// "Whenever you investigate, you gain 1 life." (CR 701.16a)
 pub fn watch_investigations(s: &mut Scenario, player: usize) {
-    use managym::state::ability::{Ability, Actor, Effect, KeywordAction, TriggerCondition};
+    use managym::state::ability::{
+        Actor, Effect, KeywordAction, TriggerCondition, TriggeredAbility,
+    };
     let bear = s.force_permanent_on_battlefield(player, "Bear Cub");
     let object = crate::inspect::card_of(s, bear);
     crate::game::inject_ability(
         s,
         object,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::Performs {
                 who: Actor::You,
                 any_of: vec![KeywordAction::Investigate],

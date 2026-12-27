@@ -7,7 +7,7 @@ use super::{
     reach, until, Action, ActionSpaceKind, Env, Recipe, Seat, State,
 };
 use managym::state::{
-    ability::{Ability, TriggerCondition, TriggerSubject},
+    ability::{TriggerCondition, TriggerSubject, TriggeredAbility},
     card::{EntryScope, PrintedCharacteristics, ReplacementEffect},
     effect::{Affected, Modification},
     game_object::{PermanentId, PlayerId},
@@ -177,7 +177,7 @@ fn add_distinct_lands(own: &mut Seat, n: usize) {
 
 fn is_simple_mana_land(card: &PrintedCharacteristics) -> bool {
     // These lands start in play, so their own entry effects never run.
-    let entry_trigger = |Ability::Triggered { condition, .. }: &Ability| {
+    let entry_trigger = |TriggeredAbility { condition, .. }: &TriggeredAbility| {
         matches!(
             condition,
             TriggerCondition::EntersTheBattlefield {
@@ -238,7 +238,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
         let Some(object) = state.permanents[id].as_ref().map(|p| p.object) else {
             continue;
         };
-        let name = state[object].name.clone();
+        let name = state[object].name.to_string();
         let p = state.permanents[id].as_mut().unwrap();
         p.without_continuous_control = false;
         match (recipe.state.as_str(), name.as_str()) {

@@ -990,6 +990,8 @@ class PlayerTurnHistory:
     life_gained: int
     creatures_died: int
     creatures_left: int
+    foods_sacrificed: int
+    descended: int
     nontoken_creatures_died: int
     permanents_left: int
     nonland_permanents_left: int
@@ -1018,6 +1020,7 @@ class PlayerTurnHistory:
     max_attack_batch_power: int
     combat_phases: int
     end_steps: int
+    postcombat_mains: int
     life_lost: int
 
 class RestrictedMana:

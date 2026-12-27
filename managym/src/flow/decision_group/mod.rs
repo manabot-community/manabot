@@ -574,7 +574,7 @@ fn format_offer_label(
     let spell_name = |object: ObjectId| -> String {
         default_content_pack()
             .spell_definition(&game.state[object], action.spell_profile())
-            .map(|def| def.name.clone())
+            .map(|def| def.name.to_string())
             .unwrap_or_else(|| game.observed_object_name(object))
     };
     let perm_name = |permanent| -> String {
@@ -637,7 +637,12 @@ fn format_offer_label(
                     .unwrap_or_else(|| game.observed_object_name(*object))
             )
         }
-        Action::UnlockDoor { object, door, .. } => {
+        Action::UnlockDoor { object, door, .. } | Action::LockDoor { object, door, .. } => {
+            let verb = if matches!(action, Action::LockDoor { .. }) {
+                "Lock"
+            } else {
+                "Unlock"
+            };
             let half = game.state[*object]
                 .copiable_face()
                 .split_halves()
@@ -649,8 +654,8 @@ fn format_offer_label(
                     }
                 });
             match half {
-                Some(half) => format!("Unlock {}", half.name),
-                None => "Unlock door".into(),
+                Some(half) => format!("{verb} {}", half.name),
+                None => format!("{verb} door"),
             }
         }
         Action::Suspend { object, .. } => {

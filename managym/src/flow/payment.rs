@@ -65,7 +65,7 @@ impl SacrificeCandidate {
         let mut names = BTreeMap::new();
         ids.filter_map(move |id| {
             let name = if let Some(board) = board {
-                let name = board.view(id).name.as_str();
+                let name = board.view(id).name;
                 if name.is_empty() {
                     return None;
                 }
@@ -101,8 +101,11 @@ pub enum Operation<A = Box<EffectiveActivation>> {
         next_spell_costs: Vec<Timestamp>,
     },
     Activation {
-        #[serde(skip_serializing_if = "Vec::is_empty")]
-        chosen_modes: Vec<usize>,
+        #[serde(
+            flatten,
+            serialize_with = "crate::state::stack_object::serialize_ability_modes"
+        )]
+        bound: crate::state::bound_program::BoundProgram,
         source: ActivationSource,
         ability_index: usize,
         #[serde(
@@ -128,7 +131,7 @@ impl<A> Operation<A> {
         x: i32,
     ) -> Self {
         Self::Activation {
-            chosen_modes: Vec::new(),
+            bound: Default::default(),
             source,
             ability_index,
             ability,
@@ -185,6 +188,8 @@ pub enum CostComponent {
     AnyOf(Vec<Vec<CostComponent>>),
     Exile {
         what: ObjectSelector,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        linked: bool,
     },
     /// Behold `remaining` more distinct matching cards (CR 701.4a); with
     /// `exile`, each is exiled and linked to the spell's permanent.
@@ -326,6 +331,14 @@ fn alternative_cost(toward: &Toward) -> bool {
     *toward == Toward::Alternative
 }
 
+fn exile_toward(linked: bool) -> Toward {
+    if linked {
+        Toward::LinkedExile
+    } else {
+        Toward::Printed
+    }
+}
+
 impl CostComponent {
     pub(super) fn check_graveyard_threshold(&self) -> Result<(), &'static str> {
         match self {
@@ -455,7 +468,7 @@ impl CostComponent {
     /// Whether this return requires a tapped permanent, so mana abilities may
     /// tap one before it is chosen (CR 601.2g-h, 702.188a).
     pub(crate) fn is_tapped_return(&self) -> bool {
-        matches!(self, Self::ReturnToHand(cost, _) if cost.predicate.tapped)
+        matches!(self, Self::ReturnToHand(cost, _) if cost.predicate.requires_tapped())
     }
 
     /// Every way to pay `components`, choosing one branch of each `AnyOf`,
@@ -617,7 +630,10 @@ impl CostComponent {
             PaymentCost::ReturnToHand(cost) => {
                 vec![Self::ReturnToHand(cost.clone(), Toward::Printed)]
             }
-            PaymentCost::Exile { what } => vec![Self::Exile { what: what.clone() }],
+            PaymentCost::Exile { what, linked } => vec![Self::Exile {
+                what: what.clone(),
+                linked: *linked,
+            }],
             PaymentCost::RemoveCounters {
                 from,
                 kind: Some(kind),
@@ -643,7 +659,7 @@ impl CostComponent {
             // creature sacrificed.
             PaymentCost::SacrificePowerX(cost) if let Some(x) = cast_x => {
                 let mut cost = cost.clone();
-                cost.predicate.min_power = Some(i32::from(x));
+                cost.predicate.update(|w| w.min_power = Some(i32::from(x)));
                 vec![Self::Sacrifice(cost, Toward::Casualty)]
             }
             // Fixed to a count once X is announced (`with_announced_x`).
@@ -1353,6 +1369,13 @@ impl<A> Payment<A> {
             } else {
                 self.owed.remove(0);
             }
+        } else if let CostComponent::Forage { exiled } = self.owed[0] {
+            self.receipt.contribute(object, How::Exiled, Toward::Forage);
+            if exiled + 1 < FORAGE_CARDS {
+                self.owed[0] = CostComponent::Forage { exiled: exiled + 1 };
+            } else {
+                self.owed.remove(0);
+            }
         } else {
             self.help_paid(object, How::Exiled, Toward::Delve, Color::Generic);
         }
@@ -1451,7 +1474,7 @@ impl TappedReturn {
         components: &[CostComponent],
     ) -> impl Iterator<Item = (&SacrificeCost, Toward)> {
         components.iter().filter_map(|component| match component {
-            CostComponent::ReturnToHand(cost, toward) if cost.predicate.tapped => {
+            CostComponent::ReturnToHand(cost, toward) if cost.predicate.requires_tapped() => {
                 Some((cost, *toward))
             }
             _ => None,
@@ -1765,10 +1788,9 @@ impl Game {
             BeholdTypeOption::Group(group, _) => *scope = Some(group),
             BeholdTypeOption::Type(name) => {
                 payment.owed[0] = CostComponent::Behold {
-                    predicate: Box::new(CardPredicate {
-                        subtype: Some(name.into()),
-                        ..(**predicate).clone()
-                    }),
+                    predicate: Box::new(
+                        (**predicate).with(|fields| fields.subtype = Some(name.into())),
+                    ),
                     remaining: *count,
                     exile: false,
                     creature_type: Some(name.to_owned()),
@@ -1840,6 +1862,28 @@ impl Game {
             .chain(owed.iter().filter_map(|part| part.fixed_departure(source)))
             .filter_map(|object| self.state.permanent_of(object))
             .collect()
+    }
+
+    fn forage_foods<'a>(
+        &'a self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        frame: &'a EffectFrame,
+        receipt: &PaymentReceipt,
+        owed: &[CostComponent],
+    ) -> impl Iterator<Item = ObjectId> + 'a {
+        static FOOD: std::sync::LazyLock<SacrificeCost> =
+            std::sync::LazyLock::new(forage_food_cost);
+        let claimed = self.claimed_departures(source, receipt, owed);
+        self.cost_candidates(
+            player,
+            How::Sacrificed,
+            &FOOD.predicate,
+            Asker::Frame(frame),
+        )
+        .filter(move |id| !claimed.contains(id))
+        .filter(|&id| self.can_pay_toward(id, Toward::Forage))
+        .filter_map(|id| self.permanent_object(id))
     }
 
     pub(crate) fn cost_objects(
@@ -1919,7 +1963,7 @@ impl Game {
                     }
                 })
                 .collect(),
-            CostComponent::Exile { what } => self.select(what, frame),
+            CostComponent::Exile { what, .. } => self.select(what, frame),
             CostComponent::ExileFromGraveyard { predicate, .. }
             | CostComponent::ExileFromGraveyardSymbols { predicate, .. }
             | CostComponent::ExileFromGraveyardCardTypes { predicate, .. } => self
@@ -1930,6 +1974,16 @@ impl Game {
                 .graveyard_objects(player)
                 .filter(unreserved_graveyard_cards(receipt))
                 .collect(),
+            // CR 701.61a: a Food to sacrifice, or graveyard cards to exile
+            // while three can be.
+            CostComponent::Forage { exiled } => {
+                let mut objects = Vec::new();
+                if *exiled == 0 {
+                    objects.extend(self.forage_foods(player, source, frame, receipt, owed));
+                }
+                objects.extend(self.forage_cards(player, receipt, None, *exiled, &[]));
+                objects
+            }
             CostComponent::Behold { predicate, .. } => self
                 .behold_candidates(player, source, predicate)
                 .filter(|object| {
@@ -2084,16 +2138,26 @@ impl Game {
         }
         let frame = self.cost_frame(player, Some(source));
         let receipt = PaymentReceipt::default();
-        // CR 118.10: identical sacrifices share one set of distinct candidates.
-        // Only mixed costs need to match competing claims on the same object.
-        if let CostComponent::Sacrifice(cost, _) = first {
-            if !cost.distinct_names
-                && parts.len() > 1
-                && parts[1..].iter().all(|part| part.borrow() == first)
-            {
-                let candidates =
-                    self.cost_objects(player, Some(source), &frame, first, &receipt, &[]);
-                return candidates.len() >= cost.count.saturating_mul(parts.len());
+        // CR 118.10: identical sacrifices share one pool. Other costs (e.g.
+        // forage) still need checking, but only competing departures need matching.
+        let mut claims = parts.iter().map(Borrow::borrow).filter(|part| {
+            matches!(
+                part,
+                CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(..)
+            ) || part.fixed_departure(Some(source)).is_some()
+        });
+        let mut counted_sacrifices = false;
+        if let Some(part @ CostComponent::Sacrifice(cost, _)) = claims.next() {
+            if !cost.distinct_names {
+                let copies = claims.try_fold(1usize, |n, other| (other == part).then_some(n + 1));
+                if let Some(copies) = copies.filter(|&n| n > 1) {
+                    let candidates =
+                        self.cost_objects(player, Some(source), &frame, part, &receipt, &[]);
+                    if candidates.len() < cost.count.saturating_mul(copies) {
+                        return false;
+                    }
+                    counted_sacrifices = true;
+                }
             }
         }
         let mut departures = Vec::new();
@@ -2106,6 +2170,7 @@ impl Game {
                 (&mut hand_slots, cards, count)
             } else {
                 match part {
+                    CostComponent::Sacrifice(..) if counted_sacrifices => continue,
                     CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => (
                         &mut departures,
                         self.cost_objects(player, Some(source), &frame, part, &receipt, &[]),
@@ -2190,7 +2255,7 @@ impl Game {
                 cost.count -= 1;
                 cost.count == 0
             }
-            CostComponent::Exile { .. } => {
+            CostComponent::Exile { linked, .. } => {
                 let Some(exiled) = self
                     .latest_appearance(object)
                     .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
@@ -2200,7 +2265,7 @@ impl Game {
                 let paid = exiled
                     .departed
                     .map_or(exiled.arrival.id(), |prior| prior.id());
-                receipt.contribute(paid, How::Exiled, Toward::Printed);
+                receipt.contribute(paid, How::Exiled, exile_toward(*linked));
                 true
             }
             // CR 701.59a, CR 601.2h: the chosen cards leave together when
@@ -2218,8 +2283,20 @@ impl Game {
                 *value = value.saturating_add(gained);
                 false
             }
+            // CR 701.61a: a Food sacrificed finishes the forage; exiled
+            // cards stay in the graveyard until the third commits.
+            CostComponent::Forage { exiled } => {
+                if self.state.permanent_of(object).is_some() {
+                    receipt.contribute(object, How::Sacrificed, Toward::Forage);
+                    return true;
+                }
+                receipt.contribute(object, How::Exiled, Toward::Forage);
+                *exiled += 1;
+                *exiled >= FORAGE_CARDS
+            }
             CostComponent::Reveal(_) => {
                 self.reveal_hand_cards(player, &[object]);
+                receipt.contribute(object, How::Revealed, Toward::Printed);
                 true
             }
             CostComponent::Behold {
@@ -2274,7 +2351,7 @@ impl Game {
                 candidates
                     .iter()
                     .filter_map(|&object| self.state.permanent_of(object))
-                    .map(|id| board.view(id).name.as_str()),
+                    .map(|id| board.view(id).name),
                 limit,
             )
         })
@@ -2402,6 +2479,20 @@ impl Game {
                 *min_value,
                 *value,
             ),
+            CostComponent::Forage { exiled } => {
+                // CR 701.61a: after the first exile only the exile route remains.
+                let needed = usize::from(FORAGE_CARDS - exiled);
+                self.graveyard_objects(player)
+                    .filter(unreserved_graveyard_cards(receipt))
+                    .take(needed)
+                    .count()
+                    == needed
+                    || (*exiled == 0
+                        && self
+                            .forage_foods(player, source, frame, receipt, &[])
+                            .next()
+                            .is_some())
+            }
             CostComponent::ExileFromGraveyardCardTypes {
                 min_types, types, ..
             } => {
@@ -2662,6 +2753,15 @@ impl Game {
         }
     }
 
+    /// CR 701.61a: each Food sacrificed, or three cards exiled, is a forage.
+    fn emit_foraged(&mut self, player: PlayerId, receipt: &PaymentReceipt) {
+        let foraged = receipt.contributed(How::Sacrificed, Toward::Forage).count()
+            + receipt.contributed(How::Exiled, Toward::Forage).count() / usize::from(FORAGE_CARDS);
+        for _ in 0..foraged {
+            self.emit(GameEvent::Foraged { player });
+        }
+    }
+
     /// The cost of a resolution payment is paid: spend its once-each-turn
     /// option, then run the "if paid" branch before the rest of `frame`.
     /// The branch reads the objects this payment's printed cost took from `frame.spent`
@@ -2681,6 +2781,7 @@ impl Game {
         }
         let counters = self.removed_counter_events(payment.player, &payment.receipt);
         debug_assert!(counters.is_ok());
+        self.emit_foraged(payment.player, &payment.receipt);
         let exiles = self.reserved_exile_proposals(&payment.receipt);
         debug_assert!(exiles.is_ok());
         let cost_events: Vec<_> = counters
@@ -2943,15 +3044,82 @@ impl Game {
                 .filter_map(|id| self.permanent_object(id)),
             );
         }
-        let Operation::Spell { object: spell, .. } = payment.operation else {
-            unreachable!("forage pays for a spell")
-        };
-        let cards =
-            self.graveyard_choices(self.graveyard_payers(player, spell), FORAGE_CARDS - exiled);
-        if !cards.is_empty() && self.can_pay_with_mana_abilities(player, payment.mana().0, None) {
+        let (_, excluded) = self.graveyard_exile_source(&payment.operation);
+        // CR 601.2h: a chosen discard or sacrifice can supply a forage card.
+        let arrivals = self.graveyard_arrivals(player, payment);
+        let remaining = FORAGE_CARDS - exiled;
+        let cards = self.forage_cards(player, &payment.receipt, excluded, exiled, &arrivals);
+        if !cards.is_empty()
+            && self.forage_cards_leave_payable(player, payment, &cards, &arrivals, remaining)
+        {
             objects.extend(cards);
         }
         objects
+    }
+
+    /// Whether exiling the forage's graveyard cards leaves the rest of the
+    /// payment payable. Delve, convoke and other help, and a trailing
+    /// graveyard exile, are priced on a fork without the exiled cards
+    /// (CR 601.2g–h); a plain mana cost keeps the direct check.
+    fn forage_cards_leave_payable(
+        &self,
+        player: PlayerId,
+        payment: &Payment,
+        cards: &[ObjectId],
+        arrivals: &[ObjectId],
+        remaining: u8,
+    ) -> bool {
+        let trailing = &payment.owed[1..];
+        let graveyard_cost = trailing.iter().any(|part| {
+            matches!(
+                part,
+                CostComponent::ExileFromGraveyard { .. } | CostComponent::CollectEvidence { .. }
+            )
+        });
+        if !graveyard_cost && self.payment_help(player, payment).is_empty() {
+            return self.can_pay_with_mana_abilities(player, payment.mana().0, None);
+        }
+        let mut fork = self.clone();
+        let take = usize::from(remaining);
+        let from_graveyard = take.saturating_sub(arrivals.len());
+        let in_graveyard = cards.iter().filter(|card| !arrivals.contains(card));
+        for card in in_graveyard.take(from_graveyard) {
+            if let Some(appearance) = fork.latest_appearance(*card) {
+                let _ = fork.move_appearance(appearance, ZoneType::Exile);
+            }
+        }
+        if graveyard_cost {
+            let spent = take.min(arrivals.len());
+            if fork
+                .graveyard_shortfall(
+                    player,
+                    &payment.operation,
+                    Some(trailing),
+                    &arrivals[spent..],
+                )
+                .is_some()
+            {
+                return false;
+            }
+        }
+        fork.modeled_payment_possible(player, payment, None)
+    }
+
+    fn forage_cards(
+        &self,
+        player: PlayerId,
+        receipt: &PaymentReceipt,
+        excluded: Option<ObjectId>,
+        exiled: u8,
+        arrivals: &[ObjectId],
+    ) -> Vec<ObjectId> {
+        self.graveyard_choices(
+            self.graveyard_objects(player)
+                .chain(arrivals.iter().copied())
+                .filter(|&object| Some(object) != excluded)
+                .filter(unreserved_graveyard_cards(receipt)),
+            FORAGE_CARDS - exiled,
+        )
     }
 
     /// Graveyard cards to choose from, in definition order so
@@ -3224,7 +3392,11 @@ impl Game {
     /// A priority probe excludes the spell itself before it moves to the stack
     /// (CR 601.2a). A pending payment also excludes cards already reserved for
     /// exile (CR 601.2h).
-    pub(crate) fn graveyard_payers(&self, player: PlayerId, spell: ObjectId) -> Vec<ObjectId> {
+    pub(crate) fn graveyard_payers(
+        &self,
+        player: PlayerId,
+        spell: ObjectId,
+    ) -> impl Iterator<Item = ObjectId> + '_ {
         let reserved = self
             .paying()
             .filter(|(_, payment, _)| payment.operation.spell() == Some(spell))
@@ -3232,30 +3404,12 @@ impl Game {
         self.state
             .zone_cards(ZoneType::Graveyard, player)
             .map(|card| self.state.object_of(card))
-            .filter(|object| {
+            .filter(move |object| {
                 *object != spell
                     && !reserved.is_some_and(|receipt| {
                         reserved_graveyard_exiles(receipt).any(|paid| paid == *object)
                     })
             })
-            .collect()
-    }
-
-    pub(crate) fn graveyard_payers_count(&self, player: PlayerId, spell: ObjectId) -> usize {
-        let reserved = self
-            .paying()
-            .filter(|(_, payment, _)| payment.operation.spell() == Some(spell))
-            .map(|(_, payment, _)| &payment.receipt);
-        self.state
-            .zone_cards(ZoneType::Graveyard, player)
-            .map(|card| self.state.object_of(card))
-            .filter(|object| {
-                *object != spell
-                    && !reserved.is_some_and(|receipt| {
-                        reserved_graveyard_exiles(receipt).any(|paid| paid == *object)
-                    })
-            })
-            .count()
     }
 
     pub(crate) fn graveyard_payers_excluding<'a>(
@@ -3588,6 +3742,10 @@ impl Game {
         let cost = self
             .effective_spell_cost(player, object, cast, Some(targets))
             .unwrap_or_default();
+        let taxed = self.effective_spell_life_cost(player, object, cast, Some(targets));
+        if taxed > 0 {
+            after_mana.push(CostComponent::Life(taxed));
+        }
         let help = self
             .spell_help_source(object, cast, &cost)
             .live(self, player);
@@ -4219,6 +4377,9 @@ impl Game {
                         .next()
                         .is_some()
                     }),
+                    CostComponent::Exile { what, .. } => !self
+                        .exile_payment_choices(player, &payment, what, Some(object))
+                        .is_empty(),
                     _ => self
                         .announced_cost_objects(player, &payment, &component)
                         .contains(&object),
@@ -4254,10 +4415,10 @@ impl Game {
                 // Like a sacrifice, a permanent chosen for exile leaves only
                 // once mana abilities are done, so it may tap for this cost
                 // first (CR 601.2g-h).
-                if matches!(component, CostComponent::Exile { .. }) && permanent.is_some() {
+                if let (CostComponent::Exile { linked, .. }, Some(_)) = (&component, permanent) {
                     payment
                         .receipt
-                        .contribute(object, How::Exiled, Toward::Printed);
+                        .contribute(object, How::Exiled, exile_toward(*linked));
                     payment.owed.remove(0);
                 } else if self.pay_cost_object(
                     player,
@@ -4293,26 +4454,21 @@ impl Game {
                     *remaining -= 1;
                 }
             }
-            CostComponent::Forage { exiled } => {
+            CostComponent::Forage { .. } => {
                 if !self.forage_objects(player, &payment).contains(&object) {
                     return Err(AgentError(
                         "not a Food or graveyard card to forage with".into(),
                     ));
                 }
-                if permanent.is_some() {
-                    payment
-                        .receipt
-                        .contribute(object, How::Sacrificed, Toward::Forage);
+                // A permanent already chosen for sacrifice can arrive in the graveyard.
+                if permanent.is_none()
+                    || self.graveyard_arrivals(player, &payment).contains(&object)
+                {
+                    return self.choose_graveyard_exile(player, payment, object);
+                }
+                if self.pay_cost_object(player, &mut payment.owed[0], &mut payment.receipt, object)
+                {
                     payment.owed.remove(0);
-                } else {
-                    payment
-                        .receipt
-                        .contribute(object, How::Exiled, Toward::Forage);
-                    if exiled + 1 < FORAGE_CARDS {
-                        payment.owed[0] = CostComponent::Forage { exiled: exiled + 1 };
-                    } else {
-                        payment.owed.remove(0);
-                    }
                 }
             }
             CostComponent::ExileFromGraveyard { .. } => unreachable!("handled before cloning"),
@@ -4740,13 +4896,23 @@ impl Game {
         }
         let mut events: Vec<_> = self.returned_permanent_moves(&payment.receipt).collect();
         events.extend(self.blight_counter_events(player, &payment.receipt));
-        events.extend(
-            payment
-                .receipt
-                .contributed(How::Exiled, Toward::Printed)
-                .filter(|object| self.state.permanent_of(*object).is_some())
-                .map(|object| self.zone_move_proposal(object, ZoneType::Exile, Default::default())),
-        );
+        for paid in payment.receipt.contributions() {
+            if paid.how != How::Exiled
+                || !matches!(paid.toward, Toward::Printed | Toward::LinkedExile)
+            {
+                continue;
+            }
+            let object = paid.object;
+            if self.state.permanent_of(object).is_some() {
+                events.push(self.zone_move_proposal(object, ZoneType::Exile, Default::default()));
+            } else if self.object_lki(object).is_some() {
+                // A card exiled from a graveyard moved when chosen; only a
+                // permanent with last-known information left after choice.
+                return Err(AgentError(
+                    "a permanent chosen for exile has left the battlefield".into(),
+                ));
+            }
+        }
         for object in payment.receipt.reserved_hand_exiles() {
             if !self.state.zones.contains(object, ZoneType::Hand, player) {
                 return Err(AgentError(
@@ -4851,6 +5017,7 @@ impl Game {
             }
         }
         self.commit_announced_taps(player, &payment)?;
+        self.emit_foraged(player, &payment.receipt);
         for object in payment.receipt.paid_as(How::Unattached).collect::<Vec<_>>() {
             if let Some(id) = self.state.permanent_of(object) {
                 self.detach_permanent(id);
@@ -4871,7 +5038,7 @@ impl Game {
                 ability,
                 copiable_ability,
                 answers,
-                chosen_modes,
+                bound,
                 x,
             } => {
                 let cycling = ability.cycling;
@@ -4891,7 +5058,7 @@ impl Game {
                         permanent,
                         ability_index,
                         *ability,
-                        chosen_modes,
+                        bound,
                         x,
                         tap,
                     )?,
@@ -4900,7 +5067,7 @@ impl Game {
                         card,
                         ability_index,
                         *ability,
-                        chosen_modes,
+                        bound,
                         &payment.receipt,
                         x,
                     )?,
@@ -4967,6 +5134,7 @@ impl Game {
                                 How::Beheld
                                 | How::Blighted
                                 | How::Chosen
+                                | How::Revealed
                                 | How::Unattached
                                 | How::CounterRemoved(_) => {
                                     unreachable!("not a source cost")
@@ -5251,6 +5419,9 @@ impl Game {
                 )
                 .filter_map(|permanent| self.permanent_object(permanent))
                 .collect();
+        }
+        if let CostComponent::Exile { what, .. } = component {
+            return self.exile_payment_choices(player, payment, what, None);
         }
         let source = self.payment_source_object(&payment.operation);
         let frame = self.cost_frame(player, source);
@@ -5556,10 +5727,7 @@ fn reserved_graveyard_exiles(receipt: &PaymentReceipt) -> impl Iterator<Item = O
 pub(super) fn forage_food_cost() -> SacrificeCost {
     SacrificeCost {
         count: 1,
-        predicate: CardPredicate {
-            subtype: Some("Food".into()),
-            ..Default::default()
-        },
+        predicate: CardPredicate::subtype("Food"),
         another: false,
         attached_to_source: false,
         distinct_names: false,

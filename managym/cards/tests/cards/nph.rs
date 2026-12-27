@@ -1112,7 +1112,7 @@ fn torpor_orb_leaves_as_enters_choices_alone() {
     use managym::{
         flow::decision::Decision,
         state::{
-            ability::{Ability, Effect},
+            ability::{Effect, TriggeredAbility},
             card::{ReplacementEffect, ValueChoiceKind},
             permanent::ValueChoice,
         },
@@ -1127,7 +1127,7 @@ fn torpor_orb_leaves_as_enters_choices_alone() {
             kind: ValueChoiceKind::Color,
             look_at_opponent_hand: false,
         });
-    fixture.abilities = vec![Ability::enters(vec![Effect::draw_cards(1.into())])];
+    fixture.abilities = vec![TriggeredAbility::enters(vec![Effect::draw_cards(1.into())])];
     s.set_player_mana_pool(0, "2R");
     let hand = s.zone_size(0, managym::state::zone::ZoneType::Hand);
     cast_card(&mut s, card);
