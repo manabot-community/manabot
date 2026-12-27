@@ -251,7 +251,7 @@
           "label": "Cast Man-o'-War"
         }
       ],
-      "digest": "c45944effcafbace0311baa7bf3d6ff268890e6871fde8a773612a5a1be09086",
+      "digest": "5822386ebee06aa736cadc641345ae61e2da21e1d060a7373cfd3ce363f854bc",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.choose_target",
@@ -2358,7 +2358,7 @@
           "label": "Pass priority"
         }
       ],
-      "digest": "3288a32a6f7bfb672128139cc1320900e02da0d5a2fda4dcd81db824f499b4b6",
+      "digest": "0e5b5a02efa6187634f5fbc12a24e64901794e6a2168c4896b89c24b7dc7c50e",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.discard",
@@ -3918,7 +3918,7 @@
           "label": "Target Savannah Lions"
         }
       ],
-      "digest": "b87b37d45dde7b461221f48ffa64a49d89dae6bd5221637c6195732ebd31c60b",
+      "digest": "df334752a7e2f6d8d84ec4012d75ed0eb672c05965642d1fa9750a5303091619",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.pay_or_not",

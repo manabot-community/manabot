@@ -659,6 +659,26 @@ impl Game {
     }
 }
 
+impl crate::state::predicate::CombatRelations for Game {
+    fn blocked_by(&self, blocker: ObjectId, attacker: ObjectId) -> bool {
+        let Some(combat) = &self.state.combat else {
+            return false;
+        };
+        let Some(attacker) = self.state.permanent_of(attacker) else {
+            return false;
+        };
+        // Permanent IDs are never reused, so a sacrificed blocker still
+        // matches its entry in this combat (CR 608.2h).
+        let Some(blocker) = self.permanent_or_lki(blocker) else {
+            return false;
+        };
+        combat
+            .attacker_to_blockers
+            .get(&attacker)
+            .is_some_and(|blockers| blockers.contains(&blocker))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

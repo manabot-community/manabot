@@ -8570,6 +8570,7 @@ mod payment_tests {
                 Effect::OptionalPayment {
                     cost: Box::new(cost),
                     repeat: false,
+                    max_times: None,
                     if_paid: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                     if_declined: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 },
@@ -8592,6 +8593,7 @@ mod payment_tests {
             vec![Effect::OptionalPayment {
                 cost: Box::new(PaymentCost::Mana(ManaCost::parse("1W"))),
                 repeat: true,
+                max_times: None,
                 if_paid: vec![],
                 if_declined: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],

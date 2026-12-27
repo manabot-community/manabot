@@ -101,6 +101,7 @@ impl CostModification {
     pub fn amount(&self) -> Option<&EffectValue> {
         let amount = match &self.change {
             CostChange::Increase(amount) | CostChange::Reduce { amount, .. } => amount,
+            CostChange::IncreaseLife(value) => return Some(value),
             CostChange::Alternative(_) | CostChange::Loyalty(_) => return None,
         };
         match amount {
@@ -127,6 +128,9 @@ impl CostModification {
                 }
                 ManaAmount::Mana(_) => {}
             },
+            CostChange::IncreaseLife(value) => {
+                *value = EffectValue::Fixed(read(value).max(0));
+            }
             CostChange::Alternative(_) | CostChange::Loyalty(_) => {}
         }
         Arc::new(locked)
@@ -458,6 +462,8 @@ pub enum CostChange {
     },
     Alternative(ManaCost),
     Loyalty(i32),
+    /// An additional cost of paying this much life (CR 118.8, 601.2f).
+    IncreaseLife(EffectValue),
 }
 
 #[cfg(test)]

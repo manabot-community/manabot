@@ -40,7 +40,7 @@ use crate::{
             PrintedCharacteristics, ReplacementEffect, Restriction, SpellProfile, StaticAbility,
             StaticRestriction, StaticScope,
         },
-        cost_modification::{CastOrigin, CostChange, CostSubject},
+        cost_modification::{CastOrigin, CostChange, CostSubject, CostTarget},
         effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
@@ -559,6 +559,8 @@ pub(super) struct PlayerPlayRules {
     pub alternatives: Vec<AlternativeGrant>,
     pub scavenge_grants: usize,
     pub spell_cost_modifiers: Vec<CostModifierSource>,
+    /// Additional life for targeting the source itself, keyed by its current appearance.
+    pub target_life_costs: BTreeMap<ObjectId, Vec<CostModifierSource>>,
     pub activation_cost_modifiers: Vec<CostModifierSource>,
     /// Plotting is a special action, not an activated ability (CR 116.2k), so
     /// activation reducers never touch it.
@@ -1179,6 +1181,17 @@ impl Game {
                         for (seat, rules) in play_rules.iter_mut().enumerate() {
                             if modifier.who.includes(controller, PlayerId(seat)) {
                                 let modifiers = match modifier.subject {
+                                    CostSubject::Spells { .. }
+                                        if matches!(
+                                            modifier.change,
+                                            CostChange::IncreaseLife(_)
+                                        ) && matches!(
+                                            modifier.target,
+                                            Some(CostTarget::This)
+                                        ) =>
+                                    {
+                                        rules.target_life_costs.entry(object_id).or_default()
+                                    }
                                     CostSubject::Spells { .. } => &mut rules.spell_cost_modifiers,
                                     CostSubject::Activated { .. }
                                     | CostSubject::ThisActivated { .. } => {
@@ -2254,6 +2267,7 @@ impl Game {
                 lands_you_control: None,
                 token_name_you_control: None,
                 room_name_you_control: None,
+                combat: Some(self),
                 power: None,
                 controller: None,
                 object: None,
@@ -2296,6 +2310,7 @@ impl Game {
             lands_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
+            combat: Some(self),
             power: predicate
                 .reads(PredicateDomain::SOURCE_POWER)
                 .then(|| {
@@ -4271,6 +4286,7 @@ impl Game {
             token_name_you_control: Some(&token_name),
             legendary_name_you_control: Some(&legendary_name),
             room_name_you_control: Some(&room_name),
+            combat: Some(self),
             ..source
         }))
     }

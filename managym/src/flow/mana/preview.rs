@@ -833,6 +833,7 @@ mod tests {
                     "1",
                 ))),
                 repeat: false,
+                max_times: None,
                 if_paid: Vec::new(),
                 if_declined: Vec::new(),
             }],
@@ -865,6 +866,7 @@ mod tests {
             vec![Effect::OptionalPayment {
                 cost: Box::new(crate::state::ability::PaymentCost::Mana(ManaCost::default())),
                 repeat: false,
+                max_times: None,
                 if_paid: Vec::new(),
                 if_declined: Vec::new(),
             }],

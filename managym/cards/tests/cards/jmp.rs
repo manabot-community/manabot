@@ -98,3 +98,93 @@ fn two_bruvacs_quadruple_opponent_mill() {
     settle(&mut s);
     assert_eq!(s.zone_size(1, ZoneType::Graveyard), before + 12);
 }
+
+fn witch_end_step(
+    gain_life: bool,
+    creature_in_graveyard: bool,
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::ObjectId,
+) {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{library_card, permanent_named},
+        play::{activate_first, enter_and_settle, settle, spend_colorless},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Witch of the Moors", "Gray Ogre", "Cat Collector"]);
+    s.force_permanent_on_battlefield(0, "Witch of the Moors");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre = library_card(&s, 0, "Gray Ogre");
+    let ogre = if creature_in_graveyard {
+        move_card(&mut s, ogre, ZoneType::Graveyard)
+    } else {
+        ogre
+    };
+    if gain_life {
+        enter_and_settle(&mut s, "Cat Collector");
+        let food = permanent_named(&s, "Food Token");
+        activate_first(&mut s, food);
+        spend_colorless(&mut s);
+        settle(&mut s);
+    }
+    s.advance_to_step(StepKind::End);
+    (s, ogre)
+}
+
+#[test]
+fn witch_of_the_moors_sacrifices_and_raises_only_after_life_was_gained() {
+    use crate::support::play::settle;
+    use managym::agent::action::ActionSpaceKind;
+    use managym::state::zone::ZoneType;
+
+    let (mut s, ogre) = witch_end_step(true, true);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(managym::state::game_object::Target::GraveyardCard(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, ogre),
+        Some(ZoneType::Hand)
+    );
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+}
+
+#[test]
+fn witch_of_the_moors_does_nothing_without_life_gain() {
+    use managym::state::zone::ZoneType;
+
+    let (s, _) = witch_end_step(false, true);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+}
+
+/// "Up to one" target: with no creature card to choose, the opponent still
+/// sacrifices a creature and nothing returns.
+#[test]
+fn witch_of_the_moors_still_makes_opponents_sacrifice_with_no_target() {
+    use crate::support::play::settle;
+    use managym::state::zone::ZoneType;
+
+    let (mut s, _) = witch_end_step(true, false);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+}
+
+/// Oracle ruling: if the chosen graveyard target is illegal as the ability
+/// resolves, the ability does not resolve and opponents sacrifice nothing.
+#[test]
+fn witch_of_the_moors_fizzles_entirely_when_its_target_is_gone() {
+    use crate::support::{game::move_card, play::settle};
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let (mut s, ogre) = witch_end_step(true, true);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    move_card(&mut s, ogre, ZoneType::Exile);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}

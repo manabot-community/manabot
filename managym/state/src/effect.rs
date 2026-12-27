@@ -1437,7 +1437,7 @@ impl SpellCostRecord {
                 amount: ManaAmount::Mana(_) | ManaAmount::Repeated { .. },
                 ..
             } => Self::ManaReduction as u8,
-            CostChange::Alternative(_) | CostChange::Loyalty(_) => 0,
+            CostChange::Alternative(_) | CostChange::Loyalty(_) | CostChange::IncreaseLife(_) => 0,
         };
         price | one_shot
     }

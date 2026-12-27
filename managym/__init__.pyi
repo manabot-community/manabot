@@ -991,6 +991,7 @@ class PlayerTurnHistory:
     creatures_died: int
     creatures_left: int
     foods_sacrificed: int
+    descended: int
     nontoken_creatures_died: int
     permanents_left: int
     nonland_permanents_left: int
