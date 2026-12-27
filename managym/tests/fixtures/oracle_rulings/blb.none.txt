@@ -45,14 +45,3 @@ blb.ravine_raider
 blb.seedpod_squire
 blb.shrike_force
 blb.stickytongue_sentinel
-blb.galewind_moose
-blb.glidedive_duo
-blb.hazardroot_herbalist
-blb.head_of_the_homestead
-blb.hivespine_wolverine
-blb.huskburster_swarm
-blb.knightfisher
-blb.lifecreed_duo
-blb.mabel_heir_to_cragflame
-blb.mind_drill_assailant
-blb.mindwhisker

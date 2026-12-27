@@ -11674,11 +11674,13 @@ mod osteomancer_adept {
         s.game_mut().scenario_refresh_priority().unwrap();
         activate(&mut s);
         assert!(!can_cast(&s, oculus));
-        // A Food pays the forage.
+        // A Food pays the forage; the six Bolts cannot be offered for forage
+        // because Abhorrent Oculus needs all six for its own exile cost.
         let food = food(&mut s);
         s.game_mut().scenario_refresh_priority().unwrap();
         assert!(can_cast(&s, oculus));
         cast_card(&mut s, oculus);
+        assert_eq!(crate::support::inspect::offered_cards(&s), vec![food]);
         select_card(&mut s, food);
         while matches!(
             s.action_space().kind,
@@ -11698,6 +11700,58 @@ mod osteomancer_adept {
         s.game_mut().scenario_refresh_priority().unwrap();
         activate(&mut s);
         assert!(can_cast(&s, oculus));
+        cast_card(&mut s, oculus);
+        while matches!(
+            s.action_space().kind,
+            managym::agent::action::ActionSpaceKind::Modal
+                | managym::agent::action::ActionSpaceKind::LookAndSelect
+        ) {
+            s.step_action(0);
+        }
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let oculus = permanent_of(&s, now(&s, oculus)).expect("the Oculus resolved by exile");
+        assert_eq!(counters_of(&s, oculus, CounterKind::Finality), 1);
+    }
+
+    #[test]
+    fn teval_delve_and_forage_never_count_graveyard_cards_twice() {
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            "Osteomancer Adept",
+            "Teval, Arbiter of Virtue",
+            "Gray Ogre",
+            "Lightning Bolt",
+        ]);
+        let adept = s.force_permanent_on_battlefield(0, "Osteomancer Adept");
+        clear_summoning_sickness(&mut s, adept);
+        s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        for _ in 0..3 {
+            plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s);
+        s.set_player_mana_pool(0, "R");
+        // With {R} and 3 other graveyard cards, foraging by exile would leave
+        // nothing to delve Gray Ogre's {2}.
+        assert!(!can_cast(&s, ogre));
+        // A Food pays forage so two Bolts can delve {2}; Bolts aren't offered for forage.
+        let food = food(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, ogre));
+        cast_card(&mut s, ogre);
+        assert_eq!(crate::support::inspect::offered_cards(&s), vec![food]);
+        select_card(&mut s, food);
+        while matches!(
+            s.action_space().kind,
+            managym::agent::action::ActionSpaceKind::Modal
+                | managym::agent::action::ActionSpaceKind::LookAndSelect
+        ) {
+            s.step_action(0);
+        }
+        settle(&mut s);
+        let ogre = permanent_of(&s, now(&s, ogre)).expect("the Ogre resolved");
+        assert_eq!(counters_of(&s, ogre, CounterKind::Finality), 1);
     }
 
     #[test]
