@@ -15894,4 +15894,109 @@ mod review_gaps {
                 .has(managym::state::card::Keyword::Indestructible));
         }
     }
+
+    fn gathering_with_artifact_and_enchantment(option: usize) -> Scenario {
+        let mut s = five_color_setup(&["Season of Gathering", "Gray Ogre", "Bonesplitter", "Pacifism"]);
+        s.force_permanent_on_battlefield(1, "Bonesplitter");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let aura = s.force_permanent_on_battlefield(1, "Pacifism");
+        s.game_mut().state.permanents[aura]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(ogre_card));
+        cast(&mut s, "Season of Gathering");
+        super::seasons::choose_modes(&mut s, &[1]);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        s.step_action(option);
+        settle(&mut s);
+        s
+    }
+
+    #[test]
+    fn season_of_gathering_artifact_choice_destroys_artifacts_and_spares_enchantments() {
+        let s = gathering_with_artifact_and_enchantment(0);
+        assert!(s.battlefield_permanents_named(1, "Bonesplitter").is_empty());
+        assert_eq!(s.battlefield_permanents_named(1, "Pacifism").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    }
+
+    #[test]
+    fn season_of_gathering_enchantment_choice_destroys_enchantments_and_spares_artifacts() {
+        let s = gathering_with_artifact_and_enchantment(1);
+        assert_eq!(s.battlefield_permanents_named(1, "Bonesplitter").len(), 1);
+        assert!(s.battlefield_permanents_named(1, "Pacifism").is_empty());
+    }
+
+    /// CR 707.10: a copy of a flashed-back spell is not cast, so it gets no counter.
+    #[test]
+    fn forked_otterball_antics_makes_an_otter_without_a_counter() {
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&["Otterball Antics", "Fork"]);
+        let card = plant_in_graveyard(&mut s, 0, "Otterball Antics");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::cast_card(&mut s, card);
+        spend_colorless(&mut s);
+        let antics = crate::support::inspect::top_spell(&s).object;
+        let fork = crate::support::game::force_new_card_in_hand(&mut s, 1, "Fork");
+        s.pass_priority();
+        crate::support::play::cast_card(&mut s, fork);
+        assert!(s.choose_target(Target::StackSpell(antics)));
+        crate::support::play::pay_rest(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        let [copied] = s.battlefield_permanents_named(1, "Otter Token")[..] else {
+            panic!("the copy makes one Otter for the Fork's controller")
+        };
+        assert_eq!(
+            crate::support::inspect::counters_of(&s, copied, CounterKind::PlusOnePlusOne),
+            0
+        );
+        resolve_top(&mut s);
+        settle(&mut s);
+        let [own] = s.battlefield_permanents_named(0, "Otter Token")[..] else {
+            panic!("the original makes one Otter")
+        };
+        assert_eq!(
+            crate::support::inspect::counters_of(&s, own, CounterKind::PlusOnePlusOne),
+            1
+        );
+    }
+
+    /// CR 707.10: a copy of a flashed-back Ruthless Negotiation draws nothing.
+    #[test]
+    fn forked_ruthless_negotiation_draws_no_card_for_the_copy() {
+        let mut s = five_color_setup(&["Ruthless Negotiation", "Fork"]);
+        let card = plant_in_graveyard(&mut s, 0, "Ruthless Negotiation");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::cast_card(&mut s, card);
+        crate::support::play::target_opponent(&mut s);
+        spend_colorless(&mut s);
+        let spell = crate::support::inspect::top_spell(&s).object;
+        let fork = crate::support::game::force_new_card_in_hand(&mut s, 1, "Fork");
+        s.pass_priority();
+        crate::support::play::cast_card(&mut s, fork);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        crate::support::play::pay_rest(&mut s);
+        let held = hand(&s, 1).len();
+        resolve_top(&mut s);
+        answer_sacrifices(&mut s);
+        assert_eq!(hand(&s, 1).len(), held, "the copy is not a flashback cast");
+    }
+
+    #[test]
+    fn starfall_invocation_gift_does_not_return_a_creature_exiled_instead_of_dying() {
+        let mut s = five_color_setup(&["Starfall Invocation", "Gray Ogre", "Rest in Peace"]);
+        s.force_permanent_on_battlefield(1, "Rest in Peace");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        cast(&mut s, "Starfall Invocation");
+        pay_or_decline(&mut s, true);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
 }
