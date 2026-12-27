@@ -4708,27 +4708,32 @@ impl ObjectSelector {
 
     /// Recognize the same unrestricted selection used by counts and thresholds.
     pub fn as_each_you_control(&self) -> Option<&CardPredicate> {
-        self.unrestricted_each_clause()?
+        self.as_each_you_control_except(None)
+    }
+
+    /// A controlled battlefield selection with exactly the given exclusion.
+    pub fn as_each_you_control_except(&self, except: Option<&Except>) -> Option<&CardPredicate> {
+        self.each_clause_except(except)?
             .sole_battlefield_predicate(Whose::controlled_by(Actor::You))
     }
 
     pub fn as_each_zone_card(&self, zone: ZoneType) -> Option<(Actor, &CardPredicate)> {
-        self.unrestricted_each_clause()?
+        self.each_clause_except(None)?
             .sole_zone_owner_predicate(zone)
     }
 
-    fn unrestricted_each_clause(&self) -> Option<&ObjectClause> {
+    fn each_clause_except(&self, expected: Option<&Except>) -> Option<&ObjectClause> {
         match self {
             Self::Each(each) => match &**each {
                 EachSelector {
                     clause,
                     controller: None,
-                    except: None,
+                    except,
                     max_mana_value: None,
                     exact_mana_value: None,
                     max_toughness: None,
                     min_power: None,
-                } => Some(clause),
+                } if except.as_ref() == expected => Some(clause),
                 _ => None,
             },
             _ => None,
