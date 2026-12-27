@@ -19,6 +19,7 @@ import argparse
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from importlib import import_module
 import json
 import os
 from pathlib import Path
@@ -196,6 +197,8 @@ def play_deck_eval_batch(
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     """Declare Etude replay-verified benchmarks when stage decks have been materialized."""
     del state
+    # Etude loads this file via runpy; its callbacks must come from the importable module.
+    module = import_module(f"experiments.{EXPERIMENT}")
     decks_dir = Path(os.environ.get("MANABOT_DECK_SEARCH_DIR", str(DEFAULT_RUN_DIR)))
     jobs: list[EvalJob] = []
     referees = (
@@ -224,7 +227,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                             Seating(
                                 name=f"{bench_name}-p{idx + 1}-r{rep + 1}",
                                 players=(player, player),
-                                config=SearchDeckEvalDeal(
+                                config=module.SearchDeckEvalDeal(
                                     population=pop,
                                     stage=stage,
                                     pool_index=idx,
@@ -238,7 +241,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                         )
                 jobs.append(
                     EvalJob(
-                        play_batch=play_deck_eval_batch,
+                        play_batch=module.play_deck_eval_batch,
                         checkpoints=(),
                         tournament=Benchmark(
                             name=bench_name,
@@ -263,13 +266,11 @@ def report() -> Report:
     return Report(
         title="Zero-human-data search-based deckbuilder ceiling on TLA, FDN, and unseen DFT",
         summary=(
-            "Completed $0.00 M4 Max MLX measurement across 96 held-out Limited pools "
-            "(TLA/FDN/unseen DFT, 3,072/3,072 replay-verified games, 0 failed). "
-            "Escaping 4-color soup alone (Stage A) hits 39.6%/39.3% vs 7-win human "
-            "builds; Stage C core+swap search reaches 42.71% (geo-fast) / 42.97% "
-            "(independent tla-pure-rl, -0.26 pp Goodhart gap) and 46.9%/52.3% on FDN, "
-            "while max_steps=24 V(s) pre-filtering (Stage D) fails (Spearman 0.08-0.14, "
-            "-6.51 pp vs Stage C on tla-pure-rl)."
+            "Zero-human deck search reaches ~43% vs 7-win human builds from the same "
+            "pools (Stage C: 42.7% geo-fast / 43.0% independent referee, 96 TLA/FDN/DFT "
+            "pools, $0 M4 Max), short of the 45-50% goal. Most of the gain is the "
+            "0-game deepest-2-color core (39.6%); search adds +3 pp [-2.6, +8.9], "
+            "clear only on FDN. Step-24 V(s) pre-filtering is rejected (-6.5 pp vs Stage C)."
         ),
         tier="experiment",
         verdict="kept",

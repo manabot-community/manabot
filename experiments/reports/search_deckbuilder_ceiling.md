@@ -1,12 +1,26 @@
 # Zero-Human-Data Search-Based Deckbuilder Ceiling (`TLA`, `FDN`, Unseen `DFT`)
 
+Zero-human deck search gets to about 43% against 7-win human decks built from the same pools. That falls short of the 45–50% we hoped for. Most of the gain comes from one step that plays no games: build from the pool's deepest two colors instead of four-color soup. The search on top adds roughly 3 pp, and we can't separate that from noise.
+
+| Stage C vs. 7-win humans | `geo-fast u2500` (search pilot) | `tla-pure-rl-s91002` (independent referee) |
+| --- | ---: | ---: |
+| Pooled, 96 pools | 42.7% [38.0, 47.4] | 43.0% [38.3, 47.4] |
+| FDN | 46.9% | 52.3% |
+| DFT (unseen) | 46.9% | 39.1% |
+| TLA | 34.4% | 37.5% |
+
 ## Question
 
-Can zero-human-data test-time deck search over `managym.format.Limited` — escaping the 4-color local minimum (`16.5%–21.7%` in Stage 2 Test 1, PR #1283) via candidate color-core enumeration, CRN successive-halving tournaments, and local-swap/land-count refinement under our frozen 9-set champion (`geo-fast u2500`) — reach `>= 45–50%` win rate against 7-win human builds from the exact same pools on `TLA`, `FDN`, and strictly unseen `DFT` with zero human decklists?
+Pure 40-step RL deckbuilding stalled at about 20% against 7-win human builds in Stage 2 Test 1 (PR #1283), mostly by drafting four-color decks. We asked whether deck search with no human data could get past that and reach 45–50% against the 7-win human deck from the exact same pool. The search builds a deck in three steps: list the candidate color cores, run common-random-number (CRN) successive-halving tournaments between them, then refine with local card swaps and land counts. It plays every game under the frozen 9-set champion (`geo-fast u2500`). We tested it on `TLA`, `FDN`, and `DFT`, which the champion never trained on.
 
 ## Main Results
 
-Across `96` held-out Limited pools (`32` pools/set × `{TLA, FDN, DFT}`, zero `MSH`, `3,072/3,072` replay-verified eval games with `0` failed legs, `stop@40 = 100%`, `$0.00` GPU spend on Apple M4 Max MLX `bf16`), **escaping 4-color soup alone (`Stage A`) recovers ~20 pp immediately (`39.6%` / `39.3%`)**, and **Stage C (`core-plus-swap-search`) reaches `42.71%` under `geo-fast u2500` and `42.97%` under independent external referee `tla-pure-rl-s91002` with zero Goodharting (`-0.26 pp` gap)**. Stage C hits **`46.9%` / `52.3%` on `FDN`** (beating 7-win human builds under the independent referee), **`46.9%` / `39.1%` on unseen `DFT`**, and **`34.4%` / `37.5%` on `TLA`**. Early-horizon `V(s)` pre-filtering (`Stage D`, `max_steps=24`) fails: it correlates weakly with full-game strength (`Spearman = 0.08–0.14`) and loses `-6.51 pp` `[-12.24, -0.78]` to Stage C under the external referee.
+- **Escaping four-color soup does most of the work.** Stage A picks the deepest legal 2-color core with no card-power signal and plays zero games. It scores 39.6% / 39.3% under the two pilots. The ~20% baseline comes from a different experiment (PR #1283, not on this branch). Treat the roughly 20 pp jump as approximate, not as a paired effect.
+- **Search adds a little, and only clearly on FDN.** Stage C beats Stage A by +3.1 pp [-2.6, +8.9] under `geo-fast` and +3.7 pp [-2.6, +9.6] under the referee, pooled over 96 pools. Neither interval excludes zero. FDN accounts for most of the gain: +15.6 pp [+4.7, +26.6] under the referee. On DFT, Stage C scores below Stage A.
+- **No detectable Goodharting at this precision.** Stage C scores about the same under the search pilot and the independent referee (gap -0.26 pp [-6.0, +5.5]). A gap of a few points would still fit inside that interval.
+- **Early-horizon value pruning fails.** Stage D ranks candidates by the step-24 value estimate `V(s)` instead of full games. Those rankings barely track full-game results (Spearman 0.08–0.14). Stage D loses to Stage C by -6.5 pp [-12.2, -0.8] under the referee.
+
+Coverage: 96 pools (32 per set, no `MSH`). Each stage was scored in 4 seat/play-draw legs per pool under each of the 2 pilots, for 3,072 games, all replay-verified, with 0 failed legs and `stop@40 = 100%`. Total cost was $0.00: everything ran locally on an M4 Max with MLX `bf16` in about 1.5 hours. Intervals are paired whole-pool 95% CIs. There is one deal seed per set, so pool-to-pool variance is the only uncertainty the intervals capture.
 
 ### Pooled Win Rate vs. Exact-Same-Pool 7-Win Human Builds (`96` pools, `384` legs/stage/referee)
 
@@ -48,7 +62,7 @@ Paired whole-pool stage lifts (`96` pools):
 ## Behavior Changes and Causes
 
 1. **Why escaping 4-color soup (`Stage A`) alone jumps `+19–20 pp` (`~20% -> 39.5%`).** Because 17Lands trophy pools (`~40.6` cards) were drafted by humans already leaning into two primary colors, the deepest 2-color core averages `30.3–32.2` castable spells and matches the 7-win human deck's exact 2-color pair on `89/96` pools (`32/32` `TLA`, `29/32` `FDN`, `28/32` `DFT`). Picking 23 random castable spells in that deepest pair plus 17 pip-aligned lands already shares `16.5/23` (`71.9%`) of the human nonlands and hits `0.97–0.98` mana-pip cosine—confirming that Stage 2 Test 1's `~20%` stall was overwhelmingly a 4-color exploration trap, not an inherent ceiling on zero-human play evaluation.
-2. **Why `FDN` surged to `46.9% / 52.3%` while unseen `DFT` dipped `-3.1 / -4.7 pp` from Stage A.** Splitting pools by whether Stage C kept or switched away from the rank-1 (deepest) 2-color core isolates the exact mechanism:
+2. **Why `FDN` surged to `46.9% / 52.3%` while unseen `DFT` dipped `-3.1 / -4.7 pp` from Stage A.** *(Post-hoc split; the subsets hold 10–22 pools, so read them as mechanism hints, not effects.)* Splitting pools by whether Stage C kept or switched away from the rank-1 (deepest) 2-color core isolates the exact mechanism:
    - **On `FDN` (in-distribution, combat-centric Limited):** Stage C gained on *both* subsets—`39.8% -> 45.5%` (`geo-fast`) / `39.8% -> 50.0%` (`tla-pure-rl`) when keeping the rank-1 core (`22/32` pools), and **`35.0% -> 50.0%` (`geo-fast`) / `30.0% -> 57.5%` (`tla-pure-rl`)** when switching cores (`10/32` pools). Paired `C - A` on `FDN` reached `+8.6 pp` `[-1.6, +18.8]` (`geo-fast`) and **`+15.6 pp` `[+4.7, +26.6]`** (`tla-pure-rl`), lifting creature count (`14.59 -> 14.97`, matching human `15.06`) and accepting `87` local swaps.
    - **On unseen `DFT` (zero-shot for `geo-fast`):** When Stage C kept the rank-1 core (`22/32` pools), it *improved* on both referees (`47.7% -> 48.9%` `geo-fast`, `39.8% -> 40.9%` `tla-pure-rl`). **The entire `DFT` drop came from the `10/32` pools where Stage B switched off the rank-1 core**, dropping from `55.0% -> 42.5%` (`geo-fast`) and `52.5% -> 35.0%` (`tla-pure-rl`). With only `4` games per candidate in Stage B Round 1 (`2` opponents × `2` legs) under a zero-shot pilot, binomial noise let shallow secondary cores and splashes (`4/32` Stage B splashes scored `31.2%` vs `47.3%` for 2-color) knock out the deepest core.
 3. **Why `TLA` stayed at `34.4% / 37.5%`.** Two structural constraints in our candidate generator directly handicap `TLA` builds compared to 7-win humans:
@@ -62,9 +76,9 @@ Paired whole-pool stage lifts (`96` pools):
 
 ## Recommendation
 
-1. **Keep `manabot.eval.deck_search` Stage C (`core-plus-swap-search`) and Stage A (`random-2color-core`) as internal zero-human baselines and ExIt teachers (`verdict="kept"`).** Zero-human search already matches 7-win humans on in-distribution `FDN` (`46.9% / 52.3%`) with zero Goodharting (`-0.26 pp` pooled) and produces a `96`-deck verified `stop@40 = 100%` Stage C ExIt dataset (`.runs/search_deckbuilder_ceiling/stage_c_exit_dataset.json`, `sha256=fe5e01bc...`) for Stage 2.x distillation at `$0.00` GPU cost.
+1. **Keep `manabot.eval.deck_search` Stage C (`core-plus-swap-search`) and Stage A (`random-2color-core`) as internal zero-human baselines and ExIt teachers (`verdict="kept"`).** Zero-human search is roughly at parity with 7-win humans on in-distribution `FDN` (`46.9% / 52.3%`), shows no detectable Goodhart gap (`-0.26 pp` pooled), costs only `41.5 s`/pool, and produces a `96`-deck verified `stop@40 = 100%` Stage C ExIt dataset (`.runs/search_deckbuilder_ceiling/stage_c_exit_dataset.json`, `sha256=fe5e01bc...`) for Stage 2.x distillation at `$0.00` GPU cost.
 2. **Reject `max_steps=24` early-horizon `V(s)` pre-filtering (`Stage D`, `verdict="rejected"`).** Full-game CRN outcomes are required until a calibrated midgame critic replaces `geo-fast`'s step-24 `V(s)`.
-3. **High-leverage next fixes before scaling Stage C as a large-scale zero-human ExIt teacher (three concrete changes predicted to push pooled Stage C over `47–50%`):**
+3. **Next fixes before scaling Stage C as an ExIt teacher.** Our best guess, not a measurement, is that together they push pooled Stage C toward 47–50%:
    - **Anchor the deepest 2-color core + raise Round-1 CRN budget:** Guarantee at least one deepest-core candidate survives Round 1 (or raise Round 1 from `4` to `8–12` games/candidate and restrict core-switching unless a rival core wins by a clear margin), eliminating the `-12.5 / -17.5 pp` unseen-`DFT` core-drift regressions.
    - **Expose nonbasic utility lands to search:** Let local-swap search swap nonbasic utility/cycling/mono lands from the pool into the land base instead of filtering only `>=2`-color fixing lands.
    - **Remove the rigid `35/45/20` high-MV quota in candidate seeding:** Include low-curve (`<=2` MV heavy, `16`-land) initial candidates alongside balanced cuts so fast formats like `TLA` do not start handicapped by `+1` extra 5+ drop.
