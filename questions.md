@@ -1,0 +1,1 @@
+- Squandered Resources removed from batch per operator decision; engine `PaidCouldProduce` mechanism (state/ability.rs, mana.rs, coupled.rs) kept (no card uses it now). Follow-up: single-card Task for Squandered Resources + Blood Moon/Calix/Fires board `CoupledSearch::visit_board` hang (Auto seed 5 step 131).
