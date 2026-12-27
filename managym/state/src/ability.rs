@@ -2990,9 +2990,6 @@ pub enum ManaTypeSource {
     /// The types this permanent last noted when mana was spent on its linked
     /// ability (CR 607.2a, 106.1b); none until it notes one.
     LastNoted,
-    /// A type a permanent sacrificed to pay for this ability could produce
-    /// (CR 106.7, 608.2h), as it last existed on the battlefield.
-    PaidCouldProduce(How),
 }
 
 /// Whose control a moved card enters under, when not the resolving player's.

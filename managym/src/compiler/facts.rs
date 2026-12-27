@@ -698,14 +698,6 @@ pub(crate) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> Option
                 reads.zone(ZoneType::Exile);
             }
             Effect::AddManaOfType {
-                of: ManaTypeSource::PaidCouldProduce(_),
-            } => {
-                // The sacrificed permanent's outputs are read at activation.
-                reads
-                    .facts
-                    .include_fields(ABILITIES | SUBTYPES | CARD_TYPES);
-            }
-            Effect::AddManaOfType {
                 of: ManaTypeSource::LastNoted,
             } => {
                 // The source's own noted types ride its characteristics revision.

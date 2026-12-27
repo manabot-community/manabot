@@ -353,17 +353,8 @@ impl<'a> CoupledPayment<'a> {
         let Some((output, suffix)) = ability.mana_parts() else {
             return true;
         };
-        // CR 106.7. A sacrificed land's types are bounded by the supply scan's
-        // per-candidate outputs, so this source adds no colour the scan misses.
-        let paid_land_types = matches!(
-            output,
-            Effect::AddManaOfType {
-                of: ManaTypeSource::PaidCouldProduce(_)
-            }
-        );
         // Entry choices and fixed-size combinations are concrete in the source scan.
-        let fixed_output = paid_land_types
-            || !ability.has_dynamic_mana_output()
+        let fixed_output = !ability.has_dynamic_mana_output()
             || matches!(
                 output,
                 Effect::AddManaOfType {
@@ -391,7 +382,7 @@ impl<'a> CoupledPayment<'a> {
         );
         fixed_output
             && (safe_suffix || sacrifices_self)
-            && (ability.taps_source() || paid_land_types)
+            && ability.taps_source()
             && ability.restrictions.condition.is_none()
             && ability.cost_modifications.is_empty()
             && ability.costs.iter().all(|cost| {
@@ -406,7 +397,7 @@ impl<'a> CoupledPayment<'a> {
                             what: ObjectSelector::This,
                             how: How::Tapped | How::Sacrificed
                         }
-                ) || paid_land_types && matches!(cost, PaymentCost::Sacrifice(_))
+                )
             })
     }
 

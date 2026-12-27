@@ -4683,51 +4683,33 @@ impl Game {
                         .collect()
                 });
                 for (id, view) in sources {
-                    self.add_permanent_producible_types(id, &view, false, &mut types);
-                }
-            }
-            ManaTypeSource::PaidCouldProduce(_) => types.insert(frame.spent.producible_mana()),
-        }
-        types
-    }
-
-    /// CR 106.7: every type a mana ability of `id` could produce now. A
-    /// nested "could produce" ability is read only when `nested` (a sacrificed
-    /// Reflecting Pool reports what the other lands could produce).
-    pub(crate) fn add_permanent_producible_types(
-        &self,
-        id: PermanentId,
-        view: &Characteristics,
-        nested: bool,
-        types: &mut ManaTypeSet,
-    ) {
-        let Some(permanent) = self.state.permanents[id].as_ref() else {
-            return;
-        };
-        let mut source = EffectFrame::new(permanent.controller, Vec::new());
-        source.bind_source(Some(permanent.object), Some(permanent.object));
-        // Printed fixed outputs, basic lands' among them.
-        for ability in &view.mana_abilities {
-            types.insert(mana_types_of(&ability.mana));
-        }
-        for ability in &view.activated_abilities {
-            if ability.zone != ActivationZone::Battlefield {
-                continue;
-            }
-            source.x = i32::from(ability.mana_cost.x > 0);
-            for effect in ability.effects.all_effects() {
-                if nested {
-                    if let Effect::AddManaOfType {
-                        of: of @ ManaTypeSource::CouldProduce(_),
-                    } = effect
-                    {
-                        types.insert(self.mana_types(of, &source));
+                    let Some(permanent) = self.state.permanents[id].as_ref() else {
                         continue;
+                    };
+                    let mut source = EffectFrame::new(permanent.controller, Vec::new());
+                    source.bind_source(Some(permanent.object), Some(permanent.object));
+                    // Printed fixed outputs, basic lands' among them.
+                    for ability in &view.mana_abilities {
+                        types.insert(mana_types_of(&ability.mana));
+                    }
+                    for ability in &view.activated_abilities {
+                        if ability.zone != ActivationZone::Battlefield {
+                            continue;
+                        }
+                        source.x = i32::from(ability.mana_cost.x > 0);
+                        for effect in ability.effects.all_effects() {
+                            self.add_producible_types(
+                                effect,
+                                &source,
+                                permanent.chosen.as_deref(),
+                                &mut types,
+                            );
+                        }
                     }
                 }
-                self.add_producible_types(effect, &source, permanent.chosen.as_deref(), types);
             }
         }
+        types
     }
 
     /// CR 106.7: the types `effect` would produce if it resolved now, costs and
@@ -4743,7 +4725,7 @@ impl Game {
         if matches!(
             effect,
             Effect::AddManaOfType {
-                of: ManaTypeSource::CouldProduce(_) | ManaTypeSource::PaidCouldProduce(_)
+                of: ManaTypeSource::CouldProduce(_)
             }
         ) {
             return;
@@ -5579,75 +5561,42 @@ impl Game {
                     continue;
                 }
                 let chosen = self.mana_cost_choice(&board, player, permanent, ability);
-                let paid_how = match output {
-                    Effect::AddManaOfType {
-                        of: ManaTypeSource::PaidCouldProduce(how),
-                    } => Some(*how),
-                    _ => None,
-                };
-                let outputs = if let Some(sacrifice) =
-                    chosen.as_ref().filter(|cost| Some(cost.how) == paid_how)
-                {
-                    // Each candidate land offers what it could produce now.
-                    let mut seen = FastHashSet::default();
-                    let outputs: Vec<_> = sacrifice
-                        .candidates
-                        .iter()
-                        .flat_map(|&candidate| {
-                            let mut types = ManaTypeSet::EMPTY;
-                            if let Some(view) = board.get(candidate) {
-                                self.add_permanent_producible_types(
-                                    candidate, view, true, &mut types,
+                let outputs =
+                    if let Some(exile) = chosen.as_ref().filter(|cost| cost.how == How::Exiled) {
+                        // The ordered search commits the exact choice. The supply
+                        // scan only needs distinct possible outputs across payers.
+                        let mut seen = FastHashSet::default();
+                        let outputs: Vec<_> = exile
+                            .candidates
+                            .iter()
+                            .flat_map(|&candidate| {
+                                let mut spent = PaymentReceipt::default();
+                                spent.contribute(
+                                    self.live_permanent(candidate).object,
+                                    How::Exiled,
+                                    Toward::Printed,
                                 );
-                            }
-                            let mut spent = PaymentReceipt::default();
-                            spent.record_producible_mana(types);
-                            self.upfront_mana_outputs(
-                                player,
-                                Some(source.object),
-                                output,
-                                source.chosen.as_deref(),
-                                spent,
-                            )
-                        })
-                        .filter(|mana| seen.insert(mana.clone()))
-                        .collect();
-                    (!outputs.is_empty()).then_some(outputs)
-                } else if let Some(exile) = chosen.as_ref().filter(|cost| cost.how == How::Exiled) {
-                    // The ordered search commits the exact choice. The supply
-                    // scan only needs distinct possible outputs across payers.
-                    let mut seen = FastHashSet::default();
-                    let outputs: Vec<_> = exile
-                        .candidates
-                        .iter()
-                        .flat_map(|&candidate| {
-                            let mut spent = PaymentReceipt::default();
-                            spent.contribute(
-                                self.live_permanent(candidate).object,
-                                How::Exiled,
-                                Toward::Printed,
-                            );
-                            self.upfront_mana_outputs(
-                                player,
-                                Some(source.object),
-                                output,
-                                source.chosen.as_deref(),
-                                spent,
-                            )
-                        })
-                        .filter(|mana| seen.insert(mana.clone()))
-                        .collect();
-                    (!outputs.is_empty()).then_some(outputs)
-                } else if ability.mana_cost.x > 0 {
-                    // Only the color domain is known until the fork announces X.
-                    reads = None;
-                    let mut frame = EffectFrame::new(player, Vec::new());
-                    frame.bind_source(Some(source.object), Some(source.object));
-                    frame.x = 1;
-                    Some(self.concrete_mana_outputs(output, &frame, source.chosen.as_deref()))
-                } else {
-                    mana_output_choices(output)
-                };
+                                self.upfront_mana_outputs(
+                                    player,
+                                    Some(source.object),
+                                    output,
+                                    source.chosen.as_deref(),
+                                    spent,
+                                )
+                            })
+                            .filter(|mana| seen.insert(mana.clone()))
+                            .collect();
+                        (!outputs.is_empty()).then_some(outputs)
+                    } else if ability.mana_cost.x > 0 {
+                        // Only the color domain is known until the fork announces X.
+                        reads = None;
+                        let mut frame = EffectFrame::new(player, Vec::new());
+                        frame.bind_source(Some(source.object), Some(source.object));
+                        frame.x = 1;
+                        Some(self.concrete_mana_outputs(output, &frame, source.chosen.as_deref()))
+                    } else {
+                        mana_output_choices(output)
+                    };
                 let Some(mut outputs) = outputs else {
                     continue;
                 };
@@ -9362,27 +9311,6 @@ impl Game {
                 sink.mana_output.insert(source.object, key);
             }
         }
-        // CR 608.2h: what the sacrificed permanents could produce is read
-        // before they leave, under the layers as they stand.
-        let mut paid_producible = activation.chosen.clone();
-        if let Effect::AddManaOfType {
-            of: ManaTypeSource::PaidCouldProduce(how),
-        } = &activation.output
-        {
-            let mut types = ManaTypeSet::EMPTY;
-            let views: Vec<_> = self.with_layer_board(|board| {
-                activation
-                    .chosen
-                    .paid_as(*how)
-                    .filter_map(|object| self.state.permanent_of(object))
-                    .map(|id| (id, board.view_arc(id)))
-                    .collect()
-            });
-            for (id, view) in views {
-                self.add_permanent_producible_types(id, &view, true, &mut types);
-            }
-            paid_producible.record_producible_mana(types);
-        }
         let output = PendingManaOutput {
             announced_x: activation.announced_x,
             player,
@@ -9392,7 +9320,7 @@ impl Game {
             spent: if activation.exile.is_some() {
                 activation.chosen
             } else {
-                paid_producible
+                PaymentReceipt::default()
             },
             output: activation.output,
             suffix: activation.suffix,
