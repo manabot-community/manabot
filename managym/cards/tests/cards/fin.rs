@@ -5720,6 +5720,40 @@ fn gogo_copies_an_activated_ability_x_times_with_new_targets() {
     assert_eq!((s.life(0), s.life(1)), (19, 18));
 }
 
+/// CR 608.2h. The copy resolves before the Bolt, the original afterwards.
+#[test]
+fn gogo_copies_rowan_scion_of_war_with_independent_discounts() {
+    use managym::state::ability::EffectValue;
+    let mut s = five_color_setup(&[
+        "Gogo, Master of Mimicry",
+        "Rowan, Scion of War",
+        "Lightning Bolt",
+    ]);
+    let gogo = ready_gogo(&mut s);
+    let rowan = s.force_permanent_on_battlefield(0, "Rowan, Scion of War");
+    clear_summoning_sickness(&mut s, rowan);
+    activate(&mut s, rowan, 0);
+    let original = top_ability(&s);
+    mimic(&mut s, gogo, 1, original);
+    resolve_top(&mut s);
+    assert_eq!(top_ability(&s), original);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    s.assert_life(0, 17);
+    let amounts: Vec<_> = s
+        .game()
+        .state
+        .effects
+        .iter()
+        .filter_map(|record| match &record.modification {
+            Modification::SpellCost(modifier) => modifier.amount(),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(amounts, [&EffectValue::Fixed(0), &EffectValue::Fixed(3)]);
+}
+
 #[test]
 fn gogo_copies_abilities_without_repeating_activation_or_triggers() {
     gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power();

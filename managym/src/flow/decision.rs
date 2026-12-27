@@ -536,8 +536,11 @@ pub struct EffectFrame {
     )]
     pub announced_costs: crate::state::stack_object::AnnouncedCosts,
     /// CR 601.2i: the spell's "as you cast" condition held as it was cast.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub cast_condition_met: bool,
+    #[serde(
+        rename = "cast_condition_met",
+        skip_serializing_if = "crate::state::is_zero"
+    )]
+    pub cast_conditions: crate::state::bound_program::CastConditions,
     /// The resolving spell's or ability's announced X; 0 without one.
     pub x: i32,
     /// Payments made by the resolving repeatable `OptionalPayment` (CR 118.12).
@@ -835,7 +838,7 @@ impl EffectFrame {
             triggering_amount: 0,
             triggering_modes: 0,
             announced_costs: Default::default(),
-            cast_condition_met: false,
+            cast_conditions: Default::default(),
             x: 0,
             times_paid: 0,
             spent: Default::default(),
@@ -912,7 +915,7 @@ impl EffectFrame {
             triggering_amount: self.triggering_amount,
             triggering_modes: self.triggering_modes,
             announced_costs: self.announced_costs.clone(),
-            cast_condition_met: self.cast_condition_met,
+            cast_conditions: self.cast_conditions,
             x: self.x,
             spent: self.spent.clone(),
             targets,

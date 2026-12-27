@@ -124,12 +124,16 @@ impl AnnouncedCosts {
     ) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
         let mut map = serializer.serialize_map(Some(1))?;
-        if self.is_empty() {
-            map.serialize_entry("kicked", &false)?;
-        } else {
-            map.serialize_entry("announced_costs", self)?;
-        }
+        self.write_choices(&mut map)?;
         map.end()
+    }
+
+    fn write_choices<M: serde::ser::SerializeMap>(&self, map: &mut M) -> Result<(), M::Error> {
+        if self.is_empty() {
+            map.serialize_entry("kicked", &false)
+        } else {
+            map.serialize_entry("announced_costs", self)
+        }
     }
 
     pub fn printed(&self) -> impl Iterator<Item = (usize, AnnouncedPrintedCost, u8)> + '_ {
@@ -377,14 +381,6 @@ impl TargetAnswers {
         indices
     }
 
-    /// The keys a spell or triggered ability on the stack has always recorded.
-    fn serialize_stacked<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        use serde::ser::SerializeMap;
-        let mut map = serializer.serialize_map(None)?;
-        self.write_stacked(&mut map)?;
-        map.end()
-    }
-
     fn write_stacked<M: serde::ser::SerializeMap>(&self, map: &mut M) -> Result<(), M::Error> {
         map.serialize_entry("targets", &self.chosen)?;
         map.serialize_entry("target_req_indices", self.indices().as_slice())?;
@@ -413,67 +409,104 @@ impl TargetAnswers {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
 pub struct SpellOnStack {
-    /// CR 601.2i: the "as you cast this spell" condition held as the spell
-    /// became cast, kept for its resolution (CR 608.2h). A copy was never
-    /// cast (CR 707.10).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub cast_condition_met: bool,
     /// CR 603.7a: this cast used the spell's own conditional flash permission.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub flash_cleanup_sacrifice: bool,
-    #[serde(skip_serializing_if = "crate::is_zero")]
     pub leave_stack: crate::permission::LeaveStack,
     /// The casting zone (CR 601.2a, 707.12). A stack copy (CR 707.10)
     /// or a cast from outside the game (CR 400.11) has no casting zone.
     pub cast_from: Option<super::zone::ZoneType>,
     /// A prepare spell, including copies of a prepare spell (CR 723.3d).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub from_prepared: bool,
-    #[serde(rename = "adventure", skip_serializing_if = "SpellProfile::is_front")]
     pub profile: SpellProfile,
     pub id: PublicId,
-    #[serde(rename = "card")]
     pub object: ObjectId,
     pub controller: PlayerId,
     /// Immutable meaning of the source card. The serialized field name stays
     /// legacy-compatible for benchmark snapshots and observation adapters.
-    #[serde(rename = "source_card_registry_key")]
     pub source_definition_id: CardDefId,
     /// Clauses index the card's `target_requirements()`. Copies retain the
     /// divided amounts through retargeting.
-    #[serde(flatten, serialize_with = "TargetAnswers::serialize_stacked")]
     pub answers: TargetAnswers,
-    #[serde(flatten, serialize_with = "AnnouncedCosts::serialize_choices")]
     pub announced_costs: AnnouncedCosts,
     /// The value of X announced while casting (CR 107.3); its mana value
     /// on the stack includes it only for printed {X} symbols (CR 202.3e).
-    #[serde(skip_serializing_if = "crate::is_zero")]
     pub x: u8,
     /// How many instances of storm the spell was cast with (CR 702.40a):
     /// its own keyword plus each granted by a resolved effect.
-    #[serde(skip_serializing_if = "crate::is_zero")]
     pub storm: u8,
-    #[serde(flatten, serialize_with = "serialize_spell_modes")]
     pub bound: crate::bound_program::BoundProgram,
     /// The mana actually spent to cast it (CR 601.2h), for "mana spent to
     /// cast" and converge; empty for a spell cast without paying mana.
-    #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub spent: PaymentReceipt,
     /// Additional counters this spell enters with from resolved triggers or
     /// effects targeting/referencing it on the stack (e.g., Wildgrowth Archaic).
     /// Non-copiable (CR 707.10) and dropped if the spell leaves the stack (CR 400.7).
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub extra_entry_counters: Option<Box<super::permanent::Counters>>,
     /// The defender of the attacker returned to pay Sneak (CR 702.190b); the
     /// permanent spell enters tapped and attacking it if still legal.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub sneak_defender: Option<super::game_object::AttackTarget>,
     /// The opponent promised the gift as this spell was cast (CR 702.174a);
     /// a copy keeps the same recipient (CR 707.10).
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub gift_recipient: Option<PlayerId>,
+}
+
+impl SpellOnStack {
+    pub fn cast_condition_met(&self) -> bool {
+        self.bound.cast_conditions.met()
+    }
+}
+
+// The v61 stream puts the capture first and the modes after storm. Both
+// now belong to the same bound program.
+impl serde::Serialize for SpellOnStack {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(None)?;
+        if self.cast_condition_met() {
+            map.serialize_entry("cast_condition_met", &true)?;
+        }
+        if self.flash_cleanup_sacrifice {
+            map.serialize_entry("flash_cleanup_sacrifice", &true)?;
+        }
+        if !crate::is_zero(&self.leave_stack) {
+            map.serialize_entry("leave_stack", &self.leave_stack)?;
+        }
+        map.serialize_entry("cast_from", &self.cast_from)?;
+        if self.from_prepared {
+            map.serialize_entry("from_prepared", &true)?;
+        }
+        if !self.profile.is_front() {
+            map.serialize_entry("adventure", &self.profile)?;
+        }
+        map.serialize_entry("id", &self.id)?;
+        map.serialize_entry("card", &self.object)?;
+        map.serialize_entry("controller", &self.controller)?;
+        map.serialize_entry("source_card_registry_key", &self.source_definition_id)?;
+        self.answers.write_stacked(&mut map)?;
+        self.announced_costs.write_choices(&mut map)?;
+        if self.x != 0 {
+            map.serialize_entry("x", &self.x)?;
+        }
+        if self.storm != 0 {
+            map.serialize_entry("storm", &self.storm)?;
+        }
+        write_spell_modes(&self.bound, &mut map)?;
+        if !self.spent.is_empty() {
+            map.serialize_entry("spent", &self.spent)?;
+        }
+        if let Some(counters) = &self.extra_entry_counters {
+            map.serialize_entry("extra_entry_counters", counters)?;
+        }
+        if let Some(defender) = &self.sneak_defender {
+            map.serialize_entry("sneak_defender", defender)?;
+        }
+        if let Some(recipient) = &self.gift_recipient {
+            map.serialize_entry("gift_recipient", recipient)?;
+        }
+        map.end()
+    }
 }
 
 /// Preserve the v16 scalar field for positions expressible by a single mode.
@@ -482,14 +515,21 @@ pub fn serialize_spell_modes<S: serde::Serializer>(
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     use serde::ser::SerializeMap;
-    let chosen = bound.chosen_modes();
     let mut map = serializer.serialize_map(Some(1))?;
-    if chosen.len() > 1 {
-        map.serialize_entry("chosen_modes", chosen.as_slice())?;
-    } else {
-        map.serialize_entry("mode", &chosen.first())?;
-    }
+    write_spell_modes(bound, &mut map)?;
     map.end()
+}
+
+fn write_spell_modes<M: serde::ser::SerializeMap>(
+    bound: &crate::bound_program::BoundProgram,
+    map: &mut M,
+) -> Result<(), M::Error> {
+    let chosen = bound.chosen_modes();
+    if chosen.len() > 1 {
+        map.serialize_entry("chosen_modes", chosen.as_slice())
+    } else {
+        map.serialize_entry("mode", &chosen.first())
+    }
 }
 
 fn cast_from_hand(zone: &Option<super::zone::ZoneType>) -> bool {

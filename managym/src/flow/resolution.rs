@@ -2221,7 +2221,7 @@ impl Game {
         let mut frame = EffectFrame {
             source_identity: source,
             announced_costs: announced_costs.clone(),
-            cast_condition_met: spell.cast_condition_met,
+            cast_conditions: program.cast_conditions,
             x: i32::from(spell.x),
             chosen_value: spell
                 .spent
@@ -2242,7 +2242,7 @@ impl Game {
             let next = EffectFrame {
                 source_identity: source,
                 announced_costs: frame.announced_costs.clone(),
-                cast_condition_met: frame.cast_condition_met,
+                cast_conditions: frame.cast_conditions,
                 x: frame.x,
                 spent: frame.spent.clone(),
                 chosen_value: frame.chosen_value.clone(),
@@ -3485,6 +3485,114 @@ impl Game {
             .filter(|target| self.target_is_present(*target))
     }
 
+    /// CR 608.2h, 611.2c. Freeze choices and exact objects as the record
+    /// is created. A damage replacement still reads its amount at the event.
+    fn bind_modification(
+        &self,
+        modification: &Modification<EffectValue>,
+        frame: &EffectFrame,
+    ) -> Option<Modification> {
+        let chosen_color = || match frame.chosen_value.as_deref()? {
+            ValueChoice::Color(color) => Some(*color),
+            _ => None,
+        };
+        let mut modification = match (modification, frame.chosen_value.as_deref()) {
+            (Modification::AttackRequirement(defender), _) => {
+                use crate::state::{effect::RequiredDefender, game_object::AttackTarget};
+                let target = match defender.as_ref() {
+                    RequiredDefender::Player(selector) => {
+                        AttackTarget::Player(self.selected_player(selector, frame)?)
+                    }
+                    RequiredDefender::Object(selector) => {
+                        AttackTarget::Permanent(*self.select(selector, frame).first()?)
+                    }
+                    RequiredDefender::Exact(_) => return None,
+                };
+                Modification::AttackRequirement(Box::new(RequiredDefender::Exact(target)))
+            }
+            (Modification::SetChosenColor, _) => {
+                Modification::SetColors([chosen_color()?].into_iter().collect())
+            }
+            (Modification::AddChosenCreatureType, Some(ValueChoice::CreatureType(name))) => {
+                Modification::AddSubtypes(vec![name.clone()])
+            }
+            (Modification::AddChosenCreatureType, _) => return None,
+            (Modification::SetChosenBasicLandType, Some(ValueChoice::BasicLandType(name))) => {
+                Modification::SetBasicLandType(name.clone())
+            }
+            (Modification::SetChosenBasicLandType, _) => return None,
+            (Modification::SetEnchant(enchant), _) => {
+                use crate::state::effect::EnchantCreature;
+                let EnchantCreature::Selected(selector) = enchant.as_ref() else {
+                    return None;
+                };
+                let host = self
+                    .select(selector, frame)
+                    .into_iter()
+                    .next()
+                    .filter(|object| self.state.permanent_of(*object).is_some());
+                Modification::SetEnchant(Box::new(EnchantCreature::Exact(host)))
+            }
+            (modification, _) => modification.resolve(|value| self.effect_value(value, frame)),
+        };
+        if let Modification::Replacement(effect) = &mut modification {
+            if let ReplacementEffect::ModifyDamage {
+                source, transform, ..
+            } = effect.as_mut()
+            {
+                if matches!(source, DamageSource::Target) {
+                    // CR 115.1: an illegal target leaves no source to prevent.
+                    *source = DamageSource::Exact(match frame.primary_target()? {
+                        Target::StackSpell(id) => id,
+                        Target::Permanent(id) => self.permanent_object(id)?,
+                        _ => return None,
+                    });
+                } else if matches!(source, DamageSource::Selected) {
+                    let chosen = *frame.selected.first()?;
+                    let (_, pinned) = self
+                        .damage_source_choices()
+                        .into_iter()
+                        .find(|(offered, _)| *offered == chosen)?;
+                    *source = DamageSource::Exact(pinned);
+                }
+                if let DamageTransform::RedirectNext {
+                    to: to @ RedirectTarget::Selected,
+                    ..
+                } = transform
+                {
+                    *to = match frame.primary_target()? {
+                        Target::Permanent(id) => RedirectTarget::Exact(self.permanent_object(id)?),
+                        Target::Player(player) => RedirectTarget::ExactPlayer(player),
+                        _ => return None,
+                    };
+                }
+            }
+        }
+        if let Modification::GrantStatic(ability) = &mut modification {
+            match ability.as_mut() {
+                StaticAbility::Protection(quality @ SourceQuality::ChosenColor)
+                | StaticAbility::HexproofFrom(quality @ SourceQuality::ChosenColor) => {
+                    *quality = SourceQuality::Color(chosen_color()?);
+                }
+                StaticAbility::BlockRestriction(rule) => {
+                    use crate::state::card::BlockRestriction::*;
+                    let (CantBeBlockedBy(predicate) | CantBlock(predicate)) =
+                        rule.restriction.as_mut();
+                    if predicate.source_relation == Some(SourceRelation::ChosenColor) {
+                        predicate.source_relation = None;
+                        predicate.colors_any = vec![chosen_color()?];
+                    }
+                }
+                StaticAbility::CantBeTargetedBy {
+                    quality: quality @ SourceQuality::Opponents,
+                    ..
+                } => *quality = SourceQuality::OpponentsOf(frame.controller),
+                _ => {}
+            }
+        }
+        Some(modification)
+    }
+
     fn apply_continuous_in_frame(
         &mut self,
         frame: &EffectFrame,
@@ -3724,168 +3832,45 @@ impl Game {
                 if affected.is_empty() {
                     return None;
                 }
-                let mut modification = match (modification, frame.chosen_value.as_deref()) {
-                    (Modification::AttackRequirement(defender), _) => {
-                        use crate::state::{effect::RequiredDefender, game_object::AttackTarget};
-                        let target = match defender.as_ref() {
-                            RequiredDefender::Player(selector) => {
-                                AttackTarget::Player(self.selected_player(selector, frame)?)
-                            }
-                            RequiredDefender::Object(selector) => {
-                                AttackTarget::Permanent(*self.select(selector, frame).first()?)
-                            }
-                            RequiredDefender::Exact(_) => return None,
-                        };
-                        Modification::AttackRequirement(Box::new(RequiredDefender::Exact(target)))
-                    }
-                    (
-                        Modification::SetChosenColor,
-                        Some(crate::state::permanent::ValueChoice::Color(color)),
-                    ) => Modification::SetColors([*color].into_iter().collect()),
-                    (Modification::SetChosenColor, _) => return None,
-                    (
-                        Modification::AddChosenCreatureType,
-                        Some(crate::state::permanent::ValueChoice::CreatureType(name)),
-                    ) => Modification::AddSubtypes(vec![name.clone()]),
-                    (Modification::AddChosenCreatureType, _) => return None,
-                    (
-                        Modification::SetChosenBasicLandType,
-                        Some(crate::state::permanent::ValueChoice::BasicLandType(name)),
-                    ) => Modification::SetBasicLandType(name.clone()),
-                    (Modification::SetChosenBasicLandType, _) => return None,
-                    (Modification::SetEnchant(enchant), _) => {
-                        use crate::state::effect::EnchantCreature;
-                        let EnchantCreature::Selected(selector) = enchant.as_ref() else {
-                            return None;
-                        };
-                        let host = self
-                            .select(selector, frame)
-                            .into_iter()
-                            .next()
-                            .filter(|object| self.state.permanent_of(*object).is_some());
-                        Modification::SetEnchant(Box::new(EnchantCreature::Exact(host)))
-                    }
-                    (Modification::GrantEmbalm, _) => {
-                        self.grant_embalm(frame, affected, *duration);
-                        return None;
-                    }
-                    // "Double the power ... of each creature": each recipient
-                    // reads its own amount, all before any record applies
-                    // (CR 701.10b, 608.2h).
-                    (modification, _)
-                        if modification
-                            .find_amount(|value| {
-                                ValueNeeds::AFFECTED.fits(value.needs()).then_some(())
-                            })
-                            .is_some() =>
-                    {
-                        let resolved: Vec<_> = affected
-                            .into_iter()
-                            .map(|recipient| {
-                                let env = GameValueEnv {
-                                    affected_object: match recipient {
-                                        Affected::Object(object) => Some(object),
-                                        Affected::Player(_)
-                                        | Affected::NextSpell(_)
-                                        | Affected::NextSpellOfType(_, _) => None,
-                                    },
-                                    ..GameValueEnv::resolving(self, frame)
-                                };
-                                let resolved =
-                                    modification.resolve(|value| evaluate_value(&env, value));
-                                (recipient, resolved)
-                            })
-                            .collect();
-                        for (recipient, modification) in resolved {
-                            self.apply_continuous_in_frame(
-                                frame,
-                                vec![recipient],
-                                modification,
-                                *duration,
-                            );
-                        }
-                        return None;
-                    }
-                    (modification, _) => {
-                        modification.resolve(|value| self.effect_value(value, frame))
-                    }
-                };
-                if let Modification::Replacement(effect) = &mut modification {
-                    if let ReplacementEffect::ModifyDamage {
-                        source, transform, ..
-                    } = effect.as_mut()
-                    {
-                        if matches!(source, DamageSource::Target) {
-                            // CR 115.1: an illegal target leaves no source to prevent.
-                            *source = DamageSource::Exact(match frame.primary_target()? {
-                                Target::StackSpell(id) => id,
-                                Target::Permanent(id) => self.permanent_object(id)?,
-                                _ => return None,
-                            });
-                        } else if matches!(source, DamageSource::Selected) {
-                            let chosen = *frame.selected.first()?;
-                            let (_, pinned) = self
-                                .damage_source_choices()
-                                .into_iter()
-                                .find(|(offered, _)| *offered == chosen)?;
-                            *source = DamageSource::Exact(pinned);
-                        }
-                        if let DamageTransform::RedirectNext {
-                            to: to @ RedirectTarget::Selected,
-                            ..
-                        } = transform
-                        {
-                            *to = match frame.primary_target()? {
-                                Target::Permanent(id) => {
-                                    RedirectTarget::Exact(self.permanent_object(id)?)
-                                }
-                                Target::Player(player) => RedirectTarget::ExactPlayer(player),
-                                _ => return None,
-                            };
-                        }
-                    }
+                if matches!(modification, Modification::GrantEmbalm) {
+                    self.grant_embalm(frame, affected, *duration);
+                    return None;
                 }
-                if let Modification::GrantStatic(ability) = &mut modification {
-                    match ability.as_mut() {
-                        StaticAbility::Protection(quality @ SourceQuality::ChosenColor) => {
-                            let Some(ValueChoice::Color(color)) = frame.chosen_value.as_deref()
-                            else {
-                                return None;
+                // "Double the power ... of each creature": each recipient
+                // reads its own amount, all before any record applies
+                // (CR 701.10b, 608.2h).
+                if modification
+                    .find_amount(|value| ValueNeeds::AFFECTED.fits(value.needs()).then_some(()))
+                    .is_some()
+                {
+                    let resolved: Vec<_> = affected
+                        .into_iter()
+                        .map(|recipient| {
+                            let env = GameValueEnv {
+                                affected_object: match recipient {
+                                    Affected::Object(object) => Some(object),
+                                    Affected::Player(_)
+                                    | Affected::NextSpell(_)
+                                    | Affected::NextSpellOfType(_, _) => None,
+                                },
+                                ..GameValueEnv::resolving(self, frame)
                             };
-                            *quality = SourceQuality::Color(*color);
-                        }
-                        // CR 611.2c: the color named by a resolving ability is
-                        // fixed as the effect is created, so a later naming
-                        // never rewrites an earlier grant.
-                        StaticAbility::HexproofFrom(quality @ SourceQuality::ChosenColor) => {
-                            let Some(ValueChoice::Color(color)) = frame.chosen_value.as_deref()
-                            else {
-                                return None;
-                            };
-                            *quality = SourceQuality::Color(*color);
-                        }
-                        StaticAbility::BlockRestriction(rule) => {
-                            use crate::state::card::BlockRestriction::*;
-                            let (CantBeBlockedBy(predicate) | CantBlock(predicate)) =
-                                rule.restriction.as_mut();
-                            if predicate.source_relation
-                                == Some(crate::state::predicate::SourceRelation::ChosenColor)
-                            {
-                                let Some(ValueChoice::Color(color)) = frame.chosen_value.as_deref()
-                                else {
-                                    return None;
-                                };
-                                predicate.source_relation = None;
-                                predicate.colors_any = vec![*color];
-                            }
-                        }
-                        StaticAbility::CantBeTargetedBy {
-                            quality: quality @ SourceQuality::Opponents,
-                            ..
-                        } => *quality = SourceQuality::OpponentsOf(frame.controller),
-                        _ => {}
+                            let resolved =
+                                modification.resolve(|value| evaluate_value(&env, value));
+                            (recipient, resolved)
+                        })
+                        .collect();
+                    for (recipient, modification) in resolved {
+                        self.apply_continuous_in_frame(
+                            frame,
+                            vec![recipient],
+                            modification,
+                            *duration,
+                        );
                     }
+                    return None;
                 }
+                let modification = self.bind_modification(modification, frame)?;
                 self.apply_continuous_in_frame(frame, affected, modification, *duration);
                 None
             }

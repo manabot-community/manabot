@@ -1126,7 +1126,7 @@ impl Projection<'_> {
                         )?,
                     ));
                 }
-                if s.cast_condition_met {
+                if s.cast_condition_met() {
                     self.nodes[node]
                         .programs
                         .push(vec![TextTerm::CastConditionMet.word()]);

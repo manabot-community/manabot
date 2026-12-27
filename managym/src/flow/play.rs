@@ -22,7 +22,8 @@ use crate::state::stack_object::AdditionalCostKind;
 use crate::state::stack_object::TargetAnswers;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
 
-use crate::compiler::FactMask;
+use crate::compiler::{self, EvaluationTime, FactMask};
+use crate::state::bound_program::CastConditions;
 use crate::{
     agent::action::{Action, AgentError},
     cards::tokens::public_activation,
@@ -5105,6 +5106,30 @@ impl Game {
         Ok(())
     }
 
+    fn evaluate_captures(
+        &self,
+        object: ObjectId,
+        player: PlayerId,
+        face: &PrintedCharacteristics,
+        time: EvaluationTime,
+    ) -> Result<CastConditions, AgentError> {
+        let id = self.state[object].definition_id;
+        let edited;
+        let compiled = match crate::cards::content_pack::default_content_pack().compiled(id, face) {
+            Some(compiled) => compiled,
+            None => {
+                edited = compiler::analyze_face(face, None).map_err(|e| AgentError(e.0))?;
+                &edited
+            }
+        };
+        Ok(CastConditions::captured(compiled.captures.iter().any(
+            |spec| {
+                spec.time == time
+                    && self.condition_holds(&spec.condition, player, None, Some(object), None)
+            },
+        )))
+    }
+
     pub(super) fn commit_spell_payment(
         &mut self,
         player: PlayerId,
@@ -5222,11 +5247,10 @@ impl Game {
         let card = &self.state[object];
         let face = cast.spell(card);
         if !face.spell_effects.is_empty() {
-            if let Some(condition) =
-                crate::cards::content_pack::as_cast_condition(card.definition_id, face)
-            {
-                let held = self.condition_holds(&condition, player, None, Some(object), None);
-                self.announced_spell_mut(object)?.cast_condition_met = held;
+            let captures =
+                self.evaluate_captures(object, player, face, EvaluationTime::CastCompleted)?;
+            if captures.met() {
+                self.announced_spell_mut(object)?.bound.cast_conditions = captures;
             }
         }
         let history = self.state.record_players(

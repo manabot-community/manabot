@@ -120,8 +120,10 @@ impl SegmentFacts {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum ProgramRef {
     Spell(Arc<PrintedCharacteristics>),
-    Activated(Arc<PrintedCharacteristics>, usize),
-    Trigger(Arc<PrintedCharacteristics>, usize),
+    // A checked slot fits next to the discriminant, keeping the shared
+    // instruction reference at two machine words on 64-bit hosts.
+    Activated(Arc<PrintedCharacteristics>, u32),
+    Trigger(Arc<PrintedCharacteristics>, u32),
     Inline(Arc<InlineTrigger>),
     Effects(Arc<Program>),
 }
@@ -130,8 +132,8 @@ impl ProgramRef {
     fn program(&self) -> &Program {
         match self {
             Self::Spell(face) => &face.spell_effects,
-            Self::Activated(face, index) => &face.activated_abilities[*index].effects,
-            Self::Trigger(face, index) => &face.abilities[*index].program,
+            Self::Activated(face, index) => &face.activated_abilities[*index as usize].effects,
+            Self::Trigger(face, index) => &face.abilities[*index as usize].program,
             Self::Inline(trigger) => &trigger.body.program,
             Self::Effects(program) => program,
         }
@@ -180,8 +182,25 @@ impl BoundSegment {
     }
 }
 
+/// CR 601.2i. The v61 wire has one bit for cast-time predicates. The
+/// compiler coalesces equal reads and rejects a second distinct predicate.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(transparent)]
+pub struct CastConditions(bool);
+
+impl CastConditions {
+    pub fn captured(held: bool) -> Self {
+        Self(held)
+    }
+
+    pub fn met(self) -> bool {
+        self.0
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BoundProgram {
+    pub cast_conditions: CastConditions,
     segments: SmallVec<[BoundSegment; 1]>,
 }
 
@@ -223,7 +242,7 @@ impl BoundProgram {
             .get(index)
             .is_some_and(|a| &a.effects == effects)
         {
-            ProgramRef::Activated(Arc::clone(face), index)
+            ProgramRef::Activated(Arc::clone(face), index.try_into().ok()?)
         } else {
             ProgramRef::Effects(Arc::new(effects.clone()))
         };
@@ -240,7 +259,11 @@ impl BoundProgram {
         modes: &[usize],
     ) -> Option<Self> {
         face.activated_abilities.get(index)?;
-        Self::select(ProgramRef::Activated(Arc::clone(face), index), modes, None)
+        Self::select(
+            ProgramRef::Activated(Arc::clone(face), index.try_into().ok()?),
+            modes,
+            None,
+        )
     }
 
     pub fn printed_trigger(
@@ -250,7 +273,11 @@ impl BoundProgram {
         printed: Option<SegmentFacts>,
     ) -> Option<Self> {
         face.abilities.get(index)?;
-        Self::select(ProgramRef::Trigger(Arc::clone(face), index), modes, printed)
+        Self::select(
+            ProgramRef::Trigger(Arc::clone(face), index.try_into().ok()?),
+            modes,
+            printed,
+        )
     }
 
     pub fn inline_trigger(trigger: &Arc<InlineTrigger>, modes: &[usize]) -> Option<Self> {

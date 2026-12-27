@@ -370,7 +370,6 @@ fn card_names_are_compatibility_data_not_state_identity() {
 #[test]
 fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
     let mut spell = SpellOnStack {
-        cast_condition_met: false,
         profile: Default::default(),
         leave_stack: managym::state::permission::LeaveStack::Normal,
         cast_from: Some(managym::state::zone::ZoneType::Hand),
@@ -424,6 +423,10 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
     spell.bound = bind(&[2]);
     assert_eq!(serde_json::to_value(&spell).unwrap()["mode"], 2);
     spell.bound = bind(&[2, 4]);
+    spell.bound.cast_conditions = managym::state::bound_program::CastConditions::captured(true);
+    let wire = serde_json::to_string(&spell).unwrap();
+    assert!(wire.starts_with(r#"{"cast_condition_met":true,"cast_from":"#));
+    assert!(wire.ends_with(r#","chosen_modes":[2,4]}"#));
     let multiple = serde_json::to_value(&spell).unwrap();
     assert!(multiple.get("mode").is_none());
     assert_eq!(multiple["chosen_modes"], serde_json::json!([2, 4]));

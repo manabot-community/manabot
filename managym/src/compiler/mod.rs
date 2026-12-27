@@ -13,6 +13,24 @@ pub(crate) use lower::lower;
 
 use crate::state::ability::{Condition, ContextMask};
 
+/// A read's owner determines when it becomes fixed. Only cast-completion
+/// predicates need storage beyond the normal announcement, trigger context
+/// and resolved continuous-effect records.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EvaluationTime {
+    Announcement,
+    CastCompleted,
+    TriggerOccurrence,
+    ResolutionStart,
+    Continuous,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CaptureSpec {
+    pub(crate) time: EvaluationTime,
+    pub(crate) condition: Condition,
+}
+
 #[derive(Clone)]
 pub(crate) struct CompiledTrigger {
     pub(crate) reads: ContextMask,
@@ -30,7 +48,7 @@ pub(crate) struct CompiledFace {
     pub(crate) payment: Option<crate::flow::mana::PaymentProfileBuilder>,
     pub(crate) board: crate::flow::statics::BoardFeatures,
     pub(crate) references: Box<[deps::Reference]>,
-    pub(crate) as_cast: Option<Box<Condition>>,
+    pub(crate) captures: Box<[CaptureSpec]>,
     /// Includes inset spells, e.g. the Adventure on Fae of Wishes.
     #[cfg(any(feature = "python", test))]
     pub(crate) accesses_outside_game: bool,

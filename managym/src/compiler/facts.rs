@@ -13,7 +13,7 @@ use crate::{
             PlayerQuantity,
         },
         card::{ActivatedAbilityDefinition, StaticScope},
-        cost_modification::{CostChange, CostModification, CostTarget, ManaAmount},
+        cost_modification::{CostModification, CostTarget},
         effect::Modification,
         predicate::{CardPredicate, SourceRelation},
         zone::ZoneType,
@@ -357,13 +357,8 @@ impl StateReads {
                 self.property(*property, false);
             }
         }
-        match &modifier.change {
-            CostChange::Increase(ManaAmount::Generic(amount))
-            | CostChange::Reduce {
-                amount: ManaAmount::Generic(amount),
-                ..
-            } => self.value(amount),
-            _ => {}
+        if let Some(amount) = modifier.amount() {
+            self.value(amount);
         }
     }
 

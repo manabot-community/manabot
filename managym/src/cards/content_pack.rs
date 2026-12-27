@@ -25,7 +25,7 @@ use crate::allocator::immortal;
 use crate::compiler::{self, CompiledFace};
 use crate::flow::history_reads::HistoryMask;
 use crate::state::{
-    ability::{Condition, ContextMask, PaymentCost},
+    ability::{ContextMask, PaymentCost},
     card::{
         AdditionalCost, CardDefId, CardDefinition, CardSets, EmblemDefinition, InsetSpell,
         MeldResultDefinition, ObjectDefinition, PrintedCharacteristics, SpellProfile,
@@ -144,51 +144,6 @@ pub(crate) fn accesses_outside_game(id: CardDefId) -> bool {
     default_content_pack()
         .row(id)
         .is_some_and(|row| row.compiled.accesses_outside_game)
-}
-
-/// A cast can show a different face from the catalog row (CR 601.2a).
-/// Only share the lookup for the exact immutable printing, never its truth value.
-#[inline(never)]
-pub(crate) fn as_cast_condition(
-    id: CardDefId,
-    face: &Arc<PrintedCharacteristics>,
-) -> Option<std::borrow::Cow<'static, Condition>> {
-    use std::borrow::Cow;
-
-    match default_content_pack().compiled(id, face) {
-        Some(compiled) => compiled.as_cast.as_deref().map(Cow::Borrowed),
-        None => face.as_cast_condition().map(Cow::Owned),
-    }
-}
-
-#[test]
-fn as_cast_condition_matches_each_printing_and_changed_text() {
-    let pack = default_content_pack();
-    for (id, row) in pack.definition_entries() {
-        let check = |face: &Arc<PrintedCharacteristics>| {
-            assert!(pack.compiled(id, face).is_some(), "{}", face.name);
-            assert_eq!(
-                as_cast_condition(id, face).as_deref(),
-                face.as_cast_condition().as_ref(),
-                "{}",
-                face.name
-            );
-        };
-        check(&row.printed);
-        if let Some(inset) = &row.printed.inset {
-            check(inset.characteristics());
-            if let InsetSpell::Split { left, .. } = inset {
-                check(left);
-            }
-        }
-    }
-    let id = pack.definition_id("Faerie Fencing").unwrap();
-    let face = &pack.definition(id).unwrap().printed;
-    let mut changed = Arc::clone(face);
-    Arc::make_mut(&mut changed).spell_effects = Default::default();
-    assert!(pack.compiled(id, &changed).is_none());
-    assert!(as_cast_condition(id, &changed).is_none());
-    assert!(as_cast_condition(id, face).is_some());
 }
 
 #[test]

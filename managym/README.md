@@ -298,7 +298,7 @@ compute the requested facts from the actual face.
 
 - `EvaluationTime` classifies when dynamic constructs are read and maps each
   time to its one store: `Announcement` (`AnnouncedCosts`, announced `X`, and
-  chosen segments), `CastCompleted` (`CastConditions` bitmask on `BoundProgram`,
+  chosen segments), `CastCompleted` (`CastConditions` bit on `BoundProgram`,
   populated from `CompiledFace.captures` at CR 601.2i and cleared on copy per
   CR 707.10), `TriggerOccurrence` (trigger `context`), `ResolutionStart`
   (`Modification::resolve` for `Modification::SpellCost` and frozen records per
@@ -419,7 +419,7 @@ casting, activation, or trigger placement (CR 601.2b, 602.2b, 603.3c, 700.2b).
 Once modes and any spliced cards settle, [spell binding](src/flow/spell_program.rs)
 constructs one [`BoundProgram`](state/src/bound_program.rs)
 holding `SmallVec<[BoundSegment; 1]>` (`Main`, `Mode(u16)`, `Splice(CardDefId)`)
-backed by immutable `Arc` `ProgramRef` slices and a `CastConditions` mask.
+backed by immutable `Arc` `ProgramRef` slices and a `CastConditions` bit.
 `BoundProgram` is the sole owner of chosen modes and captured activated
 instructions, shares its `ProgramRef` slices across `fork_unobserved` without
 deep copying, and attaches `Splice` segments only after simultaneous reveal so

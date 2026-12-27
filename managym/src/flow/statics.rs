@@ -3603,7 +3603,7 @@ impl Game {
                         }),
                 })
             }
-            Condition::AsCast(_) => frame.is_some_and(|frame| frame.cast_condition_met),
+            Condition::AsCast(_) => frame.is_some_and(|frame| frame.cast_conditions.met()),
             Condition::Kicked => announced_costs().is_some_and(|costs| costs.has_optional_additional_cost()),
             Condition::GiftPromised | Condition::OffspringPaid | Condition::AdditionalCostPaid(_) => {
                 condition.additional_cost_paid().is_some_and(|kind| {
