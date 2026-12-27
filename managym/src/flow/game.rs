@@ -2300,7 +2300,10 @@ impl TrackedState {
     }
 
     /// Keep what a permanent was as it entered (CR 603.4, 400.7).
-    pub(crate) fn record_entry_characteristics(&mut self, lki: crate::state::game_object::PermanentLki) {
+    pub(crate) fn record_entry_characteristics(
+        &mut self,
+        lki: crate::state::game_object::PermanentLki,
+    ) {
         self.note_turn_or_stack_write();
         let object = lki.object;
         std::sync::Arc::make_mut(

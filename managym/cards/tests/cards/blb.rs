@@ -14506,8 +14506,14 @@ mod artifacts_and_auras_part_1 {
         s.force_permanent_on_battlefield(0, "Heaped Harvest");
         let before = s.zone_size(0, ZoneType::Battlefield);
         sacrifice_to_shrapnel_blast(&mut s);
-        assert!(s.battlefield_permanents_named(0, "Heaped Harvest").is_empty());
-        assert_eq!(s.zone_size(0, ZoneType::Battlefield), before, "a basic replaced it");
+        assert!(s
+            .battlefield_permanents_named(0, "Heaped Harvest")
+            .is_empty());
+        assert_eq!(
+            s.zone_size(0, ZoneType::Battlefield),
+            before,
+            "a basic replaced it"
+        );
     }
 }
 
@@ -14621,7 +14627,12 @@ mod artifacts_and_auras_part_2 {
     /// entered, so it still counts after it becomes a Food or dies.
     #[test]
     fn lilypad_village_surveils_after_a_frog_entered_even_once_it_is_a_food_or_gone() {
-        let mut s = board(&["Lilypad Village", "Waterspout Warden", "Gray Ogre", "Sugar Coat"]);
+        let mut s = board(&[
+            "Lilypad Village",
+            "Waterspout Warden",
+            "Gray Ogre",
+            "Sugar Coat",
+        ]);
         let village = s.force_permanent_on_battlefield(0, "Lilypad Village");
         s.set_player_mana_pool(0, "U");
         assert!(!offers_ability(&mut s, village, 1));
@@ -14637,9 +14648,14 @@ mod artifacts_and_auras_part_2 {
         s.set_player_mana_pool(0, "2");
         activate(&mut s, frog, 0);
         settle(&mut s);
-        assert!(s.battlefield_permanents_named(0, "Waterspout Warden").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Waterspout Warden")
+            .is_empty());
         s.set_player_mana_pool(0, "U");
-        assert!(offers_ability(&mut s, village, 1), "it entered, then it left");
+        assert!(
+            offers_ability(&mut s, village, 1),
+            "it entered, then it left"
+        );
     }
 
     /// Patchwork Banner: the chosen type gets +1/+1 for its controller only.
@@ -15025,13 +15041,21 @@ mod artifacts_and_auras_part_2 {
         let drake = s.force_permanent_on_battlefield(0, "Wind Drake");
         let sword = cast_sword_without_gift(&mut s);
         crate::support::play::equip_hammer(&mut s, sword, drake);
-        assert!(!s.game().characteristics(drake).keywords.has(Keyword::Flying));
+        assert!(!s
+            .game()
+            .characteristics(drake)
+            .keywords
+            .has(Keyword::Flying));
         crate::support::game::until_end_of_turn(
             &mut s,
             drake,
             Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
         );
-        assert!(s.game().characteristics(drake).keywords.has(Keyword::Flying));
+        assert!(s
+            .game()
+            .characteristics(drake)
+            .keywords
+            .has(Keyword::Flying));
     }
 
     /// Starforged Sword (ruling d3fce4aa2cce): "has flying as long as it's
@@ -15045,7 +15069,11 @@ mod artifacts_and_auras_part_2 {
         crate::support::play::equip_hammer(&mut s, sword, corsair);
         s.advance_to_step(managym::flow::turn::StepKind::DeclareAttackers);
         crate::support::play::attack_with(&mut s, corsair);
-        assert!(!s.game().characteristics(corsair).keywords.has(Keyword::Flying));
+        assert!(!s
+            .game()
+            .characteristics(corsair)
+            .keywords
+            .has(Keyword::Flying));
     }
 
     /// Sugar Coat (ruling 6401feeac672): an Aura on the creature that cannot
@@ -15134,7 +15162,12 @@ mod artifacts_and_auras_part_2 {
     #[test]
     fn festival_of_embers_stops_dies_triggers_for_my_creatures() {
         for festival in [false, true] {
-            let mut s = board(&["Festival of Embers", "Blood Artist", "Gray Ogre", "Lightning Bolt"]);
+            let mut s = board(&[
+                "Festival of Embers",
+                "Blood Artist",
+                "Gray Ogre",
+                "Lightning Bolt",
+            ]);
             s.force_permanent_on_battlefield(0, "Blood Artist");
             if festival {
                 s.force_permanent_on_battlefield(0, "Festival of Embers");
@@ -15162,7 +15195,11 @@ mod artifacts_and_auras_part_2 {
                 }
             }
             assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
-            assert_eq!(s.life(0), life + i32::from(!festival), "festival={festival}");
+            assert_eq!(
+                s.life(0),
+                life + i32::from(!festival),
+                "festival={festival}"
+            );
             assert_eq!(s.life(1), 20 - i32::from(!festival), "festival={festival}");
         }
     }
@@ -15172,7 +15209,12 @@ mod artifacts_and_auras_part_2 {
     /// Zombie for each discarded creature.
     #[test]
     fn festival_of_embers_still_lets_discard_abilities_work() {
-        let mut s = board(&["Festival of Embers", "Bone Miser", "Faithless Looting", "Hill Giant"]);
+        let mut s = board(&[
+            "Festival of Embers",
+            "Bone Miser",
+            "Faithless Looting",
+            "Hill Giant",
+        ]);
         s.force_permanent_on_battlefield(0, "Bone Miser");
         s.force_permanent_on_battlefield(0, "Festival of Embers");
         let looting = force_new_card_in_hand(&mut s, 0, "Faithless Looting");
@@ -15193,8 +15235,10 @@ mod artifacts_and_auras_part_2 {
         let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
         let bow = s.force_permanent_on_battlefield(1, "Short Bow");
         let host = card_of(&s, giant);
-        s.game_mut().state.permanents[bow].as_mut().unwrap().attached_to =
-            Some(AttachmentTarget::Permanent(host));
+        s.game_mut().state.permanents[bow]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(host));
         s.set_player_mana_pool(0, "R");
         let talent = enter_and_settle(&mut s, "Blacksmith's Talent");
         let class = permanent_of(&s, talent).expect("class");
@@ -15289,7 +15333,10 @@ mod artifacts_and_auras_part_2 {
             s.advance_to_step(managym::flow::turn::StepKind::DeclareAttackers);
             crate::support::play::attack_with(&mut s, mine);
             assert!(s.choose_target(Target::Permanent(mine)));
-            let pump = Modification::ModifyPt { power: 1, toughness: 1 };
+            let pump = Modification::ModifyPt {
+                power: 1,
+                toughness: 1,
+            };
             if pumped_first {
                 crate::support::game::until_end_of_turn(&mut s, mine, pump.clone());
             }
@@ -15317,7 +15364,10 @@ mod artifacts_and_auras_part_2 {
         assert_eq!(s.life(1), 14);
         let giants = s.battlefield_permanents_named(0, "Hill Giant");
         assert_eq!(giants.len(), 2);
-        assert!(giants.iter().all(|giant| !tapped(&s, *giant)), "both returned");
+        assert!(
+            giants.iter().all(|giant| !tapped(&s, *giant)),
+            "both returned"
+        );
     }
 
     /// Gossip's Talent (ruling ca7160fe6114): a double striker exiled after
