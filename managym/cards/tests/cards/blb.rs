@@ -13377,6 +13377,26 @@ mod creatures_part_four_interactions {
     }
 
     #[test]
+    fn stormsplitter_token_still_copies_it_after_it_leaves_before_the_trigger_resolves() {
+        let mut s = auto(&["Stormsplitter", "Opt", "Doom Blade"]);
+        let first = s.force_permanent_on_battlefield(0, "Stormsplitter");
+        clear_summoning_sickness(&mut s, first);
+        s.set_player_mana_pool(0, "UBB");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast(&mut s, "Opt");
+        cast(&mut s, "Doom Blade");
+        assert!(s.choose_target(Target::Permanent(first)));
+        settle(&mut s);
+        let copies = s.battlefield_permanents_named(0, "Stormsplitter");
+        assert!(!copies.contains(&first), "Doom Blade destroyed the original");
+        assert_eq!(
+            copies.len(),
+            2,
+            "each cast triggered once; the trigger that resolved after the original left still made its token from last-known values"
+        );
+    }
+
+    #[test]
     fn vren_exiles_dying_opposing_creatures_and_makes_a_rat_for_each_at_end_step() {
         let mut s = auto(&["Vren, the Relentless", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, "Vren, the Relentless");
