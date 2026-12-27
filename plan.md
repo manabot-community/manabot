@@ -241,3 +241,5 @@ Done: scryfall token.everywhere exception, PaidCouldProduce engine code reverted
 
 ## Pass 19
 Witnesses added (Fires cascade cap in eld.rs; Calix hexproof host in mat.rs), commit on branch. coverage/rulings_census/judge_qa green. Opponent-exiled-card Fires witness skipped (no helper to exile an opponent's card with play grant). Deferred to CI: extension rebuild, full card roots, seeded Auto/Manual QA.
+
+- Pass 14 (final): cascade cap witness pinned (Gray Ogre, Bloodbraid==1, Gray Ogre==1) + Robber exiled-land witness (eld.rs, commit after 3dfc6a7a5); extension rebuilt 22:02; coverage report/judge_qa/public_api/clippy/fmt green; pytest (scryfall, pinned_pilot, observation, coverage_audit, academy drift, public_api) 168 pass; seeded random QA Auto+Manual seeds 1-12 (/tmp/cs21qa/qa.py) no hang. Deferred to CI: scripts/card_tests.py (cargo-nextest). Follow-up Task: Squandered Resources + CoupledSearch hang.
