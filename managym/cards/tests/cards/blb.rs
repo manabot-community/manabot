@@ -15896,7 +15896,12 @@ mod review_gaps {
     }
 
     fn gathering_with_artifact_and_enchantment(option: usize) -> Scenario {
-        let mut s = five_color_setup(&["Season of Gathering", "Gray Ogre", "Bonesplitter", "Pacifism"]);
+        let mut s = five_color_setup(&[
+            "Season of Gathering",
+            "Gray Ogre",
+            "Bonesplitter",
+            "Pacifism",
+        ]);
         s.force_permanent_on_battlefield(1, "Bonesplitter");
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
         let ogre_card = card_of(&s, ogre);
@@ -15904,7 +15909,9 @@ mod review_gaps {
         s.game_mut().state.permanents[aura]
             .as_mut()
             .unwrap()
-            .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(ogre_card));
+            .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+            ogre_card,
+        ));
         cast(&mut s, "Season of Gathering");
         super::seasons::choose_modes(&mut s, &[1]);
         spend_colorless(&mut s);

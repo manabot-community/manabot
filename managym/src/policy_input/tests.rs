@@ -14683,7 +14683,10 @@ fn pawprint_modes_project_remaining_budget_and_weights_in_both_layouts() {
             .collect();
         assert_eq!(
             chosen,
-            vec![&vec![TextTerm::ChosenMode.word(), (TokenKind::Integer as u16, 0)]],
+            vec![&vec![
+                TextTerm::ChosenMode.word(),
+                (TokenKind::Integer as u16, 0)
+            ]],
             "frames={frames}"
         );
         // Every mode bullet leads with its {P} weight.
