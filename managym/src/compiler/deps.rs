@@ -3,7 +3,7 @@
 
 use std::{any::Any, collections::BTreeSet};
 
-use super::{CaptureSpec, CompiledFace, EvaluationTime, SpentManaRead};
+use super::{CompiledFace, SpentManaRead};
 use crate::{
     cards::{content_pack::ContentPack, ContentError},
     flow::{
@@ -14,8 +14,10 @@ use crate::{
         ability::{
             AttackSize, BoundController, Condition, Effect, EffectValue,
             HistoryTurn::{LastTurn, ThisTurn},
-            ObjectProperty, ObjectSelector, TriggerCondition, TriggerSubject, TurnOccurrence,
+            ObjectProperty, ObjectSelector, Program, TriggerCondition, TriggerSubject,
+            TurnOccurrence,
         },
+        bound_program::SegmentFacts,
         card::{
             AlternativeCost, CardDefId, DamageTransform, Keyword, ObjectDefinition,
             PrintedCharacteristics, ReplacementEffect, TokenReplacement, TransformAction,
@@ -64,7 +66,8 @@ struct Analysis<'a> {
     accesses_outside_game: bool,
     reads: HistoryMask,
     spent: Option<SpentManaRead>,
-    captures: Option<&'a mut Vec<CaptureSpec>>,
+    cast_completed: Option<Box<Condition>>,
+    conflicting_cast_conditions: bool,
     // Walk visits the comparison before its operands. Only the exact
     // operand covered by a turn flag can skip its object-history read.
     skip_value: Option<*const EffectValue>,
@@ -122,22 +125,13 @@ pub(crate) fn analyze_face(
     catalog: Option<&mut CatalogQueries>,
 ) -> Result<CompiledFace, ContentError> {
     let mut references = Vec::new();
-    let mut captures = Vec::new();
     let mut analysis = Analysis {
-        captures: Some(&mut captures),
         references: catalog.as_ref().map(|_| &mut references),
         catalog,
         ..Default::default()
     };
     face.walk(&mut analysis);
-    let Analysis {
-        runtime_op,
-        reads,
-        spent,
-        accesses_outside_game: _accesses_outside_game,
-        ..
-    } = analysis;
-    if let Some(op) = runtime_op {
+    if let Some(op) = analysis.runtime_op {
         return Err(ContentError(format!(
             "{} contains runtime-only Effect::{op}",
             face.name
@@ -145,29 +139,26 @@ pub(crate) fn analyze_face(
     }
     // The catalog walk includes inset faces for dependencies. A spell only
     // inherits its own text, even when the other half has a capture.
-    if face.inset.is_some() && !captures.is_empty() {
-        captures.clear();
-        face.spell_effects.walk(&mut Analysis {
-            captures: Some(&mut captures),
-            ..Default::default()
-        });
+    if face.inset.is_some() && analysis.cast_completed.is_some() {
+        let mut spell = Analysis::default();
+        face.spell_effects.walk(&mut spell);
+        analysis.cast_completed = spell.cast_completed;
+        analysis.conflicting_cast_conditions = spell.conflicting_cast_conditions;
     }
-    if captures.len() > 1 {
+    if analysis.conflicting_cast_conditions {
         return Err(ContentError(format!(
             "{} has more than one distinct AsCast condition (v61 stores one)",
             face.name
         )));
     }
-    let segment = |program: &crate::state::ability::Program| match program {
-        crate::state::ability::Program::Effects(effects) => {
-            crate::state::bound_program::SegmentFacts::of(effects)
-                .map(Some)
-                .ok_or_else(|| ContentError(format!("{} has too many target clauses", face.name)))
-        }
-        crate::state::ability::Program::Modes(_) => Ok(None),
+    let segment = |program: &Program| match program {
+        Program::Effects(effects) => SegmentFacts::of(effects)
+            .map(Some)
+            .ok_or_else(|| ContentError(format!("{} has too many target clauses", face.name))),
+        Program::Modes(_) => Ok(None),
     };
     Ok(CompiledFace {
-        history: reads,
+        history: analysis.reads,
         spell: segment(&face.spell_effects)?,
         triggers: face
             .abilities
@@ -179,12 +170,12 @@ pub(crate) fn analyze_face(
                 })
             })
             .collect::<Result<_, ContentError>>()?,
-        spent,
+        spent: analysis.spent,
         board: BoardFeatures::of(face),
         payment: crate::flow::mana::PaymentProfileBuilder::printed(face),
-        captures: captures.into_boxed_slice(),
+        cast_completed: analysis.cast_completed,
         #[cfg(any(feature = "python", test))]
-        accesses_outside_game: _accesses_outside_game,
+        accesses_outside_game: analysis.accesses_outside_game,
         references: references.into_boxed_slice(),
     })
 }
@@ -266,13 +257,24 @@ pub(super) fn value_history(value: &EffectValue) -> HistoryMask {
     }
 }
 
+/// Only cast completion needs a predicate beyond the normal announcement,
+/// trigger context and resolved continuous-effect records.
+#[derive(Debug, PartialEq, Eq)]
+enum EvaluationTime {
+    Announcement,
+    CastCompleted(Box<Condition>),
+    TriggerOccurrence,
+    ResolutionStart,
+    Continuous,
+}
+
 impl EvaluationTime {
     /// Classify the enclosing read, not all the operands in its subtree.
     /// For example, an X inside a damage floor is announced, while the
     /// comparison itself runs at each proposed damage event.
     fn of(node: &dyn Any) -> Option<Self> {
-        if let Some(Condition::AsCast(_)) = node.downcast_ref() {
-            return Some(Self::CastCompleted);
+        if let Some(Condition::AsCast(inner)) = node.downcast_ref() {
+            return Some(Self::CastCompleted(inner.clone()));
         }
         if let Some(value) = node.downcast_ref::<EffectValue>() {
             return match value {
@@ -347,22 +349,14 @@ impl Visitor for Analysis<'_> {
                 _ => value_history(value),
             }
         } else if let Some(condition) = node.downcast_ref::<Condition>() {
-            match condition {
-                Condition::AsCast(inner) => {
-                    let Some(captures) = &mut self.captures else {
-                        return;
-                    };
-                    if captures.iter().any(|spec| spec.condition == **inner) {
-                        return;
-                    }
-                    if let Some(time) = EvaluationTime::of(condition) {
-                        captures.push(CaptureSpec {
-                            time,
-                            condition: (**inner).clone(),
-                        });
-                    }
-                    return;
+            if let Some(EvaluationTime::CastCompleted(inner)) = EvaluationTime::of(condition) {
+                match &self.cast_completed {
+                    Some(first) => self.conflicting_cast_conditions |= *first != inner,
+                    None => self.cast_completed = Some(inner),
                 }
+                return;
+            }
+            match condition {
                 Condition::CastAnotherNamedThisGame { named } => {
                     if let Some(catalog) = &mut self.catalog {
                         catalog.cast_names.insert(named.clone());
@@ -500,7 +494,7 @@ impl Visitor for Analysis<'_> {
 
 #[test]
 fn evaluation_times_follow_the_rule_that_owns_the_read() {
-    use super::EvaluationTime::*;
+    use EvaluationTime::*;
     use crate::cards::content_pack::default_content_pack;
     #[derive(Default)]
     struct Census(Vec<EvaluationTime>);
@@ -514,22 +508,21 @@ fn evaluation_times_follow_the_rule_that_owns_the_read() {
         }
     }
     let pack = default_content_pack();
-    for (name, expected) in [
-        ("Faerie Fencing", vec![Announcement, CastCompleted]),
+    for (name, mut expected) in [
+        ("Faerie Fencing", vec![Announcement]),
         ("Rowan, Scion of War", vec![ResolutionStart]),
         ("Ojer Axonil, Deepest Might", vec![Continuous]),
     ] {
         let id = pack.definition_id(name).unwrap();
         let face = &pack.definition(id).unwrap().printed;
+        let capture = &pack.compiled(id, face).unwrap().cast_completed;
+        assert_eq!(capture.is_some(), name == "Faerie Fencing");
+        if let Some(condition) = capture {
+            expected.push(CastCompleted(condition.clone()));
+        }
         let mut census = Census::default();
         face.walk(&mut census);
         assert_eq!(census.0, expected, "{name}");
-        let schedule = &pack.compiled(id, face).unwrap().captures;
-        assert_eq!(
-            schedule.len(),
-            usize::from(expected.contains(&CastCompleted))
-        );
-        assert!(schedule.iter().all(|spec| spec.time == CastCompleted));
     }
     assert_eq!(
         EvaluationTime::of(&EffectValue::TriggeringAmount),
@@ -549,10 +542,22 @@ fn edited_spell_captures_deduplicate_and_preserve_the_v61_limit() {
         ..Default::default()
     };
     let compiled = analyze_face(&face, None).unwrap();
-    assert_eq!(compiled.captures.len(), 1);
-    assert_eq!(compiled.captures[0].condition, Condition::YourTurn);
+    assert_eq!(
+        compiled.cast_completed.as_deref(),
+        Some(&Condition::YourTurn)
+    );
     face.spell_effects = vec![check(Condition::YourTurn), check(Condition::DuringCombat)].into();
     assert!(analyze_face(&face, None).is_err());
+    // A second predicate on the inset belongs to a different spell.
+    face.spell_effects = vec![check(Condition::DuringCombat)].into();
+    face.inset = Some(crate::state::card::InsetSpell::Adventure(
+        std::sync::Arc::new(face.clone()),
+    ));
+    face.spell_effects = vec![check(Condition::YourTurn)].into();
+    assert_eq!(
+        analyze_face(&face, None).unwrap().cast_completed,
+        compiled.cast_completed
+    );
     face.spell_effects = Default::default();
-    assert!(analyze_face(&face, None).unwrap().captures.is_empty());
+    assert!(analyze_face(&face, None).unwrap().cast_completed.is_none());
 }

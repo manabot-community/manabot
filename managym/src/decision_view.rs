@@ -247,10 +247,11 @@ pub struct AnnouncedMana {
 }
 
 impl DecisionProgram {
-    fn read_modes(&mut self, modes: &[usize]) {
-        self.mode = single_mode(modes);
+    fn read_modes(&mut self, bound: &crate::state::bound_program::BoundProgram) {
+        let modes = bound.chosen_modes();
+        self.mode = single_mode(&modes);
         if modes.len() > 1 {
-            self.chosen_modes = modes.to_vec();
+            self.chosen_modes = modes.into_vec();
         }
     }
 
@@ -883,14 +884,14 @@ impl Game {
         match object {
             StackObject::Spell(spell) => {
                 program.source = self.object_reference(spell.object, viewer);
-                program.read_modes(&spell.bound.chosen_modes());
+                program.read_modes(&spell.bound);
                 program.granted_keywords = KeywordData::from_keywords(
                     &self.spell_keywords(spell.object, spell.controller),
                 )
                 .flags();
             }
             StackObject::ActivatedAbility(ability) => {
-                program.read_modes(&ability.bound.chosen_modes());
+                program.read_modes(&ability.bound);
                 program.source = self.visible_reference(ability.source_object(), viewer);
                 program.inherited_from = ability.inherited_from.map(|id| id.0);
                 program.source_transforms = ability.source_transforms;
@@ -1105,7 +1106,7 @@ impl Game {
                         x,
                         ..
                     } => {
-                        program.read_modes(&bound.chosen_modes());
+                        program.read_modes(bound);
                         program.targets = self.answered_targets(answers, viewer);
                         program.source = self.activation_source(*source, viewer);
                         program.ability = Some(*ability_index);
@@ -1215,7 +1216,7 @@ impl Game {
                 program.source = self.activation_source(*source, viewer);
                 program.ability = Some(*ability_index);
                 program.x = *x;
-                program.read_modes(&bound.chosen_modes());
+                program.read_modes(bound);
             }
             PendingChoice::ActivationHybrid {
                 source,
@@ -1270,7 +1271,7 @@ impl Game {
         program.kicked = spell.announced_costs.has_optional_additional_cost();
         program.spell_profile = spell_profile_code(spell.profile);
         program.x = i32::from(spell.x);
-        program.read_modes(&spell.bound.chosen_modes());
+        program.read_modes(&spell.bound);
         program.targets = self.answered_targets(&spell.answers, viewer);
         Ok(())
     }
@@ -1281,7 +1282,7 @@ impl Game {
         viewer: PlayerId,
         program: &mut DecisionProgram,
     ) {
-        program.read_modes(&targeting.bound.chosen_modes());
+        program.read_modes(&targeting.bound);
         program.source = self.activation_source(targeting.source, viewer);
         program.x = targeting.x;
         program.ability = Some(targeting.ability_index);

@@ -129,6 +129,18 @@ enum ProgramRef {
 }
 
 impl ProgramRef {
+    fn effects(&self, kind: SegmentKind) -> Option<&[Effect]> {
+        match (self.program(), kind) {
+            (Program::Modes(rule), SegmentKind::Mode(index)) => {
+                rule.modes.get(usize::from(index)).map(Vec::as_slice)
+            }
+            (Program::Effects(effects), SegmentKind::Main | SegmentKind::Splice(_)) => {
+                Some(effects)
+            }
+            _ => None,
+        }
+    }
+
     fn program(&self) -> &Program {
         match self {
             Self::Spell(face) => &face.spell_effects,
@@ -153,11 +165,7 @@ impl BoundSegment {
     }
 
     pub fn effects(&self) -> &[Effect] {
-        match (self.source.program(), self.kind) {
-            (Program::Effects(effects), _) => effects,
-            (Program::Modes(modes), SegmentKind::Mode(index)) => &modes.modes[usize::from(index)],
-            _ => &[],
-        }
+        self.source.effects(self.kind).unwrap_or_default()
     }
 
     pub fn clause_count(&self) -> usize {
@@ -228,29 +236,21 @@ impl BoundProgram {
 
     /// Capture the effective ability once. Each subsequent pick, including
     /// repeated modes, shares the first pick's immutable source.
-    pub fn append_activation(
-        &mut self,
+    pub fn activation(
         face: &Arc<PrintedCharacteristics>,
         index: usize,
         effects: &Program,
-        mode: Option<usize>,
-    ) -> Option<()> {
-        let source = if let Some(first) = self.segments.first() {
-            first.source.clone()
-        } else if face
+        modes: &[usize],
+    ) -> Option<Self> {
+        if face
             .activated_abilities
             .get(index)
             .is_some_and(|a| &a.effects == effects)
         {
-            ProgramRef::Activated(Arc::clone(face), index.try_into().ok()?)
+            Self::printed_activation(face, index, modes)
         } else {
-            ProgramRef::Effects(Arc::new(effects.clone()))
-        };
-        let kind = match mode {
-            Some(i) => SegmentKind::Mode(i.try_into().ok()?),
-            None => SegmentKind::Main,
-        };
-        self.append(source, kind, None)
+            Self::captured(effects.clone(), modes)
+        }
     }
 
     pub fn printed_activation(
@@ -317,13 +317,7 @@ impl BoundProgram {
         printed: Option<SegmentFacts>,
     ) -> Option<()> {
         u16::try_from(self.segments.len()).ok()?;
-        let effects = match (source.program(), kind) {
-            (Program::Modes(rule), SegmentKind::Mode(index)) => {
-                rule.modes.get(usize::from(index))?
-            }
-            (Program::Effects(effects), SegmentKind::Main | SegmentKind::Splice(_)) => effects,
-            _ => return None,
-        };
+        let effects = source.effects(kind)?;
         let facts = match printed {
             Some(facts) => facts,
             None => SegmentFacts::of(effects)?,
@@ -351,21 +345,21 @@ impl BoundProgram {
         )
     }
 
-    pub fn mode_count(&self) -> usize {
+    pub fn modes(&self) -> impl Iterator<Item = usize> + '_ {
         self.segments
             .iter()
-            .take_while(|s| matches!(s.kind, SegmentKind::Mode(_)))
-            .count()
-    }
-
-    pub fn chosen_modes(&self) -> SmallVec<[usize; 2]> {
-        self.segments
-            .iter()
-            .filter_map(|segment| match segment.kind {
+            .map_while(|segment| match segment.kind {
                 SegmentKind::Mode(i) => Some(usize::from(i)),
                 _ => None,
             })
-            .collect()
+    }
+
+    pub fn mode_count(&self) -> usize {
+        self.modes().count()
+    }
+
+    pub fn chosen_modes(&self) -> SmallVec<[usize; 2]> {
+        self.modes().collect()
     }
 
     pub fn context_reads(&self) -> ContextMask {
@@ -441,7 +435,9 @@ impl BoundProgram {
 // referenced face would visit every unselected mode and unrelated ability.
 impl Walk for BoundProgram {
     fn walk(&self, visitor: &mut dyn Visitor) {
-        self.chosen_modes().walk(visitor);
+        for mode in self.modes() {
+            mode.walk(visitor);
+        }
     }
 }
 

@@ -2702,7 +2702,7 @@ impl<'game> Projection<'game> {
                 let effects = self.activation_effects(t.source, &t.ability);
                 let node =
                     self.announce_activation(t.player, t.source, program(effects.as_ref())?, t.x);
-                for mode in t.bound.chosen_modes() {
+                for mode in t.bound.modes() {
                     self.nodes[node].programs.push(vec![
                         TextTerm::ChosenMode.word(),
                         (TokenKind::Integer as u16, mode as i32),

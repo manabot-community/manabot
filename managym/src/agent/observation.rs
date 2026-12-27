@@ -3030,17 +3030,7 @@ impl Observation {
                     .map(|lki| lki.presentation_id.0 as i32),
                 _ => None,
             },
-            chosen_mode: match stack_object {
-                StackObject::Spell(spell) => {
-                    crate::state::ability::single_mode(&spell.bound.chosen_modes())
-                }
-                StackObject::TriggeredAbility(trigger) => {
-                    crate::state::ability::single_mode(&trigger.bound.chosen_modes())
-                }
-                StackObject::ActivatedAbility(a) => {
-                    crate::state::ability::single_mode(&a.bound.chosen_modes())
-                }
-            },
+            chosen_mode: crate::state::ability::single_mode(&stack_object.bound().chosen_modes()),
             ability_index: shown_source
                 .then(|| stack_object.ability_index())
                 .flatten()

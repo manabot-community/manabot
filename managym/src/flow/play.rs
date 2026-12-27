@@ -22,8 +22,8 @@ use crate::state::stack_object::AdditionalCostKind;
 use crate::state::stack_object::TargetAnswers;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
 
-use crate::compiler::{self, EvaluationTime, FactMask};
-use crate::state::bound_program::CastConditions;
+use crate::compiler::{self, FactMask};
+use crate::state::bound_program::{BoundProgram, CastConditions};
 use crate::{
     agent::action::{Action, AgentError},
     cards::tokens::public_activation,
@@ -4541,7 +4541,7 @@ impl Game {
                             player,
                             object,
                             cast,
-                            chosen_modes,
+                            &chosen_modes,
                         )?);
                     }
                     ModeSelection::Choose(_) => true,
@@ -4935,7 +4935,7 @@ impl Game {
                 player,
                 object,
                 cast,
-                chosen_modes,
+                &chosen_modes,
             )?)
         }
     }
@@ -4962,10 +4962,10 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-        chosen_modes: Vec<usize>,
+        chosen_modes: &[usize],
     ) -> Result<SpellTargeting, AgentError> {
         let spell = self.announced_spell(object)?;
-        let bound = if chosen_modes == spell.bound.chosen_modes().as_slice()
+        let bound = if spell.bound.modes().eq(chosen_modes.iter().copied())
             && spell
                 .announced_costs
                 .spliced()
@@ -4977,7 +4977,7 @@ impl Game {
             bind_spell(
                 card.definition_id,
                 cast.spell(card),
-                &chosen_modes,
+                chosen_modes,
                 &cast.announced_costs,
             )
             .ok_or_else(|| AgentError("invalid spell modes or spliced text".into()))?
@@ -5057,7 +5057,7 @@ impl Game {
                 cast,
                 chosen_modes,
                 ..
-            }) => self.spell_targeting(*player, *object, cast.clone(), chosen_modes.clone())?,
+            }) => self.spell_targeting(*player, *object, cast.clone(), chosen_modes)?,
             Some(PendingChoice::AnnounceAdditionalCount {
                 player,
                 object,
@@ -5097,7 +5097,7 @@ impl Game {
                 player,
                 object,
                 cast,
-            }) => self.spell_targeting(*player, *object, cast.clone(), Vec::new())?,
+            }) => self.spell_targeting(*player, *object, cast.clone(), &[])?,
             _ => return Ok(()),
         };
         let sneaked = self.cast_sneaks(targeting.object, &targeting.cast);
@@ -5106,12 +5106,11 @@ impl Game {
         Ok(())
     }
 
-    fn evaluate_captures(
+    fn capture_cast_condition(
         &self,
         object: ObjectId,
         player: PlayerId,
         face: &PrintedCharacteristics,
-        time: EvaluationTime,
     ) -> Result<CastConditions, AgentError> {
         let id = self.state[object].definition_id;
         let edited;
@@ -5122,12 +5121,11 @@ impl Game {
                 &edited
             }
         };
-        Ok(CastConditions::captured(compiled.captures.iter().any(
-            |spec| {
-                spec.time == time
-                    && self.condition_holds(&spec.condition, player, None, Some(object), None)
-            },
-        )))
+        Ok(CastConditions::captured(
+            compiled.cast_completed.as_deref().is_some_and(|condition| {
+                self.condition_holds(condition, player, None, Some(object), None)
+            }),
+        ))
     }
 
     pub(super) fn commit_spell_payment(
@@ -5247,10 +5245,9 @@ impl Game {
         let card = &self.state[object];
         let face = cast.spell(card);
         if !face.spell_effects.is_empty() {
-            let captures =
-                self.evaluate_captures(object, player, face, EvaluationTime::CastCompleted)?;
-            if captures.met() {
-                self.announced_spell_mut(object)?.bound.cast_conditions = captures;
+            let condition = self.capture_cast_condition(object, player, face)?;
+            if condition.met() {
+                self.announced_spell_mut(object)?.bound.cast_conditions = condition;
             }
         }
         let history = self.state.record_players(
@@ -6121,18 +6118,22 @@ impl Game {
         targeting: &mut ActivatedTargeting,
         mode: Option<usize>,
     ) -> Result<(), AgentError> {
-        let object = self
-            .activation_object(targeting.source)
-            .ok_or_else(|| AgentError("missing activation source".into()))?;
-        targeting
-            .bound
-            .append_activation(
+        let invalid = || AgentError("invalid activated program".into());
+        if targeting.bound.segments().is_empty() {
+            let object = self
+                .activation_object(targeting.source)
+                .ok_or_else(|| AgentError("missing activation source".into()))?;
+            targeting.bound = BoundProgram::activation(
                 self.state[object].copiable_face(),
                 targeting.ability_index,
                 &targeting.ability.effects,
-                mode,
+                mode.as_slice(),
             )
-            .ok_or_else(|| AgentError("invalid activated program".into()))
+            .ok_or_else(invalid)?;
+        } else if let Some(mode) = mode {
+            targeting.bound.append_mode(mode).ok_or_else(invalid)?;
+        }
+        Ok(())
     }
 
     pub(super) fn activation_mode_selection(
@@ -6235,6 +6236,7 @@ impl Game {
         mut t: ActivatedTargeting,
         declined: bool,
     ) -> Result<(), AgentError> {
+        let modes = t.bound.chosen_modes();
         if !declined {
             match self.activation_mode_selection(
                 t.player,
@@ -6242,7 +6244,7 @@ impl Game {
                 t.ability_index,
                 &t.ability,
                 t.x,
-                &t.bound.chosen_modes(),
+                &modes,
             ) {
                 ModeSelection::Choose(_) => {
                     self.pending_choice = Some(PendingChoice::ActivationMode(t));
@@ -6257,45 +6259,8 @@ impl Game {
         if let Some(cost) = self.deferred_activation_cost(t.player, t.source, &t.ability) {
             t.ability.mana_cost = cost;
         }
-        self.finish_mode_choice(t.player, None, t.bound.mode_count());
-        if Self::unattach_division(&t.ability, &t.bound.chosen_modes()) {
-            let options: Vec<_> = self
-                .activation_unattach_options(
-                    t.player,
-                    t.source,
-                    t.ability_index,
-                    &t.ability,
-                    t.x,
-                    &t.bound.chosen_modes(),
-                )
-                .collect();
-            if options.is_empty() {
-                return Err(AgentError("no legal ability targets".into()));
-            }
-            self.pending_choice = Some(PendingChoice::ActivationUnattach {
-                player: t.player,
-                source: t.source,
-                ability_index: t.ability_index,
-                ability: t.ability,
-                copiable_ability: t.copiable_ability,
-                x: t.x,
-                bound: t.bound,
-                options,
-            });
-            return Ok(());
-        }
-        if !self.activation_targets_available_paid(
-            t.player,
-            t.source,
-            t.ability_index,
-            &t.ability,
-            t.x,
-            &t.bound.chosen_modes(),
-            &t.spent,
-        ) {
-            return Err(AgentError("no legal ability targets".into()));
-        }
-        self.advance_activation_targets(t)
+        self.finish_mode_choice(t.player, None, modes.len());
+        self.begin_activation_targets(t)
     }
 
     pub(crate) fn activation_object(&self, source: ActivationSource) -> Option<ObjectId> {
@@ -6333,7 +6298,7 @@ impl Game {
         permanent_id: PermanentId,
         ability_index: usize,
         ability: EffectiveActivation,
-        bound: crate::state::bound_program::BoundProgram,
+        bound: BoundProgram,
         x: i32,
         tap: bool,
     ) -> Result<ActivatedAbilityOnStack, AgentError> {
@@ -6413,7 +6378,7 @@ impl Game {
         card: CardId,
         ability_index: usize,
         ability: EffectiveActivation,
-        bound: crate::state::bound_program::BoundProgram,
+        bound: BoundProgram,
         receipt: &PaymentReceipt,
         x: i32,
     ) -> Result<ActivatedAbilityOnStack, AgentError> {
@@ -6455,10 +6420,8 @@ impl Game {
         // Scavenge reads power after mana abilities finish (CR 702.97a).
         let bound = match effects {
             Cow::Borrowed(_) => bound,
-            Cow::Owned(effects) => {
-                crate::state::bound_program::BoundProgram::captured(effects, &[])
-                    .ok_or_else(|| AgentError("invalid scavenge program".into()))?
-            }
+            Cow::Owned(effects) => BoundProgram::captured(effects, &[])
+                .ok_or_else(|| AgentError("invalid scavenge program".into()))?,
         };
         Ok(ActivatedAbilityOnStack {
             answers: TargetAnswers::default(),

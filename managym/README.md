@@ -235,7 +235,7 @@ are in the [README](../README.md#contracts-the-code-enforces).
    analysis (`deps.rs`, `facts.rs`), run once per row by
    `ContentPack::register` to normalize keyword triggers, reject
    runtime-only ops, and precompute per-face `CompiledFace` bitmasks,
-   `EvaluationTime` capture schedules, and nonmodal spell clause counts
+   cast-completion predicates, and nonmodal spell and trigger clause counts
 6. **`src/format/`**: Format construction rules, card selection, and pack
    collation; `mod.rs` owns the card axis and shared rule, `limited.rs`
    provides `CardPool`, `Limited` and `LimitedBuild`, `constructed.rs` provides
@@ -295,15 +295,13 @@ compute the requested facts from the actual face.
   including their intervening conditions. Analyze chosen modes, splices and
   grants from the instructions in play. Delayed programs retain only source
   reads from the enclosing resolution.
-
-- `EvaluationTime` classifies when dynamic constructs are read and maps each
-  time to its one store: `Announcement` (`AnnouncedCosts`, announced `X`, and
-  chosen segments), `CastCompleted` (`CastConditions` bit on `BoundProgram`,
-  populated from `CompiledFace.captures` at CR 601.2i and cleared on copy per
-  CR 707.10), `TriggerOccurrence` (trigger `context`), `ResolutionStart`
-  (`Modification::resolve` for `Modification::SpellCost` and frozen records per
-  CR 608.2h), and `Continuous` (live reads such as `DamageTransform::AtLeast`
-  and `Add`). Only `CastCompleted` emits `CaptureSpec` entries on `CompiledFace`.
+- `EvaluationTime` classifies reads by when their values become fixed.
+  `Announcement` keeps costs, X and chosen segments. `TriggerOccurrence`
+  keeps the event context. At `CastCompleted` (CR 601.2i), the engine evaluates
+  `CompiledFace.cast_completed` once and saves one bit on the bound spell.
+  Copies clear it (CR 707.10). `ResolutionStart` locks amounts such as
+  `Modification::SpellCost` (CR 608.2h). `Continuous` reads such as damage
+  floors use the live value at each event.
 
 In a game every object has a kind (`ObjectKind::Card`, `Token`, `Emblem` or
 `Copy`): a token is never
@@ -416,21 +414,19 @@ Spells, activated abilities, and triggered abilities all hold a `Program`
 (`Program::Effects` or `Program::Modes`), so a spell or ability's controller
 chooses CR 700.2 modes from `Program::Modes` before choosing targets during
 casting, activation, or trigger placement (CR 601.2b, 602.2b, 603.3c, 700.2b).
-Once modes and any spliced cards settle, [spell binding](src/flow/spell_program.rs)
-constructs one [`BoundProgram`](state/src/bound_program.rs)
-holding `SmallVec<[BoundSegment; 1]>` (`Main`, `Mode(u16)`, `Splice(CardDefId)`)
-backed by immutable `Arc` `ProgramRef` slices and a `CastConditions` bit.
-`BoundProgram` is the sole owner of chosen modes and captured activated
-instructions, shares its `ProgramRef` slices across `fork_unobserved` without
-deep copying, and attaches `Splice` segments only after simultaneous reveal so
-uncommitted splice picks stay private (CR 702.47b). Target slots, relations,
-resolution frames, and policy spans use `ClauseId { segment, local }`. The
-announcement cursor counts clauses in offer order, including declined ones.
-Saved answers and resolution frames use `ClauseLayout` to translate between
-segment-local identities and the ordered indices used by
-`Effect::SelectTargetRequirement`, public observations, and version 61
-replays. A single segment needs no table. Multiple segments share an immutable
-table of clause counts through forks, including entries for untargeted modes.
+A [`BoundProgram`](state/src/bound_program.rs) stores the instructions chosen
+for a spell or ability in announcement order. A single segment fits inline.
+Repeated modes and forks share immutable text through `ProgramRef`.
+[Spell binding](src/flow/spell_program.rs) adds splices only at simultaneous
+reveal (CR 702.47b).
+
+Target slots, relations, resolution frames and policy spans use
+`ClauseId { segment, local }`. The announcement cursor counts clauses in offer
+order, including declined ones. Saved answers and frames use `ClauseLayout`
+to recover ordered indices for `Effect::SelectTargetRequirement`, observations
+and version 61 replays. Only multi-segment layouts need a shared table of
+cumulative clause counts.
+
 A modal activated ability keeps one `AbilityKey` across all bullets, so
 `once_each_turn`, `once_only`, and per-ability `unchosen` /
 `unchosen_this_turn` history apply to the whole ability. The stack shows the

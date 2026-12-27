@@ -576,8 +576,7 @@ impl Game {
         cast: &CastChoices,
         requirements: &[BoundClause<'_>],
     ) -> bool {
-        let context = TargetContext::spell(player, object, cast);
-        (0..requirements.len()).all(|index| self.clause_available(context, requirements, index))
+        self.targets_available(TargetContext::spell(player, object, cast), requirements)
     }
 
     pub(crate) fn activation_targets_available(
@@ -606,102 +605,109 @@ impl Game {
         x: i32,
         chosen: &[usize],
     ) -> bool {
-        if Self::unattach_division(ability, chosen) {
-            return self
-                .activation_unattach_options(player, source, ability_index, ability, x, chosen)
-                .next()
-                .is_some();
-        }
-        self.activation_targets_available_paid(
+        let context = self.activation_target_context(
             player,
             source,
             ability_index,
             ability,
             x,
-            chosen,
             PaymentReceipt::none(),
-        )
+        );
+        let clauses = ability.target_clauses_for_modes(chosen);
+        let options = self.activation_unattach_options(context, &clauses);
+        match options {
+            Some(mut options) => options.next().is_some(),
+            None => self.targets_available(context, &clauses),
+        }
     }
 
-    pub(super) fn activation_targets_available_paid(
-        &self,
-        player: PlayerId,
-        source: ActivationSource,
-        ability_index: usize,
-        ability: &EffectiveActivation,
-        x: i32,
-        chosen: &[usize],
-        spent: &PaymentReceipt,
-    ) -> bool {
-        let context =
-            self.activation_target_context(player, source, ability_index, ability, x, spent);
-        let requirements = ability.target_clauses_for_modes(chosen);
-        (0..requirements.len()).all(|index| self.clause_available(context, &requirements, index))
-    }
-
-    /// Whether a target division reads the Equipment unattached as the cost
-    /// ("divided as you choose, where X is its mana value"), so that Equipment
-    /// is announced before targets (CR 602.2b, 601.2d).
-    pub(super) fn unattach_division(ability: &EffectiveActivation, chosen: &[usize]) -> bool {
-        ability
-            .costs
-            .iter()
-            .any(|cost| matches!(cost, PaymentCost::Unattach(_)))
-            && ability
-                .target_clauses_for_modes(chosen)
-                .iter()
-                .any(|clause| {
-                    clause.division().is_some_and(|value| {
-                        matches!(
-                            value,
-                            EffectValue::Property { of, .. }
-                                if matches!(**of, ObjectSelector::Paid(How::Unattached))
-                        )
-                    })
-                })
-    }
-
-    /// Equipment the activation could unattach (CR 701.3d) that leaves its
-    /// targets and division available.
-    pub(crate) fn activation_unattach_options<'a>(
+    /// CR 602.2b, 601.2d. If a division reads the Equipment's mana value,
+    /// announce which Equipment to unattach before offering any targets.
+    fn activation_unattach_options<'a>(
         &'a self,
-        player: PlayerId,
-        source: ActivationSource,
-        ability_index: usize,
-        ability: &'a EffectiveActivation,
-        x: i32,
-        chosen: &'a [usize],
-    ) -> impl Iterator<Item = ObjectId> + 'a {
+        context: TargetContext<'a>,
+        clauses: &'a [BoundClause<'a>],
+    ) -> Option<impl Iterator<Item = ObjectId> + 'a> {
+        let TargetProducer::Activation { ability, .. } = context.producer else {
+            return None;
+        };
         let predicate = ability.costs.iter().find_map(|cost| match cost {
-            PaymentCost::Unattach(predicate) => Some(predicate.clone()),
+            PaymentCost::Unattach(predicate) => Some(predicate),
             _ => None,
-        });
-        let frame = EffectFrame::at_announcement(player, None, x, false);
-        predicate
-            .into_iter()
-            .flat_map(move |predicate| {
-                self.cost_objects(
-                    player,
-                    self.activation_object(source),
-                    &frame,
-                    &CostComponent::Unattach(predicate),
-                    PaymentReceipt::none(),
-                    &[],
-                )
-            })
-            .filter(move |&object| {
-                let mut spent = PaymentReceipt::default();
-                spent.contribute(object, How::Unattached, Toward::Printed);
-                self.activation_targets_available_paid(
-                    player,
-                    source,
-                    ability_index,
-                    ability,
-                    x,
-                    chosen,
-                    &spent,
-                )
-            })
+        })?;
+        if !clauses.iter().any(|clause| matches!(
+            clause.division(),
+            Some(EffectValue::Property { of, .. }) if matches!(**of, ObjectSelector::Paid(How::Unattached))
+        )) {
+            return None;
+        }
+        let frame = EffectFrame::at_announcement(context.controller, None, context.x, false);
+        let equipment = self.cost_objects(
+            context.controller,
+            context.identity.map(AbilitySource::object),
+            &frame,
+            &CostComponent::Unattach(predicate.clone()),
+            PaymentReceipt::none(),
+            &[],
+        );
+        Some(equipment.into_iter().filter(move |&object| {
+            let mut spent = PaymentReceipt::default();
+            spent.contribute(object, How::Unattached, Toward::Printed);
+            self.targets_available(
+                TargetContext {
+                    spent: &spent,
+                    ..context
+                },
+                clauses,
+            )
+        }))
+    }
+
+    pub(super) fn begin_activation_targets(
+        &mut self,
+        mut t: ActivatedTargeting,
+    ) -> Result<(), AgentError> {
+        let context = self.activation_target_context(
+            t.player,
+            t.source,
+            t.ability_index,
+            &t.ability,
+            t.x,
+            &t.spent,
+        );
+        let clauses = t.bound.clauses();
+        let options = self
+            .activation_unattach_options(context, &clauses)
+            .map(Vec::from_iter);
+        if let Some(options) = options {
+            drop(clauses);
+            if options.is_empty() {
+                return Err(AgentError("no legal ability targets".into()));
+            }
+            self.pending_choice = Some(PendingChoice::ActivationUnattach {
+                player: t.player,
+                source: t.source,
+                ability_index: t.ability_index,
+                ability: t.ability,
+                copiable_ability: t.copiable_ability,
+                x: t.x,
+                bound: t.bound,
+                options,
+            });
+            return Ok(());
+        }
+        if !self.targets_available(context, &clauses) {
+            return Err(AgentError("no legal ability targets".into()));
+        }
+        let step = self.advance_target_announcement(
+            context,
+            &clauses,
+            &mut t.targets,
+            false,
+            enough_targets,
+        );
+        drop(clauses);
+        self.resume_activation_targets(t, step)
     }
 
     pub(super) fn trigger_mode_targets_available(
@@ -709,7 +715,10 @@ impl Game {
         trigger: &PendingTrigger,
         requirements: &[BoundClause<'_>],
     ) -> bool {
-        let context = TargetContext::trigger(trigger);
+        self.targets_available(TargetContext::trigger(trigger), requirements)
+    }
+
+    fn targets_available(&self, context: TargetContext, requirements: &[BoundClause<'_>]) -> bool {
         (0..requirements.len()).all(|index| self.clause_available(context, requirements, index))
     }
 

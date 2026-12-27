@@ -3,7 +3,7 @@ use super::game_object::{
     AbilitySource, Exact, ObjectId, PermanentLki, PlayerId, PublicId, Target,
 };
 use crate::binding::ObjectBinding;
-use crate::bound_program::{ClauseId, ClauseLayout};
+use crate::bound_program::{BoundProgram, ClauseId, ClauseLayout};
 use crate::card::{AdditionalCost, GiftKind, PrintedCharacteristics, SpellProfile};
 use crate::payment::PaymentReceipt;
 
@@ -381,7 +381,7 @@ impl TargetAnswers {
         indices
     }
 
-    fn write_stacked<M: serde::ser::SerializeMap>(&self, map: &mut M) -> Result<(), M::Error> {
+    pub fn write_stacked<M: serde::ser::SerializeMap>(&self, map: &mut M) -> Result<(), M::Error> {
         map.serialize_entry("targets", &self.chosen)?;
         map.serialize_entry("target_req_indices", self.indices().as_slice())?;
         if !self.divisions.is_empty() {
@@ -426,8 +426,7 @@ pub struct SpellOnStack {
     /// Immutable meaning of the source card. The serialized field name stays
     /// legacy-compatible for benchmark snapshots and observation adapters.
     pub source_definition_id: CardDefId,
-    /// Clauses index the card's `target_requirements()`. Copies retain the
-    /// divided amounts through retargeting.
+    /// Copies retain the selected clauses and divided amounts through retargeting.
     pub answers: TargetAnswers,
     pub announced_costs: AnnouncedCosts,
     /// The value of X announced while casting (CR 107.3); its mana value
@@ -436,7 +435,7 @@ pub struct SpellOnStack {
     /// How many instances of storm the spell was cast with (CR 702.40a):
     /// its own keyword plus each granted by a resolved effect.
     pub storm: u8,
-    pub bound: crate::bound_program::BoundProgram,
+    pub bound: BoundProgram,
     /// The mana actually spent to cast it (CR 601.2h), for "mana spent to
     /// cast" and converge; empty for a spell cast without paying mana.
     pub spent: PaymentReceipt,
@@ -511,7 +510,7 @@ impl serde::Serialize for SpellOnStack {
 
 /// Preserve the v16 scalar field for positions expressible by a single mode.
 pub fn serialize_spell_modes<S: serde::Serializer>(
-    bound: &crate::bound_program::BoundProgram,
+    bound: &BoundProgram,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     use serde::ser::SerializeMap;
@@ -521,7 +520,7 @@ pub fn serialize_spell_modes<S: serde::Serializer>(
 }
 
 fn write_spell_modes<M: serde::ser::SerializeMap>(
-    bound: &crate::bound_program::BoundProgram,
+    bound: &BoundProgram,
     map: &mut M,
 ) -> Result<(), M::Error> {
     let chosen = bound.chosen_modes();
@@ -598,7 +597,7 @@ pub struct SpellLki {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct ActivatedAbilityOnStack {
     #[serde(flatten, serialize_with = "serialize_activation_program")]
-    pub bound: crate::bound_program::BoundProgram,
+    pub bound: BoundProgram,
     /// The exact activated ability when its effect makes it a copiable value.
     #[serde(rename = "copy_ability", skip_serializing_if = "Option::is_none")]
     pub copiable_ability: Option<std::sync::Arc<crate::effect::CopyException>>,
@@ -648,27 +647,36 @@ pub struct ActivatedAbilityOnStack {
     pub paid: PaymentReceipt,
 }
 
+impl BoundProgram {
+    pub fn write_ability_modes<M: serde::ser::SerializeMap>(
+        &self,
+        map: &mut M,
+    ) -> Result<(), M::Error> {
+        let modes = self.chosen_modes();
+        if !modes.is_empty() {
+            map.serialize_entry("chosen_modes", modes.as_slice())?;
+        }
+        Ok(())
+    }
+}
+
 pub fn serialize_ability_modes<S: serde::Serializer>(
-    bound: &crate::bound_program::BoundProgram,
+    bound: &BoundProgram,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     use serde::ser::SerializeMap;
     let mut map = serializer.serialize_map(None)?;
-    if bound.mode_count() != 0 {
-        map.serialize_entry("chosen_modes", bound.chosen_modes().as_slice())?;
-    }
+    bound.write_ability_modes(&mut map)?;
     map.end()
 }
 
 fn serialize_activation_program<S: serde::Serializer>(
-    bound: &crate::bound_program::BoundProgram,
+    bound: &BoundProgram,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     use serde::ser::SerializeMap;
     let mut map = serializer.serialize_map(None)?;
-    if bound.mode_count() != 0 {
-        map.serialize_entry("chosen_modes", bound.chosen_modes().as_slice())?;
-    }
+    bound.write_ability_modes(&mut map)?;
     map.serialize_entry("effects", &bound.displayed())?;
     if let Some(bases) = ClauseLayout::new(bound.segments()).requirement_bases() {
         map.serialize_entry("requirement_bases", &bases)?;
@@ -729,7 +737,7 @@ pub struct TriggerOccurrence {
 #[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
 pub struct TriggeredAbilityOnStack {
     pub occurrence: TriggerOccurrence,
-    pub bound: crate::bound_program::BoundProgram,
+    pub bound: BoundProgram,
     /// Captured characteristics if the catalog row alone cannot identify the
     /// triggering face. Forks and copied abilities share this immutable value.
     pub source_face: Option<std::sync::Arc<super::card::PrintedCharacteristics>>,
@@ -808,9 +816,7 @@ impl serde::Serialize for TriggeredAbilityOnStack {
         if !self.spent.is_empty() {
             map.serialize_entry("spent", &self.spent)?;
         }
-        if self.bound.mode_count() != 0 {
-            map.serialize_entry("chosen_modes", self.bound.chosen_modes().as_slice())?;
-        }
+        self.bound.write_ability_modes(&mut map)?;
         map.serialize_entry("inline_effects", &self.inline)?;
         if self.inherited_from.is_some() {
             map.serialize_entry("inherited_from", &self.inherited_from)?;
@@ -942,7 +948,7 @@ impl StackObject {
         }
     }
 
-    pub fn bound(&self) -> &crate::bound_program::BoundProgram {
+    pub fn bound(&self) -> &BoundProgram {
         match self {
             Self::Spell(spell) => &spell.bound,
             Self::ActivatedAbility(ability) => &ability.bound,
@@ -956,10 +962,6 @@ impl StackObject {
             Self::ActivatedAbility(ability) => &ability.answers,
             Self::TriggeredAbility(trigger) => &trigger.answers,
         }
-    }
-
-    pub fn target_index(&self, slot: usize) -> Option<usize> {
-        self.bound().flat(*self.answers().clauses.get(slot)?)
     }
 
     pub fn target_divisions(&self) -> &[i32] {

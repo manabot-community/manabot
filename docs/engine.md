@@ -1189,8 +1189,8 @@ compiles the catalog into a compact binary blob (`OUT_DIR/cards.bin`) embedded
 via `include_bytes!` and decoded once into `OnceLock` as the engine's own
 `CardDefinition` values. At registration, `ContentPack::register` runs
 `managym/src/compiler/` once per row to lower keyword triggers in place and
-attach per-face dependency bitmasks, `EvaluationTime` capture schedules, and
-nonmodal spell clause counts (`CompiledFace`) on the catalog row.
+record each face's dependencies, cast-completion predicate and nonmodal
+clause counts in `CompiledFace`.
 There is still one card representation: no card text parser, no card-specific
 logic, no mirror structs, and no second copy of card programs.
 
@@ -2616,18 +2616,15 @@ gets no reveal choice.
 | `ClauseTarget(i)` | All in clause `i` of the active segment |
 | `AllTargets` | All across clauses |
 
-Each chosen mode of a modal spell or ability and each spliced card forms its own
-segment (`BoundSegment`), addressed by a segment-scoped `ClauseId { segment,
-local }` across announcement, copying, retargeting, resolution, and policy
-projection. `ClauseTarget(i)`, `PlayerSelector::TargetClause(i)`, and every
-`TargetRelation` (`DistinctFromEarlier`, `OwnedByEarlier`, `AttachedToEarlier`,
-`SameControllerAs`, `DifferentControllerFrom`, `OwnedByControllerOf`) resolve
-within the active segment. In [Quandrix Command](../managym/cards/data/stx.json),
-mode 4 writes `"relation": {"OwnedByEarlier": 0}`, `"player": {"TargetClause": 0}`,
-and `"what": {"ClauseTarget": 1}` regardless of which other mode is paired with
-it, and `DistinctFromEarlier` excludes earlier targets only within the same
-segment so two separate modes or a base spell and a spliced card can target the
-same object (CR 115.3, 702.47).
+Each mode pick and each spliced card gets its own segment, even on a repeat.
+`ClauseId { segment, local }` keeps that identity through copies and retargeting.
+Number `ClauseTarget(i)`, `PlayerSelector::TargetClause(i)` and all
+`TargetRelation` references from zero within the segment. For example, mode 4
+of [Quandrix Command](../managym/cards/data/stx.json) always numbers the
+player 0 and the graveyard cards 1. The cards require `{"OwnedByEarlier": 0}`.
+The shuffle uses `{"TargetClause": 0}` for the player and `{"ClauseTarget": 1}`
+for the cards. `DistinctFromEarlier` excludes targets only within its segment,
+so different modes or splices can target the same object (CR 115.3, 702.47).
 
 A declined or wholly illegal clause selects nothing. `Except::Target`
 excludes every present target of the active clause. Damage and counter
@@ -4300,19 +4297,18 @@ and `{0}` with three or more.
 
   Both statics and records check the casting zone, spell predicate, and
   `"condition"`. Conditions and dynamic amounts use the effect's
-  controller. Dynamic `EffectValue` amounts inside `Modification::SpellCost`
-  lock once when `ApplyContinuous` resolves (`EvaluationTime::ResolutionStart`,
-  CR 608.2h): if you have lost 3 life when
-  [Rowan, Scion of War](../managym/cards/data/woe.json)'s activated ability
-  resolves, its black/red discount locks at `{3}` even if you lose more life
-  later in the turn, while a stack copy locks independently when the copy
-  resolves. Printed `StaticAbility::CostModification` and one-shot
-  `Modification::NextSpellCost` grants (such as
-  [Don & Raph, Hard Science](../managym/cards/data/tmt.json)'s granted affinity
-  for artifacts) evaluate dynamic amounts live when a matching spell's price is
-  fixed (CR 601.2f); the engine locks matching one-shot modifiers at price lock
-  and spends them when casting completes. Live records expose the filter,
-  origin, price change, floor, and condition through
+  controller. `Modification::SpellCost` locks its amount when
+  `ApplyContinuous` resolves (`EvaluationTime::ResolutionStart`, CR 608.2h).
+  If you have lost 3 life when [Rowan, Scion of War](../managym/cards/data/woe.json)'s
+  ability resolves, the discount stays at `{3}` even if you lose more life.
+  Each copy locks its own amount.
+
+  Printed `StaticAbility::CostModification` and one-shot
+  `Modification::NextSpellCost` grants read their amounts when the matching
+  spell's price is fixed (CR 601.2f). This is when affinity from
+  [Don & Raph, Hard Science](../managym/cards/data/tmt.json) counts artifacts.
+  The engine spends matching one-shot modifiers when casting completes.
+  Live records expose the filter, origin, price change, floor and condition through
   `ContinuousEffectData.description` and `.program`.
 - **Changes.** `CostChange::Increase` and `CostChange::Reduce` take a
   `ManaAmount` — `{"Generic": <value>}` for a number or `EffectValue`, or

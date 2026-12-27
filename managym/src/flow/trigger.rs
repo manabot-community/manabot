@@ -345,14 +345,7 @@ impl serde::Serialize for PendingTrigger {
         if let Some(source) = &self.source_identity {
             map.serialize_entry("source_card", &source.object())?;
         }
-        map.serialize_entry("targets", &self.targets.answers.chosen)?;
-        map.serialize_entry(
-            "target_req_indices",
-            self.targets.answers.indices().as_slice(),
-        )?;
-        if !self.targets.answers.divisions.is_empty() {
-            map.serialize_entry("target_divisions", &self.targets.answers.divisions)?;
-        }
+        self.targets.answers.write_stacked(&mut map)?;
         map.serialize_entry("requirement_index", &self.targets.cursor)?;
         if self.source_identity.is_some() {
             let source_ref = self.source_ref();
@@ -391,9 +384,7 @@ impl serde::Serialize for PendingTrigger {
         if self.attacker.is_some() {
             map.serialize_entry("attacker", &self.attacker)?;
         }
-        if self.bound.mode_count() != 0 {
-            map.serialize_entry("chosen_modes", self.bound.chosen_modes().as_slice())?;
-        }
+        self.bound.write_ability_modes(&mut map)?;
         if self.modes_chosen {
             map.serialize_entry("modes_chosen", &true)?;
         }

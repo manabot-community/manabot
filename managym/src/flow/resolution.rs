@@ -2688,7 +2688,7 @@ impl Game {
             .enumerate()
             .map(|(index, target)| {
                 let clause = *stacked.answers().clauses.get(index)?;
-                let requirement = *requirements.get(stacked.bound().flat(clause)?)?;
+                let requirement = *requirements.iter().find(|r| r.id == clause)?;
                 Some(ResolutionTarget {
                     target: *target,
                     clause,

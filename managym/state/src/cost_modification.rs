@@ -113,40 +113,23 @@ impl CostModification {
         self: &Arc<Self>,
         mut read: impl FnMut(&EffectValue) -> i32,
     ) -> Arc<Self> {
-        let mut lock = |amount: &ManaAmount| {
-            let fixed = |n: i32| EffectValue::Fixed(n.max(0));
-            match amount {
-                ManaAmount::Generic(EffectValue::Fixed(_))
-                | ManaAmount::Repeated {
-                    count: EffectValue::Fixed(_),
-                    ..
-                }
-                | ManaAmount::Mana(_) => None,
-                ManaAmount::Generic(value) => Some(ManaAmount::Generic(fixed(read(value)))),
-                ManaAmount::Repeated { mana, count } => Some(ManaAmount::Repeated {
-                    mana: mana.clone(),
-                    count: fixed(read(count)),
-                }),
-            }
+        let Some(value) = self.amount() else {
+            return Arc::clone(self);
         };
-        let change = match &self.change {
-            CostChange::Increase(amount) => lock(amount).map(CostChange::Increase),
-            CostChange::Reduce {
-                amount,
-                minimum_mana,
-            } => lock(amount).map(|amount| CostChange::Reduce {
-                amount,
-                minimum_mana: *minimum_mana,
-            }),
-            CostChange::Alternative(_) | CostChange::Loyalty(_) => None,
-        };
-        match change {
-            Some(change) => Arc::new(Self {
-                change,
-                ..(**self).clone()
-            }),
-            None => Arc::clone(self),
+        if matches!(value, EffectValue::Fixed(_)) {
+            return Arc::clone(self);
         }
+        let mut locked = (**self).clone();
+        match &mut locked.change {
+            CostChange::Increase(amount) | CostChange::Reduce { amount, .. } => match amount {
+                ManaAmount::Generic(value) | ManaAmount::Repeated { count: value, .. } => {
+                    *value = EffectValue::Fixed(read(value).max(0));
+                }
+                ManaAmount::Mana(_) => {}
+            },
+            CostChange::Alternative(_) | CostChange::Loyalty(_) => {}
+        }
+        Arc::new(locked)
     }
 
     /// Whether moving a card out of `from` and onto the stack (CR 601.2a)
