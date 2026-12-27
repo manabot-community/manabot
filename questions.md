@@ -1,1 +1,2 @@
 - Marshstalker ruling 6bedff282313 witnessed with single defender only; Hellrider ping not firing for Hermit attack in fixture (unexplored).
+- Compress scope assumes the existing payment choices and test witness paths remain stable. Deferred combination cases stay recorded in plan.md. The separate two-defender Marshstalker test now covers 6bedff282313. The original Hellrider observation remains unexplored.
