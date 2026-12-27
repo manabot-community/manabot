@@ -2119,6 +2119,12 @@ impl Game {
                     1,
                 );
             }
+            if to_zone == ZoneType::Graveyard
+                && lki.was_creature()
+                && self.history_reads().reads(super::history_reads::HistoryMask::DIED_THIS_TURN)
+            {
+                self.state.record_creature_died(lki.clone());
+            }
             if to_zone == ZoneType::Graveyard && self.state.combat.is_some() {
                 if let Some(exposure) = self.exposure_mut() {
                     exposure.combat.deaths.insert(lki.permanent);

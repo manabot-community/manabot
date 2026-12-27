@@ -2311,6 +2311,16 @@ impl TrackedState {
         }
     }
 
+    /// Keep a creature that died as it last existed (CR 700.4, 603.10a).
+    pub(crate) fn record_creature_died(&mut self, lki: crate::state::game_object::PermanentLki) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::object(HistoryMask::DIED_THIS_TURN));
+        match &mut self.state.turn.died_this_turn {
+            Some(history) => std::sync::Arc::make_mut(history).push(lki),
+            slot @ None => *slot = Some(vec![lki].into()),
+        }
+    }
+
     pub(crate) fn record_damage_dealt(&mut self, permanent: PermanentId) {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent) {

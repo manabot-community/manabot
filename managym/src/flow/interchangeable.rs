@@ -581,6 +581,7 @@ impl<'a> ReferenceCensus<'a> {
             drawn_this_turn,
             entered_this_turn: _,       // gated in `same_permanent_state_cheap`
             entered_characteristics: _, // compared in `same_permanent_state_cheap`
+            died_this_turn: _,          // seat and LKI facts, no live identities
             damage_pairs,
             damage_controllers,
             combat_hit_sources,

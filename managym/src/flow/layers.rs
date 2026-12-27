@@ -2894,6 +2894,24 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
         history + usize::from(arriving)
     }
 
+    fn creatures_died(&self, predicate: &CardPredicate, who: Actor) -> usize {
+        let game = self.eval.input.game();
+        game.state
+            .turn
+            .died_this_turn()
+            .iter()
+            .filter(|lki| {
+                who.includes(self.controller, lki.controller)
+                    && matches_departure(
+                        lki,
+                        predicate,
+                        self.eval.predicate_source(predicate, self.source),
+                        game.state.turn.turn_number,
+                    )
+            })
+            .count()
+    }
+
     fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize {
         let turn = &self.eval.input.game().state.turn;
         if !who.includes(self.controller, turn.active_player) {

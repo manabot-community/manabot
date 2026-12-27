@@ -3330,6 +3330,15 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 Actor::AnyPlayer => "that attacked",
             },
         ),
+        EffectValue::CreaturesDiedThisTurn { predicate, who } => format!(
+            "the number of {} {} died this turn",
+            predicate_description(predicate, "creatures"),
+            match who {
+                Actor::You => "you controlled that",
+                Actor::Opponent => "an opponent controlled that",
+                Actor::AnyPlayer => "that",
+            },
+        ),
         EffectValue::TimesAdditionalCostPaid(kind) => {
             format!(
                 "the number of times {} was paid",

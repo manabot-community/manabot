@@ -702,6 +702,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         drawn_this_turn: _,
         entered_this_turn: _,
         entered_characteristics: _,
+        died_this_turn: _,
         ability_uses_this_turn: _,
         attacks_this_turn: _,
         crewed_this_turn: _,

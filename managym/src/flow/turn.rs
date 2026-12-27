@@ -776,6 +776,11 @@ pub struct TurnState {
     /// pools that read HistoryMask::ENTERED_PERMANENTS.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub entered_characteristics: Option<Arc<Vec<PermanentLki>>>,
+    /// Each creature that died this turn (CR 700.4), as it last existed on
+    /// the battlefield (CR 603.10a), captured only for pools that read
+    /// HistoryMask::DIED_THIS_TURN.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub died_this_turn: Option<Arc<Vec<PermanentLki>>>,
 
     /// Positive damage one permanent dealt another this turn; combat damage
     /// to players is `combat_hit_sources`.
@@ -1189,6 +1194,7 @@ impl TurnState {
             drawn_this_turn: EcoVec::new(),
             entered_this_turn: EcoVec::new(),
             entered_characteristics: None,
+            died_this_turn: None,
             ability_resolutions_this_turn: TurnAbilityCounts::default(),
             ability_uses_this_turn: TurnAbilityCounts::default(),
             extra_turns: EcoVec::new(),
@@ -1280,6 +1286,10 @@ impl TurnState {
         self.damage_controllers
             .as_deref()
             .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn died_this_turn(&self) -> &[PermanentLki] {
+        self.died_this_turn.as_deref().map_or(&[], Vec::as_slice)
     }
 
     pub(crate) fn entered_as(&self, object: ObjectId) -> Option<&PermanentLki> {
@@ -1609,6 +1619,7 @@ impl TurnState {
         self.drawn_this_turn.clear();
         self.entered_this_turn.clear();
         self.entered_characteristics = None;
+        self.died_this_turn = None;
         let active_player = self.active_player;
         let casts = self.casts_mut();
         for seat in 0..2 {

@@ -1119,6 +1119,19 @@ impl ValueEnv for GameValueEnv<'_> {
         )
     }
 
+    fn creatures_died(&self, predicate: &CardPredicate, who: Actor) -> usize {
+        self.game
+            .state
+            .turn
+            .died_this_turn()
+            .iter()
+            .filter(|lki| {
+                who.includes(self.controller, lki.controller)
+                    && self.game.lki_matches_predicate(lki, predicate, self.asker)
+            })
+            .count()
+    }
+
     fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize {
         let turn = &self.game.state.turn;
         if !who.includes(self.controller, turn.active_player) {

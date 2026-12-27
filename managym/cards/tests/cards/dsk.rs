@@ -11129,3 +11129,70 @@ fn the_mindskinner_mills_and_deals_damage_when_damage_cant_be_prevented() {
     s.assert_life(1, 17);
     assert_eq!(library_len(&s, 1), before - 3);
 }
+
+/// Seat 0's mana pool holds only `{B}{R}`, then reports whether the planted
+/// Sprinter is a legal cast.
+fn sprinter_castable(s: &mut Scenario, card: ObjectId) -> bool {
+    s.set_player_mana_pool(0, "BR");
+    castable(s, card)
+}
+
+#[test]
+fn undead_sprinter_casts_from_graveyard_after_a_non_zombie_dies_and_enters_with_a_counter() {
+    let mut s = five_color_setup(&["Undead Sprinter", "Lightning Bolt", "Gray Ogre"]);
+    let sprinter = plant_in_graveyard(&mut s, 0, "Undead Sprinter");
+    assert!(!sprinter_castable(&mut s, sprinter));
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    bolt_at(&mut s, Target::Permanent(ogre));
+    assert!(sprinter_castable(&mut s, sprinter));
+    cast_card(&mut s, sprinter);
+    settle(&mut s);
+    let entered = permanent_of(&s, now(&s, sprinter)).expect("entered");
+    assert_eq!(counters_of(&s, entered, CounterKind::PlusOnePlusOne), 1);
+}
+
+#[test]
+fn undead_sprinter_counts_a_non_zombie_that_died_before_it_reached_the_graveyard() {
+    let mut s = five_color_setup(&["Undead Sprinter", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    bolt_at(&mut s, Target::Permanent(ogre));
+    let sprinter = plant_in_graveyard(&mut s, 0, "Undead Sprinter");
+    assert!(sprinter_castable(&mut s, sprinter));
+}
+
+#[test]
+fn undead_sprinter_ignores_a_zombie_that_died() {
+    let mut s = five_color_setup(&["Undead Sprinter", "Lightning Bolt"]);
+    let sprinter = plant_in_graveyard(&mut s, 0, "Undead Sprinter");
+    let zombie = s.force_permanent_on_battlefield(1, "Undead Sprinter");
+    bolt_at(&mut s, Target::Permanent(zombie));
+    assert!(!sprinter_castable(&mut s, sprinter));
+}
+
+#[test]
+fn undead_sprinter_cast_from_hand_enters_without_a_counter() {
+    let mut s = five_color_setup(&["Undead Sprinter", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    bolt_at(&mut s, Target::Permanent(ogre));
+    let sprinter = force_new_card_in_hand(&mut s, 0, "Undead Sprinter");
+    s.set_player_mana_pool(0, "BR");
+    cast_card(&mut s, sprinter);
+    settle(&mut s);
+    let entered = permanent_of(&s, now(&s, sprinter)).expect("entered");
+    assert_eq!(counters_of(&s, entered, CounterKind::PlusOnePlusOne), 0);
+}
+
+#[test]
+fn undead_sprinter_permission_ends_with_the_turn() {
+    let mut s = five_color_setup(&["Undead Sprinter", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    bolt_at(&mut s, Target::Permanent(ogre));
+    let sprinter = plant_in_graveyard(&mut s, 0, "Undead Sprinter");
+    assert!(sprinter_castable(&mut s, sprinter));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    let turn = s.game().state.turn.turn_number;
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(s.game().state.turn.turn_number > turn);
+    assert!(!sprinter_castable(&mut s, sprinter));
+}

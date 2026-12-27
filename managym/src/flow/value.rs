@@ -47,6 +47,7 @@ pub(super) trait ValueEnv {
     fn most_permanents_sharing_name(&self, predicate: &CardPredicate) -> usize;
     fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize;
     fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize;
+    fn creatures_died(&self, predicate: &CardPredicate, who: Actor) -> usize;
     fn atom(&self, value: &EffectValue) -> Option<i32>;
 }
 
@@ -199,6 +200,9 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
         }
         EffectValue::AttackedThisTurnBy { predicate, who } => {
             Some(env.attacked_creatures(predicate, *who) as i32)
+        }
+        EffectValue::CreaturesDiedThisTurn { predicate, who } => {
+            Some(env.creatures_died(predicate, *who) as i32)
         }
         _ => env.atom(value),
     }
