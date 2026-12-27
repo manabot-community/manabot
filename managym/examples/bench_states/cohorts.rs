@@ -101,4 +101,5 @@ cohorts! {
     woe_roles => "woe_roles.rs",
     cube_creature_interactions => "cube_creature_interactions.rs",
     cube_continuous => "cube_continuous.rs",
+    blb_creatures_4 => "blb_creatures_4.rs",
 }

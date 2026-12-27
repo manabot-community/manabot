@@ -3254,6 +3254,9 @@
           "creatures_died": {
             "kind": "attribute"
           },
+          "creatures_exiled": {
+            "kind": "attribute"
+          },
           "creatures_left": {
             "kind": "attribute"
           },

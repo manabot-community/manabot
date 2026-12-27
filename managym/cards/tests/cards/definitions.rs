@@ -52,6 +52,7 @@ fn cast_window_accepts_only_costs_available_during_resolution() {
     };
     for cost in [
         PlayCost::PayCountersManaValue(CounterKind::Energy),
+        PlayCost::Discard,
         PlayCost::Normal,
         PlayCost::OwnManaCost,
         PlayCost::WithoutPayingManaCost,
@@ -3203,6 +3204,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Sneak Attack",
             "Splinter Twin",
             "Stadium Headliner",
+            "Stormsplitter",
             "Systems Override",
             "Tasha Yar, Out of Time",
             "Teferi, Hero of Dominaria",

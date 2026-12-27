@@ -6,3 +6,4 @@ iko.ketria_triome
 iko.raugrin_triome
 iko.savai_triome
 iko.zagoth_triome
+iko.thieving_otter

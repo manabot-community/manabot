@@ -545,8 +545,8 @@ impl<'game> Projection<'game> {
         } else {
             program(&(zones, predicate, below, budget, remaining, free))?
         };
-        let counters = matches!(cost, PlayCost::PayCountersManaValue(_));
-        if counters {
+        let nonmana_price = matches!(cost, PlayCost::PayCountersManaValue(_) | PlayCost::Discard);
+        if nonmana_price {
             self.ask_text.extend(program(cost)?);
         }
         let mut decline = match &offer.leftover {
@@ -580,7 +580,7 @@ impl<'game> Projection<'game> {
                     Some(TextTerm::CastSpell.word())
                 };
                 let (mut operands, focus) = view.play_offer(*object, profile, role, None)?;
-                if let Some(payment) = counters
+                if let Some(payment) = nonmana_price
                     .then(|| game.cast_nonmana(*object, &cast))
                     .flatten()
                 {
@@ -592,7 +592,7 @@ impl<'game> Projection<'game> {
                 // Waiving the mana cost still leaves taxes and additional costs (CR 118.9d).
                 if let Some(cost) = game
                     .fixed_cast_price(player, *object, cast.clone())
-                    .filter(|cost| !(free || counters) || cost.mana_value != 0)
+                    .filter(|cost| !(free || nonmana_price) || cost.mana_value != 0)
                 {
                     append_term(
                         &mut operands,

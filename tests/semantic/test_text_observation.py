@@ -2605,6 +2605,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "dilemmas_faced": "faced N dilemmas",
         "permanents_returned_to_hand": "had N permanents returned to their hand",
         "creatures_left": "had N creatures leave the battlefield",
+        "creatures_exiled": "had N creatures exiled from the battlefield",
         "foods_sacrificed": "sacrificed N Foods",
         "descended": "descended N times",
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
@@ -3801,7 +3802,8 @@ def test_joo_dee_surveil_and_copy_play_through_the_text_decision() -> None:
     assert (
         "This turn: sacrificed 1 permanent; had 1 creature they controlled die; "
         "had 1 permanent they controlled leave the battlefield (1 nonland); surveilled; "
-        "created 1 token; had 1 creature leave the battlefield; descended 1 time." in text
+        "created 1 token; had 1 creature leave the battlefield; descended 1 time."
+        in text
     )
 
 
@@ -6878,3 +6880,40 @@ def test_energy_cast_payment_and_reflexive_target_replay() -> None:
         [guide] = [card for card in battlefield if card["name"] == "Guide of Souls"]
         assert guide["plus1_counters"] == 2
         assert guide["counters"]["flying"] == 1
+
+
+def test_discard_cast_payment_reaches_every_consumer_and_replays() -> None:
+    env = priority_root(("Gray Ogre",), ("The Infamous Cruelclaw",))
+    for _ in range(40):
+        decision = capture_text_decision(env)
+        if decision_surface_view(env, 0)["decision_context"]["stage"] == (
+            "resolution_cast"
+        ):
+            break
+        wanted = next(
+            (
+                a
+                for wording in ("Attack with", "Pass priority")
+                for a in decision.actions
+                if wording in a.description
+            ),
+            decision.actions[0],
+        )
+        submit_response(env, decision, wanted.reference)
+    else:
+        raise AssertionError("Cruelclaw's cast window never opened")
+
+    decision = capture_text_decision(env)
+    [choice] = [a for a in decision.actions if "by discarding a card" in a.description]
+    assert choice.description in decision.text
+    context = decision_surface_view(env, 0)["decision_context"]
+    assert "by discarding a card" in context["instruction"]
+    waiting = decision_surface_view(env, 1)["decision_context"]
+    assert waiting["instruction"].startswith("Waiting for Seat 1")
+    assert not waiting.get("pending") and not waiting["targets"]
+    for frames in (False, True):
+        graph = _policy_input(env, viewer=0, card_frames=frames)
+        assert word("variant", "PlayCost::Discard") in ask_text(graph)
+        assert not offer_edges(_policy_input(env, viewer=1, card_frames=frames))
+
+    _replay_text_choice(env, choice.reference)

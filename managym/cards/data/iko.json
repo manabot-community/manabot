@@ -859,6 +859,25 @@
     "text_box": "Flying, haste\nWhenever you cast a noncreature spell, put a +1/+1 counter on this creature."
   },
   {
+    "key": "iko.thieving_otter",
+    "scryfall_id": "07f84b0a-37d9-4b0f-8d75-1fab45a12d44",
+    "name": "Thieving Otter",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Otter"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "DealsDamage", "source": "This", "to": {"Player": "Opponent"}},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature deals damage to an opponent, draw a card."
+  },
+  {
     "key": "iko.umori_the_collector",
     "scryfall_id": "75ac31e0-ac70-4ee6-b2b1-cc445ffa1da9",
     "name": "Umori, the Collector",
