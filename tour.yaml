@@ -1,0 +1,12 @@
+at: b60b325dc1074f205c766154ebec53d0ee563772
+first:
+  - path: docs/engine.md
+    why: Documents the payment-window behavior
+  - path: managym/src/flow/mana/hand.rs
+    why: New hand-exile mana payment logic
+  - path: managym/src/flow/mana/coupled.rs
+    why: Coupled search gains hand sources
+  - path: managym/src/flow/mana.rs
+  - path: managym/src/flow/payment.rs
+  - path: managym/cards/tests/cards/plc.rs
+    why: Spirit Guide payment tests
