@@ -7606,3 +7606,133 @@ mod keyword_creatures {
         let _ = blocker;
     }
 }
+
+mod harrowing_creatures {
+    use super::*;
+    use crate::support::{
+        game::{clear_hand, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{hand, zone_of},
+        play::{activate, activate_card, bolt, cast, settle_answering_may, settle_targeting_opponent},
+    };
+
+    fn power(s: &Scenario, id: PermanentId) -> i32 {
+        s.game().characteristics(id).power
+    }
+
+    /// CR 614.1c: Cackling Slasher counts a death earlier this turn as it enters.
+    #[test]
+    fn cackling_slasher_enters_with_a_counter_after_a_death() {
+        for died in [false, true] {
+            let mut s = five_color_setup(&["Cackling Slasher", "Gray Ogre", "Lightning Bolt"]);
+            if died {
+                let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+                bolt(&mut s, ogre);
+                settle(&mut s);
+            }
+            cast(&mut s, "Cackling Slasher");
+            settle(&mut s);
+            let slasher = permanent_named(&s, "Cackling Slasher");
+            assert_eq!(counters_of(&s, slasher, CounterKind::PlusOnePlusOne), i32::from(died));
+            assert_eq!(power(&s, slasher), 3 + i32::from(died));
+        }
+    }
+
+    /// Arabella drains for each creature with power 2 or less, itself included.
+    #[test]
+    fn arabella_drains_for_small_creatures() {
+        let mut s = five_color_unfunded_setup(&["Arabella, Abandoned Doll", "Gray Ogre"]);
+        let arabella = s.force_permanent_on_battlefield(0, "Arabella, Abandoned Doll");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, arabella);
+        let (me, them) = (s.life(0), s.life(1));
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[arabella]);
+        settle_targeting_opponent(&mut s);
+        assert_eq!(s.life(1), them - 2);
+        assert_eq!(s.life(0), me + 2);
+    }
+
+    /// Attack-in-the-Box: +4/+0 and a sacrifice at the next end step, only if chosen.
+    #[test]
+    fn attack_in_the_box_sacrifices_itself_only_when_pumped() {
+        for pump in [true, false] {
+            let mut s = five_color_unfunded_setup(&["Attack-in-the-Box"]);
+            let toy = s.force_permanent_on_battlefield(0, "Attack-in-the-Box");
+            clear_summoning_sickness(&mut s, toy);
+            pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+            attack_with_group(&mut s, &[toy]);
+            settle_answering_may(&mut s, pump);
+            assert_eq!(power(&s, toy), if pump { 6 } else { 2 });
+            s.advance_to_step(StepKind::End);
+            settle(&mut s);
+            let toy_card = s.game().state.permanents[toy].as_ref().map(|p| p.object);
+            assert_eq!(toy_card.is_none(), pump);
+        }
+    }
+
+    /// Enduring Courage hastens and pumps others, and returns as a non-creature.
+    #[test]
+    fn enduring_courage_buffs_entrants_and_returns_as_an_enchantment() {
+        let mut s = five_color_setup(&["Enduring Courage", "Gray Ogre", "Lightning Bolt"]);
+        let courage = s.force_permanent_on_battlefield(0, "Enduring Courage");
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+        let ogre = permanent_named(&s, "Gray Ogre");
+        assert_eq!(power(&s, ogre), 4);
+        assert!(keywords(&s, ogre).has(Keyword::Haste));
+        assert_eq!(power(&s, courage), 3, "not buffed itself");
+        bolt(&mut s, courage);
+        settle(&mut s);
+        let back = permanent_named(&s, "Enduring Courage");
+        let types = s.game().characteristics(back).types;
+        assert!(!types.is_creature());
+        assert!(types.is_enchantment());
+    }
+
+    /// Fanatic of the Harrowing: the controller draws only after discarding.
+    #[test]
+    fn fanatic_draws_only_if_its_controller_discarded() {
+        for (mine, theirs, drew) in [(true, true, true), (false, true, false), (true, false, true)] {
+            let mut s = five_color_setup(&["Fanatic of the Harrowing", "Gray Ogre", "Forest"]);
+            clear_hand(&mut s, 0);
+            clear_hand(&mut s, 1);
+            if mine {
+                force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+            }
+            if theirs {
+                force_new_card_in_hand(&mut s, 1, "Forest");
+            }
+            cast(&mut s, "Fanatic of the Harrowing");
+            settle(&mut s);
+            assert_eq!(hand(&s, 0).len(), usize::from(drew));
+            assert_eq!(hand(&s, 1).len(), 0);
+        }
+    }
+
+    /// Fear of Burning Alive: 4 to the opponent, then delirium redirects noncombat damage.
+    #[test]
+    fn fear_of_burning_alive_punishes_with_delirium() {
+        for delirium in [false, true] {
+            let mut s = five_color_setup(&[
+                "Fear of Burning Alive",
+                "Gray Ogre",
+                "Lightning Bolt",
+                "Forest",
+                "Colossus Hammer",
+                "Manifest Dread",
+            ]);
+            s.game_mut().mana_payment[0] = ManaPayment::Auto;
+            let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            if delirium {
+                for card in ["Gray Ogre", "Forest", "Colossus Hammer", "Manifest Dread"] {
+                    plant_in_graveyard(&mut s, 0, card);
+                }
+            }
+            let before = s.life(1);
+            cast(&mut s, "Fear of Burning Alive");
+            settle_answering_may(&mut s, true);
+            assert_eq!(s.life(1), before - 4);
+            assert_eq!(s.game().state.permanents[victim].is_none(), delirium);
+        }
+    }
+}
