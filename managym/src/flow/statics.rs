@@ -672,6 +672,7 @@ pub(super) struct LayerBoard {
     has_hand_reveal_effect: bool,
     control_changes: Vec<(PermanentId, PlayerId)>,
     objects: Vec<Option<Arc<Characteristics>>>,
+    land_counts: [OnceLock<u32>; 2],
     /// Static play rules indexed by the player they affect.
     pub play_rules: [PlayerPlayRules; 2],
     pub(super) scoped_block_restrictions: Vec<ScopedBlockRestriction>,
@@ -1414,6 +1415,7 @@ impl Game {
                     })
             });
             let mut board = LayerBoard {
+                land_counts: Default::default(),
                 activation_modifiers,
                 player_modifications,
                 has_hand_reveal_effect,
@@ -1621,7 +1623,14 @@ impl Game {
             (derived.board.clone(), derived.trigger_index.clone())
         };
         if let Some(board) = board {
-            assert_eq!(*board, self.compute_board(None), "stale layer context");
+            let fresh = self.compute_board(None);
+            // Recompute only the aggregates populated on the cached board.
+            for (seat, count) in board.land_counts.iter().enumerate() {
+                if count.get().is_some() {
+                    self.land_count_on(&fresh, PlayerId(seat));
+                }
+            }
+            assert_eq!(*board, fresh, "stale layer context");
         }
         // Building the index reads the board validated just above.
         self.derived.borrow_mut().validated = Some(writes);
@@ -2245,6 +2254,7 @@ impl Game {
                 exiled_name: None,
                 exiled_card_types: None,
                 legendary_name_you_control: None,
+                lands_you_control: None,
                 token_name_you_control: None,
                 room_name_you_control: None,
                 combat: Some(self),
@@ -2286,6 +2296,7 @@ impl Game {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            lands_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
             combat: Some(self),
@@ -4146,6 +4157,14 @@ impl Game {
         })
     }
 
+    fn land_count_on(&self, board: &LayerBoard, controller: PlayerId) -> u32 {
+        *board.land_counts[controller.0].get_or_init(|| {
+            self.iter_battlefield_permanents(controller)
+                .filter(|&id| board.view(id).is_land())
+                .count() as u32
+        })
+    }
+
     /// Use the asking source's controller even after it leaves (CR 608.2b).
     /// During layer evaluation, read names from the supplied partial board.
     fn with_namesakes(
@@ -4185,6 +4204,10 @@ impl Game {
             };
             board.map_or_else(|| self.with_layer_board(lookup), lookup)
         };
+        let lands_you_control = || {
+            let count = |board: &LayerBoard| self.land_count_on(board, controller);
+            board.map_or_else(|| self.with_layer_board(count), count)
+        };
         let room_name = |name: NameId| {
             let lookup = |board: &LayerBoard| {
                 self.iter_battlefield_permanents(controller).any(|id| {
@@ -4196,6 +4219,7 @@ impl Game {
             board.map_or_else(|| self.with_layer_board(lookup), lookup)
         };
         matches(source.map(|source| PredicateSource {
+            lands_you_control: Some(&lands_you_control),
             token_name_you_control: Some(&token_name),
             legendary_name_you_control: Some(&legendary_name),
             room_name_you_control: Some(&room_name),

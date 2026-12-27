@@ -1258,3 +1258,69 @@ fn fall_from_favor_with_an_illegal_target_never_enters_or_crowns() {
         .is_empty());
     assert_eq!(s.game().state.monarch, None);
 }
+
+mod courts {
+    use super::*;
+    use crate::support::play::{enter_and_settle, pass_until};
+    use managym::flow::turn::StepKind;
+
+    #[test]
+    fn courts_make_their_controller_the_monarch_when_they_enter() {
+        for court in ["Court of Bounty", "Court of Grace"] {
+            let mut s = five_color_setup(&[court]);
+            assert_eq!(s.game().state.monarch, None);
+            enter_and_settle(&mut s, court);
+            assert_eq!(s.game().state.monarch, Some(PlayerId(0)), "{court}");
+        }
+    }
+
+    #[test]
+    fn court_of_grace_makes_a_spirit_without_the_crown_and_an_angel_with_it() {
+        for monarch in [None, Some(PlayerId(0)), Some(PlayerId(1))] {
+            let mut s = five_color_setup(&["Court of Grace"]);
+            s.force_permanent_on_battlefield(0, "Court of Grace");
+            s.game_mut().state.monarch = monarch;
+            s.advance_to_active_step(0, StepKind::Upkeep);
+            settle(&mut s);
+            let crowned = monarch == Some(PlayerId(0));
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Spirit Token").len(),
+                usize::from(!crowned)
+            );
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Angel Token").len(),
+                usize::from(crowned)
+            );
+        }
+    }
+
+    #[test]
+    fn court_of_bounty_only_offers_lands_unless_monarch() {
+        for monarch in [false, true] {
+            let mut s = five_color_setup(&["Court of Bounty", "Gray Ogre", "Forest"]);
+            s.force_permanent_on_battlefield(0, "Court of Bounty");
+            s.game_mut().state.monarch = monarch.then_some(PlayerId(0));
+            let ogre = move_to_hand(&mut s, "Gray Ogre");
+            let forest = move_to_hand(&mut s, "Forest");
+            s.advance_to_active_step(0, StepKind::Upkeep);
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            let offered = crate::support::inspect::offered_cards(&s);
+            assert!(offered.contains(&forest));
+            assert_eq!(offered.contains(&ogre), monarch);
+        }
+    }
+
+    /// Putting a land onto the battlefield is not a land play (ruling).
+    #[test]
+    fn court_of_bounty_land_does_not_use_the_land_drop() {
+        let mut s = five_color_setup(&["Court of Bounty", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Court of Bounty");
+        move_to_hand(&mut s, "Forest");
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
+        assert_eq!(s.game().state.turn.lands_played, 0);
+    }
+}

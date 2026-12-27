@@ -2159,6 +2159,23 @@ fn march_of_wretched_sorrow_overpays_for_a_planeswalker_without_changing_x() {
     s.assert_life(0, 21);
 }
 
+/// Spirited Companion draws a card when it enters.
+#[test]
+fn spirited_companion_draws_when_it_enters() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::hand;
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Spirited Companion"]);
+    let before = hand(&s, 0).len();
+    let id = enter_and_settle(&mut s, "Spirited Companion");
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    let view = s
+        .game()
+        .characteristics(crate::support::inspect::permanent_of(&s, id).unwrap());
+    assert!(view.is_creature());
+    assert_eq!((view.power, view.toughness), (1, 1));
+}
+
 /// Michiko's Reign of Truth: chapters I and II pump by artifacts and
 /// enchantments counted at resolution; chapter III returns Portrait of Michiko
 /// transformed, which counts itself.

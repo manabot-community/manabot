@@ -363,9 +363,11 @@ impl HistoryFold {
                     return Err(format!("non-positive CountersPut: {count}"));
                 }
                 if kind == CounterKind::PlusOnePlusOne {
-                    self.turn.plus_one_counters[by.0] += count as u32;
+                    let total = &mut self.turn.plus_one_counters[by.0];
+                    *total = total.saturating_add(count as u32);
                 }
-                self.turn.counters[by.0] += count as u32;
+                let total = &mut self.turn.counters[by.0];
+                *total = total.saturating_add(count as u32);
                 self.counters_put
                     .insert((permanent_object(game, permanent)?, by, kind));
             }

@@ -469,7 +469,9 @@ impl StateReads {
                 self.condition_history(condition);
             }
             Condition::UnspentManaAtLeast { .. } => self.facts.include(FactMask::MANA),
-            Condition::HasMaxSpeed | Condition::CompletedDungeon => self.facts.include(FactMask::SPEED),
+            Condition::HasMaxSpeed | Condition::CompletedDungeon | Condition::Monarch { .. } => {
+                self.facts.include(FactMask::SPEED)
+            }
             Condition::AnyGraveyardAtLeast { .. } => self.facts.include(FactMask::GRAVEYARD),
             Condition::ObjectsShareColor { of }
             | Condition::ObjectsShareName { of }
@@ -497,7 +499,6 @@ impl StateReads {
             | Condition::Always { .. }
             | Condition::HasEnduringStory { .. }
             | Condition::HasCitysBlessing
-            | Condition::Monarch { .. }
             | Condition::AsCast(_)
             | Condition::Kicked { .. }
             | Condition::OffspringPaid
