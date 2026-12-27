@@ -333,6 +333,11 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub creatures_left: u16,
+    /// Food permanents this player sacrificed (CR 701.21a, 111.10b), by
+    /// last known information (CR 608.2h).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub foods_sacrificed: u16,
 }
 
 impl PlayerTurnHistory {
@@ -363,6 +368,7 @@ impl PlayerTurnHistory {
             TurnCount::DilemmasFaced => u32::from(self.dilemmas_faced),
             TurnCount::PermanentsReturnedToHand => u32::from(self.permanents_returned_to_hand),
             TurnCount::CreaturesLeft => u32::from(self.creatures_left),
+            TurnCount::FoodsSacrificed => u32::from(self.foods_sacrificed),
         })
     }
 
@@ -371,8 +377,11 @@ impl PlayerTurnHistory {
             KeywordAction::Search => self.searched_library,
             KeywordAction::Scry => self.scried,
             KeywordAction::Surveil => self.surveilled,
-            // Turn history has no connive, investigate or gift column; no card asks for either.
-            KeywordAction::Connive | KeywordAction::Investigate | KeywordAction::GiveGift => false,
+            // No card asks turn history about these keyword actions.
+            KeywordAction::Connive
+            | KeywordAction::Investigate
+            | KeywordAction::Forage
+            | KeywordAction::GiveGift => false,
             KeywordAction::Proliferate => self.proliferated,
             KeywordAction::Discard => self.cards_discarded > 0,
             KeywordAction::FaceDilemma => self.dilemmas_faced > 0,

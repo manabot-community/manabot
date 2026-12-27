@@ -93,4 +93,6 @@ cohorts! {
     woe_triggers => "woe_triggers.rs",
     blb_instants => "blb_instants.rs",
     blb_creatures => "blb_creatures.rs",
+    blb_creatures_2 => "blb_creatures_2.rs",
+    blb_creatures_3 => "blb_creatures_3.rs",
 }
