@@ -7046,7 +7046,10 @@ mod permanents_part_one {
     /// characteristics, so Leyline's type does not reach it.
     #[test]
     fn leyline_of_transformation_does_not_type_face_down_exile_cards() {
-        use crate::support::{game::{clear_summoning_sickness, pin_top}, play::attack_with};
+        use crate::support::{
+            game::{clear_summoning_sickness, pin_top},
+            play::attack_with,
+        };
         let mut s = five_color_setup(&["Leyline of Transformation", "Bomat Courier", "Gray Ogre"]);
         leyline_choosing(&mut s, 0, "Ally");
         pin_top(&mut s, &["Gray Ogre"]);
@@ -7057,11 +7060,15 @@ mod permanents_part_one {
         settle(&mut s);
         let zones = &s.game().state.zones;
         assert!(
-            zones.latest().any(|id| zones.zone_of(id) == Some(ZoneType::Exile)
-                && s.game().state[id].name == "Gray Ogre"),
+            zones
+                .latest()
+                .any(|id| zones.zone_of(id) == Some(ZoneType::Exile)
+                    && s.game().state[id].name == "Gray Ogre"),
             "Bomat Courier exiled the Ogre"
         );
-        assert!(ally_cards(&s, ZoneType::Exile).iter().all(|(_, ally)| !ally));
+        assert!(ally_cards(&s, ZoneType::Exile)
+            .iter()
+            .all(|(_, ally)| !ally));
     }
 
     #[test]
