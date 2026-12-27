@@ -11586,6 +11586,26 @@ mod richer_rooms {
         assert_eq!(s.battlefield_permanents_named(0, "Cat Token").len(), 2);
     }
 
+    /// Mirror Room ruling (CR 603.2d, 708.8): an unlocked Fractured Realm gives
+    /// "when turned face up" triggers an additional instance, here the
+    /// Inspector's own trigger and its trigger for a manifested creature.
+    #[test]
+    fn fractured_realm_doubles_turned_face_up_triggers() {
+        let mut s = five_color_setup(&[MIRROR, INSPECTOR, "Manifest Dread", "Forest", "Gray Ogre"]);
+        let first = s.force_permanent_on_battlefield(0, INSPECTOR);
+        cast(&mut s, MIRROR, SpellProfile::SplitRight);
+        settle(&mut s);
+        let object = manifest(&mut s, 0, INSPECTOR);
+        let second = permanent_of(&s, object).unwrap();
+        let counters = |s: &Scenario, id| counters_of(s, id, CounterKind::PlusOnePlusOne);
+        let (before_first, before_second) = (counters(&s, first), counters(&s, second));
+        s.set_player_mana_pool(0, "2G");
+        turn_up(&mut s, object);
+        settle(&mut s);
+        assert_eq!(counters(&s, first) - before_first, 2, "another permanent turned up, twice");
+        assert_eq!(counters(&s, second) - before_second, 2, "its own turn-up event, twice");
+    }
+
     /// Mirror Room rulings (CR 603.2d): Fractured Realm adds a trigger instance
     /// only. The devour counters (a replacement, CR 614.1c) and the as-enters
     /// sacrifice choice (CR 614.12) happen once while the enters trigger fires twice.
