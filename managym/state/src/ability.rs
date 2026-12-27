@@ -372,55 +372,6 @@ impl TriggeredAbility {
         }
     }
 
-    /// Decayed's triggered ability (CR 702.147a): "When this creature
-    /// attacks, sacrifice it at end of combat."
-    pub fn decayed() -> Self {
-        Self {
-            intervening_if: None,
-            condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-            program: vec![Effect::CreateDelayedTrigger {
-                intervening_if: None,
-                event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
-                    TurnStep::EndOfCombat,
-                    Actor::AnyPlayer,
-                ))),
-                frequency: DelayedFrequency::Once,
-                expiry: DelayedExpiry::Never,
-                remember: Some(ObjectSelector::This),
-                x: None,
-                program: vec![Effect::Sacrifice {
-                    who: PlayerSelector::You,
-                    what: ObjectSelector::Remembered,
-                    optional: false,
-                    exploit: false,
-                }]
-                .into(),
-            }]
-            .into(),
-        }
-    }
-
-    /// A Siege's defeat trigger (CR 310.11, 704.5v): "When the last defense
-    /// counter is removed from this permanent, exile it, then you may cast it
-    /// transformed without paying its mana cost."
-    pub fn siege_defeat() -> Self {
-        Self {
-            intervening_if: None,
-            condition: TriggerCondition::LastCounterRemoved {
-                subject: TriggerSubject::This,
-                kind: CounterKind::Defense,
-            },
-            program: vec![
-                Effect::move_to(ObjectSelector::This, ZoneType::Exile),
-                Effect::MayCast(Box::new(CastWindow {
-                    transformed: true,
-                    ..CastWindow::new(CastFrom::Objects(ObjectSelector::Moved)).free()
-                })),
-            ]
-            .into(),
-        }
-    }
-
     pub fn trigger_rule(&self) -> TriggerRule<'_> {
         TriggerRule {
             event: TriggerCarrier::Condition(&self.condition),
@@ -579,6 +530,102 @@ impl serde::Serialize for TriggerRuleBody {
     }
 }
 
+/// Rules-owned triggers keep their identity even when a granted ability
+/// has exactly the same condition and program (CR 704.5v).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, crate::walk::Walk)]
+pub enum IntrinsicRule {
+    SiegeDefeat,
+    Decayed,
+    SpeedIncrease,
+    MonarchDraw,
+    MonarchCombatDamage,
+}
+
+impl IntrinsicRule {
+    pub fn condition(self) -> &'static TriggerCondition {
+        static DEFEAT: LazyLock<TriggerCondition> =
+            LazyLock::new(|| TriggerCondition::LastCounterRemoved {
+                subject: TriggerSubject::This,
+                kind: CounterKind::Defense,
+            });
+        static DECAYED: LazyLock<TriggerCondition> =
+            LazyLock::new(|| TriggerCondition::attacks(TriggerSubject::This, Per::Object));
+        static SPEED: LazyLock<TriggerCondition> = LazyLock::new(|| TriggerCondition::LosesLife {
+            who: Actor::Opponent,
+        });
+        static DRAW: LazyLock<TriggerCondition> =
+            LazyLock::new(|| TriggerCondition::beginning_of(TurnStep::End, Actor::You));
+        static TRANSFER: LazyLock<TriggerCondition> =
+            LazyLock::new(|| TriggerCondition::DealsCombatDamage {
+                subject: TriggerSubject::any(CardPredicate::creature()),
+                to: Some(Actor::You),
+                per: Per::Object,
+            });
+        match self {
+            Self::SiegeDefeat => &DEFEAT,
+            Self::Decayed => &DECAYED,
+            Self::SpeedIncrease => &SPEED,
+            Self::MonarchDraw => &DRAW,
+            Self::MonarchCombatDamage => &TRANSFER,
+        }
+    }
+
+    pub fn trigger(self) -> InlineTrigger {
+        let effects = match self {
+            Self::SiegeDefeat => vec![
+                Effect::move_to(ObjectSelector::This, ZoneType::Exile),
+                Effect::MayCast(Box::new(CastWindow {
+                    transformed: true,
+                    ..CastWindow::new(CastFrom::Objects(ObjectSelector::Moved)).free()
+                })),
+            ],
+            Self::Decayed => vec![Effect::CreateDelayedTrigger {
+                intervening_if: None,
+                event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                    TurnStep::EndOfCombat,
+                    Actor::AnyPlayer,
+                ))),
+                frequency: DelayedFrequency::Once,
+                expiry: DelayedExpiry::Never,
+                remember: Some(ObjectSelector::This),
+                x: None,
+                program: vec![Effect::Sacrifice {
+                    who: PlayerSelector::You,
+                    what: ObjectSelector::Remembered,
+                    optional: false,
+                    exploit: false,
+                }]
+                .into(),
+            }],
+            Self::SpeedIncrease => vec![Effect::ChangeSpeed {
+                player: PlayerSelector::You,
+                delta: 1,
+                floor: 0,
+            }],
+            Self::MonarchDraw => vec![Effect::DrawCards {
+                who: PlayerSelector::TriggeringPlayer,
+                count: EffectValue::Fixed(1),
+            }],
+            Self::MonarchCombatDamage => vec![Effect::BecomeMonarch {
+                player: PlayerSelector::TriggeringController,
+            }],
+        };
+        let mut trigger = InlineTrigger::new(TriggerCarrier::Intrinsic(self), effects);
+        if self == Self::SpeedIncrease {
+            trigger.body.intervening_if = Some(Condition::not(Condition::HasMaxSpeed));
+        }
+        trigger
+    }
+}
+
+// compatibility: remove in 0.5.0 (engine-refactor)
+// v61 writes the event as a Condition, including for rules-owned triggers.
+impl serde::Serialize for IntrinsicRule {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.condition().serialize(serializer)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 #[serde(rename = "TriggerEvent")]
 pub enum TriggerCarrier<C = TriggerCondition> {
@@ -590,6 +637,8 @@ pub enum TriggerCarrier<C = TriggerCondition> {
     /// CR 704.5t can tell the bottommost room's ability from an earlier one.
     DungeonRoom(crate::dungeon::DungeonId, u8),
     Madness,
+    #[serde(rename = "Condition")]
+    Intrinsic(IntrinsicRule),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
@@ -610,6 +659,7 @@ impl InlineTrigger {
         TriggerRule {
             event: match &self.event {
                 TriggerCarrier::Condition(condition) => TriggerCarrier::Condition(condition),
+                TriggerCarrier::Intrinsic(rule) => TriggerCarrier::Condition(rule.condition()),
                 TriggerCarrier::Delayed => TriggerCarrier::Delayed,
                 TriggerCarrier::Madness => TriggerCarrier::Madness,
                 TriggerCarrier::Reflexive => TriggerCarrier::Reflexive,

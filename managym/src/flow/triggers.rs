@@ -29,9 +29,10 @@ use crate::{
         ability::{
             effect_target_clauses, AbilityKey, AbilitySet, Actor, AttackSize, AttackedKind,
             ContextMask, DamageRecipientFilter, DelayedFrequency, Effect, EffectiveTrigger,
-            GrantKey, HistoryTurn, InlineTrigger, KeywordAction, LinkedAbilitySource, Per, Program,
-            SpellTargetFilter, SpellTargetQuantifier, TargetSpec, TriggerCarrier, TriggerCondition,
-            TriggerRule, TriggerSubject, TriggeredAbility, TurnStep,
+            GrantKey, HistoryTurn, InlineTrigger, IntrinsicRule, KeywordAction,
+            LinkedAbilitySource, Per, Program, SpellTargetFilter, SpellTargetQuantifier,
+            TargetSpec, TriggerCarrier, TriggerCondition, TriggerRule, TriggerSubject,
+            TriggeredAbility, TurnStep,
         },
         binding::ObjectBinding,
         bound_program::BoundProgram,
@@ -3744,20 +3745,7 @@ impl Game {
             return;
         }
         self.state.mark_speed_trigger_fired(active);
-        let mut speed_trigger = InlineTrigger::new(
-            TriggerCarrier::Condition(TriggerCondition::LosesLife {
-                who: Actor::Opponent,
-            }),
-            vec![Effect::ChangeSpeed {
-                player: crate::state::ability::PlayerSelector::You,
-                delta: 1,
-                floor: 0,
-            }],
-        );
-        speed_trigger.body.intervening_if = Some(crate::state::ability::Condition::not(
-            crate::state::ability::Condition::HasMaxSpeed,
-        ));
-        self.enqueue_inline_trigger(None, active, speed_trigger, None);
+        self.enqueue_inline_trigger(None, active, IntrinsicRule::SpeedIncrease.trigger(), None);
     }
 
     /// CR 310.11: a Siege that loses its last defense counter has the
@@ -3781,16 +3769,10 @@ impl Game {
         };
         let object = lki.object;
         let controller = lki.controller;
-        let TriggeredAbility {
-            condition, program, ..
-        } = TriggeredAbility::siege_defeat();
         self.enqueue_inline_trigger(
             AbilitySource::exact(object),
             controller,
-            InlineTrigger::new(
-                TriggerCarrier::Condition(condition),
-                program.selected(&[]).into_owned(),
-            ),
+            IntrinsicRule::SiegeDefeat.trigger(),
             None,
         );
     }
@@ -3823,13 +3805,7 @@ impl Game {
             let extra = self
                 .current_additional_trigger_counts(&lki.into())
                 .for_event(false, true, false);
-            let TriggeredAbility {
-                condition, program, ..
-            } = TriggeredAbility::decayed();
-            let trigger = InlineTrigger::new(
-                TriggerCarrier::Condition(condition),
-                program.selected(&[]).into_owned(),
-            );
+            let trigger = IntrinsicRule::Decayed.trigger();
             for _ in 0..=extra {
                 self.enqueue_inline_trigger(
                     AbilitySource::exact(object),
