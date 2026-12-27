@@ -9441,11 +9441,22 @@ fn yenna_redtooth_regent_refuses_a_name_you_control_twice_but_not_an_opponents()
         "two Honors: neither is legal"
     );
 
-    let (mut s, yenna) = yenna_with(&["Honor of the Pure"], &["Honor of the Pure"]);
+    let (mut s, yenna) = yenna_with(
+        &[
+            "Anthem of Champions",
+            "Honor of the Pure",
+            "Anthem of Champions",
+            "Frontline Heroism",
+        ],
+        &["Honor of the Pure"],
+    );
     let honor = s.battlefield_permanents_named(0, "Honor of the Pure")[0];
-    assert!(
-        yenna_offers(&mut s, yenna, honor),
-        "an opponent's Honor does not count"
+    let heroism = s.battlefield_permanents_named(0, "Frontline Heroism")[0];
+    activate(&mut s, yenna, 0);
+    assert_eq!(
+        crate::support::inspect::offered_targets(&s),
+        [honor, heroism].map(Target::Permanent),
+        "both Anthems are excluded and the opponent's Honor does not count"
     );
 }
 

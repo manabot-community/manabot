@@ -60,6 +60,14 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
+/// Lazy lookups for a single controller and immutable target list.
+#[derive(Default)]
+pub(crate) struct TargetNames {
+    tokens: OnceCell<BTreeSet<NameId>>,
+    // CR 201.2b: each name of a Room counts separately. None means multiple objects.
+    sole_owner: OnceCell<BTreeMap<NameId, Option<ObjectId>>>,
+}
+
 /// The ability or rules operation asking whether a candidate matches.
 #[derive(Clone, Copy)]
 pub(crate) enum Asker<'a> {
@@ -68,7 +76,7 @@ pub(crate) enum Asker<'a> {
     /// The exact object and set that own a linked ability.
     Linked(LinkedAbilitySource),
     /// One linked source and immutable board for a single target enumeration.
-    TargetList(&'a LinkedAbilitySource, &'a OnceCell<BTreeSet<NameId>>),
+    TargetList(&'a LinkedAbilitySource, &'a TargetNames),
     /// An ability of an entering object with its prospective entry choice.
     Entering(ObjectId, &'a ValueChoice),
     /// A spell copy choosing targets before it has an appearance.
@@ -4138,7 +4146,7 @@ impl Game {
     fn with_namesakes(
         &self,
         board: Option<&LayerBoard>,
-        token_names: Option<&OnceCell<BTreeSet<NameId>>>,
+        target_names: Option<&TargetNames>,
         source: Option<PredicateSource<'_>>,
         matches: impl FnOnce(Option<PredicateSource<'_>>) -> bool,
     ) -> bool {
@@ -4155,8 +4163,8 @@ impl Game {
                     })
                     .map(|id| board.view(id).name)
                     .filter(|name| !name.is_empty());
-                if let Some(set) = token_names {
-                    set.get_or_init(|| names.collect()).contains(&name)
+                if let Some(index) = target_names {
+                    index.tokens.get_or_init(|| names.collect()).contains(&name)
                 } else {
                     names.any(|candidate| candidate == name)
                 }
@@ -4184,6 +4192,26 @@ impl Game {
         };
         let other_named = |candidate, name: NameId| {
             let lookup = |board: &LayerBoard| {
+                if let Some(index) = target_names {
+                    let owners = index.sole_owner.get_or_init(|| {
+                        let mut owners = BTreeMap::new();
+                        for id in self.iter_battlefield_permanents(controller) {
+                            let object = self.live_permanent(id).object;
+                            for part in board.view(id).name.parts() {
+                                let owner = owners.entry(part).or_insert(Some(object));
+                                if *owner != Some(object) {
+                                    *owner = None;
+                                }
+                            }
+                        }
+                        owners
+                    });
+                    return name.parts().any(|part| {
+                        owners
+                            .get(&part)
+                            .is_some_and(|owner| owner.is_none() || *owner != candidate)
+                    });
+                }
                 self.iter_battlefield_permanents(controller).any(|id| {
                     Some(self.live_permanent(id).object) != candidate
                         && board
@@ -4214,11 +4242,11 @@ impl Game {
         // A battlefield candidate reads the asking ability's linked exiles
         // too (a played land "shares a card type with the exiled card").
         let source = self.object_predicate_source(asker, predicate, |id| Some(board.view(id)));
-        let token_names = match asker {
+        let target_names = match asker {
             Asker::TargetList(_, names) => Some(names),
             _ => None,
         };
-        self.with_namesakes(Some(board), token_names, source, |source| {
+        self.with_namesakes(Some(board), target_names, source, |source| {
             self.with_linked_predicate_source(asker, source, |source| {
                 matches_view(self, id, predicate, board.view(id), source)
             })
