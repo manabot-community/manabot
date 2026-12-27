@@ -330,7 +330,7 @@ impl Game {
         asker: Asker<'_>,
     ) -> bool {
         origin.matches(self.casting_zone(object))
-            && cast.matches_spell(self, object, predicate, asker)
+            && (predicate.is_default() || cast.matches_spell(self, object, predicate, asker))
     }
 
     /// Spell price changes recorded on `player` by resolved effects ("artifact

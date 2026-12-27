@@ -459,6 +459,7 @@ impl<'a> GameValueEnv<'a> {
                     false,
                     None,
                     0,
+                    &[],
                 )
             },
             &|owner| owner.is_any(),
@@ -3423,6 +3424,18 @@ impl Game {
                 return Cow::Owned(captured);
             }
         }
+        if predicate.reads_room_names() {
+            let board = self.layer_board();
+            let mut names: Vec<String> = self
+                .iter_battlefield_permanents(controller)
+                .map(|id| board.view(id))
+                .filter(|view| view.subtypes.iter().any(|s| s == "Room"))
+                .flat_map(|view| super::statics::object_names(&view.name).map(str::to_owned))
+                .collect();
+            names.sort();
+            names.dedup();
+            return Cow::Owned(predicate.bind_room_names(&names));
+        }
         if predicate.source_relation != Some(SourceRelation::SharesNoLandTypeWithYourLands) {
             return Cow::Borrowed(predicate);
         }
@@ -4593,23 +4606,28 @@ impl Game {
                 }
                 None
             }
-            Effect::UnlockDoor { what } => {
+            Effect::UnlockDoor { what, mode } => {
                 let rooms = self.selected_permanents(what, frame);
                 for &id in &rooms {
                     let permanent = self.live_permanent(id);
-                    let mut locked = RoomDoor::ALL
+                    let mut changeable = RoomDoor::ALL
                         .into_iter()
-                        .filter(|d| !permanent.has_designation(d.designation()));
-                    let Some(door) = locked.next() else {
+                        .filter(|d| mode.changes(permanent.has_designation(d.designation())));
+                    let Some(door) = changeable.next() else {
                         continue;
                     };
-                    if rooms.len() == 1 && locked.next().is_some() {
+                    if rooms.len() == 1 && changeable.next().is_some() {
                         return Some(Decision::ChooseRoomDoor {
                             player: frame.controller,
                             room: permanent.object,
+                            mode: *mode,
                         });
                     }
-                    self.unlock_door(id, door);
+                    if permanent.has_designation(door.designation()) {
+                        self.lock_door(id, door);
+                    } else {
+                        self.unlock_door(id, door);
+                    }
                 }
                 None
             }

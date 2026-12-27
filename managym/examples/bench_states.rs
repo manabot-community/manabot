@@ -1549,7 +1549,11 @@ fn build(recipe: &Recipe) -> Env {
     }
     if matches!(
         recipe.state.as_str(),
-        "guildpact-lands" | "chancellor-swarm" | "leyline-retarget"
+        "guildpact-lands"
+            | "chancellor-swarm"
+            | "leyline-retarget"
+            | "transformation-zones"
+            | "warped-exile"
     ) && env.action_space_kind() == Some(ActionSpaceKind::LookAndSelect)
     {
         msh::choose(&mut env, |a| matches!(a, Action::Decline { .. }));
@@ -3311,7 +3315,8 @@ fn run(
             .any(|s| s.name == recipe.state);
         let private = matches!(
             (recipe.state.as_str(), checkpoint),
-            ("taste-exile" | "jar-hands", "settled")
+            ("footage-manifests" | "transformation-zones", "priority")
+                | ("taste-exile" | "jar-hands", "settled")
                 | ("debut-library", "first")
                 | ("courier-return", "priority")
                 | ("woe-johann", "priority")
@@ -3326,7 +3331,10 @@ fn run(
             || selection
             || matches!(
                 recipe.state.as_str(),
-                "trawler-triggers" | "valiant-history"
+                "trawler-triggers"
+                    | "valiant-history"
+                    | "footage-manifests"
+                    | "transformation-zones"
             );
         if layer == "hypothesize" && !private && !split
             || layer == "policy-viewers"

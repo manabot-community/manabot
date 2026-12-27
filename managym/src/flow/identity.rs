@@ -200,8 +200,10 @@ impl Game {
             pending.continuation().into_iter().any(|part| matches!(part, ResolutionRef::Frame(frame)
                 if matches!(frame.completion, FrameCompletion::TurnFaceUp(id) if id == permanent.object)))
         });
-        (showing || self.shares_information(viewer, permanent.controller))
-            .then(|| object.retained_base().0)
+        (showing
+            || self.shares_information(viewer, permanent.controller)
+            || self.looks_at_opponent_face_down_creature(viewer, permanent))
+        .then(|| object.retained_base().0)
     }
 
     /// A permanent's alias survives departure in last-known information. Each

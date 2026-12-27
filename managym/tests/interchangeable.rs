@@ -1803,6 +1803,7 @@ fn action_key(game: &Game, label: &str, action: &Action) -> String {
         | Action::LearnTakeLesson { object, .. }
         | Action::LearnDiscard { object, .. }
         | Action::UnlockDoor { object, .. }
+        | Action::LockDoor { object, .. }
         | Action::SelectCard { object, .. }
         | Action::TakeCompanion { object, .. } => object_signature(game, object),
         Action::ActivateAbility { permanent, .. }

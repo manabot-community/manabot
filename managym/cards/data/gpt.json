@@ -36,6 +36,22 @@
     "text_box": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nCreature spells can't be countered."
   },
   {
+    "key": "gpt.leyline_of_the_void",
+    "scryfall_id": "37dfe8b8-b39e-4e70-9e5b-be42c93b4f70",
+    "name": "Leyline of the Void",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Enchantment"],
+    "statics": ["BeginOnBattlefield"],
+    "replacement_effects": [
+      {
+        "replace": "GraveyardInstead",
+        "what": {"Matching": {"whose": {"owned_by": "Opponent"}}},
+        "to": "Exile"
+      }
+    ],
+    "text_box": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nIf a card would be put into an opponent's graveyard from anywhere, exile it instead."
+  },
+  {
     "key": "gpt.mortify",
     "scryfall_id": "3b2c5187-71c7-4801-8a76-339c67322d35",
     "name": "Mortify",

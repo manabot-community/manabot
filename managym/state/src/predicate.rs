@@ -143,6 +143,10 @@ pub enum SourceRelation {
     /// Same name as a token the asking source's controller controls
     /// (CR 201.2, 111.1). An empty name names nothing (CR 201.2a).
     NamesakeOfTokenYouControl,
+    /// Shares a name with a Room the asking source's controller controls
+    /// (CR 201.2b, 709.5c). Either half of a split name matches either name
+    /// of the Room; a Room with no unlocked door names nothing.
+    NamesakeOfRoomYouControl,
     /// Mana value of the parity the source chose (CR 107.1b, 202.3e: zero is
     /// even, and a spell's X counts on the stack).
     ChosenParity,
@@ -184,6 +188,10 @@ pub enum SourceRelation {
     /// shares a color with the spell", Dream Halls). Colorless objects share
     /// none. Read from `PredicateSource::colors`.
     SharesColorWithSource,
+    /// The permanent the asking Aura or Equipment is attached to (CR 301.5,
+    /// 303.4: "enchanted creature", "equipped creature"); an unattached
+    /// source matches nothing. Read from `PredicateSource::attached`.
+    Attached,
     /// An attacking creature the asking source blocked this combat (CR 509.1g,
     /// 506.4; Tinder Wall's "creature blocked by this creature"). A source that
     /// left the battlefield still answers from its last known combat
@@ -212,6 +220,10 @@ pub struct PredicateSource<'a> {
     /// Whether the asking source's controller controls a token with the
     /// given name, as its characteristics are now.
     pub token_name_you_control: Option<&'a dyn Fn(&str) -> bool>,
+    /// Whether the asking source's controller controls a Room whose current
+    /// name (the names of its unlocked doors, CR 709.5c) shares a name with
+    /// the given one (CR 201.2b).
+    pub room_name_you_control: Option<&'a dyn Fn(&str) -> bool>,
     /// Combat membership reader for `SourceRelation::BlockedBySource`.
     pub combat: Option<&'a dyn CombatRelations>,
     /// The asking source's current power, when it is on the battlefield.
@@ -225,6 +237,9 @@ pub struct PredicateSource<'a> {
     /// The asking source's color bits (CR 105.2), read by
     /// `SourceRelation::SharesColorWithSource`.
     pub colors: u8,
+    /// The object the asking source is attached to, as it last was when the
+    /// source has left (CR 608.2h), read by `SourceRelation::Attached`.
+    pub attached: Option<ObjectId>,
 }
 
 impl SourceRelation {
@@ -243,6 +258,7 @@ impl SourceRelation {
         match self {
             Self::Other => source.object.is_none_or(|own| candidate != Some(own)),
             Self::This => candidate.is_some() && candidate == source.object,
+            Self::Attached => candidate.is_some() && candidate == source.attached,
             Self::BlockedBySource => {
                 source.object.zip(candidate).zip(source.combat).is_some_and(
                     |((blocker, attacker), combat)| combat.blocked_by(blocker, attacker),
@@ -280,6 +296,9 @@ impl SourceRelation {
             }
             Self::NamesakeOfTokenYouControl => {
                 !name.is_empty() && source.token_name_you_control.is_some_and(|f| f(name))
+            }
+            Self::NamesakeOfRoomYouControl => {
+                !name.is_empty() && source.room_name_you_control.is_some_and(|f| f(name))
             }
             Self::ChosenParity => matches!(source.chosen,
                 Some(ValueChoice::Parity(parity)) if Parity::of(u32::from(mana_value())) == *parity),
@@ -465,6 +484,10 @@ pub struct CardPredicate {
     /// "untapped" (CR 701.26): only permanents that are not tapped.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub untapped: bool,
+    /// "face-down" (CR 110.5, 708.2): a permanent status, so a card in any
+    /// other zone never matches (a face-down spell is not a permanent).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub face_down: bool,
     /// "That entered this turn": the exact battlefield incarnation (CR 400.7).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub entered_this_turn: bool,
@@ -674,6 +697,7 @@ impl CardPredicate {
                 attacking_you: false,
                 tapped: false,
                 untapped: false,
+                face_down: false,
                 entered_this_turn: false,
                 from_battlefield_this_turn: false,
                 put_into_graveyard_this_turn: false,
@@ -904,6 +928,44 @@ impl CardPredicate {
         })
     }
 
+    /// Whether this or a nested predicate asks for Room names.
+    pub fn reads_room_names(&self) -> bool {
+        self.source_relation == Some(SourceRelation::NamesakeOfRoomYouControl)
+            || self.any_child(Self::reads_room_names)
+    }
+
+    /// Capture "doesn't share a name with a Room you control" (CR 201.2b)
+    /// as the names those Rooms have now: each nested relation becomes a
+    /// match on any of `names`, and matches nothing when there are none
+    /// (CR 709.5c).
+    pub fn bind_room_names(&self, names: &[String]) -> Self {
+        let mut bound = self.clone();
+        bound.capture_room_names(names);
+        bound
+    }
+
+    fn capture_room_names(&mut self, names: &[String]) {
+        let relation = Some(SourceRelation::NamesakeOfRoomYouControl);
+        if names.is_empty() {
+            // No Room can share a name, so exclusions impose no restriction.
+            self.none_of
+                .retain(|child| child.source_relation != relation);
+        }
+        for child in self.any_of.iter_mut().chain(&mut self.none_of) {
+            child.capture_room_names(names);
+        }
+        if self.source_relation == relation && !names.is_empty() && self.any_of.is_empty() {
+            self.source_relation = None;
+            self.any_of = names
+                .iter()
+                .map(|name| Self {
+                    named: Some(name.as_str().into()),
+                    ..Self::default()
+                })
+                .collect();
+        }
+    }
+
     pub fn with_source(mut self, relation: SourceRelation) -> Self {
         self.source_relation = Some(relation);
         self
@@ -916,6 +978,11 @@ impl CardPredicate {
     #[inline]
     fn any_child(&self, test: impl Fn(&Self) -> bool) -> bool {
         self.any_of.iter().any(&test) || self.none_of.iter().any(test)
+    }
+
+    pub fn reads_attachment(&self) -> bool {
+        self.source_relation == Some(SourceRelation::Attached)
+            || self.any_child(Self::reads_attachment)
     }
 
     /// Whether matching needs the asking ability's source object.
@@ -992,6 +1059,16 @@ impl CardPredicate {
                 Some(SourceRelation::ChosenColor | SourceRelation::SharesColorWithSource)
             )
             || self.any_child(Self::reads_colors)
+    }
+
+    /// Does matching consult creature types? Any source relation may (shared
+    /// creature type), so it is read conservatively.
+    #[inline]
+    pub fn reads_subtypes(&self) -> bool {
+        self.subtype.is_some()
+            || !self.subtypes_any.is_empty()
+            || self.source_relation.is_some()
+            || self.any_child(Self::reads_subtypes)
     }
 
     #[inline]
@@ -1089,6 +1166,7 @@ impl CardPredicate {
         kind: ObjectKind,
         source: Option<&PredicateSource<'_>>,
         added_colors: u8,
+        added_subtypes: &[String],
     ) -> bool {
         self.matches_printing_with_source(
             candidate,
@@ -1101,6 +1179,7 @@ impl CardPredicate {
             false,
             source,
             added_colors,
+            added_subtypes,
         )
     }
 
@@ -1119,8 +1198,15 @@ impl CardPredicate {
         warped: bool,
         source: Option<&PredicateSource<'_>>,
         added_colors: u8,
+        added_subtypes: &[String],
     ) -> bool {
         let has_type = |ty| object.types.types.contains(&ty);
+        // Creature types a global addition gives this creature card or spell
+        // on top of its own (CR 613.1d; Leyline of Transformation).
+        let has_subtype = |s: &str| {
+            object.has_subtype(s)
+                || (has_type(CardType::Creature) && added_subtypes.iter().any(|a| a == s))
+        };
         // Colors a global color addition gives this object on top of its own
         // (CR 613.1e; Painter's Servant).
         let colors = OnceCell::new();
@@ -1147,6 +1233,7 @@ impl CardPredicate {
                 && p.designation.is_none()
                 && !p.tapped
                 && !p.untapped
+                && !p.face_down
                 && !p.entered_this_turn
                 && (!p.from_battlefield_this_turn || arrival == Some(GraveyardArrival::Battlefield))
                 && (!p.put_into_graveyard_this_turn || arrival.is_some())
@@ -1167,7 +1254,7 @@ impl CardPredicate {
                     .is_none_or(|max| power + toughness <= i32::from(max))
                 && object.matches_name(|name| p.accepts_name(name))
                 && (!p.token || kind == ObjectKind::Token)
-                && p.matches_subtypes(|s| object.has_subtype(s))
+                && p.matches_subtypes(has_subtype)
                 && (p.colors_any.is_empty() || p.colors_any.iter().copied().any(has_color))
                 && p.min_colors
                     .is_none_or(|min| color_bits().count_ones() >= u32::from(min))
@@ -1184,7 +1271,7 @@ impl CardPredicate {
                     source,
                     &object.name,
                     has_color,
-                    |s| object.has_subtype(s),
+                    has_subtype,
                     has_type,
                     || mana_value,
                     || power,
@@ -1211,7 +1298,7 @@ mod tests {
             },
             ..Default::default()
         };
-        predicate.matches_printed_spell(None, &creature, kind, None, 0)
+        predicate.matches_printed_spell(None, &creature, kind, None, 0, &[])
     }
 
     #[test]
@@ -1227,12 +1314,14 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             token_name_you_control: None,
+            room_name_you_control: None,
             combat: None,
             power: None,
             controller: None,
             object: None,
             mana_spent: None,
             colors: 0,
+            attached: None,
         };
         let predicate = CardPredicate {
             colors_any: vec![Color::Red],
@@ -1240,7 +1329,14 @@ mod tests {
             ..CardPredicate::default().with_source(SourceRelation::ChosenColor)
         };
         let matches = |added| {
-            predicate.matches_printed_spell(None, &printing, ObjectKind::Card, Some(&source), added)
+            predicate.matches_printed_spell(
+                None,
+                &printing,
+                ObjectKind::Card,
+                Some(&source),
+                added,
+                &[],
+            )
         };
         assert!(matches(Color::Red.bit()));
         assert!(!matches(Color::Blue.bit()));
@@ -1271,7 +1367,7 @@ mod tests {
                     ..Default::default()
                 };
                 assert_eq!(
-                    decoded.matches_printed_spell(None, &card, ObjectKind::Card, None, 0),
+                    decoded.matches_printed_spell(None, &card, ObjectKind::Card, None, 0, &[]),
                     candidate == Some(text),
                     "{text} vs {candidate:?}"
                 );
@@ -1351,7 +1447,7 @@ mod tests {
                 .map_or(0, |cost| cost.symbols_of(&[Color::Blue].into()));
             assert_eq!(blue_symbols > 0, expected, "{mana_cost:?}");
             assert_eq!(
-                predicate.matches_printed_spell(None, &printing, ObjectKind::Card, None, 0),
+                predicate.matches_printed_spell(None, &printing, ObjectKind::Card, None, 0, &[]),
                 expected,
                 "{mana_cost:?}"
             );
@@ -1389,16 +1485,18 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             token_name_you_control: None,
+            room_name_you_control: None,
             combat: None,
             power: None,
             controller: None,
             object: None,
             mana_spent: None,
             colors: 0,
+            attached: None,
         });
         let printing = PrintedCharacteristics::default();
         let matches = |p: CardPredicate| {
-            p.matches_printed_spell(None, &printing, ObjectKind::Card, source.as_ref(), 0)
+            p.matches_printed_spell(None, &printing, ObjectKind::Card, source.as_ref(), 0, &[])
         };
         assert!(!matches(CardPredicate::namesake()));
         let chosen = CardPredicate::default().with_source(SourceRelation::ChosenSubtype);
@@ -1424,6 +1522,7 @@ mod tests {
                 false,
                 None,
                 0,
+                &[],
             )
         };
         assert!(matches(None));
@@ -1458,6 +1557,7 @@ mod tests {
                 false,
                 None,
                 0,
+                &[],
             )
         };
         assert!(!matches(None));
@@ -1522,16 +1622,18 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             token_name_you_control: None,
+            room_name_you_control: None,
             combat: None,
             power: None,
             controller: None,
             object: None,
             mana_spent: None,
             colors: 0,
+            attached: None,
         };
         CardPredicate::default()
             .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
-            .matches_printed_spell(None, &land, ObjectKind::Card, Some(&source), 0);
+            .matches_printed_spell(None, &land, ObjectKind::Card, Some(&source), 0, &[]);
     }
 
     #[test]
@@ -1546,12 +1648,14 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             token_name_you_control: None,
+            room_name_you_control: None,
             combat: None,
             power: None,
             controller: None,
             object: Some(source_id),
             mana_spent: None,
             colors: 0,
+            attached: None,
         };
         let this = CardPredicate::default().with_source(SourceRelation::This);
         let other = CardPredicate::default().with_source(SourceRelation::Other);
@@ -1560,29 +1664,40 @@ mod tests {
             &printing,
             ObjectKind::Card,
             Some(&source),
-            0
+            0,
+            &[]
         ));
         assert!(!this.matches_printed_spell(
             Some(other_id),
             &printing,
             ObjectKind::Card,
             Some(&source),
-            0
+            0,
+            &[]
         ));
-        assert!(!this.matches_printed_spell(None, &printing, ObjectKind::Card, Some(&source), 0));
+        assert!(!this.matches_printed_spell(
+            None,
+            &printing,
+            ObjectKind::Card,
+            Some(&source),
+            0,
+            &[]
+        ));
         assert!(!other.matches_printed_spell(
             Some(source_id),
             &printing,
             ObjectKind::Card,
             Some(&source),
-            0
+            0,
+            &[]
         ));
         assert!(other.matches_printed_spell(
             Some(other_id),
             &printing,
             ObjectKind::Card,
             Some(&source),
-            0
+            0,
+            &[]
         ));
     }
 
@@ -1598,15 +1713,47 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             token_name_you_control: None,
+            room_name_you_control: None,
             combat: None,
             power: None,
             controller: None,
             object: None,
             mana_spent: None,
             colors: 0,
+            attached: None,
         })));
         if !cfg!(debug_assertions) {
             assert!(!matches(&predicate, ObjectKind::Card, false));
         }
+    }
+    #[test]
+    fn root_room_name_relation_binds_in_place() {
+        let predicate =
+            CardPredicate::default().with_source(SourceRelation::NamesakeOfRoomYouControl);
+        let bound = predicate.bind_room_names(&["Central Elevator".into()]);
+        assert!(!bound.reads_room_names());
+        assert_eq!(bound.any_of[0].named.as_deref(), Some("Central Elevator"));
+    }
+
+    /// CR 709.5c: a board of Rooms with no unlocked door names nothing, so the
+    /// excluded relation drops out; named Rooms exclude their names.
+    #[test]
+    fn room_names_bind_as_exclusions() {
+        let predicate = CardPredicate {
+            subtype: Some("Room".into()),
+            none_of: vec![
+                CardPredicate::default().with_source(SourceRelation::NamesakeOfRoomYouControl)
+            ],
+            ..CardPredicate::default()
+        };
+        assert!(predicate.reads_room_names());
+        let unnamed = predicate.bind_room_names(&[]);
+        assert!(unnamed.none_of.is_empty() && !unnamed.reads_room_names());
+        let named = predicate.bind_room_names(&["Central Elevator".into()]);
+        assert!(!named.reads_room_names());
+        assert_eq!(
+            named.none_of[0].any_of[0].named.as_deref(),
+            Some("Central Elevator")
+        );
     }
 }

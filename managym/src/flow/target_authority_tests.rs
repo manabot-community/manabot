@@ -5104,7 +5104,7 @@ fn splice_picks_stay_private_until_finish_and_charge_each_physical_card() {
     game.execute_action(&pick(first)).unwrap();
     let (spell, cast) = game.pending_spell_cast().unwrap();
     assert_eq!(
-        game.unpriced_spell_cost(spell, cast).unwrap().cost,
+        game.unpriced_spell_cost(player, spell, cast).unwrap().cost,
         ManaCost::parse("RRR").cost
     );
     let announced = &game.spell_on_stack(spell).unwrap().announced_costs;

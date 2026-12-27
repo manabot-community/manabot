@@ -1768,14 +1768,29 @@ impl Observation {
             policy_history: Default::default(),
         };
         let added_colors = game.global_added_colors();
+        let adds_types = game.has_off_battlefield_creature_types();
         for (owner, object) in game.functioning_command_objects(None) {
-            observation.push_public_card(game, object, ZoneType::Command, owner, added_colors);
+            observation.push_public_card(
+                game,
+                object,
+                ZoneType::Command,
+                owner,
+                added_colors,
+                adds_types,
+            );
         }
         for owner in [first, second] {
             for zone in [ZoneType::Graveyard, ZoneType::Exile] {
                 for &object in game.state.zones.zone_objects(zone, owner).iter() {
                     if Self::public_card_zone(game, object) == Some(zone) {
-                        observation.push_public_card(game, object, zone, owner, added_colors);
+                        observation.push_public_card(
+                            game,
+                            object,
+                            zone,
+                            owner,
+                            added_colors,
+                            adds_types,
+                        );
                     }
                 }
             }
@@ -2255,6 +2270,7 @@ impl Observation {
             + visible.opponent_hand().len();
         let mut cards = [Vec::with_capacity(agent_cap), Vec::with_capacity(opp_cap)];
         let added_colors = game.global_added_colors();
+        let adds_types = game.has_off_battlefield_creature_types();
         visit_visible_cards(game, visible, |id, zone| {
             let seat = usize::from(game.state[id].owner != agent_player);
             let player = if seat == 0 {
@@ -2265,7 +2281,7 @@ impl Observation {
             let card = VisibleCard::new(game, id, zone, added_colors);
             player.graveyard_lessons += i32::from(card.graveyard_lesson(zone));
             let drawn = zone == ZoneType::Hand && game.drawn_this_turn(agent_player, id);
-            cards[seat].push(Self::card_data(game, id, zone, card, drawn));
+            cards[seat].push(Self::card_data(game, id, zone, card, drawn, adds_types));
         });
         cards
     }
@@ -2275,6 +2291,7 @@ impl Observation {
         game: &Game,
         spell: &crate::state::stack_object::SpellOnStack,
         viewer: Option<PlayerId>,
+        adds_types: bool,
     ) -> SpellData {
         let object = &game.state[spell.object];
         // CR 708.5: only its controller may look at a face-down spell.
@@ -2296,6 +2313,11 @@ impl Observation {
                 CharacteristicsData {
                     power,
                     toughness,
+                    is_ally: object.has_subtype("Ally")
+                        || adds_types
+                            && game
+                                .effective_off_battlefield_subtypes(spell.object)
+                                .is_some_and(|all| all.iter().any(|t| t == "Ally")),
                     ..Self::printed_characteristics_data(
                         game,
                         spell.object,
@@ -2346,6 +2368,8 @@ impl Observation {
 
     fn populate_stack_objects(&mut self, game: &Game, viewer: Option<PlayerId>) {
         let mut descriptions = TriggerDescriptions::default();
+        let adds_types =
+            !game.state.stack_objects.is_empty() && game.has_off_battlefield_creature_types();
         self.stack_objects.reserve(game.state.stack_objects.len());
         for object in game.state.stack_objects.iter().rev() {
             self.stack_objects.push(Self::stack_object_data(
@@ -2353,6 +2377,7 @@ impl Observation {
                 object,
                 viewer,
                 &mut descriptions,
+                adds_types,
             ));
         }
     }
@@ -2365,6 +2390,7 @@ impl Observation {
         zone: ZoneType,
         side: PlayerId,
         added_colors: u8,
+        adds_types: bool,
     ) {
         let (player, cards) = if side.0 == self.agent.player_index as usize {
             (&mut self.agent, &mut self.agent_cards)
@@ -2373,7 +2399,7 @@ impl Observation {
         };
         let card = VisibleCard::new(game, id, zone, added_colors);
         player.graveyard_lessons += i32::from(card.graveyard_lesson(zone));
-        cards.push(Self::card_data(game, id, zone, card, false));
+        cards.push(Self::card_data(game, id, zone, card, false, adds_types));
     }
 
     fn permanent_data(
@@ -2792,10 +2818,15 @@ impl Observation {
         zone: ZoneType,
         card: VisibleCard,
         drawn_this_turn: bool,
+        adds_types: bool,
     ) -> CardData {
         let (colors, color_sources) = Self::off_board_colors(game, id, card.color_override);
         let mut characteristics = Self::printed_characteristics_data(game, id, card.is_lesson);
         (characteristics.power, characteristics.toughness) = card.power_toughness;
+        characteristics.is_ally |= adds_types
+            && game
+                .effective_off_battlefield_subtypes(id)
+                .is_some_and(|subtypes| subtypes.iter().any(|t| t == "Ally"));
         if game.state[id].kind() == crate::state::game_object::ObjectKind::Emblem {
             characteristics.name = game.unnamed_label(id).into();
             let (definition, face) = game.state[id].retained_base();
@@ -2891,6 +2922,7 @@ impl Observation {
         stack_object: &'a StackObject,
         viewer: Option<PlayerId>,
         descriptions: &mut TriggerDescriptions<'a>,
+        adds_types: bool,
     ) -> StackObjectData {
         let source = stack_object.source_object();
         let shown_source = source.is_some()
@@ -3107,7 +3139,9 @@ impl Observation {
             colors,
             color_sources,
             spell: match stack_object {
-                StackObject::Spell(spell) => Some(Self::spell_data(game, spell, viewer)),
+                StackObject::Spell(spell) => {
+                    Some(Self::spell_data(game, spell, viewer, adds_types))
+                }
                 _ => None,
             },
             targets: stack_object
@@ -3651,7 +3685,7 @@ impl Observation {
             | Action::ScryCard { object, .. }
             | Action::SelectCard { object, .. }
             | Action::LearnDiscard { object, .. } => smallvec![game.observed_object_id(*object)],
-            Action::UnlockDoor { object, .. } => smallvec![game
+            Action::UnlockDoor { object, .. } | Action::LockDoor { object, .. } => smallvec![game
                 .state
                 .permanent_of(*object)
                 .and_then(|id| game.state.permanents[id].as_ref())
