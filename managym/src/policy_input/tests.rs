@@ -14657,7 +14657,10 @@ fn pawprint_modes_project_remaining_budget_and_weights_in_both_layouts() {
         &mut game,
         |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
     );
-    assert_eq!(game.action_space().unwrap().kind, crate::agent::action::ActionSpaceKind::Modal);
+    assert_eq!(
+        game.action_space().unwrap().kind,
+        crate::agent::action::ActionSpaceKind::Modal
+    );
     for frames in [false, true] {
         let input = admitted_input(&game, frames);
         assert_eq!(input.ask.remaining, Some(5), "frames={frames}");
