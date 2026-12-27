@@ -7211,7 +7211,10 @@ mod permanents_part_one {
         use crate::support::inspect::can_cast;
         use managym::state::mana::{Mana, ManaRestriction};
         let ally_only = || {
-            Mana::restricted_to(ManaRestriction::only(["Ally"], ["Ally"]), [0, 0, 0, 0, 1, 0])
+            Mana::restricted_to(
+                ManaRestriction::only(["Ally"], ["Ally"]),
+                [0, 0, 0, 0, 1, 0],
+            )
         };
         let mut s = five_color_setup(&["Leyline of Transformation", "Bomat Courier"]);
         let courier = move_to_hand(&mut s, "Bomat Courier");
@@ -7222,7 +7225,10 @@ mod permanents_part_one {
         leyline_choosing(&mut s, 0, "Ally");
         s.game_mut().state.players[0].mana_pool = ally_only().into();
         s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(can_cast(&s, courier), "Leyline makes the hand Courier an Ally");
+        assert!(
+            can_cast(&s, courier),
+            "Leyline makes the hand Courier an Ally"
+        );
     }
 
     /// A card milled into the graveyard is the chosen type there (Dawnhand
