@@ -14704,3 +14704,81 @@ fn pawprint_modes_project_remaining_budget_and_weights_in_both_layouts() {
         admitted_input(&game, true).ask.remaining
     );
 }
+
+#[test]
+fn simian_spirit_guide_stays_private_until_exiled_for_mana_tithe() {
+    let [payer, viewer] = [PlayerId(0), PlayerId(1)];
+    let tax = |hidden: &str| {
+        let mut game = priority_fixture(&["Lightning Bolt", "Mana Tithe", "Simian Spirit Guide"]);
+        game.skip_trivial = false;
+        let bolt = hand_card(&mut game, payer, "Lightning Bolt");
+        let tithe = hand_card(&mut game, payer, "Mana Tithe");
+        game.state
+            .mana_pool_mut(payer)
+            .add(&Mana::parse("RW"), None);
+        game.scenario_refresh_priority().unwrap();
+        for spell in [bolt, tithe] {
+            step_offer(
+                &mut game,
+                |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
+            );
+            step_offer(&mut game, |a| {
+                matches!(a, Action::ChooseTarget { target, .. }
+                if (*target == Target::Player(viewer) && spell == bolt)
+                || (matches!(target, Target::StackSpell(_)) && spell == tithe))
+            });
+        }
+        let card = hand_card(&mut game, payer, hidden);
+        for _ in 0..2 {
+            step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+        }
+        (game, card)
+    };
+    let waiting = |game: &Game, frames| {
+        project_for_player(game, viewer, 64, frames)
+            .unwrap()
+            .admit()
+            .unwrap()
+    };
+    let (mut game, guide) = tax("Simian Spirit Guide");
+    let (mut control, _) = tax("Island");
+    let definition = game.state[guide].definition_id.catalog_id().unwrap().0;
+    let slot = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == guide))
+        .unwrap();
+    let compare = |left: &Game, right: &Game| {
+        assert_eq!(
+            Observation::for_player(left, viewer).to_json(),
+            Observation::for_player(right, viewer).to_json()
+        );
+        for frames in [false, true] {
+            assert_eq!(waiting(left, frames), waiting(right, frames));
+        }
+    };
+    compare(&game, &control);
+    for frames in [false, true] {
+        let acting = admitted_input(&game, frames);
+        let offer = offers(&acting)
+            .find(|edge| edge.offered == Some(slot))
+            .unwrap();
+        assert_eq!(acting.nodes[offer.target].definition, Some(definition));
+        assert!(offer.literal.contains(&TextTerm::ActivateAbility.word()));
+        assert!(!zone_definitions(&waiting(&game, frames), ZoneType::Hand).contains(&definition));
+    }
+    let mut declined = game.clone();
+    for branch in [&mut declined, &mut control] {
+        step_offer(branch, |a| matches!(a, Action::Decline { .. }));
+    }
+    compare(&declined, &control);
+    game.step(slot).unwrap();
+    assert!(Observation::for_player(&game, viewer)
+        .to_json()
+        .contains("Simian Spirit Guide"));
+    for frames in [false, true] {
+        assert!(zone_definitions(&waiting(&game, frames), ZoneType::Exile).contains(&definition));
+    }
+}

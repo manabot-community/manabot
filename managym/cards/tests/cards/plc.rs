@@ -712,3 +712,100 @@ fn simian_spirit_guide_activation_keeps_priority_with_the_activator() {
         Some(managym::state::game_object::PlayerId(0))
     );
 }
+
+#[test]
+fn simian_spirit_guide_pays_cascading_cataracts_upfront_fee() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{choose, pay_rest},
+    };
+    use managym::{agent::action::Action, flow::decision::Decision, state::player::ManaPayment};
+    for mode in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s = five_color_unfunded_setup(&[
+            "Cascading Cataracts",
+            "Sliver Overlord",
+            "Simian Spirit Guide",
+        ]);
+        s.game_mut().mana_payment[0] = mode;
+        s.game_mut().skip_trivial = false;
+        let land = s.force_permanent_on_battlefield(0, "Cascading Cataracts");
+        let guide = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
+        s.set_player_mana_pool(0, "4");
+        let spell = cast(&mut s, "Sliver Overlord");
+        if mode == ManaPayment::Manual {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == land),
+            );
+            assert!(matches!(
+                s.game().state.suspended_decision.as_ref().unwrap().decision,
+                Decision::ManaUpfront { .. }
+            ));
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == guide),
+            );
+            pay_rest(&mut s);
+        }
+        assert_eq!(zone_of(&s, guide), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
+        assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 0);
+    }
+}
+
+#[test]
+fn simian_spirit_guide_obeys_activation_locks_while_mana_tithe_resolves() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, player_effect},
+        inspect::stack_spell_card,
+        play::{choose, target_opponent},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{effect::EffectDuration, game_object::PlayerId, player::ManaPayment},
+    };
+    for mode in [ManaPayment::Manual, ManaPayment::Auto] {
+        for (lock, allowed) in [
+            (Modification::CantCastOrActivateNonmana, true),
+            (Modification::CantCastOrActivate, false),
+        ] {
+            let mut s =
+                five_color_unfunded_setup(&["Lightning Bolt", "Mana Tithe", "Simian Spirit Guide"]);
+            s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+            s.pass_priority();
+            s.game_mut().mana_payment[0] = mode;
+            s.game_mut().skip_trivial = false;
+            s.set_player_mana_pool(0, "R");
+            cast(&mut s, "Lightning Bolt");
+            target_opponent(&mut s);
+            let bolt = stack_spell_card(&s, "Lightning Bolt");
+            s.set_player_mana_pool(0, "W");
+            cast(&mut s, "Mana Tithe");
+            assert!(s.choose_target(Target::StackSpell(bolt)));
+            let guide = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
+            player_effect(&mut s, 0, lock, EffectDuration::EndOfTurn);
+            s.pass_priority();
+            s.pass_priority();
+            assert_eq!(s.action_space().player, Some(PlayerId(0)));
+            assert_ne!(s.game().state.priority.holder, PlayerId(0));
+            let activate = |a: &Action| matches!(a, Action::ActivateCardAbility { object, .. } if *object == guide);
+            assert_eq!(s.action_space().actions.iter().any(activate), allowed);
+            if allowed {
+                choose(&mut s, activate);
+                if s.action_space()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, Action::PayCost { .. }))
+                {
+                    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+                }
+                assert_eq!(zone_of(&s, guide), Some(ZoneType::Exile));
+            } else {
+                choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+                assert_eq!(zone_of(&s, guide), Some(ZoneType::Hand));
+            }
+            settle(&mut s);
+            s.assert_life(1, if allowed { 17 } else { 20 });
+        }
+    }
+}
