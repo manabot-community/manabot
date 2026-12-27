@@ -11397,3 +11397,23 @@ fn popular_egotist_cannot_activate_without_another_creature() {
     s.set_player_mana_pool(0, "1B");
     assert!(!can_activate(&s, egotist));
 }
+
+#[test]
+fn reluctant_role_model_copies_minus_one_counters_from_a_dying_creature() {
+    let mut s = five_color_unfunded_setup(&[
+        "Reluctant Role Model",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Reluctant Role Model");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, ogre, CounterKind::MinusOneMinusOne, 1);
+    bolt(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 1);
+    assert_eq!(creature_stats(&s, giant), (2, 2));
+}
