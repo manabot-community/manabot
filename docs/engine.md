@@ -1191,8 +1191,9 @@ compiles the catalog into compact binary blobs (`OUT_DIR/cards.bin`,
 via `include_bytes!` and decoded once into `OnceLock` as the engine's own
 definition values. At registration, `ContentPack::register` runs
 `managym/src/compiler/` once per row to lower keyword triggers in place and
-record each face's dependencies, cast-completion predicate, pre-interned
-symbols, and nonmodal clause counts in `CompiledFace`.
+record each face's dependencies, cast-completion predicate, and nonmodal
+clause counts in `CompiledFace`. Catalog decoding interns names and subtypes
+on the printed face itself so detached copies retain their symbols.
 There is still one card representation: no card text parser, no card-specific
 logic, no mirror structs, and no second copy of card programs.
 

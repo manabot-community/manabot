@@ -115,12 +115,12 @@ fn rows<T: Definition>(file: &str, text: &str) -> Vec<T> {
 }
 
 #[derive(Default)]
-struct Names(BTreeSet<String>);
+struct Names(BTreeSet<managym_state::symbol::NameId>);
 
 impl Names {
     fn claim(&mut self, file: &str, key: &str, printed: &PrintedCharacteristics) {
         assert!(
-            self.0.insert(printed.name.clone()),
+            self.0.insert(printed.name),
             "{file}: {key}: duplicate name \"{}\"",
             printed.name
         );

@@ -570,7 +570,7 @@ impl<'a> Projection<'a> {
             .and_then(|id| {
                 default_content_pack()
                     .definition(crate::state::card::CardDefId(id))
-                    .map(|definition| definition.name.clone())
+                    .map(|definition| definition.name.to_string())
             })
             .unwrap_or_else(|| "an unrevealed object".into())
     }
@@ -675,7 +675,7 @@ impl<'a> Projection<'a> {
                 game.state
                     .recorded_spell_printing(spell.object, spell.profile)
                     .name
-                    .clone()
+                    .to_string()
             };
             format!(
                 "Last known spell {}: mana value {}, {} color(s), {} mana spent.",

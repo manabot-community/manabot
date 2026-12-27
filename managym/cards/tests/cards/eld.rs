@@ -2278,7 +2278,7 @@ fn fae_of_wishes_granted_fetches_a_noncreature_outside_the_game_and_exiles() {
     resolve_top(&mut s);
     let names: Vec<_> = offered_cards(&s)
         .into_iter()
-        .map(|c| s.game().state[c].name.clone())
+        .map(|c| s.game().state[c].name.to_string())
         .collect();
     assert_eq!(names, ["Opt"]);
     let opt = offered_cards(&s)[0];
@@ -2292,7 +2292,7 @@ fn fae_of_wishes_granted_fetches_a_noncreature_outside_the_game_and_exiles() {
         .zones
         .zone_objects(ZoneType::Exile, PlayerId(0))
         .iter()
-        .map(|&c| s.game().state[c].name.clone())
+        .map(|&c| s.game().state[c].name.to_string())
         .collect();
     assert_eq!(exiled, ["Fae of Wishes"]);
 }
@@ -2328,7 +2328,7 @@ fn fae_of_wishes_granted_cannot_fetch_a_revealed_companion_creature() {
     resolve_top(&mut s);
     let names: Vec<_> = offered_cards(&s)
         .into_iter()
-        .map(|c| s.game().state[c].name.clone())
+        .map(|c| s.game().state[c].name.to_string())
         .collect();
     assert_eq!(names, ["Opt"]);
     choose(&mut s, |action| {

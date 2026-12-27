@@ -4,7 +4,7 @@
 //! rows. `ObjectId` names one appearance. `PublicId` joins observations and
 //! orders timestamps.
 
-use crate::symbol::SubtypeId;
+use crate::symbol::{NameId, SubtypeId, Supertype, Supertypes};
 use std::{collections::BTreeMap, num::NonZeroU32, sync::Arc};
 
 use super::zone::ZoneType;
@@ -375,9 +375,9 @@ impl CopiableValues {
 pub struct BattlefieldFacts {
     pub types: crate::card::CardTypes,
     pub subtypes: Vec<SubtypeId>,
-    pub supertypes: Vec<String>,
+    pub supertypes: Supertypes,
     pub colors: crate::mana::Colors,
-    pub name: String,
+    pub name: NameId,
     pub mana_value: u8,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_no_abilities: bool,
@@ -1484,9 +1484,7 @@ impl Object {
 
 impl PrintedCharacteristics {
     pub fn is_legendary(&self) -> bool {
-        self.supertypes
-            .iter()
-            .any(|kind| kind.eq_ignore_ascii_case("legendary"))
+        self.supertypes.mask().contains(Supertype::LEGENDARY)
     }
     /// An Aura's enchant restriction (CR 303.4a, 702.5c): what its spell
     /// targets and what its attached object must keep matching (CR 704.5m).

@@ -371,7 +371,7 @@ fn distinct_names_checks_the_retained_slots_and_ignores_missing_names() {
     let object = game.permanent_object(first).unwrap();
     let graveyard = game.move_object(object, ZoneType::Graveyard);
     let exile = game.move_object(graveyard, ZoneType::Exile);
-    game.state[exile].name.clear();
+    game.state[exile].name = Default::default();
     let departed = Target::Permanent(first);
     let live = Target::Permanent(second);
     let nameless = Target::ExiledCard(exile);
@@ -4068,7 +4068,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
             .iter()
             .fold(BTreeMap::new(), |mut counts, &card| {
                 *counts
-                    .entry(source.state[source.state.object_of(card)].name.clone())
+                    .entry(source.state[source.state.object_of(card)].name.to_string())
                     .or_default() += 1;
                 counts
             }),
@@ -8679,7 +8679,7 @@ fn departed_copy_source_keeps_catalog_faces_only_on_a_transforming_card() {
         let token = game.state.permanent_of(game.state.now(token)).unwrap();
         assert_eq!(game.characteristics(token).name, "Cecil, Dark Knight");
         game.transform_permanent(token, crate::flow::zones::TransformCause::Instruction);
-        game.characteristics(token).name.clone()
+        game.characteristics(token).name.to_string()
     };
     assert_eq!(token_after(false), "Cecil, Redeemed Paladin");
     assert_eq!(token_after(true), "Cecil, Dark Knight");
@@ -8724,7 +8724,7 @@ fn manifest_printing(game: &Game, owner: PlayerId) -> String {
         .filter_map(|permanent| {
             let object = &game.state[permanent.object];
             (object.is_face_down() && object.owner == owner)
-                .then(|| object.retained_base().1.name.clone())
+                .then(|| object.retained_base().1.name.to_string())
         });
     let printing = printings.next().expect("one manifest");
     assert!(printings.next().is_none());
@@ -10114,7 +10114,7 @@ fn prepared_seed_sutures_survive_priority_and_counter_independently() {
             .description
             .as_ref()
             .unwrap()
-            .contains(&game.state[source].name));
+            .contains(game.state[source].name.as_str()));
         crate::policy_input::tests::offers(&input)
             .find(|edge| edge.offered == Some(index))
             .unwrap()

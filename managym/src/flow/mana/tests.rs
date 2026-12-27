@@ -2678,7 +2678,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
         }
         for ability in abilities {
             if !ability.mana_suffix().is_empty() {
-                suffixes.push(definition.name.clone());
+                suffixes.push(definition.name.to_string());
             }
         }
     }

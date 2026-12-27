@@ -124,7 +124,7 @@ fn foundations_5f_circuitous_route() {
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     let offered = offered_cards(&s);
     let name = |s: &crate::support::game::Scenario, id: managym::state::game_object::ObjectId| {
-        s.game().state[id].name.clone()
+        s.game().state[id].name.to_string()
     };
     assert!(offered
         .iter()

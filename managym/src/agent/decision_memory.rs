@@ -352,7 +352,7 @@ fn snapshot(
             .combat
             .as_ref()
             .is_some_and(|combat| combat.is_blocking(id));
-        printed.name = view.name.clone();
+        printed.name = view.name;
         printed.power = Some(view.power);
         printed.toughness = Some(view.toughness);
         printed.types = view.types;
@@ -418,7 +418,7 @@ fn snapshot(
         role,
         definition: data.definition_id.catalog_id().map(|id| id.0),
         appearance: Some(game.observed_object_id(object).0),
-        name: Some(printed.name.clone()),
+        name: Some(printed.name.to_string()),
         description,
         power,
         toughness,

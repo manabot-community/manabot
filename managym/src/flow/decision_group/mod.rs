@@ -574,7 +574,7 @@ fn format_offer_label(
     let spell_name = |object: ObjectId| -> String {
         default_content_pack()
             .spell_definition(&game.state[object], action.spell_profile())
-            .map(|def| def.name.clone())
+            .map(|def| def.name.to_string())
             .unwrap_or_else(|| game.observed_object_name(object))
     };
     let perm_name = |permanent| -> String {

@@ -1168,7 +1168,7 @@ mod nadaar {
         assert_eq!(offered.len(), 2);
         let mut names: Vec<_> = offered
             .iter()
-            .map(|o| s.game().state[*o].name.clone())
+            .map(|o| s.game().state[*o].name.to_string())
             .collect();
         names.sort();
         assert_eq!(names, ["Gray Ogre", "Llanowar Elves"]);

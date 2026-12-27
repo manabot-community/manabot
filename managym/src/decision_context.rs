@@ -155,7 +155,7 @@ impl Game {
 
     pub(crate) fn stack_decision_label(&self, stacked: &StackObject) -> String {
         match stacked {
-            StackObject::Spell(spell) => self.state[spell.object].name.clone(),
+            StackObject::Spell(spell) => self.state[spell.object].name.to_string(),
             ability => match ability.source_object() {
                 Some(source) => format!("Ability of {}", self.observed_object_name(source)),
                 None => "Player ability".to_string(),
@@ -190,7 +190,7 @@ impl Game {
             Retargeted::Copy(copy) => RetargetSubjectView::Copy {
                 label: copy.face.as_ref().map_or_else(
                     || self.stack_decision_label(&copy.stacked),
-                    |face| face.name.clone(),
+                    |face| face.name.to_string(),
                 ),
                 original: self
                     .visible_target(copy.original(), viewer)
@@ -641,7 +641,7 @@ impl Game {
                                 })
                         };
                         if let Some(spell) = shown {
-                            view.label = spell.name.clone();
+                            view.label = spell.name.to_string();
                         }
                         view
                     })

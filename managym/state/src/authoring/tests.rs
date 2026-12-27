@@ -219,7 +219,7 @@ fn validation_rejects_what_the_shape_allows() {
     assert!(broken(defining).contains("characteristic-defining"));
 
     let mut unnamed = card("\"types\": [\"Land\"]");
-    unnamed.printed.name.clear();
+    unnamed.printed.name = Default::default();
     assert!(broken(unnamed).contains("name"));
 
     let mut modal = card(r#""types": ["Land"]"#);

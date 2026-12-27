@@ -4404,7 +4404,7 @@ fn opponent_hidden_cards_do_not_reach_the_viewer() {
             .zones
             .zone_objects(ZoneType::Hand, PlayerId(1))
             .iter()
-            .map(|object| game.state[*object].name.clone())
+            .map(|object| game.state[*object].name.to_string())
             .collect::<Vec<_>>();
         names.sort();
         names

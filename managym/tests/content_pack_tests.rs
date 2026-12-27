@@ -102,6 +102,33 @@ fn trace_point(game: &Game) -> String {
 }
 
 #[test]
+fn printed_names_reuse_early_symbols_and_match_only_the_selected_halves() {
+    use managym::state::{predicate::CardPredicate, symbol::NameId};
+
+    let right = NameId::from("Ritual Chamber");
+    let left = NameId::from("Unholy Annex");
+    let pack = ContentPack::default();
+    let joined = "Unholy Annex // Ritual Chamber";
+    let room = pack
+        .definition(pack.definition_id(joined).unwrap())
+        .unwrap();
+    assert_eq!(room.name.parts().collect::<Vec<_>>(), [left, right]);
+    assert_eq!(serde_json::to_value(&room.printed).unwrap()["name"], joined);
+    let (first, second) = room.split_halves().unwrap();
+    let named = |face: &PrintedCharacteristics, name| {
+        CardPredicate {
+            named: Some(name),
+            ..Default::default()
+        }
+        .matches_printed_spell(None, face, ObjectKind::Card, None, 0)
+    };
+    assert!(named(&room.printed, left) && named(&room.printed, right));
+    assert!(!named(&room.printed, room.name));
+    assert!(named(first, left) && !named(first, right));
+    assert!(named(second, right) && !named(second, left));
+}
+
+#[test]
 fn stable_card_def_ids_are_deterministic() {
     let first = ContentPack::default();
     let second = ContentPack::default();

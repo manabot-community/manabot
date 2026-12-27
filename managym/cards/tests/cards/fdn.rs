@@ -6877,7 +6877,7 @@ fn loot_grants_its_controller_a_land_play_and_finds_a_creature_within_its_lands(
      -> Vec<String> {
         let mut names: Vec<_> = cards
             .into_iter()
-            .map(|id| s.game().state[id].name.clone())
+            .map(|id| s.game().state[id].name.to_string())
             .collect();
         names.sort();
         names

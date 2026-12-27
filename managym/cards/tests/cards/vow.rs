@@ -60,7 +60,7 @@ fn day_night(s: &Scenario) -> Option<DayNight> {
 }
 
 fn name(s: &Scenario, id: PermanentId) -> String {
-    s.game().characteristics(id).name.clone()
+    s.game().characteristics(id).name.to_string()
 }
 
 fn only(s: &Scenario, player: usize, name: &str) -> PermanentId {
@@ -1802,7 +1802,7 @@ fn a_daybound_copy_entrant_restores_at_the_copy_choice() {
                 .iter()
                 .enumerate()
                 .filter(|(_, p)| p.as_ref().is_some_and(|p| p.controller.0 == player))
-                .map(|(id, _)| s.game().characteristics(PermanentId(id)).name.clone())
+                .map(|(id, _)| s.game().characteristics(PermanentId(id)).name.to_string())
                 .collect()
         };
         (names(0), names(1), s.game().state.turn.day_night)
@@ -9640,7 +9640,7 @@ fn hiveheart_shaman_excludes_controlled_land_types_including_duals() {
     choose_mode(&mut s, 0);
     let mut offered: Vec<String> = offered_cards(&s)
         .into_iter()
-        .map(|object| s.game().state[object].name.clone())
+        .map(|object| s.game().state[object].name.to_string())
         .collect();
     offered.sort();
     offered.dedup();

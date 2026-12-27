@@ -38,7 +38,7 @@ use crate::{
         permanent::{CounterKind, Counters, Permanent, ValueChoice},
         predicate::{CardPredicate, PredicateSource},
         subtype::{is_creature_type, CreatureTypes, SubtypeSet},
-        symbol::SubtypeId,
+        symbol::{NameId, SubtypeId, SupertypeMask},
         zone::ZoneType,
     },
 };
@@ -2105,7 +2105,7 @@ fn build_seed(
         base_power: source.power.unwrap_or(0),
         toughness: source.toughness.unwrap_or(0),
         details: Arc::new(CharacteristicDetails {
-            name: source.name.clone(),
+            name: source.name,
             subtypes: smallvec::SmallVec::from_slice(&source.subtypes),
             creature_types: source.creature_types(),
             colors: source.colors(),
@@ -3516,7 +3516,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             self.live.iter().copied().filter(|&id| {
                 self.controller(id) == controller && self.matches(id, predicate, source)
             });
-        super::statics::most_shared_name(matching.map(|id| self.view(id).name.as_str()))
+        super::statics::most_shared_name(matching.map(|id| self.view(id).name))
     }
 
     fn distinct_permanent_names(
@@ -3530,7 +3530,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             self.live.iter().copied().filter(|&id| {
                 self.controller(id) == controller && self.matches(id, predicate, source)
             });
-        super::statics::count_distinct_names(matching.map(|id| self.view(id).name.as_str()), limit)
+        super::statics::count_distinct_names(matching.map(|id| self.view(id).name), limit)
     }
 
     fn layer_value(
@@ -3732,7 +3732,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
     ) -> Option<PredicateSource<'_>> {
         if let Some(id) = source.and_then(|source| source.permanent) {
             return predicate.reads_source().then(|| PredicateSource {
-                name: &self.view(id).name,
+                name: self.view(id).name,
                 chosen: self.input.permanent(id).chosen.as_deref(),
                 exiled_name: None,
                 exiled_card_types: None,
@@ -4191,7 +4191,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     let view = self.view_mut(id);
                     view.name_set = true;
                     if view.name != *name {
-                        view.details_mut().name = name.clone();
+                        view.details_mut().name = *name;
                     }
                 }
                 Modification::AllCreatureTypes => {
@@ -4752,7 +4752,7 @@ fn build_source_plan(
             plan.parts = vec![
                 (
                     Layer::Name,
-                    Operation::Modify(Modification::SetName(set.named.clone())),
+                    Operation::Modify(Modification::SetName(set.named)),
                 ),
                 (
                     Layer::Type,
@@ -4947,7 +4947,7 @@ fn permanent_predicate_view<'a>(
         subtypes: &view.subtypes,
         all_creature_types: view.has_all_creature_types(),
         colors: &view.colors,
-        name: &view.name,
+        name: view.name,
         keywords: view.keywords,
         statics_present: None,
         equipped: None,
@@ -4976,7 +4976,7 @@ struct CharacteristicView<'a> {
     subtypes: &'a [SubtypeId],
     all_creature_types: bool,
     colors: &'a Colors,
-    name: &'a str,
+    name: NameId,
     keywords: Keywords,
     /// At intermediate layers, statics live beside the view.
     statics_present: Option<bool>,
@@ -5023,11 +5023,11 @@ enum DerivedStatus<'a> {
 }
 
 impl DerivedStatus<'_> {
-    fn copiable_supertypes(&self) -> &[String] {
+    fn copiable_supertypes(&self) -> SupertypeMask {
         match self {
-            Self::Entering { entry, .. } => &entry.record.supertypes,
-            Self::Live { game, object, .. } => &game.copiable_printed(*object).supertypes,
-            Self::Departed { facts, .. } => &facts.supertypes,
+            Self::Entering { entry, .. } => entry.record.supertypes.mask(),
+            Self::Live { game, object, .. } => game.copiable_printed(*object).supertypes.mask(),
+            Self::Departed { facts, .. } => facts.supertypes.mask(),
         }
     }
 
@@ -5196,7 +5196,7 @@ pub(super) fn matches_departure(
         subtypes: &facts.subtypes,
         all_creature_types: lki.creature_types.is_all(),
         colors: &facts.colors,
-        name: &facts.name,
+        name: facts.name,
         keywords: lki.keywords,
         statics_present: None,
         equipped: None,
@@ -5284,14 +5284,11 @@ impl CharacteristicView<'_> {
                         .is_some_and(|vehicle| self.derived.crewed_vehicle(vehicle)))
                 && (!p.entered_this_turn || self.derived.entered_this_turn())
                 && (!p.token || self.token)
-                && p.supertype.as_ref().is_none_or(|s| {
-                    if s.eq_ignore_ascii_case("legendary") {
+                && p.supertype.is_none_or(|s| {
+                    if s.mask() == SupertypeMask::LEGENDARY {
                         self.is_legendary
                     } else {
-                        self.derived
-                            .copiable_supertypes()
-                            .iter()
-                            .any(|t| t.eq_ignore_ascii_case(s))
+                        self.derived.copiable_supertypes().contains(s)
                     }
                 })
                 && p.matches_card_types(|t| self.types.types.contains(&t))

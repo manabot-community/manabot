@@ -1295,7 +1295,7 @@ fn observed_predicate_atoms(
         || *put_into_graveyard_this_turn
         || *discarded_this_turn
         || *warped
-        || !rule.accepts_name(&p.characteristics.name)
+        || !rule.accepts_name(p.characteristics.name.as_str())
     {
         return Some(false);
     }

@@ -255,7 +255,7 @@ impl ContentPack {
                 let card = &row.definition;
                 if let Some((left, right)) = card.split_halves() {
                     for half in [left, right] {
-                        names.insert(half.name.clone(), Some(id));
+                        names.insert(half.name.to_string(), Some(id));
                         if half.types.is_artifact() {
                             artifacts.insert(half.name.as_str());
                         }
@@ -263,10 +263,10 @@ impl ContentPack {
                     }
                     continue;
                 }
-                names.insert(card.name.clone(), Some(id));
+                names.insert(card.name.to_string(), Some(id));
                 let inset = card.inset.as_ref().map(|inset| inset.characteristics());
                 if let Some(face) = inset {
-                    names.entry(face.name.clone()).or_insert(None);
+                    names.entry(face.name.to_string()).or_insert(None);
                 }
                 if row.fixture {
                     continue;
@@ -456,6 +456,7 @@ impl Default for ContentPack {
         for result in (sets.meld_results)() {
             out.register_meld_result(result);
         }
+        crate::state::symbol::NameId::freeze_catalog();
         out
     }
 }
@@ -584,7 +585,7 @@ impl ContentPack {
         } else {
             assert!(
                 self.cards_by_name
-                    .insert(definition.name.clone(), definition_id)
+                    .insert(definition.name.to_string(), definition_id)
                     .is_none(),
                 "duplicate card definition {}",
                 definition.name

@@ -4564,7 +4564,7 @@ fn friendly_neighborhood_creates_three_citizens() {
         .permanents
         .iter()
         .flatten()
-        .map(|p| s.game().state[p.object].name.clone())
+        .map(|p| s.game().state[p.object].name.to_string())
         .collect();
     assert_eq!(
         names.iter().filter(|n| n.contains("Citizen")).count(),

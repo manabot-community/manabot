@@ -403,7 +403,7 @@ impl Game {
                         .spell_definition(&self.state[*object], action.spell_profile())
                         .expect("offered face")
                         .name
-                        .clone();
+                        .to_string();
                     Some(if matches!(action, Action::PlayLand { .. }) {
                         PublicCommitment::PlayLand { card }
                     } else {
@@ -413,12 +413,12 @@ impl Game {
                 (ActionSpaceKind::Learn, Action::LearnDiscard { object, .. })
                 | (ActionSpaceKind::Discard, Action::SelectCard { object, .. }) => {
                     Some(PublicCommitment::Discard {
-                        card: self.state[*object].name.clone(),
+                        card: self.state[*object].name.to_string(),
                     })
                 }
                 (ActionSpaceKind::Learn, Action::LearnTakeLesson { object, .. }) => {
                     Some(PublicCommitment::LearnTakeLesson {
-                        card: self.state.source_base(*object).1.name.clone(),
+                        card: self.state.source_base(*object).1.name.to_string(),
                     })
                 }
                 (ActionSpaceKind::Learn, Action::Decline { .. }) => {

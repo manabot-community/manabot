@@ -1973,7 +1973,7 @@ mod tests {
         let land_names: Vec<String> = format::eligible_cards()
             .filter(|card| card.types.is_land() && card.back_face.is_none())
             .take(70)
-            .map(|card| card.name.clone())
+            .map(|card| card.name.to_string())
             .collect();
         assert_eq!(land_names.len(), 70);
         let mut deck: BTreeMap<String, usize> =

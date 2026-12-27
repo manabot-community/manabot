@@ -250,7 +250,7 @@ fn quiet_entry_preserves_hand_and_library_knowledge_and_retires_history_links() 
         .find(|&object| !game.state[object].types.is_instant_or_sorcery())
         .unwrap();
     let known = game.state[hand].definition_id;
-    let hand_name = game.state[hand].name.clone();
+    let hand_name = game.state[hand].name.to_string();
     game.set_known_hand_count(HERO, known, 1);
     game.process_game_events();
     let graveyard = game.state[graveyard].id.0 as i32;
@@ -1303,7 +1303,7 @@ fn card_edits_move_a_known_library_card_to_hand_or_graveyard() {
     let top = game.state.zones.top(ZoneType::Library, HERO).unwrap();
     let card = game.state.card_of(top).unwrap();
     let definition = game.state[top].definition_id;
-    let name = game.state[top].name.clone();
+    let name = game.state[top].name.to_string();
     game.state
         .known_library_mut(HERO)
         .public

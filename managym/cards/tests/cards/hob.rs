@@ -975,7 +975,7 @@ fn glamdring_discounts_by_equipped_power_and_gleam_returns_every_milled_spell() 
     settle(&mut gleam);
     let mut returned: Vec<_> = hand(&gleam, 0)
         .into_iter()
-        .map(|id| gleam.game().state[id].name.clone())
+        .map(|id| gleam.game().state[id].name.to_string())
         .collect();
     returned.sort();
     assert_eq!(returned, ["Counterspell", "Think Twice"]);

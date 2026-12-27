@@ -47,7 +47,7 @@ use crate::{
         permanent::{ActivationLimits, Permanent, ValueChoice},
         predicate::{CardPredicate, GraveyardArrival, PredicateSource},
         subtype::{is_creature_type, CreatureTypes},
-        symbol::SubtypeId,
+        symbol::{NameId, SubtypeId},
         zone::ZoneType,
     },
 };
@@ -66,7 +66,7 @@ pub(crate) enum Asker<'a> {
     /// The exact object and set that own a linked ability.
     Linked(LinkedAbilitySource),
     /// One linked source and immutable board for a single target enumeration.
-    TargetList(&'a LinkedAbilitySource, &'a OnceCell<BTreeSet<String>>),
+    TargetList(&'a LinkedAbilitySource, &'a OnceCell<BTreeSet<NameId>>),
     /// An ability of an entering object with its prospective entry choice.
     Entering(ObjectId, &'a ValueChoice),
     /// A spell copy choosing targets before it has an appearance.
@@ -110,10 +110,7 @@ impl Asker<'_> {
 }
 
 /// Count nonempty effective names, stopping early for threshold conditions.
-pub(super) fn count_distinct_names<'a>(
-    names: impl Iterator<Item = &'a str>,
-    limit: usize,
-) -> usize {
+pub(super) fn count_distinct_names(names: impl Iterator<Item = NameId>, limit: usize) -> usize {
     let mut seen = BTreeSet::new();
     names
         .filter(|n| !n.is_empty() && seen.insert(*n))
@@ -121,28 +118,8 @@ pub(super) fn count_distinct_names<'a>(
         .count()
 }
 
-// Multiple target clauses can select the same object (CR 201.2).
-fn shares_name<'a, 'b>(
-    owners: &mut BTreeMap<std::borrow::Cow<'a, str>, ObjectId>,
-    object: ObjectId,
-    name: &'b str,
-    key: impl Fn(&'b str) -> std::borrow::Cow<'a, str>,
-) -> bool {
-    let mut shared = |half: &'b str| {
-        !half.is_empty()
-            && owners
-                .insert(key(half), object)
-                .is_some_and(|other| other != object)
-    };
-    if name.as_bytes().contains(&b'/') {
-        name.split(" // ").any(shared)
-    } else {
-        shared(name)
-    }
-}
-
 /// The largest number of the nonempty `names` that are equal.
-pub(super) fn most_shared_name<'a>(names: impl Iterator<Item = &'a str>) -> usize {
+pub(super) fn most_shared_name(names: impl Iterator<Item = NameId>) -> usize {
     let mut counts = std::collections::BTreeMap::new();
     for name in names.filter(|n| !n.is_empty()) {
         *counts.entry(name).or_insert(0usize) += 1;
@@ -163,7 +140,7 @@ pub struct CharacteristicDetails {
     pub static_abilities: Vec<StaticAbility>,
     pub triggered_abilities: Vec<crate::state::ability::EffectiveTrigger>,
     /// Set by a characteristic-setting Aura, or printed (CR 201.2).
-    pub name: String,
+    pub name: NameId,
     /// Every subtype it has: printed or set, then added by records.
     pub subtypes: smallvec::SmallVec<[SubtypeId; 4]>,
     /// Subtypes added on top of its printed or set ones (layer 4), in record
@@ -810,7 +787,7 @@ impl LayerBoard {
     ) -> usize {
         most_shared_name(
             self.matching_permanents(game, controller, predicate, asker)
-                .map(|(_, view)| view.name.as_str()),
+                .map(|(_, view)| view.name),
         )
     }
 
@@ -824,7 +801,7 @@ impl LayerBoard {
     ) -> usize {
         count_distinct_names(
             self.matching_permanents(game, controller, predicate, asker)
-                .map(|(_, view)| view.name.as_str()),
+                .map(|(_, view)| view.name),
             limit,
         )
     }
@@ -1696,7 +1673,7 @@ impl Game {
         let present = scan();
         // Extra restrictions can read live status or the asking source.
         let exact = CardPredicate {
-            named: predicate.named.clone(),
+            named: predicate.named,
             ..CardPredicate::card_type(crate::state::card::CardType::Artifact)
         };
         if *predicate == exact {
@@ -2068,7 +2045,7 @@ impl Game {
         }
         if let Asker::PendingSpell(face) = asker {
             return Some(PredicateSource {
-                name: &face.name,
+                name: face.name,
                 chosen: None,
                 exiled_name: None,
                 exiled_card_types: None,
@@ -2085,12 +2062,9 @@ impl Game {
         let permanent = self.state.permanent_of(object);
         let view = permanent.and_then(view);
         let name = view
-            .map(|view| view.name.as_str())
-            .or_else(|| {
-                self.object_lki(object)
-                    .map(|lki| lki.battlefield.name.as_str())
-            })
-            .unwrap_or_else(|| self.state.source_base(object).1.name.as_str());
+            .map(|view| view.name)
+            .or_else(|| self.object_lki(object).map(|lki| lki.battlefield.name))
+            .unwrap_or_else(|| self.state.source_base(object).1.name);
         let entry_choice = || match permanent {
             Some(id) => self.live_permanent(id).chosen.as_deref(),
             None => self
@@ -2212,7 +2186,7 @@ impl Game {
         let Some(linked) = linked else {
             return matches(Some(source));
         };
-        let exiled_name = |name: &str| {
+        let exiled_name = |name: NameId| {
             self.linked_exiled_cards(linked)
                 .any(|card| card.name == name)
         };
@@ -3428,7 +3402,7 @@ impl Game {
                 .into_iter()
                 .any(|player| self.state.zones.size(ZoneType::Graveyard, player) >= *count),
             Condition::ControlsDistinctNamesAtLeast { count, predicate } => {
-                if *count == 1 && predicate.named.as_deref().is_some_and(|name| !name.is_empty())
+                if *count == 1 && predicate.named.is_some_and(|name| !name.is_empty())
                     && predicate.card_type == Some(crate::state::card::CardType::Artifact)
                 {
                     return self.controls_named_artifact(controller, predicate, asker);
@@ -3808,12 +3782,12 @@ impl Game {
             Condition::ObjectsShareName { of } => frame.is_some_and(|frame| {
                 let mut owners = BTreeMap::new();
                 self.select(of, frame).into_iter().any(|object| {
-                    let view = self.state.permanent_of(object).map(|id| self.layer_view(id));
-                    // Layer views are local to this scan. Printed names live on the game.
-                    match view {
-                        Some(view) => shares_name(&mut owners, object, &view.name, |s| s.to_owned().into()),
-                        None => shares_name(&mut owners, object, &self.state[object].name, std::borrow::Cow::Borrowed),
-                    }
+                    let name = self.state.permanent_of(object).map_or_else(
+                        || self.state[object].name,
+                        |id| self.layer_view(id).name,
+                    );
+                    // Multiple target clauses can select the same object (CR 201.2).
+                    name.parts().any(|part| owners.insert(part, object).is_some_and(|other| other != object))
                 })
             }),
             Condition::ObjectsShareCardType { of } => frame.is_some_and(|frame| {
@@ -3908,14 +3882,14 @@ impl Game {
     fn with_namesakes(
         &self,
         board: Option<&LayerBoard>,
-        token_names: Option<&OnceCell<BTreeSet<String>>>,
+        token_names: Option<&OnceCell<BTreeSet<NameId>>>,
         source: Option<PredicateSource<'_>>,
         matches: impl FnOnce(Option<PredicateSource<'_>>) -> bool,
     ) -> bool {
         let Some(controller) = source.and_then(|s| s.controller) else {
             return matches(source);
         };
-        let token_name = |name: &str| {
+        let token_name = |name: NameId| {
             let lookup = |board: &LayerBoard| {
                 let mut names = self
                     .iter_battlefield_permanents(controller)
@@ -3923,18 +3897,17 @@ impl Game {
                         self.state[self.live_permanent(id).object].kind()
                             == crate::state::game_object::ObjectKind::Token
                     })
-                    .map(|id| board.view(id).name.as_str())
+                    .map(|id| board.view(id).name)
                     .filter(|name| !name.is_empty());
                 if let Some(set) = token_names {
-                    set.get_or_init(|| names.map(str::to_owned).collect())
-                        .contains(name)
+                    set.get_or_init(|| names.collect()).contains(&name)
                 } else {
                     names.any(|candidate| candidate == name)
                 }
             };
             board.map_or_else(|| self.with_layer_board(lookup), lookup)
         };
-        let legendary_name = |name: &str| {
+        let legendary_name = |name: NameId| {
             let lookup = |board: &LayerBoard| {
                 self.iter_battlefield_permanents(controller).any(|id| {
                     let view = board.view(id);

@@ -1523,7 +1523,7 @@ fn input_expensive_taste_hides_the_face_down_exile_from_its_owner() {
         .zone_objects(ZoneType::Exile, owner)
         .to_vec();
     let definition = game.state[exiled_objects[0]].definition_id.0;
-    let name = game.state[exiled_objects[0]].name.clone();
+    let name = game.state[exiled_objects[0]].name.to_string();
     let before = game.known_decklist(owner).unwrap();
 
     for (viewer, visible) in [(caster, true), (owner, false)] {

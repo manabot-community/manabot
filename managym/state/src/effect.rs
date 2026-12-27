@@ -113,7 +113,7 @@ pub enum Modification<N = i32> {
     StateBasedActionDoesntApply(super::card::StateBasedAction),
     /// Layer 1 name replacement (CR 613.1a, 201.2): "named [name]". The
     /// permanent loses every other name.
-    SetName(String),
+    SetName(crate::symbol::NameId),
     /// Replace creature subtypes, retaining land/artifact/enchantment types.
     SetCreatureTypes(Vec<SubtypeId>),
     /// Add card types without replacing existing ones.
@@ -686,7 +686,7 @@ impl<N> Modification<N> {
             Self::StateBasedActionDoesntApply(action) => {
                 Modification::StateBasedActionDoesntApply(*action)
             }
-            Self::SetName(name) => Modification::SetName(name.clone()),
+            Self::SetName(name) => Modification::SetName(*name),
             Self::SetCreatureTypes(types) => Modification::SetCreatureTypes(types.clone()),
             Self::AddTypes(types) => Modification::AddTypes(types.clone()),
             Self::RemoveTypes(types) => Modification::RemoveTypes(types.clone()),
@@ -839,7 +839,7 @@ pub enum CopyException<N = i32> {
     NoManaCost,
     /// "Except its name is X" (CR 707.9b): part of the copiable values, so a
     /// copy of the copy keeps it.
-    SetName(String),
+    SetName(crate::symbol::NameId),
     /// "Except it's legendary" (CR 707.9b).
     Legendary,
     AddKeywords(Keywords),
@@ -911,7 +911,7 @@ impl<N> CopyException<N> {
             }
             Self::Nonlegendary => CopyException::Nonlegendary,
             Self::NoManaCost => CopyException::NoManaCost,
-            Self::SetName(name) => CopyException::SetName(name.clone()),
+            Self::SetName(name) => CopyException::SetName(*name),
             Self::Legendary => CopyException::Legendary,
             Self::AddKeywords(keywords) => CopyException::AddKeywords(*keywords),
         }
@@ -943,7 +943,7 @@ impl<N: Clone> CopyException<N> {
             }
             Self::Nonlegendary => Modification::Nonlegendary,
             Self::NoManaCost => Modification::NoManaCost,
-            Self::SetName(name) => Modification::SetName(name.clone()),
+            Self::SetName(name) => Modification::SetName(*name),
             Self::Legendary => Modification::Legendary,
             Self::AddKeywords(keywords) => Modification::AddKeywords(*keywords),
             Self::SetLoyalty(loyalty) => Modification::SetLoyalty(loyalty.clone()),
@@ -1059,17 +1059,11 @@ impl CopyException {
                     definition.add_static((**ability).clone());
                 }
             }
-            Self::Nonlegendary => definition
-                .supertypes
-                .retain(|supertype| !supertype.eq_ignore_ascii_case("legendary")),
+            Self::Nonlegendary => definition.supertypes.remove_legendary(),
             Self::NoManaCost => definition.mana_cost = None,
-            Self::SetName(name) => definition.name = name.clone(),
+            Self::SetName(name) => definition.name = *name,
             Self::Legendary => {
-                if !definition
-                    .supertypes
-                    .iter()
-                    .any(|supertype| supertype.eq_ignore_ascii_case("legendary"))
-                {
+                if !definition.is_legendary() {
                     definition.supertypes.push("Legendary".into());
                 }
             }
@@ -1213,7 +1207,7 @@ mod tests {
         let mut printing = PrintedCharacteristics {
             types: CardTypes::new([CardType::Artifact, CardType::Creature]),
             subtypes: vec!["Equipment".into(), "Dog".into()],
-            supertypes: vec!["Legendary".into()],
+            supertypes: ["Legendary".into()].into_iter().collect(),
             keywords: Keywords::of(&[Keyword::Changeling, Keyword::Flying]),
             statics: vec![StaticAbility::cda(vec![Modification::AllCreatureTypes])],
             ..Default::default()

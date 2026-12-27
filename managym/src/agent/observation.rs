@@ -871,7 +871,7 @@ impl CopyData {
             registry_key: copy.of.0 as i32,
             name: default_content_pack()
                 .definition(copy.of)
-                .map(|definition| definition.name.clone())
+                .map(|definition| definition.name.to_string())
                 .unwrap_or_default(),
             exceptions,
         }
@@ -1086,7 +1086,7 @@ impl ContinuousEffectData {
             source_registry_key: source.map(|id| id.0 as i32),
             source_name: source
                 .and_then(|id| default_content_pack().definition(id))
-                .map(|definition| definition.name.clone()),
+                .map(|definition| definition.name.to_string()),
             timestamp,
             ..Default::default()
         }
@@ -1879,7 +1879,7 @@ impl Observation {
                     candidate_id: card.public_id.0 as i32,
                     owner_id: game.state.players[card.owner.0].id.0 as i32,
                     registry_key: card.definition.0 as i32,
-                    name: face.name.clone(),
+                    name: face.name.to_string(),
                     text_box: Arc::clone(&face.text_box),
                 }
             })
@@ -2760,7 +2760,7 @@ impl Observation {
             owner_id: game.state.players[live.owner.0].id.0 as i32,
             is_token: !live.is_card(),
             characteristics: permanent::CharacteristicsData {
-                name: characteristics.name.clone(),
+                name: characteristics.name.to_string(),
                 text_box: Arc::clone(&object.text_box),
                 power: characteristics.power,
                 toughness: characteristics.toughness,
@@ -2873,7 +2873,7 @@ impl Observation {
         is_lesson: bool,
     ) -> CharacteristicsData {
         CharacteristicsData {
-            name: object.name.clone(),
+            name: object.name.to_string(),
             text_box: Arc::clone(&object.text_box),
             power: object.power.unwrap_or(0),
             toughness: object.toughness.unwrap_or(0),
@@ -3073,7 +3073,7 @@ impl Observation {
                     .announced_costs
                     .spliced()
                     .filter_map(|(id, _)| default_content_pack().definition(id))
-                    .map(|definition| definition.printed.name.clone())
+                    .map(|definition| definition.printed.name.to_string())
                     .collect(),
                 _ => Vec::new(),
             },

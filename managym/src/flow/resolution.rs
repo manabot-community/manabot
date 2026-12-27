@@ -5,6 +5,7 @@ use crate::state::ability::{
 };
 use crate::state::permanent::{RoomDoor, ValueChoice};
 use crate::state::permission::{PlayDuration, PlayTerms};
+use crate::state::symbol::NameId;
 // resolution.rs
 // Resolving stack objects. Effects execute through an EffectFrame so a
 // resolution can suspend on a mid-resolution decision (see decision.rs).
@@ -2895,7 +2896,7 @@ impl Game {
     pub(super) fn distinct_target_names(
         &self,
         targets: impl Iterator<Item = Target>,
-    ) -> Option<Vec<Cow<'_, str>>> {
+    ) -> Option<Vec<NameId>> {
         let mut names = Vec::new();
         for name in targets.filter_map(|target| self.last_known_name(target)) {
             if names.contains(&name) {
@@ -2908,16 +2909,14 @@ impl Game {
 
     /// A target's nonempty name. A live permanent uses its layered name and a
     /// departed permanent uses its last battlefield name (CR 608.2h).
-    pub(super) fn last_known_name(&self, target: Target) -> Option<Cow<'_, str>> {
+    pub(super) fn last_known_name(&self, target: Target) -> Option<NameId> {
         let name = match target {
             Target::Permanent(id) if self.state.permanents[id].is_some() => {
-                Cow::Owned(self.layer_view(id).name.clone())
+                self.layer_view(id).name
             }
-            Target::Permanent(id) => {
-                Cow::Borrowed(self.departed_permanent_lki(id)?.battlefield.name.as_str())
-            }
+            Target::Permanent(id) => self.departed_permanent_lki(id)?.battlefield.name,
             Target::GraveyardCard(object) | Target::ExiledCard(object) => {
-                Cow::Borrowed(self.state.object(object).ok()?.name.as_str())
+                self.state.object(object).ok()?.name
             }
             _ => return None,
         };
@@ -7219,21 +7218,20 @@ impl Game {
                     .select(named, frame)
                     .first()
                     .map(|&object| {
-                        self.state.permanent_of(object).map_or_else(
-                            || self.state[object].name.clone(),
-                            |id| self.layer_view(id).name.clone(),
-                        )
+                        self.state
+                            .permanent_of(object)
+                            .map_or_else(|| self.state[object].name, |id| self.layer_view(id).name)
                     })
                     .or_else(|| match (named, frame.primary_target()) {
                         (ObjectSelector::Target(_), Some(Target::Permanent(id))) => self
                             .departed_permanent_lki(id)
-                            .map(|lki| lki.battlefield.name.clone()),
+                            .map(|lki| lki.battlefield.name),
                         _ => None,
                     });
                 self.search_and_exile_named(
                     frame.controller,
                     owner,
-                    name,
+                    name.map(|n| n.to_string()),
                     None,
                     *any_number,
                     *draw_for_hand_exiled,
@@ -8365,7 +8363,7 @@ impl Game {
                     // "and all other cards with the same name from your
                     // graveyard": the owner's graveyard holds every copy.
                     Some(Target::GraveyardCard(card)) => {
-                        let name = self.state[card].name.clone();
+                        let name = self.state[card].name;
                         let owner = self.state[card].owner;
                         return std::iter::once(card)
                             .chain(
@@ -8383,7 +8381,7 @@ impl Game {
                     _ => return Vec::new(),
                 };
                 let named = CardPredicate {
-                    named: Some(self.layer_view(target).name.as_str().into()),
+                    named: Some(self.layer_view(target).name),
                     ..Default::default()
                 };
                 std::iter::once(target)

@@ -2,7 +2,7 @@
 // Reusable structural predicates over cards, shared by trigger subjects,
 // blocking restrictions, and zone counting (no scattered string compares).
 
-use crate::symbol::SubtypeId;
+use crate::symbol::{NameId, SubtypeId, Supertype};
 use std::cell::OnceCell;
 
 use super::card::{CardType, CardTypes, Keyword, PrintedCharacteristics};
@@ -189,18 +189,18 @@ pub enum SourceRelation {
 
 #[derive(Clone, Copy)]
 pub struct PredicateSource<'a> {
-    pub name: &'a str,
+    pub name: NameId,
     pub chosen: Option<&'a ValueChoice>,
     /// Whether a card linked-exiled by the asking ability has the given name.
-    pub exiled_name: Option<&'a dyn Fn(&str) -> bool>,
+    pub exiled_name: Option<&'a dyn Fn(NameId) -> bool>,
     /// The distinct card types linked-exiled by the asking ability (CR 607.2a).
     pub exiled_card_types: Option<&'a dyn Fn() -> CardTypes>,
     /// Whether the asking source's controller controls a legendary
     /// permanent with the given name, as its characteristics are now.
-    pub legendary_name_you_control: Option<&'a dyn Fn(&str) -> bool>,
+    pub legendary_name_you_control: Option<&'a dyn Fn(NameId) -> bool>,
     /// Whether the asking source's controller controls a token with the
     /// given name, as its characteristics are now.
-    pub token_name_you_control: Option<&'a dyn Fn(&str) -> bool>,
+    pub token_name_you_control: Option<&'a dyn Fn(NameId) -> bool>,
     /// The asking source's current power, when it is on the battlefield.
     pub power: Option<i32>,
     /// The asking source's controller ("you"), when it has one.
@@ -219,7 +219,7 @@ impl SourceRelation {
     fn matches(
         self,
         source: &PredicateSource<'_>,
-        name: &str,
+        name: NameId,
         has_color: impl Fn(Color) -> bool,
         has_subtype: impl FnOnce(&str) -> bool,
         has_type: impl Fn(CardType) -> bool,
@@ -255,7 +255,7 @@ impl SourceRelation {
                 false
             }
             Self::ChosenName => {
-                matches!(source.chosen, Some(ValueChoice::CardName(n)) if !name.is_empty() && n == name)
+                matches!(source.chosen, Some(ValueChoice::CardName(n)) if !name.is_empty() && name == n.as_str())
             }
             Self::NamesakeOfLegendaryYouControl => {
                 !name.is_empty() && source.legendary_name_you_control.is_some_and(|f| f(name))
@@ -399,7 +399,7 @@ pub struct CardPredicate {
     /// "named [name]": the object's name as it is (or last was) equals this
     /// one (CR 201.2). An empty name names nothing (CR 201.2a).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub named: Option<Box<str>>,
+    pub named: Option<NameId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keyword: Option<Keyword>,
     /// "with no counters on it" or "with counters on it" (CR 122.1). Only
@@ -508,7 +508,7 @@ pub struct CardPredicate {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub even_mana_value: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub supertype: Option<Box<str>>,
+    pub supertype: Option<Supertype>,
     /// At least one alternative must match ("artifact or Lesson").
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub any_of: Vec<CardPredicate>,
@@ -1014,7 +1014,7 @@ impl CardPredicate {
     pub fn matches_source_relation(
         &self,
         source: Option<&PredicateSource<'_>>,
-        name: &str,
+        name: NameId,
         has_color: impl Fn(Color) -> bool,
         has_subtype: impl FnOnce(&str) -> bool,
         has_type: impl Fn(CardType) -> bool,
@@ -1059,9 +1059,11 @@ impl CardPredicate {
 
     /// Whether an object named `name` satisfies `named` (CR 201.2).
     #[inline]
-    pub fn accepts_name(&self, name: &str) -> bool {
+    pub fn accepts_name<T>(&self, name: T) -> bool
+    where
+        NameId: PartialEq<T>,
+    {
         self.named
-            .as_deref()
             .is_none_or(|named| !named.is_empty() && named == name)
     }
 
@@ -1157,8 +1159,7 @@ impl CardPredicate {
                     .is_none_or(|min| color_bits().count_ones() >= u32::from(min))
                 && p.matches_mana_cost(|| object.mana_cost.as_ref())
                 && p.supertype
-                    .as_ref()
-                    .is_none_or(|s| object.supertypes.iter().any(|t| t.eq_ignore_ascii_case(s)))
+                    .is_none_or(|s| object.supertypes.mask().contains(s))
                 && p.matches_card_types(has_type)
                 && p.min_power.is_none_or(|min| power >= min)
                 && p.max_power.is_none_or(|max| power <= max)
@@ -1166,7 +1167,7 @@ impl CardPredicate {
                 && p.max_mana_value.is_none_or(|max| mana_value <= max)
                 && p.matches_source_relation(
                     source,
-                    &object.name,
+                    object.name,
                     has_color,
                     |s| object.has_subtype(s),
                     has_type,
@@ -1205,7 +1206,7 @@ mod tests {
             ..Default::default()
         };
         let source = PredicateSource {
-            name: "Painter's Servant",
+            name: "Painter's Servant".into(),
             chosen: Some(&ValueChoice::Color(Color::Red)),
             exiled_name: None,
             exiled_card_types: None,
@@ -1366,7 +1367,7 @@ mod tests {
     #[test]
     fn predicate_namesake_and_entry_choice_have_distinct_absence_semantics() {
         let source = Some(PredicateSource {
-            name: "",
+            name: "".into(),
             chosen: None,
             exiled_name: None,
             exiled_card_types: None,
@@ -1498,7 +1499,7 @@ mod tests {
             ..Default::default()
         };
         let source = PredicateSource {
-            name: "Asker",
+            name: "Asker".into(),
             chosen: None,
             exiled_name: None,
             exiled_card_types: None,
@@ -1521,7 +1522,7 @@ mod tests {
         let source_id = ObjectId::in_slot(7, 1);
         let other_id = ObjectId::in_slot(7, 2);
         let source = PredicateSource {
-            name: "Asker",
+            name: "Asker".into(),
             chosen: None,
             exiled_name: None,
             exiled_card_types: None,
@@ -1572,7 +1573,7 @@ mod tests {
         let predicate = CardPredicate::excluding(excluded);
         assert!(!predicate.source_available(None));
         assert!(predicate.source_available(Some(&PredicateSource {
-            name: "",
+            name: "".into(),
             chosen: None,
             exiled_name: None,
             exiled_card_types: None,

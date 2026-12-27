@@ -14,7 +14,7 @@ use crate::state::{
 pub(super) fn crossroads_of_destiny() -> CardDefinition {
     CardDefinition {
         printed: PrintedCharacteristics {
-            name: "Crossroads of Destiny".to_string(),
+            name: "Crossroads of Destiny".into(),
             mana_cost: Some(ManaCost::parse("1")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: Program::from(Modes {
@@ -33,7 +33,7 @@ pub(super) fn crossroads_of_destiny() -> CardDefinition {
 
 fn island_face(name: &str) -> PrintedCharacteristics {
     PrintedCharacteristics {
-        name: name.to_string(),
+        name: name.into(),
         types: CardTypes::new([CardType::Land]),
         mana_abilities: vec![ManaAbility {
             mana: Mana::parse("U"),
@@ -48,7 +48,7 @@ fn island_face(name: &str) -> PrintedCharacteristics {
 pub(super) fn tidal_errand() -> CardDefinition {
     CardDefinition {
         printed: PrintedCharacteristics {
-            name: "Tidal Errand".to_string(),
+            name: "Tidal Errand".into(),
             modal_back: true,
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
@@ -66,7 +66,7 @@ pub(super) fn tidal_errand() -> CardDefinition {
 pub(super) fn thornwood_arbor() -> CardDefinition {
     CardDefinition {
         printed: PrintedCharacteristics {
-            name: "Thornwood Arbor".to_string(),
+            name: "Thornwood Arbor".into(),
             types: CardTypes::new([CardType::Land, CardType::Creature]),
             subtypes: vec!["Forest".into(), "Dryad".into()],
             power: Some(1),
@@ -90,7 +90,7 @@ pub(super) fn kelp_hollow() -> CardDefinition {
             ..island_face("Kelp Hollow")
         },
         back_face: Some(Box::new(PrintedCharacteristics {
-            name: "Kelp Warden".to_string(),
+            name: "Kelp Warden".into(),
             mana_cost: Some(ManaCost::parse("{2}{U}")),
             types: CardTypes::new([CardType::Creature]),
             power: Some(2),

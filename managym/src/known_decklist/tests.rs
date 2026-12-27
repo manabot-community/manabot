@@ -1166,7 +1166,9 @@ fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
 
         let mut expected = BTreeMap::new();
         for &object in &hand {
-            *expected.entry(game.state[object].name.clone()).or_default() += 1;
+            *expected
+                .entry(game.state[object].name.to_string())
+                .or_default() += 1;
         }
         let known = game.known_decklist(VIEWER).unwrap();
         assert_eq!(known.known_main, expected);

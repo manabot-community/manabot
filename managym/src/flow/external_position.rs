@@ -569,7 +569,7 @@ impl Game {
                 .zone_objects(ZoneType::Library, PlayerId(owner))
                 .iter()
             {
-                pool.entry(game.state[object].name.clone())
+                pool.entry(game.state[object].name.to_string())
                     .or_insert_with(Vec::new)
                     .push(object);
             }
@@ -1141,7 +1141,7 @@ impl Game {
             _ => (None, None),
         };
         let printed = PrintedCharacteristics {
-            name: name.to_owned(),
+            name: name.into(),
             types: printed_types,
             subtypes: wanted_subtypes,
             color_override: Some(wanted_colors),

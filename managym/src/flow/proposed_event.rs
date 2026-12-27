@@ -10426,7 +10426,7 @@ mod tests {
         let mut names: Vec<_> = results
             .iter()
             .flat_map(|result| result.arrivals())
-            .map(|object| game.state[object].name.clone())
+            .map(|object| game.state[object].name.to_string())
             .collect();
         names.sort();
         assert_eq!(names, ["Frog Token", "Hero Token"]);

@@ -1987,7 +1987,7 @@ fn trigger_order_descriptions_keep_occurrence_values_and_faces() {
     {
         assert_eq!(option.description, game.action_description(action));
         let text = option.description.as_deref().unwrap();
-        assert!(text.contains(&game.state[source].name), "{text}");
+        assert!(text.contains(game.state[source].name.as_str()), "{text}");
         assert!(text.contains(&format!("X ({x})")), "{text}");
         assert!(text.contains(&format!("that many ({amount})")), "{text}");
     }

@@ -6684,7 +6684,7 @@ fn insurgent_draws_for_a_legendary_enchantment_even_if_it_survives() {
         let permanent = s.force_permanent_on_battlefield(1, "Doubling Season");
         let object = s.game().permanent_object(permanent).unwrap();
         let printed = &mut s.game_mut().state[object];
-        printed.supertypes = vec!["Legendary".into()];
+        printed.supertypes = ["Legendary".into()].into_iter().collect();
         printed.keywords = if indestructible {
             Keywords::of(&[Keyword::Indestructible])
         } else {
@@ -7040,7 +7040,7 @@ fn invigorator_searches_after_lethal_damage() {
     resolve_top(&mut s);
     choose_mode(&mut s, 0);
     let land = offered_cards(&s)[0];
-    let name = s.game().state[land].name.clone();
+    let name = s.game().state[land].name.to_string();
     select_card(&mut s, land);
     choose(&mut s, |action| matches!(action, Action::Decline { .. }));
     settle(&mut s);

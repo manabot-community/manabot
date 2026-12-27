@@ -5890,7 +5890,7 @@ fn answer_payments(s: &mut Scenario, pay: bool) {
 }
 
 fn name_of(s: &Scenario, id: PermanentId) -> String {
-    s.game().characteristics(id).name.clone()
+    s.game().characteristics(id).name.to_string()
 }
 
 /// Force `name` onto the battlefield and transform it through its own

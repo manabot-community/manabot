@@ -127,7 +127,7 @@ impl ExecutionNote for CardDefId {
     fn note(&self) -> String {
         default_content_pack()
             .definition(*self)
-            .map_or_else(|| "an unrevealed card".into(), |card| card.name.clone())
+            .map_or_else(|| "an unrevealed card".into(), |card| card.name.to_string())
     }
 }
 
@@ -953,11 +953,11 @@ pub(super) fn lki_characteristics_description(lki: &PermanentLki) -> String {
     let mut facts = vec![if name.is_empty() {
         "nameless".to_owned()
     } else {
-        name.clone()
+        name.to_string()
     }];
     let type_words: Vec<_> = supertypes
         .iter()
-        .map(String::as_str)
+        .map(|kind| kind.as_str())
         .chain(types.types.iter().map(|card| card_type(*card)))
         .collect();
     let mut type_line = type_words.join(" ");

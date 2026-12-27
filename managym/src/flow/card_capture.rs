@@ -200,7 +200,7 @@ fn snapshot(game: &Game, object: ObjectId) -> CardSnapshot {
     CardSnapshot {
         copy: object.slot(),
         definition: original.map_or(definition.0, |object| object.definition),
-        name: original.map_or_else(|| data.name.clone(), |object| object.name.clone()),
+        name: original.map_or_else(|| data.name.to_string(), |object| object.name.to_string()),
         incarnation: object.generation(),
         owner: owner.0,
         zone: game.state.zones.zone_of(

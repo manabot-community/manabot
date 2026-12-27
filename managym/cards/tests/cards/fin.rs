@@ -3117,7 +3117,7 @@ fn choco_private_look_survives_only_the_choosers_sampled_worlds() {
                 .to_vec();
             library[library.len() - count..]
                 .iter()
-                .map(|object| game.state[*object].name.clone())
+                .map(|object| game.state[*object].name.to_string())
                 .collect()
         };
         let looked = library(s.game());

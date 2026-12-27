@@ -1740,7 +1740,7 @@ pub fn search_select(s: &mut Scenario, pick: impl Fn(&str) -> bool) -> Vec<Strin
     let cards = offered_cards(s);
     let names: Vec<_> = cards
         .iter()
-        .map(|c| s.game().state[*c].name.clone())
+        .map(|c| s.game().state[*c].name.to_string())
         .collect();
     if let Some(i) = names.iter().position(|name| pick(name)) {
         select_card(s, cards[i]);

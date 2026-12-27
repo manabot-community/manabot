@@ -1840,7 +1840,7 @@ fn endurance_puts_a_graveyard_on_the_bottom_of_its_owners_library() {
     assert_eq!(cards.len(), before + 2);
     let mut bottom: Vec<_> = cards[..2]
         .iter()
-        .map(|id| s.game().state[*id].name.clone())
+        .map(|id| s.game().state[*id].name.to_string())
         .collect();
     bottom.sort();
     assert_eq!(bottom, ["Gray Ogre", "Hill Giant"]);

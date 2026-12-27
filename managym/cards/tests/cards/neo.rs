@@ -1401,7 +1401,7 @@ fn boseiju_lets_the_target_controller_search_for_any_land_with_a_basic_type() {
     choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     let names: Vec<String> = offered_cards(&s)
         .iter()
-        .map(|c| s.game().state[*c].name.clone())
+        .map(|c| s.game().state[*c].name.to_string())
         .collect();
     assert!(names.iter().any(|n| n == "Watery Grave"), "{names:?}");
     assert!(names.iter().all(|n| n != "Azorius Guildgate"), "{names:?}");

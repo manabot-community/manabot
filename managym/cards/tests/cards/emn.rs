@@ -1667,7 +1667,7 @@ fn eldritch_evolution_searches_up_to_two_more_mana_value_and_exiles_itself() {
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     let names: Vec<_> = offered_cards(&s)
         .iter()
-        .map(|id| s.game().state[*id].name.clone())
+        .map(|id| s.game().state[*id].name.to_string())
         .collect();
     assert!(names.iter().any(|n| n == "Serra Angel"), "{names:?}");
     assert!(!names.iter().any(|n| n == "Craw Wurm"), "{names:?}");
@@ -1731,7 +1731,7 @@ mod eldritch_evolution_mana_value {
     fn offered_names(s: &Scenario) -> Vec<String> {
         offered_cards(s)
             .iter()
-            .map(|id| s.game().state[*id].name.clone())
+            .map(|id| s.game().state[*id].name.to_string())
             .collect()
     }
 

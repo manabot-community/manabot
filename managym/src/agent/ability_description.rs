@@ -570,7 +570,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             let into = into.as_ref().map_or_else(String::new, |predicate| {
                 if let Some(name) = &predicate.named {
                     let named = CardPredicate {
-                        named: Some(name.clone()),
+                        named: Some(*name),
                         ..Default::default()
                     };
                     if *predicate == named {

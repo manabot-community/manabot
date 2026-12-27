@@ -313,10 +313,11 @@ compute the requested facts from the actual face.
   static CR `SUBTYPES` prefix (with a cold dynamic tail). Catalog decoding
   interns subtypes on printed faces, modifications and predicates. Copies
   keep the IDs on their own face. Layer 4 stores up to four subtypes inline.
-  `NameId(u32)` and `ObjectNames([NameId; 2])` intern card and split-half names
-  behind a lock-free prefix seeded at `ContentPack::default()` (`NameId::EMPTY == 0`
-  never matches name predicates, CR 201.2a), and `SupertypeMask(u8)` packs
-  supertypes into one byte. `CounterKind` stays its 1-byte enum
+  `NameId(u32)` preserves the joined name and indexes its individual parts.
+  `ContentPack::default()` freezes the decoded names for lock-free reads.
+  `NameId::EMPTY` never matches a name predicate (CR 201.2a). `Supertypes`
+  keeps the ordered spellings for serialization and a one-byte mask for
+  case-insensitive membership. `CounterKind` stays its 1-byte enum
   (`Symbol::Counter(CounterKind)`). Serialization always resolves symbols back
   to strings, and interned IDs never decide ordering.
 - **Compiled predicates (`state/src/predicate.rs`)**: `CardPredicate` lowers

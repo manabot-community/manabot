@@ -5499,7 +5499,7 @@ fn token_definitions(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
         let token = &row.definition;
         let item = PyDict::new_bound(py);
         item.set_item("key", token.key)?;
-        item.set_item("name", &token.name)?;
+        item.set_item("name", token.name.as_str())?;
         item.set_item("power", token.power)?;
         item.set_item("toughness", token.toughness)?;
         item.set_item(
@@ -5519,7 +5519,14 @@ fn token_definitions(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
                 .map(|kind| format!("{kind:?}"))
                 .collect::<Vec<_>>(),
         )?;
-        item.set_item("supertypes", &token.supertypes)?;
+        item.set_item(
+            "supertypes",
+            token
+                .supertypes
+                .iter()
+                .map(|kind| kind.as_str())
+                .collect::<Vec<_>>(),
+        )?;
         item.set_item(
             "subtypes",
             token

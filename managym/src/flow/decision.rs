@@ -7655,7 +7655,7 @@ mod learn_tests {
     fn distinct_card_names(count: usize) -> Vec<String> {
         format::eligible_cards()
             .take(count)
-            .map(|card| card.name.clone())
+            .map(|card| card.name.to_string())
             .collect()
     }
 

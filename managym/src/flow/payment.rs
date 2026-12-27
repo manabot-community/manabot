@@ -65,7 +65,7 @@ impl SacrificeCandidate {
         let mut names = BTreeMap::new();
         ids.filter_map(move |id| {
             let name = if let Some(board) = board {
-                let name = board.view(id).name.as_str();
+                let name = board.view(id).name;
                 if name.is_empty() {
                     return None;
                 }
@@ -2339,7 +2339,7 @@ impl Game {
                 candidates
                     .iter()
                     .filter_map(|&object| self.state.permanent_of(object))
-                    .map(|id| board.view(id).name.as_str()),
+                    .map(|id| board.view(id).name),
                 limit,
             )
         })

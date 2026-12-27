@@ -492,7 +492,7 @@ fn start_for(id: CardDefId, followup: Option<(ActivationZone, &Exercise<'_>)>) -
         player
             .command
             .push(crate::state::player::StartingCommandCard {
-                name: printed.name.clone(),
+                name: printed.name.to_string(),
                 chosen_name: printed
                     .keywords
                     .has(crate::state::card::Keyword::HiddenAgenda)

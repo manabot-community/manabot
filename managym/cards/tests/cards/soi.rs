@@ -789,7 +789,7 @@ fn traverse_the_ulvenwald_upgrades_its_search_with_delirium() {
     let names = |s: &crate::support::game::Scenario| -> Vec<String> {
         offered_cards(s)
             .iter()
-            .map(|id| s.game().state[*id].name.clone())
+            .map(|id| s.game().state[*id].name.to_string())
             .collect()
     };
     let deck = [

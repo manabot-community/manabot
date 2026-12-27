@@ -10674,7 +10674,7 @@ fn composition_applied_geometry_ruling_copies_printed_token_and_copy_values() {
     let clone = permanent_of(&s, crate::support::inspect::now(&s, clone)).unwrap();
     let third = geometry(&mut s, clone);
     assert_eq!(composition_pt(&s, third), (6, 6));
-    let name = s.game().characteristics(third).name.clone();
+    let name = s.game().characteristics(third).name.to_string();
     assert_eq!(name.as_str(), "Gray Ogre");
 }
 
