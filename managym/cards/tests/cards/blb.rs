@@ -14220,13 +14220,11 @@ mod creatures_part_four_interactions {
     }
 }
 
-/// Bloomburrow artifacts, Auras and lands, slice 1.
 mod artifacts_and_auras_part_1 {
     use super::{board, power_toughness};
     use crate::support::{
-        inspect::library,
-        inspect::{keywords, permanent_named, tapped},
-        play::{activate, cast, settle, settle_taking, spend_colorless},
+        inspect::{keywords, library, permanent_named, tapped},
+        play::{activate, cast, search_select, settle, spend_colorless},
     };
     use managym::state::{card::Keyword, game_object::Target, zone::ZoneType};
 
@@ -14302,7 +14300,7 @@ mod artifacts_and_auras_part_1 {
         let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
         s.set_player_mana_pool(0, "7");
         cast(&mut s, "Bumbleflower's Sharepot");
-        settle_taking(&mut s, true);
+        settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
         let pot = permanent_named(&s, "Bumbleflower's Sharepot");
         s.set_player_mana_pool(0, "5");
@@ -14321,14 +14319,25 @@ mod artifacts_and_auras_part_1 {
         let mut s = board(&["Carrot Cake"]);
         s.set_player_mana_pool(0, "1W");
         cast(&mut s, "Carrot Cake");
-        settle_taking(&mut s, true);
+        settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Rabbit Token").len(), 1);
         let cake = permanent_named(&s, "Carrot Cake");
         let life = s.life(0);
         sacrifice_food(&mut s, cake);
-        settle_taking(&mut s, true);
+        settle(&mut s);
         assert_eq!(s.life(0), life + 3);
         assert_eq!(s.battlefield_permanents_named(0, "Rabbit Token").len(), 2);
+    }
+
+    fn search_for_basic(s: &mut crate::support::game::Scenario, accept: bool) {
+        use crate::support::play::{choose_mode, pass_until};
+        pass_until(s, managym::agent::action::ActionSpaceKind::Modal);
+        choose_mode(s, usize::from(!accept));
+        if accept {
+            search_select(s, |_| true);
+        } else {
+            settle(s);
+        }
     }
 
     #[test]
@@ -14338,7 +14347,7 @@ mod artifacts_and_auras_part_1 {
             s.set_player_mana_pool(0, "1");
             cast(&mut s, "Fountainport Bell");
             let before = library(&s, 0);
-            settle_taking(&mut s, accept);
+            search_for_basic(&mut s, accept);
             let after = library(&s, 0);
             assert_eq!(after.len(), before.len());
             if accept {
@@ -14364,21 +14373,17 @@ mod artifacts_and_auras_part_1 {
     fn heaped_harvest_fetches_a_tapped_basic_on_entry_and_again_when_sacrificed() {
         let mut s = board(&["Heaped Harvest"]);
         s.set_player_mana_pool(0, "2G");
-        let lands = s.battlefield_permanents_named(0, "Forest").len();
         let total = |s: &crate::support::game::Scenario| s.zone_size(0, ZoneType::Battlefield);
         let base = total(&s);
         cast(&mut s, "Heaped Harvest");
-        settle_taking(&mut s, true);
+        search_for_basic(&mut s, true);
         assert_eq!(total(&s), base + 2, "Harvest plus a basic");
         let harvest = permanent_named(&s, "Heaped Harvest");
         sacrifice_food(&mut s, harvest);
-        settle_taking(&mut s, true);
+        search_for_basic(&mut s, true);
         assert_eq!(total(&s), base + 2, "Harvest left, another basic arrived");
-        let _ = lands;
     }
 
-    /// Hidden Grotto: surveil 1 as it enters (keep or bin the top card), `{T}`
-    /// adds `{C}`, and `{1}, {T}` filters into a chosen color.
     /// Heaped Harvest (CR 701.19b, 701.20): declining the search leaves the
     /// library alone, but searching a library with no basic land still shuffles.
     #[test]
@@ -14398,7 +14403,7 @@ mod artifacts_and_auras_part_1 {
             cast(&mut s, "Heaped Harvest");
             let before = library(&s, 0);
             let base = s.zone_size(0, ZoneType::Battlefield);
-            settle_taking(&mut s, accept);
+            crate::support::play::settle_answering_may(&mut s, accept);
             let after = library(&s, 0);
             assert_eq!(after.len(), before.len());
             assert_eq!(
@@ -14430,7 +14435,7 @@ mod artifacts_and_auras_part_1 {
             } else {
                 choose(&mut s, |a| matches!(a, Action::Decline { .. }));
             }
-            settle_taking(&mut s, false);
+            settle(&mut s);
             let in_graveyard =
                 crate::support::inspect::zone_of(&s, top) == Some(ZoneType::Graveyard);
             assert_eq!(in_graveyard, bin, "surveil bins only when chosen");
@@ -14511,7 +14516,7 @@ mod artifacts_and_auras_part_1 {
         s.force_permanent_on_battlefield(0, "Hill Giant");
         s.set_player_mana_pool(0, "2");
         cast(&mut s, "Bumbleflower's Sharepot");
-        settle_taking(&mut s, true);
+        settle(&mut s);
         let food = permanent_named(&s, "Food Token");
         assert!(!s.game().characteristics(tumbler).types.is_creature());
         // One token plus a nontoken creature cannot pay.
@@ -14519,7 +14524,7 @@ mod artifacts_and_auras_part_1 {
         // A summoning-sick Rabbit token is a legal second payment.
         s.set_player_mana_pool(0, "1W");
         cast(&mut s, "Carrot Cake");
-        settle_taking(&mut s, true);
+        settle(&mut s);
         activate(&mut s, tumbler, 1);
         settle(&mut s);
         assert!(s.game().characteristics(tumbler).types.is_creature());
@@ -14540,7 +14545,6 @@ mod artifacts_and_auras_part_1 {
                 _ => break,
             }
         }
-        settle_taking(s, true);
     }
 
     /// Carrot Cake (ruling 94adf04fb0db): its sacrifice trigger fires however
@@ -14550,6 +14554,7 @@ mod artifacts_and_auras_part_1 {
         let mut s = board(&["Carrot Cake", "Shrapnel Blast"]);
         s.force_permanent_on_battlefield(0, "Carrot Cake");
         sacrifice_to_shrapnel_blast(&mut s);
+        settle(&mut s);
         assert!(s.battlefield_permanents_named(0, "Carrot Cake").is_empty());
         assert_eq!(s.battlefield_permanents_named(0, "Rabbit Token").len(), 1);
     }
@@ -14562,6 +14567,7 @@ mod artifacts_and_auras_part_1 {
         s.force_permanent_on_battlefield(0, "Heaped Harvest");
         let before = s.zone_size(0, ZoneType::Battlefield);
         sacrifice_to_shrapnel_blast(&mut s);
+        search_for_basic(&mut s, true);
         assert!(s
             .battlefield_permanents_named(0, "Heaped Harvest")
             .is_empty());
@@ -14584,7 +14590,7 @@ mod artifacts_and_auras_part_2 {
         },
         play::{
             activate, cast, cast_card, castable, choose, choose_entry_value, enchant_with,
-            enter_and_settle, offers_ability, resolve_top, settle, settle_taking, spend_colorless,
+            enter_and_settle, offers_ability, resolve_top, search_select, settle, spend_colorless,
         },
     };
     use managym::agent::action::Action;
@@ -14598,7 +14604,7 @@ mod artifacts_and_auras_part_2 {
     fn lupinflower_village_digs_six_for_a_bat_bird_mouse_or_rabbit() {
         let mut s = board(&["Lupinflower Village", "Brave-Kin Duo", "Gray Ogre"]);
         let village = s.force_permanent_on_battlefield(0, "Lupinflower Village");
-        let pinned = crate::support::game::pin_top(
+        crate::support::game::pin_top(
             &mut s,
             &["Gray Ogre", "Gray Ogre", "Brave-Kin Duo", "Gray Ogre"],
         );
@@ -14606,7 +14612,7 @@ mod artifacts_and_auras_part_2 {
         let before = hand(&s, 0).len();
         activate(&mut s, village, 1);
         spend_colorless(&mut s);
-        settle_taking(&mut s, true);
+        search_select(&mut s, |_| true);
         assert!(s
             .battlefield_permanents_named(0, "Lupinflower Village")
             .is_empty());
@@ -14620,7 +14626,6 @@ mod artifacts_and_auras_part_2 {
             .map(|id| s.game().state[*id].name.clone())
             .collect();
         assert_eq!(bottom, ["Gray Ogre"; 3], "the rest go to the bottom");
-        let _ = pinned;
     }
 
     #[test]
@@ -14675,7 +14680,6 @@ mod artifacts_and_auras_part_2 {
         let new = duos.iter().copied().find(|d| *d != old).unwrap();
         assert_eq!(counters(&s, new), 1);
         assert_eq!(counters(&s, permanent_named(&s, "Gray Ogre")), 0);
-        let _ = (tapped(&s, village), power_toughness(&s, new));
     }
 
     /// Lilypad Village (ruling 9eea6b7fb250): the surveil needs a Bird, Frog,
@@ -14833,7 +14837,7 @@ mod artifacts_and_auras_part_2 {
             });
             assert!(s.choose_target(Target::Permanent(giant)));
             spend_colorless(&mut s);
-            settle_taking(&mut s, true);
+            settle(&mut s);
             assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
             assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
             let giant = permanent_named(&s, "Hill Giant");
@@ -14843,7 +14847,6 @@ mod artifacts_and_auras_part_2 {
                 if promise { 0 } else { 3 }
             );
             assert_eq!(hand(&s, 1).len(), theirs + usize::from(promise));
-            let _ = (library(&s, 0), counters(&s, giant));
         }
     }
 
@@ -14915,18 +14918,15 @@ mod artifacts_and_auras_part_2 {
         activate(&mut s, well, 0);
         resolve_top(&mut s);
         assert_eq!(counters_of(&s, well, CounterKind::Coin), 1);
-        crate::support::play::pass_until(
-            &mut s,
-            managym::agent::action::ActionSpaceKind::ChooseTarget,
-        );
+        use crate::support::play::{pass_until, select_card, target_opponent};
+        use managym::agent::action::ActionSpaceKind;
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         assert!(s.choose_target(Target::GraveyardCard(bolt)));
-        settle_taking(&mut s, true);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, bolt);
+        target_opponent(&mut s);
         settle(&mut s);
-        assert_eq!(
-            s.life(0) + s.life(1),
-            life + 20 - 3,
-            "the free Bolt resolved"
-        );
+        assert_eq!(s.life(1), life - 3);
         assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
     }
 
@@ -15086,7 +15086,7 @@ mod artifacts_and_auras_part_2 {
         cast(&mut s, "Hill Giant");
         spend_colorless(&mut s);
         resolve_top(&mut s);
-        settle_taking(&mut s, true);
+        settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
         s.set_player_mana_pool(0, "1U");
         activate(&mut s, class, 0);

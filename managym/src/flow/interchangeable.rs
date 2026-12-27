@@ -3406,13 +3406,7 @@ impl Game {
             if entered_under(left.object) != entered_under(right.object) {
                 return false;
             }
-            // CR 603.6a, 400.7: what each was as it entered.
-            let entered_as = |object| {
-                turn.entered_characteristics
-                    .as_deref()
-                    .and_then(|all| all.iter().find(|lki| lki.object == object))
-            };
-            let same = match (entered_as(left.object), entered_as(right.object)) {
+            let same = match (turn.entered_as(left.object), turn.entered_as(right.object)) {
                 (None, None) => true,
                 (Some(a), Some(b)) => {
                     a.copiable == b.copiable

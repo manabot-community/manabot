@@ -1325,7 +1325,7 @@ fn sun_titan_returns_a_cheap_permanent_card_and_skips_spells_and_big_cards() {
 }
 
 #[test]
-fn sword_of_vengeance_equips_for_three_with_five_keywords() {
+fn sword_of_vengeance_equips_for_three_with_four_keywords() {
     use crate::support::{
         inspect::{keywords, permanent_named},
         play::spend_colorless,

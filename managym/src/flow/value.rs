@@ -60,20 +60,13 @@ impl Game {
         matches: impl Fn(ObjectId, Option<&PermanentLki>) -> bool,
     ) -> usize {
         let turn = &self.state.turn;
-        // CR 603.6a, 400.7: an entry counts by what it was as it entered, not by what
-        // it has become since.
-        let entered_as = |object: ObjectId| {
-            turn.entered_characteristics
-                .as_deref()
-                .and_then(|all| all.iter().find(|lki| lki.object == object))
-        };
         let count = turn
             .entered_this_turn
             .iter()
             .filter(|&&(object, player)| {
                 player == controller
                     && !(another && Some(object) == source)
-                    && matches(object, entered_as(object))
+                    && matches(object, turn.entered_as(object))
             })
             .count();
         // A land may have lost its type since entry. The turn flag witnesses

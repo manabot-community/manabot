@@ -3058,39 +3058,23 @@ fn sprite_dragon_grows_for_noncreature_spells_only() {
 }
 
 #[test]
-fn colossification_taps_the_enchanted_creature_and_adds_twenty() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::tapped,
-        play::{cast, settle},
-    };
-    use managym::state::game_object::Target;
-    let mut s = five_color_setup(&["Colossification", "Hill Giant"]);
-    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-    cast(&mut s, "Colossification");
-    assert!(s.choose_target(Target::Permanent(giant)));
-    settle(&mut s);
-    assert!(tapped(&s, giant));
-    assert_eq!(s.game().characteristics(giant).pt(), (23, 23));
-}
-
-#[test]
 fn colossification_grows_even_an_already_tapped_creature() {
     use crate::support::{
         game::five_color_setup,
         inspect::tapped,
-        play::{cast, settle},
+        play::{cast, settle, tap},
     };
     use managym::state::game_object::Target;
-    let mut s = five_color_setup(&["Colossification", "Hill Giant"]);
-    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-    s.game_mut().state.permanents[giant]
-        .as_mut()
-        .unwrap()
-        .tapped = true;
-    cast(&mut s, "Colossification");
-    assert!(s.choose_target(Target::Permanent(giant)));
-    settle(&mut s);
-    assert!(tapped(&s, giant));
-    assert_eq!(s.game().characteristics(giant).pt(), (23, 23));
+    for already_tapped in [false, true] {
+        let mut s = five_color_setup(&["Colossification", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        if already_tapped {
+            tap(&mut s, giant);
+        }
+        cast(&mut s, "Colossification");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert!(tapped(&s, giant));
+        assert_eq!(s.game().characteristics(giant).pt(), (23, 23));
+    }
 }

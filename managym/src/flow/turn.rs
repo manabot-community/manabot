@@ -11,7 +11,7 @@ use crate::state::{
         PlayerControlDuration, TurnCount, TurnOccurrence,
     },
     card::{ReplacementEffect, Skipped},
-    game_object::{AbilitySource, ObjectId, PlayerId},
+    game_object::{AbilitySource, ObjectId, PermanentLki, PlayerId},
     predicate::{CardPredicate, GraveyardArrival},
 };
 
@@ -596,7 +596,7 @@ impl DamageHistory {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct CombatHitSource {
     pub player: PlayerId,
-    pub source: crate::state::game_object::PermanentLki,
+    pub source: PermanentLki,
 }
 
 /// A source's damage as it was dealt (CR 120.2). "Red sources you controlled
@@ -772,14 +772,10 @@ pub struct TurnState {
         serialize_with = "crate::state::game_object::exact::<[_], _>"
     )]
     pub entered_this_turn: EcoVec<(ObjectId, PlayerId)>,
-    /// Each entered permanent as it entered (CR 603.6a, 400.7), keyed by
-    /// `PermanentLki.object`, for "a Frog entered under your control this
-    /// turn" once it has since lost the type. Written for every entry
-    /// whenever a card in the pool reads `HistoryMask::ENTERED_PERMANENTS`,
-    /// so games without such a card carry one null pointer.
+    /// Characteristics at entry (CR 603.6a, 400.7), captured only for
+    /// pools that read HistoryMask::ENTERED_PERMANENTS.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub entered_characteristics:
-        Option<std::sync::Arc<Vec<crate::state::game_object::PermanentLki>>>,
+    pub entered_characteristics: Option<Arc<Vec<PermanentLki>>>,
 
     /// Positive damage one permanent dealt another this turn; combat damage
     /// to players is `combat_hit_sources`.
@@ -1284,6 +1280,13 @@ impl TurnState {
         self.damage_controllers
             .as_deref()
             .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn entered_as(&self, object: ObjectId) -> Option<&PermanentLki> {
+        self.entered_characteristics
+            .as_ref()?
+            .iter()
+            .find(|lki| lki.object == object)
     }
 
     pub(crate) fn damage_dealt_this_turn(&self) -> &[RecordedDamageDealt] {
