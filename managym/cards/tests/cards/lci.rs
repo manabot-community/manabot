@@ -2521,7 +2521,7 @@ fn stalker_end_step_counters(name: &str) -> i32 {
     counters_of(&s, stalker, CounterKind::PlusOnePlusOne)
 }
 
-/// CR 700.11a: a permanent card milled from the library is a descent, so
+/// CR 700.11: a permanent card milled from the library is a descent, so
 /// the end-step trigger puts a +1/+1 counter on the Stalker.
 #[test]
 fn stalactite_stalker_grows_after_a_permanent_card_reaches_your_graveyard() {
@@ -2535,7 +2535,7 @@ fn stalactite_stalker_ignores_nonpermanent_cards() {
     assert_eq!(stalker_end_step_counters("Lightning Bolt"), 0);
 }
 
-/// CR 700.11a: exile is not a graveyard, so a permanent card exiled from the
+/// CR 700.11: exile is not a graveyard, so a permanent card exiled from the
 /// library is no descent.
 #[test]
 fn stalactite_stalker_ignores_exile() {

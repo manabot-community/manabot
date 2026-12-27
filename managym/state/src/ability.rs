@@ -2637,7 +2637,7 @@ pub enum TurnCount {
     /// 111.10b), judged by last known information (CR 608.2h).
     FoodsSacrificed,
     /// Times the player descended: permanent cards they own put into their
-    /// graveyard from anywhere, tokens excluded (CR 700.11a).
+    /// graveyard from anywhere, tokens excluded (CR 700.11).
     Descended,
 }
 

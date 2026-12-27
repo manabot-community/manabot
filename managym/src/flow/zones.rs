@@ -2183,7 +2183,7 @@ impl Game {
         let madness_fallback =
             entry.madness == Some(MadnessMove::Fallback) && old_zone != Some(to_zone);
         if to_zone == ZoneType::Graveyard {
-            // CR 700.11a: the card's owner descends, from any zone. The face
+            // CR 700.11: the card's owner descends, from any zone. The face
             // is the one the graveyard shows (CR 712.8a, 715.4), not the
             // battlefield or stack face it left.
             if is_card

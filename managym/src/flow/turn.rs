@@ -339,7 +339,7 @@ pub struct PlayerTurnHistory {
     #[schemars(with = "u32")]
     pub foods_sacrificed: u16,
     /// Permanent cards put into this player's graveyard from anywhere
-    /// (CR 700.11a).
+    /// (CR 700.11).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub descended: u16,
