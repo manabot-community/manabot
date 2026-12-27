@@ -420,3 +420,30 @@ Route optimize. Scope engine-measure to Yenna's new other_named closure in manag
 
 The small positive curated deltas warrant remeasurement after that change. No absent-mechanic board scan identified. Damage recording and reference census are reader-gated, the name scan is relation-specific and the multi-host batch already existed on base. Isolate the branch's extra predicate callback and empty history reads before assigning the instruction difference to them. No CR type size identified as causal and no semantic compression proposed. Keep received damage distinct from marked damage and damage dealt. No pre-existing global hotspot isolated in this run.
 Automatic command review rejected force-removing the scratch base archive (rm -f style commands prohibited). Moved that copy and benchmark binaries to temporary storage at /var/folders/9y/l3mpfvy16wg4yfxlrv7l72000000gp/T/woe-perf.m3FYVm6EEJ. Measurement logs remain under .lf/scratch/perf.
+
+## Engine measure — f68129f3e after sync to 008d0a315
+
+One optimization slice for Yenna. Retain the earlier card-perf pair above for historical comparison. NameId and predicate dispatch changed during sync, so the comparison for the next step is against 008d0a315 (second parent), with f68129f3e as the before-optimization control.
+
+### Release evidence
+
+Local mini-heart, workspace defaults, no benchmark feature, sccache, both native locks, CARGO_BUILD_JOBS=2 with --jobs 1 for this 16 GiB host. Separate target directories for archived base and checkout. Candidate then base, one /usr/bin/time -l run each, profiles collected separately. Contention makes elapsed time unsuitable for speed claims.
+
+| Workload | Base retired instructions | Candidate | Change | Real seconds base → candidate |
+|---|---:|---:|---:|---:|
+| bench_steps |25,932,777,209|25,785,946,766|−0.57%|3.47 → 3.28|
+| bench_search |273,967,866,789|273,556,810,141|−0.15%|42.66 → 35.94|
+
+All non-timing JSON fields matched, including full score hashes and action counts. Steps ran 512 games, 119452 steps, zero capped, digest 143573614047661880. Search seed digests 315857608085864485 / 4742163620004439216 / 17561986124750677614. No curated regression established. The earlier small positive deltas did not recur.
+
+Separate 3 s, 1 ms sample profiles of bench_steps found permanent_data and project_full_board at 123/64 leaf samples on base and 141/60 on candidate (2168/2164 main-thread samples). Shared projection cost is already filed for engine-performance in acb5d1. No branch-specific absent-mechanic work isolated there.
+
+### Slice 1 complete — a65baa5a6
+
+Yenna indexes layered name parts per offer and rechecks live at resolution. 18 focused debug tests passed (Yenna and The Apprentice's Folly). Against f68129f3e on mini-heart, 300-trial release medians at 4/8/16/32/64 went from 9.29/12.46/20.33/40.67/103.33 to 9.38/12.92/19.96/35.08/68.04 µs. NameId::parts leaf samples fell from 336 to 11. Both stress digests below matched, extended activation 16.21/17.62/29.96/42.46 µs (no consistent small-board win). Curated non-timing fields matched, steps −0.046% instructions (3.28 → 3.23 s), search +0.066% (35.94 → 38.53 s). Logs in .lf/scratch/measure/opt-*. No further slice.
+
+### Stress controls
+
+Ran .lf/scratch/measure/stress.sh (cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml with the host job override). At 4/8/16, actions, step and observe across all five WOE boards reproduced card-perf digest e8154f126ebe18cabe4d9bff577d9522096e3e3e3f59625c523534b0e91e50b7. Median µs for Sewer-Witch trigger 104.62/142.92/239.87, Yenna activation 13.38/16.21/24.33, Will cast 30.79/39.38/58.17, Talion cast 24.08/25.67/32.67, Colony damage 35.46/40.17/56.38 and Colony trigger 30.04/39.38/61.42.
+
+Extended actions and step at 4/8/16/32 for Yenna and Will produced digest 9d29ab8a11aacddd516b14fb47ddc0a0c394abb8ed130445a5822125e5bb0402. Yenna activation took 14.08/16.33/24.12/45.42 µs. Will actions took 2.79/4.83/9.92/23.79 µs while both discounts and spells grew. No profile isolates a branch regression in generic cost traversal. Keep the plan to one slice.

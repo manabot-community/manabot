@@ -1,0 +1,19 @@
+{"games":512,"capped":0,"steps":119452,"elapsed_s":3.069965,"steps_per_s":38909.9,"digest":143573614047661880}
+        3.47 real         3.11 user         0.02 sys
+            47824896  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                3136  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                 238  involuntary context switches
+         25932777209  instructions retired
+          9262240201  cycles elapsed
+            34620480  peak memory footprint
