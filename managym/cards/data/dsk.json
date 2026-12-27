@@ -937,6 +937,69 @@
     "text_box": "Tap one or two target untapped creatures you control. They each deal damage equal to their power to target creature an opponent controls."
   },
   {
+    "key": "dsk.creeping_peeper",
+    "scryfall_id": "7ad59368-1335-4d8e-a254-ccd889933e57",
+    "name": "Creeping Peeper",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Eye"],
+    "power": 2,
+    "toughness": 1,
+    "mana_abilities": [
+      {
+        "mana": {
+          "mana": "",
+          "classes": [
+            [
+              {
+                "restriction": {
+                  "Only": [{"Spell": {"card_type": "Enchantment"}}, "UnlockDoor", "TurnFaceUp"]
+                }
+              },
+              "{U}"
+            ]
+          ]
+        }
+      }
+    ],
+    "text_box": "{T}: Add {U}. Spend this mana only to cast an enchantment spell, unlock a door, or turn a permanent face up."
+  },
+  {
+    "key": "dsk.cryptid_inspector",
+    "scryfall_id": "820c2932-2e23-4f67-92d0-a630aec6f1b4",
+    "name": "Cryptid Inspector",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Warrior"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "EntersTheBattlefield",
+                "subject": {
+                  "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"face_down": true}}
+                }
+              },
+              {
+                "when": "TurnedFaceUp",
+                "subject": {"Matching": {"whose": {"controlled_by": "You"}}}
+              }
+            ]
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Vigilance\nWhenever a face-down permanent you control enters and whenever this creature or another permanent you control is turned face up, put a +1/+1 counter on this creature."
+  },
+  {
     "key": "dsk.cult_healer",
     "scryfall_id": "9c9b8fbe-8a5e-4b62-b53f-9ead8147bbbb",
     "name": "Cult Healer",

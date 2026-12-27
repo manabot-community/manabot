@@ -4534,7 +4534,6 @@ fn silent_hallcreeper_copy_mode_becomes_the_chosen_creature() {
 mod enduring_tenacity {
     use crate::support::{
         game::five_color_setup,
-        inspect::zone_of,
         play::{bolt, cast, settle},
     };
     use managym::state::{game_object::Target, zone::ZoneType};
@@ -7616,10 +7615,8 @@ mod harrowing_creatures {
     use super::*;
     use crate::support::{
         game::{clear_hand, force_new_card_in_hand, plant_in_graveyard},
-        inspect::{hand, zone_of},
-        play::{
-            activate, activate_card, bolt, cast, settle_answering_may, settle_targeting_opponent,
-        },
+        inspect::hand,
+        play::{bolt, cast, settle_answering_may, settle_targeting_opponent},
     };
 
     fn power(s: &Scenario, id: PermanentId) -> i32 {
@@ -7756,7 +7753,7 @@ mod harrowing_creatures_two {
     use crate::support::{
         game::{force_new_card_in_hand, plant_in_graveyard},
         inspect::zone_of,
-        play::{activate, activate_card, cast, pay_rest, select_cost_cards, settle_answering_may},
+        play::{activate, activate_card, cast, select_cost_cards, settle_answering_may},
     };
 
     /// Altanak's hand ability returns a land from the graveyard tapped.
@@ -7885,5 +7882,218 @@ mod survival_creatures {
         let before = s.zone_size(0, ZoneType::Graveyard);
         settle_answering_may(&mut s, false);
         assert_eq!(s.zone_size(0, ZoneType::Graveyard), before);
+    }
+}
+
+mod face_down_and_room_creatures {
+    use super::*;
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_library_top},
+        inspect::{can_activate, now},
+        play::{cast_profile, enter_and_settle, select_card, tap_for_mana},
+    };
+    use managym::state::{
+        card::SpellProfile,
+        game_object::{ObjectId, Target},
+        mana::ManaCost,
+        permanent::{Designation, RoomDoor},
+    };
+
+    const PEEPER: &str = "Creeping Peeper";
+    const INSPECTOR: &str = "Cryptid Inspector";
+
+    fn ready_peeper(s: &mut Scenario) -> PermanentId {
+        let peeper = s.force_permanent_on_battlefield(0, PEEPER);
+        clear_summoning_sickness(s, peeper);
+        s.allow_priority_floats();
+        peeper
+    }
+
+    /// CR 106.6: the same pool allows enchantments and rules out other spells
+    /// and activated abilities, even when their costs are entirely generic.
+    #[test]
+    fn creeping_peeper_mana_can_cast_enchantments() {
+        let mut s = five_color_unfunded_setup(&[
+            PEEPER,
+            "Unable to Scream",
+            "Aegis Turtle",
+            "Opt",
+            "Diversion Specialist",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let peeper = ready_peeper(&mut s);
+        let specialist = s.force_permanent_on_battlefield(0, "Diversion Specialist");
+        let turtle = move_to_hand(&mut s, "Aegis Turtle");
+        let opt = move_to_hand(&mut s, "Opt");
+        let aura = move_to_hand(&mut s, "Unable to Scream");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        tap_for_mana(&mut s, peeper);
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let view = Observation::for_player(s.game(), viewer);
+            let player = if viewer == PlayerId(0) {
+                view.agent
+            } else {
+                view.opponent
+            };
+            let restriction = player.pooled_mana_classes[0]
+                .restriction
+                .as_deref()
+                .unwrap();
+            for purpose in [
+                "enchantment spells",
+                "unlocking a door",
+                "turning a permanent face up",
+            ] {
+                assert!(restriction.contains(purpose), "{restriction}");
+            }
+        }
+        assert!(!castable(&mut s, turtle));
+        assert!(!castable(&mut s, opt));
+        assert!(!can_activate(&s, specialist));
+        assert!(!s
+            .game()
+            .can_pay_mana_cost(PlayerId(0), &ManaCost::parse("1")));
+        cast_card(&mut s, aura);
+        assert!(s.choose_target(Target::Permanent(specialist)));
+        settle(&mut s);
+        assert!(permanent_of(&s, aura).is_some());
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    /// CR 116.2k: the door must be offered and its payment must accept both
+    /// already pooled mana and mana from the source during payment.
+    #[test]
+    fn creeping_peeper_mana_unlocks_a_room_door() {
+        const ROOM: &str = "Roaring Furnace // Steaming Sauna";
+        for pooled in [false, true] {
+            let mut s = five_color_unfunded_setup(&[PEEPER, ROOM]);
+            s.game_mut().mana_payment[0] = ManaPayment::Auto;
+            let room = move_to_hand(&mut s, ROOM);
+            s.set_player_mana_pool(0, "1R");
+            cast_profile(&mut s, room, SpellProfile::SplitLeft);
+            settle(&mut s);
+            let id = permanent_of(&s, room).unwrap();
+            let peeper = ready_peeper(&mut s);
+            let unlock = |a: &Action| {
+                matches!(
+                    a,
+                    Action::UnlockDoor {
+                        door: RoomDoor::Right,
+                        ..
+                    }
+                )
+            };
+            s.set_player_mana_pool(0, "3U");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            if pooled {
+                tap_for_mana(&mut s, peeper);
+            } else {
+                s.game_mut().mana_payment[0] = ManaPayment::Manual;
+            }
+            choose(&mut s, unlock);
+            if !pooled {
+                s.assert_exact_restore(|s| {
+                    tap_for_mana(s, peeper);
+                    pay_rest(s);
+                });
+            }
+            assert!(tapped(&s, peeper));
+            assert!(permanent(&s, id).has_designation(Designation::RightDoorUnlocked));
+            assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        }
+    }
+
+    fn manifest(s: &mut Scenario, seat: usize, name: &str) -> ObjectId {
+        let spell = force_new_card_in_hand(s, seat, "Manifest Dread");
+        s.set_player_mana_pool(seat, "1G");
+        cast_card(s, spell);
+        let cards = pin_library_top(s, seat, &[name, "Forest"]);
+        resolve_top(s);
+        select_card(s, cards[0]);
+        settle(s);
+        now(s, cards[0])
+    }
+
+    /// CR 701.40b, 116.2b and Oracle ruling 31d6ddf0e38d.
+    #[test]
+    fn creeping_peeper_mana_turns_manifested_and_cloaked_cards_face_up() {
+        for cloak in [false, true] {
+            let mut s = five_color_unfunded_setup(&[
+                PEEPER,
+                "Manifest Dread",
+                "Aegis Turtle",
+                "Cryptic Coat",
+            ]);
+            s.game_mut().mana_payment[0] = ManaPayment::Auto;
+            let object = if cloak {
+                let cards = pin_top(&mut s, &["Aegis Turtle"]);
+                enter_and_settle(&mut s, "Cryptic Coat");
+                now(&s, cards[0])
+            } else {
+                manifest(&mut s, 0, "Aegis Turtle")
+            };
+            assert!(s.game().state[object].is_face_down());
+            assert_eq!(s.game().state[object].is_cloaked(), cloak);
+            let peeper = ready_peeper(&mut s);
+            turn_up(&mut s, object);
+            assert!(tapped(&s, peeper));
+            assert!(!s.game().state[object].is_face_down());
+        }
+    }
+
+    #[test]
+    fn autotapper_spends_creeping_peepers_mana_before_an_island() {
+        let mut s = five_color_unfunded_setup(&[PEEPER, "Unable to Scream", "Aegis Turtle"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let peeper = ready_peeper(&mut s);
+        let island = s.force_permanent_on_battlefield(0, "Island");
+        let target = s.force_permanent_on_battlefield(1, "Aegis Turtle");
+        let aura = move_to_hand(&mut s, "Unable to Scream");
+        let turtle = move_to_hand(&mut s, "Aegis Turtle");
+        cast_card(&mut s, aura);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        assert!(tapped(&s, peeper));
+        assert!(!tapped(&s, island));
+        assert!(castable(&mut s, turtle));
+    }
+
+    fn turn_up(s: &mut Scenario, object: ObjectId) {
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            s,
+            |a| matches!(a, Action::TurnFaceUp { object: chosen, .. } if *chosen == object),
+        );
+        pay_rest(s);
+    }
+
+    /// CR 708.2, 708.8: count your face-down entries and your flips, including
+    /// the turn-face-up event that first gives an Inspector its own ability.
+    #[test]
+    fn cryptid_inspector_triggers_when_its_controller_manifests_or_turns_up() {
+        let mut s =
+            five_color_unfunded_setup(&[INSPECTOR, "Manifest Dread", "Forest", "Gray Ogre"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let first = s.force_permanent_on_battlefield(0, INSPECTOR);
+        let counters = |s: &Scenario, id| counters_of(s, id, CounterKind::PlusOnePlusOne);
+
+        enter_and_settle(&mut s, "Gray Ogre");
+        assert_eq!(counters(&s, first), 0, "face-up entry");
+        let object = manifest(&mut s, 0, INSPECTOR);
+        let second = permanent_of(&s, object).unwrap();
+        assert_eq!(counters(&s, first), 1, "face-down entry");
+        assert_eq!(counters(&s, second), 0);
+
+        s.set_player_mana_pool(0, "2G");
+        turn_up(&mut s, object);
+        settle(&mut s);
+        assert_eq!(counters(&s, first), 2, "another permanent turned up");
+        assert_eq!(counters(&s, second), 1, "its own turn-up event");
+        assert!(keywords(&s, second).has(Keyword::Vigilance));
+
+        s.advance_to_active_step(1, StepKind::Main);
+        manifest(&mut s, 1, "Gray Ogre");
+        assert_eq!(counters(&s, first), 2, "opponent's face-down entry");
+        assert_eq!(counters(&s, second), 1);
     }
 }

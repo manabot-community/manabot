@@ -5010,6 +5010,7 @@ fn permanent_predicate_view<'a>(
         attacking: permanent.attacking,
         designations: permanent.designations,
         tapped: permanent.tapped,
+        face_down: object.is_face_down(),
         dealt_damage_this_turn: permanent.history.taken_this_turn(),
         derived,
         counters: &permanent.counters,
@@ -5045,6 +5046,7 @@ struct CharacteristicView<'a> {
     attacking: bool,
     designations: crate::state::permanent::PermanentDesignations,
     tapped: bool,
+    face_down: bool,
     dealt_damage_this_turn: bool,
     derived: DerivedStatus<'a>,
     counters: &'a Counters,
@@ -5259,6 +5261,7 @@ pub(super) fn matches_departure(
         attacking: facts.attacking,
         designations: lki.designations,
         tapped: facts.tapped,
+        face_down: facts.face_down,
         dealt_damage_this_turn: lki.dealt_damage_this_turn,
         derived: DerivedStatus::Departed { facts, turn },
         counters: &lki.counters,
@@ -5319,6 +5322,7 @@ impl CharacteristicView<'_> {
                 && p.designation.is_none_or(|d| self.designations.has(d))
                 && (!p.tapped || self.tapped)
                 && (!p.untapped || !self.tapped)
+                && (!p.face_down || self.face_down)
                 && (!p.dealt_damage_this_turn || self.dealt_damage_this_turn)
                 && (!p.has_dealt_damage_this_turn || self.derived.has_dealt_damage_this_turn())
                 && p.counter_put_by_you_this_turn.is_none_or(|kind| {

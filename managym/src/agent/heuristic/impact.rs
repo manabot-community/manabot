@@ -1156,6 +1156,7 @@ fn observed_predicate_atoms(
         tapped,
         designation,
         untapped,
+        face_down,
         entered_this_turn,
         from_battlefield_this_turn,
         put_into_graveyard_this_turn,
@@ -1234,6 +1235,9 @@ fn observed_predicate_atoms(
         return Some(false);
     }
     let Some(p) = permanent else {
+        if *face_down {
+            return Some(false);
+        }
         // Other spell restrictions may need facts the heuristic does not read.
         let type_only = designation.is_none()
             && named.is_none()
@@ -1285,6 +1289,7 @@ fn observed_predicate_atoms(
         || (*tapped && !p.tapped)
         || designation.is_some_and(|d| !p.designations.iter().any(|name| name == d.name()))
         || (*untapped && p.tapped)
+        || (*face_down && !p.face_down)
         || (*attacking && !p.attacking)
         || (*attacked_this_turn && !p.attacked_this_turn)
         || (*dealt_damage_this_turn && !p.dealt_damage_this_turn)

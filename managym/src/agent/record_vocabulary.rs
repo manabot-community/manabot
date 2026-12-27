@@ -394,6 +394,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     let creature = CardPredicate::creature;
     let lesson = SpendPredicate::Spell(CardPredicate::subtype("Lesson"));
     let predicate = || Box::new(creature());
+    register_rules(
+        out,
+        &CardPredicate {
+            face_down: true,
+            ..CardPredicate::default()
+        },
+    );
     let this = ObjectSelector::This;
     let counter = CounterKind::PlusOnePlusOne;
     let toward = Toward::Printed;
@@ -622,6 +629,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, SpendPredicate;
         Spell(CardPredicate::subtype("Lesson")),
         Activated { source: CardPredicate::subtype("Wizard"), equip: false, permanent: false },
+        UnlockDoor, TurnFaceUp,
     );
     register_rules(out, &SpendPredicate::equip());
     let whose = Whose {

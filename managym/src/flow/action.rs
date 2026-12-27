@@ -39,7 +39,7 @@ use crate::{
             PrintedCharacteristics, SpellProfile, StaticAbility,
         },
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
-        mana::ManaCost,
+        mana::{ManaCost, SpendingContext},
         payment::Toward,
         player::ManaFloats,
         zone::ZoneType,
@@ -2118,7 +2118,7 @@ impl Game {
     /// rule first: its morph cost (CR 702.37e) and, for a manifested creature
     /// card, its mana cost (CR 701.40b). A manifested morph card has both
     /// (CR 701.40c).
-    pub(crate) fn turn_up_mana_costs(&self, object: ObjectId) -> SmallVec<[&ManaCost; 2]> {
+    pub(crate) fn turn_up_mana_costs(&self, object: ObjectId) -> SmallVec<[ManaCost; 2]> {
         let mut costs = SmallVec::new();
         let card = &self.state[object];
         if !card.is_face_down() {
@@ -2132,17 +2132,20 @@ impl Game {
             return costs;
         };
         let (_, printing) = card.retained_base();
-        costs.extend(printing.morph());
+        costs.extend(printing.morph().into_iter().cloned());
         // A permanent that was cast face down was not manifested.
         if permanent.spell_entry.is_none() && printing.types.is_creature() {
-            costs.extend(printing.mana_cost.as_ref());
+            costs.extend(printing.mana_cost.iter().cloned());
+        }
+        for cost in &mut costs {
+            cost.purpose = SpendingContext::TurnFaceUp;
         }
         costs
     }
 
     /// The mana cost of a Room's locked `door` (CR 709.5, 116.2k), read from
     /// the combined card; `None` when the door is not a locked half.
-    pub(crate) fn locked_door_cost(&self, object: ObjectId, door: RoomDoor) -> Option<&ManaCost> {
+    pub(crate) fn locked_door_cost(&self, object: ObjectId, door: RoomDoor) -> Option<ManaCost> {
         let permanent = self.state.permanents[self.state.permanent_of(object)?].as_ref()?;
         if permanent.has_designation(door.designation()) {
             return None;
@@ -2152,7 +2155,9 @@ impl Game {
             RoomDoor::Left => left,
             RoomDoor::Right => right,
         };
-        half.mana_cost.as_ref()
+        let mut cost = half.mana_cost.clone()?;
+        cost.purpose = SpendingContext::UnlockDoor;
+        Some(cost)
     }
 
     /// CR 116.2k: offer each affordable locked door of the player's Rooms.
@@ -2165,7 +2170,7 @@ impl Game {
             for door in RoomDoor::ALL {
                 if self
                     .locked_door_cost(object, door)
-                    .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
+                    .is_some_and(|cost| self.can_pay_mana_cost(player, &cost))
                 {
                     actions.push(Action::UnlockDoor {
                         player,
@@ -2183,7 +2188,7 @@ impl Game {
         let mut parts: Vec<_> = self
             .turn_up_mana_costs(object)
             .into_iter()
-            .map(|cost| CostComponent::mana(cost.clone()))
+            .map(CostComponent::mana)
             .collect();
         match parts.len() {
             0 => None,
@@ -2236,9 +2241,9 @@ impl Game {
                     .turn_up_mana_costs(permanent.object)
                     .into_iter()
                     .any(|cost| {
-                        self.can_pay_mana_cost(player, cost)
-                            || self.offers_life_for_mana(player, cost)
-                                && self.can_pay_with_mana_abilities(player, cost, None)
+                        self.can_pay_mana_cost(player, &cost)
+                            || self.offers_life_for_mana(player, &cost)
+                                && self.can_pay_with_mana_abilities(player, &cost, None)
                     })
             {
                 actions.push(Action::TurnFaceUp {
@@ -3149,8 +3154,7 @@ impl Game {
                 }
                 let cost = self
                     .locked_door_cost(*object, *door)
-                    .ok_or_else(|| AgentError("that door is not locked".into()))?
-                    .clone();
+                    .ok_or_else(|| AgentError("that door is not locked".into()))?;
                 self.begin_special_action_payment(
                     *player,
                     *object,

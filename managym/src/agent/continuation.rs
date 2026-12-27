@@ -392,7 +392,7 @@ impl ContinuationFrame {
         self.phyrexian_any = cost.phyrexian_any;
         self.any_mana = cost.any_mana;
         self.hybrid = hybrid_codes(cost);
-        self.lesson = !cost.purpose.is_resolving();
+        self.lesson = !cost.purpose.is_implicit();
     }
 }
 

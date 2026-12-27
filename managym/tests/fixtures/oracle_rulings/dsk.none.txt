@@ -21,3 +21,4 @@ dsk.split_up
 dsk.thornspire_verge
 dsk.unstoppable_slasher
 dsk.violent_urge
+dsk.cryptid_inspector
