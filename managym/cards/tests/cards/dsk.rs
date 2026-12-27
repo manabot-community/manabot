@@ -7,7 +7,7 @@ use crate::support::{
     },
     inspect::{
         can_activate, can_play_land, card_of, counters_of, hand, keywords, library, library_card,
-        now, offered_cards_with_aliases, offered_targets_with_aliases, permanent, permanent_named,
+        now, offered_cards, offered_cards_with_aliases, offered_targets_with_aliases, permanent, permanent_named,
         permanent_of, tapped, zone_of,
     },
     play::{
@@ -10631,16 +10631,66 @@ fn malevolent_chandelier_bottoms_a_graveyard_card_at_sorcery_speed() {
     assert_eq!(zone_of(&s, bolt_card), Some(ZoneType::Library));
 }
 
-#[test]
-fn living_phone_digs_for_a_small_creature_when_it_dies() {
-    let mut s = five_color_setup(&["Living Phone", "Lightning Bolt", "Gray Ogre", "Hill Giant"]);
+fn kill_living_phone_over(s: &mut Scenario, top: &[&str]) -> Vec<ObjectId> {
     let phone = s.force_permanent_on_battlefield(0, "Living Phone");
-    pin_top(&mut s, &["Gray Ogre", "Hill Giant"]);
-    bolt(&mut s, phone);
+    let pinned = pin_top(s, top);
+    bolt(s, phone);
+    pass_until(s, ActionSpaceKind::LookAndSelect);
+    pinned
+}
+
+fn living_phone_setup() -> Scenario {
+    five_color_setup(&[
+        "Living Phone",
+        "Lightning Bolt",
+        "Gray Ogre",
+        "Hill Giant",
+        "Forest",
+    ])
+}
+
+const PHONE_TOP: [&str; 5] = ["Hill Giant", "Gray Ogre", "Forest", "Forest", "Forest"];
+
+#[test]
+fn living_phone_offers_only_creatures_with_power_two_or_less_and_bottoms_the_rest() {
+    let mut s = living_phone_setup();
+    let pinned = kill_living_phone_over(&mut s, &PHONE_TOP);
+    let (giant, ogre) = (pinned[0], pinned[1]);
+    let offered = offered_cards(&s);
+    assert!(offered.contains(&ogre), "power 2 is offered");
+    assert!(!offered.contains(&giant), "power 3 is excluded");
+    assert_eq!(offered.len(), 1);
+    let size = library(&s, 0).len();
+    select_card(&mut s, ogre);
     settle(&mut s);
-    let bears = library_card(&s, 0, "Hill Giant");
-    let _ = bears;
-    pass_until(&mut s, ActionSpaceKind::Priority);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    let lib = library(&s, 0);
+    assert_eq!(lib.len(), size - 1);
+    let bottom: Vec<_> = lib[..4].to_vec();
+    for id in [giant, pinned[2], pinned[3], pinned[4]] {
+        assert!(bottom.contains(&now(&s, id)), "{id:?} not bottomed");
+    }
+}
+
+#[test]
+fn living_phone_declined_look_bottoms_all_five_cards() {
+    let mut s = living_phone_setup();
+    let pinned = kill_living_phone_over(&mut s, &PHONE_TOP);
+    let size = library(&s, 0).len();
+    let decline = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::Decline { .. }))
+        .expect("the reveal is optional");
+    s.step_action(decline);
+    settle(&mut s);
+    let lib = library(&s, 0);
+    assert_eq!(lib.len(), size);
+    assert!(hand(&s, 0).iter().all(|id| !pinned.contains(id)));
+    for id in &pinned {
+        assert_eq!(zone_of(&s, *id), Some(ZoneType::Library), "{id:?}");
+    }
 }
 
 #[test]
