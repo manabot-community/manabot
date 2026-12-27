@@ -6,8 +6,8 @@ use super::{
     statics::{Asker, LayerBoard},
 };
 use crate::state::{
-    ability::EffectValue,
-    card::{ActivatedAbilityDefinition, StaticAbility},
+    ability::{clause_requirements, EffectValue, TargetRequirement},
+    card::{ActivatedAbilityDefinition, PrintedCharacteristics, StaticAbility},
     cost_modification::{
         CastOrigin, CostChange, CostModification, CostSubject, CostTarget, ManaAmount,
     },
@@ -18,7 +18,7 @@ use crate::state::{
     zone::ZoneType,
 };
 use smallvec::SmallVec;
-use std::sync::Arc;
+use std::{borrow::Cow, cell::LazyCell, sync::Arc};
 
 /// A functioning battlefield or command-zone modifier, indexed by the payer.
 #[derive(Clone, Debug, PartialEq)]
@@ -26,6 +26,17 @@ pub(super) struct CostModifierSource {
     pub object: ObjectId,
     pub controller: PlayerId,
     pub modifier: Arc<CostModification>,
+}
+
+fn price_requirements<'a>(
+    face: &'a PrintedCharacteristics,
+    cast: &CastChoices,
+) -> Cow<'a, [TargetRequirement]> {
+    clause_requirements(super::spell_program::candidate_clauses(
+        face,
+        &[],
+        &cast.announced_costs,
+    ))
 }
 
 fn cost_modification(ability: &StaticAbility) -> Option<&CostModification> {
@@ -255,10 +266,11 @@ impl Game {
             })
             || self.with_layer_board(|board| {
                 board.play_rules.iter().any(|rules| {
-                    rules.spell_cost_modifiers.iter().any(|source| {
-                        source.modifier.target.is_some()
-                            && matches!(source.modifier.subject, CostSubject::Spells { .. })
-                    })
+                    !rules.target_life_costs.is_empty()
+                        || rules.spell_cost_modifiers.iter().any(|source| {
+                            source.modifier.target.is_some()
+                                && matches!(source.modifier.subject, CostSubject::Spells { .. })
+                        })
                 })
             })
     }
@@ -432,6 +444,108 @@ impl Game {
         complete.then(|| self.price_spell_cost(player, object, cast, targets, cost))
     }
 
+    /// Life the spell's caster must also pay from static additional life costs
+    /// ("spells your opponents cast that target this creature cost an
+    /// additional 3 life", CR 118.8, 601.2f). Each source counts once. Before
+    /// targets are chosen, a target-dependent cost counts only if every
+    /// candidate would owe it, so a spell stays castable at other targets.
+    pub(crate) fn effective_spell_life_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: &CastChoices,
+        targets: Option<&[Target]>,
+    ) -> u32 {
+        if self.with_layer_board(|board| {
+            let rules = &board.play_rules[player.0];
+            rules.spell_cost_modifiers.is_empty() && rules.target_life_costs.is_empty()
+        }) {
+            return 0;
+        }
+        let board = self.layer_board();
+        let rules = &board.play_rules[player.0];
+        let card_ref = cast.spell(&self.state[object]);
+        let requirements = LazyCell::new(|| price_requirements(card_ref, cast));
+        let mut life = 0u32;
+        let mut charge = |source: &CostModifierSource, target: Option<&CostTarget>| {
+            let modifier = &*source.modifier;
+            let CostChange::IncreaseLife(value) = &modifier.change else {
+                return;
+            };
+            if !self.spell_modifier_applies(
+                modifier,
+                source.controller,
+                Some(source.object),
+                object,
+                cast,
+            ) {
+                return;
+            }
+            if let Some(test) = target {
+                let taxed = |target| {
+                    self.target_multiplier(
+                        test,
+                        source.controller,
+                        source.object,
+                        std::iter::once(target),
+                    ) > 0
+                };
+                let owed = match targets {
+                    Some(chosen) => chosen.iter().copied().any(taxed),
+                    // Before selection, only a required clause with no untaxed
+                    // legal choice can force payment.
+                    None => requirements.iter().filter(|req| req.min > 0).any(|req| {
+                        let mut legal = self
+                            .legal_spell_targets(player, object, card_ref, req)
+                            .peekable();
+                        legal.peek().is_some() && legal.all(taxed)
+                    }),
+                };
+                if !owed {
+                    return;
+                }
+            }
+            let amount = self.spell_cost_value(
+                value,
+                source.controller,
+                Some(source.object),
+                card_ref,
+                &cast.announced_costs,
+            );
+            life = life.saturating_add(amount.max(0) as u32);
+        };
+        for source in &rules.spell_cost_modifiers {
+            charge(source, source.modifier.target.as_ref());
+        }
+        if !rules.target_life_costs.is_empty() {
+            if let Some(chosen) = targets {
+                // CR 115.3 allows repeated targets across clauses. Each ability
+                // applies once even when its source is targeted more than once.
+                let mut objects: SmallVec<[_; 4]> = chosen
+                    .iter()
+                    .filter_map(|target| match target {
+                        Target::Permanent(id) => Some(self.live_permanent(*id).object),
+                        _ => None,
+                    })
+                    .collect();
+                objects.sort_unstable();
+                objects.dedup();
+                for id in objects {
+                    if let Some(costs) = rules.target_life_costs.get(&id) {
+                        for source in costs {
+                            charge(source, None);
+                        }
+                    }
+                }
+            } else {
+                for source in rules.target_life_costs.values().flatten() {
+                    charge(source, source.modifier.target.as_ref());
+                }
+            }
+        }
+        life
+    }
+
     pub(super) fn price_spell_cost(
         &self,
         player: PlayerId,
@@ -461,13 +575,7 @@ impl Game {
         let board = self.layer_board();
         let battlefield = &board.play_rules[player.0].spell_cost_modifiers;
         let permission = self.cast_play_permission(object, cast);
-        let requirements = std::cell::LazyCell::new(|| {
-            crate::state::ability::clause_requirements(super::spell_program::candidate_clauses(
-                card_ref,
-                &[],
-                &cast.announced_costs,
-            ))
-        });
+        let requirements = LazyCell::new(|| price_requirements(card_ref, cast));
         let candidates = || {
             requirements.iter().flat_map(|requirement| {
                 self.legal_spell_targets(player, object, card_ref, requirement)

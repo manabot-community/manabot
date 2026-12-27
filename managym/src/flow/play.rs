@@ -2544,9 +2544,10 @@ impl Game {
             modifier.reads_cast_move(from)
         };
         let reads = self.with_layer_board(|board| {
-            board.play_rules[player.0]
-                .spell_cost_modifiers
+            let rules = &board.play_rules[player.0];
+            rules.spell_cost_modifiers
                 .iter()
+                .chain(rules.target_life_costs.values().flatten())
                 .any(|source| reads(&source.modifier))
         }) || self.functioning_object_statics(object).any(|ability| {
             matches!(ability, StaticAbility::CostModification(modifier) if reads(modifier))
@@ -2582,7 +2583,8 @@ impl Game {
                 CostComponent::Life(life) => *life,
                 _ => 0,
             })
-            .sum();
+            .sum::<u32>()
+            .saturating_add(self.effective_spell_life_cost(player, object, cast, targets));
         let cost = self.unpriced_spell_cost_with(player, object, cast, extra)?;
         // CR 702.194a: the creatures tapped for teamwork no longer make
         // mana, so the mana is checked on every board a teamwork payment can
@@ -6019,6 +6021,10 @@ impl Game {
         if !self.activation_costs_payable(player, object, ability) {
             return Err(AgentError("cannot pay activation costs".into()));
         }
+        if let Some(mana) = ability.hand_exile_mana().cloned() {
+            self.exile_for_hand_mana(player, object, &mana)?;
+            return self.resume_after_mana_production(player);
+        }
         let copiable_ability = ability
             .effects
             .all_effects()
@@ -6073,6 +6079,27 @@ impl Game {
                 0,
             )
         })
+    }
+
+    /// CR 605.3b: "Exile this card from your hand: Add {R}" is paid and
+    /// resolved on activation. No stack object exists, so no player can
+    /// respond, and the activating player keeps priority.
+    fn exile_for_hand_mana(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+        mana: &crate::state::mana::Mana,
+    ) -> Result<(), AgentError> {
+        let origin = self.mana_origin(object);
+        if self
+            .latest_appearance(object)
+            .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
+            .is_none()
+        {
+            return Err(AgentError("cannot exile the source from hand".into()));
+        }
+        self.state.mana_pool_mut(player).add(mana, Some(origin));
+        Ok(())
     }
 
     pub(super) fn check_loyalty_timing(

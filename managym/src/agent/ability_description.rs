@@ -1469,6 +1469,16 @@ fn turn_history_at_least_text(
                 _ => "that player's",
             }
         ),
+        TurnCount::Descended => format!(
+            "{} put into {} graveyard from anywhere",
+            amount("a permanent card was", "permanent cards were"),
+            match who {
+                PlayerSelector::You => "your",
+                PlayerSelector::EachPlayer => "a player's",
+                PlayerSelector::EachOpponent => "an opponent's",
+                _ => "that player's",
+            }
+        ),
         TurnCount::PermanentsReturnedToHand => format!(
             "{} returned to {} hand from the battlefield",
             amount("a permanent was", "permanents were"),
@@ -2324,6 +2334,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 SourceRelation::Other => "other than this permanent",
                 SourceRelation::This => "that is this permanent",
                 SourceRelation::Attached => "that is attached to this permanent",
+                SourceRelation::BlockedBySource => "blocked by this creature",
                 SourceRelation::NamesakeOfLegendaryYouControl => {
                     "with the same name as a legendary permanent you control"
                 }
@@ -3665,6 +3676,9 @@ fn turn_history_description(
         TurnCount::DilemmasFaced => by_player("the number of dilemmas faced"),
         TurnCount::CreaturesLeft => by_player("the number of creatures that left the battlefield"),
         TurnCount::FoodsSacrificed => by_player("the number of Foods sacrificed"),
+        TurnCount::Descended => {
+            by_player("the number of permanent cards put into a graveyard from anywhere")
+        }
         TurnCount::PermanentsReturnedToHand => {
             by_player("the number of permanents returned to hand from the battlefield")
         }
@@ -4699,9 +4713,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ),
         RemoveCounters { chosen: Some(kind), from, .. } => format!("Remove a {} counter from {}", counter_description(*kind), selector_description(triggering, from)),
         ApplyContinuous { affected, modification, duration } => continuous_description_in(triggering, affected, modification, *duration),
-        OptionalPayment { cost, repeat, if_paid, if_declined } => {
+        OptionalPayment { cost, repeat, max_times, if_paid, if_declined } => {
             let cost = payment_description(cost);
-            let cost = if *repeat { format!("{cost} any number of times") } else { cost };
+            let cost = match (*repeat, max_times) { (true, Some(n)) => format!("{cost} up to {n} times"), (true, None) => format!("{cost} any number of times"), _ => cost };
             format!("You may pay {cost}. If paid: {}. Otherwise: {}", effects_description_in(triggering, if_paid), effects_description_in(triggering, if_declined))
         },
         ExchangeLifeTotals { with } => format!("Exchange life totals with {}",player_description(triggering, with)),
@@ -5554,6 +5568,10 @@ fn cost_change_description(change: &CostChange, costs: &str, purpose: &str, verb
             cost_description(cost)
         ),
         CostChange::Loyalty(change) => format!("{costs} {change:+} loyalty{purpose}"),
+        CostChange::IncreaseLife(life) => format!(
+            "{costs} an additional {} life{purpose}",
+            describe_value(life)
+        ),
     }
 }
 
@@ -8015,6 +8033,7 @@ mod tests {
             Effect::OptionalPayment {
                 cost: Box::new(PaymentCost::Mana(ManaCost::parse("1W"))),
                 repeat: false,
+                max_times: None,
                 if_paid: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                 if_declined: vec![Effect::deal_damage(1, ObjectSelector::you())],
             },

@@ -1802,3 +1802,157 @@ mod eldritch_evolution_mana_value {
         assert!(!names.iter().any(|n| n == "Craw Wurm"), "{names:?}");
     }
 }
+
+/// XMage `SpellQuellerTest`, Forge `spell_queller.txt`: the Queller exiles a
+/// spell with mana value 4 or less on entering; when it leaves, the exiled
+/// card's owner (not the Queller's controller) may cast it for free.
+#[test]
+fn spell_queller_exiles_a_spell_and_returns_it_castable_when_it_leaves() {
+    use crate::support::play::{bolt, resolve_top};
+
+    let mut s = five_color_setup(&["Divination", "Spell Queller", "Lightning Bolt"]);
+    let divination = cast(&mut s, "Divination");
+    spend_colorless(&mut s);
+    queller_exiles(&mut s);
+    assert_eq!(zone_of(&s, divination), Some(ZoneType::Exile));
+    let queller = s.battlefield_permanents_named(1, "Spell Queller")[0];
+    bolt(&mut s, queller);
+    resolve_top(&mut s);
+    // Player 0 owns the exiled card and is offered the free cast.
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    assert_eq!(zone_of(&s, now(&s, divination)), Some(ZoneType::Stack));
+}
+
+/// Player 1 responds to player 0's spell and exiles it with Spell Queller.
+fn queller_exiles(s: &mut Scenario) {
+    s.pass_priority();
+    let queller = force_new_card_in_hand(s, 1, "Spell Queller");
+    cast_card(s, queller);
+    spend_colorless(s);
+    crate::support::play::resolve_top(s);
+    choose(s, |a| matches!(a, Action::ChooseTarget { .. }));
+    crate::support::play::resolve_top(s);
+}
+
+/// Oracle ruling: a spell that can't be countered can still be exiled by Spell
+/// Queller, and then it doesn't resolve.
+#[test]
+fn spell_queller_exiles_an_uncounterable_spell_before_it_resolves() {
+    let mut s = five_color_setup(&["Abrupt Decay", "Spell Queller", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let decay = cast(&mut s, "Abrupt Decay");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    queller_exiles(&mut s);
+    assert_eq!(zone_of(&s, decay), Some(ZoneType::Exile));
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// Oracle ruling: if Spell Queller leaves before its enters ability resolves,
+/// the leaves trigger does nothing and the spell stays exiled forever.
+#[test]
+fn spell_queller_leaving_before_its_enters_ability_resolves_exiles_forever() {
+    use crate::support::play::{bolt, resolve_top};
+    let mut s = five_color_setup(&["Divination", "Spell Queller", "Lightning Bolt"]);
+    let divination = cast(&mut s, "Divination");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    let queller = force_new_card_in_hand(&mut s, 1, "Spell Queller");
+    cast_card(&mut s, queller);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    let queller = s.battlefield_permanents_named(1, "Spell Queller")[0];
+    bolt(&mut s, queller);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, divination), Some(ZoneType::Exile));
+    assert!(s
+        .battlefield_permanents_named(1, "Spell Queller")
+        .is_empty());
+}
+
+/// Oracle rulings: a free cast must choose X = 0; the original spell's choices
+/// (here X = 2) do not carry over to the new spell.
+#[test]
+fn spell_queller_free_cast_of_an_x_spell_uses_x_zero() {
+    use crate::support::play::{bolt, choose_mode, resolve_top};
+    let mut s = five_color_setup(&["Walking Ballista", "Spell Queller", "Lightning Bolt"]);
+    let ballista = force_new_card_in_hand(&mut s, 0, "Walking Ballista");
+    s.set_player_mana_pool(0, "4");
+    cast_card(&mut s, ballista);
+    choose_mode(&mut s, 2);
+    queller_exiles(&mut s);
+    assert_eq!(zone_of(&s, ballista), Some(ZoneType::Exile));
+    let queller = s.battlefield_permanents_named(1, "Spell Queller")[0];
+    bolt(&mut s, queller);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ballista), Some(ZoneType::Graveyard));
+}
+
+/// Oracle ruling: the chosen X counts toward the mana value limit, so an X = 3
+/// Walking Ballista (mana value 6) is not a legal target for Spell Queller.
+#[test]
+fn spell_queller_cannot_exile_an_x_spell_whose_chosen_x_exceeds_the_limit() {
+    use crate::support::play::{choose_mode, resolve_top};
+    let mut s = five_color_setup(&["Walking Ballista", "Spell Queller"]);
+    let ballista = force_new_card_in_hand(&mut s, 0, "Walking Ballista");
+    s.set_player_mana_pool(0, "6");
+    cast_card(&mut s, ballista);
+    choose_mode(&mut s, 3);
+    s.pass_priority();
+    let queller = force_new_card_in_hand(&mut s, 1, "Spell Queller");
+    cast_card(&mut s, queller);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseTarget { .. })),
+        "no legal target"
+    );
+    assert_eq!(zone_of(&s, ballista), Some(ZoneType::Stack));
+}
+
+/// Oracle ruling: the free cast is part of the leaves ability's resolution, so
+/// declining it leaves the card in exile with no later cast offered.
+#[test]
+fn spell_queller_free_cast_cannot_wait_until_later() {
+    use crate::support::play::{bolt, resolve_top};
+    let mut s = five_color_setup(&["Divination", "Spell Queller", "Lightning Bolt"]);
+    let divination = cast(&mut s, "Divination");
+    spend_colorless(&mut s);
+    queller_exiles(&mut s);
+    let queller = s.battlefield_permanents_named(1, "Spell Queller")[0];
+    bolt(&mut s, queller);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let card = now(&s, divination);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert!(!castable(&mut s, card));
+}
+
+/// Oracle ruling: a free cast cannot use an alternative cost, so Snuff Out
+/// cast from the Queller's exile never pays 4 life.
+#[test]
+fn spell_queller_free_cast_ignores_alternative_costs() {
+    use crate::support::play::{bolt, resolve_top};
+    let mut s = five_color_setup(&["Snuff Out", "Spell Queller", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let snuff = cast(&mut s, "Snuff Out");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    queller_exiles(&mut s);
+    let queller = s.battlefield_permanents_named(1, "Spell Queller")[0];
+    bolt(&mut s, queller);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    let life = s.life(0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, snuff), Some(ZoneType::Graveyard));
+    assert_eq!(s.life(0), life);
+}

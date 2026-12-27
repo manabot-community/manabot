@@ -345,6 +345,11 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub foods_sacrificed: u16,
+    /// Permanent cards put into this player's graveyard from anywhere
+    /// (CR 700.11).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub descended: u16,
 }
 
 impl PlayerTurnHistory {
@@ -376,6 +381,7 @@ impl PlayerTurnHistory {
             TurnCount::PermanentsReturnedToHand => u32::from(self.permanents_returned_to_hand),
             TurnCount::CreaturesLeft => u32::from(self.creatures_left),
             TurnCount::FoodsSacrificed => u32::from(self.foods_sacrificed),
+            TurnCount::Descended => u32::from(self.descended),
         })
     }
 

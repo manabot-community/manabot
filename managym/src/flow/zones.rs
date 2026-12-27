@@ -723,6 +723,7 @@ impl Game {
             reveals.push(Effect::OptionalPayment {
                 cost: Box::new(PaymentCost::Mana(ManaCost::default())),
                 repeat: false,
+                max_times: None,
                 if_paid: vec![
                     Effect::Reveal {
                         what: ObjectSelector::This,
@@ -2227,6 +2228,21 @@ impl Game {
         let madness_fallback =
             entry.madness == Some(MadnessMove::Fallback) && old_zone != Some(to_zone);
         if to_zone == ZoneType::Graveyard {
+            // CR 700.11: the card's owner descends, from any zone. The face
+            // is the one the graveyard shows (CR 712.8a, 715.4), not the
+            // battlefield or stack face it left.
+            if is_card
+                && old_zone.is_some_and(|zone| zone != to_zone)
+                && self.state[object_id].types.is_permanent()
+            {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(owner, PlayerHistoryFact::Descended)
+                        .descended,
+                    1,
+                );
+            }
             self.state.record_graveyard_arrival(
                 object_id,
                 GraveyardArrival::from_move(old_zone, entry.discard.is_some() || madness_fallback),

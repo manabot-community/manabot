@@ -2605,6 +2605,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "permanents_returned_to_hand": "had N permanents returned to their hand",
         "creatures_left": "had N creatures leave the battlefield",
         "foods_sacrificed": "sacrificed N Foods",
+        "descended": "descended N times",
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
         "counters_put_on_creatures": "put N counters on creatures",
         "searched_library": "searched their library",
@@ -3792,7 +3793,7 @@ def test_joo_dee_surveil_and_copy_play_through_the_text_decision() -> None:
     assert (
         "This turn: sacrificed 1 permanent; had 1 creature they controlled die; "
         "had 1 permanent they controlled leave the battlefield (1 nonland); surveilled; "
-        "created 1 token; had 1 creature leave the battlefield." in text
+        "created 1 token; had 1 creature leave the battlefield; descended 1 time." in text
     )
 
 

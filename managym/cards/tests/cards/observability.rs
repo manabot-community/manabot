@@ -777,6 +777,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         permanents_returned_to_hand: _,
         creatures_left: _,
         foods_sacrificed: _,
+        descended: _,
         plus_one_counters_put_on_creatures: _,
         counters_put_on_creatures: _,
         searched_library: _,
@@ -833,6 +834,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ("history.permanents_returned_to_hand", Seen::Via("player turn history")),
         ("history.creatures_left", Seen::Via("player turn history")),
         ("history.foods_sacrificed", Seen::Via("player turn history")),
+        ("history.descended", Seen::Via("player turn history")),
         ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.unidentified", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.active_player", Seen::Via("TurnData.last_turn_player_id")),
@@ -1321,6 +1323,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::OptionalPayment {
             cost: Box::new(PaymentCost::waterbend(2)),
             repeat: false,
+            max_times: None,
             if_paid: draw(),
             if_declined: vec![Effect::discard()],
         },

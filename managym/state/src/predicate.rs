@@ -198,10 +198,22 @@ pub enum SourceRelation {
     /// 303.4: "enchanted creature", "equipped creature"); an unattached
     /// source matches nothing. Read from `PredicateSource::attached`.
     Attached,
+    /// An attacking creature the asking source blocked this combat (CR 509.1g,
+    /// 506.4; Tinder Wall's "creature blocked by this creature"). A source that
+    /// left the battlefield still answers from its last known combat
+    /// membership (CR 608.2h).
+    BlockedBySource,
     /// Mana value at most the number of lands the asking source's controller
     /// controls (Fires of Invention). The count is the source controller's
     /// even when another player casts the spell.
     ManaValueAtMostYourLands,
+}
+
+/// Combat facts a predicate reads about its asking source.
+pub trait CombatRelations {
+    /// CR 509.1g: whether `blocker` blocked the attacking `attacker` this
+    /// combat, including a blocker that has since left the battlefield.
+    fn blocked_by(&self, blocker: ObjectId, attacker: ObjectId) -> bool;
 }
 
 #[derive(Clone, Copy)]
@@ -224,6 +236,8 @@ pub struct PredicateSource<'a> {
     /// Whether a Room the source's controller controls shares an unlocked
     /// door's name with the candidate (CR 201.2b, 709.5c).
     pub room_name_you_control: Option<&'a dyn Fn(NameId) -> bool>,
+    /// Combat membership for `SourceRelation::BlockedBySource`.
+    pub combat: Option<&'a dyn CombatRelations>,
     /// The asking source's current power, when it is on the battlefield.
     pub power: Option<i32>,
     /// The asking source's controller ("you"), when it has one.
@@ -553,7 +567,7 @@ relations! {
     Namesake, ChosenColor, ChosenSubtype, ChosenCardType, ChosenName, ExiledWithSourceName,
     SharesCardTypeWithExiledWithSource, SharesNoLandTypeWithYourLands,
     NamesakeOfLegendaryYouControl, NamesakeOfTokenYouControl, NamesakeOfRoomYouControl,
-    Other, This, Attached, SharesColorWithSource, ManaValueAtMostYourLands;
+    Other, This, Attached, BlockedBySource, SharesColorWithSource, ManaValueAtMostYourLands;
     ChosenParity => (ManaValue, Eq, ChosenParity),
     ManaValueAtMostSourcePower => (ManaValue, Le, SourcePower),
     ManaValueAtMostManaSpentToCast => (ManaValue, Le, ManaSpent),
@@ -596,6 +610,7 @@ impl PredicateNode {
                         ChosenColor | SharesColorWithSource => D::COLORS,
                         Other | This => D::default(),
                         Attached => D::ATTACHMENT,
+                        BlockedBySource => D::COMBAT,
                         ManaValueAtMostYourLands => D::MANA_VALUE | D::TYPES | D::CONTROL,
                     }
             }
@@ -1214,6 +1229,11 @@ impl RelKind {
             Self::Other => source.object.is_none_or(|own| t.object() != Some(own)),
             Self::This => t.object().is_some() && t.object() == source.object,
             Self::Attached => t.object().is_some() && t.object() == source.attached,
+            Self::BlockedBySource => source
+                .object
+                .zip(t.object())
+                .zip(source.combat)
+                .is_some_and(|((blocker, attacker), combat)| combat.blocked_by(blocker, attacker)),
             Self::Namesake => !name.is_empty() && name == source.name,
             Self::ChosenColor => {
                 matches!(source.chosen, Some(ValueChoice::Color(c)) if t.colors() & c.bit() != 0)
@@ -1475,6 +1495,7 @@ mod tests {
             lands_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
+            combat: None,
             power: Some(4),
             controller: None,
             object: None,
@@ -1529,6 +1550,7 @@ mod tests {
             lands_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
+            combat: None,
             power: None,
             controller: None,
             object: None,
@@ -1691,6 +1713,7 @@ mod tests {
             lands_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
+            combat: None,
             power: None,
             controller: None,
             object: None,
@@ -1807,6 +1830,7 @@ mod tests {
             lands_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
+            combat: None,
             power: None,
             controller: None,
             object: None,
@@ -1833,6 +1857,7 @@ mod tests {
             lands_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
+            combat: None,
             power: None,
             controller: None,
             object: Some(source_id),
@@ -1898,6 +1923,7 @@ mod tests {
             lands_you_control: None,
             token_name_you_control: None,
             room_name_you_control: None,
+            combat: None,
             power: None,
             controller: None,
             object: None,

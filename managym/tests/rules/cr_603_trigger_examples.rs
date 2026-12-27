@@ -625,6 +625,7 @@ fn cr_603_10a_sacrifice_during_resolution_queues_the_departed_sources_trigger() 
             distinct_names: false,
         })),
         repeat: false,
+        max_times: None,
         if_paid: vec![Effect::destroy(ObjectSelector::target(
             TargetSpec::creature(),
         ))],

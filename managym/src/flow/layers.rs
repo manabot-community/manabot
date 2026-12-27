@@ -3815,6 +3815,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     lands_you_control: None,
                     token_name_you_control: None,
                     room_name_you_control: None,
+                    combat: Some(self.input.game()),
                     power: None,
                     controller: Some(self.controller(id)),
                     object: source.map(|source| source.object),

@@ -6489,6 +6489,7 @@ impl Game {
             Effect::OptionalPayment {
                 cost,
                 repeat,
+                max_times,
                 if_paid,
                 if_declined,
             } => {
@@ -6498,7 +6499,7 @@ impl Game {
                         return Some(Decision::ChoosePaymentX {
                             player: frame.controller,
                             min: 1,
-                            max: None,
+                            max: *max_times,
                             unit: Some(unit.clone()),
                             if_paid: if_paid.clone(),
                             if_declined: if_declined.clone(),
@@ -6659,6 +6660,7 @@ impl Game {
                                     Default::default(),
                                 )),
                                 repeat: false,
+                                max_times: None,
                                 if_paid: vec![effect.clone()],
                                 if_declined: Vec::new(),
                             }
