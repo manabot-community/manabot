@@ -6227,6 +6227,55 @@
     "text_box": "Destroy target creature. Its controller manifests dread. (That player looks at the top two cards of their library, then puts one onto the battlefield face down as a 2/2 creature and the other into their graveyard. If it's a creature card, it can be turned face up any time for its mana cost.)"
   },
   {
+    "key": "dsk.unwilling_vessel",
+    "scryfall_id": "5d1758ed-fe33-4ead-8c83-e54fabcb4cfe",
+    "name": "Unwilling Vessel",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "EntersTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Enchantment"}
+                  }
+                }
+              },
+              {"when": "FullyUnlocksRoom", "who": "You"}
+            ]
+          },
+          "program": [{"effect": "PutCounters", "on": "This", "kind": "possession", "amount": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.spirit_x_u_flying",
+              "count": 1,
+              "base_pt": [
+                {"value": "Property", "of": "This", "property": "TotalCounters"},
+                {"value": "Property", "of": "This", "property": "TotalCounters"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Vigilance\nEerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, put a possession counter on this creature.\nWhen this creature dies, create an X/X blue Spirit creature token with flying, where X is the number of counters on this creature."
+  },
+  {
     "key": "dsk.valgavoth_terror_eater",
     "scryfall_id": "7740ff55-67bb-409e-90f7-2c2c8b8c770a",
     "name": "Valgavoth, Terror Eater",

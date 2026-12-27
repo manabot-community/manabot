@@ -10718,6 +10718,80 @@ fn wary_watchdog_surveils_entering_and_dying() {
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
 }
 
+/// Kill Unwilling Vessel with Lightning Bolt and settle its dies trigger.
+fn bolt_vessel(s: &mut Scenario, vessel: PermanentId) {
+    bolt(s, vessel);
+    settle(s);
+}
+
+fn spirit_tokens(s: &Scenario) -> Vec<PermanentId> {
+    s.battlefield_permanents_named(0, "Spirit Token")
+}
+
+#[test]
+fn unwilling_vessel_counts_possession_counters_from_each_eerie_trigger() {
+    let mut s = five_color_unfunded_setup(&[
+        "Unwilling Vessel",
+        "Phyrexian Arena",
+        "Phyrexian Arena",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let vessel = s.force_permanent_on_battlefield(0, "Unwilling Vessel");
+    let ogre = library_card(&s, 0, "Gray Ogre");
+    move_card(&mut s, ogre, ZoneType::Battlefield);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, vessel, CounterKind::Possession), 0);
+    enter_and_settle(&mut s, "Phyrexian Arena");
+    enter_and_settle(&mut s, "Phyrexian Arena");
+    assert_eq!(counters_of(&s, vessel, CounterKind::Possession), 2);
+    bolt_vessel(&mut s, vessel);
+    let spirits = spirit_tokens(&s);
+    assert_eq!(spirits.len(), 1);
+    assert_eq!(stats(&s, spirits[0]), (2, 2));
+    assert!(keywords(&s, spirits[0]).has(Keyword::Flying));
+}
+
+#[test]
+fn unwilling_vessel_without_counters_makes_a_spirit_that_dies_immediately() {
+    let mut s = five_color_unfunded_setup(&["Unwilling Vessel", "Lightning Bolt", "Gray Ogre"]);
+    let vessel = s.force_permanent_on_battlefield(0, "Unwilling Vessel");
+    bolt_vessel(&mut s, vessel);
+    assert!(
+        spirit_tokens(&s).is_empty(),
+        "a 0/0 token dies to state-based actions"
+    );
+}
+
+#[test]
+fn unwilling_vessel_counts_counters_of_every_kind() {
+    let mut s = five_color_unfunded_setup(&["Unwilling Vessel", "Lightning Bolt", "Gray Ogre"]);
+    let vessel = s.force_permanent_on_battlefield(0, "Unwilling Vessel");
+    set_counters(&mut s, vessel, CounterKind::Possession, 1);
+    set_counters(&mut s, vessel, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, vessel, CounterKind::Stun, 2);
+    bolt_vessel(&mut s, vessel);
+    let spirits = spirit_tokens(&s);
+    assert_eq!(spirits.len(), 1);
+    assert_eq!(stats(&s, spirits[0]), (4, 4));
+}
+
+/// WotC ruling: if +1/+1 and -1/-1 counters kill it, both count as it dies
+/// (CR 704.5f and 704.5q are checked together, CR 704.8).
+#[test]
+fn unwilling_vessel_counts_plus_and_minus_counters_before_sba_annihilation() {
+    let mut s = five_color_unfunded_setup(&["Unwilling Vessel", "Gray Ogre"]);
+    let vessel = s.force_permanent_on_battlefield(0, "Unwilling Vessel");
+    set_counters(&mut s, vessel, CounterKind::Possession, 1);
+    set_counters(&mut s, vessel, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, vessel, CounterKind::MinusOneMinusOne, 3);
+    s.pass_priority();
+    settle(&mut s);
+    let spirits = spirit_tokens(&s);
+    assert_eq!(spirits.len(), 1);
+    assert_eq!(stats(&s, spirits[0]), (5, 5));
+}
+
 fn plant_delirium(s: &mut Scenario) {
     for card in ["Gray Ogre", "Forest", "Colossus Hammer", "Manifest Dread"] {
         plant_in_graveyard(s, 0, card);
