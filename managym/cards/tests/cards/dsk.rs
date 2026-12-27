@@ -7514,7 +7514,13 @@ mod keyword_creatures {
     /// CR 701.62: Bashful Beastie manifests dread when it dies.
     #[test]
     fn bashful_beastie_manifests_dread_on_death() {
-        let mut s = five_color_unfunded_setup(&["Bashful Beastie", "Gray Ogre", "Forest", "Lightning Bolt", "Lightning Bolt"]);
+        let mut s = five_color_unfunded_setup(&[
+            "Bashful Beastie",
+            "Gray Ogre",
+            "Forest",
+            "Lightning Bolt",
+            "Lightning Bolt",
+        ]);
         let beastie = s.force_permanent_on_battlefield(0, "Bashful Beastie");
         let before = s.zone_size(0, ZoneType::Library);
         bolt(&mut s, beastie);
@@ -7612,7 +7618,9 @@ mod harrowing_creatures {
     use crate::support::{
         game::{clear_hand, force_new_card_in_hand, plant_in_graveyard},
         inspect::{hand, zone_of},
-        play::{activate, activate_card, bolt, cast, settle_answering_may, settle_targeting_opponent},
+        play::{
+            activate, activate_card, bolt, cast, settle_answering_may, settle_targeting_opponent,
+        },
     };
 
     fn power(s: &Scenario, id: PermanentId) -> i32 {
@@ -7632,7 +7640,10 @@ mod harrowing_creatures {
             cast(&mut s, "Cackling Slasher");
             settle(&mut s);
             let slasher = permanent_named(&s, "Cackling Slasher");
-            assert_eq!(counters_of(&s, slasher, CounterKind::PlusOnePlusOne), i32::from(died));
+            assert_eq!(
+                counters_of(&s, slasher, CounterKind::PlusOnePlusOne),
+                i32::from(died)
+            );
             assert_eq!(power(&s, slasher), 3 + i32::from(died));
         }
     }
@@ -7692,7 +7703,11 @@ mod harrowing_creatures {
     /// Fanatic of the Harrowing: the controller draws only after discarding.
     #[test]
     fn fanatic_draws_only_if_its_controller_discarded() {
-        for (mine, theirs, drew) in [(true, true, true), (false, true, false), (true, false, true)] {
+        for (mine, theirs, drew) in [
+            (true, true, true),
+            (false, true, false),
+            (true, false, true),
+        ] {
             let mut s = five_color_setup(&["Fanatic of the Harrowing", "Gray Ogre", "Forest"]);
             clear_hand(&mut s, 0);
             clear_hand(&mut s, 1);
@@ -7734,5 +7749,88 @@ mod harrowing_creatures {
             assert_eq!(s.life(1), before - 4);
             assert_eq!(s.game().state.permanents[victim].is_none(), delirium);
         }
+    }
+}
+
+mod harrowing_creatures_two {
+    use super::*;
+    use crate::support::{
+        game::{force_new_card_in_hand, plant_in_graveyard},
+        inspect::zone_of,
+        play::{activate, activate_card, cast, pay_rest, select_cost_cards, settle_answering_may},
+    };
+
+    /// Altanak's hand ability returns a land from the graveyard tapped.
+    #[test]
+    fn altanak_discards_to_return_a_land_tapped() {
+        let mut s = five_color_unfunded_setup(&["Altanak, the Thrice-Called", "Forest"]);
+        let altanak = force_new_card_in_hand(&mut s, 0, "Altanak, the Thrice-Called");
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        s.set_player_mana_pool(0, "1G");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate_card(&mut s, altanak, 0);
+        settle_answering_may(&mut s, true);
+        assert_eq!(zone_of(&s, altanak), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, forest), Some(ZoneType::Battlefield));
+        assert!(tapped(&s, permanent_of(&s, forest).unwrap()));
+    }
+
+    /// Broodspinner makes one Insect per card type in the graveyard, itself included.
+    #[test]
+    fn broodspinner_counts_types_after_sacrificing_itself() {
+        let mut s = five_color_unfunded_setup(&["Broodspinner", "Forest", "Gray Ogre"]);
+        let spinner = s.force_permanent_on_battlefield(0, "Broodspinner");
+        clear_summoning_sickness(&mut s, spinner);
+        plant_in_graveyard(&mut s, 0, "Forest");
+        s.set_player_mana_pool(0, "4BG");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, spinner, 0);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Insect Token").len(), 2);
+    }
+
+    /// Anthropede with nothing to destroy still lets its controller decline.
+    #[test]
+    fn anthropede_offers_the_payment_on_entry() {
+        let mut s = five_color_setup(&["Anthropede"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        cast(&mut s, "Anthropede");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Anthropede").len(), 1);
+    }
+
+    /// Boilerbilges Ripper: sacrificing another creature deals 2 to any target.
+    #[test]
+    fn boilerbilges_ripper_sacrifices_for_damage() {
+        let mut s = five_color_setup(&["Boilerbilges Ripper", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let before = s.life(1);
+        cast(&mut s, "Boilerbilges Ripper");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let ogre_card = crate::support::inspect::card_of(&s, ogre);
+        crate::support::play::select_card(&mut s, ogre_card);
+        crate::support::play::settle_targeting_opponent(&mut s);
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert_eq!(s.life(1) + 2, before);
+    }
+
+    /// Diversion Specialist: sacrifice another permanent to exile the top card.
+    #[test]
+    fn diversion_specialist_sacrifices_to_exile_the_top_card() {
+        let mut s = five_color_unfunded_setup(&["Diversion Specialist", "Gray Ogre", "Forest"]);
+        let specialist = s.force_permanent_on_battlefield(0, "Diversion Specialist");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let top = pin_top(&mut s, &["Forest"])[0];
+        s.set_player_mana_pool(0, "1");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, specialist, 0);
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert!(s.game().state.permanents[specialist].is_some());
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
     }
 }
