@@ -275,3 +275,71 @@ fn leyline_of_the_void_exiles_opponent_cards_but_not_your_own() {
     bolt(&mut s, mine);
     assert_eq!(zone_of(&s, mine_card), Some(ZoneType::Graveyard));
 }
+
+/// Ruling 2024-09-20: Leyline of the Void exiles only cards, so a token that
+/// dies still ceases to exist as usual.
+#[test]
+fn leyline_of_the_void_lets_an_opponents_token_die() {
+    use crate::support::{
+        inspect::permanent_named,
+        play::{bolt, cast, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Leyline of the Void", "Glimmerlight", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(1, "Leyline of the Void");
+    s.set_player_mana_pool(0, "2");
+    cast(&mut s, "Glimmerlight");
+    settle(&mut s);
+    let token = permanent_named(&s, "Glimmer Token");
+    bolt(&mut s, token);
+    assert!(s.game().state.permanents[token].is_none(), "the token died");
+    // Only the spent Lightning Bolt is exiled; the token leaves no card.
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+}
+
+/// Ruling 2024-09-20: an ability that checks for a discard still triggers
+/// when Leyline of the Void exiles the card instead of binning it.
+#[test]
+fn leyline_of_the_void_still_lets_discard_triggers_fire() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{choose, settle},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "Leyline of the Void",
+        "Marauding Mako",
+        "Gray Ogre",
+        "Hostile Investigator",
+    ]);
+    s.force_permanent_on_battlefield(0, "Leyline of the Void");
+    let mako = s.force_permanent_on_battlefield(1, "Marauding Mako");
+    let card = crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    s.set_player_mana_pool(0, "3B");
+    crate::support::play::cast(&mut s, "Hostile Investigator");
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            managym::agent::action::Action::ChooseTarget {
+                target: managym::state::game_object::Target::Player(PlayerId(1)),
+                ..
+            }
+        )
+    });
+    settle(&mut s);
+    let _ = card;
+    assert_eq!(
+        zone_of(&s, card),
+        Some(ZoneType::Exile),
+        "the discard was exiled"
+    );
+    assert_eq!(
+        crate::support::inspect::counters(&s, mako),
+        1,
+        "the discard trigger fired"
+    );
+}

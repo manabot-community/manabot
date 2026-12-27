@@ -7380,4 +7380,172 @@ mod permanents_part_one {
         settle(&mut s);
         s.assert_life(0, before + 4);
     }
+
+    /// Ruling 2024-09-20: Grievous Wound's life loss happens once when two
+    /// creatures deal combat damage to the enchanted player together.
+    #[test]
+    fn grievous_wound_triggers_once_for_simultaneous_combat_damage() {
+        use crate::support::play::attack_with_group;
+        let mut s = five_color_setup(&["Grievous Wound", "Gray Ogre"]);
+        let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, first);
+        clear_summoning_sickness(&mut s, second);
+        s.set_player_mana_pool(0, "3BB");
+        cast(&mut s, "Grievous Wound");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::ChooseTarget {
+                    target: Target::Player(PlayerId(1)),
+                    ..
+                }
+            )
+        });
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[first, second]);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        // 20 - 4 = 16, then half of 16 once: 8 left. Two triggers would
+        // leave 4.
+        s.assert_life(1, 8);
+    }
+
+    /// Ruling 2024-09-20: a life total that "becomes" more than the current
+    /// one is a life gain, which the enchanted player cannot do.
+    #[test]
+    fn grievous_wound_stops_a_life_total_from_being_set_higher() {
+        let mut s = five_color_setup(&["Grievous Wound", "Providence"]);
+        s.set_player_mana_pool(0, "3BB");
+        cast(&mut s, "Grievous Wound");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::ChooseTarget {
+                    target: Target::Player(PlayerId(0)),
+                    ..
+                }
+            )
+        });
+        settle(&mut s);
+        s.game_mut().state.players[0].life = 5;
+        s.set_player_mana_pool(0, "5WW");
+        cast(&mut s, "Providence");
+        settle(&mut s);
+        s.assert_life(0, 5);
+    }
+
+    /// Ruling 2024-09-20: with fewer than two cards in the library, Hedge
+    /// Shredder's attack trigger cannot be taken.
+    #[test]
+    fn hedge_shredder_cannot_mill_two_from_a_one_card_library() {
+        use crate::support::play::attack_with;
+        let mut s = five_color_unfunded_setup(&["Hedge Shredder", "Gray Ogre"]);
+        let shredder = s.force_permanent_on_battlefield(0, "Hedge Shredder");
+        clear_summoning_sickness(&mut s, shredder);
+        let crew = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, crew);
+        let library: Vec<_> = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))
+            .to_vec();
+        for card in &library[1..] {
+            s.game_mut().move_object(*card, ZoneType::Exile);
+        }
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.advance_to_active_step(0, StepKind::Main);
+        activate(&mut s, shredder, 0);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, shredder);
+        resolve_top(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Library), 1, "nothing was milled");
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+    }
+
+    /// Ruling 2024-09-20: Leyline of Mutation's alternative cost still
+    /// accepts mana spent as though it were any color.
+    #[test]
+    fn leyline_of_mutation_alternative_cost_accepts_any_color_spend() {
+        use crate::support::{
+            game::pin_library_top,
+            play::{select_card, spend_colorless, target_opponent},
+        };
+        let mut s = five_color_setup(&[
+            "Leyline of Mutation",
+            "Siphon Insight",
+            "Duskmourn's Domination",
+            "Gray Ogre",
+        ]);
+        let top = pin_library_top(&mut s, 1, &["Duskmourn's Domination", "Gray Ogre"]);
+        cast(&mut s, "Siphon Insight");
+        spend_colorless(&mut s);
+        target_opponent(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[0]);
+        settle(&mut s);
+        s.force_permanent_on_battlefield(0, "Leyline of Mutation");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+        assert!(
+            !crate::support::play::castable_with_pool(&mut s, "GGGG", top[0]),
+            "four mana pays neither {{4}}{{U}}{{U}} nor the alternative cost"
+        );
+        assert!(
+            crate::support::play::castable_with_pool(&mut s, "GGGGG", top[0]),
+            "five mana of any one color pays {{W}}{{U}}{{B}}{{R}}{{G}}"
+        );
+    }
+
+    /// Ruling 2024-09-20: cards played from Charred Foyer follow normal
+    /// timing, so an exiled land waits for a main phase and uses the land drop.
+    #[test]
+    fn charred_foyer_land_waits_for_a_main_phase_and_uses_the_land_drop() {
+        use crate::support::{game::pin_library_top, inspect::can_play_land};
+        let mut s = five_color_setup(&["Charred Foyer // Warped Space", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Charred Foyer // Warped Space");
+        s.advance_to_active_step(1, StepKind::Main);
+        let top = pin_library_top(&mut s, 0, &["Forest"]);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+        assert!(!can_play_land(&s, top[0]), "no land play during upkeep");
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(can_play_land(&s, top[0]), "a main phase allows it");
+        let hand_forest = move_to_hand(&mut s, "Forest");
+        let land = crate::support::play::play_land(&mut s, "Forest");
+        let _ = land;
+        assert!(!can_play_land(&s, hand_forest), "the land drop is spent");
+    }
+
+    /// Ruling 2024-09-20: Duskmourn's Domination keeps an ability gained by
+    /// the enchanted creature after the Aura attached (timestamp order).
+    #[test]
+    fn duskmourns_domination_leaves_later_gained_abilities_in_place() {
+        let mut s = five_color_setup(&["Duskmourn's Domination", "Savannah Lions"]);
+        let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        s.set_player_mana_pool(0, "4UU");
+        cast(&mut s, "Duskmourn's Domination");
+        assert!(s.choose_target(Target::Permanent(lions)));
+        settle(&mut s);
+        assert!(!s
+            .game()
+            .characteristics(lions)
+            .keywords
+            .has(Keyword::Flying));
+        until_end_of_turn(
+            &mut s,
+            lions,
+            Modification::AddKeywords(managym::state::card::Keywords::of(&[Keyword::Flying])),
+        );
+        assert!(s
+            .game()
+            .characteristics(lions)
+            .keywords
+            .has(Keyword::Flying));
+    }
 }
