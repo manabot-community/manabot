@@ -381,3 +381,9 @@ For `ship-review` / separate follow-ups (do not block `c793e9`):
 ## Pass 6 result
 - Will: added persists-after-leaving/second-activation and sorcery-speed tests (7 will_scion tests pass in s_z). Stacking by value not distinguishable with Serra Angel (3 generic); skipped.
 - Remaining: Tangled Colony wither/-1/-1 counters; Yenna non-enchantment same name, CR 608.2b fizzle, Aura token on shroud host, Aura token with no legal host; then rerun Review-targets gate list (all woe::, rules_tests).
+
+## Pass 7 result
+- Tangled Colony: wither damage (2 Rats from Gray Ogre) and non-damage -1/-1 counters (0 Rats) tests added. Yenna: Aura token on a shroud host (CR 303.4f) added.
+- Not covered: Yenna non-enchantment same name, CR 608.2b fizzle, Aura token with no legal host (no card in pool makes these cheap to stage); Will stacking by value.
+- Gates: woe:: 594 pass, cargo fmt --check clean, coverage report 26/26 ready, no problems.
+- rules_tests (needs --features managym-test-support/fixtures with -p managym -p managym-test-support): 554 pass.
