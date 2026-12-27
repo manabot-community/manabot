@@ -3433,6 +3433,7 @@ impl Observation {
             | GameEvent::Connived { .. }
             | GameEvent::RingTempted { .. }
             | GameEvent::Investigated { .. }
+            | GameEvent::Foraged { .. }
             | GameEvent::GaveGift { .. }
             | GameEvent::AttackersDeclared { .. }
             | GameEvent::AttackersUnblocked { .. }

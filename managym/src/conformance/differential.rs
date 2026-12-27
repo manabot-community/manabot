@@ -7,13 +7,14 @@ use crate::{
     flow::{
         event::{DamageTarget, GameEvent},
         game::Game,
+        statics::Asker,
         turn::{CombatHitSource, DamageHistory, PlayerTurnHistory, RecordedCast, StepKind},
     },
     state::{
         ability::DayNight,
         game_object::{ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
-        predicate::GraveyardArrival,
+        predicate::{CardPredicate, GraveyardArrival},
         zone::ZoneType,
     },
 };
@@ -371,8 +372,18 @@ impl HistoryFold {
                 self.targeted
                     .insert((permanent_object(game, permanent)?, by_controller));
             }
-            GameEvent::PermanentSacrificed { controller, .. } => {
-                history[controller.0].permanents_sacrificed += 1
+            GameEvent::PermanentSacrificed {
+                controller,
+                object_id,
+                ..
+            } => {
+                history[controller.0].permanents_sacrificed += 1;
+                let was_food = game.recorded_object_matches_predicate(
+                    object_id,
+                    &CardPredicate::subtype("Food"),
+                    Asker::Rules,
+                );
+                history[controller.0].foods_sacrificed += u16::from(was_food);
             }
             GameEvent::LoyaltyAbilityActivated { player, .. } => {
                 history[player.0].loyalty_abilities_activated += 1
@@ -601,6 +612,7 @@ impl TurnHistory {
                 dilemmas_faced: actual.dilemmas_faced,
                 permanents_returned_to_hand: actual.permanents_returned_to_hand,
                 creatures_left: actual.creatures_left,
+                foods_sacrificed: actual.foods_sacrificed,
                 land_entered: false,
                 plus_one_counters_put_on_creatures: 0,
                 counters_put_on_creatures: 0,

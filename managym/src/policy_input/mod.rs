@@ -54,8 +54,8 @@ use crate::{
     state::{
         ability::Effect,
         card::{
-            CardDefId, DamageSource, DamageTransform, PrintedCharacteristics, RedirectTarget,
-            ReplacementEffect, Restriction, SpellProfile, StaticAbility,
+            CardDefId, DamageSource, PrintedCharacteristics, RedirectTarget, ReplacementEffect,
+            Restriction, SpellProfile, StaticAbility,
         },
         effect::{Affected, EffectDuration, Modification},
         game_object::{

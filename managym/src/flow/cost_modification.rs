@@ -45,7 +45,12 @@ fn mana_amount(amount: &ManaAmount, value: impl FnOnce(&EffectValue) -> i32) -> 
             ManaCost::default().with_generic(generic_amount(value(amount)))
         }
         ManaAmount::Mana(amount) => amount.clone(),
+        ManaAmount::Repeated { mana, count } => repeat_mana(mana, value(count)),
     }
+}
+
+fn repeat_mana(mana: &ManaCost, times: i32) -> ManaCost {
+    (0..times.clamp(0, i32::from(u8::MAX))).fold(ManaCost::default(), |sum, _| sum.plus(mana))
 }
 
 fn increase_spell_cost(
@@ -150,6 +155,9 @@ fn reduce_spell_cost(
         ManaAmount::Generic(amount) => ManaCost::default()
             .with_generic(generic_amount(value(amount).saturating_mul(multiplier))),
         ManaAmount::Mana(amount) if multiplier == 1 => amount.clone(),
+        ManaAmount::Repeated { mana, count } => {
+            repeat_mana(mana, value(count).saturating_mul(multiplier))
+        }
         ManaAmount::Mana(amount) => {
             (1..multiplier.min(i32::from(u8::MAX))).fold(amount.clone(), |sum, _| sum.plus(amount))
         }

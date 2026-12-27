@@ -483,7 +483,7 @@ impl PurposeProjection {
         projection: impl FnOnce() -> Option<&'a mut PurposeProjection>,
         a: &ManaSource,
         b: &ManaSource,
-        candidates: &[&Arc<Vec<PermanentId>>],
+        candidates: &[&ChosenCandidates],
     ) -> bool {
         if a.waterbend != b.waterbend
             || a.keyword != b.keyword
@@ -561,7 +561,7 @@ struct SourceClassCache<'a, V, K = u8> {
     model: &'a PaymentModel<'a>,
     obligations: &'a [Obligation],
     extra: &'a [SpendingContext],
-    candidates: Vec<&'a Arc<Vec<PermanentId>>>,
+    candidates: Vec<&'a ChosenCandidates>,
     projection: Option<PurposeProjection>,
     classes: Vec<(usize, K, V)>,
 }
@@ -760,13 +760,64 @@ impl CostBudget {
     }
 }
 
+/// Keep choice order for payment witnesses. Reservations share the same
+/// membership index, but change which sources are available to pay.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct ChosenCandidates(Arc<CandidateList>);
+
+#[derive(Debug, PartialEq, Eq, Hash)]
+struct CandidateList {
+    ordered: Vec<PermanentId>,
+    membership: Vec<u64>,
+}
+
+impl From<Vec<PermanentId>> for ChosenCandidates {
+    fn from(ordered: Vec<PermanentId>) -> Self {
+        let mut membership = Vec::new();
+        if ordered.len() >= 16 {
+            let words = ordered.iter().map(|id| id.0 / 64).max().unwrap_or(0) + 1;
+            // Sparse IDs must never allocate more than the list itself.
+            if words <= ordered.len() {
+                membership.resize(words, 0);
+                for id in &ordered {
+                    membership[id.0 / 64] |= 1 << (id.0 % 64);
+                }
+            }
+        }
+        Self(Arc::new(CandidateList {
+            ordered,
+            membership,
+        }))
+    }
+}
+
+impl ChosenCandidates {
+    fn contains(&self, id: &PermanentId) -> bool {
+        if self.0.membership.is_empty() {
+            return self.0.ordered.contains(id);
+        }
+        self.0
+            .membership
+            .get(id.0 / 64)
+            .is_some_and(|word| word & (1 << (id.0 % 64)) != 0)
+    }
+
+    fn iter(&self) -> std::slice::Iter<'_, PermanentId> {
+        self.0.ordered.iter()
+    }
+
+    fn len(&self) -> usize {
+        self.0.ordered.len()
+    }
+}
+
 /// "Tap N untapped [predicate] you control" or "Sacrifice [another]
 /// [predicate]" on a mana ability or an unpaid obligation.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct ChosenObjects {
     how: How,
     remaining: usize,
-    candidates: Arc<Vec<PermanentId>>,
+    candidates: ChosenCandidates,
 }
 
 impl ChosenObjects {
@@ -849,7 +900,7 @@ impl Obligation {
 }
 
 impl<C> Obligation<C> {
-    fn chosen_candidates(&self) -> Option<&Arc<Vec<PermanentId>>> {
+    fn chosen_candidates(&self) -> Option<&ChosenCandidates> {
         match self {
             Self::Choose(choice) => Some(&choice.candidates),
             _ => None,
@@ -1716,7 +1767,7 @@ impl SourcePolicy {
 struct PaymentSearch {
     /// Chosen-object sets of the root obligations; with the abilities' own sets
     /// they decide which sources are interchangeable.
-    root_chosen: Vec<Arc<Vec<PermanentId>>>,
+    root_chosen: Vec<ChosenCandidates>,
     /// Exact visited states (all states before `GROWTH`, and restriction-free
     /// canonical states after `GROWTH`).
     visited: FastHashSet<Arc<PaymentSearchState>>,
@@ -2681,8 +2732,8 @@ impl PaymentModel<'_> {
     /// obligations; membership in these sets is part of source identity.
     fn chosen_candidate_sets<'a>(
         &'a self,
-        extra: impl IntoIterator<Item = &'a Arc<Vec<PermanentId>>>,
-    ) -> Vec<&'a Arc<Vec<PermanentId>>> {
+        extra: impl IntoIterator<Item = &'a ChosenCandidates>,
+    ) -> Vec<&'a ChosenCandidates> {
         self.sources
             .iter()
             .flat_map(|source| &source.abilities)
@@ -3828,14 +3879,14 @@ impl PaymentModel<'_> {
             })
     }
 
-    // CR 602.2b. On independent activation-only boards, reserving a
-    // source cannot change the direct (pool and fixed mana) answer.
+    // CR 602.2b. On an independent board, reserving a source
+    // without fixed mana cannot change the direct (pool and fixed mana) answer.
     // Defer the reservation until we know whether the witness uses it.
     fn deferred_reservation(
         &self,
         query: &PaymentQuery<'_>,
         obligations: &[Obligation],
-    ) -> Option<PermanentId> {
+    ) -> Option<&ManaSource> {
         let [Some(SourceReservation::Owed {
             permanent,
             tap: true,
@@ -3855,12 +3906,14 @@ impl PaymentModel<'_> {
                     ..
                 }]
             )
-            && self.sources.iter().all(|source| source.fixed.is_none())
             && self
                 .sources
                 .iter()
                 .any(|source| source.permanent != permanent && !source.abilities.is_empty()))
-        .then_some(permanent)
+        .then_some(())?;
+        self.sources
+            .iter()
+            .find(|source| source.permanent == permanent && source.fixed.is_none())
     }
 
     fn exact_payable(
@@ -4002,19 +4055,22 @@ impl PaymentModel<'_> {
             };
             let mut path = search(model);
             if let Some(owed) = deferred {
-                let independent = path.as_ref().is_some_and(|steps| {
-                    steps.iter().all(|step| match step {
-                        PaymentStep::Fixed(id) | PaymentStep::Activate(id, _) => *id != owed,
+                // Reserving can only remove options. A failed search stays
+                // failed, and a witness avoiding the owed object still works.
+                let uses_owed = path.as_ref().is_some_and(|steps| {
+                    steps.iter().any(|step| match step {
+                        PaymentStep::Fixed(id)
+                        | PaymentStep::Activate(id, _)
+                        | PaymentStep::Waterbend(id)
+                        | PaymentStep::Convoke(id) => *id == owed.permanent,
+                        PaymentStep::Choose(object) => *object == owed.object,
                         PaymentStep::Spend
                         | PaymentStep::Output(_)
                         | PaymentStep::PayLife(_)
-                        | PaymentStep::PayLifeToAddMana => true,
-                        PaymentStep::Choose(_)
-                        | PaymentStep::Waterbend(_)
-                        | PaymentStep::Convoke(_) => false,
+                        | PaymentStep::PayLifeToAddMana => false,
                     })
                 });
-                if !independent {
+                if uses_owed {
                     path = search(&reserved_model());
                 }
             }
@@ -4022,10 +4078,13 @@ impl PaymentModel<'_> {
             crate::benchmark_payments::end_plan(&path);
             #[cfg(debug_assertions)]
             if share || deferred.is_some() {
-                debug_assert_eq!(
-                    path,
-                    reserved_model().search(query.pool.clone(), obligations.to_vec(), query.policy)
-                );
+                let reserved =
+                    reserved_model().search(query.pool.clone(), obligations.to_vec(), query.policy);
+                if share {
+                    debug_assert_eq!(path, reserved);
+                } else {
+                    debug_assert_eq!(path.is_some(), reserved.is_some());
+                }
             }
             path.is_some()
         };
@@ -8519,9 +8578,10 @@ impl Game {
                 .is_some_and(|payment| payment.choice_funds_payment(&pool, &obligations));
         // Share only feasibility within this menu. A submitted object always
         // gets its own pinned search, even if another choice was equivalent.
-        let mut classes =
-            (selected.is_none() && choice.how == How::Exiled && model.coupled.is_some())
-                .then(|| SourceClassCache::new(&model, &obligations, &[]));
+        let mut classes = (selected.is_none()
+            && choice.candidates.len() > 1
+            && (model.coupled.is_none() || choice.how == How::Exiled))
+            .then(|| SourceClassCache::new(&model, &obligations, &[]));
         model
             .sources
             .iter()
@@ -8543,8 +8603,18 @@ impl Game {
                 let Some(classes) = &mut classes else {
                     return probe();
                 };
-                let value = self.object_mana_value(source.object);
-                classes.transition_payable(self, index, value, probe)
+                if model.coupled.is_some() {
+                    let value = self.object_mana_value(source.object);
+                    return classes.transition_payable(self, index, value, probe);
+                }
+                // The uncoupled solver sees only the source's payment profile.
+                if let Some(payable) = classes.get(index, 0) {
+                    debug_assert_eq!(payable, probe(), "chosen cost source {index}");
+                    return payable;
+                }
+                let payable = probe();
+                classes.insert(index, 0, payable);
+                payable
             })
             .map(|(_, source)| Action::SelectCard {
                 player,

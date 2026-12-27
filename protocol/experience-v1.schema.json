@@ -2430,6 +2430,12 @@
           "description": "This player has flipped a coin this turn (CR 705), whether or not\ntheir flip was replaced.",
           "type": "boolean"
         },
+        "foods_sacrificed": {
+          "description": "Food permanents this player sacrificed (CR 701.21a, 111.10b), by\nlast known information (CR 608.2h).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "land_entered": {
           "description": "A land entered the battlefield under this player's control.",
           "type": "boolean"

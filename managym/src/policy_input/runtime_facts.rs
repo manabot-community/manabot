@@ -374,6 +374,7 @@ fn player_history(
     count!(DilemmasFaced);
     count!(PermanentsReturnedToHand);
     count!(CreaturesLeft);
+    count!(FoodsSacrificed);
     count!(SpellsCast);
 
     for (fact, enabled, spelling) in [
