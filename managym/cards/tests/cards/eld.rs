@@ -4072,21 +4072,36 @@ fn fires_of_invention_counts_an_adventure_and_its_creature_as_two_spells() {
 #[test]
 fn fires_of_invention_cap_blocks_a_cascade_cast_during_resolution() {
     let (mut s, ids) = fires_with_lands(4, &["Gray Ogre", "Bloodbraid Elf"]);
+    crate::support::game::pin_library_top(&mut s, 0, &["Gray Ogre"]);
     cast_free(&mut s, ids[0]);
     settle(&mut s);
     cast_card(&mut s, ids[1]);
-    for _ in 0..6 {
+    for _ in 0..12 {
         if s.action_space().kind != ActionSpaceKind::Priority {
+            panic!("cascade must not offer a cast: {:?}", s.action_space());
+        }
+        if s.game().state.stack_objects.is_empty() {
             break;
         }
         s.pass_priority();
     }
-    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Bloodbraid Elf").len(), 1);
     assert_eq!(
-        s.game().state.stack_objects.len(),
-        0,
-        "the cap leaves the cascade without a cast"
+        s.battlefield_permanents_named(0, "Gray Ogre").len(),
+        1,
+        "the cascaded Gray Ogre was not cast"
     );
+}
+
+/// XMage: the exiled land is never played, so the controller's land count is unchanged.
+#[test]
+fn robber_of_the_rich_exiled_land_adds_no_land_to_the_battlefield() {
+    let (mut s, _, cards) = robber_attacks(&["Forest", "Gray Ogre"], false);
+    assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Exile));
+    s.advance_to_phase(managym::flow::turn::PhaseKind::PostcombatMain);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!crate::support::inspect::can_play_land(&s, cards[0]));
+    assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 0);
 }
 
 /// Oracle ruling (2019-10-04): a flashback permission still costs its
