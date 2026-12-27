@@ -11063,6 +11063,29 @@ mod richer_rooms {
             .any(|t| t.as_str() == "Reflection"));
     }
 
+    /// Mirror Room ruling (CR 707.2, 111.3): a copy of a token copies the
+    /// token's original characteristics, not counters or later changes.
+    #[test]
+    fn mirror_room_copy_of_a_token_uses_the_tokens_original_characteristics() {
+        let mut s = five_color_setup(&[MIRROR]);
+        s.game_mut()
+            .create_token("token.glimmer", PlayerId(0))
+            .unwrap();
+        let glimmer = s.battlefield_permanents_named(0, "Glimmer Token")[0];
+        set_counters(&mut s, glimmer, CounterKind::PlusOnePlusOne, 2);
+        cast(&mut s, MIRROR, SpellProfile::SplitLeft);
+        reach_target(&mut s);
+        assert!(s.choose_target(Target::Permanent(glimmer)));
+        settle(&mut s);
+        let copies = s.battlefield_permanents_named(0, "Glimmer Token");
+        assert_eq!(copies.len(), 2);
+        let copy = *copies.iter().find(|c| **c != glimmer).unwrap();
+        assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
+        let c = s.game().characteristics(copy);
+        assert_eq!((c.power, c.toughness), (1, 1));
+        assert!(c.subtypes.iter().any(|t| t.as_str() == "Reflection"));
+    }
+
     #[test]
     fn painters_studio_exiles_two_cards_you_may_play() {
         let mut s = five_color_setup(&[STUDIO]);
