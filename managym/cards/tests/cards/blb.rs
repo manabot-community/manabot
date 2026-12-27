@@ -14223,7 +14223,7 @@ mod creatures_part_four_interactions {
 mod sorceries_part_two {
     use super::*;
     use crate::support::{
-        game::{clear_hand},
+        game::clear_hand,
         inspect::{card_of, hand, library},
         play::target_opponent,
     };
@@ -15515,7 +15515,9 @@ mod review_gaps {
         play::choose,
     };
 
-    fn portent_with_two_revealed(then: impl FnOnce(&mut Scenario, &[ObjectId])) -> (Scenario, Vec<ObjectId>) {
+    fn portent_with_two_revealed(
+        then: impl FnOnce(&mut Scenario, &[ObjectId]),
+    ) -> (Scenario, Vec<ObjectId>) {
         let mut s = five_color_setup(&["Portent of Calamity", "Mountain", "Gray Ogre"]);
         let pins = pin_top(&mut s, &["Mountain", "Gray Ogre"]);
         cast(&mut s, "Portent of Calamity");
@@ -15563,11 +15565,17 @@ mod review_gaps {
     fn pearl_of_wisdom_costs_one_less_with_an_otter() {
         let mut s = five_color_setup(&["Otterball Antics", "Pearl of Wisdom"]);
         let pearl = crate::support::game::move_to_hand(&mut s, "Pearl of Wisdom");
-        assert!(!crate::support::play::castable_with_pool(&mut s, "1U", pearl));
-        assert!(crate::support::play::castable_with_pool(&mut s, "2U", pearl));
+        assert!(!crate::support::play::castable_with_pool(
+            &mut s, "1U", pearl
+        ));
+        assert!(crate::support::play::castable_with_pool(
+            &mut s, "2U", pearl
+        ));
         cast(&mut s, "Otterball Antics");
         settle(&mut s);
-        assert!(crate::support::play::castable_with_pool(&mut s, "1U", pearl));
+        assert!(crate::support::play::castable_with_pool(
+            &mut s, "1U", pearl
+        ));
     }
 
     #[test]

@@ -14645,3 +14645,38 @@ fn revealed_cost_card_stays_public_and_pinned_while_the_spell_is_on_the_stack() 
         game.state[giant].definition_id
     );
 }
+
+#[test]
+fn pawprint_modes_project_remaining_budget_and_weights_in_both_layouts() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Season of the Burrow"]);
+    let spell = hand_card(&mut game, player, "Season of the Burrow");
+    *game.state.mana_pool_mut(player) = Mana::parse("3WW").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
+    );
+    assert_eq!(game.action_space().unwrap().kind, crate::agent::action::ActionSpaceKind::Modal);
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        assert_eq!(input.ask.remaining, Some(5), "frames={frames}");
+    }
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 0, .. })
+    });
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        assert_eq!(input.ask.remaining, Some(4), "frames={frames}");
+        assert_eq!(
+            offers(&input).count(),
+            game.action_space().unwrap().actions.len()
+        );
+    }
+    // The fork replays the same remaining budget from the same commitments.
+    let fork = game.fork_unobserved();
+    assert_eq!(
+        admitted_input(&fork, true).ask.remaining,
+        admitted_input(&game, true).ask.remaining
+    );
+}
