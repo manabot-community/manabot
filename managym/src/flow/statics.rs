@@ -2452,9 +2452,13 @@ impl Game {
 
     /// Creature types a creature spell's controller's statics give it.
     pub(crate) fn spell_creature_types(&self, object: ObjectId) -> Vec<String> {
-        let controller = self
-            .spell_controller(object)
-            .unwrap_or(self.state[object].owner);
+        // A departed spell without LKI keeps its owner from provenance (CR 400.7).
+        let controller = self.spell_controller(object).unwrap_or_else(|| {
+            self.state
+                .objects
+                .provenance(object)
+                .map_or_else(|| self.state[object].owner, |(_, owner, _)| owner)
+        });
         self.off_battlefield_creature_types(controller)
     }
 
