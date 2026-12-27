@@ -10917,3 +10917,141 @@ fn marina_vendrell_takes_every_enchantment_from_the_top_seven_to_hand() {
         .collect();
     assert!(!names.iter().any(|n| n == "Gray Ogre" || n == "Hill Giant"));
 }
+
+fn miasma_demon_setup(hand_ogres: usize) -> (Scenario, PermanentId, PermanentId) {
+    let mut s =
+        five_color_unfunded_setup(&["Miasma Demon", "Gray Ogre", "Gray Ogre", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(1, "Hill Giant");
+    for _ in 0..hand_ogres {
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    }
+    let demon = library_card(&s, 0, "Miasma Demon");
+    move_card(&mut s, demon, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    (s, giant, ogre)
+}
+
+fn miasma_discard(s: &mut Scenario, n: usize) {
+    for _ in 0..n {
+        let pick = s
+            .action_space()
+            .actions
+            .iter()
+            .find_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .unwrap();
+        select_card(s, pick);
+    }
+}
+
+fn miasma_choose(s: &mut Scenario, target: PermanentId) {
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    let idx = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == target))
+        .unwrap();
+    s.step_action(idx);
+}
+
+#[test]
+fn miasma_demon_discards_n_then_targets_up_to_n_creatures() {
+    let (mut s, giant, other) = miasma_demon_setup(2);
+    let hand_before = hand(&s, 0).len();
+    miasma_discard(&mut s, 2);
+    assert_eq!(hand(&s, 0).len(), hand_before - 2);
+    miasma_choose(&mut s, giant);
+    miasma_choose(&mut s, other);
+    resolve_top(&mut s);
+    assert_eq!(creature_stats(&s, giant), (1, 1));
+    assert_eq!(creature_stats(&s, other), (1, 1));
+}
+
+#[test]
+fn miasma_demon_discarding_one_allows_one_target() {
+    let (mut s, giant, other) = miasma_demon_setup(2);
+    miasma_discard(&mut s, 1);
+    // The "may" ends the selection after one card.
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    miasma_choose(&mut s, giant);
+    // One discard allows one target: the offer closes without a second.
+    assert_ne!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    resolve_top(&mut s);
+    assert_eq!(creature_stats(&s, giant), (1, 1));
+    assert_eq!(creature_stats(&s, other), (3, 3));
+}
+
+/// Nashi attacks unblocked while the top two cards are `top`; `take` names the
+/// milled cards put into hand. Returns the hand names and Nashi's power.
+fn nashi_attack(top: [&str; 2], take: &[&str]) -> (Vec<String>, i32) {
+    let mut s = five_color_unfunded_setup(&[
+        "Nashi, Searcher in the Dark",
+        "Dracogenesis",
+        "Norin, Swift Survivalist",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    pin_top(&mut s, &top);
+    let nashi = s.force_permanent_on_battlefield(0, "Nashi, Searcher in the Dark");
+    clear_summoning_sickness(&mut s, nashi);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[nashi]);
+    for _ in 0..12 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    for name in take {
+        let pick = s
+            .action_space()
+            .actions
+            .iter()
+            .find_map(|a| match a {
+                Action::SelectCard { object, .. } if s.game().state[*object].name == *name => {
+                    Some(*object)
+                }
+                _ => None,
+            })
+            .unwrap();
+        select_card(&mut s, pick);
+    }
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    settle(&mut s);
+    let names = hand(&s, 0)
+        .iter()
+        .map(|id| s.game().state[*id].name.to_string())
+        .collect();
+    (names, creature_stats(&s, nashi).0)
+}
+
+#[test]
+fn nashi_takes_milled_legendary_and_enchantment_cards_without_a_counter() {
+    let (hand, power) = nashi_attack(
+        ["Dracogenesis", "Norin, Swift Survivalist"],
+        &["Dracogenesis", "Norin, Swift Survivalist"],
+    );
+    assert!(hand.iter().any(|n| n == "Dracogenesis"));
+    assert!(hand.iter().any(|n| n == "Norin, Swift Survivalist"));
+    assert_eq!(power, 2);
+}
+
+#[test]
+fn nashi_gets_a_counter_when_it_takes_none_even_with_matches_milled() {
+    let (hand, power) = nashi_attack(["Dracogenesis", "Gray Ogre"], &[]);
+    assert!(!hand.iter().any(|n| n == "Dracogenesis"));
+    assert_eq!(power, 3);
+}
+
+#[test]
+fn nashi_with_no_legendary_or_enchantment_milled_gets_a_counter() {
+    let (_, power) = nashi_attack(["Gray Ogre", "Hill Giant"], &[]);
+    assert_eq!(power, 3);
+}

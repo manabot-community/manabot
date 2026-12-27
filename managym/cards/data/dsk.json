@@ -3844,6 +3844,59 @@
     "text_box": "When Marina Vendrell enters, reveal the top seven cards of your library. Put all enchantment cards from among them into your hand and the rest on the bottom of your library in a random order.\n{T}: Lock or unlock a door of target Room you control. Activate only as a sorcery."
   },
   {
+    "key": "dsk.miasma_demon",
+    "scryfall_id": "b1df6475-e1e8-4ef3-a7b2-919d5f121c57",
+    "name": "Miasma Demon",
+    "mana_cost": "{4}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Demon"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "min": 1,
+              "max": {"value": "Objects", "of": {"Zone": "Hand"}},
+              "may": true,
+              "effects": [
+                {"effect": "DiscardCards", "what": "Selected"},
+                {
+                  "effect": "WhenYouDo",
+                  "x": {"value": "Objects", "of": "CardsThisWay"},
+                  "program": [
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {
+                        "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                        "max": 2147483647,
+                        "max_value": "X"
+                      },
+                      "effects": [
+                        {
+                          "effect": "ApplyContinuous",
+                          "affected": "Targets",
+                          "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
+                          "duration": "EndOfTurn"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, you may discard any number of cards. When you do, up to that many target creatures each get -2/-2 until end of turn."
+  },
+  {
     "key": "dsk.midnight_mayhem",
     "scryfall_id": "4fc0b94f-08b3-4fb6-9b09-2f3a215203ca",
     "name": "Midnight Mayhem",
@@ -3952,6 +4005,44 @@
       }
     ],
     "text_box": "Whenever you attack, target attacking creature gets +1/+0 and gains first strike until end of turn."
+  },
+  {
+    "key": "dsk.nashi_searcher_in_the_dark",
+    "scryfall_id": "ade8fc6f-efaa-4a24-96d8-99ef5026cd74",
+    "name": "Nashi, Searcher in the Dark",
+    "mana_cost": "{U}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Rat", "Ninja", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {"effect": "MillCards", "count": "TriggeringAmount"},
+            {
+              "effect": "SelectCards",
+              "from": "CardsThisWay",
+              "predicate": {"any_of": [{"supertype": "Legendary"}, {"card_type": "Enchantment"}]},
+              "max": 99,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}],
+              "if_declined": [
+                {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace\nWhenever Nashi deals combat damage to a player, you mill that many cards. You may put any number of legendary and/or enchantment cards from among them into your hand. If you put no cards into your hand this way, put a +1/+1 counter on Nashi."
   },
   {
     "key": "dsk.norin_swift_survivalist",
