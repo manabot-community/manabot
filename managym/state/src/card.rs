@@ -1244,6 +1244,13 @@ pub enum DamageTransform {
     /// prevention, once per prevented event, by the replacement's source.
     /// Nothing is dealt when the damage can't be prevented (CR 615.12).
     PreventAndRetaliate,
+    /// "Prevent that damage and each opponent mills that many cards" (CR
+    /// 615.1, 615.5): `who` is relative to the replacement's controller. The
+    /// mill is the damage that would have been dealt, so it still happens
+    /// when damage can't be prevented (CR 615.12) and the damage is dealt.
+    PreventAndMill {
+        who: Actor,
+    },
     /// Put that many counters on the recipient instead of dealing damage
     /// (CR 614.6). This applies even when damage can't be prevented.
     ReplaceWithCounters(CounterKind),
@@ -1298,6 +1305,7 @@ impl DamageTransform {
             | Self::PreventAndRemoveCounters { .. }
             | Self::PreventAndAddCounters { .. }
             | Self::PreventAndRetaliate
+            | Self::PreventAndMill { .. }
             | Self::PreventNext { .. }
             | Self::PreventNextAmount(_) => true,
             Self::Double
@@ -1322,6 +1330,7 @@ impl DamageTransform {
         matches!(
             self,
             Self::PreventAndRemoveCounters { .. }
+                | Self::PreventAndMill { .. }
                 | Self::PreventAndAddCounters {
                     amount: PreventionCounterAmount::Fixed(_),
                     ..

@@ -5415,6 +5415,27 @@
     "text_box": "Haste\n{1}, {T}: Create a token that's a copy of another target creature you control, except it's a 1/1 red Balloon creature in addition to its other colors and types and it has flying and haste. Sacrifice it at the beginning of the next end step. Activate only as a sorcery."
   },
   {
+    "key": "dsk.the_mindskinner",
+    "scryfall_id": "7f1bb4c5-99be-46cc-ad54-7affb5f0144c",
+    "name": "The Mindskinner",
+    "mana_cost": "{U}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Nightmare"],
+    "power": 10,
+    "toughness": 1,
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBeBlocked"}],
+    "replacement_effects": [
+      {
+        "replace": "ModifyDamage",
+        "source": {"Matching": {"whose": {"controlled_by": "You"}}},
+        "recipient": {"Matching": {"players": "Opponent"}},
+        "transform": {"PreventAndMill": {"who": "Opponent"}}
+      }
+    ],
+    "text_box": "The Mindskinner can't be blocked.\nIf a source you control would deal damage to an opponent, prevent that damage and each opponent mills that many cards."
+  },
+  {
     "key": "dsk.the_swarmweaver",
     "scryfall_id": "9b8fbdac-e3bb-4b6b-b210-febb23846c23",
     "name": "The Swarmweaver",

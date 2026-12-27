@@ -11053,3 +11053,79 @@ fn sawblade_skinripper_stays_quiet_when_nothing_was_sacrificed() {
     settle(&mut s);
     assert_eq!(s.life(1), before);
 }
+
+fn library_len(s: &Scenario, owner: usize) -> usize {
+    s.game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, PlayerId(owner))
+        .len()
+}
+
+/// Player 0 casts Lightning Bolt at `target` and it resolves.
+fn bolt_at(s: &mut Scenario, target: Target) {
+    let spell = force_new_card_in_hand(s, 0, "Lightning Bolt");
+    cast_card(s, spell);
+    assert!(s.choose_target(target));
+    spend_colorless(s);
+    resolve_top(s);
+}
+
+#[test]
+fn the_mindskinner_mills_the_opponent_for_noncombat_damage_instead_of_dealing_it() {
+    let mut s = five_color_setup(&["The Mindskinner", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "The Mindskinner");
+    let before = library_len(&s, 1);
+    bolt_at(&mut s, Target::Player(PlayerId(1)));
+    s.assert_life(1, 20);
+    assert_eq!(library_len(&s, 1), before - 3);
+}
+
+#[test]
+fn the_mindskinner_ignores_damage_to_its_controller_and_to_creatures() {
+    let mut s = five_color_setup(&["The Mindskinner", "Lightning Bolt", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "The Mindskinner");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let before = library_len(&s, 1);
+    bolt_at(&mut s, Target::Permanent(ogre));
+    assert_eq!(library_len(&s, 1), before);
+    assert_ne!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+    bolt_at(&mut s, Target::Player(PlayerId(0)));
+    s.assert_life(0, 17);
+    assert_eq!(library_len(&s, 1), before);
+}
+
+#[test]
+fn the_mindskinner_mills_for_combat_damage_and_deals_none() {
+    let mut s = five_color_setup(&["The Mindskinner"]);
+    let skinner = s.force_permanent_on_battlefield(0, "The Mindskinner");
+    clear_summoning_sickness(&mut s, skinner);
+    let before = library_len(&s, 1);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[skinner]);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.assert_life(1, 20);
+    assert_eq!(library_len(&s, 1), before - 10);
+}
+
+#[test]
+fn the_mindskinner_mills_and_deals_damage_when_damage_cant_be_prevented() {
+    use managym::state::{
+        ability::DamageKind,
+        effect::{Affected, EffectDuration},
+    };
+    let mut s = five_color_setup(&["The Mindskinner", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "The Mindskinner");
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [Affected::Player(PlayerId(0))],
+        Modification::DamageCantBePrevented(DamageKind::Any),
+        EffectDuration::EndOfTurn,
+    );
+    let before = library_len(&s, 1);
+    bolt_at(&mut s, Target::Player(PlayerId(1)));
+    s.assert_life(1, 17);
+    assert_eq!(library_len(&s, 1), before - 3);
+}
