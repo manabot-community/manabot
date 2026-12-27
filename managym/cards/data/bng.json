@@ -84,6 +84,39 @@
     "text_box": "Vigilance\nWhenever Brimaz attacks, create a 1/1 white Cat Soldier creature token with vigilance that's attacking.\nWhenever Brimaz blocks a creature, create a 1/1 white Cat Soldier creature token with vigilance that's blocking that creature."
   },
   {
+    "key": "bng.courser_of_kruphix",
+    "scryfall_id": "da5a807f-58e8-4d92-a61c-47bb9b28977f",
+    "name": "Courser of Kruphix",
+    "mana_cost": "{1}{G}{G}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Centaur"],
+    "power": 2,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      }
+    ],
+    "statics": [
+      "RevealLibraryTop",
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "LibraryTop", "owner": "You"},
+        "who": "You",
+        "terms": {"predicate": {"card_type": "Land"}, "play_lands": true}
+      }
+    ],
+    "text_box": "Play with the top card of your library revealed.\nYou may play lands from the top of your library.\nLandfall — Whenever a land you control enters, you gain 1 life."
+  },
+  {
     "key": "bng.mogis_god_of_slaughter",
     "scryfall_id": "2a0417bf-b735-46d7-9985-2d991051020f",
     "name": "Mogis, God of Slaughter",
