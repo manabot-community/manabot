@@ -177,7 +177,10 @@ fn found_footage_pins_the_opponents_face_down_creature_across_sampled_worlds() {
             }
         }
     }
-    assert!(resampled_without, "without Found Footage the card is hidden");
+    assert!(
+        resampled_without,
+        "without Found Footage the card is hidden"
+    );
 }
 
 #[test]

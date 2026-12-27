@@ -2461,15 +2461,12 @@ impl Game {
         object: ObjectId,
         caster: Option<PlayerId>,
     ) -> Vec<String> {
-        let controller = self
-            .spell_controller(object)
-            .or(caster)
-            .unwrap_or_else(|| {
-                self.state
-                    .objects
-                    .provenance(object)
-                    .map_or_else(|| self.state[object].owner, |(_, owner, _)| owner)
-            });
+        let controller = self.spell_controller(object).or(caster).unwrap_or_else(|| {
+            self.state
+                .objects
+                .provenance(object)
+                .map_or_else(|| self.state[object].owner, |(_, owner, _)| owner)
+        });
         self.off_battlefield_creature_types(controller)
     }
 

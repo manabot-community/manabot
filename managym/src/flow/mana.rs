@@ -5212,15 +5212,18 @@ impl Game {
     ) -> Vec<TapUse> {
         // An assisting tap, another chosen cost, or a board that reads taps
         // can tell apart creatures that make the same mana.
-        let mana_only = self.unpriced_spell_cost(player, object, cast).is_some_and(|cost| {
-            self.spell_help_source(object, cast, &cost)
-                .live(self, player)
-                .is_empty()
-        }) && self
-            .spell_cost_branches(object, cast)
-            .iter()
-            .flatten()
-            .all(|part| matches!(part, CostComponent::Mana { .. }))
+        let mana_only = self
+            .unpriced_spell_cost(player, object, cast)
+            .is_some_and(|cost| {
+                self.spell_help_source(object, cast, &cost)
+                    .live(self, player)
+                    .is_empty()
+            })
+            && self
+                .spell_cost_branches(object, cast)
+                .iter()
+                .flatten()
+                .all(|part| matches!(part, CostComponent::Mana { .. }))
             && !self
                 .with_layer_board(|board| board.arithmetic)
                 .stateful_tap();

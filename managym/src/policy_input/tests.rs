@@ -14305,7 +14305,9 @@ fn leyline_of_transformation_types_a_foreign_cast_by_its_caster() {
         game.spell_creature_types(enemy_ogre, Some(PlayerId(0))),
         ["Ally"]
     );
-    assert!(game.spell_creature_types(enemy_ogre, Some(PlayerId(1))).is_empty());
+    assert!(game
+        .spell_creature_types(enemy_ogre, Some(PlayerId(1)))
+        .is_empty());
 }
 
 /// CR 613.1d: a disclosed creature card in hand carries the type Leyline of
@@ -14430,5 +14432,48 @@ fn spent_warped_space_projects_on_its_own_room_in_policy_input() {
             2,
             "{card_frames}"
         );
+    }
+}
+
+/// CR 708.5: Found Footage's controller sees the opponent's face-down
+/// creature's definition in both card-frame layouts; the permission is not
+/// symmetric and ends when the artifact leaves. (With two seats a turn
+/// controller's shared view, CR 724.4, adds no viewer: the controlled seat is
+/// either the Footage owner, who already sees it, or the manifest's owner.)
+#[test]
+fn found_footage_exposes_the_opponents_face_down_creature_to_its_controller() {
+    let mut game = priority_fixture(&["Found Footage", "Gray Ogre"]);
+    let footage_owner = PlayerId(0);
+    let hidden_owner = PlayerId(1);
+    let ogre = hand_card(&mut game, hidden_owner, "Gray Ogre");
+    let ogre_definition = game.state[ogre].definition_id.0 as u32;
+    hand_card(&mut game, footage_owner, "Found Footage");
+    let footage = game
+        .scenario_force_battlefield(footage_owner, "Found Footage", true)
+        .unwrap();
+    game.manifest(ogre, hidden_owner);
+    game.scenario_refresh_priority().unwrap();
+    let seen = |game: &Game, viewer: PlayerId, card_frames: bool| {
+        let input = project_for_player(game, viewer, usize::MAX, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap();
+        let faces: Vec<_> = input
+            .nodes
+            .iter()
+            .filter(|node| matches!(&node.data, NodeData::Object(data) if data.face_down == 1))
+            .map(|node| node.definition)
+            .collect();
+        assert_eq!(faces.len(), 1, "one face-down creature");
+        faces[0]
+    };
+    let mut gone = game.clone();
+    let object = gone.state.permanents[footage].as_ref().unwrap().object;
+    gone.move_object(object, ZoneType::Graveyard);
+    gone.scenario_refresh_priority().unwrap();
+    for card_frames in [false, true] {
+        let with = seen(&game, footage_owner, card_frames);
+        assert_eq!(with, Some(ogre_definition), "frames={card_frames}");
+        assert_eq!(seen(&gone, footage_owner, card_frames), None);
     }
 }
