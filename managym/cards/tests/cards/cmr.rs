@@ -13,7 +13,9 @@ use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::turn::StepKind,
     state::{
-        ability::{Ability, Effect, EffectValue, PlayerSelector, TriggerCondition, TriggerSubject},
+        ability::{
+            Effect, EffectValue, PlayerSelector, TriggerCondition, TriggerSubject, TriggeredAbility,
+        },
         card::{InsetSpell, PrintedCharacteristics, SpellProfile, StaticAbility},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::ManaCost,
@@ -1084,7 +1086,7 @@ fn an_aura_entering_attached_becomes_attached() {
     inject_ability(
         &mut s,
         watcher_card,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::BecomesAttached {
                 subject: TriggerSubject::Matching {

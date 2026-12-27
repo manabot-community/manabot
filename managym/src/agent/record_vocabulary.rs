@@ -321,6 +321,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     dilemmas_faced: 1,
     permanents_returned_to_hand: 1,
     creatures_left: 1,
+    foods_sacrificed: 1,
 };
 
 fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
@@ -352,10 +353,11 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         state::{
             ability::{
-                Ability, AbilityOrigin, AbilityTarget, Actor, BoundController, Condition,
-                DamageKind, DamageRecipientFilter, DayNight, Effect, EffectValue, EffectiveTrigger,
+                AbilityOrigin, AbilityTarget, Actor, BoundController, Condition, DamageKind,
+                DamageRecipientFilter, DayNight, Effect, EffectValue, EffectiveTrigger,
                 HistoryTurn, KeywordAction, LibraryEnd, ObjectClause, ObjectSelector, PaymentCost,
-                StackAbilityKind, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, Whose,
+                StackAbilityKind, TargetSpec, TriggerCondition, TriggerSubject, TriggeredAbility,
+                TurnCount, Whose,
             },
             binding::ZoneSelection,
             card::{
@@ -405,9 +407,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         predicate: creature(),
         another: true,
         attached_to_source: false,
+        distinct_names: true,
     };
     let activated = || Box::new(ActivatedAbilityDefinition::default());
-    let triggered = || Box::new(Ability::enters(Vec::new()));
+    let triggered = || Box::new(TriggeredAbility::enters(Vec::new()));
     let static_ability = || Box::new(StaticAbility::CantBeCountered);
     let help = Help {
         waterbend: 1,
@@ -548,7 +551,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, FaceDown, SplitLeft, SplitRight, Prototype, Swapped(TextSwap::Cleave));
     register_rules::<SpellProfile>(out, &SpellProfile::Swapped(TextSwap::Overload));
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);
-    witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld, Blighted, Exerted, Chosen, LibraryBottom, CounterRemoved(counter), Unattached);
+    witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld, Blighted, Exerted, Chosen, LibraryBottom, CounterRemoved(counter), Unattached, Revealed);
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
         Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile, Casualty, Conspire,
@@ -570,6 +573,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             what: ObjectSelector::Selected,
         },
     );
+    register_rules(
+        out,
+        &Effect::GiveGift {
+            to: crate::state::ability::PlayerSelector::EachOpponent,
+            gift: crate::state::card::GiftKind::Card,
+        },
+    );
     register_rules(out, &Effect::Enlist);
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, TurnCount;
@@ -578,7 +588,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         SpellsCast, PlusOneCountersPutOnCreatures, CountersPutOnCreatures, DamageTaken, CombatDamageTaken,
         NoncombatDamageTaken, PlaysOutsideHand,
         CardsLeftGraveyard, CardsPutIntoExile, TokensCreated, DilemmasFaced,
-        PermanentsReturnedToHand, CreaturesLeft,
+        PermanentsReturnedToHand, CreaturesLeft, FoodsSacrificed,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
     register_rules(
@@ -597,7 +607,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, DamageKind; Any, Combat, Noncombat);
     witnesses!(out, KeywordAction;
         Search, Scry, Surveil, Connive, Waterbend, Earthbend, Firebend, Airbend, Discard,
-        Proliferate, FaceDilemma, Investigate,
+        Proliferate, FaceDilemma, Investigate, Forage, GiveGift,
     );
     for kind in Restriction::ALL {
         register_rules(out, &kind);
@@ -621,6 +631,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, StaticScope;
         Matching { whose, predicate: predicate(), another: true },
         This, Attached, AttachedToThis(predicate()), SpellsYouControl(creature()), AllObjects,
+        YourCreaturesAndCreatureCards,
         AttackingYou(creature()), AttackingOpponent(creature()), AttackingEnchantedPlayer,
     );
     witnesses!(out, EntryScope;
@@ -706,6 +717,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Any,
         Permanent(Box::new(TriggerSubject::This)),
         EnchantedPlayer,
+        OnlyTargetPermanent(Box::new(TriggerSubject::This)),
     );
     witnesses!(out, PreventionCounterRecipient; DamagedPermanent, PreventionSource);
     witnesses!(out, PreventionCounterAmount; PreventedDamage, Fixed(1));
@@ -731,9 +743,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ReplaceWithCounters(counter),
         RedirectNext { amount: 1, to: RedirectTarget::Selected },
     );
-    witnesses!(out, RedirectTarget; Selected, ; omit Exact);
+    witnesses!(out, RedirectTarget; Selected, ; omit Exact, ExactPlayer);
     witnesses!(out, PlayDuration;
-        ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, WhileInZone, UntilAnotherExiledWithSource,
+        ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, UntilYourNextTurn, WhileInZone, UntilAnotherExiledWithSource,
         WhileControllingSource, WhileSourceOnBattlefield, WhileSourceFunctions, WhileInExileAfterThisTurn,
     );
     witnesses!(out, PlayFace; Any, FrontOnly, TransformedBack, AdventureOnly, BestowOnly);
@@ -748,6 +760,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &CandidateEffect::ReboundExile);
     register_rules(out, &CandidateEffect::BuybackHand);
     register_rules(out, &CandidateEffect::MadnessExile);
+    register_rules(out, &CandidateEffect::Dredge(3));
     witnesses!(out, ManaSpending; AnyColor, AnyType);
     witnesses!(out, CreatureTypes;
         Listed(vec!["Wizard".into()]),
@@ -952,6 +965,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         SetEnchant(Box::new(crate::state::effect::EnchantCreature::Selected(ObjectSelector::Moved))),
         LoyaltyAtInstantSpeed(predicate()),
         CantCast(predicate()),
+        CantActivate(predicate()),
         CantDrawMoreThan(1),
         ExtraLoyaltyActivations(2),
         AttackTax(ManaCost::parse("{2}")),
@@ -981,7 +995,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             UnlimitedLandPlays,
             NextCreatureCastFlash, NextSpellFree, NextSpellHasStorm, CreatureRule, BlockRestriction,
             LifeTotalCantChange, PayLifeToAddMana, ExileLibraryInsteadOfPayLife,
-            CantActivatePowerUp, CantGainLife, CantDraw, CastOnlyFromHand, CastOnlyAsSorcery, CantCastOrActivateNonmana, CantCastOrActivate, HandRevealed,
+            CantActivatePowerUp, CantGainLife, CantDraw, CastOnlyFromHand, CantPlayFromHand, CastOnlyAsSorcery, CantCastOrActivateNonmana, CantCastOrActivate, HandRevealed,
             FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation, ExtraBoastActivation,
             SeesOpponentsHands, ControlledWhileSearchingLibrary, SearchedCardsExiled, PayLifeForMana,
             CantLoseAndOpponentsCantWin, DamageLifeFloor,
@@ -1120,6 +1134,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                     Entwine,
                     Gift(crate::state::card::GiftKind::Card),
                     Gift(crate::state::card::GiftKind::TappedFish),
+                    Gift(crate::state::card::GiftKind::Food),
                     Offspring,
                     Buyback,
                     Squad,
@@ -1191,6 +1206,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             plotted: true,
             harmonize: true,
             adventure_only: true,
+            until_next_turn_of: Some(true),
         },
     );
     register_rules(
@@ -1233,6 +1249,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
     );
     register_rules(out, &GameEvent::Investigated { player });
+    register_rules(out, &GameEvent::Foraged { player });
+    register_rules(out, &GameEvent::GaveGift { player });
     register_rules(out, &GameEvent::LibrarySearched { player });
     register_rules(out, &Condition::Always);
     register_rules(out, &Condition::DuringMainPhase);

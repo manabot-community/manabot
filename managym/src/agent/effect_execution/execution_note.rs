@@ -11,8 +11,8 @@ use crate::{
         behold_description, card_type, choose_description, color_word, continuous_description,
         copy_exceptions_text, cost_description, counter_description, effects_description,
         keywords_description, mana_description, object_selector_description, paid_object_name,
-        play_keyword_words, play_terms_description, predicate_description, toward_words,
-        triggered_ability_description, value_choice_description, zone_word,
+        paid_object_verb, play_keyword_words, play_terms_description, predicate_description,
+        toward_words, triggered_ability_description, value_choice_description, zone_word,
     },
     flow::{
         game::{CastAlternative, CastChoices, HarmonizeTap},
@@ -27,7 +27,7 @@ use crate::{
         effect::{CopyException, EffectDuration, Modification},
         game_object::{BattlefieldFacts, PermanentLki, PlayerId},
         mana::{Color, Mana, ManaCost, ManaSpending},
-        payment::{How, Toward},
+        payment::Toward,
         permanent::{CounterKind, Counters, Parity, ValueChoice},
         permission::{LeaveStack, PlayDuration, PlayKeyword},
         predicate::CardPredicate,
@@ -258,6 +258,7 @@ impl ExecutionNote for PlayDuration {
             PlayDuration::ThisTurn => "this turn",
             PlayDuration::ThroughYourNextTurn => "through your next turn",
             PlayDuration::UntilYourNextEndStep => "until your next end step",
+            PlayDuration::UntilYourNextTurn => "until your next turn",
             PlayDuration::WhileInZone => "while it stays there",
             PlayDuration::UntilAnotherExiledWithSource => {
                 "until another card is exiled with the source"
@@ -544,23 +545,6 @@ fn pip_words(pip: CostPip) -> String {
     }
 }
 
-fn how_words(how: How) -> &'static str {
-    match how {
-        How::Tapped => "tap",
-        How::Sacrificed => "sacrifice",
-        How::Exiled => "exile",
-        How::Discarded => "discard",
-        How::Returned => "return to hand",
-        How::Beheld => "behold",
-        How::Chosen => "choose",
-        How::Blighted => "blight",
-        How::Exerted => "exert",
-        How::Unattached => "unattach",
-        How::LibraryBottom => "put on the bottom of your library",
-        How::CounterRemoved(_) => "remove a counter from",
-    }
-}
-
 /// " to crew", or nothing for a cost's printed part.
 fn purpose(toward: Toward) -> String {
     match toward {
@@ -658,6 +642,11 @@ impl ExecutionNote for CostComponent {
                     " attached to this"
                 } else {
                     ""
+                };
+                let attached = if cost.distinct_names {
+                    format!("{attached} with different names")
+                } else {
+                    attached.to_string()
                 };
                 format!(
                     "{verb} {}{attached}{}",
@@ -762,7 +751,7 @@ impl ExecutionNote for CostComponent {
                 format!("put {} on this", counted_counters(*kind, i64::from(*count)))
             }
             Self::Loyalty(amount) => format!("loyalty {amount:+}"),
-            Self::Source(how) => format!("{} this", how_words(*how)),
+            Self::Source(how) => format!("{} this", paid_object_verb(*how)).to_ascii_lowercase(),
             Self::ExileGrantor(_) => {
                 format!("exile {}", paid_object_name(&ObjectSelector::Grantor))
             }

@@ -983,7 +983,9 @@ fn cr_713_8_chittering_host_dies_once_and_puts_two_cards_in_graveyard() {
     use managym::{
         flow::{event::GameEvent, turn::StepKind},
         state::{
-            ability::{Ability, Actor, Effect, ObjectSelector, TriggerCondition, TriggerSubject},
+            ability::{
+                Actor, Effect, ObjectSelector, TriggerCondition, TriggerSubject, TriggeredAbility,
+            },
             predicate::CardPredicate,
             zone::ZoneType,
         },
@@ -1012,7 +1014,7 @@ fn cr_713_8_chittering_host_dies_once_and_puts_two_cards_in_graveyard() {
         inject_ability(
             &mut s,
             card,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition,
                 intervening_if: None,
                 program: vec![effect].into(),
@@ -1313,7 +1315,10 @@ fn collective_brutality_charges_each_additional_mode() {
         }
 
         let stacked = top_spell(&s);
-        assert_eq!(stacked.chosen_modes, (0..modes).collect::<Vec<_>>());
+        assert_eq!(
+            stacked.bound.chosen_modes().as_slice(),
+            (0..modes).collect::<Vec<_>>()
+        );
         assert_eq!(stacked.spent.total(), if free { 0 } else { 2 });
         assert_eq!(s.game().state[stacked.object].mana_value_with_x(0), 2);
         assert_eq!(

@@ -1500,6 +1500,31 @@
     "text_box": "Nonbasic lands are Islands."
   },
   {
+    "key": "mh3.invert_polarity",
+    "scryfall_id": "9458db2e-2013-492d-b086-9cf9dc230294",
+    "name": "Invert Polarity",
+    "mana_cost": "{U}{U}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "FlipCoins", "count": 1},
+      {
+        "effect": "If",
+        "condition": "WonFlip",
+        "then": [
+          {
+            "effect": "GainControl",
+            "player": "You",
+            "what": {"select": "Target", "zones": ["Stack"]},
+            "duration": "Indefinite"
+          },
+          {"effect": "ChangeTarget", "what": "Target", "may_keep": true}
+        ],
+        "otherwise": [{"effect": "Counter", "what": "Target"}]
+      }
+    ],
+    "text_box": "Choose target spell, then flip a coin. If you win the flip, gain control of that spell and you may choose new targets for it. If you lose the flip, counter that spell."
+  },
+  {
     "key": "mh3.malevolent_rumble",
     "scryfall_id": "a178cfe8-f9fa-4255-88d0-54a0bed079f5",
     "name": "Malevolent Rumble",
@@ -1938,6 +1963,43 @@
       }
     ],
     "text_box": "When Phlage enters, sacrifice it unless it escaped.\nWhenever Phlage enters or attacks, it deals 3 damage to any target and you gain 3 life.\nEscape—{R}{R}{W}{W}, Exile five other cards from your graveyard. (You may cast this card from your graveyard for its escape cost.)"
+  },
+  {
+    "key": "mh3.planar_genesis",
+    "scryfall_id": "7fc9a10b-c9f9-4129-a671-ced0917ce78b",
+    "name": "Planar Genesis",
+    "mana_cost": "{U}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 4},
+        "predicate": {"card_type": "Land"},
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+        ],
+        "if_declined": [
+          {
+            "effect": "SelectCards",
+            "from": "Unselected",
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+              {
+                "effect": "Move",
+                "library_end": "BottomRandom",
+                "what": "Unselected",
+                "to": "Library"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Look at the top four cards of your library. You may put a land card from among them onto the battlefield tapped. If you don't, put a card from among them into your hand. Put the rest on the bottom of your library in a random order."
   },
   {
     "key": "mh3.psychic_frog",

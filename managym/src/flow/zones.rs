@@ -2,7 +2,7 @@
 // Zone management, card movement, and utility methods on Game.
 
 use super::history_reads::PlayerHistoryFact;
-use crate::state::permanent::{Designation, RoomDoor};
+use crate::state::permanent::{Designation, RoomDoor, RoomDoorMode};
 use crate::state::stack_object::TargetAnswers;
 use std::{collections::VecDeque, sync::Arc};
 
@@ -21,7 +21,7 @@ use crate::{
             EntryFace, EventBatch, EventBinding, EventResult, LibraryDeparture, MadnessMove,
             MoveContext, PendingEvent, ProposedEvent, ReplacementId, ZoneEntry,
         },
-        statics::{Asker, LayerBoard},
+        statics::{Asker, BoardFeature, LayerBoard},
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
@@ -501,7 +501,7 @@ impl Game {
         use crate::state::ability::{Effect, ObjectSelector};
         use crate::state::card::Restriction;
         use crate::state::effect::{EffectDuration, Modification};
-        if !self.may_have_board_feature(super::statics::BoardFeature::MayNotUntap) {
+        if !self.may_have_board_feature(BoardFeature::MayNotUntap) {
             return None;
         }
         let asked = self
@@ -551,7 +551,7 @@ impl Game {
             ability::{Effect, ObjectSelector},
             predicate::CardPredicate,
         };
-        if !self.may_have_board_feature(super::statics::BoardFeature::UntapLimit) {
+        if !self.may_have_board_feature(BoardFeature::UntapLimit) {
             return None;
         }
         // Each distinct predicate keeps its smallest limit; a source ability
@@ -740,7 +740,7 @@ impl Game {
         for cost in self.state[card].miracle_costs() {
             offer(cost);
         }
-        if self.with_layer_board(|board| board.static_kinds.cards_in_hand_have_miracle) {
+        if self.with_layer_board(|board| board.has_feature(BoardFeature::CardsInHandHaveMiracle)) {
             self.for_each_functioning_static(Some(player), |source, ability| {
                 if let StaticAbility::CardsInHandHaveMiracle { predicate, cost } = ability {
                     if self.object_matches_predicate(card, predicate, Asker::Source(source.object))
@@ -882,7 +882,7 @@ impl Game {
         let event = self.state.record_draw(player);
         if self
             .history_reads()
-            .reads(super::history_reads::HistoryReads::DRAWN)
+            .reads(super::history_reads::HistoryMask::DRAWN)
         {
             self.state.record_drawn_card(drawn.arrival.id());
         }
@@ -897,14 +897,24 @@ impl Game {
     /// Returns whether the permanent transitioned. Tapping for mana triggers
     /// nothing here: triggered mana abilities wait for the mana ability to
     /// produce mana (CR 106.12a; `flow/mana.rs`).
-    pub(crate) fn tap_permanent(&mut self, permanent_id: PermanentId, for_mana: bool) -> bool {
+    pub(crate) fn tap_permanent(
+        &mut self,
+        permanent_id: PermanentId,
+        for_mana: bool,
+        by: Option<PlayerId>,
+    ) -> bool {
         self.break_simultaneous_batch();
-        self.tap_in_batch(permanent_id, for_mana)
+        self.tap_in_batch(permanent_id, for_mana, by)
     }
 
     /// Tap a permanent as part of the open simultaneous batch: a declaration or
     /// one multi-permanent instruction taps everything at once (CR 603.2c).
-    pub(crate) fn tap_in_batch(&mut self, permanent_id: PermanentId, for_mana: bool) -> bool {
+    pub(crate) fn tap_in_batch(
+        &mut self,
+        permanent_id: PermanentId,
+        for_mana: bool,
+        by: Option<PlayerId>,
+    ) -> bool {
         let first_this_turn = !self.state.tapped_this_turn(permanent_id);
         if !self.state.tap(permanent_id) {
             return false;
@@ -914,6 +924,7 @@ impl Game {
             for_mana,
             toward: None,
             first_this_turn,
+            by,
         });
         true
     }
@@ -1091,12 +1102,7 @@ impl Game {
     pub(super) fn add_object(&mut self, object: Object) -> ObjectId {
         if self.state.disclosure.is_open() {
             let (definition, printed) = object.retained_definition();
-            use super::history_reads::HistoryReads;
-            let reads = if definition == CardDefId::ANONYMOUS {
-                HistoryReads::program(printed)
-            } else {
-                HistoryReads::definition(definition)
-            };
+            let reads = crate::compiler::face_history(default_content_pack(), definition, printed);
             let previous = self.pool_history_reads;
             self.pool_history_reads.include(reads);
             if previous != self.pool_history_reads {
@@ -1207,6 +1213,51 @@ impl Game {
             fully_unlocked,
         });
         true
+    }
+
+    /// CR 709.5e: lock an unlocked door. Locking is not unlocking, so no
+    /// unlock trigger fires.
+    pub(crate) fn lock_door(&mut self, id: PermanentId, door: RoomDoor) -> bool {
+        let Some(true) = self
+            .state
+            .edit_permanent(id, |p| p.set_designation(door.designation(), false))
+        else {
+            return false;
+        };
+        self.show_room_doors(id);
+        true
+    }
+
+    /// The doors `mode` may change on this Room, as the actions that change them.
+    pub(crate) fn room_door_actions(
+        &self,
+        player: PlayerId,
+        room: ObjectId,
+        mode: RoomDoorMode,
+    ) -> Vec<crate::agent::action::Action> {
+        let Some(id) = self.state.permanent_of(room) else {
+            return Vec::new();
+        };
+        let permanent = self.live_permanent(id);
+        RoomDoor::ALL
+            .into_iter()
+            .filter_map(|door| {
+                let unlocked = permanent.has_designation(door.designation());
+                mode.changes(unlocked).then_some(if unlocked {
+                    crate::agent::action::Action::LockDoor {
+                        player,
+                        object: room,
+                        door,
+                    }
+                } else {
+                    crate::agent::action::Action::UnlockDoor {
+                        player,
+                        object: room,
+                        door,
+                    }
+                })
+            })
+            .collect()
     }
 
     /// Show the face of a Room's currently unlocked doors (CR 709.5).
@@ -1524,10 +1575,14 @@ impl Game {
             answers,
             x: cast.x,
             storm: 0,
-            cast_condition_met: false,
             gift_recipient: cast.announced_costs.gift_recipient(controller),
             announced_costs: cast.announced_costs.clone(),
-            chosen_modes: Vec::new(),
+            bound: super::spell_program::bind_spell(
+                source_definition_id,
+                self.state[object].front_or_inset(Default::default())?,
+                &[],
+                &cast.announced_costs,
+            )?,
             spent: Default::default(),
             extra_entry_counters: None,
             sneak_defender: None,
@@ -2083,6 +2138,7 @@ impl Game {
                     cast_from: spell.cast_from,
                     cast_keyword: lki.spent.cast_keyword(),
                     gift_recipient: spell.gift_recipient,
+                    cast_spell: self.spell_was_cast(&spell).then_some(spell.object),
                 });
                 let object = spell.object;
                 self.retain_departed_spell(spell);
@@ -2343,7 +2399,7 @@ impl Game {
                     holder,
                     [Affected::Object(object_id)],
                     Modification::GrantTriggered(Box::new(
-                        crate::state::ability::Ability::blitz_dies(),
+                        crate::state::ability::TriggeredAbility::blitz_dies(),
                     )),
                     EffectDuration::Indefinite,
                 );

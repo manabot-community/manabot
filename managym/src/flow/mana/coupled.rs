@@ -108,7 +108,7 @@ fn coupling(
     reads_graveyard: bool,
     ability: &ManaActivation,
 ) -> PaymentCoupling {
-    if profile.reads().mana
+    if profile.reads.facts.has(FactMask::MANA)
         || reads_graveyard && ability.facts.sacrifices
         || profile.stateful_tap()
             && (ability.tap_source
@@ -120,9 +120,9 @@ fn coupling(
     {
         PaymentCoupling::Mutator
     } else if ability.facts.reads
-        || profile.dynamic_writes_non_pt
+        || profile.flags.has(PaymentMask::DYNAMIC_WRITES_NON_PT)
         || loses_rules
-        || ability.tap_source && profile.stateful_triggers
+        || ability.tap_source && profile.flags.has(PaymentMask::STATEFUL_TRIGGERS)
     {
         PaymentCoupling::Sensitive
     } else {
@@ -476,7 +476,7 @@ impl<'a> CoupledPayment<'a> {
         {
             return false;
         }
-        let mut profile = BoardArithmeticProfile::default();
+        let mut profile = PaymentProfileBuilder::default();
         for effect in game.state.effects.iter() {
             profile.add_static_modification(&effect.modification);
         }
@@ -574,9 +574,11 @@ impl<'a> CoupledPayment<'a> {
             || activation.source_departure.is_some()
             || activation.add_counters.is_some()
             || activation.remove_counters.is_some()
-            || self
-                .game
-                .with_layer_board(|b| b.arithmetic.counter_or_zone_replacements)
+            || self.game.with_layer_board(|b| {
+                b.arithmetic
+                    .flags
+                    .has(PaymentMask::COUNTER_OR_ZONE_REPLACEMENTS)
+            })
         {
             return false;
         }
@@ -817,7 +819,7 @@ impl CoupledSearch<'_, '_> {
     ) -> bool {
         // When a payment can alter characteristics or create permanents,
         // the current creature set is not a bound on the search.
-        if profile.writes_non_pt
+        if profile.flags.has(PaymentMask::WRITES_NON_PT)
             || model
                 .sources
                 .iter()
@@ -932,7 +934,7 @@ impl CoupledSearch<'_, '_> {
                 let Some(Obligation::Helped(helped)) = obligations.to_mut().first_mut() else {
                     return None;
                 };
-                game.tap_permanent(permanent, false);
+                game.tap_permanent(permanent, false, None);
                 helped.permissions = helped.permissions.after_tap(payment);
                 helped.pay_tap(payment);
             }
@@ -1090,7 +1092,9 @@ impl CoupledSearch<'_, '_> {
         let cost = &helped.cost;
         // A tap can change a tapped-reading static's types, control or
         // abilities, so the helper count is not fixed.
-        if profile.reads().tapped && profile.writes_non_pt {
+        if profile.reads.facts.has(FactMask::TAPPED)
+            && profile.flags.has(PaymentMask::WRITES_NON_PT)
+        {
             return false;
         }
         if helped.permissions.stage.mana_abilities_open()
@@ -1423,7 +1427,7 @@ impl CoupledSearch<'_, '_> {
                 (fixed, abilities)
             })
             .collect();
-        if !funding && !profile.reads().mana && !awaiting_return {
+        if !funding && !profile.reads.facts.has(FactMask::MANA) && !awaiting_return {
             if let Some(path) = self.pure_finish(game, &model, &roles, pool.clone(), obligations) {
                 return Some(path);
             }
@@ -1582,7 +1586,7 @@ impl CoupledSearch<'_, '_> {
                 if self.mode == SearchMode::Feasibility
                     && !funding
                     && !life_mutates
-                    && !profile.reads().mana
+                    && !profile.reads.facts.has(FactMask::MANA)
                     && self.payment.graveyard.is_none()
                     && self.payment.tapped_return.is_none()
                     && pool.classes.is_none()
@@ -1710,8 +1714,8 @@ impl CoupledSearch<'_, '_> {
         }
         let (model, profile) = self.reserved_model(game, obligations, help);
         if profile.stateful_tap()
-            || profile.reads().mana
-            || profile.dynamic_writes_non_pt
+            || profile.reads.facts.has(FactMask::MANA)
+            || profile.flags.has(PaymentMask::DYNAMIC_WRITES_NON_PT)
             || any_activation_mutates(&model.sources, profile, help)
         {
             return None;
@@ -2024,7 +2028,9 @@ fn feasibility_mana_outputs(
         return ordered.collect();
     }
     let profile = game.with_layer_board(|board| board.arithmetic);
-    if profile.reads().mana || profile.dynamic_writes_non_pt {
+    if profile.reads.facts.has(FactMask::MANA)
+        || profile.flags.has(PaymentMask::DYNAMIC_WRITES_NON_PT)
+    {
         return ordered.collect();
     }
     let mut demanded = [false; 5];

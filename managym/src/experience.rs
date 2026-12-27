@@ -336,6 +336,9 @@ pub struct LegacyCastPermissionView {
     /// Ends as the permitted player's next end step begins.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub until_your_next_end_step: bool,
+    /// Ends as this player's next turn begins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until_next_turn_of: Option<i32>,
     /// Playing a card through this grant ends the rest of its group.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub one_of: bool,

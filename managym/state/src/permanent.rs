@@ -181,6 +181,10 @@ pub enum CounterKind {
     Nest,
     /// CR 122.1: no rules meaning of its own; Sauron, Dino Devotee tracks it.
     Saurian,
+    /// CR 122.1: no rules meaning of its own; Rotisserie Elemental exiles that many cards.
+    Skewer,
+    /// CR 122.1: no rules meaning of its own; Eluge makes a land an Island while it has one.
+    Flood,
 }
 
 impl CounterKind {
@@ -266,6 +270,8 @@ impl CounterKind {
             CounterKind::Experience => "experience",
             CounterKind::Nest => "nest",
             CounterKind::Saurian => "saurian",
+            CounterKind::Skewer => "skewer",
+            CounterKind::Flood => "flood",
         }
     }
 
@@ -304,7 +310,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 79] = [
+    pub const ALL: [CounterKind; 81] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -384,6 +390,8 @@ impl CounterKind {
         CounterKind::Experience,
         CounterKind::Nest,
         CounterKind::Saurian,
+        CounterKind::Skewer,
+        CounterKind::Flood,
     ];
 }
 
@@ -466,6 +474,9 @@ pub struct SpellEntry {
     /// The opponent promised the gift as the spell was cast (CR 702.174a);
     /// a stack copy keeps it (CR 707.10).
     pub gift_recipient: Option<PlayerId>,
+    /// The stack object this permanent was cast as (CR 400.7: a new object per
+    /// zone change). `None` for a stack copy or a permanent that was never cast.
+    pub cast_spell: Option<ObjectId>,
 }
 
 impl SpellEntry {
@@ -767,6 +778,44 @@ pub enum RoomDoor {
     #[serde(rename = "right_door_unlocked")]
     #[author(rename = "right_door_unlocked")]
     Right,
+}
+
+/// Which doors of a Room an effect may change (CR 709.5e): unlock a locked
+/// door, lock an unlocked door, or either ("lock or unlock a door").
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
+pub enum RoomDoorMode {
+    #[default]
+    Unlock,
+    Lock,
+    LockOrUnlock,
+}
+
+impl RoomDoorMode {
+    pub fn is_unlock(&self) -> bool {
+        *self == Self::Unlock
+    }
+
+    /// Whether this mode may change a door that is `unlocked` now.
+    pub fn changes(self, unlocked: bool) -> bool {
+        match self {
+            Self::Unlock => !unlocked,
+            Self::Lock => unlocked,
+            Self::LockOrUnlock => true,
+        }
+    }
 }
 
 impl RoomDoor {
@@ -1232,6 +1281,24 @@ impl Permanent {
         self.ability_history
             .as_ref()
             .map_or(&[], |h| &h.spent_abilities)
+    }
+
+    /// CR 707.2: a permanent that becomes a copy has new printed abilities, so
+    /// the once-each-turn and exhaust uses of the old ones start over.
+    pub fn clear_printed_spent_abilities(&mut self) {
+        let Some(history) = &mut self.ability_history else {
+            return;
+        };
+        history
+            .spent_abilities
+            .retain(|(set, _)| !matches!(set, AbilitySet::Printed(_)));
+        if history.spent_abilities.is_empty()
+            && history.spent_triggers.is_empty()
+            && history.chosen_modes.is_empty()
+            && history.chosen_modes_this_turn.is_empty()
+        {
+            self.ability_history = None;
+        }
     }
 
     /// `TriggerCondition::Once` abilities already put on the stack (CR 603.2h).

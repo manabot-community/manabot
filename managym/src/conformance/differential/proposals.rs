@@ -166,7 +166,7 @@ fn check_noop_write_silence(game: &Game) -> Result<BTreeSet<&'static str>, Strin
         let row = game.state.permanents[id].as_mut().unwrap();
         row.tapped = true;
         check!("tap already tapped", |g| {
-            g.tap_permanent(id, false);
+            g.tap_permanent(id, false, None);
         });
 
         let row = game.state.permanents[id].as_mut().unwrap();
@@ -609,6 +609,7 @@ mod tests {
             who: Actor::AnyPlayer,
             modification: Box::new(Modification::CantGainLife),
             condition: None,
+            enchanted: false,
         });
         game.state[object].keywords.insert(Keyword::Indestructible);
         game.process_game_events();

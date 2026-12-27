@@ -296,6 +296,7 @@ impl Game {
                     | Action::ActivateCardAbility { .. }
                     | Action::TurnFaceUp { .. }
                     | Action::UnlockDoor { .. }
+                    | Action::LockDoor { .. }
                     | Action::TakeCompanion { .. }
                     | Action::Foretell { .. }
                     | Action::Plot { .. }
@@ -675,14 +676,10 @@ impl Game {
                             .and_then(PendingChoice::activation_program)
                             .map(|body| body.selected(&program.chosen_modes).into_owned())
                     } else {
-                        self.pending_spell_cast().map(|(spell, cast)| {
-                            crate::flow::spell_program::SpellProgram::new(
-                                cast.spell(&self.state[spell]),
-                                &program.chosen_modes,
-                                &cast.announced_costs,
-                            )
-                            .effects()
-                        })
+                        self.pending_spell_cast()
+                            .map(|(object, _)| self.announced_spell(object))
+                            .transpose()?
+                            .map(|spell| spell.bound.displayed().into_owned())
                     };
                     if let Some(effects) = effects.filter(|e| !e.is_empty()) {
                         view.pending
@@ -1201,7 +1198,7 @@ impl Game {
                 },
                 Decision::ChooseRoomDoor { .. } => (
                     "choose_room_door",
-                    "Choose which locked door of the Room to unlock.",
+                    "Choose which door of the Room to lock or unlock.",
                 ),
                 Decision::OrderGraveyard {..} => ("order_graveyard","Order the cards in your graveyard, top card first."),
                 Decision::OrderSpellCopies {
@@ -1255,6 +1252,10 @@ impl Game {
                         "Choose the next replacement to apply to the proposed event, or decline the optional one.",
                     )
                 }
+                Decision::AllocateRedirection(_) => (
+                    "allocate_redirection",
+                    "Choose how much of the redirected damage to move away from this recipient.",
+                ),
                 Decision::OrderReplacement { .. } => (
                     "order_replacement",
                     "Choose the next replacement to apply to the proposed event.",
@@ -1513,7 +1514,7 @@ impl Game {
                 ),
                 Decision::PartitionPiles { public: true, .. } => (
                     "partition_piles",
-                    "Put the indicated card into one of the two revealed piles. The library's owner chooses which pile to put into their hand.",
+                    "Put the indicated card into one of the two revealed piles. The pile chosen by the other player goes to the library owner's hand.",
                 ),
                 Decision::PartitionPiles { .. } => (
                     "partition_piles",

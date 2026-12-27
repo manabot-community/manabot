@@ -120,6 +120,12 @@ pub enum Action {
         object: ObjectId,
         door: crate::state::permanent::RoomDoor,
     },
+    /// CR 709.5e: lock an unlocked door, offered while resolving an effect.
+    LockDoor {
+        player: PlayerId,
+        object: ObjectId,
+        door: crate::state::permanent::RoomDoor,
+    },
     PassPriority {
         player: PlayerId,
     },
@@ -230,6 +236,7 @@ impl Action {
             | Action::ActivateCardAbility { player, .. }
             | Action::TurnFaceUp { player, .. }
             | Action::UnlockDoor { player, .. }
+            | Action::LockDoor { player, .. }
             | Action::TakeCompanion { player, .. }
             | Action::Foretell { player, .. }
             | Action::Plot { player, .. }
@@ -269,6 +276,7 @@ impl Action {
             | Action::Suspend { .. }
             | Action::TurnFaceUp { .. }
             | Action::UnlockDoor { .. }
+            | Action::LockDoor { .. }
             | Action::TakeCompanion { .. }
             | Action::Foretell { .. }
             | Action::Plot { .. } => ActionType::PriorityActivateAbility,

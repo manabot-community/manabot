@@ -1,7 +1,7 @@
 // damage.rs
 // Damage application, life changes, and cleanup.
 
-use super::history_reads::{HistoryReads, PlayerHistoryFact};
+use super::history_reads::{HistoryMask, PlayerHistoryFact};
 use crate::{
     flow::{
         event::{CombatPlayerHit, DamageTarget, EventSubject, GameEvent},
@@ -14,7 +14,7 @@ use crate::{
         ability::{DelayedExpiry, Whose},
         card::{Keyword, Keywords, StaticAbility},
         effect::Modification,
-        game_object::{AbilitySource, ObjectId, PermanentId, PlayerId},
+        game_object::{AbilitySource, ObjectId, PermanentId, PlayerId, Target},
         permanent::CounterKind,
         predicate::CardPredicate,
         stack_object::StackObject,
@@ -274,6 +274,7 @@ impl Game {
                     target: DamageTarget::Player(player),
                     amount: amount as u32,
                     combat,
+                    only_target: false,
                 });
                 if let Some(source) = combat_source {
                     self.emit_observation_event(GameEvent::CombatDamageDealt {
@@ -307,7 +308,7 @@ impl Game {
                 let event_target = self.object_event_ref(object_ref);
                 if self
                     .pool_history_reads
-                    .reads(HistoryReads::DAMAGE_RECEIVED_AMOUNT)
+                    .reads(HistoryMask::DAMAGE_RECEIVED_AMOUNT)
                 {
                     self.state.record_damage_received(object_ref, amount as u32);
                 }
@@ -315,7 +316,7 @@ impl Game {
                     self.state.damage_history_mut().record(source, object_ref);
                     if self
                         .pool_history_reads
-                        .reads(HistoryReads::DAMAGE_CONTROLLERS)
+                        .reads(HistoryMask::DAMAGE_CONTROLLERS)
                     {
                         if let Some(controller) = self.source_controller(source) {
                             self.state.record_damage_controller(controller, object_ref);
@@ -337,11 +338,22 @@ impl Game {
                 if view.types.is_battle() {
                     self.change_counter_total(permanent_id, CounterKind::Defense, -amount);
                 }
+                let only_target = !combat
+                    && source
+                        .and_then(|source| self.spell_on_stack(source))
+                        .is_some_and(|spell| {
+                            let chosen = spell.answers.chosen.as_slice();
+                            !chosen.is_empty()
+                                && chosen
+                                    .iter()
+                                    .all(|target| *target == Target::Permanent(permanent_id))
+                        });
                 self.emit(GameEvent::DamageDealt {
                     source,
                     target: DamageTarget::Permanent(permanent_id),
                     amount: amount as u32,
                     combat,
+                    only_target,
                 });
                 if let (Some(source), Some(target)) = (combat_source, event_target) {
                     self.emit_observation_event(GameEvent::CombatDamageDealt {
@@ -353,16 +365,15 @@ impl Game {
             }
         }
 
-        if let Some(source) = source.filter(|_| {
-            self.pool_history_reads
-                .reads(HistoryReads::DAMAGE_DEALT_LOG)
-        }) {
+        if let Some(source) =
+            source.filter(|_| self.pool_history_reads.reads(HistoryMask::DAMAGE_DEALT_LOG))
+        {
             self.record_damage_dealt_by(source, combat, amount as u32);
         }
         if let Some(source) = source {
             if let Ok(permanent) = self.lookup_current_permanent(source) {
                 self.state.record_damage_dealt(permanent);
-                if self.pool_history_reads.reads(HistoryReads::SOURCE_DAMAGE) {
+                if self.pool_history_reads.reads(HistoryMask::SOURCE_DAMAGE) {
                     self.state.record_damage_ever_dealt(permanent);
                 }
             }

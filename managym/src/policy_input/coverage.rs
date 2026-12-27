@@ -98,6 +98,7 @@ viewer_fields!(CastPermissionData {
     pay_life,
     put_lore_counter_on_source,
     until_your_next_end_step,
+    until_next_turn_of,
     one_of,
     condition,
     foretold,
@@ -587,49 +588,49 @@ fn every_object_history_bit_maps_to_a_input_fact() {
     use super::{admit_words, program, AnswerLabel};
     use crate::{
         agent::effect_execution::ManaSpent,
-        flow::history_reads::{HistoryReads, PlayerHistoryFact},
+        flow::history_reads::{HistoryMask, PlayerHistoryFact},
         state::{ability::HistoryTurn, card::Keyword},
     };
 
-    let mut covered = HistoryReads::EMPTY;
-    for &(name, bit) in HistoryReads::OBJECT_FACTS {
+    let mut covered = HistoryMask::EMPTY;
+    for &(name, bit) in HistoryMask::OBJECT_FACTS {
         use TextTerm::*;
         let words = match bit {
-            HistoryReads::FIRST_TAP => vec![TappedThisTurn.word()],
-            HistoryReads::DAMAGE_TAKEN => vec![DealtDamageThisTurn.word()],
-            HistoryReads::DAMAGE_DEALT => vec![HasDealtDamageThisTurn.word()],
-            HistoryReads::DAMAGE_DEALT_LOG => vec![DamageDealtThisTurn.word()],
-            HistoryReads::DAMAGE_RECEIVED_AMOUNT => vec![DamageReceivedThisTurn.word()],
-            HistoryReads::COUNTERS_PUT | HistoryReads::SOURCE_COUNTERS_PUT => {
+            HistoryMask::FIRST_TAP => vec![TappedThisTurn.word()],
+            HistoryMask::DAMAGE_TAKEN => vec![DealtDamageThisTurn.word()],
+            HistoryMask::DAMAGE_DEALT => vec![HasDealtDamageThisTurn.word()],
+            HistoryMask::DAMAGE_DEALT_LOG => vec![DamageDealtThisTurn.word()],
+            HistoryMask::DAMAGE_RECEIVED_AMOUNT => vec![DamageReceivedThisTurn.word()],
+            HistoryMask::COUNTERS_PUT | HistoryMask::SOURCE_COUNTERS_PUT => {
                 vec![CounterPutThisTurn.word()]
             }
-            HistoryReads::ATTACKS => vec![AttackedThisTurn.word()],
-            HistoryReads::TARGETED_THIS_TURN => vec![TargetedThisTurn.word()],
-            HistoryReads::ENTRY | HistoryReads::ENTERED_PERMANENTS => {
+            HistoryMask::ATTACKS => vec![AttackedThisTurn.word()],
+            HistoryMask::TARGETED_THIS_TURN => vec![TargetedThisTurn.word()],
+            HistoryMask::ENTRY | HistoryMask::ENTERED_PERMANENTS => {
                 vec![EnteredThisTurn.word()]
             }
-            HistoryReads::DAMAGE_PAIRS => vec![AnswerLabel::Damaged.word()],
-            HistoryReads::DAMAGE_CONTROLLERS => vec![AnswerLabel::DamagedByController.word()],
-            HistoryReads::COMBAT_HITS => {
+            HistoryMask::DAMAGE_PAIRS => vec![AnswerLabel::Damaged.word()],
+            HistoryMask::DAMAGE_CONTROLLERS => vec![AnswerLabel::DamagedByController.word()],
+            HistoryMask::COMBAT_HITS => {
                 vec![
                     AnswerLabel::DealtCombatDamageTo.word(),
                     CombatDamageSource.word(),
                 ]
             }
-            HistoryReads::CREWED => vec![AnswerLabel::Crewed.word()],
-            HistoryReads::GRAVEYARD_ARRIVAL => {
+            HistoryMask::CREWED => vec![AnswerLabel::Crewed.word()],
+            HistoryMask::GRAVEYARD_ARRIVAL => {
                 vec![
                     PutIntoGraveyardThisTurn.word(),
                     FromBattlefieldThisTurn.word(),
                 ]
             }
-            HistoryReads::SOURCE_COMBAT_DAMAGE => vec![DealtCombatDamage.word()],
-            HistoryReads::SOURCE_DAMAGE => vec![HasDealtDamage.word()],
-            HistoryReads::DISCARDED => vec![DiscardedThisTurn.word()],
-            HistoryReads::DRAWN => vec![DrawnThisTurn.word()],
-            HistoryReads::GRAVEYARD_ORDER => vec![AnswerLabel::Order.word()],
-            HistoryReads::MANA_SOURCES => vec![AnswerLabel::Context.word()],
-            HistoryReads::MANA_SPENT => program(&ManaSpent {
+            HistoryMask::SOURCE_COMBAT_DAMAGE => vec![DealtCombatDamage.word()],
+            HistoryMask::SOURCE_DAMAGE => vec![HasDealtDamage.word()],
+            HistoryMask::DISCARDED => vec![DiscardedThisTurn.word()],
+            HistoryMask::DRAWN => vec![DrawnThisTurn.word()],
+            HistoryMask::GRAVEYARD_ORDER => vec![AnswerLabel::Order.word()],
+            HistoryMask::MANA_SOURCES => vec![AnswerLabel::Context.word()],
+            HistoryMask::MANA_SPENT => program(&ManaSpent {
                 amounts: [1, 0, 0, 0, 0, 0],
                 entry_counters: 1,
                 gains: vec![Keyword::Haste],
@@ -644,9 +645,9 @@ fn every_object_history_bit_maps_to_a_input_fact() {
         admit_words(words).unwrap_or_else(|error| panic!("{name}: {error}"));
         covered = covered.union(bit);
     }
-    assert_eq!(covered, HistoryReads::OBJECT_MASK);
+    assert_eq!(covered, HistoryMask::OBJECT_MASK);
     assert_eq!(
-        HistoryReads::OBJECT_COUNT,
+        HistoryMask::OBJECT_COUNT,
         PlayerHistoryFact::offset(HistoryTurn::ThisTurn) as usize
     );
 }

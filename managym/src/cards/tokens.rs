@@ -206,7 +206,7 @@ pub(crate) fn public_replacement(
     let pinned_dest = matches!(
         transform,
         DamageTransform::RedirectNext {
-            to: RedirectTarget::Exact(_),
+            to: RedirectTarget::Exact(_) | RedirectTarget::ExactPlayer(_),
             ..
         }
     );

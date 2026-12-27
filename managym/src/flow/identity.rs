@@ -200,8 +200,10 @@ impl Game {
             pending.continuation().into_iter().any(|part| matches!(part, ResolutionRef::Frame(frame)
                 if matches!(frame.completion, FrameCompletion::TurnFaceUp(id) if id == permanent.object)))
         });
-        (showing || self.shares_information(viewer, permanent.controller))
-            .then(|| object.retained_base().0)
+        (showing
+            || self.shares_information(viewer, permanent.controller)
+            || self.looks_at_opponent_face_down_creature(viewer, permanent))
+        .then(|| object.retained_base().0)
     }
 
     /// A permanent's alias survives departure in last-known information. Each
@@ -250,6 +252,21 @@ impl Game {
             .provenance(object)
             .expect("object provenance")
             .0
+    }
+
+    pub(crate) fn spent_mana_read(
+        &self,
+        id: CardDefId,
+        source: Option<ObjectId>,
+    ) -> Option<crate::compiler::SpentManaRead> {
+        let pack = default_content_pack();
+        let face = source
+            .and_then(|object| self.source_face(object, id))
+            .or_else(|| pack.definition(id).map(|row| &row.printed))?;
+        pack.compiled(id, face).map_or_else(
+            || crate::compiler::spent_mana_read(face),
+            |compiled| compiled.spent,
+        )
     }
 
     /// The catalog definition a viewer may learn for a source object, live or

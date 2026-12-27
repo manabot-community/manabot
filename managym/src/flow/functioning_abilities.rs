@@ -142,6 +142,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
             FunctionZones::InZone(ZoneType::Stack)
         }
         StaticAbility::OffBattlefieldCharacteristics { .. } => FunctionZones::NotBattlefield,
+        StaticAbility::Dredge(_) => FunctionZones::InZone(ZoneType::Graveyard),
         StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
         StaticAbility::Companion(_) => FunctionZones::OutsideGame,
         StaticAbility::BeginOnBattlefield
@@ -187,6 +188,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Reconfigure
         | StaticAbility::RevealLibraryTop
         | StaticAbility::LookAtLibraryTop
+        | StaticAbility::LookAtOpponentFaceDownCreatures
         | StaticAbility::AttachedHas(_)
         | StaticAbility::AttachedSetsCharacteristics(_)
         | StaticAbility::KeywordGrant(_)
@@ -524,7 +526,7 @@ impl Game {
         self.try_for_each_functioning_static_on_board(&self.layer_board(), controller, visit)
     }
 
-    fn try_for_each_functioning_static_on_board(
+    pub(super) fn try_for_each_functioning_static_on_board(
         &self,
         board: &LayerBoard,
         controller: Option<PlayerId>,
@@ -667,8 +669,8 @@ mod tests {
         },
         state::{
             ability::{
-                Ability, AbilitySet, Actor, CastFrom, CastWindow, Effect, EffectValue, GrantKey,
-                LinkedExile, ObjectSelector, TriggerSubject,
+                AbilitySet, Actor, CastFrom, CastWindow, Effect, EffectValue, GrantKey,
+                LinkedExile, ObjectSelector, TriggerSubject, TriggeredAbility,
             },
             card::{
                 ActivatedAbilityDefinition, DamageRecipient, DamageSource, DamageTransform,
@@ -720,10 +722,11 @@ mod tests {
                 who: Actor::AnyPlayer,
                 modification: Box::new(Modification::CantGainLife),
                 condition: None,
+                enchanted: false,
             });
         }
         game.state[object].statics = statics;
-        game.state[object].abilities = vec![Ability::Triggered {
+        game.state[object].abilities = vec![TriggeredAbility {
             condition: TriggerCondition::Draws {
                 except_first_in_draw_step: false,
                 who: Actor::You,
@@ -974,7 +977,7 @@ mod tests {
             .unwrap();
         let source = game.permanent_object(ogre).unwrap();
         let card = game.state.zones.top(ZoneType::Library, owner).unwrap();
-        game.state[card].abilities = vec![Ability::Triggered {
+        game.state[card].abilities = vec![TriggeredAbility {
             condition: TriggerCondition::InGraveyard {
                 condition: Box::new(TriggerCondition::ActivatesAbility {
                     who: Actor::You,
@@ -1003,7 +1006,7 @@ mod tests {
         let mut game = test_game();
         let controller = PlayerId(1);
         let emblem = game.create_emblem("emblem.chandra_torch_of_defiance", controller);
-        game.state[emblem].abilities = vec![Ability::Triggered {
+        game.state[emblem].abilities = vec![TriggeredAbility {
             condition: TriggerCondition::State(Condition::compare(
                 ObjectSelector::This.property(
                     ObjectProperty::Counters(crate::state::permanent::CounterKind::Ice),
@@ -1027,6 +1030,41 @@ mod tests {
     }
 
     #[test]
+    fn wide_ward_grants_keep_slots_local_to_each_effect_and_restart_after_loss() {
+        use crate::state::ability::PaymentCost;
+
+        let mut game = test_game();
+        let ogre = game
+            .scenario_force_battlefield(PlayerId(0), "Gray Ogre", false)
+            .unwrap();
+        let source = game
+            .scenario_force_battlefield(PlayerId(0), "Mountain", false)
+            .unwrap();
+        let object = game.permanent_object(source).unwrap();
+        let ward = Modification::GrantStatic(Box::new(StaticAbility::Ward(PaymentCost::Life(1))));
+        let grant = |mods| {
+            StaticAbility::continuous(
+                StaticScope::you_control(CardPredicate::creature()),
+                None,
+                mods,
+            )
+        };
+        let mut renewed = vec![ward.clone(); 12];
+        renewed.push(Modification::LoseAllAbilities);
+        renewed.extend(vec![ward.clone(); 12]);
+        game.state[object].statics = vec![grant(renewed), grant(vec![ward; 3])];
+
+        let view = game.characteristics(ogre);
+        let triggers = &view.triggered_abilities;
+        assert_eq!(
+            triggers.iter().map(|t| t.slot).collect::<Vec<_>>(),
+            (0..12).chain(0..3).collect::<Vec<_>>()
+        );
+        assert!(triggers.iter().all(|t| t.ability.is_ward()));
+        assert_ne!(triggers[0].acquired, triggers[12].acquired);
+    }
+
+    #[test]
     fn two_triggers_granted_by_one_effect_are_distinct_abilities() {
         let mut game = test_game();
         let ogre = game
@@ -1034,7 +1072,7 @@ mod tests {
             .unwrap();
         let ogre_object = game.permanent_object(ogre).unwrap();
         let state_trigger = |life| {
-            Modification::GrantTriggered(Box::new(Ability::Triggered {
+            Modification::GrantTriggered(Box::new(TriggeredAbility {
                 condition: TriggerCondition::State(Condition::compare(
                     ObjectSelector::This.property(
                         ObjectProperty::Counters(crate::state::permanent::CounterKind::Ice),
@@ -1178,7 +1216,7 @@ mod tests {
             .scenario_force_battlefield(PlayerId(0), "Gray Ogre", false)
             .unwrap();
         let gy_bf_obj = game.permanent_object(gy_bf).unwrap();
-        game.state[gy_bf_obj].abilities = vec![Ability::Triggered {
+        game.state[gy_bf_obj].abilities = vec![TriggeredAbility {
             condition: gy_trigger.clone(),
             intervening_if: None,
             program: vec![Effect::gain_life(1)].into(),
@@ -1192,7 +1230,7 @@ mod tests {
         );
 
         let gy_obj = game.move_object(gy_bf_obj, ZoneType::Graveyard);
-        game.state[gy_obj].abilities = vec![Ability::Triggered {
+        game.state[gy_obj].abilities = vec![TriggeredAbility {
             condition: gy_trigger.clone(),
             intervening_if: None,
             program: vec![Effect::gain_life(1)].into(),
@@ -1233,9 +1271,9 @@ mod tests {
                 );
                 frame.bind_source(Some(koh_obj), Some(koh_obj));
                 frame.acquired = acquired;
-                frame.targets = vec![crate::flow::decision::ResolutionTarget {
+                frame.targets.slots = vec![crate::flow::decision::ResolutionTarget {
                     target: crate::state::game_object::Target::Permanent(target),
-                    requirement: 0,
+                    clause: managym_state::bound_program::ClauseId::new(0, 0),
                     legal: true,
                     division: 0,
                 }];
@@ -1276,7 +1314,7 @@ mod tests {
             None,
             PlayerId(0),
             [affected_koh],
-            Modification::GrantTriggered(Box::new(Ability::Triggered {
+            Modification::GrantTriggered(Box::new(TriggeredAbility {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                     per: managym_state::ability::Per::Object,

@@ -127,8 +127,10 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             who,
             modification,
             condition,
+            enchanted,
         } => {
             let player = match who {
+                _ if *enchanted => PlayerSelector::EnchantedPlayer,
                 Actor::You => PlayerSelector::You,
                 Actor::Opponent => PlayerSelector::EachOpponent,
                 Actor::AnyPlayer => PlayerSelector::EachPlayer,
@@ -240,6 +242,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             "You can't cast this spell unless {}",
             condition_text("spell", condition)
         ),
+        StaticAbility::Dredge(n) => format!("Dredge {n}"),
         StaticAbility::Plot(cost) => format!("Plot {}", cost_description(cost)),
         StaticAbility::Madness(cost) => format!("Madness {}", cost_description(cost)),
         StaticAbility::Miracle(cost) => format!("Miracle {}", cost_description(cost)),
@@ -258,6 +261,9 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::Vanishing(counters) => format!("Vanishing {counters}"),
         StaticAbility::LookAtLibraryTop => {
             "You may look at the top card of your library any time".into()
+        }
+        StaticAbility::LookAtOpponentFaceDownCreatures => {
+            "You may look at face-down creatures your opponents control any time".into()
         }
         StaticAbility::RevealLibraryTop => "Play with the top card of your library revealed".into(),
         StaticAbility::AttachedHas(ability) => format!(
@@ -473,12 +479,16 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::SpellsHaveAlternative {
             who,
             predicate,
+            origin,
+            once_each_turn,
             cost,
         } => format!(
-            "{} {} {} {}",
+            "{}{} {} {}{} {}",
+            if *once_each_turn { "Once each turn: " } else { "" },
             capitalized(predicate_description(predicate, "spells")),
             actor_noun(*who),
             agree(*who, "cast", "casts"),
+            cast_origin_text(*origin, "their"),
             match cost.as_ref() {
                 AlternativeCost::Pay { cost, condition, .. } => {
                     let condition = condition.as_ref().map_or_else(String::new, |condition| {
@@ -595,6 +605,9 @@ fn scope_subject_with_noun(scope: &StaticScope, noun: &str) -> (String, ObjectSe
         ),
         StaticScope::AllObjects => {
             "each card that isn't on the battlefield, each spell, and each permanent".into()
+        }
+        StaticScope::YourCreaturesAndCreatureCards => {
+            "each creature you control, each creature spell you control, and each creature card you own that isn't on the battlefield".into()
         }
         StaticScope::AttackingEnchantedPlayer => "each creature attacking enchanted player".into(),
     };

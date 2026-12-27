@@ -17,6 +17,7 @@ pub mod ability;
 #[cfg(feature = "authoring")]
 pub mod authoring;
 pub mod binding;
+pub mod bound_program;
 pub mod card;
 pub mod catalog_bin;
 pub mod collation;

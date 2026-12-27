@@ -45,7 +45,12 @@ fn mana_amount(amount: &ManaAmount, value: impl FnOnce(&EffectValue) -> i32) -> 
             ManaCost::default().with_generic(generic_amount(value(amount)))
         }
         ManaAmount::Mana(amount) => amount.clone(),
+        ManaAmount::Repeated { mana, count } => repeat_mana(mana, value(count)),
     }
+}
+
+fn repeat_mana(mana: &ManaCost, times: i32) -> ManaCost {
+    (0..times.clamp(0, i32::from(u8::MAX))).fold(ManaCost::default(), |sum, _| sum.plus(mana))
 }
 
 fn increase_spell_cost(
@@ -150,6 +155,9 @@ fn reduce_spell_cost(
         ManaAmount::Generic(amount) => ManaCost::default()
             .with_generic(generic_amount(value(amount).saturating_mul(multiplier))),
         ManaAmount::Mana(amount) if multiplier == 1 => amount.clone(),
+        ManaAmount::Repeated { mana, count } => {
+            repeat_mana(mana, value(count).saturating_mul(multiplier))
+        }
         ManaAmount::Mana(amount) => {
             (1..multiplier.min(i32::from(u8::MAX))).fold(amount.clone(), |sum, _| sum.plus(amount))
         }
@@ -311,7 +319,7 @@ impl Game {
         asker: Asker<'_>,
     ) -> bool {
         origin.matches(self.casting_zone(object))
-            && cast.matches_spell(self, object, predicate, asker)
+            && (predicate.is_default() || cast.matches_spell(self, object, predicate, asker))
     }
 
     /// Spell price changes recorded on `player` by resolved effects ("artifact
@@ -454,8 +462,11 @@ impl Game {
         let battlefield = &board.play_rules[player.0].spell_cost_modifiers;
         let permission = self.cast_play_permission(object, cast);
         let requirements = std::cell::LazyCell::new(|| {
-            super::spell_program::SpellProgram::new(card_ref, &[], &cast.announced_costs)
-                .requirements()
+            crate::state::ability::clause_requirements(super::spell_program::candidate_clauses(
+                card_ref,
+                &[],
+                &cast.announced_costs,
+            ))
         });
         let candidates = || {
             requirements.iter().flat_map(|requirement| {

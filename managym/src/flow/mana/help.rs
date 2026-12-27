@@ -171,7 +171,7 @@ impl Game {
         let Some(spell) = help.delve else {
             return Cow::Borrowed(cost);
         };
-        let cards = self.graveyard_payers_count(player, spell);
+        let cards = self.graveyard_payers(player, spell).count();
         Cow::Owned(cost.reduced_generic(cards.min(usize::from(u8::MAX)) as u8))
     }
 
@@ -259,7 +259,7 @@ impl Game {
         source: HelpSource<'_>,
         permissions: CostPermissionContext,
         life: LifeCost,
-        sacrifice: Option<(&[PermanentId], usize)>,
+        sacrifice: Option<(&[PermanentId], usize, bool)>,
         graveyard: Option<GraveyardExile>,
         tapped_return: Option<TappedReturn>,
         taps: Option<(&[PermanentId], usize)>,
@@ -299,18 +299,18 @@ impl Game {
             })
         };
         match sacrifice {
-            Some((candidates, count)) if help.delve.is_some() => Self::sacrifices_payable(
+            Some((candidates, count, distinct)) => self.sacrifices_payable(
                 &model,
-                candidates,
+                SacrificeCandidate::group_by_name(
+                    candidates.iter().copied(),
+                    distinct.then(|| self.layer_board()).as_deref(),
+                ),
                 count,
-                Some(&self.sacrifice_feeds_graveyard(player)),
+                help.delve
+                    .map(|_| self.sacrifice_feeds_graveyard(player))
+                    .as_ref(),
                 payable,
             ),
-            Some((candidates, count)) => {
-                model.sacrifice_choice_exists(candidates.iter().copied(), count, |model| {
-                    payable(model, 0)
-                })
-            }
             None => payable(&model, 0),
         }
     }
@@ -332,10 +332,10 @@ impl Game {
         else {
             return Vec::new();
         };
-        let mut candidates = self.graveyard_payers(player, spell);
-        if let Some(selected) = selected {
-            candidates.retain(|&object| object == selected);
-        }
+        let mut candidates: Vec<_> = self
+            .graveyard_payers(player, spell)
+            .filter(|&object| selected.is_none_or(|id| id == object))
+            .collect();
         let arrivals = self.graveyard_arrivals(player, payment);
         let has_arrivals = !arrivals.is_empty();
         let arriving = self.chosen_graveyard_arrivals(player, payment, cost, arrivals);

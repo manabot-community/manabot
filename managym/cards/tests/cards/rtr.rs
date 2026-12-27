@@ -1035,6 +1035,70 @@ mod worldspine_wurm {
     }
 }
 
+/// Mizzium Mortars: 4 damage to a creature you don't control; overloaded, to each.
+mod mizzium_mortars {
+    use super::*;
+
+    fn setup() -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+        managym::state::game_object::PermanentId,
+        managym::state::game_object::PermanentId,
+    ) {
+        let mut s = five_color_unfunded_setup(&["Mizzium Mortars", "Gray Ogre", "Bear Cub"]);
+        let foe_a = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let foe_b = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let own = s.force_permanent_on_battlefield(0, "Bear Cub");
+        (s, foe_a, foe_b, own)
+    }
+
+    #[test]
+    fn front_only_targets_opposing_creatures() {
+        let (mut s, foe_a, foe_b, own) = setup();
+        let spell = force_new_card_in_hand(&mut s, 0, "Mizzium Mortars");
+        s.set_player_mana_pool(0, "1R");
+        cast_profile(&mut s, spell, SpellProfile::Front);
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(foe_a)));
+        assert!(offered.contains(&Target::Permanent(foe_b)));
+        assert!(!offered.contains(&Target::Permanent(own)));
+        assert!(s.choose_target(Target::Permanent(foe_a)));
+        settle(&mut s);
+        assert!(s.game().state.permanents[foe_a].is_none());
+        assert!(s.game().state.permanents[foe_b].is_some());
+        assert!(s.game().state.permanents[own].is_some());
+    }
+
+    #[test]
+    fn overloaded_hits_each_opposing_creature_and_spares_own() {
+        let (mut s, foe_a, foe_b, own) = setup();
+        let spell = force_new_card_in_hand(&mut s, 0, "Mizzium Mortars");
+        s.set_player_mana_pool(0, "3RRR");
+        cast_profile(&mut s, spell, SpellProfile::Swapped(TextSwap::Overload));
+        assert!(top_spell(&s).answers.chosen.is_empty());
+        assert_eq!(s.game().state[top_spell(&s).object].mana_value_with_x(0), 2);
+        settle(&mut s);
+        assert!(s.game().state.permanents[foe_a].is_none());
+        assert!(s.game().state.permanents[foe_b].is_none());
+        assert!(s.game().state.permanents[own].is_some());
+    }
+
+    /// Ruling 2024-01-12: protection from red still stops the overloaded damage.
+    #[test]
+    fn protection_from_red_stops_overload_damage() {
+        use crate::support::game::{protection, until_end_of_turn};
+        use managym::state::{card::SourceQuality, mana::Color};
+        let (mut s, foe_a, foe_b, _) = setup();
+        until_end_of_turn(&mut s, foe_a, protection(SourceQuality::Color(Color::Red)));
+        let spell = force_new_card_in_hand(&mut s, 0, "Mizzium Mortars");
+        s.set_player_mana_pool(0, "3RRR");
+        cast_profile(&mut s, spell, SpellProfile::Swapped(TextSwap::Overload));
+        settle(&mut s);
+        assert!(s.game().state.permanents[foe_a].is_some());
+        assert!(s.game().state.permanents[foe_b].is_none());
+    }
+}
+
 /// A Counterspell cast at Supreme Verdict does nothing (CR 101.2): the Verdict
 /// still resolves and destroys every creature.
 #[test]
@@ -1062,4 +1126,21 @@ fn supreme_verdict_survives_a_real_counterspell() {
     assert_eq!(zone_of(&s, verdict_card), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, a), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, b), Some(ZoneType::Graveyard));
+}
+
+/// Ethereal Armor counts every enchantment its controller controls, itself
+/// included, and grants first strike.
+#[test]
+fn ethereal_armor_counts_enchantments_you_control() {
+    use crate::support::{game::five_color_setup, play::cast};
+    let mut s = five_color_setup(&["Ethereal Armor", "Gray Ogre", "Valgavoth's Lair"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Valgavoth's Lair");
+    s.set_player_mana_pool(0, "W");
+    cast(&mut s, "Ethereal Armor");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let c = s.game().characteristics(ogre);
+    assert_eq!(c.pt(), (4, 4), "Armor and the Lair are two enchantments");
+    assert!(c.keywords.has(managym::state::card::Keyword::FirstStrike));
 }

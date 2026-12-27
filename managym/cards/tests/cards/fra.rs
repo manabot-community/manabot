@@ -2016,7 +2016,7 @@ fn cryomancer_copy_keeps_the_announced_mode_when_retargeted() {
     resolve_top(&mut s);
     assert!(s.choose_target(Target::Permanent(dragon)));
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
-    assert_eq!(top_spell(&s).chosen_modes, [2]);
+    assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [2]);
     resolve_top(&mut s);
     assert!(!keywords(&s, dragon).has(Keyword::Flying));
     assert!(keywords(&s, angel).has(Keyword::Flying));
@@ -6341,8 +6341,8 @@ fn tam_locks_proliferations_at_resolution_and_finishes_before_priority() {
         agent::action::{Action, ActionSpaceKind},
         state::{
             ability::{
-                Ability, Actor, Aggregate, Condition, Effect, KeywordAction, ObjectProperty,
-                ObjectSelector, TriggerCondition,
+                Actor, Aggregate, Condition, Effect, KeywordAction, ObjectProperty, ObjectSelector,
+                TriggerCondition, TriggeredAbility,
             },
             card::{CardType, StaticAbility, StaticScope, StaticTypeGrant},
             game_object::{PlayerId, Target},
@@ -6364,7 +6364,7 @@ fn tam_locks_proliferations_at_resolution_and_finishes_before_priority() {
     inject_ability(
         &mut s,
         tam_object,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::Performs {
                 who: Actor::You,
                 any_of: vec![KeywordAction::Proliferate],
@@ -9388,12 +9388,12 @@ fn titanbones_discard_trigger_is_one_discard_event_by_subject() {
     use managym::{
         agent::action::ActionSpaceKind,
         state::{
-            ability::{Ability, Actor, Effect, Per, TriggerCondition, TriggerSubject},
+            ability::{Actor, Effect, Per, TriggerCondition, TriggerSubject, TriggeredAbility},
             predicate::CardPredicate,
             zone::ZoneType,
         },
     };
-    let watcher = |per: Per, life: i32| Ability::Triggered {
+    let watcher = |per: Per, life: i32| TriggeredAbility {
         condition: TriggerCondition::Discards {
             who: Actor::You,
             per,
@@ -9411,18 +9411,16 @@ fn titanbones_discard_trigger_is_one_discard_event_by_subject() {
     let ogre = s.game().permanent_object(ogre).unwrap();
     s.game_mut().state[ogre].abilities = vec![watcher(Per::Object, 5), watcher(Per::Batch, 7)];
     let titan = force_new_card_in_hand(&mut s, 0, "Titanbones, Towering Heart");
-    s.game_mut().state[titan]
-        .abilities
-        .push(Ability::Triggered {
-            condition: TriggerCondition::PutIntoGraveyard {
-                whose: Actor::You,
-                predicate: CardPredicate::default(),
-                except_from: None,
-                per: managym_state::ability::Per::Object,
-            },
-            intervening_if: None,
-            program: vec![Effect::gain_life(100)].into(),
-        });
+    s.game_mut().state[titan].abilities.push(TriggeredAbility {
+        condition: TriggerCondition::PutIntoGraveyard {
+            whose: Actor::You,
+            predicate: CardPredicate::default(),
+            except_from: None,
+            per: managym_state::ability::Per::Object,
+        },
+        intervening_if: None,
+        program: vec![Effect::gain_life(100)].into(),
+    });
     let plains = force_new_card_in_hand(&mut s, 0, "Plains");
 
     for (discarded, gained) in [(titan, 3 + 5 + 7), (plains, 0)] {
@@ -9453,8 +9451,8 @@ fn discard_batch_trigger_binds_only_matching_cards() {
         agent::action::ActionSpaceKind,
         state::{
             ability::{
-                Ability, Actor, Effect, EffectValue, ObjectSelector, Per, TriggerCondition,
-                TriggerSubject,
+                Actor, Effect, EffectValue, ObjectSelector, Per, TriggerCondition, TriggerSubject,
+                TriggeredAbility,
             },
             game_object::PlayerId,
             predicate::CardPredicate,
@@ -9464,7 +9462,7 @@ fn discard_batch_trigger_binds_only_matching_cards() {
     let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
     let watcher = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let watcher = s.game().permanent_object(watcher).unwrap();
-    s.game_mut().state[watcher].abilities = vec![Ability::Triggered {
+    s.game_mut().state[watcher].abilities = vec![TriggeredAbility {
         condition: TriggerCondition::Discards {
             who: Actor::You,
             per: Per::Batch,
@@ -10063,7 +10061,7 @@ fn danitha_disjunction_counts_overlapping_alternatives_once() {
         play::{cast_card, settle},
     };
     use managym::state::{
-        ability::{Ability, TargetRequirement, TargetSpec, TriggerCondition},
+        ability::{TargetRequirement, TargetSpec, TriggerCondition, TriggeredAbility},
         target::Target,
     };
 
@@ -10071,7 +10069,7 @@ fn danitha_disjunction_counts_overlapping_alternatives_once() {
     let mut s = five_color_setup(&[name, "Fireshrieker"]);
     let sword = s.force_permanent_on_battlefield(0, name);
     let object = card_of(&s, sword);
-    let Ability::Triggered { condition, .. } = &s.game().state[object].abilities[0];
+    let TriggeredAbility { condition, .. } = &s.game().state[object].abilities[0];
     let TriggerCondition::OnceEachTurn { condition, .. } = condition else {
         panic!("Sword of Hope has a turn limit");
     };
@@ -10096,7 +10094,7 @@ fn danitha_disjunction_counts_overlapping_alternatives_once() {
     // Check each alternative separately, then their union without the turn limit.
     for condition in conditions {
         let mut branch = s.clone();
-        let Ability::Triggered {
+        let TriggeredAbility {
             condition: trigger, ..
         } = &mut branch.game_mut().state[object].abilities[0];
         *trigger = condition;

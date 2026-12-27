@@ -20,6 +20,7 @@
     CantDraw: "Can't draw cards",
     LifeTotalCantChange: "Life total can't change",
     CastOnlyFromHand: 'Can cast spells only from hand',
+    CantPlayFromHand: "Can't play cards from hand",
     CastOnlyAsSorcery: 'Can cast spells only at sorcery speed',
     CantCastOrActivate: "Can't cast spells or activate abilities",
     CantCastOrActivateNonmana: "Can't cast spells or activate nonmana abilities",

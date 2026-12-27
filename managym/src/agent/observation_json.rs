@@ -405,6 +405,9 @@ impl Serialize for CastPermissionJson<'_> {
         if value.until_your_next_end_step {
             map.serialize_entry("until_your_next_end_step", &true)?;
         }
+        if let Some(player) = &value.until_next_turn_of {
+            map.serialize_entry("until_next_turn_of", player)?;
+        }
         if value.one_of {
             map.serialize_entry("one_of", &true)?;
         }

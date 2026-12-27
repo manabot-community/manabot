@@ -3249,11 +3249,13 @@ fn ojer_axonil_floor_follows_its_current_power() {
     use crate::support::play::resolve_top;
     let mut s = five_color_setup(&[OJER, "Giant Growth", "Lightning Bolt"]);
     let ojer = s.force_permanent_on_battlefield(0, OJER);
-    s.set_player_mana_pool(0, "G");
+    s.set_player_mana_pool(0, "RG");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
     cast(&mut s, "Giant Growth");
     assert!(s.choose_target(Target::Permanent(ojer)));
     resolve_top(&mut s);
-    ojer_strike(&mut s, "Lightning Bolt", Target::Player(PlayerId(1)));
+    resolve_top(&mut s);
     assert_eq!(s.life(1), 13, "3 damage is raised to 7");
 }
 

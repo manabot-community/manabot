@@ -2603,3 +2603,126 @@ mod zur_eternal_schemer {
         assert!(s.game().characteristics(saga).types.is_creature());
     }
 }
+
+/// Crystal Grotto taps for {C}; {1},{T} turns that mana into any one color.
+#[test]
+fn crystal_grotto_taps_for_colorless_and_filters_into_any_color() {
+    use crate::support::{
+        inspect::tapped,
+        play::{activate, choose_mode, spend_colorless, tap_for_mana},
+    };
+    use managym::state::mana::Mana;
+    let mut s = five_color_setup(&["Crystal Grotto"]);
+    let grotto = s.force_permanent_on_battlefield(0, "Crystal Grotto");
+    s.set_player_mana_pool(0, "");
+    s.allow_priority_floats();
+    tap_for_mana(&mut s, grotto);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("C")
+    );
+
+    s.game_mut().state.permanents[grotto]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    activate(&mut s, grotto, 0);
+    spend_colorless(&mut s);
+    choose_mode(&mut s, 2);
+    crate::support::play::settle(&mut s);
+    assert!(tapped(&s, grotto));
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("B")
+    );
+}
+
+/// Crystal Grotto offers a scry decision for the top card as it enters.
+#[test]
+fn crystal_grotto_scries_when_it_enters() {
+    use crate::support::{game::move_card, inspect::library_card, play::pass_until};
+    let mut s = five_color_setup(&["Crystal Grotto"]);
+    let grotto = library_card(&s, 0, "Crystal Grotto");
+    move_card(&mut s, grotto, managym::state::zone::ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::Scry);
+}
+
+/// Shore Up pumps and untaps only your own creature, which gains hexproof.
+#[test]
+fn shore_up_pumps_untaps_and_protects_your_creature() {
+    use crate::support::play::{cast, settle};
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_setup(&["Shore Up", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    let base = s.game().characteristics(ogre).power;
+    cast(&mut s, "Shore Up");
+    assert!(!s.choose_target(Target::Permanent(theirs)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let c = s.game().characteristics(ogre);
+    assert_eq!(c.power, base + 1);
+    assert!(c.keywords.has(Keyword::Hexproof));
+    assert!(!s.game().state.permanents[ogre].as_ref().unwrap().tapped);
+}
+
+mod serra_redeemer {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, permanent_named},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+
+    /// WotC ruling: the power check happens as the creature enters.
+    #[test]
+    fn serra_redeemer_checks_power_only_as_the_creature_enters() {
+        let mut s = five_color_setup(&["Serra Redeemer", "Gray Ogre", "Stickytongue Sentinel"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let redeemer = s.force_permanent_on_battlefield(0, "Serra Redeemer");
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+        let ogre = permanent_named(&s, "Gray Ogre");
+        assert_eq!(counters(&s, ogre), 2);
+        assert_eq!(s.game().characteristics(ogre).power, 4);
+        cast(&mut s, "Stickytongue Sentinel");
+        settle(&mut s);
+        let sentinel = permanent_named(&s, "Stickytongue Sentinel");
+        assert_eq!(counters(&s, sentinel), 0, "power 3 on entering");
+        assert_eq!(counters(&s, redeemer), 0, "never triggers on itself");
+    }
+
+    /// The power is read as the creature enters, so an anthem that already
+    /// lifts the 2/2 to power 3 means no counters.
+    #[test]
+    fn serra_redeemer_sees_anthem_power_on_entering() {
+        let mut s = five_color_setup(&["Serra Redeemer", "Moonrise Cleric", "Honor of the Pure"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.force_permanent_on_battlefield(0, "Serra Redeemer");
+        s.force_permanent_on_battlefield(0, "Honor of the Pure");
+        cast(&mut s, "Moonrise Cleric");
+        settle(&mut s);
+        let cleric = permanent_named(&s, "Moonrise Cleric");
+        assert_eq!(counters(&s, cleric), 0, "power 3 on entering");
+    }
+
+    /// Pumping the 2/2 above power 2 in response does not stop the trigger.
+    #[test]
+    fn serra_redeemer_trigger_still_resolves_after_a_response_pump() {
+        let mut s = five_color_setup(&["Serra Redeemer", "Gray Ogre", "Giant Growth"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.force_permanent_on_battlefield(0, "Serra Redeemer");
+        cast(&mut s, "Gray Ogre");
+        resolve_top(&mut s);
+        let ogre = permanent_named(&s, "Gray Ogre");
+        assert_eq!(s.game().state.stack_objects.len(), 1, "trigger waits");
+        cast(&mut s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        assert_eq!(s.game().characteristics(ogre).power, 5);
+        settle(&mut s);
+        assert_eq!(counters(&s, ogre), 2);
+    }
+}

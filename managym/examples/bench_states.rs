@@ -1549,7 +1549,11 @@ fn build(recipe: &Recipe) -> Env {
     }
     if matches!(
         recipe.state.as_str(),
-        "guildpact-lands" | "chancellor-swarm" | "leyline-retarget"
+        "guildpact-lands"
+            | "chancellor-swarm"
+            | "leyline-retarget"
+            | "transformation-zones"
+            | "warped-exile"
     ) && env.action_space_kind() == Some(ActionSpaceKind::LookAndSelect)
     {
         msh::choose(&mut env, |a| matches!(a, Action::Decline { .. }));
@@ -1779,7 +1783,7 @@ fn build(recipe: &Recipe) -> Env {
     }
     if recipe.state == "olivia-grants" {
         use managym::state::{
-            ability::{Ability, Effect, Program},
+            ability::{Effect, Program, TriggeredAbility},
             effect::Modification,
         };
         let game = env.fixture_game_mut();
@@ -1796,7 +1800,7 @@ fn build(recipe: &Recipe) -> Env {
         let pairs = named("Bloodsworn Squire")
             .into_iter()
             .zip(named("Gift of Fangs"));
-        let Ability::Triggered {
+        let TriggeredAbility {
             program: Program::Effects(effects),
             ..
         } = &game.state[source].abilities[0]
@@ -2175,6 +2179,7 @@ fn granted(root: &Env) -> Env {
 /// preparation trace, not the rules search; error if it never reaches combat.
 fn combat(root: &Env, block: bool) -> Option<Env> {
     let mut env = root.fork().unwrap();
+    let turn = env.fixture_game_mut().state.turn.turn_number;
     for _ in 0..256 {
         if env.is_game_over() {
             return None;
@@ -2206,7 +2211,7 @@ fn combat(root: &Env, block: bool) -> Option<Env> {
                 .position(|a| matches!(a, Action::PassPriority { .. }))
         };
         env.step(index? as i64).unwrap();
-        if env.is_game_over() || env.fixture_game_mut().state.turn.turn_number > 1 {
+        if env.is_game_over() || env.fixture_game_mut().state.turn.turn_number != turn {
             return None;
         }
     }
@@ -3310,18 +3315,26 @@ fn run(
             .any(|s| s.name == recipe.state);
         let private = matches!(
             (recipe.state.as_str(), checkpoint),
-            ("taste-exile" | "jar-hands", "settled")
+            ("footage-manifests" | "transformation-zones", "priority")
+                | ("taste-exile" | "jar-hands", "settled")
                 | ("debut-library", "first")
                 | ("courier-return", "priority")
+                | ("woe-johann", "priority")
                 | ("woe-end" | "woe-farsight" | "woe-rowan", "pick" | "order")
                 | ("alpha-library", "result")
+                | ("journey-lands", "pick")
+                | ("vessel-grants", "granted")
+                | ("kastral-birds", "pick")
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
         let both_layouts = split
             || selection
             || matches!(
                 recipe.state.as_str(),
-                "trawler-triggers" | "valiant-history"
+                "trawler-triggers"
+                    | "valiant-history"
+                    | "footage-manifests"
+                    | "transformation-zones"
             );
         if layer == "hypothesize" && !private && !split
             || layer == "policy-viewers"
@@ -3370,6 +3383,19 @@ fn run(
         }
         let mut probe = root.fork().unwrap();
         let index = match (recipe.state.as_str(), checkpoint, layer) {
+            ("camellia-forage-foods", "third-food", "step:choice") => {
+                Some(blb_creatures::food(&mut probe))
+            }
+            ("woe-looter", "priority", "step:activate") => actions(&mut probe)
+                .iter()
+                .position(woe_creatures::copy_ability),
+            ("font-names" | "duplicator-clues", "priority", "step:activate") => {
+                nth_action(&mut probe, "activate", 1)
+            }
+            ("font-names", "first" | "second" | "third", "step:choice")
+            | ("journey-lands", "pick", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::SelectCard { .. })),
             ("ruins-mine", "x", "step:choice") => actions(&mut probe).iter().position(
                 |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size + 1),
             ),
@@ -3473,6 +3499,9 @@ fn run(
                     )
                 })
             }
+            ("helga-auto" | "helga-manual", "hand" | "library", "step:choice") => {
+                Some(probe.action_count().unwrap() - 1)
+            }
             ("wrath-energy", "payment", "step:choice") => Some(recipe.size),
             ("burglars-plot", _, "step:cast") => first_action(&mut probe, "adventure"),
             ("squad-entries" | "chalice-count" | "infiltrator-count", "count", "step:choice")
@@ -3499,7 +3528,9 @@ fn run(
             continue;
         }
         let batch = (checkpoint == "resolve-batch" && layer == "step:resolve").then(|| {
-            if recipe.state == "pact-singletons" {
+            if recipe.state == "woe-hylda" {
+                woe_creatures::hylda_path(&mut root.fork().unwrap(), recipe.size)
+            } else if recipe.state == "pact-singletons" {
                 let mut path = vec![index.unwrap() as i64];
                 path.extend(std::iter::repeat_n(1, recipe.size));
                 path
