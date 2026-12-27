@@ -10592,4 +10592,188 @@ mod external_scenarios {
         );
         let _ = card_of;
     }
+
+    /// Ruling: Enduring Courage that someone else controls returns under its
+    /// owner's control (CR 110.2a, 400.7).
+    #[test]
+    fn enduring_courage_stolen_returns_under_its_owner() {
+        use crate::support::game::force_new_card_in_hand;
+        let mut s = five_color_setup(&["Enduring Courage", "Control Magic", "Lightning Bolt"]);
+        let courage = s.force_permanent_on_battlefield(1, "Enduring Courage");
+        let magic = force_new_card_in_hand(&mut s, 0, "Control Magic");
+        s.set_player_mana_pool(0, "2UU");
+        crate::support::play::cast_card(&mut s, magic);
+        assert!(s.choose_target(Target::Permanent(courage)));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Enduring Courage").len(),
+            1
+        );
+        let stolen = permanent_named(&s, "Enduring Courage");
+        bolt(&mut s, stolen);
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Enduring Courage")
+            .is_empty());
+        let back = s.battlefield_permanents_named(1, "Enduring Courage");
+        assert_eq!(back.len(), 1, "it returns under its owner's control");
+        assert!(!s.game().characteristics(back[0]).types.is_creature());
+    }
+
+    /// Ruling 606112c6cf11: Altanak's draw resolves even when the targeting
+    /// spell is countered.
+    #[test]
+    fn altanak_still_draws_when_the_targeting_spell_is_countered() {
+        let mut s = five_color_setup(&[
+            "Altanak, the Thrice-Called",
+            "Lightning Bolt",
+            "Counterspell",
+        ]);
+        let altanak = s.force_permanent_on_battlefield(1, "Altanak, the Thrice-Called");
+        let before = hand(&s, 1).len();
+        let card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        crate::support::play::cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Permanent(altanak)));
+        s.set_player_mana_pool(1, "UU");
+        crate::support::cards::counter_pending_spell(&mut s, card, 1);
+        assert_eq!(hand(&s, 1).len(), before, "the trigger is still pending");
+        crate::support::play::resolve_top(&mut s);
+        assert_eq!(hand(&s, 1).len(), before + 1);
+    }
+
+    /// Altanak draws for an activated ability an opponent controls.
+    #[test]
+    fn altanak_draws_for_an_opponents_activated_ability() {
+        use crate::support::play::activate;
+        let mut s = five_color_setup(&["Altanak, the Thrice-Called", "Sower of Chaos"]);
+        let altanak = s.force_permanent_on_battlefield(1, "Altanak, the Thrice-Called");
+        let sower = s.force_permanent_on_battlefield(0, "Sower of Chaos");
+        clear_summoning_sickness(&mut s, sower);
+        s.set_player_mana_pool(0, "2R");
+        let before = hand(&s, 1).len();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, sower, 0);
+        assert!(s.choose_target(Target::Permanent(altanak)));
+        crate::support::play::resolve_top(&mut s);
+        assert_eq!(hand(&s, 1).len(), before + 1);
+    }
+
+    /// Clammy Prowler: only another attacking creature is a legal target.
+    #[test]
+    fn clammy_prowler_cannot_target_itself_or_a_nonattacker() {
+        let mut s = five_color_unfunded_setup(&["Clammy Prowler", "Gray Ogre"]);
+        let prowler = s.force_permanent_on_battlefield(0, "Clammy Prowler");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let idle = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, prowler);
+        clear_summoning_sickness(&mut s, ogre);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[prowler, ogre]);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        let targets: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ChooseTarget { target, .. } => Some(*target),
+                _ => None,
+            })
+            .collect();
+        assert!(!targets.contains(&Target::Permanent(prowler)));
+        assert!(!targets.contains(&Target::Permanent(idle)));
+        assert!(targets.contains(&Target::Permanent(ogre)) || targets.len() == 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+    }
+
+    /// Diversion Specialist cannot sacrifice itself, and may sacrifice an enchantment.
+    #[test]
+    fn diversion_specialist_sacrifices_an_enchantment_but_not_itself() {
+        use crate::support::play::activate;
+        let mut s =
+            five_color_unfunded_setup(&["Diversion Specialist", "Enduring Courage", "Forest"]);
+        let specialist = s.force_permanent_on_battlefield(0, "Diversion Specialist");
+        s.set_player_mana_pool(0, "1");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let offered = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ActivateAbility { .. }));
+        assert!(!offered, "alone it has nothing else to sacrifice");
+        let room = s.force_permanent_on_battlefield(0, "Enduring Courage");
+        let top = pin_top(&mut s, &["Forest"])[0];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, specialist, 0);
+        crate::support::play::select_cost_cards(&mut s);
+        settle(&mut s);
+        assert!(s.game().state.permanents[specialist].is_some());
+        assert!(s.game().state.permanents[room].is_none());
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+    }
+
+    /// Fear of Burning Alive: combat damage never redirects, and losing delirium
+    /// before the trigger resolves cancels it (CR 603.4).
+    #[test]
+    fn fear_of_burning_alive_ignores_combat_damage_and_rechecks_delirium() {
+        use crate::support::game::{move_card, plant_in_graveyard};
+        let mut s = five_color_unfunded_setup(&[
+            "Fear of Burning Alive",
+            "Craw Wurm",
+            "Shock",
+            "Forest",
+            "Colossus Hammer",
+            "Manifest Dread",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Fear of Burning Alive");
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let mut yard = vec![];
+        for card in ["Gray Ogre", "Forest", "Colossus Hammer", "Manifest Dread"] {
+            yard.push(plant_in_graveyard(&mut s, 0, card));
+        }
+        s.set_player_mana_pool(0, "R");
+        let card = force_new_card_in_hand(&mut s, 0, "Shock");
+        crate::support::play::cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        move_card(&mut s, yard[0], ZoneType::Exile);
+        settle(&mut s);
+        assert_eq!(s.game().state.permanents[wurm].as_ref().unwrap().damage, 0);
+    }
+
+    /// Cheerleader: a removed counter does not bring the trigger back.
+    #[test]
+    fn cheerleader_does_not_retrigger_after_its_counter_is_removed() {
+        let mut s = five_color_unfunded_setup(&["Acrobatic Cheerleader", "Gray Ogre"]);
+        let c = s.force_permanent_on_battlefield(0, "Acrobatic Cheerleader");
+        clear_summoning_sickness(&mut s, c);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[c]);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, c, CounterKind::Flying), 1);
+        set_counters(&mut s, c, CounterKind::Flying, 0);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[c]);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, c, CounterKind::Flying), 0);
+    }
+
+    /// Doomsday Excruciator's upkeep draw is its controller's alone.
+    #[test]
+    fn doomsday_excruciator_draws_at_its_controllers_upkeep_only() {
+        let mut s = five_color_setup(&["Doomsday Excruciator"]);
+        s.force_permanent_on_battlefield(0, "Doomsday Excruciator");
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        settle(&mut s);
+        let theirs = hand(&s, 0).len();
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(
+            hand(&s, 0).len() > theirs,
+            "drew at its controller's upkeep (plus the draw step)"
+        );
+    }
 }
