@@ -11144,6 +11144,53 @@ mod richer_rooms {
         assert!(!can_play_land(&s), "not on their turn");
     }
 
+    /// "Until the end of your next turn": the exiled land is still playable in
+    /// your next main phase and gone from play the turn after.
+    #[test]
+    fn painters_studio_exiled_cards_stay_playable_through_your_next_turn_only() {
+        let mut s = five_color_setup(&[STUDIO, "Forest", "Hill Giant"]);
+        pin_library_top(&mut s, 0, &["Forest", "Hill Giant"]);
+        let card = move_to_hand(&mut s, STUDIO);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        let exiled_land_offered = |s: &Scenario| {
+            s.action_space().actions.iter().any(|a| {
+                matches!(a, Action::PlayLand { player, object, .. }
+                    if *player == PlayerId(0) && zone_of(s, *object) == Some(ZoneType::Exile))
+            })
+        };
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(exiled_land_offered(&s), "your next turn");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!exiled_land_offered(&s), "the turn after that");
+    }
+
+    /// Wizards ruling: attacking a planeswalker (not a player) does not
+    /// trigger Dollmaker's Shop.
+    #[test]
+    fn dollmakers_shop_ignores_a_non_toy_attacking_a_planeswalker() {
+        use managym::flow::combat::AttackTarget;
+        let mut s = five_color_setup(&[SHOP, "Hill Giant", "Vivien Reid"]);
+        let giant = ready(&mut s, "Hill Giant");
+        let vivien = put_onto_battlefield(&mut s, 1, "Vivien Reid");
+        let vivien_obj = s.game().permanent_object(vivien).unwrap();
+        cast(&mut s, SHOP, SpellProfile::SplitLeft);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            choose(&mut s, |a| {
+                matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(obj)), .. }
+                    if *permanent == giant && *obj == vivien_obj)
+            });
+        }
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Toy Token").is_empty());
+    }
+
     #[test]
     fn defaced_gallery_gives_every_attacker_plus_one_power() {
         let mut s = five_color_setup(&[STUDIO, "Hill Giant", "Gray Ogre"]);
