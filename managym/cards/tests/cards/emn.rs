@@ -1315,7 +1315,10 @@ fn collective_brutality_charges_each_additional_mode() {
         }
 
         let stacked = top_spell(&s);
-        assert_eq!(stacked.chosen_modes, (0..modes).collect::<Vec<_>>());
+        assert_eq!(
+            stacked.bound.chosen_modes().as_slice(),
+            (0..modes).collect::<Vec<_>>()
+        );
         assert_eq!(stacked.spent.total(), if free { 0 } else { 2 });
         assert_eq!(s.game().state[stacked.object].mana_value_with_x(0), 2);
         assert_eq!(

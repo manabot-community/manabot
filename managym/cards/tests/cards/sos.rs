@@ -4926,7 +4926,8 @@ fn moment_of_reckoning_can_choose_zero_modes_without_targets() {
     let mut s = five_color_setup(&["Moment of Reckoning"]);
     cast_moment_of_reckoning(&mut s);
     assert!(crate::support::inspect::top_spell(&s)
-        .chosen_modes
+        .bound
+        .chosen_modes()
         .is_empty());
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Graveyard, 1);
@@ -4972,7 +4973,7 @@ fn moment_of_reckoning_repeated_modes_resolve_in_announced_order() {
         let mut s = s.clone();
         assert!(s.choose_target(Target::GraveyardCard(first)));
         assert!(s.choose_target(Target::GraveyardCard(second)));
-        assert_eq!(top_spell(&s).chosen_modes, [0, 0, 1, 1]);
+        assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [0, 0, 1, 1]);
         // Targeting the Administrator also triggers its repartee ability.
         assert_eq!(s.game().state.stack_objects.len(), 2);
         resolve_top(&mut s);
@@ -5080,7 +5081,7 @@ fn moment_of_reckoning_copy_keeps_repeated_modes_and_retargets_each() {
     for target in [bear, angel] {
         assert!(s.choose_target(Target::Permanent(target)));
     }
-    assert_eq!(top_spell(&s).chosen_modes, [0, 0]);
+    assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [0, 0]);
     resolve_top(&mut s);
     assert!(s.game().permanent_object(bear).is_none());
     assert!(s.game().permanent_object(angel).is_none());

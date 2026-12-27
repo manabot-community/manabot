@@ -1189,7 +1189,8 @@ compiles the catalog into a compact binary blob (`OUT_DIR/cards.bin`) embedded
 via `include_bytes!` and decoded once into `OnceLock` as the engine's own
 `CardDefinition` values. At registration, `ContentPack::register` runs
 `managym/src/compiler/` once per row to lower keyword triggers in place and
-attach per-face dependency bitmasks (`CompiledFace`) on the catalog row.
+record each face's dependencies, cast-completion predicate and nonmodal
+clause counts in `CompiledFace`.
 There is still one card representation: no card text parser, no card-specific
 logic, no mirror structs, and no second copy of card programs.
 
@@ -1556,10 +1557,10 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   or more modes for an activation emits one `FacedDilemma` event (CR 700.17).
 
   When `allow_repeat` permits repeated picks (CR 700.2d), each pick stays
-  in the ordered list. Give each targeted bullet an explicit
-  `Effect::TargetClause` so repeated picks get independent targets, even
-  when they name the same object. Copies keep the chosen modes (CR 700.2g)
-  and retarget the existing clauses.
+  in the ordered list. Each pick has independent targets, whether the
+  bullet infers a single target or declares explicit `Effect::TargetClause`
+  instructions. Repeated picks can name the same object. Copies keep the
+  chosen modes (CR 700.2g) and retarget the existing clauses.
 
   In [Foundations](../managym/cards/data/fdn.json), Seeker's Folly puts
   modes under `spell_effects` and Wardens of the Cycle pairs a modal trigger
@@ -2375,6 +2376,7 @@ card or gained the life. The ability still belongs to its source controller.
 
 | Condition | Rules meaning |
 | --- | --- |
+| `AsCast(condition)` | The compiler schedules the condition for cast completion (CR 601.2i). The bound spell keeps the result in `CastConditions`. A stack copy clears it (CR 707.10). Use only inside `spell_effects`. Version 61 records one bit, so repeated reads must use the same inner condition. [Faerie Fencing](../managym/cards/data/woe.json) grants the extra `-3/-3` if its caster controlled a Faerie when casting finished, even if that Faerie leaves before resolution. |
 | `AttachedTo { attachment, host, predicate }` | At least one selected attachment is attached to a permanent matching both `host` and `predicate`. Set `"attachment": "This"` when the source itself is the attachment. |
 | `Compare` over `EffectValue::TurnHistory` | Compare a `TurnHistory` value against a threshold (`"op": "Ge"`) for player totals such as `NoncombatDamageTaken` (omitting `"turn"` for `ThisTurn` and `"aggregate"` for `Sum`). `SourceDealtCombatDamage` tracks the source's battlefield incarnation. `DealtCombatDamageBy` filters this turn's combat hits by their source at the time of damage. |
 | `Compare` over `EffectValue::PermanentsEnteredThisTurn` | Use `{"if": "Compare", "left": {"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Land"}}, "op": "Ge", "right": 1}` for a land entering under your control this turn. Set `"another": true` on the value to exclude the source, or raise `"right"` for thresholds such as Spider-UK’s two creatures. |
@@ -2611,8 +2613,18 @@ gets no reveal choice.
 | --- | --- |
 | `Target` | First in the active clause |
 | `Targets` | All in the active clause |
-| `ClauseTarget(i)` | All in clause `i` |
+| `ClauseTarget(i)` | All in clause `i` of the active segment |
 | `AllTargets` | All across clauses |
+
+Each mode pick and each spliced card gets its own segment, even on a repeat.
+`ClauseId { segment, local }` keeps that identity through copies and retargeting.
+Number `ClauseTarget(i)`, `PlayerSelector::TargetClause(i)` and all
+`TargetRelation` references from zero within the segment. For example, mode 4
+of [Quandrix Command](../managym/cards/data/stx.json) always numbers the
+player 0 and the graveyard cards 1. The cards require `{"OwnedByEarlier": 0}`.
+The shuffle uses `{"TargetClause": 0}` for the player and `{"ClauseTarget": 1}`
+for the cards. `DistinctFromEarlier` excludes targets only within its segment,
+so different modes or splices can target the same object (CR 115.3, 702.47).
 
 A declined or wholly illegal clause selects nothing. `Except::Target`
 excludes every present target of the active clause. Damage and counter
@@ -2691,8 +2703,8 @@ The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests
   clause in scope. Keep indexed reads within the placed clauses and outside
   `ForEachTarget`.
 - At most one mandatory later clause may depend on an earlier one.
-  A mandatory `DistinctFromEarlier` clause requires every earlier clause
-  to have a minimum of at most one.
+  A mandatory `DistinctFromEarlier` clause requires every earlier clause in the
+  same segment to have a minimum of at most one.
 - Use `TargetChooser::TriggeringPlayer` and `BoundController::TriggeringPlayer`
   only in triggered abilities.
 - Put `TargetRequirement.condition` only on a players-only first clause.
@@ -2976,6 +2988,13 @@ Comeuppance proposes its retaliation as a separate damage event (CR 615.5).
 If opposing effects keep generating mandatory retaliation, the event pipeline
 can draw the game before the current spell finishes resolving (CR 104.4b).
 [Anti-Venom](../managym/cards/data/spm.json) · [Nine Lives](../managym/cards/data/m21.json) · [Comeuppance](../managym/cards/data/c14.json)
+
+`DamageTransform::AtLeast` and dynamic `DamageTransform::Add(EffectValue)` evaluate
+live when the damage event would occur (`EvaluationTime::Continuous`), never at
+entry or cast time. For example, [Ojer Axonil, Deepest Might](../managym/cards/data/lci.json)
+uses `{"AtLeast": {"value": "Property", "of": "This", "property": "Power"}}`:
+pumping Ojer Axonil from 4 to 6 power before a red noncombat damage source
+resolves raises 1 damage to an opponent to 6.
 
 [Soul-Scar Mage](../managym/cards/data/akh.json) uses
 `{"ReplaceWithCounters": "minus_one_minus_one"}` for noncombat damage your
@@ -4278,9 +4297,18 @@ and `{0}` with three or more.
 
   Both statics and records check the casting zone, spell predicate, and
   `"condition"`. Conditions and dynamic amounts use the effect's
-  controller. The engine locks matching one-shot modifiers when it fixes the
-  price (CR 601.2f) and spends them when casting completes. Live records
-  expose the filter, origin, price change, floor, and condition through
+  controller. `Modification::SpellCost` locks its amount when
+  `ApplyContinuous` resolves (`EvaluationTime::ResolutionStart`, CR 608.2h).
+  If you have lost 3 life when [Rowan, Scion of War](../managym/cards/data/woe.json)'s
+  ability resolves, the discount stays at `{3}` even if you lose more life.
+  Each copy locks its own amount.
+
+  Printed `StaticAbility::CostModification` and one-shot
+  `Modification::NextSpellCost` grants read their amounts when the matching
+  spell's price is fixed (CR 601.2f). This is when affinity from
+  [Don & Raph, Hard Science](../managym/cards/data/tmt.json) counts artifacts.
+  The engine spends matching one-shot modifiers when casting completes.
+  Live records expose the filter, origin, price change, floor and condition through
   `ContinuousEffectData.description` and `.program`.
 - **Changes.** `CostChange::Increase` and `CostChange::Reduce` take a
   `ManaAmount` — `{"Generic": <value>}` for a number or `EffectValue`, or

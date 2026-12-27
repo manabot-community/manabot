@@ -3899,7 +3899,10 @@ fn olivias_granted_state_trigger_waits_until_suspended_resolution_finishes() {
     let grant = trigger.acquired.expect("Olivia's grant");
     // Replace only the instructions. The state event and grant still identify
     // the same ability while the new instruction leaves its source in play.
-    trigger.inline.as_mut().unwrap().body.program = vec![Effect::scry(1)].into();
+    let inline = trigger.inline.as_mut().unwrap();
+    std::sync::Arc::make_mut(inline).body.program = vec![Effect::scry(1)].into();
+    trigger.bound =
+        managym::state::bound_program::BoundProgram::inline_trigger(inline, &[]).unwrap();
     resolve_top(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
     s.assert_exact_restore(|line| {

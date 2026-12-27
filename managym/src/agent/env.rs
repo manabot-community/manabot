@@ -193,7 +193,6 @@ pub fn external_announced(
     env: &Env,
     id: u32,
 ) -> Result<(usize, Vec<usize>, Vec<usize>), AgentError> {
-    use crate::state::stack_object::StackObject;
     let game = env
         .game
         .as_ref()
@@ -204,19 +203,9 @@ pub fn external_announced(
         .iter()
         .find(|item| item.id().0 == id)
         .ok_or_else(|| AgentError("committed external play is missing".into()))?;
-    let target_clauses = (0..item.targets().len())
-        .map(|i| item.target_clause(i))
-        .collect();
-    let modes = match item {
-        StackObject::Spell(spell) => spell.chosen_modes.clone(),
-        StackObject::TriggeredAbility(trigger) => trigger.chosen_modes.clone(),
-        StackObject::ActivatedAbility(a) => a.chosen_modes.clone(),
-    };
-    Ok((
-        game.stack_target_requirements(item, None).len(),
-        target_clauses,
-        modes,
-    ))
+    let target_clauses = item.answers().indices().into_vec();
+    let modes = item.bound().chosen_modes().into_vec();
+    Ok((item.bound().clause_count(), target_clauses, modes))
 }
 
 #[cfg(feature = "python")]

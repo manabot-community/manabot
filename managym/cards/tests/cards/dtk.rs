@@ -601,7 +601,7 @@ fn kolaghans_command_copy_keeps_the_modes_and_chooses_new_targets() {
     resolve_top(&mut s);
     assert!(s.choose_target(Target::GraveyardCard(bear)));
     assert!(s.choose_target(Target::Player(PlayerId(0))));
-    assert_eq!(top_spell(&s).chosen_modes, [0, 3]);
+    assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [0, 3]);
     resolve_everything(&mut s);
     assert_eq!(zone_of(&s, bear), Some(ZoneType::Hand));
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
@@ -968,7 +968,7 @@ fn dromokas_command_copy_keeps_the_bullets_and_chooses_new_targets() {
     resolve_top(&mut s);
     assert!(s.choose_target(Target::Player(PlayerId(0))));
     assert!(s.choose_target(Target::Permanent(bear)));
-    assert_eq!(top_spell(&s).chosen_modes, [1, 2]);
+    assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [1, 2]);
     resolve_everything(&mut s);
     assert_eq!(counters(&s, ogre), 1);
     assert_eq!(counters(&s, bear), 1);

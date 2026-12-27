@@ -700,9 +700,9 @@ impl<'a> Projection<'a> {
         if let Some(recipient) = spell.gift_recipient {
             self.field(field::GIFT_RECIPIENT, &recipient);
         }
-        self.spell_modes(&spell.chosen_modes);
+        self.spell_modes(&spell.bound.chosen_modes());
         self.division(&spell.answers.chosen, &spell.answers.divisions);
-        self.field(field::TARGET_CLAUSES, &spell.answers.clauses);
+        self.field(field::TARGET_CLAUSES, &spell.answers.indices().as_slice());
         for target in &spell.answers.chosen {
             self.target(field::TARGET, *target);
         }
@@ -984,7 +984,7 @@ impl<'a> Projection<'a> {
                 self.field(field::X, &ability.x);
                 self.field(field::SOURCE_TRANSFORMS, &ability.source_transforms);
                 self.field(field::INHERITED_DEFINITION, &ability.inherited_from);
-                self.effects(field::CAPTURED_ACTIVATION, &ability.effects);
+                self.effects(field::CAPTURED_ACTIVATION, &ability.bound.displayed());
                 for target in &ability.answers.chosen {
                     self.target(field::TARGET, *target);
                 }
@@ -1091,8 +1091,8 @@ impl<'a> Projection<'a> {
                 if spell.flash_cleanup_sacrifice {
                     self.field(field::SACRIFICE_AT_NEXT_CLEANUP, &true);
                 }
-                self.spell_modes(&spell.chosen_modes);
-                self.field(field::TARGET_CLAUSES, &spell.answers.clauses);
+                self.spell_modes(&spell.bound.chosen_modes());
+                self.field(field::TARGET_CLAUSES, &spell.answers.indices().as_slice());
                 self.division(&spell.answers.chosen, &spell.answers.divisions);
                 for target in &spell.answers.chosen {
                     self.target(field::TARGET, *target);
@@ -1101,7 +1101,7 @@ impl<'a> Projection<'a> {
             Operation::Activation {
                 source,
                 ability_index,
-                chosen_modes,
+                bound,
                 answers,
                 x,
                 ..
@@ -1116,7 +1116,7 @@ impl<'a> Projection<'a> {
                 }
                 self.field(field::ABILITY, ability_index);
                 self.field(field::X, x);
-                self.activation_answers(chosen_modes, answers);
+                self.activation_answers(&bound.chosen_modes(), answers);
                 for target in &answers.chosen {
                     self.target(field::TARGET, *target);
                 }
@@ -1185,24 +1185,11 @@ impl<'a> Projection<'a> {
             None,
             payment.stage != CostStage::ChosenCostsMade,
             || match &payment.operation {
-                Operation::Spell { object, cast, .. } => {
-                    let spell = spell.expect("checked announced spell");
-                    spell_face(&game.state[*object], cast.profile).is_some_and(|face| {
-                        crate::flow::spell_program::SpellProgram::new(
-                            face,
-                            &spell.chosen_modes,
-                            &cast.announced_costs,
-                        )
-                        .context_reads(game.state[*object].definition_id)
-                        .reads(ContextMask::PAID_COST)
-                    })
+                Operation::Spell { .. } => spell
+                    .is_some_and(|spell| spell.bound.context_reads().reads(ContextMask::PAID_COST)),
+                Operation::Activation { bound, .. } => {
+                    bound.context_reads().reads(ContextMask::PAID_COST)
                 }
-                Operation::Activation {
-                    ability,
-                    chosen_modes,
-                    ..
-                } => ContextMask::effects(ability.effects.in_modes(chosen_modes))
-                    .reads(ContextMask::PAID_COST),
             },
         );
         Ok(())
@@ -2077,11 +2064,9 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) -> Resul
             out.cost_grantors(&spell.announced_costs);
             out.division(&spell.answers.chosen, &spell.answers.divisions);
         }
-        Operation::Activation {
-            answers,
-            chosen_modes,
-            ..
-        } => out.activation_answers(chosen_modes, answers),
+        Operation::Activation { answers, bound, .. } => {
+            out.activation_answers(&bound.chosen_modes(), answers)
+        }
     }
     let required = payment.owed.first();
     match required {
@@ -2268,12 +2253,12 @@ impl Game {
 
     fn project_announcement(&self, out: &mut Projection<'_>) -> Result<(), AgentError> {
         let modes: &[usize] = match &self.pending_choice {
-            Some(PendingChoice::ChooseTargets { targeting, .. }) => &targeting.chosen_modes,
-            Some(PendingChoice::ActivatedTarget(t)) => &t.chosen_modes,
-            Some(PendingChoice::ActivationUnattach { chosen_modes, .. }) => chosen_modes,
+            Some(PendingChoice::ChooseTargets { targeting, .. }) => &targeting.bound.chosen_modes(),
+            Some(PendingChoice::ActivatedTarget(t)) => &t.bound.chosen_modes(),
+            Some(PendingChoice::ActivationUnattach { bound, .. }) => &bound.chosen_modes(),
             Some(PendingChoice::DivideAmount { parent, .. }) => match parent.as_ref() {
-                DivisionParent::Spell(t) => &t.chosen_modes,
-                DivisionParent::Activation(t) => &t.chosen_modes,
+                DivisionParent::Spell(t) => &t.bound.chosen_modes(),
+                DivisionParent::Activation(t) => &t.bound.chosen_modes(),
                 DivisionParent::Trigger { .. } => &[],
             },
             Some(PendingChoice::Pay { payment, .. }) => {
@@ -2342,23 +2327,18 @@ impl Game {
         let StackObject::ActivatedAbility(ability) = object else {
             return None;
         };
-        let amount = ability.effects.iter().find_map(Effect::paid_cost_amount)?;
+        let amount = ability.bound.effects().find_map(Effect::paid_cost_amount)?;
         let value = self.paid_cost_value(&amount, ability.controller, &ability.paid);
         Some((amount, value))
     }
 
     pub(crate) fn stack_object_reads(&self, object: &StackObject) -> ContextMask {
         match object {
-            StackObject::ActivatedAbility(ability) => ContextMask::effects(&ability.effects),
+            StackObject::ActivatedAbility(ability) => ability.bound.context_reads(),
             StackObject::TriggeredAbility(ability) => {
                 crate::flow::resolution::stacked_trigger_reads(ability)
             }
-            StackObject::Spell(spell) => crate::flow::spell_program::SpellProgram::new(
-                &self.state[spell.object],
-                &spell.chosen_modes,
-                &spell.announced_costs,
-            )
-            .context_reads(self.state[spell.object].definition_id),
+            StackObject::Spell(spell) => spell.bound.context_reads(),
         }
     }
 }
@@ -2502,7 +2482,7 @@ fn project_frame(
     if let Some(attached) = effect.attached {
         out.retained_object(attached);
     }
-    for target in &effect.targets {
+    for target in &effect.targets.slots {
         out.retained_target(target.target, None);
     }
     if !effect.queue.is_empty() {
@@ -2613,14 +2593,15 @@ fn project_frame(
             &iteration.remaining.len(),
         );
         for target in &iteration.remaining {
+            let requirement = iteration.layout.flat(target.clause).unwrap_or_default();
             out.retained_target(target.target, None);
             out.target(field::REMAINING_TARGET, target.target);
             out.field_with_note(
                 field::TARGET_ELIGIBILITY,
-                &(target.requirement, target.legal),
+                &(requirement, target.legal),
                 || {
                     let legal = if target.legal { "legal" } else { "illegal" };
-                    format!("clause {} {legal}", target.requirement + 1)
+                    format!("clause {} {legal}", requirement + 1)
                 },
             );
         }
@@ -3572,9 +3553,7 @@ mod tests {
         let frame = projected_frame(&game, |out| {
             out.completion(&FrameCompletion::Activated {
                 ability: ActivatedAbilityOnStack {
-                    chosen_modes: Vec::new(),
-                    effects: Vec::new(),
-                    requirement_bases: None,
+                    bound: Default::default(),
                     copiable_ability: None,
                     program: false,
                     cant_be_copied: false,
@@ -4390,28 +4369,35 @@ mod tests {
         let definition = game.state[object].definition_id;
         game.move_object(object, ZoneType::Graveyard);
         let id = game.state.id_gen_mut().next_id();
+        let face = Arc::new(PrintedCharacteristics {
+            abilities: vec![TriggeredAbility {
+                condition: TriggerCondition::DealsDamage {
+                    kind: DamageKind::Any,
+                    source: TriggerSubject::This,
+                    to: DamageRecipientFilter::Any,
+                    per: Per::Batch,
+                    min_amount: None,
+                    max_amount: None,
+                },
+                intervening_if: None,
+                program: vec![Effect::draw_cards(
+                    ObjectSelector::This.property(ObjectProperty::ManaValue, Aggregate::Sum),
+                )]
+                .into(),
+            }],
+            ..Default::default()
+        });
         game.state
             .stack_objects_mut()
             .push(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-                source_face: Some(Arc::new(PrintedCharacteristics {
-                    abilities: vec![TriggeredAbility {
-                        condition: TriggerCondition::DealsDamage {
-                            kind: DamageKind::Any,
-                            source: TriggerSubject::This,
-                            to: DamageRecipientFilter::Any,
-                            per: Per::Batch,
-                            min_amount: None,
-                            max_amount: None,
-                        },
-                        intervening_if: None,
-                        program: vec![Effect::draw_cards(
-                            ObjectSelector::This
-                                .property(ObjectProperty::ManaValue, Aggregate::Sum),
-                        )]
-                        .into(),
-                    }],
-                    ..Default::default()
-                })),
+                bound: crate::state::bound_program::BoundProgram::printed_trigger(
+                    &face,
+                    0,
+                    &[],
+                    None,
+                )
+                .unwrap(),
+                source_face: Some(face),
                 source_transforms: 0,
                 id,
                 source_definition_id: Some(definition),
