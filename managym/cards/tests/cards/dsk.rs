@@ -10570,9 +10570,9 @@ mod thirteen_life_duals {
 mod commons_rooms {
     use super::*;
     use crate::support::{
-        game::{force_new_card_in_hand, put_onto_battlefield},
+        game::put_onto_battlefield,
         inspect::{observed, offered_targets, zone_of},
-        play::{cast_profile, enter_and_settle},
+        play::cast_profile,
     };
     use managym::state::{card::SpellProfile, game_object::Target};
 
@@ -10895,7 +10895,7 @@ mod richer_rooms {
     use crate::support::{
         game::{pin_library_top, plant_in_graveyard, put_onto_battlefield},
         inspect::{observed, offered_cards, zone_of},
-        play::{cast_profile, choose_mode, pay_life, select_card},
+        play::{cast_profile, choose_mode, select_card},
     };
     use managym::state::{card::SpellProfile, game_object::Target};
 
@@ -10913,11 +10913,6 @@ mod richer_rooms {
     fn cast(s: &mut Scenario, room: &str, profile: SpellProfile) {
         let card = move_to_hand(s, room);
         cast_profile(s, card, profile);
-    }
-
-    fn unlock_other(s: &mut Scenario) {
-        choose(s, |a| matches!(a, Action::UnlockDoor { .. }));
-        pay_rest(s);
     }
 
     fn reach_target(s: &mut Scenario) {
