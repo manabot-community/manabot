@@ -11154,6 +11154,8 @@ mod hauntwoods_shrieker {
         ]);
         let shrieker = s.force_permanent_on_battlefield(0, "Hauntwoods Shrieker");
         s.force_permanent_on_battlefield(0, "Growing Dread");
+        // The controller's own Growing Dread does not fire for P0's turn-up.
+        s.force_permanent_on_battlefield(1, "Growing Dread");
         let mine = s.force_permanent_on_battlefield(0, "Cryptid Inspector");
         let theirs = s.force_permanent_on_battlefield(1, "Cryptid Inspector");
         let card = crate::support::game::pin_library_top(&mut s, 1, &["Gray Ogre"])[0];
@@ -11187,6 +11189,10 @@ mod hauntwoods_shrieker {
         assert!(s.choose_target(Target::Permanent(target)));
         spend_colorless(&mut s);
         settle(&mut s);
+        assert!(
+            !s.game().characteristics(target).types.is_creature(),
+            "Swift Reconfiguration stripped Creature before the turn-up"
+        );
         s.set_player_mana_pool(0, "1G");
         activate(&mut s, shrieker, 0);
         assert!(s.choose_target(Target::Permanent(target)));

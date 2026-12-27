@@ -3040,8 +3040,8 @@ impl Game {
         reads_event_value: impl FnOnce() -> bool,
     ) -> Option<PlayerId> {
         match event {
-            GameEvent::PermanentTurnedFaceUp { permanent, .. }
-            | GameEvent::DoorUnlocked { permanent, .. } => self.state.permanents[*permanent]
+            GameEvent::PermanentTurnedFaceUp { by, .. } => Some(*by),
+            GameEvent::DoorUnlocked { permanent, .. } => self.state.permanents[*permanent]
                 .as_ref()
                 .map(|p| p.controller),
             GameEvent::AttackersUnblocked { player, .. } => Some(*player),
