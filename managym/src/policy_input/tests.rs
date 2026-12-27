@@ -8631,7 +8631,12 @@ fn play_grant_ends_at_cleanup_or_when_control_is_lost_even_if_regained() {
     let ogre = game.move_object(ogre, ZoneType::Graveyard);
     for duration in [PlayDuration::ThisTurn, PlayDuration::WhileControllingSource] {
         let mut branch = game.fork_unobserved();
-        let mut grant = PlayGrant::new(ogre, owner, duration, Default::default());
+        let mut grant = PlayGrant::new(
+            ogre,
+            owner,
+            duration,
+            crate::state::permission::PlayTerms::default(),
+        );
         grant.source = Some(source);
         branch.state.cast_permissions.grant(grant);
         pass_to_main(&mut branch, owner, turn);

@@ -269,12 +269,17 @@ impl CastChoices {
     /// alternative cost that comes with it (CR 702.37c, 702.96a, 702.148a). `None` when the cast already took another alternative.
     pub(crate) fn with_profile(self, profile: SpellProfile) -> Option<Self> {
         let cast = Self { profile, ..self };
+        match Self::profile_alternative(profile) {
+            Some(cost) => cast.choose_alternative(cost),
+            None => Some(cast),
+        }
+    }
+
+    fn profile_alternative(profile: SpellProfile) -> Option<CastAlternative> {
         match profile {
-            SpellProfile::Swapped(keyword) => {
-                cast.choose_alternative(CastAlternative::TextSwap(keyword))
-            }
-            SpellProfile::FaceDown => cast.choose_alternative(CastAlternative::FaceDown),
-            _ => Some(cast),
+            SpellProfile::Swapped(keyword) => Some(CastAlternative::TextSwap(keyword)),
+            SpellProfile::FaceDown => Some(CastAlternative::FaceDown),
+            _ => None,
         }
     }
 
@@ -1091,27 +1096,37 @@ impl Game {
                 profile == SpellProfile::Swapped(crate::state::card::TextSwap::Bestow)
             }
         };
-        permitted_face
-            && !self.aftermath_prohibits(object, face)
-            && Self::play_terms_cast(profile, Some(terms)).is_some()
-            && (!face.types.is_land() || terms.play_lands)
-            && {
-                // CR 202.3e, 601.2b: a lower bound on the mana value of an
-                // {X} spell is met by its announced X, so `legal_x_values`
-                // enforces it.
-                let mut predicate = Cow::Borrowed(&terms.predicate);
-                if face.mana_cost.as_ref().is_some_and(|cost| cost.x > 0)
-                    && predicate.min_mana_value.is_some()
-                {
-                    predicate.to_mut().min_mana_value = None;
-                }
-                predicate.is_default()
-                    || (CastChoices {
-                        profile,
-                        ..CastChoices::default()
-                    })
-                    .matches_spell(self, object, &predicate, asker)
+        if !permitted_face
+            || self.aftermath_prohibits(object, face)
+            || !Self::play_cost_permits_profile(profile, &terms.cost)
+            || (face.types.is_land() && !terms.play_lands)
+        {
+            return false;
+        }
+        if terms.predicate.is_default() {
+            return true;
+        }
+        // CR 202.3e, 601.2b: an announced X may meet a mana value floor.
+        // Leave that bound to `legal_x_values`.
+        let mut predicate = Cow::Borrowed(&terms.predicate);
+        if predicate.min_mana_value.is_some()
+            && face.mana_cost.as_ref().is_some_and(|cost| cost.x > 0)
+        {
+            predicate.to_mut().min_mana_value = None;
+            if predicate.is_default() {
+                return true;
             }
+        }
+        CastChoices {
+            profile,
+            ..CastChoices::default()
+        }
+        .matches_spell(self, object, &predicate, asker)
+    }
+
+    // CR 118.9a: test for competing alternatives without building a cast.
+    fn play_cost_permits_profile(profile: SpellProfile, cost: &PlayCost) -> bool {
+        CastChoices::profile_alternative(profile).is_none() || !cost.is_alternative()
     }
 
     /// Fix the cost required by the face and the route. Refuse a cost-replacing
@@ -6475,6 +6490,51 @@ mod alternative_cost_tests {
         CastAlternative::FaceDown,
         CastAlternative::Cost(0),
     ];
+
+    #[test]
+    fn play_cost_screen_matches_cast_construction() {
+        use SpellProfile::*;
+        for cost in [
+            PlayCost::Normal,
+            PlayCost::OwnManaCost,
+            PlayCost::WithoutPayingManaCost,
+            PlayCost::Mana(ManaCost::default()),
+            PlayCost::Miracle(ManaCost::default()),
+            PlayCost::Sneak(None),
+            PlayCost::Sneak(Some(ManaCost::default())),
+            PlayCost::WaterbendManaValue,
+            PlayCost::Foretell,
+            PlayCost::PayLifeManaValue,
+            PlayCost::BeamMeUp(ManaCost::default()),
+            PlayCost::GrantedBeamMeUp,
+            PlayCost::PayCountersManaValue(CounterKind::Energy),
+        ] {
+            let terms = PlayTerms {
+                cost,
+                ..Default::default()
+            };
+            for profile in [
+                Front,
+                Adventure,
+                Omen,
+                BackFace,
+                Swapped(TextSwap::Cleave),
+                Swapped(TextSwap::Overload),
+                Swapped(TextSwap::Bestow),
+                FaceDown,
+                SplitLeft,
+                SplitRight,
+                Prototype,
+            ] {
+                assert_eq!(
+                    Game::play_cost_permits_profile(profile, &terms.cost),
+                    Game::play_terms_cast(profile, Some(&terms)).is_some(),
+                    "{profile:?} with {:?}",
+                    terms.cost
+                );
+            }
+        }
+    }
 
     #[test]
     fn a_cast_takes_at_most_one_alternative_cost() {

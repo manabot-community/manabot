@@ -5754,6 +5754,17 @@ impl Game {
                 let group = terms
                     .one_of
                     .then(|| self.state.cast_permissions.next_group());
+                let reads_source = terms
+                    .condition
+                    .as_ref()
+                    .is_some_and(|c| !c.needs().fits(ValueNeeds::default()));
+                let source = match until {
+                    PlayDuration::WhileControllingSource
+                    | PlayDuration::WhileSourceOnBattlefield
+                    | PlayDuration::WhileSourceFunctions => frame.source_ref(),
+                    _ => frame.source_ref().filter(|_| reads_source),
+                };
+                let terms = Arc::new((**terms).clone());
                 for object in self.select(what, frame) {
                     if self.state.card_of(object).is_none() {
                         continue;
@@ -5765,22 +5776,13 @@ impl Game {
                     {
                         continue;
                     }
-                    let reads_source = terms
-                        .condition
-                        .as_ref()
-                        .is_some_and(|c| !c.needs().fits(ValueNeeds::default()));
                     let grant = PlayGrant {
                         origin,
                         group,
                         keyword: *keyword,
                         expires_on_turn_of: (*until == PlayDuration::UntilYourNextTurn)
                             .then_some(frame.controller),
-                        source: match until {
-                            PlayDuration::WhileControllingSource
-                            | PlayDuration::WhileSourceOnBattlefield
-                            | PlayDuration::WhileSourceFunctions => frame.source_ref(),
-                            _ => frame.source_ref().filter(|_| reads_source),
-                        },
+                        source,
                         ..self.bind_play_grant(
                             object,
                             if *to_owner {
@@ -5789,7 +5791,7 @@ impl Game {
                                 frame.controller
                             },
                             *until,
-                            (**terms).clone(),
+                            Arc::clone(&terms),
                         )
                     };
                     self.state.cast_permissions_mut().grant(grant);

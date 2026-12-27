@@ -46,6 +46,31 @@ use crate::{
     },
 };
 
+/// First visit wins across exact grants and static permissions. Only one
+/// generation of an object slot can be live in exile (CR 400.7).
+#[derive(Default)]
+struct ExilePlays {
+    objects: SmallVec<[ObjectId; 16]>,
+    slots: [u64; 4],
+    overflow: std::collections::BTreeSet<ObjectId>,
+}
+
+impl ExilePlays {
+    fn insert(&mut self, object: ObjectId) {
+        let first = if let Some(word) = self.slots.get_mut(object.slot() / 64) {
+            let mask = 1u64 << (object.slot() % 64);
+            let first = *word & mask == 0;
+            *word |= mask;
+            first
+        } else {
+            self.overflow.insert(object)
+        };
+        if first {
+            self.objects.push(object);
+        }
+    }
+}
+
 struct PriorityWindow<'a> {
     player: PlayerId,
     rules: &'a PlayerPlayRules,
@@ -63,6 +88,45 @@ struct PriorityWindow<'a> {
 }
 
 impl<'a> PriorityWindow<'a> {
+    // CR 305.2, 712.8b — A spent land play rules out every route for
+    // the land face, but the same card may still be cast as a spell.
+    #[inline]
+    fn face_available(
+        &self,
+        game: &Game,
+        card: &PrintedCharacteristics,
+        face: &PrintedCharacteristics,
+    ) -> bool {
+        let player = self.player;
+        let land = face.types.is_land();
+        if land {
+            if !*self
+                .land_available
+                .get_or_init(|| game.is_active_player(player) && game.land_play_available(player))
+            {
+                return false;
+            }
+        } else if self.locked || !face.types.is_castable() {
+            return false;
+        }
+        // Only rule out faces with no possible instant timing. A front
+        // can grant its other face permission, and the exact route still
+        // decides conditions, costs and creature-land timing below.
+        self.sorcery_timing
+            || self.can_sneak
+            || self.flash_permission
+            || face.is_instant_speed()
+            || !face.statics.is_empty()
+            || !card.statics.is_empty()
+            || !face.additional_costs.is_empty()
+            || (!land && !self.rules.flash_spells.is_empty())
+            || (face.types.is_creature()
+                && *self.next_creature_flash.get_or_init(|| {
+                    !game.state.effects.is_empty()
+                        && game.has_next_creature_cast_flash(player, false)
+                }))
+    }
+
     // Build only if a face needs routes. Keep issuance order within each
     // appearance, including when other cards' grants intervene.
     fn grants_on(&self, object: ObjectId) -> impl Iterator<Item = &'a PlayGrant> + '_ {
@@ -1691,8 +1755,7 @@ impl Game {
         }
     }
 
-    /// Exiled cards with play permissions, then permitted library tops.
-    fn exile_and_library_plays<'a>(
+    fn library_plays<'a>(
         &'a self,
         player: PlayerId,
         rules: &'a PlayerPlayRules,
@@ -1704,8 +1767,7 @@ impl Game {
                 })
             }).then(|| self.library_top_card(owner)).flatten()
         });
-        self.exile_playable_objects(player, rules)
-            .chain(library_top.map(|card| self.state.object_of(card)))
+        library_top.map(|card| self.state.object_of(card))
     }
 
     pub(crate) fn compute_player_actions(&self, player: PlayerId) -> Vec<Action> {
@@ -1761,7 +1823,7 @@ impl Game {
         let sorcery_timing = self.can_cast_sorceries(player);
         let grants = &self.state.cast_permissions.grants;
         let mut graveyard_grants = false;
-        let mut exile_grants = false;
+        let mut exile = ExilePlays::default();
         let mut flash_permission = rules
             .play_permissions
             .iter()
@@ -1773,7 +1835,7 @@ impl Game {
             flash_permission |= grant.terms.flash;
             match self.state.zones.zone_of(grant.object) {
                 Some(ZoneType::Graveyard) => graveyard_grants = true,
-                Some(ZoneType::Exile) => exile_grants = true,
+                Some(ZoneType::Exile) => exile.insert(grant.object),
                 _ => {}
             }
         }
@@ -1910,8 +1972,16 @@ impl Game {
                 self.priority_actions_for_object(&window, object, false, &mut offer);
             }
         }
-        if exile_grants || !rules.play_permissions.is_empty() || printed_exile {
-            for object in self.exile_and_library_plays(player, rules) {
+        if !rules.play_permissions.is_empty() || printed_exile {
+            for object in self.static_exile_plays(player, rules) {
+                exile.insert(object);
+            }
+        }
+        for &object in &exile.objects {
+            self.priority_actions_for_object(&window, object, false, &mut offer);
+        }
+        if !rules.play_permissions.is_empty() {
+            for object in self.library_plays(player, rules) {
                 self.priority_actions_for_object(&window, object, false, &mut offer);
             }
         }
@@ -2312,46 +2382,41 @@ impl Game {
         }
     }
 
+    #[inline(always)]
     fn priority_actions_for_object<'a>(
         &'a self,
         window: &PriorityWindow<'a>,
         object: ObjectId,
         own_hand: bool,
+        offer: impl FnMut(Action, u8, &CastChoices),
+    ) {
+        let card = &self.state[object];
+        // Split spells are insets. Morph and transformed casting permissions
+        // are static abilities. Reject a lone front before building routes.
+        let front_only = card.inset.is_none() && !card.modal_back && card.statics.is_empty();
+        if front_only {
+            debug_assert!(card
+                .cast_profiles(self.pool_morph_or_suspend)
+                .eq([SpellProfile::Front]));
+            if !window.face_available(self, card, card) {
+                return;
+            }
+        }
+        self.priority_play_routes(window, object, own_hand, front_only, offer);
+    }
+
+    #[inline(never)]
+    fn priority_play_routes<'a>(
+        &'a self,
+        window: &PriorityWindow<'a>,
+        object: ObjectId,
+        own_hand: bool,
+        front_only: bool,
         mut offer: impl FnMut(Action, u8, &CastChoices),
     ) {
         let player = window.player;
         let rules = window.rules;
         let card = &self.state[object];
-        // CR 305.2, 712.8b — A spent land play rules out every route for
-        // the land face, but the same card may still be cast as a spell.
-        let available = |face: &PrintedCharacteristics| {
-            let land = face.types.is_land();
-            if land {
-                if !*window.land_available.get_or_init(|| {
-                    self.is_active_player(player) && self.land_play_available(player)
-                }) {
-                    return false;
-                }
-            } else if window.locked || !face.types.is_castable() {
-                return false;
-            }
-            // Only rule out faces with no possible instant timing. A front
-            // can grant its other face permission, and the exact route still
-            // decides conditions, costs and creature-land timing below.
-            window.sorcery_timing
-                || window.can_sneak
-                || window.flash_permission
-                || face.is_instant_speed()
-                || !face.statics.is_empty()
-                || !card.statics.is_empty()
-                || !face.additional_costs.is_empty()
-                || (!land && !rules.flash_spells.is_empty())
-                || (face.types.is_creature()
-                    && *window.next_creature_flash.get_or_init(|| {
-                        !self.state.effects.is_empty()
-                            && self.has_next_creature_cast_flash(player, false)
-                    }))
-        };
         let mut consider =
             |face: &PrintedCharacteristics, cast: &CastChoices, named: bool, flash| {
                 if !window.sorcery_timing
@@ -2398,14 +2463,12 @@ impl Game {
                         .statics
                         .contains(&StaticAbility::FlashWithCleanupSacrifice)));
         if hand_front && card.split_halves().is_none() {
-            if available(card) && !self.aftermath_prohibits(object, card) {
+            if (front_only || window.face_available(self, card, card))
+                && !self.aftermath_prohibits(object, card)
+            {
                 consider(card, &window.hand_cast, false, false);
             }
-            // Morph and transformed casting permissions are both static abilities.
-            if card.inset.is_none() && !card.modal_back && card.statics.is_empty() {
-                debug_assert!(card
-                    .cast_profiles(self.pool_morph_or_suspend)
-                    .eq([SpellProfile::Front]));
+            if front_only {
                 return;
             }
         }
@@ -2416,7 +2479,7 @@ impl Game {
             let Some(face) = spell_face(card, profile) else {
                 continue;
             };
-            if !available(face) {
+            if !front_only && !window.face_available(self, card, face) {
                 continue;
             }
             // Name overlapping routes before testing affordability.
@@ -3826,6 +3889,25 @@ mod identity_tests {
             game.resolved_play_route(&actions[0]),
             Some(PlayRoute::SelfCard(0))
         );
+        // A grant on the same appearance adds one route, not a second
+        // visit to both routes.
+        let mut fork = game.fork_unobserved();
+        fork.state.cast_permissions.grant(PlayGrant::new(
+            object,
+            player,
+            crate::state::permission::PlayDuration::ThisTurn,
+            PlayTerms {
+                flash: true,
+                cost: PlayCost::WithoutPayingManaCost,
+                ..Default::default()
+            },
+        ));
+        let routes = fork
+            .compute_player_actions(player)
+            .iter()
+            .filter_map(|a| fork.resolved_play_route(a))
+            .collect::<Vec<_>>();
+        assert_eq!(routes, [PlayRoute::Grant(0), PlayRoute::SelfCard(0)]);
         game.execute_action(&actions[0]).unwrap();
     }
 
@@ -3927,6 +4009,40 @@ mod identity_tests {
         );
         *game.state.mana_pool_mut(player) = Mana::default().into();
         assert_eq!(actions(&game), [free, land, pass]);
+    }
+
+    #[test]
+    fn priority_play_grants_share_terms_but_keep_distinct_land_plays() {
+        use crate::{flow::decision::EffectFrame, state::permission::PlayDuration};
+        use std::sync::Arc;
+        let deck = BTreeMap::from([("Island".into(), 40)]);
+        let (mut game, player, hand) = priority_hand(deck, "Island", PhaseKind::PrecombatMain);
+        // Exceed the inline capacity and keep every appearance in issue order.
+        game.run_frame(EffectFrame::new(
+            player,
+            Effect::exile_top_to_play(17, PlayDuration::ThisTurn),
+        ));
+        let grants = &game.state.cast_permissions.grants;
+        assert_eq!(grants.len(), 17);
+        let mut fork = game.fork_unobserved();
+        let shared = &fork.state.cast_permissions.grants[0].terms;
+        assert!(grants.iter().all(|grant| Arc::ptr_eq(&grant.terms, shared)));
+        let land = |object| Action::PlayLand {
+            player,
+            object,
+            profile: SpellProfile::Front,
+            route: None,
+        };
+        let mut actions = vec![land(hand)];
+        actions.extend(grants.iter().map(|grant| land(grant.object)));
+        actions.push(Action::PassPriority { player });
+        assert_eq!(game.compute_player_actions(player), actions);
+        fork.execute_action(&actions[1]).unwrap();
+        assert_eq!(
+            fork.compute_player_actions(player),
+            [Action::PassPriority { player }]
+        );
+        assert_eq!(game.compute_player_actions(player), actions);
     }
 
     #[test]
