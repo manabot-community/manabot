@@ -11286,7 +11286,7 @@ fn orphans_of_the_wheat_tapping_nothing_grows_nothing() {
         !permanent(&s, ogre).tapped,
         "summoning-sick Ogre stays untapped"
     );
-    assert_eq!(creature_stats(&s, orphans), (2, 3));
+    assert_eq!(creature_stats(&s, orphans), (2, 1));
 }
 
 #[test]
