@@ -8,3 +8,5 @@
 - Compress kept the runtime unchanged and used the two more specific Unruly Catapult timing cases for its untap coverage.
 
 - Card perf compares workspace base 4914cc4c6 with 714ae35f3 at sizes 4/8/16. Measure one cast per Talion board and one Yenna activation plus attachment offer per board. Use Sakashima to keep all Talions, and Chandra's Ignition to scale both damaged objects and Colony's Rat count. The Role SBA keeps the newest timestamp automatically in this engine.
+
+- WOE sync onto 008d0a315: ported Talion and Yenna to main’s predicate nodes and NameId. Kept Tangled Colony’s damage-history dependency.
