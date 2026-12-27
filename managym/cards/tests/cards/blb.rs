@@ -12892,6 +12892,61 @@ mod creatures_part_four_valiant_and_attacks {
         }
     }
 
+    /// CR 701.16a: the chosen creature is revealed on either turn. Off your
+    /// own turn it goes straight to hand (no battlefield offer), and the
+    /// opponent learns it while the four unselected cards stay hidden.
+    #[test]
+    fn whiskervale_forerunner_reveals_its_pick_and_goes_straight_to_hand_on_the_opponents_turn() {
+        use managym::{
+            agent::observation::Observation, flow::event::GameEvent, state::game_object::PlayerId,
+        };
+        let mut s = auto(&[
+            "Whiskervale Forerunner",
+            "Gray Ogre",
+            "Hill Giant",
+            "Giant Growth",
+        ]);
+        let forerunner = s.force_permanent_on_battlefield(0, "Whiskervale Forerunner");
+        let top = pin_top(
+            &mut s,
+            &[
+                "Hill Giant",
+                "Gray Ogre",
+                "Hill Giant",
+                "Hill Giant",
+                "Hill Giant",
+            ],
+        );
+        let ogre = top[1];
+        s.advance_to_active_step(1, StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        s.set_player_mana_pool(0, "G");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        growth_on(&mut s, forerunner);
+        crate::support::play::resolve_top(&mut s);
+        s.drain_events();
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        let events = s.drain_events();
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, GameEvent::CardRevealed { .. })),
+            "{events:?}"
+        );
+        assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Hand));
+        assert_eq!(
+            Observation::for_player(s.game(), PlayerId(1))
+                .opponent
+                .known_hand
+                .values()
+                .sum::<u32>(),
+            1,
+            "the opponent saw only the revealed card"
+        );
+    }
+
     #[test]
     fn whiskervale_forerunner_finds_nothing_among_creatures_of_mana_value_four_or_more() {
         let mut s = auto(&["Whiskervale Forerunner", "Hill Giant", "Giant Growth"]);
