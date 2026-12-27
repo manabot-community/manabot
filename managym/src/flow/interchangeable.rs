@@ -1138,6 +1138,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::Connived { .. }
             | GameEvent::RingTempted { .. }
             | GameEvent::Investigated { .. }
+            | GameEvent::Foraged { .. }
             | GameEvent::GaveGift { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
@@ -2005,7 +2006,9 @@ impl<'a> ReferenceCensus<'a> {
                 cast_from: _,
                 cast_keyword: _,
                 gift_recipient: _,
+                cast_spell,
             } = spell;
+            self.mark_opt_object(*cast_spell);
             if let Some(receipt) = payment {
                 receipt.visit_referenced_objects(|obj| self.mark_object(obj));
             }
@@ -2499,6 +2502,7 @@ fn settled_spell_entry_key(
             cast_from,
             cast_keyword,
             gift_recipient,
+            cast_spell: _, // marked as a referenced object by the visitor
         }) => (
             payment.is_some(),
             announced_costs.entries(),

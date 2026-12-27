@@ -64,6 +64,7 @@ player_history_facts! {
     DilemmasFaced,
     PermanentsReturnedToHand,
     CreaturesLeft,
+    FoodsSacrificed,
 }
 
 impl PlayerHistoryFact {
@@ -119,6 +120,7 @@ impl PlayerHistoryFact {
             TurnCount::DilemmasFaced => Self::DilemmasFaced,
             TurnCount::PermanentsReturnedToHand => Self::PermanentsReturnedToHand,
             TurnCount::CreaturesLeft => Self::CreaturesLeft,
+            TurnCount::FoodsSacrificed => Self::FoodsSacrificed,
             TurnCount::DamageTaken => {
                 return Self::CombatDamageTaken
                     .bit(turn)

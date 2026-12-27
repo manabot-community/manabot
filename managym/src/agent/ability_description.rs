@@ -501,9 +501,17 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             condition_description(condition, attached),
             condition_text(triggering_noun(condition), holds)
         ),
-        TriggerCondition::Sacrificed { subject } => {
-            format!("Whenever {} is sacrificed", subject_description(subject, attached))
-        }
+        TriggerCondition::Sacrificed {
+            subject,
+            per: Per::Object,
+        } => format!("Whenever {} is sacrificed", subject_description(subject, attached)),
+        TriggerCondition::Sacrificed {
+            subject,
+            per: Per::Batch,
+        } => format!(
+            "Whenever {} sacrificed",
+            one_or_more(subject, "permanents", attached)
+        ),
         TriggerCondition::Trains { subject } => {
             format!("Whenever {} trains", subject_description(subject, attached))
         }
@@ -1317,6 +1325,7 @@ fn keyword_action_text(who: Actor, action: KeywordAction) -> String {
         KeywordAction::Surveil => ("surveil", "surveils"),
         KeywordAction::Connive => ("connive", "connives"),
         KeywordAction::Investigate => ("investigate", "investigates"),
+        KeywordAction::Forage => ("forage", "forages"),
         KeywordAction::Waterbend => ("waterbend", "waterbends"),
         KeywordAction::Earthbend => ("earthbend", "earthbends"),
         KeywordAction::Firebend => ("firebend", "firebends"),
@@ -1484,6 +1493,9 @@ fn turn_history_at_least_text(
             "{subject} sacrificed {}",
             amount("a permanent", "permanents")
         ),
+        TurnCount::FoodsSacrificed => {
+            format!("{subject} sacrificed {}", amount("a Food", "Foods"))
+        }
         TurnCount::CountersPutOnCreatures => format!(
             "{subject} put {}",
             amount("a counter on a creature", "counters on creatures")
@@ -1713,6 +1725,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                             KeywordAction::Surveil => "surveilled".into(),
                             KeywordAction::Connive => "connived".into(),
                             KeywordAction::Investigate => "investigated".into(),
+                            KeywordAction::Forage => "foraged".into(),
                             KeywordAction::GiveGift => "gave a gift".into(),
                             KeywordAction::Waterbend => "waterbent".into(),
                             KeywordAction::Earthbend => "earthbent".into(),
@@ -3638,6 +3651,7 @@ fn turn_history_description(
         TurnCount::TokensCreated => by_player("the number of tokens created"),
         TurnCount::DilemmasFaced => by_player("the number of dilemmas faced"),
         TurnCount::CreaturesLeft => by_player("the number of creatures that left the battlefield"),
+        TurnCount::FoodsSacrificed => by_player("the number of Foods sacrificed"),
         TurnCount::PermanentsReturnedToHand => {
             by_player("the number of permanents returned to hand from the battlefield")
         }
@@ -5490,6 +5504,11 @@ fn cost_change_description(change: &CostChange, costs: &str, purpose: &str, verb
         ManaAmount::Generic(amount) => format!(
             "{costs} {{X}} {direction}{purpose}{floor}, where X is {}",
             describe_value(amount)
+        ),
+        ManaAmount::Repeated { mana, count } => format!(
+            "{costs} {} {direction}{purpose}{floor} for each {}",
+            cost_description(mana),
+            describe_value(count)
         ),
         ManaAmount::Mana(cost) => format!(
             "{costs} {} {direction}{purpose}{floor}",
@@ -7832,6 +7851,7 @@ mod tests {
             (
                 TriggerCondition::Sacrificed {
                     subject: TriggerSubject::another_you_control(CardPredicate::default()),
+                    per: Per::Object,
                 },
                 "Whenever another permanent you control is sacrificed",
             ),

@@ -494,6 +494,9 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventMask {
             }),
         // The loss that would match it ends a two-seat game first.
         TriggerCondition::ChosenPlayerLoses => EventMask::NONE,
+        TriggerCondition::Sacrificed {
+            per: Per::Batch, ..
+        } => EventMask::of(EventKind::Simultaneous),
         TriggerCondition::Sacrificed { .. } | TriggerCondition::Exploits { .. } => {
             EventMask::of(EventKind::PermanentSacrificed)
         }
@@ -655,6 +658,7 @@ fn keyword_action_event(action: KeywordAction) -> EventKind {
         KeywordAction::Surveil => EventKind::Surveilled,
         KeywordAction::Connive => EventKind::Connived,
         KeywordAction::Investigate => EventKind::Investigated,
+        KeywordAction::Forage => EventKind::Foraged,
         KeywordAction::GiveGift => EventKind::GaveGift,
         KeywordAction::Proliferate => EventKind::Proliferated,
         KeywordAction::FaceDilemma => EventKind::FacedDilemma,
@@ -674,6 +678,7 @@ fn performed_action(event: &GameEvent) -> Option<(PlayerId, KeywordAction)> {
         GameEvent::Surveilled { player } => Some((*player, KeywordAction::Surveil)),
         GameEvent::Connived { player } => Some((*player, KeywordAction::Connive)),
         GameEvent::Investigated { player } => Some((*player, KeywordAction::Investigate)),
+        GameEvent::Foraged { player } => Some((*player, KeywordAction::Forage)),
         GameEvent::GaveGift { player } => Some((*player, KeywordAction::GiveGift)),
         GameEvent::Proliferated { player } => Some((*player, KeywordAction::Proliferate)),
         GameEvent::FacedDilemma { player } => Some((*player, KeywordAction::FaceDilemma)),
@@ -1667,6 +1672,7 @@ impl Game {
                         event,
                         GameEvent::PermanentTapped { .. }
                             | GameEvent::CardMoved { .. }
+                            | GameEvent::PermanentSacrificed { .. }
                             | GameEvent::CountersPut { .. }
                             | GameEvent::PlayerCountersPut { .. }
                             | GameEvent::DamageDealt { .. }
@@ -4789,15 +4795,16 @@ impl Game {
                     Asker::Source(source_object),
                 )
             }
-            (TriggerCondition::Sacrificed { subject }, GameEvent::PermanentSacrificed { .. }) => {
-                self.subject_matches_moved_object(
-                    subject,
-                    source_object,
-                    source_controller,
-                    source_was_on_battlefield,
-                    event,
-                )
-            }
+            (
+                TriggerCondition::Sacrificed { subject, .. },
+                GameEvent::PermanentSacrificed { .. },
+            ) => self.subject_matches_moved_object(
+                subject,
+                source_object,
+                source_controller,
+                source_was_on_battlefield,
+                event,
+            ),
             (
                 TriggerCondition::EntersTheBattlefield { subject, .. }
                 | TriggerCondition::Dies {
