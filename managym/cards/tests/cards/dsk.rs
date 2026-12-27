@@ -3513,7 +3513,7 @@ mod rooms {
         cast_profile(s, card, SpellProfile::SplitLeft);
         settle(s);
         if right {
-            s.set_player_mana_pool(0, "2R");
+            s.set_player_mana_pool(0, "4RR");
             choose(s, |a| {
                 matches!(
                     a,

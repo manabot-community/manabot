@@ -471,7 +471,7 @@
         },
         "right": {
           "name": "Warped Space",
-          "mana_cost": "{2}{R}",
+          "mana_cost": "{4}{R}{R}",
           "types": ["Enchantment"],
           "subtypes": ["Room"],
           "statics": [
