@@ -100,7 +100,7 @@ fn entry_choice_secluded_courtyard() {
                 restriction.allows(&SpendingContext::Activate {
                     zone,
                     source: SpendingObject::new(
-                        ["Elf"],
+                        ["Elf".into()],
                         false,
                         &if creature {
                             CardTypes::new([CardType::Creature])
@@ -183,7 +183,12 @@ fn a_land_with_no_entry_choice_makes_no_spendable_colored_mana() {
         .unwrap();
     assert!(!restriction.allows(&SpendingContext::Activate {
         zone: ZoneType::Battlefield,
-        source: SpendingObject::new(["Elf"], false, &CardTypes::new([CardType::Creature]), 0),
+        source: SpendingObject::new(
+            ["Elf".into()],
+            false,
+            &CardTypes::new([CardType::Creature]),
+            0
+        ),
         equip: false,
     }));
 }
@@ -668,14 +673,12 @@ fn cr_702_151_another_effect_attaches_lion_sash_and_it_stops_being_a_creature() 
     let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
     let spell = move_to_hand(&mut s, "Unsummon");
     s.game_mut().state[spell].spell_effects = vec![Effect::Attach {
-        attachment: ObjectSelector::each_you_control(CardPredicate {
-            named: Some(LION_SASH.into()),
-            ..Default::default()
-        }),
-        what: ObjectSelector::each_you_control(CardPredicate {
-            named: Some("Gray Ogre".into()),
-            ..Default::default()
-        }),
+        attachment: ObjectSelector::each_you_control(
+            CardPredicate::default().with(|fields| fields.named = Some(LION_SASH.into())),
+        ),
+        what: ObjectSelector::each_you_control(
+            CardPredicate::default().with(|fields| fields.named = Some("Gray Ogre".into())),
+        ),
         optional: false,
         to_player: None,
     }]
@@ -1396,7 +1399,7 @@ fn boseiju_lets_the_target_controller_search_for_any_land_with_a_basic_type() {
     choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     let names: Vec<String> = offered_cards(&s)
         .iter()
-        .map(|c| s.game().state[*c].name.clone())
+        .map(|c| s.game().state[*c].name.to_string())
         .collect();
     assert!(names.iter().any(|n| n == "Watery Grave"), "{names:?}");
     assert!(names.iter().all(|n| n != "Azorius Guildgate"), "{names:?}");

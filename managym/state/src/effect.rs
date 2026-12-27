@@ -17,6 +17,7 @@
 // Entry copies are part of an object's form. Duration-limited copies are
 // layer-1 records. Both retain the root and exceptions of the copied form.
 
+use crate::symbol::SubtypeId;
 use std::{collections::BTreeMap, sync::Arc};
 
 use super::{
@@ -112,9 +113,9 @@ pub enum Modification<N = i32> {
     StateBasedActionDoesntApply(super::card::StateBasedAction),
     /// Layer 1 name replacement (CR 613.1a, 201.2): "named [name]". The
     /// permanent loses every other name.
-    SetName(String),
+    SetName(crate::symbol::NameId),
     /// Replace creature subtypes, retaining land/artifact/enchantment types.
-    SetCreatureTypes(Vec<String>),
+    SetCreatureTypes(Vec<SubtypeId>),
     /// Add card types without replacing existing ones.
     AddTypes(Vec<CardType>),
     /// Layer 4 (CR 613.1d): the permanent loses these card types ("isn't a
@@ -123,7 +124,7 @@ pub enum Modification<N = i32> {
     /// Replace card types and subtypes ("is a land ...").
     SetTypes {
         types: Vec<CardType>,
-        subtypes: Vec<String>,
+        subtypes: Vec<SubtypeId>,
     },
     /// Layer 5 color replacement or addition.
     SetColors(Colors),
@@ -142,7 +143,7 @@ pub enum Modification<N = i32> {
     /// land type, replacing its land types and the abilities from its rules
     /// text, and it gains that type's intrinsic mana ability.
     #[author(runtime)]
-    SetBasicLandType(String),
+    SetBasicLandType(SubtypeId),
     /// `SetBasicLandType` with the basic land type the resolving ability
     /// chose (Elsewhere Flask).
     SetChosenBasicLandType,
@@ -165,7 +166,7 @@ pub enum Modification<N = i32> {
     SwitchPt,
     /// Layer 4: adds creature subtypes ("becomes an Ally in addition to its
     /// other types").
-    AddSubtypes(Vec<String>),
+    AddSubtypes(Vec<SubtypeId>),
     /// Layer 4: loses every land type, basic or not (CR 305.7). It keeps its
     /// card types and its other subtypes.
     LoseLandTypes,
@@ -685,7 +686,7 @@ impl<N> Modification<N> {
             Self::StateBasedActionDoesntApply(action) => {
                 Modification::StateBasedActionDoesntApply(*action)
             }
-            Self::SetName(name) => Modification::SetName(name.clone()),
+            Self::SetName(name) => Modification::SetName(*name),
             Self::SetCreatureTypes(types) => Modification::SetCreatureTypes(types.clone()),
             Self::AddTypes(types) => Modification::AddTypes(types.clone()),
             Self::RemoveTypes(types) => Modification::RemoveTypes(types.clone()),
@@ -698,7 +699,7 @@ impl<N> Modification<N> {
             Self::SetChosenColor => Modification::SetChosenColor,
             Self::AddChosenColor => Modification::AddChosenColor,
             Self::AddChosenCreatureType => Modification::AddChosenCreatureType,
-            Self::SetBasicLandType(subtype) => Modification::SetBasicLandType(subtype.clone()),
+            Self::SetBasicLandType(subtype) => Modification::SetBasicLandType(*subtype),
             Self::SetChosenBasicLandType => Modification::SetChosenBasicLandType,
             Self::GrantEmbalm => Modification::GrantEmbalm,
             Self::TriggersAdditionalTime => Modification::TriggersAdditionalTime,
@@ -817,12 +818,12 @@ impl<N> Modification<N> {
 )]
 #[serde(rename = "Modification")]
 pub enum CopyException<N = i32> {
-    AddSubtypes(Vec<String>),
-    SetCreatureTypes(Vec<String>),
+    AddSubtypes(Vec<SubtypeId>),
+    SetCreatureTypes(Vec<SubtypeId>),
     AddTypes(Vec<CardType>),
     SetTypes {
         types: Vec<CardType>,
-        subtypes: Vec<String>,
+        subtypes: Vec<SubtypeId>,
     },
     SetColors(Colors),
     BecomeCreature,
@@ -838,7 +839,7 @@ pub enum CopyException<N = i32> {
     NoManaCost,
     /// "Except its name is X" (CR 707.9b): part of the copiable values, so a
     /// copy of the copy keeps it.
-    SetName(String),
+    SetName(crate::symbol::NameId),
     /// "Except it's legendary" (CR 707.9b).
     Legendary,
     AddKeywords(Keywords),
@@ -910,7 +911,7 @@ impl<N> CopyException<N> {
             }
             Self::Nonlegendary => CopyException::Nonlegendary,
             Self::NoManaCost => CopyException::NoManaCost,
-            Self::SetName(name) => CopyException::SetName(name.clone()),
+            Self::SetName(name) => CopyException::SetName(*name),
             Self::Legendary => CopyException::Legendary,
             Self::AddKeywords(keywords) => CopyException::AddKeywords(*keywords),
         }
@@ -942,7 +943,7 @@ impl<N: Clone> CopyException<N> {
             }
             Self::Nonlegendary => Modification::Nonlegendary,
             Self::NoManaCost => Modification::NoManaCost,
-            Self::SetName(name) => Modification::SetName(name.clone()),
+            Self::SetName(name) => Modification::SetName(*name),
             Self::Legendary => Modification::Legendary,
             Self::AddKeywords(keywords) => Modification::AddKeywords(*keywords),
             Self::SetLoyalty(loyalty) => Modification::SetLoyalty(loyalty.clone()),
@@ -961,18 +962,18 @@ impl CopyException {
                         .types
                         .types
                         .iter()
-                        .any(|&kind| crate::subtype::subtype_corresponds_to(subtype, kind))
+                        .any(|&kind| subtype.corresponds_to(kind))
                         && !definition.subtypes.contains(subtype)
                     {
-                        definition.subtypes.push(subtype.clone());
+                        definition.subtypes.push(*subtype);
                     }
                 }
             }
             Self::SetCreatureTypes(types) => {
                 definition
                     .subtypes
-                    .retain(|subtype| !crate::subtype::is_creature_type(subtype));
-                definition.subtypes.extend(types.iter().cloned());
+                    .retain(|subtype| !subtype.is_creature_type());
+                definition.subtypes.extend_from_slice(types);
                 definition.keywords = definition
                     .keywords
                     .without(Keywords::of(&[crate::card::Keyword::Changeling]));
@@ -981,9 +982,7 @@ impl CopyException {
                     Modification::AddSubtypes(types)
                     | Modification::SetTypes {
                         subtypes: types, ..
-                    } => types
-                        .iter()
-                        .any(|subtype| crate::subtype::is_creature_type(subtype)),
+                    } => types.iter().any(|subtype| subtype.is_creature_type()),
                     _ => false,
                 });
             }
@@ -992,8 +991,6 @@ impl CopyException {
             }
             Self::AddTypes(types) => definition.types.types.extend(types),
             Self::SetTypes { types, subtypes } => {
-                use crate::subtype::{is_creature_type, subtype_category, subtype_corresponds_to};
-
                 // CR 205.1a and 205.3d: keep spell types and subtypes of
                 // surviving types whose subtype category wasn't set.
                 let mut new_types = std::mem::take(&mut definition.types);
@@ -1001,19 +998,19 @@ impl CopyException {
                     .types
                     .retain(|kind| matches!(kind, CardType::Instant | CardType::Sorcery));
                 new_types.types.extend(types);
-                let keeps_subtype = |subtype: &str| {
+                let keeps_subtype = |subtype: &SubtypeId| {
                     new_types
                         .types
                         .iter()
-                        .any(|&kind| subtype_corresponds_to(subtype, kind))
+                        .any(|&kind| subtype.corresponds_to(kind))
                         && !subtypes
                             .iter()
-                            .any(|set| subtype_category(set) == subtype_category(subtype))
+                            .any(|set| set.category() == subtype.category())
                 };
                 definition.subtypes.retain(|subtype| keeps_subtype(subtype));
-                definition.subtypes.extend(subtypes.iter().cloned());
+                definition.subtypes.extend_from_slice(subtypes);
                 let keeps_creature_types = new_types.has_creature_subtypes()
-                    && !subtypes.iter().any(|subtype| is_creature_type(subtype));
+                    && !subtypes.iter().any(|subtype| subtype.is_creature_type());
                 if !keeps_creature_types {
                     definition.keywords = definition
                         .keywords
@@ -1062,17 +1059,11 @@ impl CopyException {
                     definition.add_static((**ability).clone());
                 }
             }
-            Self::Nonlegendary => definition
-                .supertypes
-                .retain(|supertype| !supertype.eq_ignore_ascii_case("legendary")),
+            Self::Nonlegendary => definition.supertypes.remove_legendary(),
             Self::NoManaCost => definition.mana_cost = None,
-            Self::SetName(name) => definition.name = name.clone(),
+            Self::SetName(name) => definition.name = *name,
             Self::Legendary => {
-                if !definition
-                    .supertypes
-                    .iter()
-                    .any(|supertype| supertype.eq_ignore_ascii_case("legendary"))
-                {
+                if !definition.is_legendary() {
                     definition.supertypes.push("Legendary".into());
                 }
             }
@@ -1216,7 +1207,7 @@ mod tests {
         let mut printing = PrintedCharacteristics {
             types: CardTypes::new([CardType::Artifact, CardType::Creature]),
             subtypes: vec!["Equipment".into(), "Dog".into()],
-            supertypes: vec!["Legendary".into()],
+            supertypes: ["Legendary".into()].into_iter().collect(),
             keywords: Keywords::of(&[Keyword::Changeling, Keyword::Flying]),
             statics: vec![StaticAbility::cda(vec![Modification::AllCreatureTypes])],
             ..Default::default()
@@ -1251,6 +1242,14 @@ pub struct CopyEffect {
 }
 
 impl CopyEffect {
+    pub(crate) fn new(of: CardDefId) -> Self {
+        Self {
+            of,
+            exceptions: Vec::new(),
+            linked_sets: Vec::new(),
+        }
+    }
+
     /// The retained links by ability slot, for a face this copy shows with
     /// `activated_len` activated abilities. Each shown face has every
     /// `GrantActivated` exception appended, in order, after its own.

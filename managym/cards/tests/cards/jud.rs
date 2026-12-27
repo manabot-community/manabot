@@ -101,7 +101,7 @@ mod wishes {
     fn offered_names(s: &Scenario) -> Vec<String> {
         let mut names: Vec<_> = offered_cards(s)
             .into_iter()
-            .map(|card| s.game().state[card].name.clone())
+            .map(|card| s.game().state[card].name.to_string())
             .collect();
         names.sort();
         names

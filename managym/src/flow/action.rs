@@ -361,7 +361,7 @@ impl Game {
                             let using = grant
                                 .origin
                                 .and_then(|id| default_content_pack().definition(id))
-                                .map(|def| def.name.clone())
+                                .map(|def| def.name.to_string())
                                 .unwrap_or_else(|| format!("permission {}", key + 1));
                             format!("using {using}")
                         };
@@ -1462,10 +1462,10 @@ impl Game {
                         || {
                             self.spell_on_stack(candidate.source()).map_or_else(
                                 || self.observed_object_name(candidate.source()),
-                                |spell| self.state[spell.object].name.clone(),
+                                |spell| self.state[spell.object].name.to_string(),
                             )
                         },
-                        |definition| definition.name.clone(),
+                        |definition| definition.name.to_string(),
                     );
                 Some(match candidate.redirect_destination() {
                     Some((crate::state::card::RedirectTarget::ExactPlayer(player), amount)) => {

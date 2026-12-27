@@ -1140,169 +1140,77 @@ fn observed_predicate_atoms(
     permanent: Option<&PermanentData>,
     mana_value: Option<u8>,
 ) -> Option<bool> {
-    let CardPredicate {
-        source_relation,
-        named,
-        keyword,
-        counters,
-        in_combat,
-        attacking_alone,
-        attacking_you,
-        blocking,
-        blocked,
-        token,
-        with_counter,
-        attacking,
-        tapped,
-        designation,
-        untapped,
-        face_down,
-        entered_this_turn,
-        from_battlefield_this_turn,
-        put_into_graveyard_this_turn,
-        discarded_this_turn,
-        warped,
-        subtypes_any,
-        colors_any,
-        min_colors,
-        mana_cost,
-        has_mana_symbol,
-        has_x_in_mana_cost,
-        has_adventure,
-        no_abilities,
-        play_keyword,
-        cast_with,
-        even_mana_value,
-        supertype,
-        any_of: _,
-        none_of: _,
-        min_power,
-        min_toughness,
-        max_toughness,
-        toughness_greater_than_power,
-        attacked_this_turn,
-        dealt_damage_this_turn,
-        has_dealt_damage_this_turn,
-        counter_put_by_you_this_turn,
-        crewed_source_this_turn,
-        equipped,
-        enchanted,
-        enchanted_by_you,
-        power_greater_than_base_power,
-        modified,
-        card_type: _,
-        card_types_any: _,
-        subtype,
-        max_power,
-        min_mana_value,
-        max_mana_value,
-        max_power_plus_toughness,
-    } = rule;
-    // Whether an Equipment is attached needs the other permanents' rows.
-    let unknown = *equipped
-        || *enchanted
-        || *enchanted_by_you
-        || *power_greater_than_base_power
-        || *modified
-        || max_power_plus_toughness.is_some()
-        || *attacking_alone
-        || *attacking_you
-        || *blocking
-        || *blocked
-        || source_relation.is_some()
-        || subtype.is_some()
-        || !subtypes_any.is_empty()
-        || !colors_any.is_empty()
-        || min_colors.is_some()
-        || mana_cost.is_some()
-        || has_mana_symbol.is_some()
-        || *has_x_in_mana_cost
-        || *has_adventure
-        || *no_abilities
-        || play_keyword.is_some()
-        || cast_with.is_some()
-        || !counters.is_unconstrained()
-        || with_counter.is_some()
-        || keyword.is_some_and(|k| k != Keyword::Flying);
+    use crate::state::predicate::{FastFlag::*, PredicateNode::*, Prop, Symbol, Value};
     let creature = permanent.map_or(c.card_types.is_creature, value::is_creature);
-    let types = types_match(c, rule, creature);
-    let known = (!unknown).then_some(true);
-    if mana_value.is_some_and(|value| {
-        min_mana_value.is_some_and(|n| value < n)
-            || max_mana_value.is_some_and(|n| value > n)
-            || (*even_mana_value && !value.is_multiple_of(2))
-    }) {
-        return Some(false);
-    }
-    let Some(p) = permanent else {
-        // Other spell restrictions may need facts the heuristic does not read.
-        let type_only = designation.is_none()
-            && named.is_none()
-            && keyword.is_none()
-            && !in_combat
-            && !attacking_you
-            && !attacking_alone
-            && !blocking
-            && !blocked
-            && !token
-            && !attacking
-            && !attacked_this_turn
-            && !dealt_damage_this_turn
-            && !has_dealt_damage_this_turn
-            && counter_put_by_you_this_turn.is_none()
-            && !crewed_source_this_turn
-            && !tapped
-            && !untapped
-            && !face_down
-            && !entered_this_turn
-            && !from_battlefield_this_turn
-            && !put_into_graveyard_this_turn
-            && !warped
-            && !has_adventure
-            && supertype.is_none()
-            && min_power.is_none()
-            && max_power.is_none()
-            && min_toughness.is_none()
-            && max_toughness.is_none()
-            && !toughness_greater_than_power;
-        return conjunction([types, known, type_only.then_some(true)]);
-    };
-    let supertype_matches = match supertype.as_deref() {
-        None => Some(true),
-        Some("legendary") => Some(p.is_legendary),
-        Some("basic") => profile(p.registry_key, 0).map(|p| {
-            p.printed
-                .supertypes
-                .iter()
-                .any(|s| s.eq_ignore_ascii_case("basic"))
-        }),
-        _ => None,
-    };
-    if !min_power.is_none_or(|n| p.power >= n)
-        || !max_power.is_none_or(|n| p.power <= n)
-        || !min_toughness.is_none_or(|n| p.toughness >= i32::from(n))
-        || !max_toughness.is_none_or(|n| p.toughness <= i32::from(n))
-        || (*toughness_greater_than_power && p.toughness <= p.power)
-        || (*entered_this_turn && !p.entered_this_turn)
-        || (*tapped && !p.tapped)
-        || designation.is_some_and(|d| !p.designations.iter().any(|name| name == d.name()))
-        || (*untapped && p.tapped)
-        || (*face_down && !p.face_down)
-        || (*attacking && !p.attacking)
-        || (*attacked_this_turn && !p.attacked_this_turn)
-        || (*dealt_damage_this_turn && !p.dealt_damage_this_turn)
-        || (*in_combat && !p.attacking && p.blocking.is_none())
-        || (*keyword == Some(Keyword::Flying) && !p.keywords.has(Keyword::Flying))
-        || (*token && !p.is_token)
-        || *from_battlefield_this_turn
-        || *put_into_graveyard_this_turn
-        || *discarded_this_turn
-        || *warped
-        || !rule.accepts_name(&p.characteristics.name)
+    let f = rule.fast();
+    let mut result = types_match(c, rule, creature);
+    let mut check = |test| result = conjunction([result, test]);
+    if f.subtype.is_some()
+        || !rule.subtypes_any().is_empty()
+        || f.colors != 0
+        || f.with_counter.is_some()
     {
-        return Some(false);
+        check(None);
     }
-    conjunction([types, known, supertype_matches])
+    if f.named.is_some() {
+        check(permanent.map(|p| rule.accepts_name(p.characteristics.name.as_str())));
+    }
+    if let Some(k) = f.keyword {
+        check(
+            permanent
+                .filter(|_| k == Keyword::Flying)
+                .map(|p| p.keywords.has(k)),
+        );
+    }
+    if let Some(kind) = f.supertype {
+        check(permanent.and_then(|p| match kind.as_str() {
+            "legendary" => Some(p.is_legendary),
+            "basic" => {
+                profile(p.registry_key, 0).map(|p| p.printed.supertypes.mask().contains(kind))
+            }
+            _ => None,
+        }));
+    }
+    for flag in f.flags() {
+        check(match flag {
+            EvenManaValue => Some(mana_value.is_none_or(|n| n.is_multiple_of(2))),
+            Discarded => Some(permanent.is_none()),
+            _ => permanent.and_then(|p| {
+                Some(match flag {
+                    ToughnessGreaterThanPower => p.toughness > p.power,
+                    Entered => p.entered_this_turn,
+                    Tapped => p.tapped,
+                    Untapped => !p.tapped,
+                    FaceDown => p.face_down,
+                    Attacking => p.attacking,
+                    Attacked => p.attacked_this_turn,
+                    WasDealtDamageThisTurn => p.dealt_damage_this_turn,
+                    InCombat => p.attacking || p.blocking.is_some(),
+                    Token => p.is_token,
+                    FromBattlefield | Graveyard | Warped => false,
+                    HasDealtDamageThisTurn | Crewed => true,
+                    _ => return None,
+                })
+            }),
+        });
+    }
+    for leaf in rule.leaves() {
+        check(match *leaf {
+            Compare(Prop::ManaValue, op, Value::Fixed(n)) => {
+                Some(mana_value.is_none_or(|v| op.test(i32::from(v), n)))
+            }
+            Compare(Prop::Power, op, Value::Fixed(n)) => permanent.map(|p| op.test(p.power, n)),
+            Compare(Prop::Toughness, op, Value::Fixed(n)) => {
+                permanent.map(|p| op.test(p.toughness, n))
+            }
+            Has(Symbol::Designation(d)) => {
+                permanent.map(|p| p.designations.iter().any(|name| name == d.name()))
+            }
+            Has(Symbol::CounterPut(_)) => permanent.map(|_| true),
+            _ => None,
+        });
+    }
+    result
 }
 
 /// A missing fact stays unknown when a branch negates it.
@@ -1314,17 +1222,17 @@ fn predicate_truth(
     if positive == Some(false) {
         return positive;
     }
-    let alternative = if rule.any_of.is_empty() {
+    let alternative = if rule.any_of().is_empty() {
         Some(true)
     } else {
         disjunction(
-            rule.any_of
+            rule.any_of()
                 .iter()
                 .map(|child| predicate_truth(child, atoms)),
         )
     };
     let excluded = disjunction(
-        rule.none_of
+        rule.none_of()
             .iter()
             .map(|child| predicate_truth(child, atoms)),
     );
@@ -1369,14 +1277,15 @@ fn types_match(c: &CharacteristicsData, rule: &CardPredicate, creature: bool) ->
             CardType::Instant | CardType::Sorcery => false,
         })
     };
+    let rule = rule.fast();
     let required = rule.card_type.map_or(Some(true), has);
     let either_spell_type = c.card_types.is_spell
-        && rule.card_types_any.contains(&CardType::Instant)
-        && rule.card_types_any.contains(&CardType::Sorcery);
-    let alternative = if rule.card_types_any.is_empty() || either_spell_type {
+        && rule.types_any.contains(&CardType::Instant)
+        && rule.types_any.contains(&CardType::Sorcery);
+    let alternative = if rule.types_any.is_empty() || either_spell_type {
         Some(true)
     } else {
-        disjunction(rule.card_types_any.iter().copied().map(has))
+        disjunction(rule.types_any.iter().copied().map(has))
     };
     conjunction([required, alternative])
 }

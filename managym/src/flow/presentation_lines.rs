@@ -682,7 +682,7 @@ impl Game {
                 };
                 Kind::Revealed {
                     player: seat(*owner),
-                    cards: vec![card.printed.name.clone()],
+                    cards: vec![card.printed.name.to_string()],
                 }
             }
             AbilityTriggered {

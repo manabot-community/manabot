@@ -1733,7 +1733,7 @@ fn vraska_betrayals_sting_treasure_keeps_supertypes_and_drops_other_types() {
     let c = s.game().characteristics(thalia);
     assert!(c.types.is_artifact() && !c.types.is_creature());
     assert!(c.is_legendary, "supertypes survive the type change");
-    assert_eq!(c.subtypes, ["Treasure"]);
+    assert_eq!(c.subtypes.as_slice(), ["Treasure"]);
 }
 
 #[test]

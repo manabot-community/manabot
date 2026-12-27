@@ -1057,6 +1057,7 @@ impl TriggerOccurrence {
             Some(TriggerCarrier::Condition(_)) => AbilitySet::Acquired(self.acquired?),
             Some(
                 TriggerCarrier::Delayed
+                | TriggerCarrier::Intrinsic(_)
                 | TriggerCarrier::Madness
                 | TriggerCarrier::Reflexive
                 | TriggerCarrier::DungeonRoom(..),

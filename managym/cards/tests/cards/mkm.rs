@@ -2643,10 +2643,9 @@ fn a_static_gated_on_a_solved_case_applies_only_while_solved() {
         .statics
         .push(StaticAbility::continuous(
             StaticScope::you_control(CardPredicate::creature()),
-            Some(Condition::SourceMatches(CardPredicate {
-                designation: Some(managym::state::permanent::Designation::Solved),
-                ..CardPredicate::default()
-            })),
+            Some(Condition::SourceMatches(CardPredicate::default().with(
+                |fields| fields.designation = Some(managym::state::permanent::Designation::Solved),
+            ))),
             vec![Modification::pump(1, 1)],
         ));
     enter_creatures(&mut s, 5);

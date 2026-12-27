@@ -161,7 +161,7 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
         | EffectValue::AttackedThisTurnBy { .. } => false,
         EffectValue::DistinctPermanentNames(predicate)
         | EffectValue::MostPermanentsSharingName(predicate) => {
-            predicate.source_relation.is_some() || zones.contains(&ZoneType::Battlefield)
+            predicate.source_relation().is_some() || zones.contains(&ZoneType::Battlefield)
         }
         EffectValue::Objects { of, in_zone: None } => match of.as_ref() {
             ObjectSelector::Each(each)
@@ -491,10 +491,9 @@ mod tests {
         );
         let filtered_colors = CostModification::reduce(
             CostSubject::This,
-            ObjectSelector::each_you_control(CardPredicate {
-                min_power: Some(4),
-                ..CardPredicate::creature()
-            })
+            ObjectSelector::each_you_control(
+                CardPredicate::creature().with(|fields| fields.min_power = Some(4)),
+            )
             .property(ObjectProperty::Colors, Aggregate::Distinct),
         );
 

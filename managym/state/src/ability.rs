@@ -1,6 +1,7 @@
 use crate::bound_program::ClauseId;
 use crate::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
 use crate::stack_object::{AdditionalCostKind, AnnouncedCosts};
+use crate::symbol::SubtypeId;
 use std::{borrow::Cow, sync::LazyLock};
 
 use super::card::{CardType, Keyword, Keywords};
@@ -371,55 +372,6 @@ impl TriggeredAbility {
         }
     }
 
-    /// Decayed's triggered ability (CR 702.147a): "When this creature
-    /// attacks, sacrifice it at end of combat."
-    pub fn decayed() -> Self {
-        Self {
-            intervening_if: None,
-            condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-            program: vec![Effect::CreateDelayedTrigger {
-                intervening_if: None,
-                event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
-                    TurnStep::EndOfCombat,
-                    Actor::AnyPlayer,
-                ))),
-                frequency: DelayedFrequency::Once,
-                expiry: DelayedExpiry::Never,
-                remember: Some(ObjectSelector::This),
-                x: None,
-                program: vec![Effect::Sacrifice {
-                    who: PlayerSelector::You,
-                    what: ObjectSelector::Remembered,
-                    optional: false,
-                    exploit: false,
-                }]
-                .into(),
-            }]
-            .into(),
-        }
-    }
-
-    /// A Siege's defeat trigger (CR 310.11, 704.5v): "When the last defense
-    /// counter is removed from this permanent, exile it, then you may cast it
-    /// transformed without paying its mana cost."
-    pub fn siege_defeat() -> Self {
-        Self {
-            intervening_if: None,
-            condition: TriggerCondition::LastCounterRemoved {
-                subject: TriggerSubject::This,
-                kind: CounterKind::Defense,
-            },
-            program: vec![
-                Effect::move_to(ObjectSelector::This, ZoneType::Exile),
-                Effect::MayCast(Box::new(CastWindow {
-                    transformed: true,
-                    ..CastWindow::new(CastFrom::Objects(ObjectSelector::Moved)).free()
-                })),
-            ]
-            .into(),
-        }
-    }
-
     pub fn trigger_rule(&self) -> TriggerRule<'_> {
         TriggerRule {
             event: TriggerCarrier::Condition(&self.condition),
@@ -578,6 +530,100 @@ impl serde::Serialize for TriggerRuleBody {
     }
 }
 
+/// Rules-owned triggers keep their identity even when a granted ability
+/// has exactly the same condition and program (CR 704.5v).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, crate::walk::Walk)]
+pub enum IntrinsicRule {
+    SiegeDefeat,
+    Decayed,
+    SpeedIncrease,
+    MonarchDraw,
+    MonarchCombatDamage,
+}
+
+impl IntrinsicRule {
+    pub fn condition(self) -> &'static TriggerCondition {
+        static DEFEAT: TriggerCondition = TriggerCondition::LastCounterRemoved {
+            subject: TriggerSubject::This,
+            kind: CounterKind::Defense,
+        };
+        static DECAYED: TriggerCondition =
+            TriggerCondition::attacks(TriggerSubject::This, Per::Object);
+        static SPEED: TriggerCondition = TriggerCondition::LosesLife {
+            who: Actor::Opponent,
+        };
+        static DRAW: TriggerCondition = TriggerCondition::beginning_of(TurnStep::End, Actor::You);
+        static TRANSFER: LazyLock<TriggerCondition> =
+            LazyLock::new(|| TriggerCondition::DealsCombatDamage {
+                subject: TriggerSubject::any(CardPredicate::creature()),
+                to: Some(Actor::You),
+                per: Per::Object,
+            });
+        match self {
+            Self::SiegeDefeat => &DEFEAT,
+            Self::Decayed => &DECAYED,
+            Self::SpeedIncrease => &SPEED,
+            Self::MonarchDraw => &DRAW,
+            Self::MonarchCombatDamage => &TRANSFER,
+        }
+    }
+
+    pub fn trigger(self) -> InlineTrigger {
+        let effects = match self {
+            Self::SiegeDefeat => vec![
+                Effect::move_to(ObjectSelector::This, ZoneType::Exile),
+                Effect::MayCast(Box::new(CastWindow {
+                    transformed: true,
+                    ..CastWindow::new(CastFrom::Objects(ObjectSelector::Moved)).free()
+                })),
+            ],
+            Self::Decayed => vec![Effect::CreateDelayedTrigger {
+                intervening_if: None,
+                event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                    TurnStep::EndOfCombat,
+                    Actor::AnyPlayer,
+                ))),
+                frequency: DelayedFrequency::Once,
+                expiry: DelayedExpiry::Never,
+                remember: Some(ObjectSelector::This),
+                x: None,
+                program: vec![Effect::Sacrifice {
+                    who: PlayerSelector::You,
+                    what: ObjectSelector::Remembered,
+                    optional: false,
+                    exploit: false,
+                }]
+                .into(),
+            }],
+            Self::SpeedIncrease => vec![Effect::ChangeSpeed {
+                player: PlayerSelector::You,
+                delta: 1,
+                floor: 0,
+            }],
+            Self::MonarchDraw => vec![Effect::DrawCards {
+                who: PlayerSelector::TriggeringPlayer,
+                count: EffectValue::Fixed(1),
+            }],
+            Self::MonarchCombatDamage => vec![Effect::BecomeMonarch {
+                player: PlayerSelector::TriggeringController,
+            }],
+        };
+        let mut trigger = InlineTrigger::new(TriggerCarrier::Intrinsic(self), effects);
+        if self == Self::SpeedIncrease {
+            trigger.body.intervening_if = Some(Condition::not(Condition::HasMaxSpeed));
+        }
+        trigger
+    }
+}
+
+// compatibility: remove in 0.5.0 (engine-refactor)
+// v61 writes the event as a Condition, including for rules-owned triggers.
+impl serde::Serialize for IntrinsicRule {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.condition().serialize(serializer)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 #[serde(rename = "TriggerEvent")]
 pub enum TriggerCarrier<C = TriggerCondition> {
@@ -589,6 +635,8 @@ pub enum TriggerCarrier<C = TriggerCondition> {
     /// CR 704.5t can tell the bottommost room's ability from an earlier one.
     DungeonRoom(crate::dungeon::DungeonId, u8),
     Madness,
+    #[serde(rename = "Condition")]
+    Intrinsic(IntrinsicRule),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
@@ -609,6 +657,7 @@ impl InlineTrigger {
         TriggerRule {
             event: match &self.event {
                 TriggerCarrier::Condition(condition) => TriggerCarrier::Condition(condition),
+                TriggerCarrier::Intrinsic(rule) => TriggerCarrier::Condition(rule.condition()),
                 TriggerCarrier::Delayed => TriggerCarrier::Delayed,
                 TriggerCarrier::Madness => TriggerCarrier::Madness,
                 TriggerCarrier::Reflexive => TriggerCarrier::Reflexive,
@@ -1690,7 +1739,7 @@ impl TriggerCondition {
     }
 
     /// "At the beginning of [whose] [step]".
-    pub fn beginning_of(step: TurnStep, whose: Actor) -> Self {
+    pub const fn beginning_of(step: TurnStep, whose: Actor) -> Self {
         TriggerCondition::BeginningOf {
             step,
             whose,
@@ -1718,7 +1767,7 @@ impl TriggerCondition {
         }
     }
 
-    pub fn attacks(subject: TriggerSubject, per: Per) -> Self {
+    pub const fn attacks(subject: TriggerSubject, per: Per) -> Self {
         TriggerCondition::Attacks {
             subject,
             per,
@@ -2132,7 +2181,7 @@ impl Condition {
             Self::Monarch { who } => who.context_reads(),
             Self::SourceMatches(predicate) => {
                 ContextMask::SOURCE_LKI
-                    | ContextMask::SOURCE_RECORDED_STATE.when(predicate.designation.is_some())
+                    | ContextMask::SOURCE_RECORDED_STATE.when(predicate.requires_designation())
             }
             Self::SourceTapped | Self::SourceOnBattlefield => ContextMask::SOURCE_LKI,
             Self::SourceSuspended
@@ -3219,7 +3268,7 @@ impl PropertyValue {
         )
     }
 
-    pub fn basic_land_types(subtypes: &[String]) -> Self {
+    pub fn basic_land_types(subtypes: &[SubtypeId]) -> Self {
         let bits = crate::subtype::BASIC_LAND_TYPES
             .iter()
             .enumerate()
@@ -3258,10 +3307,10 @@ impl PropertyValue {
 
     pub fn subtypes(
         category: crate::subtype::SubtypeCategory,
-        subtypes: &[String],
+        subtypes: &[SubtypeId],
         all_creature_types: bool,
     ) -> Self {
-        use crate::subtype::{subtype_index, SubtypeCategory, SUBTYPES};
+        use crate::subtype::{SubtypeCategory, SUBTYPES};
 
         let mut words = [0; PROPERTY_SET_WORDS];
         let include = |index: usize| {
@@ -3275,7 +3324,7 @@ impl PropertyValue {
         } else {
             subtypes
                 .iter()
-                .filter_map(|name| subtype_index(name))
+                .filter_map(SubtypeId::index)
                 .for_each(include);
         }
         Self::Set(words)
@@ -3482,7 +3531,7 @@ impl ValueNeeds {
     }
 
     fn predicate(predicate: &CardPredicate) -> Self {
-        Self::SOURCE.when(predicate.reads_source())
+        Self::SOURCE.when(predicate.reads(crate::predicate::PredicateDomain::SOURCE))
     }
 }
 
@@ -3940,19 +3989,14 @@ impl PaymentCost {
     pub fn bargain() -> Self {
         Self::Sacrifice(crate::card::SacrificeCost {
             count: 1,
-            predicate: CardPredicate {
-                any_of: vec![
-                    CardPredicate {
-                        card_types_any: vec![CardType::Artifact, CardType::Enchantment],
-                        ..Default::default()
-                    },
-                    CardPredicate {
-                        token: true,
-                        ..Default::default()
-                    },
-                ],
-                ..Default::default()
-            },
+            predicate: CardPredicate::default().with(|fields| {
+                fields.any_of = vec![
+                    CardPredicate::default().with(|fields| {
+                        fields.card_types_any = vec![CardType::Artifact, CardType::Enchantment]
+                    }),
+                    CardPredicate::token(),
+                ]
+            }),
             another: false,
             attached_to_source: false,
             distinct_names: false,
@@ -7115,10 +7159,10 @@ impl TargetSpec {
     pub fn any_target() -> Self {
         Self {
             players: Some(Actor::AnyPlayer),
-            ..Self::permanent(CardPredicate {
-                card_types_any: vec![CardType::Creature, CardType::Planeswalker, CardType::Battle],
-                ..CardPredicate::default()
-            })
+            ..Self::permanent(CardPredicate::default().with(|fields| {
+                fields.card_types_any =
+                    vec![CardType::Creature, CardType::Planeswalker, CardType::Battle]
+            }))
         }
     }
 
@@ -9812,12 +9856,11 @@ impl Effect {
     /// Empower Jace N (CR 701.71a). Both instructions resolve in the same frame,
     /// so the choice sees all tokens actually created by replacement effects.
     pub fn empower_jace(amount: impl Into<EffectValue>) -> Vec<Self> {
-        let jace = CardPredicate {
-            card_type: Some(super::card::CardType::Planeswalker),
-            subtype: Some("Jace".into()),
-            token: true,
-            ..Default::default()
-        };
+        let jace = CardPredicate::default().with(|fields| {
+            fields.card_type = Some(super::card::CardType::Planeswalker);
+            fields.subtype = Some("Jace".into());
+            fields.token = true;
+        });
         vec![
             Self::If {
                 condition: Box::new(Condition::not(Condition::at_least(
@@ -10895,9 +10938,11 @@ impl TriggerCondition {
         else {
             return;
         };
-        if predicate.source_relation == Some(crate::predicate::SourceRelation::ChosenName) {
-            predicate.source_relation = None;
-            predicate.named = Some(name.into());
+        if predicate.source_relation() == Some(crate::predicate::SourceRelation::ChosenName) {
+            **predicate = predicate.with(|w| {
+                w.source_relation = None;
+                w.named = Some(name.into());
+            });
         }
     }
 
@@ -11693,10 +11738,10 @@ fn conditions_propagate_source_context() {
         .reads(ContextMask::SOURCE_ATTACHMENT));
     assert_eq!(monarch.needs(), ValueNeeds::SOURCE);
 
-    let solved = Condition::SourceMatches(CardPredicate {
-        designation: Some(crate::permanent::Designation::Solved),
-        ..Default::default()
-    });
+    let solved = Condition::SourceMatches(
+        CardPredicate::default()
+            .with(|fields| fields.designation = Some(crate::permanent::Designation::Solved)),
+    );
     assert!(solved.context_reads().reads(ContextMask::SOURCE_LKI));
     assert!(solved
         .context_reads()

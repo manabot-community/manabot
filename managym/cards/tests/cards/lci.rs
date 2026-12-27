@@ -87,7 +87,7 @@ fn eaten_by_piranhas_makes_a_black_skeleton_without_its_other_types() {
     assert!(s.choose_target(Target::Permanent(elves)));
     settle(&mut s);
     let view = s.game().characteristics(elves);
-    assert_eq!(view.subtypes, vec!["Skeleton".to_string()]);
+    assert_eq!(view.subtypes.as_slice(), ["Skeleton"]);
     assert_eq!(
         view.types.types.iter().copied().collect::<Vec<_>>(),
         vec![CardType::Creature]

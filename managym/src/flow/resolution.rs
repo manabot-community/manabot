@@ -5,6 +5,7 @@ use crate::state::ability::{
 };
 use crate::state::permanent::{RoomDoor, ValueChoice};
 use crate::state::permission::{PlayDuration, PlayTerms};
+use crate::state::symbol::{NameId, SubtypeId};
 // resolution.rs
 // Resolving stack objects. Effects execute through an EffectFrame so a
 // resolution can suspend on a mid-resolution decision (see decision.rs).
@@ -62,7 +63,7 @@ use crate::{
             ActivatedAbilityOnStack, CopiableSpell, Departed, SpellOnStack, StackObject,
             TriggeredAbilityOnStack,
         },
-        subtype::{subtype_corresponds_to, CreatureTypes, SubtypeSet},
+        subtype::{CreatureTypes, SubtypeSet},
         zone::ZoneType,
     },
 };
@@ -448,18 +449,12 @@ impl<'a> GameValueEnv<'a> {
         super::value::matches_selection(
             of,
             &|predicate| {
-                predicate.matches_printing_with_source(
+                predicate.matches(
+                    &crate::state::predicate::PrintedTarget {
+                        mana_value,
+                        ..crate::state::predicate::PrintedTarget::new(printing, ObjectKind::Card)
+                    },
                     None,
-                    |_| false,
-                    printing,
-                    ObjectKind::Card,
-                    mana_value,
-                    (printing.power.unwrap_or(0), printing.toughness.unwrap_or(0)),
-                    None,
-                    false,
-                    None,
-                    0,
-                    &[],
                 )
             },
             &|owner| owner.is_any(),
@@ -2896,7 +2891,7 @@ impl Game {
     pub(super) fn distinct_target_names(
         &self,
         targets: impl Iterator<Item = Target>,
-    ) -> Option<Vec<Cow<'_, str>>> {
+    ) -> Option<Vec<NameId>> {
         let mut names = Vec::new();
         for name in targets.filter_map(|target| self.last_known_name(target)) {
             if names.contains(&name) {
@@ -2909,16 +2904,14 @@ impl Game {
 
     /// A target's nonempty name. A live permanent uses its layered name and a
     /// departed permanent uses its last battlefield name (CR 608.2h).
-    pub(super) fn last_known_name(&self, target: Target) -> Option<Cow<'_, str>> {
+    pub(super) fn last_known_name(&self, target: Target) -> Option<NameId> {
         let name = match target {
             Target::Permanent(id) if self.state.permanents[id].is_some() => {
-                Cow::Owned(self.layer_view(id).name.clone())
+                self.layer_view(id).name
             }
-            Target::Permanent(id) => {
-                Cow::Borrowed(self.departed_permanent_lki(id)?.battlefield.name.as_str())
-            }
+            Target::Permanent(id) => self.departed_permanent_lki(id)?.battlefield.name,
             Target::GraveyardCard(object) | Target::ExiledCard(object) => {
-                Cow::Borrowed(self.state.object(object).ok()?.name.as_str())
+                self.state.object(object).ok()?.name
             }
             _ => return None,
         };
@@ -3418,25 +3411,26 @@ impl Game {
         frame: &EffectFrame,
     ) -> Cow<'a, CardPredicate> {
         let controller = frame.controller;
-        if predicate.source_relation == Some(SourceRelation::ChosenSubtype) {
+        if predicate.source_relation() == Some(SourceRelation::ChosenSubtype) {
             let source = self.object_predicate_source(Asker::Frame(frame), predicate, |_| None);
             if let Some(captured) = predicate.bind_chosen_subtype(source.and_then(|s| s.chosen)) {
                 return Cow::Owned(captured);
             }
         }
-        if predicate.reads_room_names() {
+        if predicate.reads(crate::state::predicate::PredicateDomain::ROOM_NAMES) {
             let board = self.layer_board();
-            let mut names: Vec<String> = self
+            let room = SubtypeId::from("Room");
+            let mut names: Vec<_> = self
                 .iter_battlefield_permanents(controller)
                 .map(|id| board.view(id))
-                .filter(|view| view.subtypes.iter().any(|s| s == "Room"))
-                .flat_map(|view| super::statics::object_names(&view.name).map(str::to_owned))
+                .filter(|view| view.subtypes.contains(&room))
+                .flat_map(|view| view.name.parts())
                 .collect();
             names.sort();
             names.dedup();
             return Cow::Owned(predicate.bind_room_names(&names));
         }
-        if predicate.source_relation != Some(SourceRelation::SharesNoLandTypeWithYourLands) {
+        if predicate.source_relation() != Some(SourceRelation::SharesNoLandTypeWithYourLands) {
             return Cow::Borrowed(predicate);
         }
         let board = self.layer_board();
@@ -3445,10 +3439,9 @@ impl Game {
             .map(|id| board.view(id))
             .filter(|view| view.is_land())
             .flat_map(|land| &land.subtypes)
-            .filter(|name| subtype_corresponds_to(name, CardType::Land))
+            .filter(|name| name.corresponds_to(CardType::Land))
             .collect();
-        let mut captured = predicate.clone();
-        captured.source_relation = None;
+        let mut captured = predicate.with(|w| w.source_relation = None);
         for land_type in land_types {
             captured = captured.and_not(CardPredicate::subtype(land_type));
         }
@@ -3566,11 +3559,11 @@ impl Game {
                 Modification::SetColors([chosen_color()?].into_iter().collect())
             }
             (Modification::AddChosenCreatureType, Some(ValueChoice::CreatureType(name))) => {
-                Modification::AddSubtypes(vec![name.clone()])
+                Modification::AddSubtypes(vec![name.as_str().into()])
             }
             (Modification::AddChosenCreatureType, _) => return None,
             (Modification::SetChosenBasicLandType, Some(ValueChoice::BasicLandType(name))) => {
-                Modification::SetBasicLandType(name.clone())
+                Modification::SetBasicLandType(name.as_str().into())
             }
             (Modification::SetChosenBasicLandType, _) => return None,
             (Modification::SetEnchant(enchant), _) => {
@@ -3630,9 +3623,12 @@ impl Game {
                     use crate::state::card::BlockRestriction::*;
                     let (CantBeBlockedBy(predicate) | CantBlock(predicate)) =
                         rule.restriction.as_mut();
-                    if predicate.source_relation == Some(SourceRelation::ChosenColor) {
-                        predicate.source_relation = None;
-                        predicate.colors_any = vec![chosen_color()?];
+                    if predicate.source_relation() == Some(SourceRelation::ChosenColor) {
+                        let color = chosen_color()?;
+                        *predicate = predicate.with(|w| {
+                            w.source_relation = None;
+                            w.colors_any = vec![color];
+                        });
                     }
                 }
                 StaticAbility::CantBeTargetedBy {
@@ -4969,9 +4965,8 @@ impl Game {
                     color_slots = Color::COLORS
                         .into_iter()
                         .filter(|color| colors & color.bit() != 0)
-                        .map(|color| CardPredicate {
-                            colors_any: vec![color],
-                            ..CardPredicate::default()
+                        .map(|color| {
+                            CardPredicate::default().with(|fields| fields.colors_any = vec![color])
                         })
                         .collect();
                     &color_slots
@@ -4993,22 +4988,21 @@ impl Game {
                 let mut admits_none = max_mv.is_some_and(|limit| limit < 0)
                     || total_mv.is_some_and(|limit| limit < 0)
                     || (exact_mv.is_some() && exact_bound.is_none());
-                if let Some(bound) = max_mv.and_then(|limit| u8::try_from(limit).ok()) {
-                    let predicate = predicate.to_mut();
-                    predicate.max_mana_value = Some(
-                        predicate
-                            .max_mana_value
-                            .map_or(bound, |printed| printed.min(bound)),
-                    );
-                }
-                if let Some(exact) = exact_bound {
-                    // Exactly N narrows both bounds; a printed bound that
-                    // excludes N leaves nothing to offer.
-                    let predicate = predicate.to_mut();
-                    admits_none |= predicate.min_mana_value.is_some_and(|min| min > exact)
-                        || predicate.max_mana_value.is_some_and(|max| max < exact);
-                    predicate.min_mana_value = Some(exact);
-                    predicate.max_mana_value = Some(exact);
+                let upper = max_mv.and_then(|limit| u8::try_from(limit).ok());
+                if upper.is_some() || exact_bound.is_some() {
+                    predicate = Cow::Owned(predicate.with(|w| {
+                        if let Some(bound) = upper {
+                            w.max_mana_value =
+                                Some(w.max_mana_value.map_or(bound, |n| n.min(bound)));
+                        }
+                        if let Some(exact) = exact_bound {
+                            // Exactly N must still satisfy both printed bounds.
+                            admits_none |= w.min_mana_value.is_some_and(|min| min > exact)
+                                || w.max_mana_value.is_some_and(|max| max < exact);
+                            w.min_mana_value = Some(exact);
+                            w.max_mana_value = Some(exact);
+                        }
+                    }));
                 }
                 let outside = *from == ObjectSelector::OutsideGame;
                 // A search of the library and outside the game (CR 400.11)
@@ -5089,8 +5083,7 @@ impl Game {
                                 self.matches_selection_predicate(from, frame, object, predicate)
                             };
                             let matches = if graveyard_types {
-                                let types = &self.state[object].types.types;
-                                predicate.matches_card_types(|ty| types.contains(&ty))
+                                predicate.matches_card_types(self.state[object].types.types)
                             } else if slots.is_empty() {
                                 matches_predicate(&predicate)
                             } else {
@@ -6996,7 +6989,7 @@ impl Game {
                 {
                     frame.queue.push_front(Effect::ApplyContinuous {
                         affected: ObjectSelector::Amassed,
-                        modification: Modification::AddSubtypes(vec![subtype.clone()]),
+                        modification: Modification::AddSubtypes(vec![subtype.as_str().into()]),
                         duration: EffectDuration::Indefinite,
                     });
                 }
@@ -7239,21 +7232,20 @@ impl Game {
                     .select(named, frame)
                     .first()
                     .map(|&object| {
-                        self.state.permanent_of(object).map_or_else(
-                            || self.state[object].name.clone(),
-                            |id| self.layer_view(id).name.clone(),
-                        )
+                        self.state
+                            .permanent_of(object)
+                            .map_or_else(|| self.state[object].name, |id| self.layer_view(id).name)
                     })
                     .or_else(|| match (named, frame.primary_target()) {
                         (ObjectSelector::Target(_), Some(Target::Permanent(id))) => self
                             .departed_permanent_lki(id)
-                            .map(|lki| lki.battlefield.name.clone()),
+                            .map(|lki| lki.battlefield.name),
                         _ => None,
                     });
                 self.search_and_exile_named(
                     frame.controller,
                     owner,
-                    name,
+                    name.map(|n| n.to_string()),
                     None,
                     *any_number,
                     *draw_for_hand_exiled,
@@ -8385,7 +8377,7 @@ impl Game {
                     // "and all other cards with the same name from your
                     // graveyard": the owner's graveyard holds every copy.
                     Some(Target::GraveyardCard(card)) => {
-                        let name = self.state[card].name.clone();
+                        let name = self.state[card].name;
                         let owner = self.state[card].owner;
                         return std::iter::once(card)
                             .chain(
@@ -8402,10 +8394,8 @@ impl Game {
                     }
                     _ => return Vec::new(),
                 };
-                let named = CardPredicate {
-                    named: Some(self.layer_view(target).name.as_str().into()),
-                    ..Default::default()
-                };
+                let named = CardPredicate::default()
+                    .with(|fields| fields.named = Some(self.layer_view(target).name));
                 std::iter::once(target)
                     .chain(
                         [PlayerId(0), PlayerId(1)]
@@ -9632,7 +9622,7 @@ impl Game {
             )
             .any(|predicate| {
                 if predicate.only_card_types() {
-                    predicate.matches_card_types(|ty| board.view(id).types.types.contains(&ty))
+                    predicate.matches_card_types(board.view(id).types.types)
                 } else {
                     self.permanent_matches_predicate_on_board(id, predicate, asker, board)
                 }

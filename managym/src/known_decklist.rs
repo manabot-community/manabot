@@ -315,7 +315,11 @@ fn named_counts(counts: Counts) -> BTreeMap<String, usize> {
         .into_iter()
         .map(|(id, count)| {
             (
-                content.definition(id).expect("named printing").name.clone(),
+                content
+                    .definition(id)
+                    .expect("named printing")
+                    .name
+                    .to_string(),
                 count,
             )
         })
@@ -358,7 +362,7 @@ fn is_foretell_bearer(id: CardDefId) -> bool {
 fn foretell_bearer_names() -> Vec<String> {
     format::eligible_cards()
         .filter(|card| card.foretell().is_some())
-        .map(|card| card.name.clone())
+        .map(|card| card.name.to_string())
         .collect()
 }
 
@@ -411,10 +415,11 @@ impl KnownDecklist {
         let conjured = state.conjured_cards().map(|cards| &cards[seat]);
         for (kind, additions) in [("booster pick", picks), ("conjured card", conjured)] {
             for &id in additions.into_iter().flatten() {
-                let name = &content
+                let name = content
                     .definition(id)
                     .ok_or_else(|| AgentError(format!("unknown {kind} definition")))?
-                    .name;
+                    .name
+                    .as_str();
                 let main = &mut starting.to_mut().main;
                 let count = main.get_mut(name).filter(|n| **n > 0).ok_or_else(|| {
                     HypothesisError::InvalidDeck(format!("main missing {kind} {name}"))

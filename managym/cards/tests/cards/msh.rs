@@ -11200,7 +11200,7 @@ fn mighty_thor_cannot_flicker_a_token() {
     ready(&mut s, thor);
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     attack_with(&mut s, thor);
-    let name = s.game().characteristics(token).name.clone();
+    let name = s.game().characteristics(token).name.to_string();
     assert!(
         !s.action_space().actions.iter().any(|a| matches!(
             a,
@@ -11239,7 +11239,7 @@ fn shuri_discounts_artifacts_and_copies_one_onto_another() {
     assert!(s.choose_target(Target::Permanent(hammer)));
     spend_colorless(&mut s);
     settle(&mut s);
-    let name = s.game().characteristics(rings).name.clone();
+    let name = s.game().characteristics(rings).name.to_string();
     assert_eq!(&*name, "Mjölnir, Hammer of Thor");
 }
 
@@ -11300,7 +11300,7 @@ fn ultron_ignores_an_artifact_token_entering() {
         .game_mut()
         .create_token("token.treasure", PlayerId(0))
         .unwrap();
-    let name = s.game().characteristics(treasure).name.clone();
+    let name = s.game().characteristics(treasure).name.to_string();
     s.game_mut().scenario_refresh_priority().unwrap();
     for _ in 0..4 {
         let space = s.action_space();

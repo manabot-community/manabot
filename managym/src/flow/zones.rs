@@ -35,8 +35,8 @@ use crate::{
         },
         effect::{Affected, ContinuousEffect, CopyException, EffectDuration, Modification},
         game_object::{
-            AbilitySource, CardId, Object, ObjectId, PermanentId, PermanentLki, PlayerId, PublicId,
-            Target, TransformingFaces,
+            AbilitySource, CardId, Object, ObjectId, Orientation, PermanentId, PermanentLki,
+            PlayerId, PublicId, Target, TransformingFaces,
         },
         mana::ManaCost,
         payment::{How, Toward},
@@ -162,7 +162,7 @@ fn show_back_face(object: &mut Object) {
     let faces = default_content_pack()
         .transforming_faces(object)
         .expect("offered back face");
-    debug_assert!(!faces.back_up);
+    debug_assert_eq!(faces.orientation, Orientation::Front);
     object.show_transforming_face(faces.turned_over());
 }
 
@@ -2555,7 +2555,7 @@ impl Game {
     ) -> Option<TransformingFaces> {
         let object = &self.state[self.permanent_object(permanent)?];
         let mut faces = default_content_pack().transforming_faces(object)?;
-        faces.back_up = !faces.back_up;
+        faces.orientation = faces.orientation.opposite();
         if !object.copy_overrides_faces() && faces.shown().1.types.is_instant_or_sorcery() {
             return None;
         }
@@ -2566,8 +2566,12 @@ impl Game {
         let allowed = match cause {
             TransformCause::Instruction => !daybound && !nightbound,
             TransformCause::DayNight => match self.state.turn.day_night {
-                Some(DayNight::Night) => faces.back_up && daybound && !nightbound,
-                Some(DayNight::Day) => !faces.back_up && nightbound && !daybound,
+                Some(DayNight::Night) => {
+                    faces.orientation == Orientation::Back && daybound && !nightbound
+                }
+                Some(DayNight::Day) => {
+                    faces.orientation == Orientation::Front && nightbound && !daybound
+                }
                 None => false,
             },
         };

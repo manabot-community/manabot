@@ -12,7 +12,7 @@ use crate::{
         statics::{Asker, Characteristics, LayerBoard},
     },
     state::{
-        ability::{TargetSpec, TriggerCondition, TriggerSubject, TriggeredAbility},
+        ability::{IntrinsicRule, TargetSpec, TriggerCarrier, TriggerCondition, TriggeredAbility},
         card::StateBasedAction,
         effect::Modification,
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
@@ -260,7 +260,7 @@ impl Game {
                     .state
                     .players
                     .iter()
-                    .any(|player| player.dungeon.on_bottommost_room())
+                    .any(|player| super::dungeon::bottommost_dungeon(player.dungeon).is_some())
             {
                 SbaReads::TurnOrStack
             } else {
@@ -620,12 +620,7 @@ impl Game {
                 && matches!(
                     inline.as_deref(),
                     Some(crate::state::ability::InlineTrigger {
-                        event: crate::state::ability::TriggerCarrier::Condition(
-                            TriggerCondition::LastCounterRemoved {
-                                subject: TriggerSubject::This,
-                                kind: CounterKind::Defense,
-                            }
-                        ),
+                        event: TriggerCarrier::Intrinsic(IntrinsicRule::SiegeDefeat),
                         ..
                     })
                 )
@@ -1126,6 +1121,34 @@ mod tests {
         );
         assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
         assert!(game.permanent_object(ogre).is_none());
+    }
+
+    #[test]
+    fn only_the_intrinsic_defeat_trigger_keeps_a_siege_alive() {
+        use crate::state::{
+            ability::{IntrinsicRule, TriggerCarrier},
+            game_object::AbilitySource,
+        };
+
+        let player = PlayerId(0);
+        let name = "Invasion of Amonkhet";
+        let mut game = quiet_board_with(name);
+        let siege = game.scenario_force_battlefield(player, name, true).unwrap();
+        let battle = game.permanent_object(siege).unwrap();
+        let defeat = IntrinsicRule::SiegeDefeat.trigger();
+        let mut granted = defeat.clone();
+        granted.event = TriggerCarrier::Condition(IntrinsicRule::SiegeDefeat.condition().clone());
+        assert_eq!(
+            serde_json::to_vec(&defeat).unwrap(),
+            serde_json::to_vec(&granted).unwrap()
+        );
+        game.enqueue_inline_trigger(AbilitySource::exact(battle), player, granted, None);
+        assert!(!game.defeat_trigger_pending(battle));
+        game.state.pending_triggers_mut().clear();
+        game.enqueue_inline_trigger(AbilitySource::exact(battle), player, defeat, None);
+        assert!(game.defeat_trigger_pending(battle));
+        assert!(game.flush_triggers().is_none());
+        assert!(game.defeat_trigger_pending(battle));
     }
 
     #[test]

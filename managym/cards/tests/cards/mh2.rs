@@ -327,10 +327,7 @@ fn carth_modifiers_stack_and_the_combined_payment_is_replaced_once() {
                     controlled_by: managym::state::ability::Actor::You,
                     effects_only: false,
                     kind: Some(CounterKind::Loyalty),
-                    predicate: CardPredicate {
-                        card_type: Some(CardType::Planeswalker),
-                        ..Default::default()
-                    },
+                    predicate: CardPredicate::card_type(CardType::Planeswalker),
                     multiplier: 2,
                     additional: 1,
                     who: managym::state::ability::Actor::AnyPlayer,
@@ -1840,7 +1837,7 @@ fn endurance_puts_a_graveyard_on_the_bottom_of_its_owners_library() {
     assert_eq!(cards.len(), before + 2);
     let mut bottom: Vec<_> = cards[..2]
         .iter()
-        .map(|id| s.game().state[*id].name.clone())
+        .map(|id| s.game().state[*id].name.to_string())
         .collect();
     bottom.sort();
     assert_eq!(bottom, ["Gray Ogre", "Hill Giant"]);

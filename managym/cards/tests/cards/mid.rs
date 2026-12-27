@@ -1147,7 +1147,7 @@ fn cr_611_2c_sungold_sentinel_binds_each_named_color_when_it_resolves() {
         assert!(abilities.contains(&StaticAbility::HexproofFrom(SourceQuality::Color(color))));
         assert!(abilities.iter().any(|a| matches!(a,
             StaticAbility::BlockRestriction(rule) if matches!(rule.restriction.as_ref(), BlockRestriction::CantBeBlockedBy(p)
-                if p.colors_any == vec![color] && p.source_relation.is_none()))));
+                if p.wire().colors_any == vec![color] && p.source_relation().is_none()))));
     }
     assert_eq!(
         abilities
@@ -1231,8 +1231,8 @@ fn cr_509_1b_sungold_sentinel_bound_red_cant_be_blocked_by_red_creatures_only() 
     clear_summoning_sickness(&mut s, sentinel);
     let red = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let green = s.force_permanent_on_battlefield(1, "Llanowar Elves");
-    let mut restriction = managym::state::predicate::CardPredicate::default();
-    restriction.colors_any = vec![Color::Red];
+    let restriction = managym::state::predicate::CardPredicate::default()
+        .with(|w| w.colors_any = vec![Color::Red]);
     until_end_of_turn(
         &mut s,
         sentinel,

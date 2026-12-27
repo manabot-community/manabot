@@ -76,7 +76,7 @@ fn play_land(game: &mut Game, land: &str) {
 
 fn name(game: &Game, permanent: PermanentId) -> String {
     let object = game.state.permanents[permanent].as_ref().unwrap().object;
-    game.state[object].name.clone()
+    game.state[object].name.to_string()
 }
 
 /// The tap offers of the pending payment, as (action index, land name).
@@ -101,7 +101,7 @@ fn untapped(game: &Game) -> Vec<String> {
         .iter()
         .flatten()
         .filter(|permanent| !permanent.tapped)
-        .map(|permanent| game.state[permanent.object].name.clone())
+        .map(|permanent| game.state[permanent.object].name.to_string())
         .filter(|land| land != "Gray Ogre")
         .collect();
     names.sort();

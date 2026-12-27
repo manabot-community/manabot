@@ -1523,7 +1523,7 @@ fn input_expensive_taste_hides_the_face_down_exile_from_its_owner() {
         .zone_objects(ZoneType::Exile, owner)
         .to_vec();
     let definition = game.state[exiled_objects[0]].definition_id.0;
-    let name = game.state[exiled_objects[0]].name.clone();
+    let name = game.state[exiled_objects[0]].name.to_string();
     let before = game.known_decklist(owner).unwrap();
 
     for (viewer, visible) in [(caster, true), (owner, false)] {
@@ -4342,10 +4342,7 @@ fn nested_library_selections_show_their_looked_at_pool() {
     let rest = || Effect::move_to(ObjectSelector::Unselected, ZoneType::Graveyard);
     let lands = Effect::select_cards(
         ObjectSelector::Unselected,
-        CardPredicate {
-            card_type: Some(CardType::Land),
-            ..Default::default()
-        },
+        CardPredicate::card_type(CardType::Land),
         0,
         ObjectSelector::Unselected.count(),
         vec![rest()],
