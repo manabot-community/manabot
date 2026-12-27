@@ -7142,6 +7142,28 @@ mod permanents_part_one {
         assert_eq!(counters(&s, permanent_named(&s, "Gray Ogre")), 1);
     }
 
+    /// CR 613.1d + 106.6: Ally-only mana (Cavern of Souls / Secluded Courtyard
+    /// naming Ally) pays for a creature card Leyline types as an Ally, and
+    /// does not without Leyline.
+    #[test]
+    fn leyline_of_transformation_lets_tribal_mana_cast_a_hand_creature() {
+        use crate::support::inspect::can_cast;
+        use managym::state::mana::{Mana, ManaRestriction};
+        let ally_only = || {
+            Mana::restricted_to(ManaRestriction::only(["Ally"], ["Ally"]), [0, 0, 0, 0, 1, 0])
+        };
+        let mut s = five_color_setup(&["Leyline of Transformation", "Bomat Courier"]);
+        let courier = move_to_hand(&mut s, "Bomat Courier");
+        s.game_mut().state.players[0].mana_pool = ally_only().into();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, courier), "Courier is not an Ally yet");
+
+        leyline_choosing(&mut s, 0, "Ally");
+        s.game_mut().state.players[0].mana_pool = ally_only().into();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, courier), "Leyline makes the hand Courier an Ally");
+    }
+
     /// A card milled into the graveyard is the chosen type there (Dawnhand
     /// Eulogist reads Elf cards in the graveyard).
     #[test]
