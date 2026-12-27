@@ -379,3 +379,8 @@
 6. **Assemble the Players + multiple copies + Disguise (`Assemble the Players`, `Concealed Weapon`)**:
    - **Step**: priority legal-action enumeration (`play.rs` `LibraryTop` routes + `SpellProfile::Disguise` face-down profile evaluation + `TurnFaceUp` special actions).
    - **Growth axis**: 3–4 copies of `Assemble the Players` + 4–6 face-down disguised permanents on board (verifying `cast_profiles` and `turn_up_mana_costs` stay fast and `may_morph` / `may_disguise` flag skips scanning on boards without morph/disguise).
+
+## Pass log
+- Pass 1 (slice-1 part A): authored 12 cards (Candlestick, Knife, Lead Pipe, Rope, Wrench, Thinking Cap, Krovod Haunch, Chalk Outline, Soul Enervation, Makeshift Binding, Scene of the Crime, soi Magnifying Glass) + `token.detective_2_2_wu`; tests in `mkm.rs::part_1_compositions` and `soi.rs`. Catalog + `--test m part_1_compositions` pass.
+- Finding: bare `move_card` does not fire graveyard-leave batch triggers; use a real spell (Regrowth) in tests.
+- Remaining slice-1: Assemble the Players, Connecting the Dots, Expedited Inheritance, Lost in the Maze, Polygraph Orb (CollectEvidence). Remaining-ruling witnesses (batch of two cards leaving, Krovod decline, Wrench/Candlestick grants, Binding fizzle) deferred to a later pass. Author script kept at /tmp/mkm1/author1.py (not in repo).
