@@ -1005,36 +1005,52 @@ fn tithe_taker_leaves_a_flying_spirit_when_it_dies() {
     assert_eq!((c.power, c.toughness), (1, 1));
 }
 
-/// Oracle ruling: blockers are declared simultaneously, so the afterlife Spirit
-/// made when a blocking Tithe Taker dies in combat damage is not blocking, and
-/// the attacker it blocked stays blocked and deals no damage to the defender
-/// (CR 506.4, 509.1h).
+/// Blockers are declared simultaneously (CR 509.1), so a Spirit made by
+/// afterlife when the Taker dies after blocks cannot block: no second
+/// declare-blockers step opens, the Taker's attacker stays blocked (CR 506.4),
+/// and the other attacker deals its damage to the defender unblocked.
 #[test]
 fn tithe_taker_dying_in_combat_leaves_a_spirit_that_is_not_blocking() {
     use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup},
-        play::attack_with,
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        play::{attack_with_group, cast_card, settle},
     };
-    use managym::flow::turn::StepKind;
-    let mut s = five_color_setup(&["Tithe Taker", "Gray Ogre"]);
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::Target,
+    };
+    let mut s = five_color_setup(&["Tithe Taker", "Gray Ogre", "Lightning Bolt"]);
     s.game_mut().skip_trivial = true;
     s.allow_priority_floats();
-    s.force_permanent_on_battlefield(0, "Tithe Taker");
-    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    clear_summoning_sickness(&mut s, ogre);
+    let taker = s.force_permanent_on_battlefield(0, "Tithe Taker");
+    let ogres = [
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+    ];
+    for ogre in ogres {
+        clear_summoning_sickness(&mut s, ogre);
+    }
     s.advance_to_active_step(1, StepKind::DeclareAttackers);
-    attack_with(&mut s, ogre);
+    attack_with_group(&mut s, &ogres);
     s.advance_to_active_step(1, StepKind::DeclareBlockers);
-    s.declare_block();
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
     let life = s.game().state.players[0].life;
-    s.advance_to_active_step(1, StepKind::EndOfCombat);
+    s.declare_block();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(taker)));
+    settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Tithe Taker").is_empty());
-    let spirits = s.battlefield_permanents_named(0, "Spirit Token");
-    assert_eq!(spirits.len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Spirit Token").len(), 1);
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::DeclareBlocker,
+        "no second declare-blockers step opens"
+    );
+    s.advance_to_active_step(1, StepKind::EndOfCombat);
     assert_eq!(
         s.game().state.players[0].life,
-        life,
-        "the Ogre stays blocked"
+        life - 2,
+        "the blocked Ogre stays blocked; only the unblocked Ogre connects"
     );
 }
 

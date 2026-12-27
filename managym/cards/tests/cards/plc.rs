@@ -621,9 +621,13 @@ fn simian_spirit_guide_hand_mana_obeys_activation_locks() {
 #[test]
 fn simian_spirit_guide_activation_keeps_priority_with_the_activator() {
     let mut s = five_color_setup(&["Simian Spirit Guide"]);
-    let guide = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
+    let guide = force_new_card_in_hand(&mut s, 1, "Simian Spirit Guide");
     s.game_mut().scenario_refresh_priority().unwrap();
+    // Player 0 passes first; player 1 activates and, per CR 117.3c, still
+    // holds priority afterwards, with no pass reset or hand-off to player 0.
+    s.pass_priority();
     let before = s.action_space().player;
+    assert_eq!(before, Some(managym::state::game_object::PlayerId(1)));
     activate_card(&mut s, guide, 0);
     assert_eq!(s.action_space().player, before);
     assert_eq!(
