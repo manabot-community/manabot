@@ -1,23 +1,51 @@
 at: c0ffa10c8de61ac5cedabe20a5d4c342584dbba8
 first:
   - path: managym/cards/data/woe.json
-    why: The 26 new WOE creature definitions
-  - path: managym/cards/data/tokens.json
-    why: Sorcerer and Wicked Role tokens
+    why: 26 new WOE creatures (WOE 237 -> 263)
   - path: managym/state/src/predicate.rs
-    why: New predicate nodes the cards read
-  - path: managym/src/flow/resolution.rs
-    why: Multi-host Role token attachment
+    why: Talion P/T chosen-number & Yenna unique-name relations
+  - path: managym/state/src/symbol.rs
+    why: Ephemeral NameId::raw key for target-list lookups
   - path: managym/src/flow/statics.rs
-    why: Cost discounts and static effects
+    why: Lazy CR 201.2b TargetNames index for Yenna
+  - path: managym/state/src/ability.rs
+    why: ObjectProperty::DamageDealtThisTurn for Tangled Colony
+  - path: managym/src/flow/history_reads.rs
+    why: Pool-gated HistoryMask::DAMAGE_RECEIVED_AMOUNT
+  - path: managym/src/compiler/
+    why: Wire DamageDealtThisTurn to history-read analysis
   - path: managym/src/flow/turn.rs
-    why: Turn-scoped history tracking
-  - path: managym/cards/tests/
-    why: Directed tests per card
+    why: Per-object turn damage received storage and cleanup
+  - path: managym/src/flow/damage.rs
+    why: Record positive object damage when match reads it
+  - path: managym/src/flow/game.rs
+    why: TrackedState::record_damage_received write logging
+  - path: managym/src/flow/resolution.rs
+    why: Read DamageDealtThisTurn (live + LKI) and wire TargetNames
+  - path: managym/src/state/hash.rs
+    why: Exact-ID canonical hashing for damage_received_this_turn
+  - path: managym/src/flow/interchangeable.rs
+    why: Reader-gated ReferenceCensus marking for damage received
+  - path: managym/src/agent/observation/permanent.rs
+    why: Additive damage_received_this_turn field on PermanentData
+  - path: managym/src/policy_input/
+    why: TextTerm::DamageReceivedThisTurn across both card_frames
+  - path: manabot/semantic/text_observation.py
+    why: Render damage_received_this_turn in text observations
+  - path: academy/ui/src/lib/
+    why: PermanentState type and Inspect badge for damage received
+  - path: managym/examples/bench_states/woe_roles.rs
+    why: Five WOE stress boards for bench_states
+  - path: managym/cards/tests/cards/woe.rs
+    why: Directed card and Oracle ruling tests for all 26 cards
 hide:
-  - path: managym/tests/fixtures/
-    why: Regenerated Scryfall and ruling fixtures
+  - path: managym/cards/src/printings/woe.tsv
+    why: Regenerated WOE printing table
+  - path: managym/tests/fixtures/scryfall_cards/woe.jsonl
+    why: Regenerated Scryfall fixture rows
+  - path: managym/tests/fixtures/oracle_rulings/
+    why: Oracle ruling ledger rows and zero-ruling list
   - path: protocol/experience-v1.schema.json
-    why: Generated schema
+    why: Regenerated experience protocol schema
   - path: tests/public_api.json
-    why: Generated API snapshot
+    why: Regenerated Python public API snapshot

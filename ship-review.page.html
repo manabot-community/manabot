@@ -1,0 +1,470 @@
+<header>
+  <h1>Ship Review: WOE 8 &mdash; 26 Wilds of Eldraine Creatures (Part 4 of 4)</h1>
+  <p>
+    <strong>Outcome:</strong> Adds the remaining 26 Wilds of Eldraine (WOE) creatures to
+    <code>managym/cards/data/woe.json</code> (WOE catalog <code>237 &rarr; 263</code>), together
+    with the three engine additions they still needed on current <code>main</code>
+    (<code>46f928bdd</code>): chosen-number power/toughness matching (Talion), split-name
+    unique-permanent matching with lazy target-list indexing (Yenna), and pool-gated per-object turn
+    damage totals projected end-to-end across all consumers (Tangled Colony), plus five new
+    <code>bench_states</code> stress cohorts.
+  </p>
+  <p>
+    <strong>Recommendation:</strong> <code>advance</code> (PR
+    <a href="https://github.com/manabot-community/manabot/pull/1297">#1297</a>, head
+    <code>c0ffa10c8</code>). All review targets, ruling witnesses, and local engine performance
+    checks are green; paired Linux <code>Engine Budget</code> and <code>Academy UI</code> checks are
+    currently running in CI run <code data-no-check>52090161669</code>.
+  </p>
+</header>
+
+<section>
+  <h2>What changes for the person</h2>
+  <p>
+    All 26 assigned WOE creatures now play as printed &mdash; including Role-token attachment across
+    multiple Rats (<strong>Twisted Sewer-Witch</strong>), resolution-locked spell discounts
+    (<strong>Will, Scion of Peace</strong>), chosen-number mana value / power / toughness triggers
+    (<strong>Talion, the Kindly Lord</strong>), unique-name enchantment copying
+    (<strong>Yenna, Redtooth Regent</strong>), and total damage taken this turn surviving
+    regeneration and death (<strong>Tangled Colony</strong>). Three pieces originally planned here
+    (<code>token.sorcerer_role</code>, multi-host <code>CreateToken</code> batching, and
+    resolution-locked <code>SpellCost</code>) already merged onto <code>main</code> before
+    <code>c0ffa10c8</code>, so this diff carries only the cards, tests, and rulings that exercise
+    them.
+  </p>
+  <p>
+    When a match includes a reader like Tangled Colony, permanents that took damage this turn report
+    their exact running total in observations, neural network inputs (<code>PolicyInput</code>, the
+    structured board encoding), text observations, and Academy's Inspect badges, and omit it
+    completely when zero or when no card in the match reads it:
+  </p>
+  <pre><code data-no-check># Text observation &amp; Academy Inspect badge (omitted when 0 or no reader in match)
+was dealt 3 damage this turn</code></pre>
+  <p>Try the new cards, batch coverage, or stress boards in one command:</p>
+  <pre><code data-no-check># Run all directed WOE creature tests
+cargo test --manifest-path managym/Cargo.toml -p managym-cards --test s_z woe::
+
+# Verify all 26 assigned Oracle IDs are Ready with 0 problems
+uv run python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv
+
+# Run the five new WOE stress boards (actions, step, native observation)
+cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- \
+  --sizes 4,8,16 --layers actions,step,observe woe-sewer woe-yenna woe-will woe-talion woe-colony</code></pre>
+  <p>
+    <strong>Glossary (first use):</strong> <strong>CR</strong> = Magic Comprehensive Rules;
+    <strong>LKI</strong> = Last Known Information (a permanent's state just before leaving the
+    battlefield); <strong>CDA</strong> = Characteristic-Defining Ability (e.g.
+    <code>*/*</code> power/toughness active on the stack); <strong>SBA</strong> = State-Based
+    Actions (such as replacing older Roles you control on the same creature);
+    <strong>card_frames</strong> = the two supported <code>PolicyInput</code> node layouts;
+    <strong>Engine Budget</strong> = CI's paired Linux release benchmark check.
+  </p>
+</section>
+
+<section>
+  <h2>How it works</h2>
+  <p>
+    Select a subsystem in the map to inspect its diff hunks, data structures, and performance
+    evidence.
+  </p>
+
+  <div class="lf-split">
+    <div class="lf-sticky">
+      <lf-map group="node">
+        <lf-node key="cards" title="Card Catalog" kicker="26 creatures" delta="WOE 237 → 263" diff="changed">
+          Definitions, printings, Scryfall rows, Oracle rulings, directed tests.
+        </lf-node>
+        <lf-node key="predicates" title="Predicates &amp; Names" kicker="Talion &amp; Yenna" delta="+3 SourceRelations" diff="changed">
+          CR 208.3 P/T gate and lazy raw-NameId TargetNames index.
+        </lf-node>
+        <lf-node key="damage" title="Turn Damage Total" kicker="Tangled Colony" delta="pool-gated" diff="added">
+          HistoryMask::DAMAGE_RECEIVED_AMOUNT + TurnState CoW Vec.
+        </lf-node>
+        <lf-node key="perf" title="Benchmarks &amp; Budget" kicker="5 stress boards" delta="2.31× Yenna @64" diff="added">
+          woe_roles cohorts, local arm64 numbers, pending Linux CI.
+        </lf-node>
+        <lf-node key="projection" title="Consumer Projection" kicker="5 surfaces" delta="omit-when-zero" diff="changed">
+          Observation, Experience, PolicyInput, text, Academy badges.
+        </lf-node>
+
+        <lf-tier label="Content">cards</lf-tier>
+        <lf-tier label="Rules &amp; History">predicates damage</lf-tier>
+        <lf-tier label="Evidence &amp; Consumers">perf projection</lf-tier>
+
+        <lf-edge from="cards" to="predicates" diff="changed"></lf-edge>
+        <lf-edge from="cards" to="damage" diff="added"></lf-edge>
+        <lf-edge from="predicates" to="perf" diff="added"></lf-edge>
+        <lf-edge from="damage" to="projection" diff="changed"></lf-edge>
+      </lf-map>
+    </div>
+
+    <div>
+      <section data-panel="node:cards">
+        <h3>Card catalog, printings, and Oracle witnesses</h3>
+        <p>
+          All 26 assigned WOE creatures live in <code>managym/cards/data/woe.json</code>
+          (<code>237 &rarr; 263</code>), with refreshed printings in
+          <code>managym/cards/src/printings/woe.tsv</code>, Scryfall fixture rows in
+          <code>managym/tests/fixtures/scryfall_cards/woe.jsonl</code>, Oracle ruling ledger rows in
+          <code>managym/tests/fixtures/oracle_rulings/woe.jsonl</code> and <code>woe.none.txt</code>,
+          and directed behavior + ruling witnesses in <code>managym/cards/tests/cards/woe.rs</code>.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Mechanic family</th>
+              <th>Cards &amp; key witness coverage</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Existing primitives + Role / Bargain / Celebration (21 cards)</td>
+              <td>
+                Stormkeld Prowler, Storyteller Pixie, Sweettooth Witch, Syr Armont, Talion's
+                Messenger, Tanglespan Lookout, Tattered Ratter, Tenacious Tomeseeker, Territorial
+                Witchstalker, Toadstool Admirer, Totentanz, Troublemaker Ouphe, Troyan, Tuinvale
+                Guide, Unassuming Sage, Unruly Catapult, Verdant Outrider, Voracious Vermin,
+                Warehouse Tabby, Wicked Visitor, Wildwood Mentor.
+              </td>
+            </tr>
+            <tr>
+              <td>Multi-host Role batch &amp; resolution-locked cost (2 cards; engine already on <code>main</code>)</td>
+              <td>
+                <strong>Twisted Sewer-Witch</strong> (multi-Rat Wicked Role creation, shroud/hexproof
+                attachment, Role SBA replacement) and <strong>Will, Scion of Peace</strong> (generic
+                <code>{X}</code> locked at resolution, stacked <code>{X1} + {X2}</code> activations,
+                life-lost ignored, sorcery timing, persistence after leaving).
+              </td>
+            </tr>
+            <tr>
+              <td>New engine mechanisms in this PR (3 cards)</td>
+              <td>
+                <strong>Talion, the Kindly Lord</strong> (bounds 1&ndash;10, MV/power/toughness,
+                Vehicle printed P/T, CDA on stack, X spells), <strong>Yenna, Redtooth Regent</strong>
+                (CR 201.2b Room split names, non-enchantment namesake, CR 608.2b resolution fizzle,
+                shroud Aura host, no-host suppression, copy-of-copy nonlegendary), and
+                <strong>Tangled Colony</strong> (combat/spell/cumulative damage, wither
+                <code>-1/-1</code> damage vs non-damage counters, regeneration persistence, cleanup
+                reset, end-to-end projection).
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section data-panel="node:predicates">
+        <h3>Talion chosen-number P/T &amp; Yenna unique-name matching</h3>
+        <p>
+          <code>managym/state/src/predicate.rs</code> appends three <code>SourceRelation</code>
+          variants without growing <code>CardPredicate</code>:
+          <code>PowerEqualsChosenNumber</code>, <code>ToughnessEqualsChosenNumber</code> (gated by
+          <code>PredicateTarget::has_pt</code> per CR 208.3), and
+          <code>SharesNameWithAnotherPermanentYouControl</code>.
+        </p>
+        <lf-diff path="managym/state/src/predicate.rs" lines="1255-1315">
+          <lf-note line="1261">
+            CR 201.2a: nameless (e.g. face-down) permanents never share a name with anything.
+          </lf-note>
+          <lf-note line="1303">
+            CR 208.3: noncreature spells without printed P/T return <code>false</code> from
+            <code>has_pt()</code>, while Vehicles with printed P/T and CDA creature spells match.
+          </lf-note>
+        </lf-diff>
+        <p>
+          To keep Yenna's target enumeration linear without slowing priority availability checks,
+          <code>managym/src/flow/statics.rs</code> holds a stack-scoped <code>TargetNames</code>
+          index per target list. The first probe scans directly (availability checks often stop on
+          candidate 1); candidate 2+ builds a sorted <code>Vec&lt;(u32, Option&lt;ObjectId&gt;)&gt;</code>
+          keyed by ephemeral <code>NameId::raw()</code> across CR 201.2b split name parts.
+          <code>Asker::Frame</code> passes <code>target_names = None</code> so CR 608.2b resolution
+          rechecks stay live.
+        </p>
+        <lf-diff path="managym/src/flow/statics.rs" lines="4220-4272">
+          <lf-note line="4229">
+            <code>probed.replace(true)</code> skips allocation on single-candidate availability
+            probes during priority checks.
+          </lf-note>
+          <lf-note line="4238">
+            Sorts by <code>NameId::raw()</code> (process-local <code>u32</code>) for exact-equality
+            binary search only &mdash; zero string comparisons, and intern order never escapes the
+            target list.
+          </lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:damage">
+        <h3>Pool-gated per-object turn damage received</h3>
+        <p>
+          Tangled Colony needs the total damage dealt to it this turn even after regeneration clears
+          marked damage (CR 701.19a), when damage arrives as <code>-1/-1</code> counters via wither
+          (CR 120.3d), and on its dies trigger via LKI (CR 608.2h). Rather than widening
+          <code>Permanent</code> or <code>PermanentLki</code>, the total lives in a pool-gated
+          copy-on-write vector on <code>TurnState</code> keyed by exact <code>ObjectId</code>
+          (<code>HistoryMask::DAMAGE_RECEIVED_AMOUNT</code>).
+        </p>
+        <lf-diff path="managym/src/flow/turn.rs" lines="775-788">
+          <lf-note line="784">
+            <code>Option&lt;Arc&lt;Vec&lt;(ObjectId, u32)&gt;&gt;&gt;</code> adds 0 bytes to
+            <code>Permanent</code>, stays within <code>TrackedState</code>'s size ceiling, keeps
+            search forks O(1), and stays <code>None</code> whenever no card in the match reads it.
+          </lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/flow/resolution.rs" lines="1735-1748">
+          <lf-note line="1742">
+            Both live <code>permanent_property</code> and <code>departed_property</code> read
+            <code>turn.damage_received_by(object)</code>, so Tangled Colony's dies trigger sees
+            exact turn damage via LKI.
+          </lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:projection">
+        <h3>Cross-consumer projection contract</h3>
+        <p>
+          Every active consumer projects <code>damage_received_this_turn</code> additively and omits
+          it when zero (preserving all existing receipts, digests, and 0.4.x compatibility).
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Surface / schema</th>
+              <th>Key / symbol added</th>
+              <th>When emitted</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>Observation</code> &amp; JSON (<code>observation/permanent.rs</code>, <code>observation_json.rs</code>)</td>
+              <td><code>PermanentData.damage_received_this_turn: u32</code></td>
+              <td>Populated from <code>turn.damage_received_by(object)</code>; omitted in JSON when <code>0</code>.</td>
+            </tr>
+            <tr>
+              <td><code>Experience</code> &amp; protocol schema (<code>experience.rs</code>, <code>experience.py</code>, <code>protocol/experience-v1.schema.json</code>)</td>
+              <td><code>LegacyPermanentView.damage_received_this_turn: uint32</code></td>
+              <td>Omitted when <code>0</code>.</td>
+            </tr>
+            <tr>
+              <td>Python public API (<code>bindings.rs</code>, <code>managym/__init__.pyi</code>, <code>tests/public_api.json</code>)</td>
+              <td><code>Permanent.damage_received_this_turn: int</code> (getter + setter)</td>
+              <td><code>0</code> when absent/untracked.</td>
+            </tr>
+            <tr>
+              <td><code>PolicyInput</code> (<code>words.rs</code>, <code>coverage.rs</code>, <code>runtime_facts.rs</code>)</td>
+              <td><code>TextTerm::DamageReceivedThisTurn</code> (<code>"damage_received_this_turn"</code>)</td>
+              <td>Only when <code>HistoryMask::DAMAGE_RECEIVED_AMOUNT</code> is active and total &gt; 0 (tested under both <code>card_frames</code> layouts).</td>
+            </tr>
+            <tr>
+              <td>Text observation &amp; Academy UI (<code>text_observation.py</code>, <code>academy/ui/src/lib/board/badges.ts</code>)</td>
+              <td><code>"was dealt N damage this turn"</code></td>
+              <td>Rendered in text &amp; Inspect panel only when non-zero.</td>
+            </tr>
+          </tbody>
+        </table>
+        <lf-diff path="managym/src/policy_input/runtime_facts.rs" lines="485-502">
+          <lf-note line="490">
+            Reader-gated emission ensures boards without a damage-total reader keep identical
+            <code>PolicyInput</code> tensors.
+          </lf-note>
+        </lf-diff>
+        <lf-diff path="academy/ui/src/lib/board/badges.ts" lines="250-262"></lf-diff>
+      </section>
+
+      <section data-panel="node:perf">
+        <h3>Engine Budget &amp; WOE stress benchmarks</h3>
+        <p>
+          <strong>CI <code>Engine Budget</code> status:</strong> currently <strong>in progress</strong>
+          on PR #1297 (CI run <code data-no-check>52090161669</code>, job
+          <code data-no-check>161066928561</code>). Because paired Linux CI timing has not finished
+          yet, it remains a pre-merge CI gate.
+        </p>
+        <p>
+          <strong>Local mini-heart release comparison (macOS arm64, uninstrumented release, one
+          <code>/usr/bin/time -l</code> run each, <code>059796308</code> vs parent
+          <code>008d0a315</code>):</strong> treat wall-clock deltas as contended parity evidence,
+          not a speedup. All digests, action counts, simulations, and BLAKE3 score hashes matched
+          identically.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Workload</th>
+              <th>Base (<code>008d0a315</code>)</th>
+              <th>Branch (<code>059796308</code>)</th>
+              <th>Retired instructions</th>
+              <th>Digests</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>bench_steps</code> (512 games, 119,452 steps, 0 capped)</td>
+              <td>38,909.9 steps/s (3.47 s real)</td>
+              <td>42,573.3 steps/s (3.20 s real)</td>
+              <td>25,932,777,209 &rarr; 25,767,077,874 (<strong>&minus;0.639%</strong>)</td>
+              <td>Unchanged (<code data-no-check>143573614047661880</code>)</td>
+            </tr>
+            <tr>
+              <td><code>bench_search</code> (3 seeds, 120 decisions, 19,776 sims, 0 caps)</td>
+              <td>42.257 s total / 0.979 s worst reply</td>
+              <td>35.722 s total / 0.855 s worst reply</td>
+              <td>273,967,866,789 &rarr; 273,670,244,548 (<strong>&minus;0.109%</strong>)</td>
+              <td>All 3 seed &amp; BLAKE3 score digests unchanged</td>
+            </tr>
+          </tbody>
+        </table>
+        <h4>Hot-path optimization on <code>woe-yenna</code> (<code>059796308</code>)</h4>
+        <p>
+          On boards with <code>N</code> unique enchantments, naive per-candidate scans grew
+          quadratically (<code>O(M &times; P)</code>), and an eager string-ordered
+          <code>BTreeMap&lt;NameId, _&gt;</code> slowed priority action checks 2.7&times; at size 32.
+          Deferring <code>TargetNames::sole_owner</code> until candidate 2 and sorting raw
+          <code>NameId::raw()</code> keys eliminated the priority regression and cut activation time
+          2.31&times; at <code>n = 64</code>:
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th><code>woe-yenna</code> probe (median &mu;s, 300 trials)</th>
+              <th>n = 4</th>
+              <th>n = 8</th>
+              <th>n = 16</th>
+              <th>n = 32</th>
+              <th>n = 64</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Before optimization (<code>f68129f3e</code>) &mdash; activate</td>
+              <td>9.29</td>
+              <td>12.46</td>
+              <td>20.33</td>
+              <td>40.67</td>
+              <td>103.33</td>
+            </tr>
+            <tr>
+              <td>After <code>TargetNames</code> raw-key index (<code>059796308</code>) &mdash; activate</td>
+              <td><strong>9.25</strong></td>
+              <td><strong>11.88</strong></td>
+              <td><strong>16.88</strong></td>
+              <td><strong>25.88</strong></td>
+              <td><strong>44.75</strong></td>
+            </tr>
+            <tr>
+              <td>Priority <code>actions</code> (<code>f68129f3e</code> &rarr; <code>059796308</code>)</td>
+              <td>1.88 &rarr; 1.88</td>
+              <td>1.38 &rarr; 1.38</td>
+              <td>1.50 &rarr; 1.46</td>
+              <td>1.75 &rarr; 1.50</td>
+              <td>&mdash;</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          <code>with_namesakes</code> dropped from 55.0% to 7.9% of <code>Env::step</code> samples
+          at <code>n = 64</code> with zero string comparisons underneath. Non-mechanic boards do no
+          new work: <code>damage_received_this_turn</code> is gated by
+          <code>HistoryMask::DAMAGE_RECEIVED_AMOUNT</code>, and <code>TargetNames</code> stays
+          unallocated unless a second unique-name candidate is probed.
+        </p>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Trade-offs &amp; security</h2>
+  <ul>
+    <li>
+      <strong>Settled default &mdash; pool-gated <code>TurnState</code> storage vs. widening
+      <code>Permanent</code>:</strong> keeping <code>damage_received_this_turn</code> in
+      <code>TurnState</code> as <code>Option&lt;Arc&lt;Vec&lt;(ObjectId, u32)&gt;&gt;&gt;</code>
+      avoids growing <code>Permanent</code> (<code>&le; 176</code> ceiling) or
+      <code>PermanentLki</code>, preserves zero-overhead non-Colony boards, and automatically
+      survives regeneration and departure LKI. The existing 1-bit <code>dealt_damage_this_turn</code>
+      flag stays intact for 0.4.x compatibility and cheap boolean readers.
+    </li>
+    <li>
+      <strong>Settled default &mdash; ephemeral <code>NameId::raw()</code> in
+      <code>TargetNames</code>:</strong> <code>NameId</code> keeps spelling-based <code>Ord</code>
+      and <code>Hash</code> for persisted/hashed data. Exposing <code>raw() -&gt; u32</code> solely
+      for stack-scoped exact-equality binary searches avoids string comparisons in Yenna target
+      enumeration without leaking intern order into game ordering, serialization, or digests.
+    </li>
+    <li>
+      <strong>Settled default &mdash; CR 208.3 <code>has_pt</code> gate:</strong> rather than
+      defaulting noncreature spells to <code>0/0</code> (XMage's shortcut),
+      <code>PredicateTarget::has_pt</code> gates <code>PowerEqualsChosenNumber</code> and
+      <code>ToughnessEqualsChosenNumber</code> so spells without printed P/T never falsely match,
+      even if a future card allows choosing <code>0</code>.
+    </li>
+    <li>
+      <strong>Settled default &mdash; additive omit-when-zero schema projection:</strong>
+      <code>damage_received_this_turn</code> is omitted from JSON, Experience, text, and Academy
+      when zero, so historical replays and unaffected matches stay byte-identical.
+    </li>
+    <li>
+      <strong>Security &amp; architecture reviews:</strong> no auth, network, filesystem, or
+      untrusted-input boundary changed (<code>lf security-review</code> not needed). Public API and
+      protocol schema edits are strictly additive within 0.4.x; run <code>lf tech-review</code>
+      only if consolidating per-permanent turn history fields in a future pass.
+    </li>
+  </ul>
+</section>
+
+<section>
+  <h2>Fixed here</h2>
+  <ul>
+    <li>
+      Rewrote stale <code>.lf/scratch/tour.yaml</code> at <code>c0ffa10c8</code>: removed
+      <code>managym/cards/data/tokens.json</code> (already on <code>main</code>, absent from this
+      diff), corrected <code>resolution.rs</code> and <code>statics.rs</code> summaries, and added
+      the projection and stress-benchmark files in reading order.
+    </li>
+    <li>
+      Updated <code>.lf/scratch/pr-body.md</code> and PR #1297's description to match the real diff
+      against <code>46f928bdd</code> (WOE <code>237 &rarr; 263</code>, separating the three engine
+      additions in this PR from the two mechanisms and token already merged on <code>main</code>).
+    </li>
+  </ul>
+</section>
+
+<section>
+  <h2>Outside findings &amp; deferred checks</h2>
+  <p>
+    No follow-up Tasks needed; four minor polish notes from earlier passes are clean drops, and
+    pre-merge CI owns the remaining checks:
+  </p>
+  <ul>
+    <li>
+      <strong>Drop &mdash; <code>interchangeable.rs</code> equal-damage twin folding:</strong>
+      marking objects in <code>damage_received_this_turn</code> inside <code>ReferenceCensus</code>
+      is sound and reader-gated; revisit only if Tangled Colony search folding ever profiles hot.
+    </li>
+    <li>
+      <strong>Drop &mdash; <code>ExactIds for Arc&lt;T&gt;</code> on debug <code>TurnState</code>
+      dumps:</strong> matches sibling <code>damage_controllers</code>; canonical state hashes in
+      <code>managym/src/state/hash.rs</code> already serialize with <code>exact</code>.
+    </li>
+    <li>
+      <strong>Drop &mdash; <code>other_permanent_named</code> in layer <code>Eval</code>
+      (<code>layers.rs:3815</code>):</strong> matches sibling namesake callbacks
+      (<code>legendary_name_you_control</code>, <code>token_name_you_control</code>,
+      <code>room_name_you_control</code>); no static ability reads it today.
+    </li>
+    <li>
+      <strong>Drop &mdash; multi-player <code>AttachHost::Player</code>:</strong> untouched on this
+      branch and no card in this batch attaches Role/Aura tokens to multiple players.
+    </li>
+    <li>
+      <strong>Drop &mdash; pre-existing <code>woe-will</code> dual-axis generic cost traversal &amp;
+      <code>project_full_board</code>:</strong> not branch regressions; shared projection work is
+      already tracked separately in <code>acb5d1</code>.
+    </li>
+    <li>
+      <strong>Deferred to running CI (<code data-no-check>52090161669</code>):</strong> paired
+      Linux <code>Engine Budget</code>, <code>Academy UI</code> (<code>npm run check &amp;&amp;
+      test</code>, blocked locally by absent <code>academy/ui/node_modules</code>), and the full
+      Rust / Python / Conformance / Integration matrix. Local Python reruns after the final
+      <code>c0ffa10c8</code> merge also need a fresh native extension rebuild.
+    </li>
+  </ul>
+</section>
