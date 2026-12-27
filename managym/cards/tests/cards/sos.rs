@@ -576,10 +576,9 @@ fn spell_cost_modifiers_read_the_prepared_spell() {
     let source = card_of(&reduced, laureate);
     reduced.game_mut().state[source].statics.push(
         CostModification::reduce(
-            CostSubject::spells(CardPredicate {
-                colors_any: vec![Color::White],
-                ..Default::default()
-            }),
+            CostSubject::spells(
+                CardPredicate::default().with(|fields| fields.colors_any = vec![Color::White]),
+            ),
             1,
         )
         .into(),
@@ -999,10 +998,7 @@ fn copying_a_prepare_spell_preserves_its_rules_identity() {
         TriggeredAbility {
             condition: TriggerCondition::casts(
                 Actor::You,
-                CardPredicate {
-                    card_type: Some(CardType::Sorcery),
-                    ..Default::default()
-                },
+                CardPredicate::card_type(CardType::Sorcery),
             ),
             intervening_if: None,
             program: vec![Effect::CopyTriggeringObject].into(),
@@ -12324,10 +12320,10 @@ fn petrified_hamlet_forgets_its_name_across_zones_and_copies() {
     abilities.push(ActivatedAbilityDefinition {
         effects: vec![Effect::BecomeCopy {
             what: ObjectSelector::This,
-            of: ObjectSelector::target(TargetSpec::permanent(CardPredicate {
-                named: Some("Petrified Hamlet".into()),
-                ..CardPredicate::default()
-            })),
+            of: ObjectSelector::target(TargetSpec::permanent(
+                CardPredicate::default()
+                    .with(|fields| fields.named = Some("Petrified Hamlet".into())),
+            )),
             exceptions: Vec::new(),
             retain_ability: false,
             duration: None,

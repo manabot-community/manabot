@@ -291,11 +291,9 @@ fn source_relative_cast_prohibition_filters_announced_x() {
         s.game_mut().state[object].statics = vec![StaticAbility::PlayerHas {
             who: Actor::Opponent,
             modification: Box::new(Modification::CantCast(Box::new(
-                CardPredicate {
-                    even_mana_value: true,
-                    ..Default::default()
-                }
-                .and_not(CardPredicate::default().with_source(SourceRelation::ChosenColor)),
+                CardPredicate::default()
+                    .with(|fields| fields.even_mana_value = true)
+                    .and_not(CardPredicate::default().with_source(SourceRelation::ChosenColor)),
             ))),
             condition: None,
         }];

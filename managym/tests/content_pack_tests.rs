@@ -116,11 +116,9 @@ fn printed_names_reuse_early_symbols_and_match_only_the_selected_halves() {
     assert_eq!(serde_json::to_value(&room.printed).unwrap()["name"], joined);
     let (first, second) = room.split_halves().unwrap();
     let named = |face: &PrintedCharacteristics, name| {
-        CardPredicate {
-            named: Some(name),
-            ..Default::default()
-        }
-        .matches_printed_spell(None, face, ObjectKind::Card, None, 0)
+        CardPredicate::default()
+            .with(|fields| fields.named = Some(name))
+            .matches_printed_spell(None, face, ObjectKind::Card, None, 0)
     };
     assert!(named(&room.printed, left) && named(&room.printed, right));
     assert!(!named(&room.printed, room.name));

@@ -4342,10 +4342,7 @@ fn nested_library_selections_show_their_looked_at_pool() {
     let rest = || Effect::move_to(ObjectSelector::Unselected, ZoneType::Graveyard);
     let lands = Effect::select_cards(
         ObjectSelector::Unselected,
-        CardPredicate {
-            card_type: Some(CardType::Land),
-            ..Default::default()
-        },
+        CardPredicate::card_type(CardType::Land),
         0,
         ObjectSelector::Unselected.count(),
         vec![rest()],

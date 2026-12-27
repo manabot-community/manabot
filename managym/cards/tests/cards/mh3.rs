@@ -798,14 +798,13 @@ fn marionette_apprentice_sees_other_permanents_in_its_own_destruction_batch() {
     // XMage's Akroma's Vengeance scenario uses one destruction batch.
     let wrath = move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[wrath].spell_effects = vec![Effect::destroy(ObjectSelector::each(
-        ObjectClause::permanent(CardPredicate {
-            card_types_any: vec![
+        ObjectClause::permanent(CardPredicate::default().with(|fields| {
+            fields.card_types_any = vec![
                 CardType::Artifact,
                 CardType::Creature,
                 CardType::Enchantment,
-            ],
-            ..Default::default()
-        }),
+            ]
+        })),
     ))]
     .into();
     cast_card(&mut s, wrath);

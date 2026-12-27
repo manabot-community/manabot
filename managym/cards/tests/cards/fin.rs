@@ -10947,10 +10947,9 @@ fn ragnarok_enters_as_a_new_object_with_only_the_combined_face() {
         entry.game_mut().state[source]
             .replacement_effects
             .push(ReplacementEffect::EntersTapped {
-                on: EntryScope::all(CardPredicate {
-                    named: Some(name.into()),
-                    ..Default::default()
-                }),
+                on: EntryScope::all(
+                    CardPredicate::default().with(|fields| fields.named = Some(name.into())),
+                ),
             });
         pay_for_meld(&mut entry);
         assert_eq!(
@@ -11978,10 +11977,8 @@ fn cloud_discount_with_a_false_condition_prices_every_host_untargeted() {
             CostModification::reduce(CostSubject::equip(), 2)
                 .if_targets(CostTarget::This)
                 .when(Condition::SourceMatches(
-                    managym::state::predicate::CardPredicate {
-                        equipped: true,
-                        ..Default::default()
-                    },
+                    managym::state::predicate::CardPredicate::default()
+                        .with(|fields| fields.equipped = true),
                 )),
         )];
         s.set_player_mana_pool(0, pool);

@@ -449,17 +449,12 @@ impl<'a> GameValueEnv<'a> {
         super::value::matches_selection(
             of,
             &|predicate| {
-                predicate.matches_printing_with_source(
+                predicate.matches(
+                    &crate::state::predicate::PrintedTarget {
+                        mana_value,
+                        ..crate::state::predicate::PrintedTarget::new(printing, ObjectKind::Card)
+                    },
                     None,
-                    |_| false,
-                    printing,
-                    ObjectKind::Card,
-                    mana_value,
-                    (printing.power.unwrap_or(0), printing.toughness.unwrap_or(0)),
-                    None,
-                    false,
-                    None,
-                    0,
                 )
             },
             &|owner| owner.is_any(),
@@ -3416,13 +3411,13 @@ impl Game {
         frame: &EffectFrame,
     ) -> Cow<'a, CardPredicate> {
         let controller = frame.controller;
-        if predicate.source_relation == Some(SourceRelation::ChosenSubtype) {
+        if predicate.source_relation() == Some(SourceRelation::ChosenSubtype) {
             let source = self.object_predicate_source(Asker::Frame(frame), predicate, |_| None);
             if let Some(captured) = predicate.bind_chosen_subtype(source.and_then(|s| s.chosen)) {
                 return Cow::Owned(captured);
             }
         }
-        if predicate.source_relation != Some(SourceRelation::SharesNoLandTypeWithYourLands) {
+        if predicate.source_relation() != Some(SourceRelation::SharesNoLandTypeWithYourLands) {
             return Cow::Borrowed(predicate);
         }
         let board = self.layer_board();
@@ -3433,8 +3428,7 @@ impl Game {
             .flat_map(|land| &land.subtypes)
             .filter(|name| name.corresponds_to(CardType::Land))
             .collect();
-        let mut captured = predicate.clone();
-        captured.source_relation = None;
+        let mut captured = predicate.with(|w| w.source_relation = None);
         for land_type in land_types {
             captured = captured.and_not(CardPredicate::subtype(land_type));
         }
@@ -3616,9 +3610,12 @@ impl Game {
                     use crate::state::card::BlockRestriction::*;
                     let (CantBeBlockedBy(predicate) | CantBlock(predicate)) =
                         rule.restriction.as_mut();
-                    if predicate.source_relation == Some(SourceRelation::ChosenColor) {
-                        predicate.source_relation = None;
-                        predicate.colors_any = vec![chosen_color()?];
+                    if predicate.source_relation() == Some(SourceRelation::ChosenColor) {
+                        let color = chosen_color()?;
+                        *predicate = predicate.with(|w| {
+                            w.source_relation = None;
+                            w.colors_any = vec![color];
+                        });
                     }
                 }
                 StaticAbility::CantBeTargetedBy {
@@ -4950,9 +4947,8 @@ impl Game {
                     color_slots = Color::COLORS
                         .into_iter()
                         .filter(|color| colors & color.bit() != 0)
-                        .map(|color| CardPredicate {
-                            colors_any: vec![color],
-                            ..CardPredicate::default()
+                        .map(|color| {
+                            CardPredicate::default().with(|fields| fields.colors_any = vec![color])
                         })
                         .collect();
                     &color_slots
@@ -4974,22 +4970,21 @@ impl Game {
                 let mut admits_none = max_mv.is_some_and(|limit| limit < 0)
                     || total_mv.is_some_and(|limit| limit < 0)
                     || (exact_mv.is_some() && exact_bound.is_none());
-                if let Some(bound) = max_mv.and_then(|limit| u8::try_from(limit).ok()) {
-                    let predicate = predicate.to_mut();
-                    predicate.max_mana_value = Some(
-                        predicate
-                            .max_mana_value
-                            .map_or(bound, |printed| printed.min(bound)),
-                    );
-                }
-                if let Some(exact) = exact_bound {
-                    // Exactly N narrows both bounds; a printed bound that
-                    // excludes N leaves nothing to offer.
-                    let predicate = predicate.to_mut();
-                    admits_none |= predicate.min_mana_value.is_some_and(|min| min > exact)
-                        || predicate.max_mana_value.is_some_and(|max| max < exact);
-                    predicate.min_mana_value = Some(exact);
-                    predicate.max_mana_value = Some(exact);
+                let upper = max_mv.and_then(|limit| u8::try_from(limit).ok());
+                if upper.is_some() || exact_bound.is_some() {
+                    predicate = Cow::Owned(predicate.with(|w| {
+                        if let Some(bound) = upper {
+                            w.max_mana_value =
+                                Some(w.max_mana_value.map_or(bound, |n| n.min(bound)));
+                        }
+                        if let Some(exact) = exact_bound {
+                            // Exactly N must still satisfy both printed bounds.
+                            admits_none |= w.min_mana_value.is_some_and(|min| min > exact)
+                                || w.max_mana_value.is_some_and(|max| max < exact);
+                            w.min_mana_value = Some(exact);
+                            w.max_mana_value = Some(exact);
+                        }
+                    }));
                 }
                 let outside = *from == ObjectSelector::OutsideGame;
                 // A search of the library and outside the game (CR 400.11)
@@ -8380,10 +8375,8 @@ impl Game {
                     }
                     _ => return Vec::new(),
                 };
-                let named = CardPredicate {
-                    named: Some(self.layer_view(target).name),
-                    ..Default::default()
-                };
+                let named = CardPredicate::default()
+                    .with(|fields| fields.named = Some(self.layer_view(target).name));
                 std::iter::once(target)
                     .chain(
                         [PlayerId(0), PlayerId(1)]

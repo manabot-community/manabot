@@ -673,14 +673,12 @@ fn cr_702_151_another_effect_attaches_lion_sash_and_it_stops_being_a_creature() 
     let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
     let spell = move_to_hand(&mut s, "Unsummon");
     s.game_mut().state[spell].spell_effects = vec![Effect::Attach {
-        attachment: ObjectSelector::each_you_control(CardPredicate {
-            named: Some(LION_SASH.into()),
-            ..Default::default()
-        }),
-        what: ObjectSelector::each_you_control(CardPredicate {
-            named: Some("Gray Ogre".into()),
-            ..Default::default()
-        }),
+        attachment: ObjectSelector::each_you_control(
+            CardPredicate::default().with(|fields| fields.named = Some(LION_SASH.into())),
+        ),
+        what: ObjectSelector::each_you_control(
+            CardPredicate::default().with(|fields| fields.named = Some("Gray Ogre".into())),
+        ),
         optional: false,
         to_player: None,
     }]

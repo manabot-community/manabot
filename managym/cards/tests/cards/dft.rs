@@ -7163,10 +7163,7 @@ mod mimeoplasm {
             &mut s,
             0,
             vec![Effect::destroy(ObjectSelector::each_you_control(
-                CardPredicate {
-                    named: Some(CHAMPION.into()),
-                    ..Default::default()
-                },
+                CardPredicate::default().with(|fields| fields.named = Some(CHAMPION.into())),
             ))],
         );
         assert!(s.battlefield_permanents_named(0, CHAMPION).is_empty());
@@ -7571,10 +7568,7 @@ fn ketramose_ignores_tokens_other_zones_and_the_opponents_turn() {
         &mut s,
         0,
         vec![Effect::exile(ObjectSelector::each_you_control(
-            CardPredicate {
-                named: Some("Elephant".into()),
-                ..Default::default()
-            },
+            CardPredicate::default().with(|fields| fields.named = Some("Elephant".into())),
         ))],
     );
     assert_eq!(s.life(0), 20);
@@ -7585,10 +7579,7 @@ fn ketramose_ignores_tokens_other_zones_and_the_opponents_turn() {
         &mut s,
         1,
         vec![Effect::exile(ObjectSelector::each_you_control(
-            CardPredicate {
-                named: Some(OGRE.into()),
-                ..Default::default()
-            },
+            CardPredicate::default().with(|fields| fields.named = Some(OGRE.into())),
         ))],
     );
     assert_eq!(s.life(0), 20);
@@ -7821,10 +7812,9 @@ fn the_aetherspark_attached_mid_combat_stays_attacked() {
         &mut s,
         0,
         vec![Effect::Attach {
-            attachment: ObjectSelector::each_you_control(CardPredicate {
-                named: Some(SPARK.into()),
-                ..Default::default()
-            }),
+            attachment: ObjectSelector::each_you_control(
+                CardPredicate::default().with(|fields| fields.named = Some(SPARK.into())),
+            ),
             what: ObjectSelector::each_you_control(CardPredicate::creature()),
             optional: false,
             to_player: None,

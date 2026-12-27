@@ -327,10 +327,7 @@ fn carth_modifiers_stack_and_the_combined_payment_is_replaced_once() {
                     controlled_by: managym::state::ability::Actor::You,
                     effects_only: false,
                     kind: Some(CounterKind::Loyalty),
-                    predicate: CardPredicate {
-                        card_type: Some(CardType::Planeswalker),
-                        ..Default::default()
-                    },
+                    predicate: CardPredicate::card_type(CardType::Planeswalker),
                     multiplier: 2,
                     additional: 1,
                     who: managym::state::ability::Actor::AnyPlayer,

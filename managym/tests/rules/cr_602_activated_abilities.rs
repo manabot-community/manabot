@@ -451,10 +451,7 @@ fn hand_activation_can_discard_its_source_to_pay_a_matching_cost() {
     s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
         zone: ActivationZone::Hand,
         costs: vec![managym::state::ability::PaymentCost::DiscardMatching(
-            Box::new(CardPredicate {
-                supertype: Some("legendary".into()),
-                ..Default::default()
-            }),
+            Box::new(CardPredicate::supertype("legendary")),
         )],
         effects: vec![Effect::draw_cards(1.into())].into(),
         ..Default::default()

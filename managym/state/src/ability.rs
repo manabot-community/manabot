@@ -2128,7 +2128,7 @@ impl Condition {
             Self::Monarch { who } => who.context_reads(),
             Self::SourceMatches(predicate) => {
                 ContextMask::SOURCE_LKI
-                    | ContextMask::SOURCE_RECORDED_STATE.when(predicate.designation.is_some())
+                    | ContextMask::SOURCE_RECORDED_STATE.when(predicate.requires_designation())
             }
             Self::SourceTapped | Self::SourceOnBattlefield => ContextMask::SOURCE_LKI,
             Self::SourceSuspended
@@ -3475,7 +3475,7 @@ impl ValueNeeds {
     }
 
     fn predicate(predicate: &CardPredicate) -> Self {
-        Self::SOURCE.when(predicate.reads_source())
+        Self::SOURCE.when(predicate.reads(crate::predicate::PredicateDomain::SOURCE))
     }
 }
 
@@ -3933,19 +3933,14 @@ impl PaymentCost {
     pub fn bargain() -> Self {
         Self::Sacrifice(crate::card::SacrificeCost {
             count: 1,
-            predicate: CardPredicate {
-                any_of: vec![
-                    CardPredicate {
-                        card_types_any: vec![CardType::Artifact, CardType::Enchantment],
-                        ..Default::default()
-                    },
-                    CardPredicate {
-                        token: true,
-                        ..Default::default()
-                    },
-                ],
-                ..Default::default()
-            },
+            predicate: CardPredicate::default().with(|fields| {
+                fields.any_of = vec![
+                    CardPredicate::default().with(|fields| {
+                        fields.card_types_any = vec![CardType::Artifact, CardType::Enchantment]
+                    }),
+                    CardPredicate::token(),
+                ]
+            }),
             another: false,
             attached_to_source: false,
             distinct_names: false,
@@ -7101,10 +7096,10 @@ impl TargetSpec {
     pub fn any_target() -> Self {
         Self {
             players: Some(Actor::AnyPlayer),
-            ..Self::permanent(CardPredicate {
-                card_types_any: vec![CardType::Creature, CardType::Planeswalker, CardType::Battle],
-                ..CardPredicate::default()
-            })
+            ..Self::permanent(CardPredicate::default().with(|fields| {
+                fields.card_types_any =
+                    vec![CardType::Creature, CardType::Planeswalker, CardType::Battle]
+            }))
         }
     }
 
@@ -9798,12 +9793,11 @@ impl Effect {
     /// Empower Jace N (CR 701.71a). Both instructions resolve in the same frame,
     /// so the choice sees all tokens actually created by replacement effects.
     pub fn empower_jace(amount: impl Into<EffectValue>) -> Vec<Self> {
-        let jace = CardPredicate {
-            card_type: Some(super::card::CardType::Planeswalker),
-            subtype: Some("Jace".into()),
-            token: true,
-            ..Default::default()
-        };
+        let jace = CardPredicate::default().with(|fields| {
+            fields.card_type = Some(super::card::CardType::Planeswalker);
+            fields.subtype = Some("Jace".into());
+            fields.token = true;
+        });
         vec![
             Self::If {
                 condition: Box::new(Condition::not(Condition::at_least(
@@ -10873,9 +10867,11 @@ impl TriggerCondition {
         else {
             return;
         };
-        if predicate.source_relation == Some(crate::predicate::SourceRelation::ChosenName) {
-            predicate.source_relation = None;
-            predicate.named = Some(name.into());
+        if predicate.source_relation() == Some(crate::predicate::SourceRelation::ChosenName) {
+            **predicate = predicate.with(|w| {
+                w.source_relation = None;
+                w.named = Some(name.into());
+            });
         }
     }
 
@@ -11669,10 +11665,10 @@ fn conditions_propagate_source_context() {
         .reads(ContextMask::SOURCE_ATTACHMENT));
     assert_eq!(monarch.needs(), ValueNeeds::SOURCE);
 
-    let solved = Condition::SourceMatches(CardPredicate {
-        designation: Some(crate::permanent::Designation::Solved),
-        ..Default::default()
-    });
+    let solved = Condition::SourceMatches(
+        CardPredicate::default()
+            .with(|fields| fields.designation = Some(crate::permanent::Designation::Solved)),
+    );
     assert!(solved.context_reads().reads(ContextMask::SOURCE_LKI));
     assert!(solved
         .context_reads()

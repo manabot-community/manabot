@@ -2089,7 +2089,7 @@ impl<'a> ProspectiveEntry<'a> {
 
     fn matches(&self, predicate: &CardPredicate, source: ObjectId) -> bool {
         if predicate.only_card_types() {
-            if predicate.card_type.is_none() && predicate.card_types_any.is_empty() {
+            if predicate.is_default() {
                 return self.permanent().is_some();
             }
             if let Some(types) = self
@@ -8147,10 +8147,7 @@ mod tests {
                     (split, CardType::Land, false),
                 ] {
                     let mut game = game.clone();
-                    let predicate = CardPredicate {
-                        card_type: Some(card_type),
-                        ..Default::default()
-                    };
+                    let predicate = CardPredicate::card_type(card_type);
                     game.state[watcher].replacement_effects =
                         vec![ReplacementEffect::ModifyDamage {
                             source: DamageSource::matching(whose, predicate.clone()),

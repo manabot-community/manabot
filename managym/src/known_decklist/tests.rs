@@ -466,10 +466,7 @@ fn known_decklist_keeps_reveal_until_cards_put_back_in_random_order() {
     game.run_frame(EffectFrame::new(
         OWNER,
         vec![Effect::reveal_until_to(
-            CardPredicate {
-                named: Some("Forest".into()),
-                ..Default::default()
-            },
+            CardPredicate::default().with(|fields| fields.named = Some("Forest".into())),
             ZoneType::Hand,
         )],
     ));

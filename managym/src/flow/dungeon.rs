@@ -62,10 +62,9 @@ fn lose_life(amount: i32) -> Effect {
 }
 
 fn artifact_creature_or_land() -> CardPredicate {
-    CardPredicate {
-        card_types_any: vec![CardType::Artifact, CardType::Creature, CardType::Land],
-        ..Default::default()
-    }
+    CardPredicate::default().with(|fields| {
+        fields.card_types_any = vec![CardType::Artifact, CardType::Creature, CardType::Land]
+    })
 }
 
 /// The instructions a room's ability performs (CR 309.4).

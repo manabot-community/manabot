@@ -320,13 +320,14 @@ compute the requested facts from the actual face.
   case-insensitive membership. `CounterKind` stays its 1-byte enum
   (`Symbol::Counter(CounterKind)`). Serialization always resolves symbols back
   to strings, and interned IDs never decide ordering.
-- **Compiled predicates (`state/src/predicate.rs`)**: `CardPredicate` lowers
-  the 55-field `0.4.x` `WirePredicate` into `{ domain: PredicateDomain, fast:
-  FastLeafMask, extra: Option<Box<PredicateExtra>> }` (`<= 64B` inline),
-  evaluated by one `PredicateTarget` trait across battlefield, LKI, and printed
-  cards. `WirePredicate` keeps `0.4.x` JSON, `CatalogBin`, `content_digest`,
-  and `CatalogTokens` unchanged (including `"dealt_damage_this_turn"` for
-  Rust's `was_dealt_damage_this_turn`).
+- **Compiled predicates** in `state/src/predicate.rs` keep common tests in
+  `FastLeafMask` and share less common leaves and child predicates through
+  `Arc<PredicateExtra>`. Each `CardPredicate` fits in 64 bytes. Its
+  `PredicateDomain` includes reads from every alternative and exclusion.
+  `PredicateTarget` supplies live, last known, or printed facts on demand.
+  The `WirePredicate` adapter in `state/src/predicate/wire.rs` preserves
+  `0.4.x` JSON, catalog bytes and token field order, including
+  `"dealt_damage_this_turn"` for Rust's `was_dealt_damage_this_turn`.
 - **Object forms and intrinsic rules**: `Object.form` (`Option<Box<ObjectForm>>`)
   splits non-default runtime forms into explicit `CopiableForm`, `Orientation`,
   `Option<FaceDownForm>`, and `Option<Arc<ValueChoice>>` sum types (`None`

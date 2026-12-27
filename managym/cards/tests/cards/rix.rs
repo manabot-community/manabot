@@ -679,10 +679,7 @@ fn kitesail_corsair_can_attack_under_a_flyer_restriction_and_triggers_teo() {
             any_zone: false,
             scope: StaticScope::matching(
                 Default::default(),
-                CardPredicate {
-                    keyword: Some(Keyword::Flying),
-                    ..CardPredicate::creature()
-                },
+                CardPredicate::creature().with(|fields| fields.keyword = Some(Keyword::Flying)),
                 false,
             ),
             kind: Restriction::CantAttack,

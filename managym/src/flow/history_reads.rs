@@ -537,7 +537,7 @@ mod tests {
         assert!(
             HistoryMask::mana_source_predicates()
                 .iter()
-                .all(|predicate| !predicate.reads_source()),
+                .all(|predicate| !predicate.reads(crate::state::predicate::PredicateDomain::SOURCE)),
             "mana_source_predicates() is evaluated without a source in same_mana_source_reads"
         );
 

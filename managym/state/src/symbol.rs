@@ -457,16 +457,11 @@ mod tests {
         assert_eq!(late.parts().collect::<Vec<_>>(), ["New", "Z-test"]);
         assert!(NameId::EMPTY.parts().next().is_none());
         assert_eq!(joined, NameId::from(joined.as_str()));
-        let named = |id| CardPredicate {
-            named: Some(id),
-            ..Default::default()
-        };
+        let named = |id| CardPredicate::default().with(|fields| fields.named = Some(id));
         assert!(named(a) < named(z));
         assert!(!named(NameId::EMPTY).accepts_name(NameId::EMPTY));
-        let predicate = CardPredicate {
-            named: Some(joined),
-            ..CardPredicate::supertype("Legendary")
-        };
+        let predicate =
+            CardPredicate::supertype("Legendary").with(|fields| fields.named = Some(joined));
         let wire = r#"{"named":"Z-test // A-test","supertype":"Legendary","card_type":null,"card_types_any":[],"subtype":null,"max_power":null,"min_mana_value":null}"#;
         assert_eq!(serde_json::to_string(&predicate).unwrap(), wire);
         assert_eq!(

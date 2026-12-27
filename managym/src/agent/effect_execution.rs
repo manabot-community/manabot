@@ -3489,10 +3489,7 @@ mod tests {
         };
         let notes = [
             CostComponent::Discard,
-            CostComponent::DiscardMatching(Box::new(CardPredicate {
-                subtype: Some("Mountain".into()),
-                ..Default::default()
-            })),
+            CostComponent::DiscardMatching(Box::new(CardPredicate::subtype("Mountain"))),
             remove(CounterKind::Charge),
             remove(CounterKind::PlusOnePlusOne),
         ]

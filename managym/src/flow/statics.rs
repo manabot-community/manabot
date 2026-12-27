@@ -45,7 +45,9 @@ use crate::{
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
         permanent::{ActivationLimits, Permanent, ValueChoice},
-        predicate::{CardPredicate, GraveyardArrival, PredicateSource},
+        predicate::{
+            CardPredicate, GraveyardArrival, PredicateDomain, PredicateSource, PrintedTarget,
+        },
         subtype::{is_creature_type, CreatureTypes},
         symbol::{NameId, SubtypeId},
         zone::ZoneType,
@@ -1672,10 +1674,8 @@ impl Game {
         }
         let present = scan();
         // Extra restrictions can read live status or the asking source.
-        let exact = CardPredicate {
-            named: predicate.named,
-            ..CardPredicate::card_type(crate::state::card::CardType::Artifact)
-        };
+        let exact = CardPredicate::card_type(crate::state::card::CardType::Artifact)
+            .with(|fields| fields.named = predicate.fast().named);
         if *predicate == exact {
             let mut derived = self.derived.borrow_mut();
             let slot = &mut derived.totals_mut().named_artifact;
@@ -1703,7 +1703,7 @@ impl Game {
             let count = self.count_battlefield_matching(controller, predicate, asker);
             u8::try_from(count).unwrap_or(u8::MAX)
         };
-        if predicate.reads_source() {
+        if predicate.reads(PredicateDomain::SOURCE) {
             return scan();
         }
         let cached = self
@@ -2021,7 +2021,7 @@ impl Game {
             return self.permanent_matches_predicate(id, predicate, asker);
         }
         self.with_predicate_source(asker, predicate, |source| {
-            let added_colors = if predicate.reads_colors() {
+            let added_colors = if predicate.reads(PredicateDomain::COLORS) {
                 self.global_added_colors()
             } else {
                 0
@@ -2040,7 +2040,7 @@ impl Game {
         predicate: &CardPredicate,
         view: impl FnOnce(PermanentId) -> Option<&'a Characteristics>,
     ) -> Option<PredicateSource<'a>> {
-        if !predicate.reads_source() {
+        if !predicate.reads(PredicateDomain::SOURCE) {
             return None;
         }
         if let Asker::PendingSpell(face) = asker {
@@ -2089,21 +2089,13 @@ impl Game {
             exiled_card_types: None,
             legendary_name_you_control: None,
             token_name_you_control: None,
-            power: matches!(
-                predicate.source_relation,
-                Some(
-                    crate::state::predicate::SourceRelation::ManaValueAtMostSourcePower
-                        | crate::state::predicate::SourceRelation::ManaValueEqualsSourcePower
-                        | crate::state::predicate::SourceRelation::PowerGreaterThanSource
-                        | crate::state::predicate::SourceRelation::PowerLessThanSource
-                        | crate::state::predicate::SourceRelation::PowerAtMostSource
-                )
-            )
-            .then(|| {
-                view.map(|view| view.power)
-                    .or_else(|| self.object_lki(object).map(|lki| lki.power))
-            })
-            .flatten(),
+            power: predicate
+                .reads(PredicateDomain::SOURCE_POWER)
+                .then(|| {
+                    view.map(|view| view.power)
+                        .or_else(|| self.object_lki(object).map(|lki| lki.power))
+                })
+                .flatten(),
             controller: match asker {
                 Asker::Frame(frame) => Some(frame.controller),
                 _ => permanent
@@ -2111,7 +2103,7 @@ impl Game {
                     .or_else(|| self.object_lki(object).map(|lki| lki.controller)),
             },
             object: Some(object),
-            colors: if predicate.reads_colors() {
+            colors: if predicate.reads(PredicateDomain::COLORS) {
                 match view {
                     Some(view) => crate::state::mana::Color::bits(&view.colors),
                     // A departed object reads its last known colors (CR 608.2h).
@@ -2138,16 +2130,16 @@ impl Game {
             } else {
                 0
             },
-            mana_spent: (predicate.source_relation
-                == Some(crate::state::predicate::SourceRelation::ManaValueAtMostManaSpentToCast))
-            .then(|| match asker {
-                // An entering spell's payment rides its frame (CR 601.2h).
-                Asker::Frame(frame) => i32::from(frame.spent.total()),
-                _ => self.source_spent_to_cast(
-                    object,
-                    &crate::state::ability::EffectValue::ManaSpentToCast { color: None },
-                ),
-            }),
+            mana_spent: predicate
+                .reads(PredicateDomain::MANA_SPENT)
+                .then(|| match asker {
+                    // An entering spell's payment rides its frame (CR 601.2h).
+                    Asker::Frame(frame) => i32::from(frame.spent.total()),
+                    _ => self.source_spent_to_cast(
+                        object,
+                        &crate::state::ability::EffectValue::ManaSpentToCast { color: None },
+                    ),
+                }),
         })
     }
 
@@ -2243,32 +2235,34 @@ impl Game {
         added_colors: u8,
         pt: impl Fn(ObjectId) -> (i32, i32) + 'a,
     ) -> impl Fn(ObjectId) -> bool + 'a {
-        let reads_mana_value = predicate.reads_mana_value();
-        let reads_pt = predicate.reads_pt();
-        let reads_arrival = predicate.reads_graveyard_arrival();
-        let reads_warped = predicate.reads_warped();
+        let reads_mana_value = predicate.reads(PredicateDomain::MANA_VALUE);
+        let reads_pt = predicate.reads(PredicateDomain::PT);
+        let reads_arrival = predicate.reads(PredicateDomain::GRAVEYARD_ARRIVAL);
+        let reads_warped = predicate.reads(PredicateDomain::WARPED);
         move |id| {
             let object = &self.state[id];
-            predicate.matches_printing_with_source(
-                Some(id),
-                |kind| {
-                    self.state
-                        .object_counters
-                        .get(&id)
-                        .is_some_and(|counters| counters.get(kind) > 0)
+            predicate.matches(
+                &PrintedTarget {
+                    face: object,
+                    kind: object.kind(),
+                    candidate: Some(id),
+                    has_counter: &|kind| {
+                        self.state
+                            .object_counters
+                            .get(&id)
+                            .is_some_and(|counters| counters.get(kind) > 0)
+                    },
+                    mana_value: if reads_mana_value {
+                        self.object_mana_value(id)
+                    } else {
+                        0
+                    },
+                    pt: if reads_pt { pt(id) } else { (0, 0) },
+                    arrival: self.graveyard_arrival(id, reads_arrival),
+                    warped: reads_warped && self.is_warped(id),
+                    added_colors,
                 },
-                object,
-                object.kind(),
-                if reads_mana_value {
-                    self.object_mana_value(id)
-                } else {
-                    0
-                },
-                if reads_pt { pt(id) } else { (0, 0) },
-                self.graveyard_arrival(id, reads_arrival),
-                reads_warped && self.is_warped(id),
                 source.as_ref(),
-                added_colors,
             )
         }
     }
@@ -2445,26 +2439,20 @@ impl Game {
             .objects
             .provenance(object)
             .expect("recorded provenance");
-        let pt = if predicate.reads_pt() {
+        let pt = if predicate.reads(PredicateDomain::PT) {
             self.printed_pt(printing, owner)
         } else {
             (0, 0)
         };
         self.with_predicate_source(asker, predicate, |source| {
-            predicate.matches_printing_with_source(
-                Some(object),
-                |_| false,
-                printing,
-                kind,
-                printing
-                    .mana_cost
-                    .as_ref()
-                    .map_or(0, |cost| cost.mana_value),
-                pt,
-                None,
-                false,
+            predicate.matches(
+                &PrintedTarget {
+                    candidate: Some(object),
+                    pt,
+                    added_colors: self.recorded_predicate_colors(object, predicate),
+                    ..PrintedTarget::new(printing, kind)
+                },
                 source.as_ref(),
-                self.recorded_predicate_colors(object, predicate),
             )
         })
     }
@@ -2479,7 +2467,7 @@ impl Game {
     ) -> bool {
         // Exclude only the spell that became this permanent. Blinking or
         // recasting creates a new object (CR 400.7).
-        if predicate.source_relation == Some(crate::state::predicate::SourceRelation::Other)
+        if predicate.source_relation() == Some(crate::state::predicate::SourceRelation::Other)
             && asker
                 .object()
                 .and_then(|source| self.state.spell_entry(source))
@@ -2492,7 +2480,7 @@ impl Game {
 
     /// Departed spells keep their stack colors (CR 608.2h).
     fn recorded_predicate_colors(&self, object: ObjectId, predicate: &CardPredicate) -> u8 {
-        if !predicate.reads_colors() {
+        if !predicate.reads(PredicateDomain::COLORS) {
             return 0;
         }
         self.state.spell_lki.get(&object).map_or_else(
@@ -3402,8 +3390,8 @@ impl Game {
                 .into_iter()
                 .any(|player| self.state.zones.size(ZoneType::Graveyard, player) >= *count),
             Condition::ControlsDistinctNamesAtLeast { count, predicate } => {
-                if *count == 1 && predicate.named.is_some_and(|name| !name.is_empty())
-                    && predicate.card_type == Some(crate::state::card::CardType::Artifact)
+                if *count == 1 && predicate.fast().named.is_some_and(|name| !name.is_empty())
+                    && predicate.fast().card_type == Some(crate::state::card::CardType::Artifact)
                 {
                     return self.controls_named_artifact(controller, predicate, asker);
                 }
@@ -4075,10 +4063,9 @@ mod cache_tests {
         grant_pt_static(
             &mut game,
             first,
-            StaticScope::you_control(CardPredicate {
-                designation: Some(RingBearer),
-                ..Default::default()
-            }),
+            StaticScope::you_control(
+                CardPredicate::default().with(|fields| fields.designation = Some(RingBearer)),
+            ),
             None,
             1,
         );
@@ -4828,14 +4815,8 @@ mod cache_tests {
             )
             .unwrap();
         for predicate in [
-            CardPredicate {
-                put_into_graveyard_this_turn: true,
-                ..Default::default()
-            },
-            CardPredicate {
-                discarded_this_turn: true,
-                ..Default::default()
-            },
+            CardPredicate::default().with(|fields| fields.put_into_graveyard_this_turn = true),
+            CardPredicate::default().with(|fields| fields.discarded_this_turn = true),
         ] {
             let mut fork = game.fork_unobserved();
             let count = ObjectSelector::graveyard(Actor::You, predicate).count();
@@ -4916,10 +4897,9 @@ mod cache_tests {
 
     #[test]
     fn graveyard_power_follows_a_cda_counting_attackers() {
-        let attackers = ObjectSelector::each_you_control(CardPredicate {
-            attacking: true,
-            ..Default::default()
-        })
+        let attackers = ObjectSelector::each_you_control(
+            CardPredicate::default().with(|fields| fields.attacking = true),
+        )
         .count();
         let (mut game, soldier) = power_from_cda(ZoneType::Graveyard, attackers);
         game.state.clear_summoning_sickness(soldier);
@@ -5121,10 +5101,7 @@ mod cache_tests {
         grant_pt_static(
             &mut game,
             attacker,
-            StaticScope::all(CardPredicate {
-                in_combat: true,
-                ..Default::default()
-            }),
+            StaticScope::all(CardPredicate::default().with(|fields| fields.in_combat = true)),
             None,
             1,
         );
@@ -5407,11 +5384,10 @@ mod cache_tests {
             .unwrap();
         let condition = |tapped| Condition::ControlsDistinctNamesAtLeast {
             count: 1,
-            predicate: CardPredicate {
-                named: Some("Sol Ring".into()),
-                tapped,
-                ..CardPredicate::card_type(CardType::Artifact)
-            },
+            predicate: CardPredicate::card_type(CardType::Artifact).with(|fields| {
+                fields.named = Some("Sol Ring".into());
+                fields.tapped = tapped;
+            }),
         };
         let answers = |game: &Game| {
             [first, second].map(|p| game.check_static_condition(&condition(false), p))
@@ -5455,10 +5431,7 @@ mod cache_tests {
             .scenario_force_battlefield(first, "Gray Ogre", true)
             .unwrap();
         let any = CardPredicate::default();
-        let tapped = CardPredicate {
-            tapped: true,
-            ..Default::default()
-        };
+        let tapped = CardPredicate::default().with(|fields| fields.tapped = true);
         let red = Color::Red.bit();
         assert_eq!(game.colors_among_permanents(first, &any, Asker::Rules), red);
         assert_eq!(game.colors_among_permanents(second, &any, Asker::Rules), 0);
@@ -5693,10 +5666,8 @@ mod cache_tests {
             Condition::at_least(
                 ObjectSelector::graveyard(
                     Actor::You,
-                    CardPredicate {
-                        min_power: Some(hand_size),
-                        ..CardPredicate::subtype("Elemental")
-                    },
+                    CardPredicate::subtype("Elemental")
+                        .with(|fields| fields.min_power = Some(hand_size)),
                 )
                 .count(),
                 1,
@@ -5723,10 +5694,8 @@ mod cache_tests {
 
         // Count graveyard creatures excluding those whose power is at the
         // threshold. Casting makes Maro cross it without changing graveyards.
-        let predicate = CardPredicate::creature().and_not(CardPredicate {
-            min_power: Some(hand_size),
-            ..CardPredicate::creature()
-        });
+        let predicate = CardPredicate::creature()
+            .and_not(CardPredicate::creature().with(|fields| fields.min_power = Some(hand_size)));
         let object = game.live_permanent(ogre).object;
         game.state[object]
             .statics
@@ -5955,10 +5924,9 @@ mod cache_tests {
             Modification::GrantStatic(Box::new(StaticAbility::Continuous(StaticContinuous {
                 scope: StaticScope::This,
                 condition: Some(Condition::compare(
-                    ObjectSelector::each_you_control(CardPredicate {
-                        tapped: true,
-                        ..CardPredicate::creature()
-                    })
+                    ObjectSelector::each_you_control(
+                        CardPredicate::creature().with(|fields| fields.tapped = true),
+                    )
                     .property(ObjectProperty::Power, Aggregate::Sum),
                     CompareOp::Ge,
                     2,
@@ -6025,10 +5993,9 @@ mod cache_tests {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::If {
                     condition: Box::new(Condition::at_least(
-                        ObjectSelector::each_you_control(CardPredicate {
-                            tapped: true,
-                            ..Default::default()
-                        })
+                        ObjectSelector::each_you_control(
+                            CardPredicate::default().with(|fields| fields.tapped = true),
+                        )
                         .count(),
                         1,
                     )),
@@ -6058,13 +6025,9 @@ mod cache_tests {
         // invalidate, even when the granting node itself reads neither.
         for in_scope in [true, false] {
             let mut branch = game.clone();
-            let tapped = CardPredicate {
-                any_of: vec![CardPredicate {
-                    tapped: true,
-                    ..Default::default()
-                }],
-                ..Default::default()
-            };
+            let tapped = CardPredicate::default().with(|fields| {
+                fields.any_of = vec![CardPredicate::default().with(|fields| fields.tapped = true)]
+            });
             let affected = branch.affected_permanent(id).unwrap();
             branch.apply_continuous(
                 None,
@@ -6114,10 +6077,11 @@ mod cache_tests {
         grant_pt_static(
             &mut game,
             id,
-            StaticScope::you_control(CardPredicate {
-                counters: crate::state::predicate::CounterPresence::Absent,
-                ..Default::default()
-            }),
+            StaticScope::you_control(
+                CardPredicate::default().with(|fields| {
+                    fields.counters = crate::state::predicate::CounterPresence::Absent
+                }),
+            ),
             None,
             2,
         );

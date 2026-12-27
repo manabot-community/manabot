@@ -472,7 +472,7 @@ pub(super) fn indexed_condition_kinds(condition: &TriggerCondition) -> EventMask
         } => match subject {
             TriggerSubject::This => EventMask::SELF_ENTERS,
             TriggerSubject::Matching { predicate, .. }
-                if predicate.card_type == Some(CardType::Land) =>
+                if predicate.fast().card_type == Some(CardType::Land) =>
             {
                 EventMask::LAND_ENTERS
             }

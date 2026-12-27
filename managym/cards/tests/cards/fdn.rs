@@ -4041,10 +4041,9 @@ fn suspending_gain_loop() -> Scenario {
         None,
         vec![
             Effect::Tap {
-                what: ObjectSelector::chosen(CardPredicate {
-                    named: Some("Gray Ogre".into()),
-                    ..Default::default()
-                }),
+                what: ObjectSelector::chosen(
+                    CardPredicate::default().with(|fields| fields.named = Some("Gray Ogre".into())),
+                ),
             },
             Effect::gain_life(1),
         ],
@@ -8465,10 +8464,9 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
     let source = s.force_permanent_on_battlefield(0, "Hill Giant");
     let object = card_of(&s, source);
     let return_creature = |min_mana_value| {
-        let spec = TargetSpec::graveyard_card_you_own(CardPredicate {
-            min_mana_value,
-            ..CardPredicate::creature()
-        });
+        let spec = TargetSpec::graveyard_card_you_own(
+            CardPredicate::creature().with(|fields| fields.min_mana_value = min_mana_value),
+        );
         Effect::TargetClause {
             requirement: Box::new(TargetRequirement {
                 max_mana_value: Some(Box::new(

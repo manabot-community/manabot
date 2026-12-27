@@ -36,8 +36,11 @@ use crate::{
         },
         mana::{Color, Colors, Mana, ManaCost, SpendingContext, SpendingObject},
         permanent::{CounterKind, Counters, Permanent, ValueChoice},
-        predicate::{CardPredicate, PredicateSource},
-        subtype::{is_creature_type, CreatureTypes, SubtypeSet},
+        predicate::{
+            CardPredicate, CounterPresence, FastFlag, PredicateDomain, PredicateSource,
+            PredicateTarget, Symbol,
+        },
+        subtype::{CreatureTypes, SubtypeSet},
         symbol::{NameId, SubtypeId, SupertypeMask},
         zone::ZoneType,
     },
@@ -463,7 +466,7 @@ impl EnteringPermanent {
         view: &Characteristics,
     ) -> bool {
         game.with_predicate_source(Asker::Source(source), predicate, |asker| {
-            self.predicate_view(view).matches(predicate, asker.as_ref())
+            predicate.matches(&self.predicate_view(view), asker.as_ref())
         })
     }
 
@@ -731,23 +734,13 @@ struct CreatureSubtypeMatch {
 }
 
 impl CreatureSubtypeMatch {
-    fn prepare(scope: &mut StaticScope) -> Option<Box<Self>> {
+    fn prepare(scope: &StaticScope) -> Option<Box<Self>> {
         let StaticScope::Matching { predicate, .. } = scope else {
             return None;
         };
-        if predicate.subtypes_any.len() < 2
-            || predicate
-                .subtypes_any
-                .iter()
-                .any(|id| id.category().is_none())
-        {
-            return None;
-        }
-        // Compare every other restriction before specializing the predicate.
-        let names = std::mem::take(&mut predicate.subtypes_any);
-        let exact = **predicate == CardPredicate::creature();
-        predicate.subtypes_any = names;
-        exact.then(|| Box::new(Self::new(&predicate.subtypes_any)))
+        let names = predicate.creature_subtypes_only()?;
+        (names.len() >= 2 && names.iter().all(|id| id.category().is_some()))
+            .then(|| Box::new(Self::new(names)))
     }
 
     fn new(names: &[SubtypeId]) -> Self {
@@ -850,7 +843,7 @@ impl SourcePlan {
             }
         }
         reads.include_card_pt();
-        self.creature_subtypes = CreatureSubtypeMatch::prepare(&mut self.scope);
+        self.creature_subtypes = CreatureSubtypeMatch::prepare(&self.scope);
         self.layers = layers;
         self.reads = reads;
         self
@@ -1319,7 +1312,7 @@ impl LayerBatch {
 
 fn type_threshold(condition: &Condition) -> Option<(CardType, usize)> {
     let (predicate, count) = condition.control_count_threshold()?;
-    let kind = predicate.card_type?;
+    let kind = predicate.fast().card_type?;
     (*predicate == CardPredicate::card_type(kind)).then_some((kind, usize::try_from(count).ok()?))
 }
 
@@ -2754,7 +2747,10 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
                     .filter(|&id| eval.matches_in_layer(id, &query))
                     .count() as i32
             };
-            if let Some(counts) = self.counts.filter(|_| !predicate.reads_source()) {
+            if let Some(counts) = self
+                .counts
+                .filter(|_| !predicate.reads(PredicateDomain::SOURCE))
+            {
                 let mut counts = counts[self.controller.0].borrow_mut();
                 if let Some(&count) = counts.get(predicate) {
                     return Some(count);
@@ -3731,19 +3727,21 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         source: Option<NodeSource>,
     ) -> Option<PredicateSource<'_>> {
         if let Some(id) = source.and_then(|source| source.permanent) {
-            return predicate.reads_source().then(|| PredicateSource {
-                name: self.view(id).name,
-                chosen: self.input.permanent(id).chosen.as_deref(),
-                exiled_name: None,
-                exiled_card_types: None,
-                legendary_name_you_control: None,
-                token_name_you_control: None,
-                power: None,
-                controller: Some(self.controller(id)),
-                object: source.map(|source| source.object),
-                mana_spent: None,
-                colors: crate::state::mana::Color::bits(&self.view(id).colors),
-            });
+            return predicate
+                .reads(PredicateDomain::SOURCE)
+                .then(|| PredicateSource {
+                    name: self.view(id).name,
+                    chosen: self.input.permanent(id).chosen.as_deref(),
+                    exiled_name: None,
+                    exiled_card_types: None,
+                    legendary_name_you_control: None,
+                    token_name_you_control: None,
+                    power: None,
+                    controller: Some(self.controller(id)),
+                    object: source.map(|source| source.object),
+                    mana_spent: None,
+                    colors: crate::state::mana::Color::bits(&self.view(id).colors),
+                });
         }
         let asker = Asker::if_present(source.map(|source| source.object));
         self.input
@@ -3768,10 +3766,10 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         LayerPredicate {
             predicate,
             source: self.predicate_source(predicate, source),
-            reads_abilities: predicate.reads_abilities(),
-            reads_modified: predicate.reads_modified(),
-            reads_equipped: predicate.reads_equipped(),
-            reads_enchanted: predicate.reads_enchanted(),
+            reads_abilities: predicate.reads(PredicateDomain::ABILITIES),
+            reads_modified: predicate.reads(PredicateDomain::MODIFIED),
+            reads_equipped: predicate.reads(PredicateDomain::EQUIPPED),
+            reads_enchanted: predicate.reads(PredicateDomain::ENCHANTED),
         }
     }
 
@@ -3854,7 +3852,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 view.enchanted = Some(enchanted);
                 view.enchanted_by_you = Some(enchanted_by_you);
             }
-            view.matches(query.predicate, query.source.as_ref())
+            query.predicate.matches(&view, query.source.as_ref())
         })
     }
     fn apply(
@@ -4898,7 +4896,7 @@ pub(super) fn matches_view(
     view: &Characteristics,
     source: Option<PredicateSource<'_>>,
 ) -> bool {
-    live_predicate_view(game, id, view).is_some_and(|view| view.matches(p, source.as_ref()))
+    live_predicate_view(game, id, view).is_some_and(|view| p.matches(&view, source.as_ref()))
 }
 
 /// Test the tapped status a mana trigger will see. Layered characteristics
@@ -4912,7 +4910,7 @@ pub(super) fn matches_view_after_tap(
 ) -> bool {
     live_predicate_view(game, id, view).is_some_and(|mut view| {
         view.tapped = true;
-        view.matches(p, source.as_ref())
+        p.matches(&view, source.as_ref())
     })
 }
 
@@ -5191,140 +5189,127 @@ pub(super) fn matches_departure(
     turn: u32,
 ) -> bool {
     let facts = &lki.battlefield;
-    CharacteristicView {
-        types: &facts.types,
-        subtypes: &facts.subtypes,
-        all_creature_types: lki.creature_types.is_all(),
-        colors: &facts.colors,
-        name: facts.name,
-        keywords: lki.keywords,
-        statics_present: None,
-        equipped: None,
-        enchanted: None,
-        enchanted_by_you: None,
-        modified: None,
-        power: lki.power,
-        base_power: lki.power,
-        toughness: lki.toughness,
-        is_legendary: facts.is_legendary,
-        token: facts.token,
-        attacking: facts.attacking,
-        designations: lki.designations,
-        tapped: facts.tapped,
-        dealt_damage_this_turn: lki.dealt_damage_this_turn,
-        derived: DerivedStatus::Departed { facts, turn },
-        counters: &lki.counters,
-        object: Some(lki.object),
-    }
-    .matches(p, source.as_ref())
+    p.matches(
+        &CharacteristicView {
+            types: &facts.types,
+            subtypes: &facts.subtypes,
+            all_creature_types: lki.creature_types.is_all(),
+            colors: &facts.colors,
+            name: facts.name,
+            keywords: lki.keywords,
+            statics_present: None,
+            equipped: None,
+            enchanted: None,
+            enchanted_by_you: None,
+            modified: None,
+            power: lki.power,
+            base_power: lki.power,
+            toughness: lki.toughness,
+            is_legendary: facts.is_legendary,
+            token: facts.token,
+            attacking: facts.attacking,
+            designations: lki.designations,
+            tapped: facts.tapped,
+            dealt_damage_this_turn: lki.dealt_damage_this_turn,
+            derived: DerivedStatus::Departed { facts, turn },
+            counters: &lki.counters,
+            object: Some(lki.object),
+        },
+        source.as_ref(),
+    )
 }
 
-impl CharacteristicView<'_> {
-    fn has_subtype(&self, subtype: &str) -> bool {
-        self.subtypes.iter().any(|s| s == subtype)
-            || (self.all_creature_types && is_creature_type(subtype))
+impl PredicateTarget for CharacteristicView<'_> {
+    fn types(&self) -> crate::state::card::CardTypeSet {
+        self.types.types
     }
-
-    fn matches(&self, p: &CardPredicate, source: Option<&PredicateSource<'_>>) -> bool {
-        p.matches(source, |p| {
-            // A permanent is on the battlefield, never a graveyard card.
-            !p.from_battlefield_this_turn
-                && !p.put_into_graveyard_this_turn
-                && !p.discarded_this_turn
-                && !p.warped
-                && p.accepts_name(self.name)
-                && p.keyword.is_none_or(|k| self.keywords.has(k))
-                && p.play_keyword.is_none()
-                && p.cast_with
-                    .is_none_or(|k| self.derived.cast_with() == Some(k))
-                && (!p.no_abilities || !self.derived.has_abilities(self.statics_present))
-                && match p.counters {
-                    crate::state::predicate::CounterPresence::Unconstrained => true,
-                    crate::state::predicate::CounterPresence::Absent => self.counters.is_empty(),
-                    crate::state::predicate::CounterPresence::Present => !self.counters.is_empty(),
+    fn subtypes(&self) -> (&[SubtypeId], bool) {
+        (self.subtypes, self.all_creature_types)
+    }
+    fn colors(&self) -> u8 {
+        Color::bits(self.colors)
+    }
+    fn name(&self) -> NameId {
+        self.name
+    }
+    fn object(&self) -> Option<ObjectId> {
+        self.object
+    }
+    fn mana_value(&self) -> u8 {
+        self.derived.mana_value()
+    }
+    fn mana_cost(&self) -> Option<&ManaCost> {
+        self.derived.mana_cost()
+    }
+    fn pt(&self) -> (i32, i32) {
+        (self.power, self.toughness)
+    }
+    fn has(&self, symbol: Symbol, source: Option<&PredicateSource<'_>>) -> bool {
+        match symbol {
+            Symbol::Name(n) => !n.is_empty() && self.name == n,
+            Symbol::Keyword(k) => self.keywords.has(k),
+            Symbol::Supertype(s) => {
+                if s.mask() == SupertypeMask::LEGENDARY {
+                    self.is_legendary
+                } else {
+                    self.derived.copiable_supertypes().contains(s)
                 }
-                && (!p.in_combat || self.derived.in_combat())
-                && (!p.attacking_alone || self.derived.attacking_alone())
-                && (!p.blocking || self.derived.blocking())
-                && (!p.blocked || self.derived.blocked())
-                && (!p.equipped || self.equipped.unwrap_or_else(|| self.derived.equipped()))
-                && (!p.enchanted || self.enchanted.unwrap_or_else(|| self.derived.enchanted()))
-                && (!p.enchanted_by_you
-                    || source
-                        .and_then(|source| source.controller)
-                        .is_some_and(|you| {
-                            self.enchanted_by_you
-                                .unwrap_or_else(|| self.derived.enchanted_by(you))
-                        }))
-                && (!p.power_greater_than_base_power || self.power > self.base_power)
-                && (!p.modified || self.modified.unwrap_or_else(|| self.derived.modified()))
-                && p.with_counter
-                    .is_none_or(|kind| self.counters.get(kind) > 0)
-                && (!p.attacking || self.attacking)
-                && (!p.attacking_you
-                    || source
-                        .and_then(|source| source.controller)
-                        .is_some_and(|you| self.derived.attacking_player(you)))
-                && (!p.attacked_this_turn
-                    || matches!(self.derived, DerivedStatus::Live { game, object, .. }
-                    if game.state.turn.attack_count(object) > 0))
-                && p.designation.is_none_or(|d| self.designations.has(d))
-                && (!p.tapped || self.tapped)
-                && (!p.untapped || !self.tapped)
-                && (!p.dealt_damage_this_turn || self.dealt_damage_this_turn)
-                && (!p.has_dealt_damage_this_turn || self.derived.has_dealt_damage_this_turn())
-                && p.counter_put_by_you_this_turn.is_none_or(|kind| {
-                    source
-                        .and_then(|source| source.controller)
-                        .is_some_and(|you| self.derived.counter_put_by(you, kind))
-                })
-                && (!p.crewed_source_this_turn
-                    || source
-                        .and_then(|source| source.object)
-                        .is_some_and(|vehicle| self.derived.crewed_vehicle(vehicle)))
-                && (!p.entered_this_turn || self.derived.entered_this_turn())
-                && (!p.token || self.token)
-                && p.supertype.is_none_or(|s| {
-                    if s.mask() == SupertypeMask::LEGENDARY {
-                        self.is_legendary
-                    } else {
-                        self.derived.copiable_supertypes().contains(s)
-                    }
-                })
-                && p.matches_card_types(|t| self.types.types.contains(&t))
-                && p.matches_subtypes(self.subtypes, self.all_creature_types)
-                && (p.colors_any.is_empty() || p.colors_any.iter().any(|c| self.colors.contains(c)))
-                && p.min_colors
-                    .is_none_or(|min| self.colors.len() >= usize::from(min))
-                && (!p.has_adventure || self.derived.has_adventure())
-                && p.matches_mana_cost(|| self.derived.mana_cost())
-                && p.min_power.is_none_or(|min| self.power >= min)
-                && p.min_toughness
-                    .is_none_or(|min| self.toughness >= i32::from(min))
-                && p.max_power.is_none_or(|max| self.power <= max)
-                && p.max_toughness
-                    .is_none_or(|max| self.toughness <= i32::from(max))
-                && (!p.toughness_greater_than_power || self.toughness > self.power)
-                && p.max_power_plus_toughness
-                    .is_none_or(|max| self.power + self.toughness <= i32::from(max))
-                && (!p.even_mana_value && p.min_mana_value.is_none() && p.max_mana_value.is_none()
-                    || {
-                        let mana_value = self.derived.mana_value();
-                        p.min_mana_value.is_none_or(|min| mana_value >= min)
-                            && p.max_mana_value.is_none_or(|max| mana_value <= max)
-                            && (!p.even_mana_value || mana_value.is_multiple_of(2))
-                    })
-                && p.matches_source_relation(
-                    source,
-                    self.name,
-                    |c| self.colors.contains(&c),
-                    |s| self.has_subtype(s),
-                    |t| self.types.types.contains(&t),
-                    || self.derived.mana_value(),
-                    || self.power,
-                    self.object,
-                )
-        })
+            }
+            Symbol::Counters(p) => match p {
+                CounterPresence::Unconstrained => true,
+                CounterPresence::Absent => self.counters.is_empty(),
+                CounterPresence::Present => !self.counters.is_empty(),
+            },
+            Symbol::Counter(kind) => self.counters.get(kind) > 0,
+            Symbol::CounterPut(kind) => source
+                .and_then(|s| s.controller)
+                .is_some_and(|you| self.derived.counter_put_by(you, kind)),
+            Symbol::Designation(d) => self.designations.has(d),
+            Symbol::Play(_) => false,
+            Symbol::Cast(k) => self.derived.cast_with() == Some(k),
+            Symbol::ManaSymbol(c) => self
+                .mana_cost()
+                .is_some_and(|cost| cost.symbols_of(&[c].into()) > 0),
+        }
+    }
+    fn status(&self, flag: FastFlag, source: Option<&PredicateSource<'_>>) -> bool {
+        use FastFlag::*;
+        match flag {
+            InCombat => self.derived.in_combat(),
+            AttackingAlone => self.derived.attacking_alone(),
+            Blocking => self.derived.blocking(),
+            Blocked => self.derived.blocked(),
+            Token => self.token,
+            Attacking => self.attacking,
+            AttackingYou => source
+                .and_then(|s| s.controller)
+                .is_some_and(|you| self.derived.attacking_player(you)),
+            Tapped => self.tapped,
+            Untapped => !self.tapped,
+            Entered => self.derived.entered_this_turn(),
+            FromBattlefield | Graveyard | Discarded | Warped => false,
+            Adventure => self.derived.has_adventure(),
+            NoAbilities => !self.derived.has_abilities(self.statics_present),
+            Attacked => {
+                matches!(self.derived,DerivedStatus::Live{game,object,..} if game.state.turn.attack_count(object)>0)
+            }
+            WasDealtDamageThisTurn => self.dealt_damage_this_turn,
+            HasDealtDamageThisTurn => self.derived.has_dealt_damage_this_turn(),
+            Crewed => source
+                .and_then(|s| s.object)
+                .is_some_and(|vehicle| self.derived.crewed_vehicle(vehicle)),
+            Equipped => self.equipped.unwrap_or_else(|| self.derived.equipped()),
+            Enchanted => self.enchanted.unwrap_or_else(|| self.derived.enchanted()),
+            EnchantedByYou => source.and_then(|s| s.controller).is_some_and(|you| {
+                self.enchanted_by_you
+                    .unwrap_or_else(|| self.derived.enchanted_by(you))
+            }),
+            AboveBasePower => self.power > self.base_power,
+            Modified => self.modified.unwrap_or_else(|| self.derived.modified()),
+            HasX | EvenManaValue | ToughnessGreaterThanPower => {
+                unreachable!("shared characteristic tests")
+            }
+        }
     }
 }
 
@@ -5529,12 +5514,10 @@ fn prepared_subtype_scope_matches_exact_names_and_keeps_other_restrictions() {
         .chain(["Rat", "Squirrel", "Rat", "Time Lord"])
         .map(SubtypeId::from)
         .collect();
-    let predicate = CardPredicate {
-        subtypes_any: names.clone().into(),
-        ..CardPredicate::creature()
-    };
-    let mut scope = StaticScope::all(predicate.clone());
-    let types = CreatureSubtypeMatch::prepare(&mut scope).unwrap();
+    let predicate =
+        CardPredicate::creature().with(|fields| fields.subtypes_any = names.clone().into());
+    let scope = StaticScope::all(predicate.clone());
+    let types = CreatureSubtypeMatch::prepare(&scope).unwrap();
     assert!(types.includes_creature_type);
     for name in subtypes().chain(["", "rat", "Rat\0", "Squirreł", "Time Lords"]) {
         assert_eq!(
@@ -5544,12 +5527,9 @@ fn prepared_subtype_scope_matches_exact_names_and_keeps_other_restrictions() {
         );
     }
 
-    let mut restricted = StaticScope::all(CardPredicate {
-        tapped: true,
-        ..predicate
-    });
+    let restricted = StaticScope::all(predicate.with(|fields| fields.tapped = true));
     let original = restricted.clone();
-    assert!(CreatureSubtypeMatch::prepare(&mut restricted).is_none());
+    assert!(CreatureSubtypeMatch::prepare(&restricted).is_none());
     assert_eq!(restricted, original);
 
     let noncreature = CreatureSubtypeMatch::new(&["Food".into(), "Equipment".into()]);
@@ -5818,10 +5798,10 @@ mod devotion_tests {
             game.state[source].statics.push(StaticAbility::continuous(
                 StaticScope::Matching {
                     whose: Whose::default(),
-                    predicate: Box::new(CardPredicate {
-                        named: Some("Island".into()),
-                        ..Default::default()
-                    }),
+                    predicate: Box::new(
+                        CardPredicate::default()
+                            .with(|fields| fields.named = Some("Island".into())),
+                    ),
                     another: false,
                 },
                 Some(Condition::at_least(

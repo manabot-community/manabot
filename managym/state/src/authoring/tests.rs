@@ -48,6 +48,13 @@ fn effects_have_one_flat_shape() {
 }
 
 #[test]
+fn predicate_damage_and_alternatives_survive_authoring_and_catalog_bytes() {
+    let text = r#"{"any_of": [{"card_types_any": ["Land"]}, {"dealt_damage_this_turn": true}], "none_of": [{"has_dealt_damage_this_turn": true}]}"#;
+    let compiled: CardPredicate = read(text);
+    assert_eq!(binary(&compiled).to_json().to_string(), text);
+}
+
+#[test]
 fn subtype_predicates_keep_authored_order_and_spelling_across_the_catalog() {
     let text = r#"{"subtypes_any": ["Time Lord", "Angel", "Time Lord"], "subtype": "Wizard"}"#;
     let predicate: CardPredicate = read(text);

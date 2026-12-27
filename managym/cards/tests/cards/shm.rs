@@ -624,10 +624,10 @@ fn painters_servant_colors_cards_in_hand_for_cast_prohibitions() {
     let warden_card = card_of(&s, warden);
     s.game_mut().state[warden_card].statics = vec![StaticAbility::PlayerHas {
         who: Actor::Opponent,
-        modification: Box::new(Modification::CantCast(Box::new(CardPredicate {
-            colors_any: [Color::Blue].into_iter().collect(),
-            ..Default::default()
-        }))),
+        modification: Box::new(Modification::CantCast(Box::new(
+            CardPredicate::default()
+                .with(|fields| fields.colors_any = [Color::Blue].into_iter().collect()),
+        ))),
         condition: None,
     }];
     let thunder = move_to_hand(&mut s, "Rolling Thunder");

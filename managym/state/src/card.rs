@@ -2900,8 +2900,10 @@ impl ActivatedAbilityDefinition {
                 }
                 PaymentCost::SacrificeManaValueX(sacrifice) => {
                     let mut sacrifice = sacrifice.clone();
-                    sacrifice.predicate.min_mana_value = Some(count);
-                    sacrifice.predicate.max_mana_value = Some(count);
+                    sacrifice.predicate = sacrifice.predicate.with(|w| {
+                        w.min_mana_value = Some(count);
+                        w.max_mana_value = Some(count);
+                    });
                     *cost = PaymentCost::Sacrifice(sacrifice);
                 }
                 PaymentCost::TapX(tap) => {
@@ -2962,10 +2964,9 @@ impl ActivatedAbilityDefinition {
 
     /// Equip {cost}: the equip target must also match `predicate` (CR 702.6a).
     pub fn equip_matching(mana_cost: ManaCost, predicate: CardPredicate) -> Self {
-        let target = TargetSpec::permanent_you_control(CardPredicate {
-            card_type: Some(CardType::Creature),
-            ..predicate
-        });
+        let target = TargetSpec::permanent_you_control(
+            predicate.with(|fields| fields.card_type = Some(CardType::Creature)),
+        );
         Self {
             equip: true,
             restrictions: ActivationRestrictions::sorcery(),
@@ -5272,11 +5273,10 @@ impl AlternativeCost {
         match self {
             Self::WebSlinging(_) => Some(PaymentCost::ReturnToHand(SacrificeCost {
                 count: 1,
-                predicate: crate::predicate::CardPredicate {
-                    card_types_any: vec![CardType::Creature],
-                    tapped: true,
-                    ..Default::default()
-                },
+                predicate: crate::predicate::CardPredicate::default().with(|fields| {
+                    fields.card_types_any = vec![CardType::Creature];
+                    fields.tapped = true;
+                }),
                 another: false,
                 attached_to_source: false,
                 distinct_names: false,

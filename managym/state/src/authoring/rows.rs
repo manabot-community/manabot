@@ -238,16 +238,13 @@ fn faces(face: &PrintedCharacteristics) -> Result<(), String> {
 
 fn spending_error(purpose: &SpendPredicate) -> Option<&'static str> {
     let chosen = purpose.chosen_subtype_predicate();
-    if chosen.is_some_and(|predicate| predicate.subtype.is_some()) {
+    if chosen.is_some_and(|predicate| predicate.fast().subtype.is_some()) {
         return Some("ChosenSubtype spending cannot specify subtype");
     }
     let SpendPredicate::Activated { source, .. } = purpose else {
         return None;
     };
-    let fixed = chosen.map(|predicate| crate::predicate::CardPredicate {
-        source_relation: None,
-        ..predicate.clone()
-    });
+    let fixed = chosen.map(|predicate| predicate.with(|fields| fields.source_relation = None));
     let source = fixed.as_ref().unwrap_or(source);
     (!source.only_types_subtypes_and_colors())
         .then_some("activation spending reads only card types, subtypes and colors")

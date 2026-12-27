@@ -7698,10 +7698,8 @@ fn day_of_black_sun_strips_and_destroys_creatures_with_mana_value_x_or_less() {
             condition: TriggerCondition::InGraveyard {
                 condition: Box::new(TriggerCondition::PutIntoGraveyard {
                     whose: Actor::You,
-                    predicate: CardPredicate {
-                        named: Some("Curious Farm Animals".into()),
-                        ..Default::default()
-                    },
+                    predicate: CardPredicate::default()
+                        .with(|fields| fields.named = Some("Curious Farm Animals".into())),
                     except_from: None,
                     per: managym_state::ability::Per::Object,
                 }),
@@ -17125,10 +17123,7 @@ fn ability_loss_over_all_creatures_removes_an_entering_counter_replacement() {
             s.game_mut().state[ogre]
                 .statics
                 .push(StaticAbility::Continuous(StaticContinuous {
-                    scope: StaticScope::all(CardPredicate {
-                        card_type: Some(CardType::Creature),
-                        ..Default::default()
-                    }),
+                    scope: StaticScope::all(CardPredicate::card_type(CardType::Creature)),
                     condition: None,
                     characteristic_defining: false,
                     in_zone: None,
@@ -23532,18 +23527,14 @@ fn oracle_battle_fan_token_enters_as_one_one_before_becoming_equipped() {
     let object = card_of(&s, watcher);
     for (predicate, amount) in [
         (
-            CardPredicate {
-                max_power: Some(1),
-                max_toughness: Some(1),
-                ..CardPredicate::creature()
-            },
+            CardPredicate::creature().with(|fields| {
+                fields.max_power = Some(1);
+                fields.max_toughness = Some(1);
+            }),
             1,
         ),
         (
-            CardPredicate {
-                min_power: Some(2),
-                ..CardPredicate::creature()
-            },
+            CardPredicate::creature().with(|fields| fields.min_power = Some(2)),
             5,
         ),
     ] {

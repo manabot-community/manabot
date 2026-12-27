@@ -11427,12 +11427,12 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
     s.set_player_mana_pool(0, "10WWBB");
     if let Some(wipe) = wipe {
         // Let the World Burn destroys both types in the same event.
-        let mut victims = CardPredicate::creature();
-        victims.card_type = None;
-        victims.card_types_any = vec![
-            managym::state::card::CardType::Artifact,
-            managym::state::card::CardType::Creature,
-        ];
+        let victims = CardPredicate::default().with(|w| {
+            w.card_types_any = vec![
+                managym::state::card::CardType::Artifact,
+                managym::state::card::CardType::Creature,
+            ]
+        });
         s.game_mut().state[wipe].spell_effects = vec![Effect::destroy(ObjectSelector::each(
             ObjectClause::permanent(victims),
         ))]

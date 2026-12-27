@@ -514,10 +514,7 @@ fn theorist_loyalty_timing_permission_preserves_quota_and_targets() {
         player_effect(
             &mut s,
             0,
-            Modification::LoyaltyAtInstantSpeed(Box::new(CardPredicate {
-                subtype: Some(subtype.into()),
-                ..Default::default()
-            })),
+            Modification::LoyaltyAtInstantSpeed(Box::new(CardPredicate::subtype(subtype))),
             EffectDuration::EndOfTurn,
         );
         assert_eq!(offers_ability(&mut s, jace, 1), allowed);

@@ -1405,7 +1405,7 @@ or keep the card JSON name of a Rust field that was renamed:
 | `any_clause_of` | `ObjectClause.any_of` | Avoids colliding with `CardPredicate.any_of` flattened into the same object. |
 | `SelectCards` | `Effect::SelectObjects` | Card JSON keeps `"SelectCards"` for the effect now named `SelectObjects`. |
 | `{"Triggered": { ... }}` | `TriggeredAbility` | Card JSON, `cards.bin`, and `0.4.x` tokens keep the `Ability::Triggered` wrapper for the `TriggeredAbility` struct. |
-| `dealt_damage_this_turn` | `CardPredicate` (`was_dealt_damage_this_turn`) | Card JSON, `cards.bin`, and `0.4.x` tokens keep `"dealt_damage_this_turn"` for the Rust flag renamed to distinguish it from `has_dealt_damage_this_turn`. |
+| `dealt_damage_this_turn` | `WirePredicate` (`was_dealt_damage_this_turn`) | Card JSON, `cards.bin`, and `0.4.x` tokens keep `"dealt_damage_this_turn"` for the Rust flag renamed to distinguish it from `has_dealt_damage_this_turn`. |
 | `left_door_unlocked` | `RoomDoor::Left` | Matches the `Designation` wire name for the left Room door. |
 | `right_door_unlocked` | `RoomDoor::Right` | Matches the `Designation` wire name for the right Room door. |
 
@@ -2081,12 +2081,16 @@ Use `"source_relation"` to compare a candidate with the asking ability's source
 {"source_relation": "This"}
 ```
 
-Authored JSON keeps the flat `0.4.x` `WirePredicate` shape. At load time,
-`CardPredicate` compiles it into a compact `PredicateDomain` bitmask, an inline
-`FastLeafMask`, and an optional boxed `PredicateNode` tree (`And`/`Or`/`Not`
-over interned `Has(Symbol)` leaves, `Compare` leaves, and `RelKind` relations).
-Battlefield permanents, last known information, and printed cards all evaluate
-through one shared `PredicateTarget` trait.
+Card JSON keeps the flat [`WirePredicate`](../managym/state/src/predicate/wire.rs)
+shape. At load time each `CardPredicate` packs common tests into a
+`FastLeafMask` and records the facts it needs in `PredicateDomain`. The mask
+and remaining leaves must all match. The node also stores the alternatives
+and exclusions as shared child lists. Battlefield permanents, last known
+information and printed cards supply facts through `PredicateTarget`.
+
+In Rust, build a predicate with `CardPredicate::creature()`, for example,
+and add restrictions with `.with(|fields| fields.tapped = true)`. The builder
+recomputes the read mask, including the reads of any nested predicates.
 
 Every engine matching verb takes an `Asker` that identifies the source context.
 

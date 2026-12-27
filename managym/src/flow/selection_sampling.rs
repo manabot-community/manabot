@@ -1153,10 +1153,8 @@ impl Game {
                         for source in domain.sources() {
                             if let Some(slots) = slots {
                                 let mut source = source.clone();
-                                source.predicate = CardPredicate {
-                                    any_of: slots.to_vec(),
-                                    ..CardPredicate::default()
-                                };
+                                source.predicate = CardPredicate::default()
+                                    .with(|fields| fields.any_of = slots.to_vec());
                                 retain(Some(&source), selected);
                             } else {
                                 retain(Some(source), selected);

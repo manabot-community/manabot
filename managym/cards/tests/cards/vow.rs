@@ -1870,10 +1870,10 @@ fn an_entry_counter_that_grants_daybound_enters_transformed_at_night() {
     s.game_mut().state[granted]
         .statics
         .push(StaticAbility::continuous(
-            StaticScope::all(CardPredicate {
-                with_counter: Some(CounterKind::PlusOnePlusOne),
-                ..CardPredicate::creature()
-            }),
+            StaticScope::all(
+                CardPredicate::creature()
+                    .with(|fields| fields.with_counter = Some(CounterKind::PlusOnePlusOne)),
+            ),
             None,
             vec![Modification::AddKeywords(Keywords::of(&[
                 Keyword::Daybound,
@@ -4093,10 +4093,7 @@ fn olivia_asks_which_defender_the_returned_creature_attacks() {
             condition: Some(Condition::at_least(
                 ObjectSelector::graveyard(
                     Actor::You,
-                    CardPredicate {
-                        named: Some("Gray Ogre".into()),
-                        ..Default::default()
-                    },
+                    CardPredicate::default().with(|fields| fields.named = Some("Gray Ogre".into())),
                 )
                 .count(),
                 1,
@@ -9658,12 +9655,12 @@ fn hiveheart_shaman_excludes_controlled_land_types_including_duals() {
     else {
         panic!("the search is a zone selection");
     };
-    assert_eq!(from.predicate.source_relation, None);
+    assert_eq!(from.predicate.source_relation(), None);
     let excluded: Vec<_> = from
         .predicate
-        .none_of
+        .none_of()
         .iter()
-        .filter_map(|p| p.subtype.as_deref())
+        .filter_map(|p| p.sole_subtype())
         .collect();
     assert_eq!(excluded, ["Forest", "Mountain", "Plains"]);
     let island = offered_cards(&s)
@@ -14807,11 +14804,10 @@ fn disturb_cost_predicates_read_the_back_face_and_front_mana_value() {
     s.allow_priority_floats();
     s.game_mut().state[opponent].statics.push(
         CostModification::increase(
-            CostSubject::spells(CardPredicate {
-                none_of: vec![CardPredicate::creature()],
-                min_mana_value: Some(4),
-                ..Default::default()
-            }),
+            CostSubject::spells(CardPredicate::default().with(|fields| {
+                fields.none_of = vec![CardPredicate::creature()];
+                fields.min_mana_value = Some(4);
+            })),
             ManaCost::parse("{2}"),
         )
         .who(Actor::Opponent)
@@ -14820,14 +14816,8 @@ fn disturb_cost_predicates_read_the_back_face_and_front_mana_value() {
     s.set_player_mana_pool(0, "CCCWW");
     assert!(!castable(&mut s, card));
     for predicate in [
-        CardPredicate {
-            subtype: Some("Aura".into()),
-            ..Default::default()
-        },
-        CardPredicate {
-            colors_any: vec![Color::White],
-            ..Default::default()
-        },
+        CardPredicate::subtype("Aura"),
+        CardPredicate::default().with(|fields| fields.colors_any = vec![Color::White]),
     ] {
         s.game_mut().state[local]
             .statics

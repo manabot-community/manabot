@@ -1092,10 +1092,7 @@ fn an_aura_entering_attached_becomes_attached() {
                 subject: TriggerSubject::Matching {
                     whose: Default::default(),
                     another: false,
-                    predicate: Box::new(managym::state::predicate::CardPredicate {
-                        subtype: Some("Aura".into()),
-                        ..Default::default()
-                    }),
+                    predicate: Box::new(managym::state::predicate::CardPredicate::subtype("Aura")),
                 },
             },
             program: vec![Effect::GainLife {

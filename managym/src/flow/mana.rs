@@ -5879,12 +5879,14 @@ impl Game {
             return None;
         };
         ability.borrow().costs.iter().find_map(|cost| match cost {
-            PaymentCost::ReturnToHand(cost) if cost.predicate.tapped => Some(TappedReturn {
-                source: self.payment_source_object(operation),
-                cost: Box::new(cost.clone()),
-                excluded: self.return_excluded_permanent(operation, cost, Toward::Printed),
-                toward: Toward::Printed,
-            }),
+            PaymentCost::ReturnToHand(cost) if cost.predicate.requires_tapped() => {
+                Some(TappedReturn {
+                    source: self.payment_source_object(operation),
+                    cost: Box::new(cost.clone()),
+                    excluded: self.return_excluded_permanent(operation, cost, Toward::Printed),
+                    toward: Toward::Printed,
+                })
+            }
             _ => None,
         })
     }
@@ -7604,7 +7606,7 @@ impl Game {
         };
         let Some((how, cost, toward)) = payment.owed.iter().find_map(|component| match component {
             CostComponent::Sacrifice(cost, toward) => Some((How::Sacrificed, cost, *toward)),
-            CostComponent::ReturnToHand(cost, toward) if !cost.predicate.tapped => {
+            CostComponent::ReturnToHand(cost, toward) if !cost.predicate.requires_tapped() => {
                 Some((How::Returned, cost, *toward))
             }
             _ => None,
