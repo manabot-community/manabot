@@ -9674,10 +9674,10 @@ fn oko_shadowmoor_scion_emblem_buffs_the_chosen_type() {
     assert!(view.keywords.has(Keyword::Hexproof));
     assert!(view.keywords.has(Keyword::Vigilance));
     assert_eq!(s.game().characteristics(ogre).power, 2);
-    // 0.4.0 canonical state omitted the emblem's choice.
+    // The canonical state omits the emblem's choice but records Oko's death as a descend.
     assert_eq!(
         s.game().state.deterministic_hash().to_hex(),
-        "c575e42125e938ea6f1cb891cdf6e637ac3ce2d7dda055bdd89f54683ac01379"
+        "91a3458c3333c4a2962b42505ab55ef2025fa41fe4933d544376e12a32278a32"
     );
     let observation = Observation::new(s.game(), []);
     assert!(observation
