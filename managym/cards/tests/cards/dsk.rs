@@ -3886,6 +3886,47 @@ mod rooms {
             .is_empty());
     }
 
+    /// CR 709.5e: Marina Vendrell's {T} ability locks an unlocked door or
+    /// unlocks a locked one; only unlocking fires "when you unlock this door".
+    #[test]
+    fn marina_vendrell_tap_locks_or_unlocks_a_door_of_a_room_you_control() {
+        use crate::support::{game::put_onto_battlefield, play::activate};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[ANNEX, "Marina Vendrell"]);
+        let marina = put_onto_battlefield(&mut s, 0, "Marina Vendrell");
+        let card = move_to_hand(&mut s, ANNEX);
+        cast_profile(&mut s, card, SpellProfile::SplitRight);
+        settle(&mut s);
+        let room = permanent_of(&s, card).unwrap();
+        assert_eq!(demons(&s), 1);
+        {
+            let p = s.game_mut().state.permanents[marina].as_mut().unwrap();
+            p.tapped = false;
+            p.without_continuous_control = false;
+        }
+        activate(&mut s, marina, 0);
+        assert!(s.choose_target(Target::Permanent(room)));
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        assert_eq!(
+            lock_offers(&mut s),
+            vec![(RoomDoor::Left, false), (RoomDoor::Right, true)]
+        );
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::LockDoor {
+                    door: RoomDoor::Right,
+                    ..
+                }
+            )
+        });
+        settle(&mut s);
+        let permanent = s.game().state.permanents[room].as_ref().unwrap();
+        assert!(!permanent.has_designation(Designation::RightDoorUnlocked));
+        assert_eq!(demons(&s), 1, "locking fires no unlock trigger");
+        assert!(s.game().state.permanents[marina].as_ref().unwrap().tapped);
+    }
+
     /// CR 709.5e: a door locked by Keys can be unlocked again, and that
     /// second unlock fires "when you unlock this door" again.
     #[test]
@@ -10836,7 +10877,7 @@ fn osseous_sticktwister_spares_an_opponent_who_discards() {
 
 #[test]
 fn osseous_sticktwister_needs_delirium() {
-    let mut s = sticktwister_delirium(true, true);
+    let s = sticktwister_delirium(true, true);
     drop(s);
     let mut s = five_color_unfunded_setup(&["Osseous Sticktwister", "Island"]);
     s.force_permanent_on_battlefield(0, "Osseous Sticktwister");
