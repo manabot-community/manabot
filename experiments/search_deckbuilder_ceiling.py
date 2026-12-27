@@ -251,7 +251,8 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                         extras=("artifacts", "evaluation"),
                         workers=1,
                         max_hours=2.0,
-                        max_usd=Decimal("0.00"),
+                        # Etude check requires max_usd > 0; local MLX eval incurs $0.00 GPU spend.
+                        max_usd=Decimal("0.01"),
                         max_attempts=1,
                     )
                 )
@@ -262,20 +263,24 @@ def report() -> Report:
     return Report(
         title="Zero-human-data search-based deckbuilder ceiling on TLA, FDN, and unseen DFT",
         summary=(
-            "Pre-scoring design record for measuring the zero-human-data search "
-            "deckbuilding ceiling (color-core enumeration, CRN successive halving, "
-            "local-swap/land-count refinement, and early-horizon V(s) pruning) "
-            "against 7-win human builds on 32 held-out pools per set under dual "
-            "frozen pilots ($0.00 M4 Max MLX)."
+            "Completed $0.00 M4 Max MLX measurement across 96 held-out Limited pools "
+            "(TLA/FDN/unseen DFT, 3,072/3,072 replay-verified games, 0 failed). "
+            "Escaping 4-color soup alone (Stage A) hits 39.6%/39.3% vs 7-win human "
+            "builds; Stage C core+swap search reaches 42.71% (geo-fast) / 42.97% "
+            "(independent tla-pure-rl, -0.26 pp Goodhart gap) and 46.9%/52.3% on FDN, "
+            "while max_steps=24 V(s) pre-filtering (Stage D) fails (Spearman 0.08-0.14, "
+            "-6.51 pp vs Stage C on tla-pure-rl)."
         ),
         tier="experiment",
-        verdict="inconclusive",
+        verdict="kept",
         tags=("deckbuilding", "search", "zero-human-data", "tla", "fdn", "dft", "mlx"),
         revisit=(
-            "Re-measure search ceiling when a stronger multi-set pilot or calibrated "
-            "midgame value head replaces geo-fast u2500.",
+            "Re-measure Stage C after anchoring the rank-1 core, raising Round-1 CRN "
+            "games, exposing nonbasic utility lands to swaps, and adding low-curve 16-land seeds.",
+            "Re-test Stage D V(s) pre-filtering only with a calibrated midgame critic "
+            "(e.g., HL-Gauss/WDL at max_steps >= 64-96) rather than geo-fast at step 24.",
             "Distill Stage C zero-human decks into Stage 2.x neural builders and "
-            "compare against BC-kickstarted builders.",
+            "compare on the exact 93100/93200/93300 held-out deals against Stage 2.1.",
         ),
         evals=(),
         perf=(),
@@ -308,14 +313,19 @@ def check_mlx_host_safety(*, allow_busy: bool = False) -> dict[str, Any]:
         text=True,
         check=False,
     )
-    busy_lines = [
-        line
-        for line in proc.stdout.splitlines()
-        if line.strip()
-        and not line.startswith(f"{my_pid} ")
-        and "etude wait" not in line
-        and "etude launch" not in line
-    ]
+    busy_lines = []
+    for line in proc.stdout.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith(f"{my_pid} "):
+            continue
+        parts = stripped.split(None, 1)
+        cmd = parts[1] if len(parts) > 1 else ""
+        exe = Path(cmd.split(None, 1)[0]).name if cmd else ""
+        if not (exe.startswith("python") or exe == "uv"):
+            continue
+        if "etude wait" in cmd or "etude launch" in cmd:
+            continue
+        busy_lines.append(stripped)
     if busy_lines and not allow_busy:
         raise RuntimeError(
             "Local MLX slot appears busy with another evaluation/search process:\n"
