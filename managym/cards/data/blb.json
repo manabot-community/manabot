@@ -6440,7 +6440,6 @@
           {"card_type": "Kindred"},
           {"card_type": "Battle"}
         ],
-        "min": 99,
         "max": 9,
         "effects": [
           {"effect": "Move", "what": "Selected", "to": "Exile"},
@@ -9520,7 +9519,7 @@
     "scryfall_id": "b6178258-1ad6-4122-a56f-6eb7d0611e84",
     "name": "Valley Rally",
     "mana_cost": "{2}{R}",
-    "types": ["Sorcery"],
+    "types": ["Instant"],
     "additional_costs": [{"Gift": "Food"}],
     "spell_effects": {
       "Modes": {

@@ -213,6 +213,7 @@ viewer_fields!(ContinuationFrame {
     granted_keywords,
     this_turn,
     until_next_turn,
+    until_end_of_next_turn,
     delayed_frequency,
 });
 viewer_fields!(ClauseTarget {

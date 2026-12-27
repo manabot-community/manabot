@@ -240,10 +240,12 @@ pub struct ContinuationFrame {
     /// A waiting delayed trigger that ends in this turn's cleanup step.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub this_turn: bool,
-    /// A waiting delayed trigger that lasts into its controller's next turn: it
-    /// ends as that turn begins, or (`program_description` says which) at its end.
+    /// A waiting delayed trigger that ends as its controller's next turn begins (CR 502.1).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub until_next_turn: bool,
+    /// A waiting delayed trigger that ends at the end of its controller's next turn (CR 514.2).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub until_end_of_next_turn: bool,
 }
 
 /// A concrete payment's pips not covered by its payer's pool.
@@ -828,10 +830,8 @@ impl Game {
             DelayedFrequency::EachMatch => 2,
         });
         frame.this_turn = waiting.expiry == DelayedExpiry::ThisTurn;
-        frame.until_next_turn = matches!(
-            waiting.expiry,
-            DelayedExpiry::UntilYourNextTurn | DelayedExpiry::UntilEndOfYourNextTurn
-        );
+        frame.until_next_turn = waiting.expiry == DelayedExpiry::UntilYourNextTurn;
+        frame.until_end_of_next_turn = waiting.expiry == DelayedExpiry::UntilEndOfYourNextTurn;
         let program = trigger.effects.projection();
         frame.program = program.tokens.clone();
         frame.program_description = program.description.clone();

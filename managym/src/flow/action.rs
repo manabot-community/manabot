@@ -1758,7 +1758,11 @@ impl Game {
                 }) = &self.pending_choice
                 {
                     let rule = cast.spell(&self.state[*object]).spell_modes()?;
-                    let description = effects_description(rule.modes.get(mode)?);
+                    let mut description = effects_description(rule.modes.get(mode)?);
+                    if let Some(weight) = rule.pawprints.get(mode) {
+                        description =
+                            format!("{} — {description}", "{P}".repeat(usize::from(*weight)));
+                    }
                     return Some(
                         match rule
                             .escalate

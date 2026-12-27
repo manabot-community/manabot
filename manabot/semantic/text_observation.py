@@ -1144,6 +1144,8 @@ class _Renderer:
                 if relation.this_turn
                 else "waiting ends at your next turn"
                 if getattr(relation, "until_next_turn", False)
+                else "waiting ends at the end of your next turn"
+                if getattr(relation, "until_end_of_next_turn", False)
                 else "no stated expiry"
             )
         if relation.cost is not None:

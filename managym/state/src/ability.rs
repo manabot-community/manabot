@@ -6746,11 +6746,11 @@ pub enum DelayedExpiry {
     /// "Until your next turn": ends as the watcher's controller's next turn
     /// begins (CR 502.1).
     UntilYourNextTurn,
+    /// No stated expiry; exact-object watchers still retire when that object leaves.
+    Never,
     /// "Until the end of your next turn": becomes `ThisTurn` as the
     /// controller's next turn begins (CR 603.7b, 514.2).
     UntilEndOfYourNextTurn,
-    /// No stated expiry; exact-object watchers still retire when that object leaves.
-    Never,
 }
 
 impl Modification<EffectValue> {

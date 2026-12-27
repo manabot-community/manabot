@@ -48,7 +48,10 @@ impl Game {
             .map(|&mode| usize::from(rule.pawprints[mode]))
             .sum();
         let remaining = usize::from(budget).saturating_sub(spent);
-        let mut actions: Vec<_> = (chosen.last().copied().unwrap_or(0)..rule.modes.len())
+        let first = chosen
+            .last()
+            .map_or(0, |last| last + usize::from(!rule.allow_repeat));
+        let mut actions: Vec<_> = (first..rule.modes.len())
             .filter(|&mode| usize::from(rule.pawprints[mode]) <= remaining && legal(mode))
             .map(|mode| Action::ChooseMode { player, mode })
             .collect();

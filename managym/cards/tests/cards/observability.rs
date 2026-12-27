@@ -5771,6 +5771,7 @@ fn a_waiting_delayed_trigger_is_observed_until_it_fires_or_expires() {
         assert_eq!((frame.controller, frame.decision), (0, 1));
         assert!(frame.this_turn);
         assert!(!frame.until_next_turn);
+        assert!(!frame.until_end_of_next_turn);
         let watched = s.game().state.permanents[ogre].as_ref().unwrap().id.0 as i32;
         assert_eq!(frame.context.unwrap().object, Some(watched));
         assert!(frame

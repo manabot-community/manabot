@@ -174,6 +174,18 @@ fn valid_modes(rule: Option<&Modes>, announced: &Announced) -> bool {
     if let Some(fixed) = rule.fixed_for(announced.kicked) {
         return announced.modes == fixed;
     }
+    if let Some(budget) = rule.pawprint_budget {
+        // CR 700.2i: any number of bullets whose {P} total fits the budget.
+        return announced.modes.iter().all(|&mode| mode < rule.modes.len())
+            && (rule.allow_repeat
+                || announced.modes.iter().collect::<BTreeSet<_>>().len() == announced.modes.len())
+            && announced
+                .modes
+                .iter()
+                .map(|&mode| usize::from(rule.pawprints[mode]))
+                .sum::<usize>()
+                <= usize::from(budget);
+    }
     announced.modes.len() >= rule.min
         && announced.modes.iter().all(|&mode| mode < rule.modes.len())
         && (rule.allow_repeat

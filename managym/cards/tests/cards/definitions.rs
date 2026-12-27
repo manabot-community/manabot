@@ -2840,11 +2840,30 @@ impl SilentFields {
             ("when_kicked", rule.when_kicked.is_some(), spell),
             ("costs", !rule.costs.is_empty(), spell || activated),
             ("escalate", rule.escalate.is_some(), spell),
+            ("pawprint_budget", rule.pawprint_budget.is_some(), spell),
+            ("pawprints", !rule.pawprints.is_empty(), spell),
         ];
         for (field, set, honored) in fields {
             if set && !honored {
                 self.findings.push(format!("ignored Modes.{field}"));
             }
+        }
+        // CR 700.2i: a budget and one positive weight per bullet, and no other count rule.
+        let paired = rule.pawprint_budget.is_some() == !rule.pawprints.is_empty();
+        if !paired
+            || rule.pawprint_budget == Some(0)
+            || (!rule.pawprints.is_empty()
+                && (rule.pawprints.len() != rule.modes.len() || rule.pawprints.contains(&0)))
+        {
+            self.findings.push(
+                "Modes.pawprint_budget needs one positive Modes.pawprints weight per mode".into(),
+            );
+        }
+        if rule.pawprint_budget.is_some()
+            && (rule.up_to.is_some() || !rule.costs.is_empty() || rule.escalate.is_some())
+        {
+            self.findings
+                .push("Modes.pawprint_budget excludes up_to, costs, and escalate".into());
         }
     }
 
