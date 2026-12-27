@@ -7659,6 +7659,22 @@ mod harrowing_creatures {
         assert_eq!(s.life(0), me + 2);
     }
 
+    /// Ruling: Arabella's X is determined once, as the ability resolves.
+    #[test]
+    fn arabella_counts_creatures_as_the_trigger_resolves() {
+        let mut s = five_color_unfunded_setup(&["Arabella, Abandoned Doll", "Gray Ogre"]);
+        let arabella = s.force_permanent_on_battlefield(0, "Arabella, Abandoned Doll");
+        clear_summoning_sickness(&mut s, arabella);
+        let (me, them) = (s.life(0), s.life(1));
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[arabella]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        settle_targeting_opponent(&mut s);
+        assert_eq!(s.life(1), them - 3);
+        assert_eq!(s.life(0), me + 3);
+    }
+
     /// Attack-in-the-Box: +4/+0 and a sacrifice at the next end step, only if chosen.
     #[test]
     fn attack_in_the_box_sacrifices_itself_only_when_pumped() {
@@ -8491,13 +8507,23 @@ mod creature_rulings_one {
         let room = s.force_permanent_on_battlefield(0, "Roaring Furnace // Steaming Sauna");
         cast(&mut s, "Anthropede");
         pass_until(&mut s, ActionSpaceKind::Modal);
-        assert!(s.game().state.stack_objects.last().unwrap().targets().is_empty());
+        assert!(s
+            .game()
+            .state
+            .stack_objects
+            .last()
+            .unwrap()
+            .targets()
+            .is_empty());
         choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
         let mut stacked = false;
         for _ in 0..20 {
-            if s.game().state.stack_objects.last().is_some_and(|o| {
-                o.targets() == [Target::Permanent(room)]
-            }) {
+            if s.game()
+                .state
+                .stack_objects
+                .last()
+                .is_some_and(|o| o.targets() == [Target::Permanent(room)])
+            {
                 stacked = true;
                 break;
             }
@@ -8523,11 +8549,22 @@ mod creature_rulings_one {
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         cast(&mut s, "Boilerbilges Ripper");
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-        assert!(s.game().state.stack_objects.last().unwrap().targets().is_empty());
+        assert!(s
+            .game()
+            .state
+            .stack_objects
+            .last()
+            .unwrap()
+            .targets()
+            .is_empty());
         let ogre_card = card_of(&s, ogre);
         crate::support::play::select_card(&mut s, ogre_card);
         for _ in 0..20 {
-            if s.game().state.stack_objects.last().is_some_and(|o| !o.targets().is_empty())
+            if s.game()
+                .state
+                .stack_objects
+                .last()
+                .is_some_and(|o| !o.targets().is_empty())
                 || s.action_space().kind == ActionSpaceKind::Priority
             {
                 break;
@@ -8536,7 +8573,10 @@ mod creature_rulings_one {
         }
         assert!(s.game().state.permanents[ogre].is_none());
         assert_eq!(s.game().state.stack_objects.len(), 1);
-        assert_eq!(s.game().state.stack_objects.last().unwrap().targets().len(), 1);
+        assert_eq!(
+            s.game().state.stack_objects.last().unwrap().targets().len(),
+            1
+        );
     }
 
     /// Ruling: Burning Alive's redirected damage equals the noncombat damage dealt.
@@ -8565,5 +8605,63 @@ mod creature_rulings_one {
         settle(&mut s);
         assert_eq!(s.life(1), before - 2);
         assert_eq!(s.game().state.permanents[wurm].as_ref().unwrap().damage, 2);
+    }
+
+    /// Ruling: a blocked Cynical Loner stays blocked when the blocker becomes a Glimmer.
+    #[test]
+    fn cynical_loner_stays_blocked_when_the_blocker_becomes_a_glimmer() {
+        use managym::state::effect::{Affected, EffectDuration, Modification};
+        let mut s = five_color_unfunded_setup(&["Cynical Loner", "Gray Ogre"]);
+        let loner = s.force_permanent_on_battlefield(0, "Cynical Loner");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, loner);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[loner]);
+        while s.action_space().kind != ActionSpaceKind::DeclareBlocker {
+            s.advance_default_action();
+        }
+        s.declare_block();
+        let object = card_of(&s, ogre);
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(1),
+            [Affected::Object(object)],
+            Modification::AddSubtypes(vec!["Glimmer".into()]),
+            EffectDuration::Indefinite,
+        );
+        assert!(s.game().characteristics(ogre).has_subtype("Glimmer"));
+        let before = s.life(1);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert_eq!(s.life(1), before);
+        assert!(
+            s.game().state.permanents[ogre].is_none(),
+            "the Ogre took the Loner's damage"
+        );
+    }
+
+    /// Ruling: targeting Altanak with two target slots of one spell triggers it once.
+    #[test]
+    fn altanak_draws_once_when_one_spell_targets_it_twice() {
+        let mut s = five_color_setup(&["Altanak, the Thrice-Called", "Dissection Practice"]);
+        s.game_mut().skip_trivial = false;
+        let altanak = s.force_permanent_on_battlefield(1, "Altanak, the Thrice-Called");
+        let before = hand(&s, 1).len();
+        s.set_player_mana_pool(0, "B");
+        let card = crate::support::game::force_new_card_in_hand(&mut s, 0, "Dissection Practice");
+        crate::support::play::cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::Permanent(altanak)));
+        assert!(s.choose_target(Target::Permanent(altanak)));
+        let targets = s.game().state.stack_objects[0].targets().to_vec();
+        assert_eq!(
+            targets
+                .iter()
+                .filter(|t| **t == Target::Permanent(altanak))
+                .count(),
+            2
+        );
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+        crate::support::play::resolve_top(&mut s);
+        assert_eq!(hand(&s, 1).len(), before + 1);
     }
 }
