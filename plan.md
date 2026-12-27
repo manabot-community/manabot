@@ -305,3 +305,33 @@ Shared TurnState::entered_as between predicate and interchangeability checks. Re
 - Release extension rebuilt. Printing and Scryfall inputs unchanged from the previous refresh. Infrastructure checks passed (88), text observation labels/fields (20), model input readings (5).
 - Batch report before census found 29 printed, eligible and ready, 1 blocked (Heirloom Epic, creatures_pay_mana-solver), no problems. TRK trophy corpus warning is informational. Catalog census snapshot 2026-12-27T10:00:33.386+00:00 (6493 cards, 16357 tested rulings, 1 ignored, 245 needs, 888 out of scope) found zero missing or stale rows. Judge Q&A found zero missing or stale rows.
 - Logs in .lf/scratch/compress.log and compress-rules.log. Prior deferred findings remain open.
+
+## Card performance at 608735bd5 against 27fa9e8f3
+
+mini-heart, default uninstrumented release examples, same package selection and default workloads, sccache and both locks in plan order with one job per Task brief. Ran executables after releasing locks under /usr/bin/time -l. Base archived from the main merge base including content/semantic. First build lacked that setup fixture. Discarded a stress run that reused the base catalog. Rebuilt all changed crates and checked blb.stocking_the_pantry in both head binaries and absent from base. Stress uses a separate target. Outputs in .lf/scratch/perf/.
+
+| workload | base instructions | head instructions | change | base / head seconds |
+|---|---:|---:|---:|---:|
+| bench_steps | 25,847,206,194 | 25,856,189,023 | +0.035% | 3.176 / 3.196 |
+| bench_search | 275,355,661,748 | 275,589,112,365 | +0.085% | 51.739 / 43.590 |
+
+Steps matched at 512 games, 119452 steps, zero capped, digest 143573614047661880. Search matched action counts, cap hits, digests (seeds 1–3 respectively 315857608085864485, 4742163620004439216, 17561986124750677614) and all three BLAKE3 score digests. Shared-host wall times are descriptive only. Leave paired Linux timing to Engine Budget. The small instruction increases alone don't identify a global regression. zones.rs gates snapshots on ENTERED_PERMANENTS. Check the extra history test per entry and empty history bookkeeping if profiling shows meaningful absent-mechanic cost.
+
+### Stress results and engine-measure scope
+
+Release bench_states with benchmark feature, default layers, seven sequential samples. Median microseconds at N = 4 / 8 / 16. Raw sample*.ndjson and summary in .lf/scratch/perf. No Heirloom Epic definition or payment solver exists to benchmark. Leave that board with the dependency in slice 5.
+
+| board and checkpoint | median µs | witness |
+|---|---|---|
+| city-rabbits priority actions | 10.88 / 12.00 / 17.12 | 12 solver calls, one plan each. Hill Giant castable. Zero-Rabbit control 1.13 µs with no cast |
+| festival-spells priority actions | 6.46 / 9.33 / 17.54 | 7 / 11 / 20 offers including graveyard casts |
+| tumbler-tokens activation | 24.75 / 24.38 / 28.50 | identical tokens skip through payment to priority |
+| tumbler-distinct activation | 10.50 / 11.92 / 15.25 | 4 / 8 / 16 payment choices |
+| gossip-hits damage | 25.29 / 34.88 / 54.21 | 4 / 8 / 16 trigger choices, order fork 2.33 / 2.58 / 3.33 |
+| pantry-counters resolution | 18.08 / 21.88 / 31.50 | 4 / 8 / 16 trigger choices, order fork 2.21 / 2.42 / 3.04 |
+| lilypad-rats resolution-trigger | 28.96 / 44.79 / 87.67 | 4 / 8 / 16 boards |
+| vren-rats resolution-trigger | 23.04 / 29.00 / 42.08 | one board each |
+
+Route optimize for Lilypad Village. Reproduce with bench_states lilypad-rats vren-rats --sizes 16,32,64 --layers actions,step,clone. Seven-run medians in rats*.ndjson. For 4× the entrants, step:resolve grew 7.77× (85.04 / 213.04 / 660.42 µs), rebuilding 16 / 32 / 64 boards. The existing Vren comparison has different lands and no Village. It took 44.29 / 67.71 / 118.75 µs with one board each. Both had N source plans. Fork times tracked one another (2.42 / 2.88 / 3.92 vs 2.42 / 2.83 / 4.04 µs).
+
+Scope engine-measure to entry history added here. Trace zones.rs move_object_with_entry → identity.rs snapshot_current_permanent → layer_view per entrant. Measure how to share layer work across simultaneous entrants while retaining exact entry characteristics and the absent-reader guard. Separately, value.rs matching_entries calls turn.rs entered_as (linear find) per record, up to 136 / 528 / 2080 object comparisons for one complete count at 16 / 32 / 64. This is a code-derived count, outside the harness comparisons counter. Rats actions took 1.75 / 2.50 / 4.25 µs. Traverse entry facts once, handling missing snapshots and preserving controller, appearance identity, original order, fork isolation and canonical replay. Keep CR entry facts distinct from current characteristics and departure facts. No flag substitution or global layer rewrite proposed. Recheck the same boards and both uninstrumented digests.

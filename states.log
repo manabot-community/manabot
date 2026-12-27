@@ -1,0 +1,63 @@
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/src)
+warning: method `shown` is never used
+   --> src/flow/trigger.rs:290:19
+    |
+289 | impl PendingTrigger {
+    | ------------------- method in this implementation
+290 |     pub(crate) fn shown(&self, rule: crate::state::ability::TriggerRule<'_>) -> TriggerRuleBody {
+    |                   ^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `managym-engine` (lib) generated 1 warning
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/tests/support)
+    Finished `release` profile [optimized] target(s) in 2m 15s
+city-rabbits
+
+thread 'main' (152773005) panicked at examples/bench_states.rs:1533:22:
+called `Result::unwrap()` on an `Err` value: AgentError("unknown card in decklist: Three Tree City")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+city-no-rabbits
+
+thread 'main' (152773093) panicked at examples/bench_states.rs:1533:22:
+called `Result::unwrap()` on an `Err` value: AgentError("unknown card in decklist: Three Tree City")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+lilypad-rats
+
+thread 'main' (152773123) panicked at examples/bench_states.rs:1533:22:
+called `Result::unwrap()` on an `Err` value: AgentError("unknown card in decklist: Lilypad Village")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+festival-spells
+
+thread 'main' (152773126) panicked at examples/bench_states.rs:1533:22:
+called `Result::unwrap()` on an `Err` value: AgentError("unknown card in decklist: Festival of Embers")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+tumbler-tokens
+
+thread 'main' (152773158) panicked at examples/bench_states.rs:1533:22:
+called `Result::unwrap()` on an `Err` value: AgentError("unknown card in decklist: Tangle Tumbler")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+tumbler-distinct
+
+thread 'main' (152773161) panicked at examples/bench_states.rs:1533:22:
+called `Result::unwrap()` on an `Err` value: AgentError("unknown card in decklist: Tangle Tumbler")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+gossip-hits
+
+thread 'main' (152773168) panicked at examples/bench_states.rs:1533:22:
+called `Result::unwrap()` on an `Err` value: AgentError("unknown card in decklist: Gossip's Talent")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+pantry-counters
+
+thread 'main' (152773172) panicked at examples/bench_states.rs:1533:22:
+called `Result::unwrap()` on an `Err` value: AgentError("unknown card in decklist: Stocking the Pantry")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
