@@ -961,6 +961,11 @@ impl CardPredicate {
         self.any_of.iter().any(&test) || self.none_of.iter().any(test)
     }
 
+    pub fn reads_attachment(&self) -> bool {
+        self.source_relation == Some(SourceRelation::Attached)
+            || self.any_child(Self::reads_attachment)
+    }
+
     /// Whether matching needs the asking ability's source object.
     #[inline]
     pub fn reads_source(&self) -> bool {

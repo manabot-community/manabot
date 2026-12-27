@@ -504,6 +504,7 @@ fn inset_word(profile: SpellProfile) -> Option<Word> {
 }
 
 struct Projection<'a> {
+    adds_types: bool,
     game: &'a Game,
     reads: HistoryMask,
     viewer: PlayerId,
@@ -1147,7 +1148,11 @@ impl Projection<'_> {
                         .programs
                         .push(fact(TextTerm::EffectiveColors, program(&colors)?));
                 }
-                if let Some(subtypes) = self.game.effective_off_battlefield_subtypes(s.object) {
+                if let Some(subtypes) = self
+                    .adds_types
+                    .then(|| self.game.effective_off_battlefield_subtypes(s.object))
+                    .flatten()
+                {
                     self.nodes[node]
                         .programs
                         .push(fact(TextTerm::EffectiveSubtypes, program(&subtypes)?));
@@ -1610,6 +1615,7 @@ fn project_view(
         &space.actions[..space.actions.len().min(limit)]
     });
     let mut view = Projection {
+        adds_types: game.has_off_battlefield_creature_types(),
         game,
         reads: game.history_reads(),
         viewer,

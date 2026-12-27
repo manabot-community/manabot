@@ -14385,6 +14385,61 @@ fn leyline_of_transformation_types_a_hand_creature_in_policy_input() {
     }
 }
 
+#[test]
+fn spending_a_grant_reorders_distinct_alternative_costs() {
+    use crate::{
+        flow::game::{CastAlternative, CastChoices},
+        state::{
+            ability::{AbilityKey, AbilitySet, AbilitySlot, Actor},
+            card::AlternativeCost,
+            cost_modification::CastOrigin,
+        },
+    };
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Gray Ogre"]);
+    let ogre = hand_card(&mut game, player, "Gray Ogre");
+    let id = game
+        .scenario_force_battlefield(player, "Island", true)
+        .unwrap();
+    let source = game.permanent_object(id).unwrap();
+    let cost = |price| AlternativeCost::WebSlinging(ManaCost::parse(price));
+    game.state[source].statics = ["{R}", "{G}", "{R}", "{R}"]
+        .map(|price| StaticAbility::SpellsHaveAlternative {
+            who: Actor::You,
+            predicate: Default::default(),
+            origin: CastOrigin::Any,
+            once_each_turn: true,
+            cost: Box::new(cost(price)),
+        })
+        .into();
+    let cast = CastChoices::default();
+    let at = |game: &Game, index| {
+        game.chosen_alternative(
+            ogre,
+            &cast
+                .clone()
+                .choose_alternative(CastAlternative::Cost(index))
+                .unwrap(),
+        )
+    };
+    assert_eq!(
+        game.alternative_costs(ogre, &cast),
+        [cost("{R}"), cost("{G}")]
+    );
+    let key = |slot| AbilityKey {
+        source,
+        set: AbilitySet::Printed(game.state[source].definition_id),
+        slot: AbilitySlot::Static(slot),
+    };
+    let keys = [0, 2, 3].map(key);
+    for key in keys {
+        game.state.turn.ability_uses_this_turn.insert(key, 1);
+        assert_eq!(at(&game, 0), Some(cost("{G}")));
+        assert_eq!(at(&game, 1), (key != keys[2]).then(|| cost("{R}")));
+        assert_eq!(at(&game, 2), None);
+    }
+}
+
 /// CR 118.9: a spent once-each-turn static (Warped Space) projects as
 /// `AbilityTriggered` on its own Room only, in both card-frame layouts.
 #[test]

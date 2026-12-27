@@ -6,9 +6,9 @@ use super::effects::ActivationLock;
 pub(crate) use board_features::BoardFeatures;
 pub(super) use board_features::{BoardFeature, StaticMask};
 
-use crate::state::ability::AbilityKey;
 #[cfg(test)]
 use crate::state::ability::EffectValue;
+use crate::state::ability::{AbilityKey, AbilitySet, AbilitySlot};
 use crate::state::card::CardDefId;
 #[cfg(test)]
 use crate::state::permission::{PlayDuration, PlayTerms};
@@ -36,11 +36,11 @@ use crate::{
             PaymentCost, TargetSpec, TriggeredAbility, ValueNeeds, Whose,
         },
         card::{
-            CardTypes, CreatureRule, EffectiveActivation, Keyword, Keywords,
+            AlternativeCost, CardTypes, CreatureRule, EffectiveActivation, Keyword, Keywords,
             PrintedCharacteristics, ReplacementEffect, Restriction, SpellProfile, StaticAbility,
             StaticRestriction, StaticScope,
         },
-        cost_modification::{CostChange, CostSubject},
+        cost_modification::{CastOrigin, CostChange, CostSubject},
         effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
@@ -554,6 +554,18 @@ pub(crate) enum LibraryTopAccess {
     Public,
 }
 
+/// Adjacent grants can share a match. Keep intervening costs in order even
+/// when the first once-per-turn source has already been spent (CR 118.9).
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct AlternativeGrant {
+    pub source: ObjectId,
+    pub origin: CastOrigin,
+    pub predicate: Option<Box<CardPredicate>>,
+    pub cost: AlternativeCost,
+    pub unlimited: bool,
+    pub once_keys: Vec<AbilityKey>,
+}
+
 /// Static rules affecting this player’s plays and activations on the evaluated board.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct PlayerPlayRules {
@@ -566,6 +578,7 @@ pub(super) struct PlayerPlayRules {
     activation_haste: Vec<(CardPredicate, ObjectId)>,
     station_rules: Vec<(CardPredicate, ObjectId)>,
     pub play_permissions: Vec<StaticPlaySource>,
+    pub alternatives: Vec<AlternativeGrant>,
     pub scavenge_grants: usize,
     pub spell_cost_modifiers: Vec<CostModifierSource>,
     pub activation_cost_modifiers: Vec<CostModifierSource>,
@@ -1418,7 +1431,7 @@ impl Game {
                         matches!(rule.modification, Modification::SpendAnyColorToActivate(_))
                     })
             });
-            LayerBoard {
+            let mut board = LayerBoard {
                 activation_modifiers,
                 player_modifications,
                 has_hand_reveal_effect,
@@ -1455,8 +1468,69 @@ impl Game {
                 has_auras,
                 has_battles,
                 final_chapters,
+            };
+            if board.has_feature(BoardFeature::SpellsHaveAlternative) {
+                let grants = self.alternative_grants(&board);
+                for (rules, alternatives) in board.play_rules.iter_mut().zip(grants) {
+                    rules.alternatives = alternatives;
+                }
             }
+            board
         })
+    }
+
+    fn alternative_grants(&self, board: &LayerBoard) -> [Vec<AlternativeGrant>; 2] {
+        use std::ops::ControlFlow;
+        let mut grants: [Vec<AlternativeGrant>; 2] = Default::default();
+        let _ = self.try_for_each_functioning_static_on_board(board, None, |source, ability| {
+            let StaticAbility::SpellsHaveAlternative {
+                who,
+                predicate,
+                origin,
+                once_each_turn,
+                cost,
+            } = ability
+            else {
+                return ControlFlow::Continue(());
+            };
+            let filter = (!predicate.is_default()).then_some(predicate);
+            for (seat, entries) in grants.iter_mut().enumerate() {
+                if !who.includes(source.controller, PlayerId(seat)) {
+                    continue;
+                }
+                let group = entries.last_mut().filter(|prev| {
+                    prev.origin == *origin
+                        && prev.cost == **cost
+                        && prev.predicate.as_deref() == filter
+                        && !predicate.reads_source()
+                });
+                let grant = match group {
+                    Some(grant) => grant,
+                    None => {
+                        entries.push(AlternativeGrant {
+                            source: source.object,
+                            origin: *origin,
+                            predicate: filter.cloned().map(Box::new),
+                            cost: (**cost).clone(),
+                            unlimited: false,
+                            once_keys: Vec::new(),
+                        });
+                        entries.last_mut().unwrap()
+                    }
+                };
+                if *once_each_turn {
+                    grant.once_keys.push(AbilityKey {
+                        source: source.object,
+                        set: AbilitySet::Printed(self.state[source.object].definition_id),
+                        slot: AbilitySlot::Static(source.index),
+                    });
+                } else {
+                    grant.unlimited = true;
+                }
+            }
+            ControlFlow::Continue(())
+        });
+        grants
     }
 
     pub(super) fn reveals_opponent_hand(&self, viewer: PlayerId) -> bool {
@@ -1616,14 +1690,9 @@ impl Game {
         self.with_layer_board(|board| board.global_added_colors)
     }
 
-    /// Creature types `player`'s creature cards outside the battlefield and
-    /// creature spells have in addition to their own (Leyline of
-    /// Transformation, CR 613.1d).
-    pub(crate) fn off_battlefield_creature_types(&self, player: PlayerId) -> Vec<String> {
-        if !self.may_have_board_feature(BoardFeature::OffBattlefieldCreatureTypes) {
-            return Vec::new();
-        }
-        self.with_layer_board(|board| board.off_battlefield_creature_types[player.0].clone())
+    #[inline]
+    pub(crate) fn has_off_battlefield_creature_types(&self) -> bool {
+        self.may_have_board_feature(BoardFeature::OffBattlefieldCreatureTypes)
     }
 
     /// Subtypes a creature card outside the battlefield (or a creature spell)
@@ -1642,14 +1711,11 @@ impl Game {
     }
 
     fn live_added_subtypes(&self, object: ObjectId) -> Vec<String> {
-        if !self.may_have_board_feature(BoardFeature::OffBattlefieldCreatureTypes) {
-            return Vec::new();
-        }
         let card = &self.state[object];
         if self.is_face_down_in_exile(object) || !card.types.is_creature() {
             return Vec::new();
         }
-        let mut added = self.spell_creature_types(object, None);
+        let mut added = self.added_spell_types(object, None);
         added.retain(|t| !card.has_subtype(t));
         added
     }
@@ -2299,11 +2365,15 @@ impl Game {
                     &crate::state::ability::EffectValue::ManaSpentToCast { color: None },
                 ),
             }),
-            attached: match permanent {
-                Some(id) => self.live_permanent(id).attached_object(),
-                None => self
-                    .object_lki(object)
-                    .and_then(|lki| lki.attached_to?.object()),
+            attached: if !predicate.reads_attachment() {
+                None
+            } else {
+                match permanent {
+                    Some(id) => self.live_permanent(id).attached_object(),
+                    None => self
+                        .object_lki(object)
+                        .and_then(|lki| lki.attached_to?.object()),
+                }
             },
         })
     }
@@ -2456,18 +2526,26 @@ impl Game {
     /// Creature types a creature spell's controller's statics give it. A spell
     /// not yet on the stack is controlled by `caster` (CR 601.2a); without one,
     /// a departed spell without LKI keeps its owner from provenance (CR 400.7).
+    #[inline]
     pub(crate) fn spell_creature_types(
         &self,
         object: ObjectId,
         caster: Option<PlayerId>,
     ) -> Vec<String> {
+        if !self.has_off_battlefield_creature_types() {
+            return Vec::new();
+        }
+        self.added_spell_types(object, caster)
+    }
+
+    fn added_spell_types(&self, object: ObjectId, caster: Option<PlayerId>) -> Vec<String> {
         let controller = self.spell_controller(object).or(caster).unwrap_or_else(|| {
             self.state
                 .objects
                 .provenance(object)
                 .map_or_else(|| self.state[object].owner, |(_, owner, _)| owner)
         });
-        self.off_battlefield_creature_types(controller)
+        self.with_layer_board(|board| board.off_battlefield_creature_types[controller.0].clone())
     }
 
     pub(super) fn exhaust_reuse_available(&self, player: PlayerId) -> bool {
@@ -2691,10 +2769,12 @@ impl Game {
     /// Creature types a global addition gives a spell or card (CR 613.1d);
     /// a departed spell keeps its controller's.
     fn recorded_predicate_subtypes(&self, object: ObjectId) -> Vec<String> {
-        if self.state.live(object).is_some() {
+        if !self.has_off_battlefield_creature_types() {
+            Vec::new()
+        } else if self.state.live(object).is_some() {
             self.live_added_subtypes(object)
         } else {
-            self.spell_creature_types(object, None)
+            self.added_spell_types(object, None)
         }
     }
 

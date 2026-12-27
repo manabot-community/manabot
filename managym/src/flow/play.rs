@@ -1706,12 +1706,15 @@ impl Game {
         object: ObjectId,
         card: &Arc<PrintedCharacteristics>,
     ) -> SpellSnapshot {
+        if !card.types.is_creature() {
+            return SpellSnapshot(Arc::clone(card));
+        }
         let added: Vec<_> = self
             .spell_creature_types(object, Some(caster))
             .into_iter()
             .filter(|t| !card.has_subtype(t))
             .collect();
-        if added.is_empty() || !card.types.is_creature() {
+        if added.is_empty() {
             return SpellSnapshot(Arc::clone(card));
         }
         let mut printed = (**card).clone();
@@ -3968,63 +3971,70 @@ impl Game {
         object: ObjectId,
         cast: &CastChoices,
     ) -> Vec<AlternativeCost> {
-        let mut costs = Vec::new();
-        for cost in &cast.spell(&self.state[object]).alternative_costs {
-            if cost.text_swap().is_none() && !costs.contains(cost) {
-                costs.push(cost.clone());
-            }
-        }
-        self.for_each_alternative_grant(object, cast, |cost, once, applies| {
-            if cost.text_swap().is_none()
-                && !costs.contains(cost)
-                && once.is_none_or(|key| !self.once_each_turn_spent(key))
-                && applies()
-            {
-                costs.push(cost.clone());
-            }
-        });
-        costs
+        self.with_layer_board(|board| {
+            self.distinct_alternatives(board, object, cast)
+                .cloned()
+                .collect()
+        })
     }
 
-    /// Defer spell matching until the caller needs this grant. Equal costs
-    /// share an offer, but spending still distinguishes sources (CR 118.9).
-    fn for_each_alternative_grant(
-        &self,
+    fn distinct_alternatives<'a>(
+        &'a self,
+        board: &'a super::statics::LayerBoard,
         object: ObjectId,
-        cast: &CastChoices,
-        mut grant: impl FnMut(&AlternativeCost, Option<AbilityKey>, &dyn Fn() -> bool),
-    ) {
-        if !self.with_layer_board(|board| board.has_feature(BoardFeature::SpellsHaveAlternative)) {
-            return;
-        }
-        let caster = self.caster_of(object, cast);
-        self.for_each_functioning_static(None, |source, ability| {
-            if let StaticAbility::SpellsHaveAlternative {
-                who,
-                predicate,
-                origin,
-                once_each_turn,
-                cost,
-            } = ability
-            {
-                if who.includes(source.controller, caster) {
-                    let once = once_each_turn.then(|| AbilityKey {
-                        source: source.object,
-                        set: AbilitySet::Printed(self.state[source.object].definition_id),
-                        slot: crate::state::ability::AbilitySlot::Static(source.index),
-                    });
-                    grant(cost, once, &|| {
-                        self.spell_subject_matches(
-                            object,
-                            cast,
-                            predicate,
-                            *origin,
-                            Asker::Source(source.object),
-                        )
-                    });
+        cast: &'a CastChoices,
+    ) -> impl Iterator<Item = &'a AlternativeCost> {
+        let printed = &cast.spell(&self.state[object]).alternative_costs;
+        let mut seen = smallvec::SmallVec::<[&AlternativeCost; 4]>::new();
+        printed
+            .iter()
+            .chain(
+                self.available_alternative_grants(board, object, cast)
+                    .map(|(cost, _)| cost),
+            )
+            .filter(move |cost| {
+                if cost.text_swap().is_some() || seen.contains(cost) {
+                    return false;
                 }
+                seen.push(*cost);
+                true
+            })
+    }
+
+    fn available_alternative_grants<'a>(
+        &'a self,
+        board: &'a super::statics::LayerBoard,
+        object: ObjectId,
+        cast: &'a CastChoices,
+    ) -> impl Iterator<Item = (&'a AlternativeCost, Option<AbilityKey>)> {
+        let grants = if board.has_feature(BoardFeature::SpellsHaveAlternative) {
+            &board.play_rules[self.caster_of(object, cast).0].alternatives[..]
+        } else {
+            &[]
+        };
+        grants.iter().filter_map(move |grant| {
+            if !grant.origin.matches(self.casting_zone(object)) {
+                return None;
             }
-        });
+            let spend = if grant.unlimited {
+                None
+            } else {
+                Some(
+                    grant
+                        .once_keys
+                        .iter()
+                        .copied()
+                        .find(|key| !self.once_each_turn_spent(*key))?,
+                )
+            };
+            grant
+                .predicate
+                .as_deref()
+                .is_none_or(|predicate| {
+                    cast.matches_spell(self, object, predicate, Asker::Source(grant.source))
+                })
+                .then_some((&grant.cost, spend))
+        })
     }
 
     /// The once-each-turn grant the cast's chosen alternative cost spends
@@ -4043,19 +4053,16 @@ impl Game {
         {
             return None;
         }
-        let (mut spend, mut unlimited) = (None, false);
-        self.for_each_alternative_grant(object, cast, |cost, once, applies| {
-            if *cost == chosen && applies() {
-                match once {
-                    None => unlimited = true,
-                    Some(key) if spend.is_none() && !self.once_each_turn_spent(key) => {
-                        spend = Some(key);
-                    }
-                    Some(_) => {}
+        self.with_layer_board(|board| {
+            let mut spend = None;
+            for (cost, key) in self.available_alternative_grants(board, object, cast) {
+                if *cost == chosen {
+                    let key = key?;
+                    spend.get_or_insert(key);
                 }
             }
-        });
-        spend.filter(|_| !unlimited)
+            spend
+        })
     }
 
     /// The alternative cost `cast` took from the list, if it took one.
@@ -4069,9 +4076,11 @@ impl Game {
                 .spell(&self.state[object])
                 .text_swap_alternative(keyword)
                 .cloned(),
-            CastAlternative::Cost(index) => {
-                self.alternative_costs(object, cast).into_iter().nth(index)
-            }
+            CastAlternative::Cost(index) => self.with_layer_board(|board| {
+                self.distinct_alternatives(board, object, cast)
+                    .nth(index)
+                    .cloned()
+            }),
             _ => None,
         }
     }

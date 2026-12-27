@@ -62,7 +62,11 @@ impl Projection<'_> {
             if let Some(colors) = super::effective_colors(game, object, global_colors) {
                 added_colors.push((node, colors));
             }
-            if let Some(subtypes) = game.effective_off_battlefield_subtypes(object) {
+            if let Some(subtypes) = self
+                .adds_types
+                .then(|| game.effective_off_battlefield_subtypes(object))
+                .flatten()
+            {
                 added_subtypes.push((node, subtypes));
             }
             if zone == ZoneType::Graveyard {
