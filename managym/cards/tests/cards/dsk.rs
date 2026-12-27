@@ -6679,6 +6679,67 @@ mod permanents_part_one {
         assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand_before + 2);
     }
 
+    /// Mirth #2's enter trigger sacrifices Mirth #1, so Mirth #1 is the
+    /// permanent sacrificed. `face_down` turns Mirth #1 into a manifest first.
+    fn sacrifice_first_mirth(rest_in_peace: bool, face_down: bool) -> (usize, ZoneType) {
+        use crate::support::{
+            inspect::{card_of, zone_of},
+            play::{cast, resolve_top, select_card, settle},
+        };
+        let mut s = five_color_setup(&[
+            "Disturbing Mirth",
+            "Rest in Peace",
+            "Gray Ogre",
+            "Gray Ogre",
+        ]);
+        if rest_in_peace {
+            s.force_permanent_on_battlefield(1, "Rest in Peace");
+        }
+        let first = if face_down {
+            let card = pin_top(&mut s, &["Disturbing Mirth"])[0];
+            s.game_mut().manifest(card, PlayerId(0));
+            card
+        } else {
+            let id = s.force_permanent_on_battlefield(0, "Disturbing Mirth");
+            card_of(&s, id)
+        };
+        pin_top(&mut s, &["Gray Ogre", "Gray Ogre"]);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let before = s.zone_size(0, ZoneType::Battlefield);
+        s.set_player_mana_pool(0, "BR");
+        cast(&mut s, "Disturbing Mirth");
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        select_card(&mut s, first);
+        settle(&mut s);
+        let after = s.zone_size(0, ZoneType::Battlefield);
+        // Mirth #2 enters (+1), Mirth #1 leaves (-1); the net change is the manifests.
+        (after - before, zone_of(&s, first).unwrap())
+    }
+
+    /// CR 701.21a: a face-down Mirth has no abilities, so it cannot manifest dread.
+    #[test]
+    fn disturbing_mirth_face_down_sacrificed_does_not_manifest_dread() {
+        let (net, _) = sacrifice_first_mirth(false, true);
+        assert_eq!(net, 0);
+    }
+
+    #[test]
+    fn disturbing_mirth_face_up_sacrificed_manifests_dread() {
+        let (net, zone) = sacrifice_first_mirth(false, false);
+        assert_eq!(net, 1);
+        assert_eq!(zone, ZoneType::Graveyard);
+    }
+
+    /// CR 614.6 / 603.10a: the sacrifice happened even though Rest in Peace
+    /// exiled the card instead of putting it into the graveyard.
+    #[test]
+    fn disturbing_mirth_sacrificed_under_rest_in_peace_still_manifests_dread() {
+        let (net, zone) = sacrifice_first_mirth(true, false);
+        assert_eq!(net, 1);
+        assert_eq!(zone, ZoneType::Exile);
+    }
+
     #[test]
     fn growing_dread_counters_only_your_permanents_turned_face_up() {
         use crate::support::inspect::permanent;
