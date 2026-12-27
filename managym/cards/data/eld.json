@@ -248,6 +248,14 @@
         "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
       }
     ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Tap", "what": "Attached"}]
+        }
+      }
+    ],
     "statics": [{"static": "Restriction", "scope": "Attached", "kind": "DoesntUntap"}],
     "text_box": "Enchant creature\nWhen this Aura enters, tap enchanted creature.\nEnchanted creature doesn't untap during its controller's untap step."
   },

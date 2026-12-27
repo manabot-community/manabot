@@ -87,6 +87,14 @@
         "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
       }
     ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Tap", "what": "Attached"}]
+        }
+      }
+    ],
     "statics": [
       {
         "static": "Continuous",

@@ -12460,3 +12460,91 @@ mod ruling_witnesses {
         );
     }
 }
+
+/// Bloomburrow artifacts, Auras and lands, slice 1.
+mod artifacts_and_auras_part_1 {
+    use super::{board, power_toughness};
+    use crate::support::{
+        inspect::{keywords, permanent_named, tapped},
+        play::{activate, cast, settle, spend_colorless},
+    };
+    use managym::state::{
+        card::Keyword, game_object::Target, zone::ZoneType,
+    };
+
+    #[test]
+    fn short_bow_equips_for_one_and_grants_reach_vigilance() {
+        let mut s = board(&["Short Bow", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "4");
+        cast(&mut s, "Short Bow");
+        settle(&mut s);
+        let bow = permanent_named(&s, "Short Bow");
+        activate(&mut s, bow, 0);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, giant), (4, 4));
+        let k = keywords(&s, giant);
+        assert!(k.has(Keyword::Reach) && k.has(Keyword::Vigilance));
+    }
+
+    #[test]
+    fn feather_of_flight_draws_on_entry_and_grants_flying() {
+        let mut s = board(&["Feather of Flight", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "Feather of Flight");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, giant), (4, 3));
+        assert!(keywords(&s, giant).has(Keyword::Flying));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    #[test]
+    fn colossification_grows_even_an_already_tapped_creature() {
+        let mut s = board(&["Colossification", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        cast(&mut s, "Colossification");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, giant), (23, 23));
+        assert!(tapped(&s, giant));
+        // Already tapped is a legal target and still grows.
+        let mut s = board(&["Colossification", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.game_mut().state.permanents[giant].as_mut().unwrap().tapped = true;
+        cast(&mut s, "Colossification");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, giant), (23, 23));
+    }
+
+    #[test]
+    fn war_squeak_pumps_and_stops_one_opponent_creature_blocking() {
+        let mut s = board(&["War Squeak", "Hill Giant"]);
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        cast(&mut s, "War Squeak");
+        assert!(s.choose_target(Target::Permanent(mine)));
+        s.pass_priority();
+        s.pass_priority();
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, mine), (4, 4));
+        assert!(keywords(&s, mine).has(Keyword::Haste));
+        let other = s.force_permanent_on_battlefield(1, "Hill Giant");
+        // Only the targeted creature is barred from blocking.
+        s.advance_to_step(managym::flow::turn::StepKind::DeclareAttackers);
+        crate::support::play::attack_with(&mut s, mine);
+        let blocks = crate::walk_block_declaration(&mut s);
+        let offered = |creature| {
+            blocks
+                .iter()
+                .any(|(blocker, targets)| *blocker == creature && targets.contains(&mine))
+        };
+        assert!(!offered(theirs));
+        assert!(offered(other));
+    }
+}

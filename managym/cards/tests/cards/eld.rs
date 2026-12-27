@@ -4930,3 +4930,23 @@ mod mystical_dispute {
         }
     }
 }
+
+#[test]
+fn charmed_sleep_taps_its_creature_and_keeps_it_tapped_through_untap() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::tapped,
+        play::{cast, pass_until, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+    let mut s = five_color_setup(&["Charmed Sleep", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Charmed Sleep");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert!(tapped(&s, giant));
+    // The enchanted creature's controller untaps next turn; it stays tapped.
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    assert!(tapped(&s, giant));
+    let _ = (pass_until, ActionSpaceKind::Priority);
+}
