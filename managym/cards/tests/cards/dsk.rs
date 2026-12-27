@@ -7475,6 +7475,11 @@ mod eerie_creatures {
 /// by the engine's own rules tests.
 mod keyword_creatures {
     use super::*;
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_top},
+        inspect::zone_of,
+        play::{activate_card, bolt, select_card},
+    };
 
     #[test]
     fn printed_keywords_are_present() {
@@ -7494,10 +7499,110 @@ mod keyword_creatures {
         assert!(keywords(&s, shark).has(Keyword::Vigilance));
     }
 
+    /// CR 701.25: attacking with Appendage Amalgam surveils 1.
     #[test]
-    fn clammy_prowler_and_bashful_beastie_are_defined() {
-        let mut s = five_color_setup(&["Clammy Prowler", "Bashful Beastie"]);
-        s.force_permanent_on_battlefield(0, "Clammy Prowler");
-        s.force_permanent_on_battlefield(0, "Bashful Beastie");
+    fn appendage_amalgam_surveils_on_attack() {
+        let mut s = five_color_unfunded_setup(&["Appendage Amalgam", "Gray Ogre"]);
+        let amalgam = s.force_permanent_on_battlefield(0, "Appendage Amalgam");
+        clear_summoning_sickness(&mut s, amalgam);
+        pin_top(&mut s, &["Gray Ogre"]);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[amalgam]);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    }
+
+    /// CR 701.62: Bashful Beastie manifests dread when it dies.
+    #[test]
+    fn bashful_beastie_manifests_dread_on_death() {
+        let mut s = five_color_unfunded_setup(&["Bashful Beastie", "Gray Ogre", "Forest", "Lightning Bolt", "Lightning Bolt"]);
+        let beastie = s.force_permanent_on_battlefield(0, "Bashful Beastie");
+        let before = s.zone_size(0, ZoneType::Library);
+        bolt(&mut s, beastie);
+        bolt(&mut s, beastie);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Library), before - 4);
+        assert!(s
+            .game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .any(|p| p.entered_face_down));
+    }
+
+    fn cycle_searches(card: &str, basic: &str) {
+        let mut s = five_color_unfunded_setup(&[card, basic]);
+        let cycler = force_new_card_in_hand(&mut s, 0, card);
+        let land = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))
+            .iter()
+            .copied()
+            .find(|o| s.game().state[o].name == basic)
+            .expect("basic in library");
+        s.set_player_mana_pool(0, "2");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate_card(&mut s, cycler, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, land);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, cycler), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
+    }
+
+    #[test]
+    fn bedhead_beastie_cycling_finds_a_mountain() {
+        cycle_searches("Bedhead Beastie", "Mountain");
+    }
+
+    #[test]
+    fn daggermaw_megalodon_cycling_finds_an_island() {
+        cycle_searches("Daggermaw Megalodon", "Island");
+    }
+
+    /// Clammy Prowler's target can't be blocked this turn only.
+    #[test]
+    fn clammy_prowler_makes_an_attacker_unblockable() {
+        let mut s = five_color_unfunded_setup(&["Clammy Prowler", "Gray Ogre"]);
+        let prowler = s.force_permanent_on_battlefield(0, "Clammy Prowler");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, prowler);
+        clear_summoning_sickness(&mut s, ogre);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[prowler, ogre]);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+        settle(&mut s);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        let blocks = |s: &Scenario, who: PermanentId| {
+            s.action_space().actions.iter().any(|a| {
+                matches!(a, Action::DeclareBlocker { blocker: b, attacker: Some(x), .. }
+                    if *b == blocker && *x == who)
+            })
+        };
+        assert!(!blocks(&s, ogre), "target is unblockable");
+        assert!(blocks(&s, prowler), "the Prowler itself is not");
+    }
+
+    /// CR 509.1c: Fear of Being Hunted must be blocked if able.
+    #[test]
+    fn fear_of_being_hunted_must_be_blocked() {
+        let mut s = five_color_unfunded_setup(&["Fear of Being Hunted", "Gray Ogre"]);
+        let fear = s.force_permanent_on_battlefield(0, "Fear of Being Hunted");
+        clear_summoning_sickness(&mut s, fear);
+        let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[fear]);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        assert!(
+            !s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::DeclareBlocker { attacker: None, .. })),
+            "the lone able blocker may not decline"
+        );
+        let _ = blocker;
     }
 }
