@@ -225,3 +225,9 @@ Boards from this batch that can grow offers, solver work, or layer/history scans
 6. **Gossip's Talent Level 3 (`blb.gossips_talent`) & Stocking the Pantry (`blb.stocking_the_pantry`) — mass simultaneous triggers:**
    - **Step:** Combat damage step (N creatures dealing combat damage -> N ordered `May` flicker triggers) and mass +1/+1 counter placement (e.g. Oakhollow Village / Cathars' Crusade -> N `PutsCountersOn` triggers).
    - **Growth axis:** `N` creatures triggering simultaneously -> trigger-ordering offers and state-hash/fork cost.
+
+## Pass 1 handoff (slice-1 data)
+- Committed JSON for all 14 slice-1 cards (generator `/tmp/gen/slice1.py` may be gone; data is in `blb/eld/iko/m11.json`). `build.rs` validation passes (`cargo check -p managym-cards` under locks, fast loop; prints only panic/error lines).
+- NOT yet done: `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog` (files currently unformatted by the writer, so diffs are large), Rust tests for the 14 cards (blb.rs/eld.rs/iko.rs/m11.rs), printings refresh.
+- Unverified guesses to check in tests: `Sacrificed` trigger `subject:This, per:Object` (Carrot Cake/Heaped Harvest); War Squeak `ApplyContinuous` `{"Restriction":"CantBlock"}`; Hidden Grotto any-color `ChooseOne` of 5 AddMana; Hoarder's Overflow LKI stash count via `Property{Counters:stash}`; Tangle Tumbler `Tap:[{predicate:{token:true},count:2},"Printed"]`.
+- Test helpers: `tests/support/{play,game,inspect}.rs` (`cast`, `activate`, `choose_target`, `spend_colorless`, `settle`, `five_color_setup`).
