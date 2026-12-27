@@ -2738,7 +2738,13 @@ impl<'game> Projection<'game> {
                 _,
             ) => {
                 let face = cast.spell(&game.state[*object]);
-                self.announce(*object)?;
+                let node = self.announce(*object)?;
+                for &mode in chosen_modes {
+                    self.nodes[node].programs.push(vec![
+                        TextTerm::ChosenMode.word(),
+                        (TokenKind::Integer as u16, mode as i32),
+                    ]);
+                }
                 let rule = face.spell_modes().expect("announced modes");
                 self.modes(
                     actions,

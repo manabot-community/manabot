@@ -1163,8 +1163,17 @@ impl Game {
                     program.targets = self.answered_targets(&targets.answers, viewer);
                 }
             },
-            PendingChoice::SpellMode { object, .. } => {
+            PendingChoice::SpellMode {
+                object,
+                chosen_modes,
+                ..
+            } => {
                 self.read_spell(*object, viewer, &mut program)?;
+                // The announced spell binds nothing until casting finishes.
+                program.mode = single_mode(chosen_modes);
+                if chosen_modes.len() > 1 {
+                    program.chosen_modes = chosen_modes.clone();
+                }
             }
             PendingChoice::AnnounceHybrid {
                 player,

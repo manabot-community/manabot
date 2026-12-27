@@ -675,6 +675,15 @@ impl Game {
                             .as_ref()
                             .and_then(PendingChoice::activation_program)
                             .map(|body| body.selected(&program.chosen_modes).into_owned())
+                    } else if let Some(PendingChoice::SpellMode {
+                        object,
+                        cast,
+                        chosen_modes,
+                        ..
+                    }) = self.pending_choice.as_ref()
+                    {
+                        let face = cast.spell(&self.state[*object]);
+                        Some(face.spell_effects.selected(chosen_modes).into_owned())
                     } else {
                         self.pending_spell_cast()
                             .map(|(object, _)| self.announced_spell(object))
@@ -684,6 +693,27 @@ impl Game {
                     if let Some(effects) = effects.filter(|e| !e.is_empty()) {
                         view.pending
                             .push(format!("Chosen modes: {}", effects_description(&effects)));
+                    }
+                }
+                if let Some(PendingChoice::SpellMode {
+                    object,
+                    cast,
+                    chosen_modes,
+                    ..
+                }) = self.pending_choice.as_ref()
+                {
+                    let face = cast.spell(&self.state[*object]);
+                    if let Some(rule) = face.spell_modes() {
+                        if let Some(budget) = rule.pawprint_budget {
+                            let spent: u32 = chosen_modes
+                                .iter()
+                                .map(|&mode| u32::from(rule.pawprints[mode]))
+                                .sum();
+                            view.pending.push(format!(
+                                "{} {{P}} remaining",
+                                u32::from(budget).saturating_sub(spent)
+                            ));
+                        }
                     }
                 }
                 if view.source.0.is_some() {

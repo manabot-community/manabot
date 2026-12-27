@@ -1096,7 +1096,19 @@ impl Game {
             }
             _ => {}
         }
-        if let Some((object, cast)) = self.pending_spell_cast() {
+        if let PendingChoice::SpellMode {
+            object,
+            cast,
+            chosen_modes: live,
+            ..
+        } = pending
+        {
+            // The announced spell binds nothing until casting finishes.
+            if !live.is_empty() {
+                let face = cast.spell(&self.state[*object]);
+                frame.program(&face.spell_effects.selected(live));
+            }
+        } else if let Some((object, cast)) = self.pending_spell_cast() {
             if !chosen_modes.is_empty() || cast.announced_costs.spliced().next().is_some() {
                 frame.program(&self.announced_spell(object)?.bound.displayed());
             }
