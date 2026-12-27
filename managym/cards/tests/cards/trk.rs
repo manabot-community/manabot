@@ -266,7 +266,7 @@ fn two_modal_triggers_in_one_batch_each_face_a_dilemma() {
         .stack_objects
         .iter()
         .map(|object| match object {
-            StackObject::TriggeredAbility(trigger) => !trigger.chosen_modes.is_empty(),
+            StackObject::TriggeredAbility(trigger) => trigger.bound.mode_count() != 0,
             other => panic!("unexpected {other:?}"),
         })
         .collect();

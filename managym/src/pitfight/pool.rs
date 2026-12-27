@@ -132,7 +132,7 @@ impl CardPool {
     }
     pub fn reads_graveyard_order(&self) -> bool {
         self.cards().iter().any(|card| {
-            crate::flow::history_reads::HistoryReads::card_name_reads_graveyard_order(card.name)
+            crate::flow::history_reads::HistoryMask::card_name_reads_graveyard_order(card.name)
         })
     }
 }

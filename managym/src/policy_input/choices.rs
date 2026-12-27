@@ -373,31 +373,36 @@ impl<'game> Projection<'game> {
         Ok(node)
     }
 
-    fn spell_targeting(
+    fn spell_targeting<'a>(
         &mut self,
-        targeting: &SpellTargeting,
-    ) -> Result<Instructions<'game>, PolicyInputError> {
-        let t = targeting;
-        let face = t.cast.spell(&self.game.state[t.object]);
-        self.announce(t.object)?;
-        Ok(Instructions::spell(
-            face,
-            &t.chosen_modes,
-            &t.cast.announced_costs,
-        ))
+        targeting: &'a SpellTargeting,
+    ) -> Result<Instructions<'a>, PolicyInputError> {
+        self.announce(targeting.object)?;
+        Ok(Instructions::bound(&targeting.bound))
+    }
+
+    // A scavenge preview replaces its symbolic amount as mana is paid.
+    // Its prompt and target spans must use the same current instructions.
+    fn activation_text<'a>(
+        bound: &'a crate::state::bound_program::BoundProgram,
+        effects: &'a Cow<'_, AbilityProgram>,
+    ) -> Result<(Program, Instructions<'a>), PolicyInputError> {
+        if let Cow::Owned(AbilityProgram::Effects(body)) = effects {
+            return Ok((
+                program(body)?,
+                Instructions::whole(bound, Cow::Borrowed(body)),
+            ));
+        }
+        Ok((program(&bound.displayed())?, Instructions::bound(bound)))
     }
 
     fn activation_targeting<'a>(
         &mut self,
-        t: &ActivatedTargeting,
-        effects: &'a AbilityProgram,
+        t: &'a ActivatedTargeting,
+        effects: &'a Cow<'_, AbilityProgram>,
     ) -> Result<Instructions<'a>, PolicyInputError> {
-        let node = self.announce_activation(
-            t.player,
-            t.source,
-            program(&effects.selected(&t.chosen_modes))?,
-            t.x,
-        );
+        let (body, text) = Self::activation_text(&t.bound, effects)?;
+        let node = self.announce_activation(t.player, t.source, body, t.x);
         // The announced Equipment stays attached until payment (CR 601.2h);
         // the node keeps which one was chosen.
         for object in t.spent.paid_as(How::Unattached) {
@@ -406,7 +411,6 @@ impl<'game> Projection<'game> {
                     .push((answer(AnswerLabel::Selected), equipment));
             }
         }
-        let text = Instructions::of(effects, &t.chosen_modes);
         self.bind(
             node,
             &text,
@@ -434,7 +438,7 @@ impl<'game> Projection<'game> {
             .ok_or_else(|| PolicyInputError::projection("missing trigger rule"))?;
         let node = self.pending_trigger(trigger, rule)?;
         self.ask_on(node);
-        let text = Instructions::of(rule.program, &trigger.chosen_modes);
+        let text = Instructions::bound(&trigger.bound);
         self.bind(
             node,
             &text,
@@ -627,7 +631,7 @@ impl<'game> Projection<'game> {
                 node
             }
             Operation::Activation {
-                chosen_modes,
+                bound,
                 ability,
                 source,
                 x,
@@ -638,21 +642,12 @@ impl<'game> Projection<'game> {
                     chosen: targets,
                     clauses: target_req_indices,
                     divisions: target_divisions,
+                    ..
                 } = answers;
                 let effects = self.activation_effects(*source, ability);
-                let node = self.announce_activation(
-                    player,
-                    *source,
-                    program(&effects.selected(chosen_modes))?,
-                    *x,
-                );
-                self.bind(
-                    node,
-                    &Instructions::of(&effects, chosen_modes),
-                    targets,
-                    target_req_indices,
-                    target_divisions,
-                )?;
+                let (body, text) = Self::activation_text(bound, &effects)?;
+                let node = self.announce_activation(player, *source, body, *x);
+                self.bind(node, &text, targets, target_req_indices, target_divisions)?;
                 node
             }
         };
@@ -1297,14 +1292,14 @@ impl<'game> Projection<'game> {
         text: &Instructions<'_>,
         requirement: usize,
     ) -> Result<(), PolicyInputError> {
-        self.ask_target(text, requirement)?;
+        self.ask_target(text, text.cursor(requirement)?)?;
         self.target_offers(actions)
     }
 
     fn ask_target(
         &mut self,
         text: &Instructions<'_>,
-        requirement: usize,
+        requirement: crate::state::bound_program::ClauseId,
     ) -> Result<(), PolicyInputError> {
         let holder = self.holder.expect("targets belong to a spell or ability");
         let (span, slot) = text.binding(requirement, &self.nodes[holder].programs[0])?;
@@ -1321,7 +1316,7 @@ impl<'game> Projection<'game> {
         target: Target,
         remaining: i32,
     ) -> Result<(), PolicyInputError> {
-        (self.ask_text, self.ask_slot) = text.prompt(requirement)?;
+        (self.ask_text, self.ask_slot) = text.prompt(text.cursor(requirement)?)?;
         self.remaining = Some(remaining);
         self.ask_term = Some(AskTerm::Division);
         let focus = self.target(target);
@@ -1349,7 +1344,7 @@ impl<'game> Projection<'game> {
             Retargeted::Copy(copy) => copy.face.as_ref(),
             Retargeted::Stack(_) => None,
         };
-        let text = Instructions::stack(game, item, copy_face);
+        let text = Instructions::stack(item);
         let node = match object {
             Retargeted::Stack(target) => self.targets[target],
             Retargeted::Copy(copy) => {
@@ -1368,11 +1363,18 @@ impl<'game> Projection<'game> {
             .get(slot)
             .copied()
             .ok_or_else(|| PolicyInputError::projection("missing inherited target"))?;
+        let clause = |slot: usize| {
+            item.answers()
+                .clauses
+                .get(slot)
+                .copied()
+                .ok_or_else(|| PolicyInputError::projection("missing inherited clause"))
+        };
         let mut bind = |slot, target, label| {
             self.bind_target(
                 node,
                 &text,
-                item.target_clause(slot),
+                clause(slot)?,
                 target,
                 answer(label),
                 item.target_divisions().get(slot),
@@ -1383,7 +1385,7 @@ impl<'game> Projection<'game> {
             bind(slot, target, AnswerLabel::Selected)?;
         }
         self.ask_on(node);
-        self.ask_target(&text, item.target_clause(slot))?;
+        self.ask_target(&text, clause(slot)?)?;
         self.offers(actions, |view, action| {
             let (role, target) = match action {
                 Action::ChooseTarget { target, .. } => (None, *target),
@@ -1506,7 +1508,7 @@ impl<'game> Projection<'game> {
         let node = self.announced_ability(
             trigger.controller,
             Some(self.game.pending_trigger_definition(trigger)),
-            program(&rule.shown(trigger.final_modes()))?,
+            program(&trigger.shown(rule))?,
             trigger.x,
         );
         if let Some(source) = trigger.source_object() {
@@ -1546,7 +1548,7 @@ impl<'game> Projection<'game> {
                     .ok_or_else(|| PolicyInputError::projection("missing trigger modes"))?;
                 return self.modes(actions, &modes.modes, &[], None);
             }
-            let text = Instructions::of(rule.program, &trigger.chosen_modes);
+            let text = Instructions::bound(&trigger.bound);
             self.bind(
                 node,
                 &text,
@@ -1554,7 +1556,7 @@ impl<'game> Projection<'game> {
                 &trigger.targets.answers.clauses,
                 &[],
             )?;
-            return self.choose_target(actions, &text, trigger.targets.clause);
+            return self.choose_target(actions, &text, trigger.targets.cursor);
         }
         self.ask_term = Some(AskTerm::Triggers);
         self.offers(actions, |_, action| {
@@ -1987,6 +1989,9 @@ impl<'game> Projection<'game> {
                 }
                 Decision::AssignCombatDamage { pass, assigned, .. } => {
                     return self.combat_damage(*pass, assigned, actions);
+                }
+                Decision::AllocateRedirection(allocation) => {
+                    return self.redirection_allocation(&suspended.frame, allocation, actions);
                 }
                 Decision::OrderReplacement { candidates, .. } => {
                     return self.replacement_order(&suspended.frame, candidates, actions);
@@ -2536,17 +2541,16 @@ impl<'game> Projection<'game> {
                     source,
                     ability,
                     x,
-                    chosen_modes,
+                    bound,
                     ..
                 }),
                 _,
             ) => {
                 self.ask_term = Some(AskTerm::Unattach);
-                let text = if chosen_modes.is_empty() {
+                let text = if bound.mode_count() == 0 {
                     self.activation_program(*source, ability, None)?
                 } else {
-                    let effects = self.activation_effects(*source, ability);
-                    program(&effects.selected(chosen_modes))?
+                    program(&bound.displayed())?
                 };
                 self.announce_activation(*player, *source, text, *x);
                 self.offers(actions, |view, action| {
@@ -2698,7 +2702,7 @@ impl<'game> Projection<'game> {
                 let effects = self.activation_effects(t.source, &t.ability);
                 let node =
                     self.announce_activation(t.player, t.source, program(effects.as_ref())?, t.x);
-                for &mode in &t.chosen_modes {
+                for mode in t.bound.modes() {
                     self.nodes[node].programs.push(vec![
                         TextTerm::ChosenMode.word(),
                         (TokenKind::Integer as u16, mode as i32),
@@ -2730,12 +2734,12 @@ impl<'game> Projection<'game> {
             }
             (Some(PendingChoice::ChooseTargets { targeting: t, .. }), _) => {
                 let text = self.spell_targeting(t)?;
-                self.choose_target(actions, &text, t.targets.clause)
+                self.choose_target(actions, &text, t.targets.cursor)
             }
             (Some(PendingChoice::ActivatedTarget(t)), _) => {
                 let effects = self.activation_effects(t.source, &t.ability);
                 let text = self.activation_targeting(t, &effects)?;
-                self.choose_target(actions, &text, t.targets.clause)
+                self.choose_target(actions, &text, t.targets.cursor)
             }
             (
                 Some(PendingChoice::DivideAmount {
@@ -2749,14 +2753,14 @@ impl<'game> Projection<'game> {
             ) => {
                 let effects;
                 let (text, requirement) = match parent.as_ref() {
-                    DivisionParent::Spell(t) => (self.spell_targeting(t)?, t.targets.clause),
+                    DivisionParent::Spell(t) => (self.spell_targeting(t)?, t.targets.cursor),
                     DivisionParent::Activation(t) => {
                         effects = self.activation_effects(t.source, &t.ability);
-                        (self.activation_targeting(t, &effects)?, t.targets.clause)
+                        (self.activation_targeting(t, &effects)?, t.targets.cursor)
                     }
                     DivisionParent::Trigger { targets, .. } => (
                         self.trigger_targeting(&targets.answers.divisions)?,
-                        targets.clause,
+                        targets.cursor,
                     ),
                 };
                 self.divide_targets(

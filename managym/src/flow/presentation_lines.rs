@@ -425,6 +425,7 @@ impl Game {
                 target,
                 amount,
                 combat: false,
+                ..
             } => {
                 let target = match target {
                     DamageTarget::Player(p) => Target::Player(*p),
@@ -590,7 +591,9 @@ impl Game {
             },
             DieRolled { .. } => return vec![],
             Connived { .. } => return vec![],
-            RingTempted { .. } | Investigated { .. } => return vec![],
+            RingTempted { .. } | Investigated { .. } | Foraged { .. } | GaveGift { .. } => {
+                return vec![]
+            }
             Surveilled { player } => Kind::Looked {
                 player: seat(*player),
                 action: LookAction::Surveil,

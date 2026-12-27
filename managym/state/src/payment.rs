@@ -72,6 +72,9 @@ pub enum How {
     CounterRemoved(crate::permanent::CounterKind),
     /// An Equipment unattached from the source to pay a cost (CR 701.3d).
     Unattached,
+    /// A card shown from hand to pay a cost (CR 701.20a), distinct from
+    /// beholding (CR 701.4a).
+    Revealed,
 }
 
 impl How {

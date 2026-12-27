@@ -12,7 +12,7 @@ use crate::{
         statics::{Asker, Characteristics, LayerBoard},
     },
     state::{
-        ability::{Ability, TargetSpec, TriggerCondition, TriggerSubject},
+        ability::{TargetSpec, TriggerCondition, TriggerSubject, TriggeredAbility},
         card::StateBasedAction,
         effect::Modification,
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
@@ -614,7 +614,7 @@ impl Game {
     /// yet left the stack, which keeps it from being put into a graveyard.
     fn defeat_trigger_pending(&self, battle: ObjectId) -> bool {
         let object = self.state.live(battle);
-        let defeat = |source: Option<ObjectId>, source_ref, inline: &Option<Box<_>>| {
+        let defeat = |source: Option<ObjectId>, source_ref, inline: &Option<std::sync::Arc<_>>| {
             source == Some(battle)
                 && source_ref == object
                 && matches!(
@@ -650,7 +650,7 @@ impl Game {
                 && inline.is_none()
                 && matches!(
                     self.state[saga].abilities.get(index),
-                    Some(Ability::Triggered { condition, .. }) if wanted(condition)
+                    Some(TriggeredAbility { condition, .. }) if wanted(condition)
                 )
         };
         self.state.pending_triggers.iter().any(|trigger| {

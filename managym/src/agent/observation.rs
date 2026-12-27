@@ -1,5 +1,4 @@
 mod permanent;
-use crate::flow::spell_program::SpellProgram;
 pub use permanent::{CharacteristicsData, PermanentData};
 
 use crate::cards::names::NameOption;
@@ -402,6 +401,10 @@ pub struct CastPermissionData {
     /// Ends as the permitted player's next end step begins.
     #[serde(default)]
     pub until_your_next_end_step: bool,
+    /// Ends as this player's next turn begins (CR 502.1): the effect's
+    /// controller, who need not be the permitted player.
+    #[serde(default)]
+    pub until_next_turn_of: Option<i32>,
     /// Playing a card through this grant ends the rest of the group one
     /// instruction issued ("you may play one of them").
     #[serde(default)]
@@ -878,7 +881,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 122] = [
+pub const MODIFICATION_NAMES: [&str; 126] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -1001,6 +1004,10 @@ pub const MODIFICATION_NAMES: [&str; 122] = [
     "CreaturesAttackEachCombat",
     "AttackTax",
     "ExtraLoyaltyActivations",
+    Restriction::CantAttackYouOrPlaneswalkers.name(),
+    "ExileLibraryInsteadOfPayLife",
+    "CantActivate",
+    "CantPlayFromHand",
 ];
 
 impl ContinuousEffectData {
@@ -1111,6 +1118,7 @@ impl ContinuousEffectData {
             }
             Modification::LoyaltyAtInstantSpeed(_)
             | Modification::CantCast(_)
+            | Modification::CantActivate(_)
             | Modification::CantCastMoreThan { .. }
             | Modification::CantDrawMoreThan(_)
             | Modification::SourcesDamageCantBePrevented { .. }
@@ -1224,12 +1232,14 @@ impl ContinuousEffectData {
             | Modification::CreatureRule(_)
             | Modification::BlockRestriction(_)
             | Modification::PayLifeToAddMana
+            | Modification::ExileLibraryInsteadOfPayLife
             | Modification::LifeTotalCantChange
             | Modification::CantGainLife
             | Modification::CantDraw
             | Modification::OpponentEffectsCantCauseDiscard
             | Modification::OpponentEffectsCantCauseSacrifice
             | Modification::CastOnlyFromHand
+            | Modification::CantPlayFromHand
             | Modification::CastOnlyAsSorcery
             | Modification::CantCastOrActivateNonmana
             | Modification::CantCastOrActivate
@@ -1270,11 +1280,17 @@ impl ContinuousEffectData {
             return;
         };
         if let Some((dest, _)) = replacement.redirection() {
-            let name = game.observed_object_name(dest);
+            let name = match dest {
+                crate::state::card::RedirectTarget::ExactPlayer(player) => {
+                    game.state.players[player.0].name.to_string()
+                }
+                crate::state::card::RedirectTarget::Exact(dest) => game.observed_object_name(dest),
+                crate::state::card::RedirectTarget::Selected => return,
+            };
             self.description = self
                 .description
                 .take()
-                .map(|text| text.replace("the chosen permanent", &name));
+                .map(|text| text.replace("the chosen target", &name));
         }
         if let ReplacementEffect::ModifyDamage {
             source: DamageSource::Exact(source),
@@ -2204,7 +2220,7 @@ impl Observation {
     fn rank_graveyards(&mut self, game: &Game) {
         if !game
             .history_reads()
-            .reads(crate::flow::history_reads::HistoryReads::GRAVEYARD_ORDER)
+            .reads(crate::flow::history_reads::HistoryMask::GRAVEYARD_ORDER)
         {
             return;
         }
@@ -2935,20 +2951,18 @@ impl Observation {
                     StackObject::Spell(spell) => {
                         let card = &game.state[spell.object];
                         let mut details = Vec::new();
-                        if spell.chosen_modes.len() > 1 {
+                        if spell.bound.mode_count() > 1 {
                             use super::ability_description::effects_description;
-                            // Each mode numbers its own target clauses (CR 700.2).
-                            let costs = &spell.announced_costs;
-                            let chosen = &spell.chosen_modes;
-                            details.push(match card.spell_modes() {
-                                Some(modes) if costs.spliced().next().is_none() => modes
-                                    .selected_modes(chosen)
-                                    .map(effects_description)
+                            details.push(if spell.bound.has_splice() {
+                                effects_description(&spell.bound.displayed())
+                            } else {
+                                spell
+                                    .bound
+                                    .segments()
+                                    .iter()
+                                    .map(|segment| effects_description(segment.effects()))
                                     .collect::<Vec<_>>()
-                                    .join(". "),
-                                _ => effects_description(
-                                    &SpellProgram::new(card, chosen, costs).effects(),
-                                ),
+                                    .join(". ")
                             });
                         }
                         if spell.answers.divisions.iter().any(|&amount| amount > 0) {
@@ -2969,9 +2983,9 @@ impl Observation {
                         (!details.is_empty())
                             .then(|| format!("{} — {}", card.name, details.join("; ")))
                     }
-                    StackObject::ActivatedAbility(a) => {
-                        Some(super::ability_description::effects_description(&a.effects))
-                    }
+                    StackObject::ActivatedAbility(a) => Some(
+                        super::ability_description::effects_description(&a.bound.displayed()),
+                    ),
                     StackObject::TriggeredAbility(a) => {
                         let mut text = descriptions.stacked(game, a);
                         if let Some(event) = a
@@ -3016,17 +3030,7 @@ impl Observation {
                     .map(|lki| lki.presentation_id.0 as i32),
                 _ => None,
             },
-            chosen_mode: match stack_object {
-                StackObject::Spell(spell) => {
-                    crate::state::ability::single_mode(&spell.chosen_modes)
-                }
-                StackObject::TriggeredAbility(trigger) => {
-                    crate::state::ability::single_mode(&trigger.chosen_modes)
-                }
-                StackObject::ActivatedAbility(a) => {
-                    crate::state::ability::single_mode(&a.chosen_modes)
-                }
-            },
+            chosen_mode: crate::state::ability::single_mode(&stack_object.bound().chosen_modes()),
             ability_index: shown_source
                 .then(|| stack_object.ability_index())
                 .flatten()
@@ -3044,7 +3048,7 @@ impl Observation {
             kicked: stack_object.kicked(),
             buyback: matches!(stack_object, StackObject::Spell(spell) if spell.announced_costs.was_buyback_paid()),
             evidence_collected: matches!(stack_object, StackObject::Spell(spell) if spell.announced_costs.was_evidence_collected()),
-            cast_condition_met: matches!(stack_object, StackObject::Spell(spell) if spell.cast_condition_met),
+            cast_condition_met: matches!(stack_object, StackObject::Spell(spell) if spell.cast_condition_met()),
             additional_cost_count: game
                 .stack_additional_count(stack_object)
                 .map_or(0, |(_, n)| n),
@@ -3409,6 +3413,8 @@ impl Observation {
             | GameEvent::Connived { .. }
             | GameEvent::RingTempted { .. }
             | GameEvent::Investigated { .. }
+            | GameEvent::Foraged { .. }
+            | GameEvent::GaveGift { .. }
             | GameEvent::AttackersDeclared { .. }
             | GameEvent::AttackersUnblocked { .. }
             | GameEvent::BlocksAssigned(_)
@@ -3736,8 +3742,17 @@ impl Observation {
                     ) => {
                         return candidates
                             .get(*mode)
-                            .and_then(|candidate| visible.reference(candidate.focus()).object)
-                            .map(|id| PublicId(id as u32))
+                            .and_then(|candidate| match candidate.focus() {
+                                crate::flow::proposed_event::ReplacementFocus::Object(object) => {
+                                    visible
+                                        .reference(object)
+                                        .object
+                                        .map(|id| PublicId(id as u32))
+                                }
+                                crate::flow::proposed_event::ReplacementFocus::Player(player) => {
+                                    Some(game.state.players[player.0].id)
+                                }
+                            })
                             .into_iter()
                             .collect();
                     }
@@ -3764,6 +3779,27 @@ impl Observation {
                         Action::ChooseMode { .. },
                         Some(Decision::PartitionPiles { looked, next, .. }),
                     ) => return smallvec![game.observed_object_id(looked[*next])],
+                    // A redirected amount is about the recipient losing it
+                    // and the destination taking it.
+                    (
+                        Action::ChooseMode { .. },
+                        Some(Decision::AllocateRedirection(allocation)),
+                    ) => {
+                        return allocation
+                            .current()
+                            .map(|recipient| recipient.target)
+                            .into_iter()
+                            .chain([allocation.destination])
+                            .filter_map(|target| match target {
+                                crate::flow::proposed_event::ProposedDamageTarget::Object(
+                                    object,
+                                ) => game.state.permanent_of(object),
+                                _ => None,
+                            })
+                            .filter_map(|permanent| game.state.permanents[permanent].as_ref())
+                            .map(|permanent| permanent.id)
+                            .collect();
+                    }
                     // An amount of combat damage is about the attacker
                     // assigning it and the blocker receiving it.
                     (

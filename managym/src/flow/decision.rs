@@ -4,6 +4,7 @@
 // action arrives. The suspended state (remaining effects + the pending
 // decision) lives on GameState so clones/forks carry it.
 
+use crate::state::bound_program::{ClauseId, ClauseLayout};
 use crate::state::card::SpellProfile;
 #[cfg(test)]
 use crate::state::player::ManaFloats;
@@ -26,13 +27,14 @@ use crate::{
     flow::{
         event::GameEvent,
         game::{CastChoices, Game},
-        history_reads::HistoryReads,
+        history_reads::HistoryMask,
         identity::LatestAppearance,
         knowledge::Announcement,
         payment::{CostComponent, LifeCost, LifePayment, Payment, PaymentProgress},
         proposed_event::{
             BatchProgress, DiscardCause, EntryFace, EventBatch, EventBinding, EventResult,
-            LibraryDeparture, ProposedEvent, ReplacementCandidate, ZoneEntry,
+            LibraryDeparture, ProposedEvent, RedirectionAllocation, ReplacementCandidate,
+            ZoneEntry,
         },
         retarget::Retargeted,
         sba::SbaProgress,
@@ -343,14 +345,69 @@ impl FrameCompletion {
 /// A chosen target's clause and eligibility at resolution start (CR 608.2b).
 /// Keep illegal slots: positional instructions must not reinterpret another
 /// chosen object as the final target. Presence is checked separately on use.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ResolutionTarget {
     pub target: Target,
-    pub requirement: usize,
+    pub clause: ClauseId,
     pub legal: bool,
-    /// Announced divided share for this slot (CR 601.2d, 602.2b); 0 when undivided.
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    /// Announced divided share for this slot (CR 601.2d, 602.2b).
     pub division: i32,
+}
+
+/// Slots and cursor share the same scope through nested choices. A splice
+/// keeps its segment identity even though its queue addresses one segment.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FrameTargets {
+    pub slots: Vec<ResolutionTarget>,
+    pub active: ClauseId,
+    pub layout: ClauseLayout,
+}
+
+impl FrameTargets {
+    pub fn clause_id(&self, index: usize) -> Option<ClauseId> {
+        self.layout.clause_id(index, self.active.segment)
+    }
+}
+
+#[derive(serde::Serialize)]
+struct WireTarget {
+    target: Target,
+    requirement: usize,
+    legal: bool,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    division: i32,
+}
+
+impl ResolutionTarget {
+    fn wire(self, layout: &ClauseLayout) -> WireTarget {
+        WireTarget {
+            target: self.target,
+            requirement: layout.flat(self.clause).unwrap_or_default(),
+            legal: self.legal,
+            division: self.division,
+        }
+    }
+}
+
+impl serde::Serialize for FrameTargets {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(None)?;
+        let targets: smallvec::SmallVec<[_; 2]> = self
+            .slots
+            .iter()
+            .map(|slot| slot.wire(&self.layout))
+            .collect();
+        map.serialize_entry("targets", targets.as_slice())?;
+        map.serialize_entry(
+            "active_requirement",
+            &self.layout.flat(self.active).unwrap_or_default(),
+        )?;
+        if let Some(bases) = self.layout.requirement_bases() {
+            map.serialize_entry("requirement_bases", &bases)?;
+        }
+        map.end()
+    }
 }
 
 /// Exact battlefield appearance retained by a Move. Frames and their forks
@@ -479,8 +536,11 @@ pub struct EffectFrame {
     )]
     pub announced_costs: crate::state::stack_object::AnnouncedCosts,
     /// CR 601.2i: the spell's "as you cast" condition held as it was cast.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub cast_condition_met: bool,
+    #[serde(
+        rename = "cast_condition_met",
+        skip_serializing_if = "crate::state::is_zero"
+    )]
+    pub cast_conditions: crate::state::bound_program::CastConditions,
     /// The resolving spell's or ability's announced X; 0 without one.
     pub x: i32,
     /// Payments made by the resolving repeatable `OptionalPayment` (CR 118.12).
@@ -580,6 +640,11 @@ pub struct EffectFrame {
     /// card's position. A nested selection names its own pool, never this.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub selected_library_top: bool,
+    /// CR 101.4: each player chose among the objects they control, so the
+    /// object's controller (not the resolving player) performed what is done to
+    /// it, e.g. tapping it (CR 701.26a).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub selected_by_each: bool,
     /// Coins that came up heads in the scope's latest flip (CR 705.1).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub heads: i32,
@@ -611,12 +676,8 @@ pub struct EffectFrame {
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub amassed: Option<ObjectId>,
     /// Chosen slots, with eligibility retained across instructions and choices.
-    pub targets: Vec<ResolutionTarget>,
-    pub active_requirement: usize,
-    /// A modal spell's `ClauseTarget(i)` is local to its bullet: the global
-    /// requirement index where each requirement's bullet starts (CR 700.2).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub requirement_bases: Option<Box<[usize]>>,
+    #[serde(flatten)]
+    pub targets: FrameTargets,
     /// Trigger-context object: the triggering event's object, never a chosen
     /// target or the source's attachment.
     #[serde(rename = "context_target")]
@@ -670,10 +731,26 @@ fn serialize_ability_index<S: serde::Serializer>(
 }
 
 /// Runtime progress through one authored `ForEachTarget`, not another program.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TargetIteration {
+    pub layout: ClauseLayout,
     pub remaining: VecDeque<ResolutionTarget>,
     pub effects: Vec<Effect>,
+}
+
+impl serde::Serialize for TargetIteration {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let mut state = serializer.serialize_struct("TargetIteration", 2)?;
+        let remaining: smallvec::SmallVec<[_; 2]> = self
+            .remaining
+            .iter()
+            .map(|slot| slot.wire(&self.layout))
+            .collect();
+        state.serialize_field("remaining", remaining.as_slice())?;
+        state.serialize_field("effects", &self.effects)?;
+        state.end()
+    }
 }
 
 fn is_no_player(seats: &[bool; 2]) -> bool {
@@ -761,7 +838,7 @@ impl EffectFrame {
             triggering_amount: 0,
             triggering_modes: 0,
             announced_costs: Default::default(),
-            cast_condition_met: false,
+            cast_conditions: Default::default(),
             x: 0,
             times_paid: 0,
             spent: Default::default(),
@@ -784,6 +861,7 @@ impl EffectFrame {
             unselected: Vec::new(),
             selected_revealed: false,
             selected_library_top: false,
+            selected_by_each: false,
             heads: 0,
             die_result: 0,
             counters_put: false,
@@ -796,9 +874,7 @@ impl EffectFrame {
             chosen: None,
             created: Vec::new(),
             amassed: None,
-            targets: Vec::new(),
-            active_requirement: 0,
-            requirement_bases: None,
+            targets: FrameTargets::default(),
             context: None,
             attached: None,
             entered_attached_to: None,
@@ -814,15 +890,10 @@ impl EffectFrame {
     }
 
     pub(super) fn child_scope(&self, effects: Vec<Effect>) -> Self {
-        self.child_scope_with_targets(effects, self.targets.clone(), self.active_requirement)
+        self.child_scope_with_targets(effects, self.targets.clone())
     }
 
-    fn child_scope_with_targets(
-        &self,
-        effects: Vec<Effect>,
-        targets: Vec<ResolutionTarget>,
-        active_requirement: usize,
-    ) -> Self {
+    fn child_scope_with_targets(&self, effects: Vec<Effect>, targets: FrameTargets) -> Self {
         Self {
             resolving_controller: self.resolving_controller,
             program: self.program.clone(),
@@ -831,6 +902,7 @@ impl EffectFrame {
             unselected: self.unselected.clone(),
             selected_revealed: self.selected_revealed,
             selected_library_top: self.selected_library_top,
+            selected_by_each: self.selected_by_each,
             selected_from: self.selected_from.clone(),
             chosen_value: self.chosen_value.clone(),
             accepting: self.accepting,
@@ -843,12 +915,10 @@ impl EffectFrame {
             triggering_amount: self.triggering_amount,
             triggering_modes: self.triggering_modes,
             announced_costs: self.announced_costs.clone(),
-            cast_condition_met: self.cast_condition_met,
+            cast_conditions: self.cast_conditions,
             x: self.x,
             spent: self.spent.clone(),
             targets,
-            active_requirement,
-            requirement_bases: self.requirement_bases.clone(),
             context: self.context,
             attached: self.attached,
             entered_attached_to: self.entered_attached_to,
@@ -931,6 +1001,7 @@ impl EffectFrame {
         child.unselected = unselected;
         child.selected_revealed = false;
         child.selected_library_top = false;
+        child.selected_by_each = false;
         child.selected_from = from;
         child.iterating_colors = self.iterating_colors;
         child.counters_put = self.counters_put;
@@ -954,13 +1025,14 @@ impl EffectFrame {
         let effects = iteration.effects.clone();
         let mut child = self.child_scope_with_targets(
             effects,
-            vec![ResolutionTarget {
-                requirement: 0,
-                ..target
-            }],
-            0,
+            FrameTargets {
+                slots: vec![ResolutionTarget {
+                    clause: ClauseId::default(),
+                    ..target
+                }],
+                ..Default::default()
+            },
         );
-        child.requirement_bases = None;
         child.completion = FrameCompletion::Frame(Box::new(self));
         child
     }
@@ -972,27 +1044,20 @@ impl EffectFrame {
         }
     }
 
-    /// The first requirement of the active requirement's bullet.
-    pub(super) fn clause_base(&self) -> usize {
-        self.requirement_bases
-            .as_deref()
-            .and_then(|bases| bases.get(self.active_requirement).copied())
-            .unwrap_or(0)
-    }
-
     pub(super) fn legal_slots(
         &self,
-        requirement: Option<usize>,
+        requirement: Option<ClauseId>,
     ) -> impl Iterator<Item = ResolutionTarget> + Clone + '_ {
         self.targets
+            .slots
             .iter()
             .copied()
-            .filter(move |slot| slot.legal && requirement.is_none_or(|i| slot.requirement == i))
+            .filter(move |slot| slot.legal && requirement.is_none_or(|i| slot.clause == i))
     }
 
     /// Eligible chosen slots for the active clause, in original order.
     pub fn active_targets(&self) -> impl Iterator<Item = ResolutionTarget> + Clone + '_ {
-        self.legal_slots(Some(self.active_requirement))
+        self.legal_slots(Some(self.targets.active))
     }
 
     /// The legal announced slots named by a selector, before checking presence.
@@ -1002,9 +1067,11 @@ impl EffectFrame {
         selector: &ObjectSelector,
     ) -> Option<impl Iterator<Item = ResolutionTarget> + '_> {
         let (requirement, limit) = match selector {
-            ObjectSelector::Target(_) => (Some(self.active_requirement), 1),
-            ObjectSelector::Targets => (Some(self.active_requirement), usize::MAX),
-            ObjectSelector::ClauseTarget(index) => (Some(self.clause_base() + *index), usize::MAX),
+            ObjectSelector::Target(_) => (Some(self.targets.active), 1),
+            ObjectSelector::Targets => (Some(self.targets.active), usize::MAX),
+            ObjectSelector::ClauseTarget(index) => {
+                (Some(self.targets.active.sibling(*index)?), usize::MAX)
+            }
             ObjectSelector::AllTargets => (None, usize::MAX),
             _ => return None,
         };
@@ -1561,6 +1628,9 @@ pub enum Decision {
         player: PlayerId,
         candidates: Vec<ReplacementCandidate>,
     },
+    /// CR 614.9: divide a depleting redirection shield among simultaneous
+    /// damage to several recipients. Boxed to keep `Decision` small.
+    AllocateRedirection(Box<RedirectionAllocation>),
     /// "You may have this creature enter as a copy of [a creature]" (CR
     /// 707.5): the entering card's controller chooses one of `candidates`
     /// or declines before its move commits; the copy's own entry
@@ -1791,10 +1861,13 @@ pub enum Decision {
         predicate: CardPredicate,
         optional: bool,
     },
-    /// The next unanswered card is looked[next]. The owner splits private
-    /// piles, and the owner's opponent splits public piles.
+    /// The next unanswered card is looked[next]. The owner splits unless the
+    /// separation is public and the card does not name its controller as the
+    /// splitter (`controller_splits`), in which case the owner's opponent splits.
     PartitionPiles {
         player: PlayerId,
+        /// Whose cards (or permanents) are being separated.
+        owner: PlayerId,
         /// Who then chooses a pile.
         chooser: PlayerId,
         looked: Vec<ObjectId>,
@@ -2018,6 +2091,7 @@ impl Decision {
     pub fn player(&self) -> PlayerId {
         match self {
             Decision::Payment(payment) | Decision::Behold(payment) => payment.player,
+            Decision::AllocateRedirection(allocation) => allocation.player,
             Decision::OrderMeldedCards { player, .. }
             | Decision::AssignCombatDamage { player, .. }
             | Decision::Proliferate { player, .. }
@@ -2091,12 +2165,10 @@ impl Decision {
                 ..
             } => None,
             Self::PartitionPiles {
-                player,
+                owner: player,
                 looked,
-                public: true,
                 ..
-            } => Some((PlayerId(1 - player.0), looked)),
-            Self::PartitionPiles { player, looked, .. }
+            }
             | Self::ChoosePile {
                 owner: player,
                 looked,
@@ -2143,6 +2215,7 @@ impl Decision {
             | Self::OrderSpellCopies { .. }
             | Self::AssignCombatDamage { .. }
             | Self::OrderReplacement { .. }
+            | Self::AllocateRedirection(_)
             | Self::EnterAttacking { .. }
             | Self::OrderEntryChoices { .. }
             | Self::ChooseEntryValue { .. }
@@ -2427,9 +2500,7 @@ impl Game {
                 if !self.can_pay_life(player, life) {
                     return Err(AgentError("unpayable life".into()));
                 }
-                if life > 0 {
-                    self.change_life(player, -(life as i32));
-                }
+                self.pay_life(player, life);
                 ValueChoice::Number(life)
             }
             kind @ (ValueChoiceKind::NoncreatureCardType | ValueChoiceKind::CardType) => {
@@ -2676,6 +2747,7 @@ impl Game {
             ));
             return None;
         }
+        let by_each = !walk.by_you && walk.own;
         let SelectionWalk {
             mut chosen,
             mut unchosen,
@@ -2691,6 +2763,7 @@ impl Game {
         unchosen.retain(|object| !chosen.contains(object));
         unchosen.retain(|object| seen.insert(*object));
         frame.select_scope(chosen, unchosen, None, effects);
+        frame.selected_by_each = by_each;
         None
     }
 
@@ -2939,10 +3012,10 @@ impl Game {
     }
 
     fn graveyard_order(&self, results: &[EventResult]) -> Option<Decision> {
-        if results.len() < 2 || !self.history_reads().reads(HistoryReads::GRAVEYARD_ORDER) {
+        if results.len() < 2 || !self.history_reads().reads(HistoryMask::GRAVEYARD_ORDER) {
             return None;
         }
-        let predicates = HistoryReads::graveyard_order_predicates();
+        let predicates = HistoryMask::graveyard_order_predicates();
         let mut owners = [self.active_player(), self.non_active_player()]
             .into_iter()
             .filter_map(|player| {
@@ -3421,6 +3494,7 @@ impl Game {
                                     cast_from,
                                     cast_keyword: frame.spent.cast_keyword(),
                                     gift_recipient: stack_spell.gift_recipient,
+                                    cast_spell: self.spell_was_cast(stack_spell).then_some(object),
                                 };
                                 (
                                     ZoneType::Battlefield,
@@ -3964,6 +4038,18 @@ impl Game {
                     .collect(),
                 focus: source_focus(),
             },
+            Decision::AllocateRedirection(allocation) => ActionSpace {
+                player: Some(allocation.player),
+                kind: ActionSpaceKind::Modal,
+                actions: allocation
+                    .range()
+                    .map(|amount| Action::ChooseMode {
+                        player: allocation.player,
+                        mode: amount as usize,
+                    })
+                    .collect(),
+                focus: source_focus(),
+            },
             Decision::EnterAttacking {
                 player,
                 object,
@@ -4105,6 +4191,7 @@ impl Game {
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::CollectEvidence { .. }
+                        | CostComponent::Forage { .. }
                         | CostComponent::RemoveCounters {
                             choosing_from: None,
                             ..
@@ -4817,14 +4904,17 @@ impl Game {
             *self.state.suspended_decision_mut() = Some(suspended);
             return Err(AgentError("illegal replacement".into()));
         };
-        self.choose_replacement(
-            suspended
-                .frame
-                .batch
-                .as_mut()
-                .expect("retained event batch"),
-            candidate,
-        );
+        let batch = suspended
+            .frame
+            .batch
+            .as_mut()
+            .expect("retained event batch");
+        if let Some(allocation) = self.redirection_allocation(batch, batch.cursor, candidate) {
+            suspended.decision = Decision::AllocateRedirection(Box::new(allocation));
+            *self.state.suspended_decision_mut() = Some(suspended);
+            return Ok(());
+        }
+        self.choose_replacement(batch, candidate);
         self.run_payment_frame(suspended.frame)
     }
 
@@ -5104,7 +5194,7 @@ impl Game {
                         }
                         let bid = bid.as_mut().expect("guarded");
                         if life > 0 {
-                            self.change_life(*player, -(life as i32));
+                            self.pay_life(*player, life);
                             bid.totals[player.0] += life;
                             bid.passes = 0;
                         } else {
@@ -5184,6 +5274,23 @@ impl Game {
             }
             (Decision::OrderReplacement { .. }, Action::ChooseMode { mode, .. }) => {
                 self.apply_replacement_order(suspended, *mode)
+            }
+            (Decision::AllocateRedirection(allocation), Action::ChooseMode { mode, .. }) => {
+                if !u32::try_from(*mode).is_ok_and(|amount| allocation.assign(amount)) {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Err(AgentError("illegal redirection amount".into()));
+                }
+                if allocation.is_complete() {
+                    let batch = suspended
+                        .frame
+                        .batch
+                        .as_mut()
+                        .expect("retained event batch");
+                    self.commit_redirection(batch, allocation);
+                    return self.run_payment_frame(suspended.frame);
+                }
+                *self.state.suspended_decision_mut() = Some(suspended);
+                Ok(())
             }
             (
                 Decision::ChoosePaymentX {
@@ -5304,6 +5411,7 @@ impl Game {
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::CollectEvidence { .. }
+                        | CostComponent::Forage { .. }
                         | CostComponent::RemoveCounters {
                             choosing_from: None,
                             ..
@@ -5505,7 +5613,7 @@ impl Game {
                             *self.state.suspended_decision_mut() = Some(suspended);
                             return Err(AgentError("cannot tap the source".into()));
                         };
-                        self.tap_permanent(permanent, false);
+                        self.tap_permanent(permanent, false, Some(payment.player));
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
@@ -6172,7 +6280,8 @@ impl Game {
             }
             (
                 Decision::PartitionPiles {
-                    player,
+                    player: _,
+                    owner,
                     chooser,
                     looked,
                     next,
@@ -6188,7 +6297,7 @@ impl Game {
                 *next += 1;
                 if *next == looked.len() {
                     let chooser = *chooser;
-                    let owner = if *public { chooser } else { *player };
+                    let owner = *owner;
                     if *outcome == PileOutcome::HandOrGraveyard {
                         // A private split reveals membership without revealing library order.
                         face_up.sort_unstable_by_key(|id| (self.state[*id].definition_id, *id));
@@ -6807,6 +6916,8 @@ impl Game {
         if offer.remaining == Some(0)
             || self.nonmana_priority_locked(player)
             || self.casts_only_as_sorcery(player)
+            || (offer.cards == OfferedCards::Zone(ZoneType::Hand)
+                && self.cant_play_from_hand(player))
             || (offer.cards != OfferedCards::Zone(ZoneType::Hand)
                 && self.casts_only_from_hand(player))
         {
@@ -6817,6 +6928,11 @@ impl Game {
         let prohibitions = &board.play_rules[player.0].cast_prohibitions;
         let mut candidates = Vec::new();
         for object in objects {
+            if self.state.zones.zone_of(object) == Some(ZoneType::Hand)
+                && self.cant_play_from_hand(player)
+            {
+                continue;
+            }
             let definition = &self.state[object];
             let profiles = if offer.transformed {
                 // A modal back is cast as itself, never transformed (CR 712.8b).
@@ -6867,7 +6983,11 @@ impl Game {
             return Vec::new();
         }
         let mut lands = Vec::new();
+        let hand_barred = self.cant_play_from_hand(player);
         for object in self.resolution_offered_objects(player, offer) {
+            if hand_barred && self.state.zones.zone_of(object) == Some(ZoneType::Hand) {
+                continue;
+            }
             let definition = &self.state[object];
             for profile in definition.spell_profiles() {
                 let cast = CastChoices {
@@ -8377,6 +8497,7 @@ mod payment_tests {
             predicate: CardPredicate::default(),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         });
         let names = ["Island", "Plains", "Swamp"];
         for board in [2, 3] {
@@ -8613,7 +8734,7 @@ mod payment_tests {
             }
 
             game.state.players[0].life = 1;
-            game.tap_permanent(island, false);
+            game.tap_permanent(island, false, None);
             game.tick().unwrap();
             assert_eq!(game.action_space().unwrap().actions, [decline.clone()]);
             let hash = game.state.deterministic_hash();
@@ -9084,16 +9205,17 @@ mod iteration_tests {
 
     fn iteration(count: i32) -> EffectFrame {
         let mut frame = EffectFrame::new(PlayerId(0), vec![]);
-        frame.active_requirement = 2;
-        frame.targets = (1..=count)
+        frame.targets.active = super::ClauseId::new(0, 2);
+        frame.targets.slots = (1..=count)
             .map(|division| ResolutionTarget {
                 target: Target::Player(PlayerId((division % 2) as usize)),
-                requirement: 2,
+                clause: super::ClauseId::new(0, 2),
                 legal: true,
                 division,
             })
             .collect();
         frame.iteration = Some(Box::new(TargetIteration {
+            layout: Default::default(),
             remaining: frame.active_targets().collect(),
             effects: vec![],
         }));
@@ -9105,13 +9227,13 @@ mod iteration_tests {
         let mut frame = iteration(2);
         frame.cards_drawn = 3;
         let targets = frame.targets.clone();
-        for &slot in &targets {
+        for &slot in &targets.slots {
             let mut child = frame.next_iteration();
-            assert_eq!(child.active_requirement, 0);
+            assert_eq!(child.targets.active, Default::default());
             assert_eq!(
-                child.targets,
+                child.targets.slots,
                 [ResolutionTarget {
-                    requirement: 0,
+                    clause: Default::default(),
                     ..slot
                 }]
             );
@@ -9122,7 +9244,7 @@ mod iteration_tests {
             };
             frame = *parent;
             assert_eq!(frame.targets, targets);
-            assert_eq!(frame.active_requirement, 2);
+            assert_eq!(frame.targets.active, super::ClauseId::new(0, 2));
             assert_eq!(frame.cards_drawn, 3);
         }
         assert!(frame.next_iteration().iteration.is_none());

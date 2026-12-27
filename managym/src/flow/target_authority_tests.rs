@@ -107,7 +107,7 @@ fn trigger(source: ObjectId, effects: impl Into<Program>, order: u64) -> Pending
         AbilitySource::new(source, None),
         0,
     );
-    pending.inline = Some(Box::new(InlineTrigger::new(
+    pending.inline = Some(std::sync::Arc::new(InlineTrigger::new(
         TriggerCarrier::Delayed,
         effects,
     )));
@@ -700,8 +700,136 @@ fn trigger_divides_each_clause_before_offering_the_next_targets() {
             Target::Player(opponent)
         ]
     );
-    assert_eq!(stacked.answers.clauses, [0, 0, 2]);
+    assert_eq!(stacked.answers.indices().as_slice(), [0, 0, 2]);
     assert_eq!(stacked.answers.divisions, [2, 1, 4]);
+}
+
+#[test]
+fn repeated_trigger_modes_share_instructions_but_bind_separate_targets_across_a_fork() {
+    let (mut game, source, _, _, _) = fixture();
+    let player = PlayerId(0);
+    let bullet = Effect::TargetClause {
+        requirement: Box::new(TargetRequirement::one(TargetSpec::player())),
+        effects: vec![Effect::deal_damage(1, ObjectSelector::ClauseTarget(0))],
+    };
+    game.state.pending_triggers.push(trigger(
+        source,
+        Modes {
+            modes: vec![vec![bullet]],
+            min: 2,
+            up_to: Some(2.into()),
+            allow_repeat: true,
+            ..Default::default()
+        },
+        0,
+    ));
+    assert_eq!(game.flush_triggers().unwrap().kind, ActionSpaceKind::Modal);
+    game.choose_trigger_mode(player, 0).unwrap();
+    assert_eq!(game.flush_triggers().unwrap().kind, ActionSpaceKind::Modal);
+    let mut fork = game.fork_unobserved();
+    fork.choose_trigger_mode(player, 0).unwrap();
+    assert_eq!(
+        fork.flush_triggers().unwrap().kind,
+        ActionSpaceKind::ChooseTarget
+    );
+    for seat in [player, PlayerId(1)] {
+        fork.trigger_target_action(player, Some(Target::Player(seat)))
+            .unwrap();
+    }
+    assert!(fork.flush_triggers().is_none());
+    let pending = game.placing_trigger().unwrap();
+    assert_eq!(pending.bound.chosen_modes().as_slice(), [0]);
+    let stacked = fork.state.stack_objects.last().unwrap().bound();
+    assert_eq!(stacked.chosen_modes().as_slice(), [0, 0]);
+    for segment in stacked.segments() {
+        assert!(std::ptr::eq(
+            segment.effects(),
+            pending.bound.segments()[0].effects()
+        ));
+    }
+    fork.resolve_top_of_stack();
+    assert_eq!(
+        (fork.state.players[0].life, fork.state.players[1].life),
+        (19, 19)
+    );
+}
+
+#[test]
+fn modal_relations_ignore_previous_bullets_but_restrict_their_own_targets() {
+    use crate::state::{ability::TargetRelation, bound_program::ClauseId};
+    let (mut game, source, ..) = fixture();
+    let player = PlayerId(0);
+    let other = PlayerId(1);
+    let distinct = Effect::TargetClause {
+        requirement: Box::new(TargetRequirement {
+            relation: Some(TargetRelation::DistinctFromEarlier),
+            ..TargetRequirement::one(TargetSpec::player())
+        }),
+        effects: vec![Effect::deal_damage(3, ObjectSelector::ClauseTarget(1))],
+    };
+    let damage = |amount| Effect::deal_damage(amount, ObjectSelector::target(TargetSpec::player()));
+    game.state.pending_triggers.push(trigger(
+        source,
+        Modes {
+            modes: vec![
+                vec![damage(1)],
+                vec![damage(2)],
+                vec![
+                    Effect::TargetClause {
+                        requirement: Box::new(TargetRequirement::one(TargetSpec::player())),
+                        effects: vec![Effect::deal_damage(4, ObjectSelector::ClauseTarget(0))],
+                    },
+                    distinct,
+                ],
+            ],
+            min: 3,
+            up_to: Some(3.into()),
+            ..Default::default()
+        },
+        0,
+    ));
+    for i in 0..3 {
+        assert_eq!(game.flush_triggers().unwrap().kind, ActionSpaceKind::Modal);
+        game.choose_trigger_mode(player, i).unwrap();
+    }
+    assert_eq!(
+        game.flush_triggers().unwrap().kind,
+        ActionSpaceKind::ChooseTarget
+    );
+    for seat in [player, other, other] {
+        game.trigger_target_action(player, Some(Target::Player(seat)))
+            .unwrap();
+    }
+    // Both players appeared in earlier bullets. Only this bullet's first
+    // player is excluded from its second target.
+    assert!(game
+        .trigger_target_action(player, Some(Target::Player(other)))
+        .is_err());
+    game.trigger_target_action(player, Some(Target::Player(player)))
+        .unwrap();
+    assert!(game.flush_triggers().is_none());
+    let item = game.state.stack_objects.last().unwrap();
+    assert_eq!(
+        item.answers().clauses,
+        [
+            ClauseId::new(0, 0),
+            ClauseId::new(1, 0),
+            ClauseId::new(2, 0),
+            ClauseId::new(2, 1)
+        ]
+    );
+    let crate::state::stack_object::StackObject::TriggeredAbility(trigger) = item else {
+        unreachable!()
+    };
+    assert_eq!(
+        serde_json::to_value(trigger).unwrap()["target_req_indices"],
+        serde_json::json!([0, 1, 2, 3])
+    );
+    game.resolve_top_of_stack();
+    assert_eq!(
+        (game.state.players[0].life, game.state.players[1].life),
+        (16, 14)
+    );
 }
 
 #[test]
@@ -828,7 +956,7 @@ fn simultaneous_trigger_orders_have_distinct_rules_outcomes() {
 
 #[test]
 fn spell_availability_tracks_protection_and_remaining_target_domains() {
-    use crate::state::ability::TargetClauseRef;
+    use crate::state::ability::BoundClause;
     let mut game = main_phase_game(&[("Gray Ogre", 40)], 715);
     let player = PlayerId(1);
     let spell = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
@@ -840,7 +968,7 @@ fn spell_availability_tracks_protection_and_remaining_target_domains() {
             player,
             spell,
             &Default::default(),
-            &[TargetClauseRef::inferred(&spec)],
+            &[BoundClause::inferred(&spec)],
         )
     };
     assert!(available(&game, TargetSpec::creature()));
@@ -1350,14 +1478,14 @@ fn target_player_binding_intersects_the_batch_clause() {
     }));
     assert_eq!(selector.declared_target(), Some(&TargetSpec::player()));
     let mut frame = EffectFrame::new(you, vec![]);
-    frame.targets.push(ResolutionTarget {
+    frame.targets.slots.push(ResolutionTarget {
         target: Target::Player(you),
-        requirement: 0,
+        clause: managym_state::bound_program::ClauseId::new(0, 0),
         legal: true,
         division: 0,
     });
     assert!(game.select(&selector, &frame).is_empty());
-    frame.targets[0].target = Target::Player(opponent);
+    frame.targets.slots[0].target = Target::Player(opponent);
     assert_eq!(game.select(&selector, &frame), [opposing_object]);
 }
 
@@ -1812,10 +1940,10 @@ fn trigger_order_target_resume_and_nested_fork_preserve_round() {
 
 #[test]
 fn trigger_order_descriptions_keep_occurrence_values_and_faces() {
-    use crate::state::ability::{Ability, Per};
+    use crate::state::ability::{Per, TriggeredAbility};
     let (mut game, bolt, ogre, ..) = fixture();
     for source in [bolt, ogre] {
-        game.state[source].abilities = vec![Ability::Triggered {
+        game.state[source].abilities = vec![TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
@@ -1871,9 +1999,9 @@ fn catalog_trigger_join_requires_the_same_event_and_a_recoverable_mode() {
     let pack = default_content_pack();
     let id = pack.definition_id("Commander Raffi Musiker").unwrap();
     let rule = pack.definition(id).unwrap().abilities[0].trigger_rule();
-    assert!(!catalog_join_misses(rule, Some(id), 0, Some(&[1])));
-    assert!(catalog_join_misses(rule, Some(id), 0, Some(&[])));
-    assert!(catalog_join_misses(rule, Some(id), 0, Some(&[0, 1])));
+    assert!(!catalog_join_misses(rule, Some(id), 0, Some(1)));
+    assert!(catalog_join_misses(rule, Some(id), 0, Some(0)));
+    assert!(catalog_join_misses(rule, Some(id), 0, Some(2)));
     let mut changed = rule;
     changed.event = TriggerCarrier::Delayed;
     assert!(catalog_join_misses(changed, Some(id), 0, None));
@@ -1886,15 +2014,15 @@ fn catalog_trigger_join_requires_the_same_event_and_a_recoverable_mode() {
 #[test]
 fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
     use crate::agent::observation::Observation;
-    use crate::state::ability::{Ability, TriggerCondition, TriggerSubject};
+    use crate::state::ability::{TriggerCondition, TriggerSubject, TriggeredAbility};
     let (mut game, source, ..) = fixture();
     game.state[source].abilities = vec![
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::dies(TriggerSubject::This),
             program: vec![Effect::draw_cards(EffectValue::Fixed(2))].into(),
         },
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
@@ -1906,15 +2034,16 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
     let mut dies = trigger(source, vec![], 0);
     dies.inline = None;
     let mut enters = dies.clone();
-    enters.id = TriggerId(1);
+    enters.id = TriggerId(2);
     enters.ability_index = 1;
     let mut delayed = trigger(
         source,
         vec![Effect::put_onto_battlefield(ObjectSelector::This, true)],
-        2,
+        3,
     );
     delayed.ability_index = usize::MAX; // Inline effects do not reference a card slot.
-    game.state.pending_triggers = vec![dies, enters, delayed];
+    let same_slot = trigger(source, vec![Effect::gain_life(1)], 1);
+    game.state.pending_triggers = vec![dies, same_slot, enters, delayed];
     let space = game.flush_triggers();
     game.set_unfolded_action_space(space);
     let observation = Observation::for_player(&game, PlayerId(0));
@@ -1926,13 +2055,14 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
         .collect();
     assert_eq!(labels, vec![
         "Put on stack next — Lightning Bolt — When this dies: Draw 2 cards",
+        "Put on stack next — Lightning Bolt — delayed ability: You gain 1 life",
         "Put on stack next — Lightning Bolt — When this enters the battlefield: You gain 3 life",
         "Put on stack next — Lightning Bolt — delayed ability: Return this card to the battlefield tapped",
     ]);
     assert!(labels
         .iter()
         .all(|label| !label.contains(game.state[source].text_box.as_ref())));
-    for id in 0..2 {
+    for id in 0..3 {
         game.choose_trigger(PlayerId(0), TriggerId(id)).unwrap();
         let space = game.flush_triggers();
         game.set_unfolded_action_space(space);
@@ -1953,12 +2083,100 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
     );
 }
 
+#[test]
+fn trigger_descriptions_keep_delayed_events_bindings_and_chosen_modes() {
+    let (mut game, source, ..) = fixture();
+    let player = PlayerId(0);
+    let bound = |id, x, amount, seat| {
+        let mut pending = trigger(
+            source,
+            vec![
+                Effect::gain_life(EffectValue::X),
+                Effect::gain_life(EffectValue::TriggeringAmount),
+            ],
+            id,
+        );
+        pending.x = x;
+        pending.triggering_amount = amount;
+        pending.context = Some(Target::Player(PlayerId(seat)));
+        pending
+    };
+    let modal = |id| {
+        trigger(
+            source,
+            Program::from(Modes {
+                min: 1,
+                modes: vec![vec![Effect::gain_life(5)], vec![Effect::gain_life(6)]],
+                ..Default::default()
+            }),
+            id,
+        )
+    };
+    game.state.pending_triggers = vec![
+        bound(0, 1, 2, 0),
+        bound(1, 1, 2, 1),
+        bound(2, 3, 2, 1),
+        bound(3, 3, 4, 1),
+        trigger(source, vec![Effect::gain_life(7)], 4),
+        trigger(source, vec![Effect::gain_life(8)], 5),
+        modal(6),
+        modal(7),
+    ];
+    let space = game.flush_triggers().unwrap();
+    game.publish_action_space(space);
+    let menu = Observation::for_player(&game, player);
+    let mut labels = Vec::new();
+    for (option, action) in menu
+        .action_space
+        .actions
+        .iter()
+        .zip(&game.action_space().unwrap().actions)
+    {
+        // A single-action description renders independently of its neighbors.
+        assert_eq!(option.description, game.action_description(action));
+        labels.push(
+            option
+                .description
+                .as_deref()
+                .unwrap()
+                .strip_prefix("Put on stack next — ")
+                .unwrap(),
+        );
+    }
+    assert_eq!(labels.len(), 8);
+    assert!(labels[0].ends_with(" — event: Seat 1"));
+    assert!(labels[1].ends_with(" — event: Seat 2"));
+    assert!(labels[6].contains("Choose one"));
+    for id in 0..7 {
+        game.choose_trigger(player, TriggerId(id)).unwrap();
+        let space = game.flush_triggers();
+        game.set_unfolded_action_space(space);
+    }
+    for mode in [0, 1] {
+        game.choose_trigger_mode(player, mode).unwrap();
+        let space = game.flush_triggers();
+        game.set_unfolded_action_space(space);
+    }
+    labels[6] = "Lightning Bolt — delayed ability: chosen mode 1: You gain 5 life";
+    labels[7] = "Lightning Bolt — delayed ability: chosen mode 2: You gain 6 life";
+    labels.reverse();
+    for viewer in [player, PlayerId(1)] {
+        let view = Observation::for_player(&game, viewer);
+        let stacked: Vec<_> = view
+            .stack_objects
+            .iter()
+            .filter_map(|s| s.description.as_deref())
+            .collect();
+        assert_eq!(stacked, labels);
+    }
+}
+
 /// A departure trigger keeps the extra occurrences counted on the face the
 /// source had when it left play, through its re-entry as another object.
 #[test]
 fn retained_departure_predicate_uses_departing_copy_after_reentry() {
     use crate::flow::triggers::TriggerSourceSnapshot;
-    use crate::state::ability::{Ability, TriggerCondition, TriggerSubject};
+    use crate::state::ability::{TriggerCondition, TriggerSubject, TriggeredAbility};
     use crate::state::card::{CardType, StaticAbility};
     let (mut game, bolt, _, Target::Permanent(ogre), Target::Permanent(land)) = fixture() else {
         unreachable!()
@@ -1984,7 +2202,7 @@ fn retained_departure_predicate_uses_departing_copy_after_reentry() {
 
     let template = game.state[grantor].clone();
     game.state[object].become_copy_of(&template, &[]);
-    game.state[object].abilities.push(Ability::Triggered {
+    game.state[object].abilities.push(TriggeredAbility {
         intervening_if: None,
         condition: TriggerCondition::dies(TriggerSubject::This),
         program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
@@ -2067,7 +2285,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
     use std::sync::Arc;
 
     use crate::agent::observation::Observation;
-    use crate::state::ability::{Ability, Actor, TriggerCondition};
+    use crate::state::ability::{Actor, TriggerCondition, TriggeredAbility};
     use crate::state::stack_object::StackObject;
     let (mut game, bolt, ogre_spell, Target::Permanent(ogre), land) = fixture() else {
         unreachable!()
@@ -2090,7 +2308,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         costs: Vec::new(),
         escalate: None,
     });
-    game.state[object].abilities = vec![Ability::Triggered {
+    game.state[object].abilities = vec![TriggeredAbility {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
         intervening_if: None,
         program,
@@ -2151,7 +2369,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         unreachable!()
     };
     let waiting = &root.state.trigger_placement.as_ref().unwrap().remaining[0];
-    assert!(waiting.targets.answers.chosen.is_empty() && waiting.chosen_modes.is_empty());
+    assert!(waiting.targets.answers.chosen.is_empty() && waiting.bound.mode_count() == 0);
     assert!(Arc::ptr_eq(
         waiting.source_lki.as_ref().unwrap(),
         stacked.source_lki.as_ref().unwrap(),
@@ -2177,6 +2395,7 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     };
     use crate::state::ability::{DelayedExpiry, DelayedFrequency};
+    use crate::state::stack_object::StackObject;
     let (mut game, bolt, _, _, _) = fixture();
     let source = AbilitySource::new(bolt, Some(bolt));
     let delayed = DelayedTrigger {
@@ -2200,7 +2419,11 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
     game.fire_delayed_trigger(&delayed, None, None);
     let pending = game.state.pending_triggers.last().unwrap();
     assert_eq!(pending.source_identity, Some(source));
-    game.place_triggered_ability_on_stack(pending.clone());
+    assert!(game.flush_triggers().is_none());
+    let Some(StackObject::TriggeredAbility(stacked)) = game.state.stack_objects.last() else {
+        panic!("expected the delayed trigger on the stack");
+    };
+    assert_eq!(stacked.occurrence.source_identity, Some(source));
     let life = game.state.players[1].life;
     game.resolve_top_of_stack();
     assert_eq!(game.state.players[1].life, life + 3);
@@ -2241,10 +2464,14 @@ fn pending_source_keeps_v16_field_order_and_nullable_reference() {
     }
     pending.source_identity = Some(AbilitySource::new(source, None));
     pending.targets = crate::flow::targeting::TargetAnnouncement {
-        clause: 2,
+        cursor: 2,
         answers: TargetAnswers {
             chosen: vec![Target::Player(PlayerId(1)), Target::Player(PlayerId(0))],
-            clauses: vec![0, 2],
+            clauses: vec![
+                managym_state::bound_program::ClauseId::new(0, 0),
+                managym_state::bound_program::ClauseId::new(0, 2),
+            ],
+            layout: Default::default(),
             divisions: vec![3, 1],
         },
     };
@@ -2503,7 +2730,7 @@ fn graveyard_target_rechecks_live_source_power_for_retarget_and_resolution() {
 #[test]
 fn another_graveyard_target_excludes_the_arrival_only_when_the_trigger_follows_departure() {
     use crate::flow::{event::GameEvent, turn::StepKind};
-    use crate::state::ability::{Ability, TriggerCondition, TurnStep};
+    use crate::state::ability::{TriggerCondition, TriggeredAbility, TurnStep};
 
     for follows_departure in [false, true] {
         let (mut game, _, other_spell, Target::Permanent(source), _) = fixture() else {
@@ -2512,7 +2739,7 @@ fn another_graveyard_target_excludes_the_arrival_only_when_the_trigger_follows_d
         let source = game.permanent_object(source).unwrap();
         let other = game.move_object(other_spell, ZoneType::Graveyard);
         let spec = TargetSpec::graveyard_card(CardPredicate::creature());
-        game.state[source].abilities = vec![Ability::Triggered {
+        game.state[source].abilities = vec![TriggeredAbility {
             condition: if follows_departure {
                 TriggerCondition::dies(TriggerSubject::This)
             } else {
@@ -3005,7 +3232,7 @@ fn activation_targeting_keeps_v16_compact_and_explicit_clause_fields() {
         unreachable!()
     };
     let mut activation = ActivatedTargeting {
-        chosen_modes: vec![],
+        bound: Default::default(),
         player: PlayerId(0),
         source: ActivationSource::Permanent(source),
         ability_index: 0,
@@ -3014,7 +3241,8 @@ fn activation_targeting_keeps_v16_compact_and_explicit_clause_fields() {
         targets: TargetAnnouncement {
             answers: TargetAnswers {
                 chosen: vec![Target::Player(PlayerId(0))],
-                clauses: vec![0],
+                clauses: vec![managym_state::bound_program::ClauseId::new(0, 0)],
+                layout: Default::default(),
                 divisions: Vec::new(),
             },
             ..Default::default()
@@ -3049,10 +3277,14 @@ fn activation_targeting_keeps_v16_compact_and_explicit_clause_fields() {
         serde_json::to_value(AbilitySet::Acquired(key)).unwrap()
     );
     activation.targets = TargetAnnouncement {
-        clause: 1,
+        cursor: 1,
         answers: TargetAnswers {
             chosen: vec![Target::Player(PlayerId(0)), Target::Player(PlayerId(1))],
-            clauses: vec![0, 1],
+            clauses: vec![
+                managym_state::bound_program::ClauseId::new(0, 0),
+                managym_state::bound_program::ClauseId::new(0, 1),
+            ],
+            layout: Default::default(),
             divisions: vec![0, 2],
         },
     };
@@ -4468,7 +4700,7 @@ fn scoped_mode_history_follows_the_grant_and_slot_until_its_expiry() {
         let mut pending =
             PendingTrigger::new(TriggerId(1), player, AbilitySource::exact(source), slot);
         pending.acquired = Some(grant);
-        pending.inline = Some(Box::new(InlineTrigger::new(
+        pending.inline = Some(std::sync::Arc::new(InlineTrigger::new(
             TriggerCarrier::Condition(TriggerCondition::YouCastThis),
             Program::from(Modes {
                 modes: vec![vec![Effect::scry(1)]; 10],
@@ -4697,7 +4929,12 @@ fn splice_copy_keeps_each_clause_and_retargets_without_revealing_again() {
             source: ogre,
             key: GrantKey::new(None, Timestamp(1), Some(0)),
         }));
+    let bolt = &crate::cards::content_pack::default_content_pack()
+        .definition(card)
+        .unwrap()
+        .printed;
     for object in revealed {
+        source.bound.splice(card, bolt, None).unwrap();
         source.announced_costs.record(AnnouncedCost::Splice {
             card,
             revealed: Some(object),
@@ -4707,7 +4944,8 @@ fn splice_copy_keeps_each_clause_and_retargets_without_revealing_again() {
     let b = Target::Player(PlayerId(1));
     source.answers = TargetAnswers {
         chosen: vec![a, a],
-        clauses: vec![0, 1],
+        clauses: (0..2).map(|i| source.bound.clause_id(i).unwrap()).collect(),
+        layout: managym_state::bound_program::ClauseLayout::new(source.bound.segments()),
         divisions: vec![],
     };
     let Some(Decision::Retarget { object, .. }) =
@@ -4779,9 +5017,21 @@ fn splice_copy_resolves_legal_main_clause_after_appended_target_gains_hexproof()
         card,
         revealed: Some(revealed),
     });
+    spell
+        .bound
+        .splice(
+            card,
+            &crate::cards::content_pack::default_content_pack()
+                .definition(card)
+                .unwrap()
+                .printed,
+            None,
+        )
+        .unwrap();
     spell.answers = TargetAnswers {
         chosen: vec![Target::Player(PlayerId(0)), Target::Permanent(creature)],
-        clauses: vec![0, 1],
+        clauses: (0..2).map(|i| spell.bound.clause_id(i).unwrap()).collect(),
+        layout: managym_state::bound_program::ClauseLayout::new(spell.bound.segments()),
         divisions: vec![],
     };
     grant_hexproof(&mut game, creature);
@@ -4969,6 +5219,7 @@ fn additional_count_can_sacrifice_lands_after_tapping_them_for_mana() {
             predicate: CardPredicate::land(),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         },
     ))];
     for _ in 0..2 {
@@ -5253,6 +5504,7 @@ fn casualty_x_menu_matches_scan_at_power_and_announcement_limits() {
         predicate: CardPredicate::creature(),
         another: false,
         attached_to_source: false,
+        distinct_names: false,
     };
     let casualty = AdditionalCost::Casualty {
         cost: PaymentCost::SacrificePowerX(sacrifice.clone()),

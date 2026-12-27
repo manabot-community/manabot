@@ -896,7 +896,7 @@ fn cr_613_two_recipients_of_one_static_grant_have_independent_turn_limits() {
         play::enter_and_settle,
     };
     use managym::state::{
-        ability::{Ability, AbilitySet, Effect, TriggerCondition, TriggerSubject},
+        ability::{AbilitySet, Effect, TriggerCondition, TriggerSubject, TriggeredAbility},
         card::{CardType, StaticScope},
         permanent::CounterKind,
         predicate::CardPredicate,
@@ -905,7 +905,7 @@ fn cr_613_two_recipients_of_one_static_grant_have_independent_turn_limits() {
     let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
     let recipients =
         ["Gray Ogre", "Hill Giant"].map(|name| s.force_permanent_on_battlefield(0, name));
-    let trigger = Ability::Triggered {
+    let trigger = TriggeredAbility {
         condition: TriggerCondition::OnceEachTurn {
             max: 1,
             condition: Box::new(TriggerCondition::EntersTheBattlefield {
@@ -1418,7 +1418,7 @@ fn cr_613_ygra_imprisoned_retains_food_grants_and_painter_retains_color() {
 #[test]
 fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
     use managym::state::{
-        ability::{Ability, Condition, Effect, TriggerCondition},
+        ability::{Condition, Effect, TriggerCondition, TriggeredAbility},
         card::{ActivatedAbilityDefinition, CardType, StaticAbility, StaticLandType, StaticScope},
         mana::Mana,
         predicate::CardPredicate,
@@ -1481,7 +1481,7 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
         vec![],
     );
     saga.subtypes = vec!["Saga".into()];
-    saga.abilities = vec![Ability::Triggered {
+    saga.abilities = vec![TriggeredAbility {
         condition: TriggerCondition::Chapter { chapter: 3 },
         intervening_if: None,
         program: vec![Effect::draw_cards(
@@ -1530,7 +1530,8 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
 fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
     use managym::state::{
         ability::{
-            Ability, Actor, Effect, EffectValue, TriggerCondition, TriggerSubject, TurnStep,
+            Actor, Effect, EffectValue, TriggerCondition, TriggerSubject, TriggeredAbility,
+            TurnStep,
         },
         card::{CardType, StaticScope},
         predicate::CardPredicate,
@@ -1574,7 +1575,7 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
         )],
     );
     dress.abilities = vec![
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
                 per: managym::state::ability::Per::Object,
@@ -1582,7 +1583,7 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
             intervening_if: None,
             program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
         },
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: None,
             program: vec![Effect::sacrifice_this()].into(),
@@ -1756,7 +1757,7 @@ fn cr_613_dependency_loop_keeps_timestamp_order_and_copy_ignores_grants_and_loss
 #[test]
 fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
     use managym::state::{
-        ability::{Ability, Condition, Effect, ObjectSelector, TriggerCondition},
+        ability::{Condition, Effect, ObjectSelector, TriggerCondition, TriggeredAbility},
         card::{ActivatedAbilityDefinition, CardType, StaticAbility, StaticLandType},
         mana::{Mana, ManaCost},
         permanent::CounterKind,
@@ -1788,7 +1789,7 @@ fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
     saga.abilities = grants
         .into_iter()
         .enumerate()
-        .map(|(i, grant)| Ability::Triggered {
+        .map(|(i, grant)| TriggeredAbility {
             condition: TriggerCondition::Chapter {
                 chapter: (i + 1) as u8,
             },
@@ -1800,7 +1801,7 @@ fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
             .into(),
         })
         .collect();
-    saga.abilities.push(Ability::Triggered {
+    saga.abilities.push(TriggeredAbility {
         condition: TriggerCondition::Chapter { chapter: 3 },
         intervening_if: None,
         program: vec![Effect::draw_cards(
@@ -2286,7 +2287,7 @@ fn cr_611_3b_static_boost_tracks_creature_color() {
 fn cr_611_3c_entry_triggers_see_the_static_boost_immediately() {
     use crate::support::play::{cast_card, resolve_top, settle};
     use managym::state::{
-        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility},
         predicate::CardPredicate,
     };
     let mut s = five_color_setup(&["Sol Ring", "Healer's Hawk"]);
@@ -2297,7 +2298,7 @@ fn cr_611_3c_entry_triggers_see_the_static_boost_immediately() {
         inject_ability(
             &mut s,
             watcher,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::any(CardPredicate {
                         min_power: Some(min_power),

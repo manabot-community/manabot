@@ -1415,7 +1415,10 @@ fn kayas_guile_modes_and_entwine_resolve_in_printed_order() {
         s.assert_exact_restore(|line| {
             if entwine {
                 choose(line, |action| matches!(action, Action::PayCost { .. }));
-                assert_eq!(top_spell(line).chosen_modes, [0, 1, 2, 3]);
+                assert_eq!(
+                    top_spell(line).bound.chosen_modes().as_slice(),
+                    [0, 1, 2, 3]
+                );
             } else {
                 choose(line, |action| matches!(action, Action::Decline { .. }));
                 choose_mode(line, 0);
@@ -1424,7 +1427,7 @@ fn kayas_guile_modes_and_entwine_resolve_in_printed_order() {
                     Action::ChooseMode { mode: 0, .. }
                 )));
                 choose_mode(line, 1);
-                assert_eq!(top_spell(line).chosen_modes, [0, 1]);
+                assert_eq!(top_spell(line).bound.chosen_modes().as_slice(), [0, 1]);
             }
             resolve_top(line);
             assert_eq!(zone_of(line, ogre), Some(ZoneType::Exile));
@@ -1467,7 +1470,7 @@ fn kayas_guile_adds_entwine_before_adjusting_the_free_cast_price() {
         choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
         let spell = top_spell(&s);
         assert_eq!(spell.spent.total(), price);
-        assert_eq!(spell.chosen_modes, [0, 1, 2, 3]);
+        assert_eq!(spell.bound.chosen_modes().as_slice(), [0, 1, 2, 3]);
         assert_eq!(s.game().state[spell.object].mana_value_with_x(0), 3);
     }
 }
@@ -3341,4 +3344,57 @@ fn white_black_and_black_green_talismans_ping_only_for_colored_mana() {
     use crate::support::cards::talisman_pings_only_for_colored_mana;
     talisman_pings_only_for_colored_mana("Talisman of Hierarchy", ["W", "B"]);
     talisman_pings_only_for_colored_mana("Talisman of Resilience", ["B", "G"]);
+}
+
+/// Magmatic Sinkhole: delve pays the generic part only.
+mod magmatic_sinkhole {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        play::castable,
+    };
+
+    #[test]
+    fn delve_makes_it_castable_for_one_red_mana() {
+        let mut s = five_color_unfunded_setup(&[
+            "Magmatic Sinkhole",
+            "Gray Ogre",
+            "Bear Cub",
+            "Llanowar Elves",
+        ]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Magmatic Sinkhole");
+        s.set_player_mana_pool(0, "R");
+        assert!(!castable(&mut s, spell));
+        for _ in 0..4 {
+            plant_in_graveyard(&mut s, 0, "Bear Cub");
+        }
+        plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+        s.set_player_mana_pool(0, "R");
+        assert!(castable(&mut s, spell));
+    }
+
+    /// Delve pays the generic mana and the spell deals 5 damage to the target creature.
+    #[test]
+    fn delved_cast_deals_five_damage() {
+        use crate::support::play::{cast_card, pay_rest, settle};
+        use managym::state::game_object::Target;
+        let mut s = five_color_unfunded_setup(&[
+            "Magmatic Sinkhole",
+            "Craw Wurm",
+            "Bear Cub",
+            "Llanowar Elves",
+        ]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        for _ in 0..4 {
+            plant_in_graveyard(&mut s, 0, "Bear Cub");
+        }
+        plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+        let spell = force_new_card_in_hand(&mut s, 0, "Magmatic Sinkhole");
+        s.set_player_mana_pool(0, "R");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Craw Wurm").is_empty());
+    }
 }

@@ -220,7 +220,7 @@ fn cr_120_5_lightning_bolt_marks_damage_before_state_based_destruction() {
 
     let events = s.drain_events();
     let damage = events.iter().position(|event| matches!(event,
-        GameEvent::DamageDealt { source: Some(source), target: DamageTarget::Permanent(target), amount: 3, combat: false }
+        GameEvent::DamageDealt { source: Some(source), target: DamageTarget::Permanent(target), amount: 3, combat: false, .. }
         if *source == bolt && *target == bear
     )).expect("Bolt dealt three to the Bear");
     let resolved = events
@@ -792,8 +792,8 @@ fn cr_707_10_fork_changes_the_copy_color_and_keeps_the_mode() {
     else {
         panic!("expected Emerald Charm and its copy");
     };
-    assert_eq!(charm.chosen_modes, [2]);
-    assert_eq!(copy.chosen_modes, charm.chosen_modes);
+    assert_eq!(charm.bound.chosen_modes().as_slice(), [2]);
+    assert_eq!(copy.bound.chosen_modes(), charm.bound.chosen_modes());
     assert_eq!(
         s.game().state[copy.object].mana_value_cost(),
         s.game().state[charm.object].mana_value_cost()

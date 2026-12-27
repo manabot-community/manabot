@@ -1,106 +1,134 @@
-//! A cast spell keeps its face. Only its instructions and targets grow (CR 702.47).
-use std::borrow::Cow;
+//! CR 601.2, 702.47. Bind the announced bullets and revealed splices in
+//! order. Candidate searches borrow the same text without retaining Arcs.
+use std::sync::Arc;
 
 use crate::{
     cards::content_pack::default_content_pack,
     state::{
-        ability::{clause_requirements, Effect, TargetClauses, TargetRequirement},
-        card::PrintedCharacteristics,
+        ability::{segment_clauses, Program, TargetClauses},
+        bound_program::BoundProgram,
+        card::{CardDefId, PrintedCharacteristics},
         stack_object::AnnouncedCosts,
     },
 };
 
-pub(crate) struct SpellProgram<'a, 'b> {
-    face: &'a PrintedCharacteristics,
-    modes: &'b [usize],
-    costs: &'b AnnouncedCosts,
+pub(crate) fn bind_spell(
+    id: CardDefId,
+    face: &Arc<PrintedCharacteristics>,
+    modes: &[usize],
+    costs: &AnnouncedCosts,
+) -> Option<BoundProgram> {
+    let pack = default_content_pack();
+    let facts =
+        |id, face: &PrintedCharacteristics| pack.compiled(id, face).and_then(|row| row.spell);
+    let mut bound = BoundProgram::spell(face, modes, facts(id, face))?;
+    for (id, _) in costs.spliced() {
+        let face = &pack.definition(id)?.printed;
+        bound.splice(id, face, facts(id, face))?;
+    }
+    Some(bound)
 }
 
-impl<'a, 'b> SpellProgram<'a, 'b> {
-    pub(crate) fn new(
-        face: &'a PrintedCharacteristics,
-        modes: &'b [usize],
-        costs: &'b AnnouncedCosts,
-    ) -> Self {
-        Self { face, modes, costs }
-    }
-
-    fn appended(
-        &self,
-    ) -> impl DoubleEndedIterator<Item = &'static PrintedCharacteristics> + use<'_, 'a, 'b> {
-        self.costs.spliced().filter_map(|(id, _)| {
-            let definition = default_content_pack().definition(id);
-            debug_assert!(definition.is_some(), "splice must name a catalog face");
-            definition.map(|d| d.printed.as_ref())
-        })
-    }
-
-    pub(crate) fn instructions(&self) -> impl Iterator<Item = &Effect> + use<'_, 'a, 'b> {
-        self.face.spell_effects.in_modes(self.modes).chain(
-            self.appended()
-                .flat_map(|face| face.spell_effects.in_modes(&[])),
-        )
-    }
-
-    /// Bullet-local `ClauseTarget` bases of the chosen modes.
-    pub(super) fn requirement_bases(&self) -> Option<Box<[usize]>> {
-        self.face
-            .spell_effects
-            .modes()?
-            .requirement_bases(self.modes)
-    }
-
-    pub(super) fn main_effects(&self) -> Vec<Effect> {
-        self.face.spell_effects_for_modes(self.modes)
-    }
-
-    /// Work backwards so each segment can take its suffix of the target
-    /// answers. Optional and multi-target clauses can have zero or many slots.
-    pub(super) fn resolution_suffixes(
-        &self,
-    ) -> impl Iterator<Item = (usize, Vec<Effect>)> + use<'_, 'a, 'b> {
-        let mut offset = None;
-        self.appended().rev().map(move |face| {
-            let end = offset.get_or_insert_with(|| self.clauses().len());
-            *end -= face.target_clauses().len();
-            (*end, face.spell_effects_for_modes(&[]))
-        })
-    }
-
-    pub(super) fn clauses(&self) -> TargetClauses<'a> {
-        let mut clauses = self.face.target_clauses_for_modes(self.modes);
-        for face in self.appended() {
-            let before = clauses.len();
-            clauses.extend(face.target_clauses().into_iter().map(|c| c.after(before)));
+pub(super) fn candidate_clauses<'a>(
+    face: &'a PrintedCharacteristics,
+    modes: &[usize],
+    costs: &AnnouncedCosts,
+) -> TargetClauses<'a> {
+    let splices = costs.spliced().filter_map(|(id, _)| {
+        match &default_content_pack().definition(id)?.printed.spell_effects {
+            Program::Effects(effects) => Some(effects.as_slice()),
+            Program::Modes(_) => None,
         }
-        clauses
-    }
-
-    pub(crate) fn requirements(&self) -> Cow<'a, [TargetRequirement]> {
-        clause_requirements(self.clauses())
-    }
-
-    /// Make implicit targets explicit before flattening for display. Otherwise
-    /// two independent "target creature" instructions infer one shared target.
-    pub(crate) fn effects(&self) -> Vec<Effect> {
-        if self.costs.spliced().next().is_none() {
-            return self.main_effects();
+    });
+    match &face.spell_effects {
+        Program::Effects(effects) => {
+            segment_clauses(std::iter::once(effects.as_slice()).chain(splices))
         }
-        self.segments().flatten().collect()
+        Program::Modes(rule) => segment_clauses(rule.selected_modes(modes).chain(splices)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::{
+        ability::{ContextMask, Effect, EffectValue, Modes},
+        bound_program::{ClauseId, SegmentKind},
+        stack_object::AnnouncedCost,
+    };
+
+    #[test]
+    fn spell_context_includes_selected_and_spliced_instructions() {
+        let pack = default_content_pack();
+        let id = pack.definition_id("Lightning Bolt").unwrap();
+        let mut face = pack.definition(id).unwrap().printed.clone();
+        let mut costs = AnnouncedCosts::NONE;
+        let bolt = bind_spell(id, &face, &[], &costs).unwrap();
+        assert_eq!(bolt.context_reads(), ContextMask::SOURCE_OBJECT);
+        assert_eq!(bolt.segments()[0].clause_count(), 1);
+        Arc::make_mut(&mut face).spell_effects = Modes {
+            modes: vec![
+                vec![Effect::draw_cards(EffectValue::X)],
+                vec![Effect::CopyTriggeringObject],
+            ],
+            ..Default::default()
+        }
+        .into();
+        let draw = bind_spell(id, &face, &[0], &costs).unwrap();
+        assert_eq!(draw.context_reads(), ContextMask::ANNOUNCED_X);
+        assert_eq!(draw.clause_id(0), None);
+        costs.record(AnnouncedCost::Splice {
+            card: id,
+            revealed: None,
+        });
+        assert_eq!(
+            bind_spell(id, &face, &[1], &costs).unwrap().context_reads(),
+            ContextMask::TRIGGERING_OBJECT | ContextMask::SOURCE_OBJECT
+        );
     }
 
-    pub(crate) fn segments(&self) -> impl Iterator<Item = Vec<Effect>> + '_ {
-        std::iter::once((self.face, self.modes))
-            .chain(self.appended().map(|face| (face, &[][..])))
-            .map(|(face, modes)| {
-                let effects = face.spell_effects_for_modes(modes);
-                match face.target_clauses_for_modes(modes).as_slice() {
-                    [clause] if clause.explicit().is_none() => vec![Effect::TargetClause {
-                        requirement: Box::new(clause.to_requirement()),
-                        effects,
-                    }],
-                    _ => effects,
-                }
-            })
+    #[test]
+    fn clause_identity_follows_position_even_for_repeated_segments() {
+        let pack = default_content_pack();
+        let bind = |name, modes: &[usize], costs: &AnnouncedCosts| {
+            let id = pack.definition_id(name).unwrap();
+            bind_spell(id, &pack.definition(id).unwrap().printed, modes, costs).unwrap()
+        };
+        let command = bind("Quandrix Command", &[0, 3], &AnnouncedCosts::NONE);
+        let mut breach = bind("Through the Breach", &[], &AnnouncedCosts::NONE);
+        let card = pack.definition_id("Goryo's Vengeance").unwrap();
+        for _ in 0..2 {
+            breach
+                .splice(card, &pack.definition(card).unwrap().printed, None)
+                .unwrap();
+        }
+        assert_eq!(breach.segments()[1].kind(), SegmentKind::Splice(card));
+        assert_eq!(breach.segments()[2].kind(), SegmentKind::Splice(card));
+        let check = |program: &BoundProgram, expected: &[(u16, u16)]| {
+            assert_eq!(program.clauses().len(), expected.len());
+            for (flat, &(segment, local)) in expected.iter().enumerate() {
+                let id = ClauseId { segment, local };
+                assert_eq!(program.clauses()[flat].id, id);
+                assert_eq!(program.clause_id(flat), Some(id));
+                assert_eq!(program.flat(id), Some(flat));
+            }
+            assert_eq!(program.clause_id(expected.len()), None);
+            assert_eq!(
+                program.flat(ClauseId {
+                    segment: 0,
+                    local: 1
+                }),
+                None
+            );
+            assert_eq!(
+                program.flat(ClauseId {
+                    segment: 3,
+                    local: 0
+                }),
+                None
+            );
+        };
+        check(&command, &[(0, 0), (1, 0), (1, 1)]);
+        check(&breach, &[(1, 0), (2, 0)]);
     }
 }

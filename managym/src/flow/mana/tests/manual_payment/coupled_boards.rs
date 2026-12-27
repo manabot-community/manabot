@@ -9,6 +9,7 @@ use crate::{
     flow::{
         decision::{Decision, EffectFrame},
         game::Game,
+        mana::PaymentMask,
         payment::{
             CostComponent, CostPermissionContext, CostPip, Help, PaymentProgress, TapPayment,
         },
@@ -2543,7 +2544,7 @@ fn reserving_delve_cannot_unlock_a_convoke_color() {
     let forest = put_in_graveyard(&mut game, "Forest");
     let ogre = put(&mut game, "Gray Ogre");
     let ogre = game.move_object(game.permanent_object(ogre).unwrap(), ZoneType::Graveyard);
-    assert_eq!(game.graveyard_payers(PAYER, spell), [forest, ogre]);
+    assert!(game.graveyard_payers(PAYER, spell).eq([forest, ogre]));
     game.state[spell].mana_cost = Some(ManaCost::parse("1R"));
     game.state[spell].mana_assists =
         ManaPaymentAssists::new([ManaPaymentAssist::Delve, ManaPaymentAssist::Convoke]);
@@ -3435,8 +3436,8 @@ fn leyline_of_the_guildpact_with_crystal_vein_publishes_full_walking_ballista_x_
     }
     let ballista = only_card_in_main(&mut game, PAYER, "Walking Ballista");
     let profile = game.with_layer_board(|board| board.arithmetic);
-    assert!(profile.writes_non_pt);
-    assert!(!profile.dynamic_writes_non_pt);
+    assert!(profile.flags.has(PaymentMask::WRITES_NON_PT));
+    assert!(!profile.flags.has(PaymentMask::DYNAMIC_WRITES_NON_PT));
     assert!(game.payment_model(PAYER, None).coupled.is_none());
 
     game.payment_cache.borrow_mut().coupled.searches = 0;
@@ -3515,7 +3516,7 @@ fn food_chain_with_leyline_publishes_exact_ballista_x_and_skips_noncreature_exil
     game.move_object(ballista, ZoneType::Graveyard);
     for perm in game.iter_battlefield_permanents(PAYER).collect::<Vec<_>>() {
         if game.layer_view(perm).is_land() {
-            game.tap_permanent(perm, false);
+            game.tap_permanent(perm, false, None);
         }
     }
     game.payment_cache.borrow_mut().coupled.states = 0;
@@ -3642,12 +3643,13 @@ fn spending_the_last_mana_can_remove_the_only_tapped_return() {
                     another: false,
                     count: 1,
                     attached_to_source: false,
+                    distinct_names: false,
                 },
             )],
             effects: vec![Effect::gain_life(1)].into(),
             ..Default::default()
         }];
-        assert!(game.tap_permanent(id, false));
+        assert!(game.tap_permanent(id, false, None));
         game.tick().unwrap();
         game.state
             .mana_pool_mut(PAYER)
@@ -4635,7 +4637,7 @@ fn coupled_filter_reserved_mine_keeps_its_swamp_tap() {
     let mine = put(&mut game, "Gemstone Mine");
     game.state.change_counters(mine, CounterKind::Mining, 1);
     let urborg = put(&mut game, "Urborg, Tomb of Yawgmoth");
-    assert!(game.tap_permanent(urborg, false));
+    assert!(game.tap_permanent(urborg, false, None));
     let reservations = [Some(SourceReservation::owed(mine, false, true)), None];
     let model = game.payment_model(PAYER, None);
     assert!(model.coupled.is_none());
@@ -4663,4 +4665,87 @@ fn coupled_filter_reserved_mine_keeps_its_swamp_tap() {
         reservations,
         ..query
     }));
+}
+
+#[test]
+fn grand_abolisher_marks_the_layer_board_as_writing_non_pt() {
+    let mut game = payment_game(367, [("Forest", 30), ("Grand Abolisher", 4)]);
+    game.keep_opening_hands();
+    assert!(!game
+        .with_layer_board(|board| board.arithmetic)
+        .flags
+        .has(PaymentMask::WRITES_NON_PT));
+    put(&mut game, "Grand Abolisher");
+    assert!(game
+        .with_layer_board(|board| board.arithmetic)
+        .flags
+        .has(PaymentMask::WRITES_NON_PT));
+}
+
+#[test]
+fn repeated_sacrifices_still_require_forage_and_distinct_departures() {
+    let mut game = payment_game(372, [("Forest", 36), ("Gray Ogre", 4)]);
+    game.keep_opening_hands();
+    let first = put(&mut game, "Gray Ogre");
+    let source = game.permanent_object(first).unwrap();
+    let sacrifice = CostComponent::Sacrifice(
+        crate::state::card::SacrificeCost {
+            predicate: CardPredicate::creature(),
+            count: 1,
+            another: false,
+            attached_to_source: false,
+            distinct_names: false,
+        },
+        Toward::Printed,
+    );
+    let mut costs = vec![
+        CostComponent::Forage { exiled: 0 },
+        sacrifice.clone(),
+        sacrifice,
+    ];
+    put(&mut game, "Gray Ogre");
+    for _ in 0..2 {
+        put_in_graveyard(&mut game, "Forest");
+    }
+    assert!(!game.nonmana_parts_payable(PAYER, source, &costs, None));
+    put_in_graveyard(&mut game, "Forest");
+    assert!(game.nonmana_parts_payable(PAYER, source, &costs, None));
+    costs.push(costs[1].clone());
+    assert!(!game.nonmana_parts_payable(PAYER, source, &costs, None));
+    costs[3] = CostComponent::Source(How::Sacrificed);
+    assert!(!game.nonmana_parts_payable(PAYER, source, &costs, None));
+    put(&mut game, "Gray Ogre");
+    assert!(game.nonmana_parts_payable(PAYER, source, &costs, None));
+}
+
+#[test]
+fn forage_availability_tracks_reserved_food_and_partial_exile() {
+    use crate::state::payment::PaymentReceipt;
+
+    let mut game = payment_game(373, [("Forest", 39), ("Gingerbrute", 1)]);
+    game.keep_opening_hands();
+    let food = put(&mut game, "Gingerbrute");
+    let food = game.permanent_object(food).unwrap();
+    let first = put_in_graveyard(&mut game, "Forest");
+    put_in_graveyard(&mut game, "Forest");
+    let frame = EffectFrame::new(PAYER, Vec::new());
+    let payable = |game: &Game, exiled, receipt: &PaymentReceipt| {
+        game.can_pay_component(
+            PAYER,
+            None,
+            &frame,
+            &CostComponent::Forage { exiled },
+            receipt,
+        )
+    };
+    let mut spent = PaymentReceipt::default();
+    assert!(payable(&game, 0, &spent));
+    spent.contribute(food, How::Sacrificed, Toward::Printed);
+    assert!(!payable(&game, 0, &spent));
+    let mut partial = PaymentReceipt::default();
+    partial.contribute(first, How::Exiled, Toward::Forage);
+    assert!(!payable(&game, 1, &partial));
+    put_in_graveyard(&mut game, "Forest");
+    assert!(payable(&game, 1, &partial));
+    assert!(payable(&game, 0, &spent));
 }

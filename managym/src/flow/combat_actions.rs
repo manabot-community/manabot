@@ -91,7 +91,6 @@ impl Game {
         mut visit: impl FnMut(CreatureRule) -> std::ops::ControlFlow<()>,
     ) -> std::ops::ControlFlow<()> {
         let board = self.layer_board();
-        let kinds = &board.static_kinds;
         let mut visit_rule = |source: StaticSource, ability: &StaticAbility| {
             if let StaticAbility::CreatureRule {
                 scope,
@@ -122,10 +121,10 @@ impl Game {
             }
             std::ops::ControlFlow::Continue(())
         };
-        if kinds.shared_creature_rules {
+        if board.has_feature(BoardFeature::SharedCreatureRules) {
             return self.try_for_each_functioning_static(None, visit_rule);
         }
-        if !kinds.self_creature_rules {
+        if !board.has_feature(BoardFeature::SelfCreatureRules) {
             return std::ops::ControlFlow::Continue(());
         }
         // Only "this creature" rules function, and those reach only their
@@ -390,7 +389,7 @@ impl Game {
 
     fn has_permitted_attack(&self, attacker: PermanentId) -> bool {
         // The opposing player is always among the declaration targets.
-        !self.may_have_restriction(Restriction::CantAttackYou)
+        !self.may_have_attack_you_restriction()
             || self
                 .declaration_targets(self.active_player())
                 .any(|target| self.attack_permitted(attacker, target))
@@ -473,21 +472,38 @@ impl Game {
             .reduce(|total, cost| total.plus(&cost))
     }
 
+    fn may_have_attack_you_restriction(&self) -> bool {
+        self.may_have_restriction(Restriction::CantAttackYou)
+            || self.may_have_restriction(Restriction::CantAttackYouOrPlaneswalkers)
+    }
+
     /// Whether no "can't attack you" effect bars `attacker` from `target`
-    /// (CR 508.1c). Only the player is barred; a planeswalker or battle that
-    /// player controls stays attackable (CR 506.3).
+    /// (CR 508.1c). `CantAttackYou` bars only the player; a planeswalker or
+    /// battle that player controls stays attackable (CR 506.3).
+    /// `CantAttackYouOrPlaneswalkers` also bars their planeswalkers.
     pub(super) fn attack_permitted(&self, attacker: PermanentId, target: AttackTarget) -> bool {
-        let AttackTarget::Player(defender) = target else {
-            return true;
-        };
-        if !self.may_have_restriction(Restriction::CantAttackYou) {
+        if !self.may_have_attack_you_restriction() {
             return true;
         }
+        let (defender, planeswalker) = match target {
+            AttackTarget::Player(defender) => (defender, false),
+            AttackTarget::Permanent(object) => {
+                let Some(id) = self.state.permanent_of(object) else {
+                    return true;
+                };
+                if !self.characteristics(id).types.is_planeswalker() {
+                    return true;
+                }
+                (self.live_permanent(id).controller, true)
+            }
+        };
         let board = self.layer_board();
-        let barred = self
-            .restriction_sources(&board, attacker, Restriction::CantAttackYou)
-            .any(|source| self.live_permanent(source).controller == defender);
-        !barred
+        let bars = |restriction| {
+            self.restriction_sources(&board, attacker, restriction)
+                .any(|source| self.live_permanent(source).controller == defender)
+        };
+        !(bars(Restriction::CantAttackYouOrPlaneswalkers)
+            || !planeswalker && bars(Restriction::CantAttackYou))
     }
 
     /// Whether the active player could still pay every attack tax if
@@ -722,7 +738,10 @@ impl Game {
             effect::Modification,
         };
         self.break_simultaneous_batch();
-        self.tap_in_batch(enlisted, false);
+        let tapper = self.state.permanents[attacker]
+            .as_ref()
+            .map(|p| p.controller);
+        self.tap_in_batch(enlisted, false, tapper);
         self.emit(GameEvent::CreatureEnlisted { attacker, enlisted });
         let (Some(object), Some(controller)) = (
             self.permanent_object(attacker),
@@ -866,7 +885,10 @@ impl Game {
         if !has_vigilance {
             // CR 508.1f — Attackers without vigilance become tapped, which
             // fires "becomes tapped" triggers.
-            self.tap_in_batch(permanent_id, false);
+            let attacker = self.state.permanents[permanent_id]
+                .as_ref()
+                .map(|p| p.controller);
+            self.tap_in_batch(permanent_id, false, attacker);
         }
         if let Some(combat) = self.state.combat_mut() {
             combat.attack_targets.push((permanent_id, Some(target)));
@@ -1561,6 +1583,10 @@ impl Game {
         }
         // CR 702.28b: shadow blocks and is blocked only across shadow.
         if attacker_keywords.has(Keyword::Shadow) != blocker_keywords.has(Keyword::Shadow) {
+            return false;
+        }
+        // CR 702.118b: skulk can't be blocked by creatures with greater power.
+        if attacker_keywords.has(Keyword::Skulk) && blocker_view.power > attacker_view.power {
             return false;
         }
         // CR 702.36b.

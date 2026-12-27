@@ -990,6 +990,7 @@ class PlayerTurnHistory:
     life_gained: int
     creatures_died: int
     creatures_left: int
+    foods_sacrificed: int
     nontoken_creatures_died: int
     permanents_left: int
     nonland_permanents_left: int
@@ -1070,6 +1071,8 @@ class CastPermission:
     put_lore_counter_on_source: bool
     # Ends as the permitted player's next end step begins.
     until_your_next_end_step: bool
+    # Ends as this player's next turn begins.
+    until_next_turn_of: Optional[int]
     # Playing a card through this grant ends the rest of its group.
     one_of: bool
     condition: Optional[str]

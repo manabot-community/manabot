@@ -45,7 +45,12 @@ fn mana_amount(amount: &ManaAmount, value: impl FnOnce(&EffectValue) -> i32) -> 
             ManaCost::default().with_generic(generic_amount(value(amount)))
         }
         ManaAmount::Mana(amount) => amount.clone(),
+        ManaAmount::Repeated { mana, count } => repeat_mana(mana, value(count)),
     }
+}
+
+fn repeat_mana(mana: &ManaCost, times: i32) -> ManaCost {
+    (0..times.clamp(0, i32::from(u8::MAX))).fold(ManaCost::default(), |sum, _| sum.plus(mana))
 }
 
 fn increase_spell_cost(
@@ -104,6 +109,9 @@ fn apply_activation_prices(
             ActivationPrice::Reduce(amount, floor) => reductions.push((amount, floor)),
         }
     }
+    // CR 601.2f: the player picks the order, so take the best: floored
+    // reductions first (each stops at its floor), unfloored ones last.
+    reductions.sort_by_key(|(_, floor)| std::cmp::Reverse(*floor));
     reductions.into_iter().fold(cost, apply_mana_reduction)
 }
 
@@ -147,6 +155,9 @@ fn reduce_spell_cost(
         ManaAmount::Generic(amount) => ManaCost::default()
             .with_generic(generic_amount(value(amount).saturating_mul(multiplier))),
         ManaAmount::Mana(amount) if multiplier == 1 => amount.clone(),
+        ManaAmount::Repeated { mana, count } => {
+            repeat_mana(mana, value(count).saturating_mul(multiplier))
+        }
         ManaAmount::Mana(amount) => {
             (1..multiplier.min(i32::from(u8::MAX))).fold(amount.clone(), |sum, _| sum.plus(amount))
         }
@@ -451,8 +462,11 @@ impl Game {
         let battlefield = &board.play_rules[player.0].spell_cost_modifiers;
         let permission = self.cast_play_permission(object, cast);
         let requirements = std::cell::LazyCell::new(|| {
-            super::spell_program::SpellProgram::new(card_ref, &[], &cast.announced_costs)
-                .requirements()
+            crate::state::ability::clause_requirements(super::spell_program::candidate_clauses(
+                card_ref,
+                &[],
+                &cast.announced_costs,
+            ))
         });
         let candidates = || {
             requirements.iter().flat_map(|requirement| {
@@ -1087,4 +1101,27 @@ fn activation_increases_precede_even_earlier_reductions_with_floors() {
         ActivationPrice::Increase(one.clone()),
     ];
     assert_eq!(apply_activation_prices(one.clone(), prices), one);
+}
+
+#[cfg(test)]
+mod activation_price_tests {
+    use super::*;
+
+    /// CR 601.2f: Agatha's floored reduction and Blossoming Tortoise's
+    /// unfloored one give {0} from {2} in either entry order.
+    #[test]
+    fn floored_reduction_applies_before_unfloored_in_any_order() {
+        let one = || ManaCost::parse("{1}");
+        let floored = || ActivationPrice::Reduce(one(), 1);
+        let plain = || ActivationPrice::Reduce(one(), 0);
+        let two = ManaCost::parse("{2}");
+        for prices in [[floored(), plain()], [plain(), floored()]] {
+            assert_eq!(apply_activation_prices(two.clone(), prices).generic(), 0);
+        }
+        assert_eq!(
+            apply_activation_prices(two.clone(), [ActivationPrice::Reduce(two.clone(), 1)])
+                .generic(),
+            1
+        );
+    }
 }

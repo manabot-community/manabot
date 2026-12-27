@@ -36,8 +36,8 @@ use managym::{
     },
     state::{
         ability::{
-            Ability, Actor, DayNight, Effect, EffectValue, ObjectSelector, PlayerSelector,
-            TargetRequirement, TargetSpec, TriggerCondition, TurnStep,
+            Actor, DayNight, Effect, EffectValue, ObjectSelector, PlayerSelector,
+            TargetRequirement, TargetSpec, TriggerCondition, TriggeredAbility, TurnStep,
         },
         card::{
             CardType, EntryCopyScope, EntryScope, Keyword, Keywords, ReplacementEffect,
@@ -697,7 +697,7 @@ fn volatile_arsonist_deals_its_damage_as_one_batch() {
     inject_ability(
         &mut s,
         arsonist_object,
-        Ability::when_you_gain_life(Effect::put_counters(
+        TriggeredAbility::when_you_gain_life(Effect::put_counters(
             ObjectSelector::This,
             CounterKind::PlusOnePlusOne,
             1,
@@ -785,7 +785,7 @@ fn kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf() {
     inject_ability(
         &mut s,
         object,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::LeavesGraveyard {
                 whose: Actor::You,
@@ -1907,7 +1907,7 @@ fn a_copied_spell_does_not_count_toward_day() {
     inject_ability(
         &mut s,
         giant_card,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
             program: vec![Effect::CopyTriggeringObject].into(),
@@ -1929,7 +1929,7 @@ fn on_cast(s: &mut Scenario, id: PermanentId, effects: Vec<Effect>) {
     inject_ability(
         s,
         object,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
             program: effects.into(),
@@ -2808,7 +2808,7 @@ fn two_instances_of_training_trigger_separately() {
     let mut s = five_color_setup(&["Gryff Rider", "Hill Giant"]);
     let rider = s.force_permanent_on_battlefield(0, "Gryff Rider");
     let rider_card = s.game().permanent_object(rider).unwrap();
-    inject_ability(&mut s, rider_card, Ability::training());
+    inject_ability(&mut s, rider_card, TriggeredAbility::training());
     let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
     attack(&mut s, &[rider, giant]);
     settle(&mut s);
@@ -3899,7 +3899,10 @@ fn olivias_granted_state_trigger_waits_until_suspended_resolution_finishes() {
     let grant = trigger.acquired.expect("Olivia's grant");
     // Replace only the instructions. The state event and grant still identify
     // the same ability while the new instruction leaves its source in play.
-    trigger.inline.as_mut().unwrap().body.program = vec![Effect::scry(1)].into();
+    let inline = trigger.inline.as_mut().unwrap();
+    std::sync::Arc::make_mut(inline).body.program = vec![Effect::scry(1)].into();
+    trigger.bound =
+        managym::state::bound_program::BoundProgram::inline_trigger(inline, &[]).unwrap();
     resolve_top(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
     s.assert_exact_restore(|line| {
@@ -4155,7 +4158,7 @@ fn returning_attacking_outside_combat_just_enters() {
     game::inject_ability(
         &mut s,
         elves,
-        managym::state::ability::Ability::Triggered {
+        managym::state::ability::TriggeredAbility {
             condition: managym::state::ability::TriggerCondition::beginning_of(
                 managym::state::ability::TurnStep::End,
                 managym::state::ability::Actor::You,
@@ -4267,7 +4270,8 @@ fn runo_stromkirk_keeps_a_declined_look_private() {
 fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
     use managym::state::{
         ability::{
-            Ability, Actor, Effect, EffectValue, ObjectSelector, TriggerCondition, TurnStep,
+            Actor, Effect, EffectValue, ObjectSelector, TriggerCondition, TriggeredAbility,
+            TurnStep,
         },
         predicate::CardPredicate,
     };
@@ -4301,7 +4305,7 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
     game::inject_ability(
         &mut s,
         ogre,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
             intervening_if: None,
             program: vec![select(
@@ -7703,7 +7707,7 @@ fn radiant_restraints_returned_without_an_attachment_chooses_a_player() {
         settle(&mut s);
         let aura = permanent_of(&s, grace).expect("Radiant Grace resolves");
         let object = permanent(&s, aura).object;
-        for Ability::Triggered { program, .. } in &mut s.game_mut().state[object].abilities {
+        for TriggeredAbility { program, .. } in &mut s.game_mut().state[object].abilities {
             let Program::Effects(effects) = program else {
                 panic!("expected a non-modal trigger");
             };
@@ -13454,7 +13458,7 @@ fn boarded_window_exiles_after_four_damage_not_life_loss() {
                 inject_ability(
                     &mut s,
                     ogre,
-                    Ability::Triggered {
+                    TriggeredAbility {
                         condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                         intervening_if: None,
                         program: vec![Effect::LoseLife {
@@ -14855,7 +14859,7 @@ fn copy_of_disturbed_aura_is_a_double_faced_token() {
     inject_ability(
         &mut s,
         source,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
             intervening_if: None,
             program: vec![Effect::CopyTriggeringObject].into(),

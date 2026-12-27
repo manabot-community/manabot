@@ -226,10 +226,11 @@ fn mazemind_tome_state_trigger_is_not_held_by_another_trigger_of_the_tome() {
     for item in &mut s.game_mut().state.stack_objects {
         if let StackObject::TriggeredAbility(trigger) = item {
             assert_eq!(trigger.ability_index, 0);
-            trigger.inline = Some(Box::new(InlineTrigger::new(
-                TriggerCarrier::Delayed,
-                Vec::new(),
-            )));
+            let inline =
+                std::sync::Arc::new(InlineTrigger::new(TriggerCarrier::Delayed, Vec::new()));
+            trigger.bound =
+                managym::state::bound_program::BoundProgram::inline_trigger(&inline, &[]).unwrap();
+            trigger.inline = Some(inline);
         }
     }
     s.game_mut().skip_trivial = false;
@@ -555,8 +556,8 @@ fn sublime_epiphany_binds_each_target_to_its_chosen_mode() {
             assert!(s.choose_target(Target::Permanent(target)));
         }
         let spell = top_spell(&s);
-        assert_eq!(spell.chosen_modes, [2, 3]);
-        assert_eq!(spell.answers.clauses, [0, 1]);
+        assert_eq!(spell.bound.chosen_modes().as_slice(), [2, 3]);
+        assert_eq!(spell.answers.indices().as_slice(), [0, 1]);
         assert_eq!(
             serde_json::to_value(spell).unwrap()["chosen_modes"],
             serde_json::json!([2, 3])

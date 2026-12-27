@@ -6,8 +6,8 @@ use std::{fs, path::PathBuf};
 use managym_cards::{catalog, token_catalog};
 use managym_state::{
     ability::{
-        Ability, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec,
-        TriggerCondition,
+        Condition, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec, TriggerCondition,
+        TriggeredAbility,
     },
     authoring::{Authored, Authoring, Definition, Json, Path as JsonPath},
     card::{
@@ -145,7 +145,7 @@ const UNTAGGED: [Read; 8] = [
     read::<PrintedCharacteristics>,
     read::<TargetSpec>,
     read::<ActivatedAbilityDefinition>,
-    read::<Ability>,
+    read::<TriggeredAbility>,
     read::<StaticAbility>,
     read::<TriggerCondition>,
     read::<EntryCopyScope>,

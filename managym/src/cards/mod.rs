@@ -3,8 +3,8 @@
 //! policy reads a card.
 //!
 //! Card rules are the engine's own [`CardDefinition`](crate::state::card::CardDefinition)
-//! values written in `managym-cards`, one file per printed set; nothing here
-//! interprets them beyond the catalog's one normalization (ward's trigger).
+//! values written in `managym-cards`, one file per printed set. Registration
+//! lowers keyword triggers and compiles facts about each face.
 //! - [`content_pack`]: the immutable catalog every match runs against.
 //! - [`setups`]: the authored decklists over that catalog.
 //! - [`pool`]: the world pool's descriptor rows with support (eligibility).

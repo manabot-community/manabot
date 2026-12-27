@@ -230,6 +230,7 @@ fn check_face(
         ("Flying", def.keywords.has(Keyword::Flying)),
         ("Reach", def.keywords.has(Keyword::Reach)),
         ("Fear", def.keywords.has(Keyword::Fear)),
+        ("Skulk", def.keywords.has(Keyword::Skulk)),
         ("Aftermath", def.keywords.has(Keyword::Aftermath)),
         ("Hidden agenda", def.keywords.has(Keyword::HiddenAgenda)),
         ("Read Ahead", def.keywords.has(Keyword::ReadAhead)),

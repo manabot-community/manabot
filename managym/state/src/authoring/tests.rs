@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use super::*;
 use crate::{
-    ability::{Ability, Effect, Program},
+    ability::{Effect, Program, TriggeredAbility},
     card::{
         CardDefinition, InsetSpell, PrintedCharacteristics, StaticAbility, StaticContinuous,
         StaticScope,
@@ -10,6 +10,7 @@ use crate::{
     catalog_bin::{CatalogBin, Reader},
     permission::PlayCost,
     predicate::CardPredicate,
+    walk::{Visitor, Walk},
 };
 
 const BOLT: &str = r#"{"effect": "DealDamage", "amount": 3, "what": {"select": "Target", "players": "AnyPlayer", "zones": ["Battlefield"], "card_types_any": ["Creature", "Planeswalker", "Battle"]}}"#;
@@ -54,7 +55,7 @@ fn a_card_survives_json_and_the_catalog_unchanged() {
     card.validate().unwrap();
     assert!(matches!(
         &card.printed.abilities[0],
-        Ability::Triggered {
+        TriggeredAbility {
             program: Program::Effects(effects),
             ..
         } if effects.len() == 1
@@ -242,19 +243,42 @@ fn variable_kicker_minimum_requires_an_x_cost_without_replicate() {
     assert!(spell.validate().unwrap_err().contains("x_min"));
 }
 
+#[derive(Default)]
+struct Events(Vec<(&'static str, &'static str)>);
+impl Visitor for Events {
+    fn field(&mut self, owner: &'static str, field: &'static str, _: &dyn std::any::Any) {
+        self.0.push((owner, field));
+    }
+    fn variant(&mut self, ty: &'static str, variant: &'static str) {
+        self.0.push((ty, variant));
+    }
+}
+
+#[test]
+fn triggered_ability_keeps_the_catalog_and_wire_spellings() {
+    let text = r#"{"Triggered": {"condition": {"when": "Trains", "subject": "This"}, "intervening_if": "GiftPromised", "program": ["Learn"]}}"#;
+    let ability: TriggeredAbility = read(text);
+    assert_eq!(ability.to_json().to_string(), text);
+    assert_eq!(binary(&ability), ability);
+    assert_eq!(
+        serde_json::to_value(&ability).unwrap(),
+        serde_json::json!({
+            "Triggered": {
+                "condition": {"Trains": {"subject": "This"}},
+                "intervening_if": "GiftPromised",
+                "effects": ["Learn"]
+            }
+        })
+    );
+    let mut events = Events::default();
+    ability.walk(&mut events);
+    assert_eq!(events.0[0], ("Ability", "Triggered"));
+    assert!(events.0.contains(&("Ability::Triggered", "effects")));
+    assert!(events.0.contains(&("Effect", "Learn")));
+}
+
 #[test]
 fn block_restriction_preserves_bare_self_wire_and_walk() {
-    use crate::walk::{Visitor, Walk};
-    #[derive(Default)]
-    struct Events(Vec<(&'static str, &'static str)>);
-    impl Visitor for Events {
-        fn field(&mut self, owner: &'static str, field: &'static str, _: &dyn std::any::Any) {
-            self.0.push((owner, field));
-        }
-        fn variant(&mut self, ty: &'static str, variant: &'static str) {
-            self.0.push((ty, variant));
-        }
-    }
     let bare = r#"{"BlockRestriction": {"CantBlock": {"card_type": "Creature"}}}"#;
     let scoped = r#"{"BlockRestriction": {"scope": "Attached", "restriction": {"CantBlock": {"card_type": "Creature"}}}}"#;
     for text in [bare, scoped] {
@@ -288,6 +312,10 @@ fn block_restriction_preserves_bare_self_wire_and_walk() {
 #[test]
 fn runtime_choices_and_copy_projections_cannot_be_authored() {
     for text in [
+        r#""Enlist""#,
+        r#"{"effect":"Enlist"}"#,
+        r#"{"effect":"BindColor","iterating":true}"#,
+        r#"{"RestoreController":0}"#,
         r#"{"effect":"EnterRoom","dungeon":"LostMineOfPhandelver","room":0}"#,
         r#"{"effect":"ChooseRingBearer","what":"This"}"#,
     ] {

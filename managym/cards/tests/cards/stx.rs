@@ -3426,6 +3426,100 @@ fn elite_spellbinder_tax_does_not_follow_the_cascade_hit() {
     assert_eq!(zone_of(&s, elf), Some(ZoneType::Battlefield));
 }
 
+/// Prismari Command: choose two of four modes.
+mod prismari_command {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, choose, pay_rest, settle},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::state::game_object::{PlayerId, Target};
+
+    #[test]
+    fn deals_two_damage_and_makes_a_treasure() {
+        let mut s = five_color_setup(&["Prismari Command"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Prismari Command");
+        cast_card(&mut s, spell);
+        for wanted in [0usize, 2] {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == wanted),
+            );
+        }
+        while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            let who = if s.choose_target(Target::Player(PlayerId(1))) {
+                1
+            } else {
+                0
+            };
+            let _ = who;
+        }
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 18);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Treasure Token").len()
+                + s.battlefield_permanents_named(0, "Treasure Token").len(),
+            1
+        );
+    }
+
+    fn illegal_target_setup() -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+        managym::state::game_object::PermanentId,
+    ) {
+        let mut s = five_color_setup(&["Prismari Command", "Sol Ring", "Savannah Lions"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let spell = force_new_card_in_hand(&mut s, 0, "Prismari Command");
+        cast_card(&mut s, spell);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == 0),
+        );
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == 3),
+        );
+        assert!(s.choose_target(Target::Permanent(lions)));
+        assert!(s.choose_target(Target::Permanent(ring)));
+        pay_rest(&mut s);
+        (s, lions, ring)
+    }
+
+    /// Ruling 2021-04-16 (CR 608.2b): with every target illegal it does nothing.
+    #[test]
+    fn does_nothing_when_every_target_is_illegal() {
+        use crate::support::{game::move_card, inspect::card_of, play::resolve_top};
+        use managym::state::zone::ZoneType;
+        let (mut s, lions, ring) = illegal_target_setup();
+        let (lions_card, ring_card) = (card_of(&s, lions), card_of(&s, ring));
+        move_card(&mut s, lions_card, ZoneType::Hand);
+        move_card(&mut s, ring_card, ZoneType::Hand);
+        resolve_top(&mut s);
+        assert!(s.game().state.stack_objects.is_empty());
+        s.assert_life(1, 20);
+    }
+
+    /// Ruling 2021-04-16: one legal target is enough; the rest still happens.
+    #[test]
+    fn resolves_for_the_target_that_is_still_legal() {
+        use crate::support::{
+            game::move_card,
+            inspect::{card_of, zone_of},
+            play::resolve_top,
+        };
+        use managym::state::zone::ZoneType;
+        let (mut s, lions, ring) = illegal_target_setup();
+        let (lions_card, ring_card) = (card_of(&s, lions), card_of(&s, ring));
+        move_card(&mut s, lions_card, ZoneType::Hand);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Graveyard));
+    }
+}
+
 /// Vanishing Verse exiles monocolored permanents only.
 #[test]
 fn vanishing_verse_rejects_colorless_and_multicolored_permanents() {

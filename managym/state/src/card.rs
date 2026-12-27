@@ -7,8 +7,8 @@ use strum::VariantArray;
 
 use super::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
-        PlayerSelector, TargetClauses, TargetRequirement, TargetSpec, Whose,
+        Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector,
+        TargetClauses, TargetRequirement, TargetSpec, TriggeredAbility, Whose,
     },
     game_object::{ObjectId, PlayerId},
     mana::{Color, Colors, Mana, ManaCost},
@@ -604,6 +604,8 @@ macro_rules! for_each_keyword {
             /// CR 702.150a — Enters with two fewer loyalty counters for each
             /// Phyrexian mana symbol of its cost paid with life.
             Compleated => compleated,
+            /// CR 702.118a — Can't be blocked by creatures with greater power.
+            Skulk => skulk,
         }
     };
 }
@@ -973,7 +975,7 @@ pub struct StaticLandType {
 )]
 pub struct StaticTriggeredGrant {
     pub scope: StaticScope,
-    pub ability: Box<Ability>,
+    pub ability: Box<TriggeredAbility>,
 }
 
 /// A static rule-changing restriction: "[scope] can't attack or block",
@@ -1080,6 +1082,10 @@ pub enum Restriction {
     /// "Can't be turned face up" (CR 101.2, 708.8): neither the special
     /// action nor an effect turns it face up.
     CantTurnFaceUp,
+    /// "Can't attack you or planeswalkers you control" (CR 508.1c, 506.3): the
+    /// source's controller and their planeswalkers are not legal defenders,
+    /// though battles they protect still are.
+    CantAttackYouOrPlaneswalkers,
 }
 
 impl Restriction {
@@ -1109,6 +1115,7 @@ impl Restriction {
         Self::CantPhaseIn,
         Self::CantBlockAlone,
         Self::CantTurnFaceUp,
+        Self::CantAttackYouOrPlaneswalkers,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -1257,6 +1264,9 @@ pub enum RedirectTarget {
     Selected,
     #[author(runtime)]
     Exact(#[serde(serialize_with = "crate::game_object::exact")] crate::game_object::ObjectId),
+    /// A player the effect's target pinned as the destination (CR 614.9, 120.3).
+    #[author(runtime)]
+    ExactPlayer(PlayerId),
 }
 
 impl DamageTransform {
@@ -1310,16 +1320,17 @@ impl DamageTransform {
 }
 
 impl ReplacementEffect {
-    pub fn redirection(&self) -> Option<(ObjectId, u32)> {
+    /// CR 614.9: where a resolved redirection shield sends damage, once pinned.
+    pub fn redirection(&self) -> Option<(RedirectTarget, u32)> {
         match self {
             Self::ModifyDamage {
                 transform:
                     DamageTransform::RedirectNext {
                         amount,
-                        to: RedirectTarget::Exact(dest),
+                        to: to @ (RedirectTarget::Exact(_) | RedirectTarget::ExactPlayer(_)),
                     },
                 ..
-            } => Some((*dest, *amount)),
+            } => Some((*to, *amount)),
             _ => None,
         }
     }
@@ -2632,6 +2643,38 @@ pub fn is_mana_output(effect: &Effect) -> bool {
     }
 }
 
+/// The largest "spells with mana value N or greater" restriction (CR 106.6)
+/// on mana `effect` could add, 0 when none. Branches of a condition or choice
+/// count by their largest, since either may be taken.
+pub fn mana_output_min_spell_mana_value(effect: &Effect) -> u8 {
+    match effect {
+        Effect::AddOneColorManaValue {
+            restriction: Some(restriction),
+            ..
+        }
+        | Effect::AddManaCombination {
+            restriction: Some(restriction),
+            ..
+        } => restriction.min_spell_mana_value().unwrap_or(0),
+        Effect::AddMana { mana, .. } => mana.max_spell_min_mana_value(),
+        Effect::If {
+            then, otherwise, ..
+        } => [then, otherwise]
+            .into_iter()
+            .flatten()
+            .map(mana_output_min_spell_mana_value)
+            .max()
+            .unwrap_or(0),
+        Effect::ChooseOne { options } => options
+            .iter()
+            .flatten()
+            .map(mana_output_min_spell_mana_value)
+            .max()
+            .unwrap_or(0),
+        _ => 0,
+    }
+}
+
 impl ActivatedAbilityDefinition {
     /// CR 601.2f prices the total only after all additional mode costs are known.
     pub fn has_mode_costs(&self) -> bool {
@@ -3449,6 +3492,11 @@ pub struct SacrificeCost {
     /// Only permanents attached to the cost's source (CR 301.5c).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub attached_to_source: bool,
+    /// "with different names" (CR 201.2): each sacrificed permanent has a
+    /// name unlike every other permanent paid toward this cost.
+    #[author(default = false)]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub distinct_names: bool,
 }
 
 fn sacrifices_one(count: &usize) -> bool {
@@ -4450,6 +4498,10 @@ pub enum StaticAbility {
     FlashWithCleanupSacrifice,
     /// Plot this card from hand for this cost (CR 702.170a).
     Plot(ManaCost),
+    /// Dredge N (CR 702.52a): while in its owner's graveyard, if that player has
+    /// at least N cards in their library, a draw may instead mill N and return
+    /// this card to hand.
+    Dredge(u8),
     /// CR 702.139a: a restriction on the starting deck for pregame reveal.
     Companion(CompanionCondition),
     /// Fading N (CR 702.32a) supplies entry counters and an upkeep trigger.
@@ -4720,6 +4772,7 @@ impl StaticAbility {
             | Self::Morph(_)
             | Self::FlashWithCleanupSacrifice
             | Self::Plot(_)
+            | Self::Dredge(_)
             | Self::OffBattlefieldCharacteristics { .. }
             | Self::Companion(_) => AbilityRating::Listed,
         }
@@ -4823,11 +4876,11 @@ impl StaticAbility {
 
     /// Registration, copy exceptions and layer grants add these triggers
     /// alongside the keyword static (CR 702.21a, 702.32a, 702.63a).
-    pub fn keyword_triggers(&self) -> Vec<Ability> {
+    pub fn keyword_triggers(&self) -> Vec<TriggeredAbility> {
         match self {
-            Self::Ward(cost) => vec![Ability::ward(cost.clone())],
-            Self::Vanishing(_) => Ability::vanishing().into(),
-            Self::Fading(_) => vec![Ability::fading()],
+            Self::Ward(cost) => vec![TriggeredAbility::ward(cost.clone())],
+            Self::Vanishing(_) => TriggeredAbility::vanishing().into(),
+            Self::Fading(_) => vec![TriggeredAbility::fading()],
             _ => Vec::new(),
         }
     }
@@ -5088,7 +5141,7 @@ pub enum AlternativeCost {
         #[serde(skip_serializing_if = "Option::is_none")]
         cast_with: Option<PlayKeyword>,
     },
-    /// Evoke (CR 702.74a). The sacrifice is `Ability::evoke()`.
+    /// Evoke (CR 702.74a). The sacrifice is `TriggeredAbility::evoke()`.
     #[serde(serialize_with = "serialize_mana_bare")]
     Evoke(PaymentCost),
     /// Dash (CR 702.109a): "You may cast this spell for [cost]." The creature
@@ -5240,6 +5293,7 @@ impl AlternativeCost {
                 },
                 another: false,
                 attached_to_source: false,
+                distinct_names: false,
             })),
             Self::Sneak(_) => Some(Self::creature_return()),
             Self::Pay { cost, .. } => cost.without_mana(),
@@ -5257,6 +5311,7 @@ impl AlternativeCost {
             predicate: crate::predicate::CardPredicate::creature(),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         })
     }
 
@@ -5611,7 +5666,9 @@ pub struct PrintedCharacteristics {
     /// Convoke, improvise and delve (CR 601.2h).
     pub mana_assists: ManaPaymentAssists,
     pub spell_effects: Program,
-    pub abilities: Vec<Ability>,
+    // compatibility: remove in 0.5.0 (engine-refactor)
+    // The six ability lists are separate fields on the authored and public wire.
+    pub abilities: Vec<TriggeredAbility>,
     pub activated_abilities: Vec<ActivatedAbilityDefinition>,
     /// Outputs of the permanent's one bare-tap mana ability. Entries add
     /// together; they are not separate abilities.
@@ -5821,7 +5878,7 @@ struct DefinitionWire<'a, Back> {
     types: &'a CardTypes,
     supertypes: &'a Vec<String>,
     subtypes: &'a Vec<String>,
-    abilities: &'a Vec<Ability>,
+    abilities: &'a Vec<TriggeredAbility>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     statics: &'a Vec<StaticAbility>,
     mana_abilities: &'a Vec<ManaAbility>,
@@ -6206,6 +6263,8 @@ pub enum GiftKind {
     /// "Gift a tapped Fish": the opponent creates a tapped 1/1 blue Fish
     /// token (CR 702.174f).
     TappedFish,
+    /// "Gift a Food": the opponent creates a Food token (CR 702.174d).
+    Food,
 }
 
 impl GiftKind {
@@ -6221,6 +6280,7 @@ impl GiftKind {
                 }
                 fish
             }
+            Self::Food => Effect::create_tokens("token.food", 1),
         }
     }
 
@@ -6230,6 +6290,7 @@ impl GiftKind {
             Self::Treasure => "a Treasure",
             Self::Card => "a card",
             Self::TappedFish => "a tapped Fish",
+            Self::Food => "a Food",
         }
     }
 }
@@ -6349,29 +6410,6 @@ impl PrintedCharacteristics {
         self.types.is_instant() || self.keywords.has(Keyword::Flash)
     }
 
-    /// The "as you cast this spell" condition the spell's effects read
-    /// (CR 601.2i), judged once as it finishes being cast.
-    pub fn as_cast_condition(&self) -> Option<crate::ability::Condition> {
-        use crate::ability::Condition;
-        use crate::walk::{Visitor, Walk};
-        struct Inner(Option<Condition>);
-        impl Visitor for Inner {
-            fn node(&mut self, node: &dyn std::any::Any) {
-                if self.0.is_none() {
-                    if let Some(Condition::AsCast(inner)) = node.downcast_ref() {
-                        self.0 = Some((**inner).clone());
-                    }
-                }
-            }
-        }
-        if self.spell_effects.is_empty() {
-            return None;
-        }
-        let mut found = Inner(None);
-        self.spell_effects.walk(&mut found);
-        found.0
-    }
-
     /// Modes are announced before targets (CR 601.2b-c).
     pub fn spell_modes(&self) -> Option<&Modes> {
         self.spell_effects.modes()
@@ -6387,14 +6425,6 @@ impl PrintedCharacteristics {
             return Some((0..rule.modes.len()).collect());
         }
         rule.fixed_for(costs.has_optional_additional_cost())
-    }
-
-    pub fn spell_effects_for_modes(&self, chosen: &[usize]) -> Vec<Effect> {
-        // Counted first: collecting the flattened iterator regrows large effects.
-        let selected = self.spell_effects.in_modes(chosen);
-        let mut effects = Vec::with_capacity(selected.clone().count());
-        effects.extend(selected.cloned());
-        effects
     }
 
     pub fn target_requirements_for_modes(&self, chosen: &[usize]) -> Cow<'_, [TargetRequirement]> {

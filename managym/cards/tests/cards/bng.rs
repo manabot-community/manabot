@@ -69,7 +69,7 @@ fn cr_611_2e_arbiter_entrant_triggers_an_enchantment_entry() {
     use managym::{
         flow::turn::StepKind,
         state::{
-            ability::{Ability, Effect, ObjectSelector, TriggerSubject},
+            ability::{Effect, ObjectSelector, TriggerSubject, TriggeredAbility},
             card::CardType,
             permanent::CounterKind,
             predicate::CardPredicate,
@@ -89,7 +89,7 @@ fn cr_611_2e_arbiter_entrant_triggers_an_enchantment_entry() {
     inject_ability(
         &mut s,
         source,
-        Ability::when_enters(
+        TriggeredAbility::when_enters(
             TriggerSubject::any(CardPredicate::card_type(CardType::Enchantment)),
             vec![Effect::put_counters(
                 ObjectSelector::This,

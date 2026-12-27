@@ -2170,6 +2170,7 @@ fn lurrus_cast_remains_announced_if_the_spell_sacrifices_lurrus() {
             predicate: CardPredicate::creature(),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         })));
     cast_card(&mut s, ring);
     settle(&mut s);

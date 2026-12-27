@@ -124,7 +124,7 @@ def test_player_rule_effect_text_without_native_description(
 
 # Modifications whose records always arrive with a native description.
 NATIVELY_DESCRIBED = frozenset(
-    """AddChosenColor AddChosenCreatureType AddColors AddTypes CantCast CantCastMoreThan
+    """AddChosenColor AddChosenCreatureType AddColors AddTypes CantActivate CantCast CantCastMoreThan
     CantDrawMoreThan Copy EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm
     GrantStatic GrantTriggered GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize
     ModifyCounters ModifyDamage MultiplyTokens OpponentEffectsCantCauseDiscard OpponentEffectsCantCauseSacrifice Regenerate RemoveTypes
@@ -2516,6 +2516,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "pay_life": "paying life equal to mana value instead of the mana cost",
         "put_lore_counter_on_source": "they put a lore counter on its source this turn",
         "until_your_next_end_step": "until their next end step",
+        "until_next_turn_of": "until <player>'s next turn begins",
         "condition": "if <condition>",
         "cost_increase": "which costs <mana> more to cast",
         "lands_enter_tapped": "a land played this way enters tapped",
@@ -2603,6 +2604,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "dilemmas_faced": "faced N dilemmas",
         "permanents_returned_to_hand": "had N permanents returned to their hand",
         "creatures_left": "had N creatures leave the battlefield",
+        "foods_sacrificed": "sacrificed N Foods",
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
         "counters_put_on_creatures": "put N counters on creatures",
         "searched_library": "searched their library",

@@ -5,3 +5,5 @@
 {"id":"4f8852eb-1318-40c2-aa2a-8c0e830cca71","set":"tdsk","layout":"token","name":"Spider","type_line":"Token Creature — Spider","mana_cost":"","colors":["G"],"power":"2","toughness":"2","oracle_text":"Reach","keywords":["Reach"]}
 {"id":"bba307eb-814c-4c87-acdf-b54c87d04f82","set":"tdsk","layout":"token","name":"Demon","type_line":"Token Creature — Demon","mana_cost":"","colors":["B"],"power":"6","toughness":"6","oracle_text":"Flying","keywords":["Flying"]}
 {"id":"4b7697e3-b3fb-481c-a90f-1ae08d8a9880","set":"tdsk","layout":"token","name":"Spirit","type_line":"Token Creature — Spirit","mana_cost":"","colors":["W"],"power":"3","toughness":"1","oracle_text":"Flying","keywords":["Flying"]}
+{"id":"475c7449-2c95-4873-94de-68a5e06cdfb8","set":"tdsk","layout":"token","name":"Glimmer","type_line":"Token Enchantment Creature — Glimmer","mana_cost":"","colors":["W"],"power":"1","toughness":"1","oracle_text":"","keywords":[]}
+{"id":"d948b503-890a-49d5-a3cf-cb6e604851b8","set":"tdsk","layout":"token","name":"Gremlin","type_line":"Token Creature — Gremlin","mana_cost":"","colors":["R"],"power":"1","toughness":"1","oracle_text":"","keywords":[]}

@@ -229,6 +229,7 @@ fn omniscience_cast_survives_sacrificing_its_permission_source() {
             count: 1,
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         })));
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -518,4 +519,14 @@ fn thragtusk_leaves_a_beast_when_returned_to_hand() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Thragtusk").is_empty());
     assert_eq!(s.battlefield_permanents_named(0, "Beast Token").len(), 1);
+}
+
+#[test]
+fn murder_destroys_target_creature() {
+    crate::support::cards::check_targeted_removal(
+        "Murder",
+        "Serra Angel",
+        "Sol Ring",
+        ZoneType::Graveyard,
+    );
 }
