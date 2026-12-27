@@ -7160,6 +7160,7 @@ fn delayed_lifetime_reaches_tokens_independently() {
         for expiry in [
             DelayedExpiry::ThisTurn,
             DelayedExpiry::UntilYourNextTurn,
+            DelayedExpiry::UntilEndOfYourNextTurn,
             DelayedExpiry::Never,
         ] {
             let tokens = tokens_of(&spell(vec![Effect::CreateDelayedTrigger {
@@ -7186,6 +7187,8 @@ fn delayed_lifetime_reaches_tokens_independently() {
                 name_value(match expiry {
                     DelayedExpiry::ThisTurn => "DelayedExpiry::ThisTurn",
                     DelayedExpiry::UntilYourNextTurn => "DelayedExpiry::UntilYourNextTurn",
+                    DelayedExpiry::UntilEndOfYourNextTurn =>
+                        "DelayedExpiry::UntilEndOfYourNextTurn",
                     DelayedExpiry::Never => "DelayedExpiry::Never",
                 })
             )));
