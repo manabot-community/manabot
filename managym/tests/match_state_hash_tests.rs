@@ -746,7 +746,7 @@ fn exposed_back_face_distinguishes_a_cecil_token_from_a_copy_of_clone() {
 
     values.faces = Some(TransformingFaces::both(
         (clone.definition_id, clone.copiable_definition()),
-        false,
+        managym::state::game_object::Orientation::Front,
     ));
     values.copy_overrides_faces = true;
     game.state[object] = Object::token_with_copiable_values(id, player, &values, &[]);

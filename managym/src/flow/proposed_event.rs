@@ -4751,7 +4751,7 @@ impl Game {
         let mut faces = pack.transforming_faces(self.state.entry_object(*object));
         if let Some(faces) = faces.as_mut() {
             if matches!(entry.face, EntryFace::Transformed | EntryFace::ModalBack) {
-                faces.back_up = true;
+                faces.orientation = crate::state::game_object::Orientation::Back;
             }
         }
         self.state

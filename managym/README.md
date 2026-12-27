@@ -270,11 +270,11 @@ through `CardSets.meld_results`), dungeons live in `cards/data/dungeons.json`
 `content_digest` on `0.4.x`), and rules fixtures live in
 `src/cards/fixtures.rs`.
 `ContentPack` registers every catalog row as an `ObjectDefinition` paired with
-its recorded `DefinitionKind` (`Card`, `BackFace`, `MeldResult`, `Token`,
-`Emblem`), `CardLayout` (`Single`, `Transforming`, `Modal`, `Split`,
-`Adventure`, plus explicit `front_of_back` linkage instead of face-index
-arithmetic), `fixture` flag, and precomputed `CompiledFace` metadata. Read the
-row with `row(id)` or iterate `rows()`.
+its `DefinitionKind` (`Card`, `BackFace`, `TokenBackFace`, `MeldResult`, `Token`,
+`Emblem`), `CardLayout`, `fixture` flag, and precomputed `CompiledFace` metadata.
+A `Transforming` or `Modal` layout names its back row, which links back through
+`front_of_back`. `Single`, `Split` and `Adventure` use one row. Read a row with
+`row(id)` or iterate `rows()`.
 Pool admission, state edits and Python consumers use this classification.
 
 At registration, `compiler::lower` adds Ward, Vanishing and Fading triggers
@@ -328,13 +328,13 @@ compute the requested facts from the actual face.
   The `WirePredicate` adapter in `state/src/predicate/wire.rs` preserves
   `0.4.x` JSON, catalog bytes and token field order, including
   `"dealt_damage_this_turn"` for Rust's `was_dealt_damage_this_turn`.
-- **Object forms and intrinsic rules**: `Object.form` (`Option<Box<ObjectForm>>`)
-  splits non-default runtime forms into explicit `CopiableForm`, `Orientation`,
-  `Option<FaceDownForm>`, and `Option<Arc<ValueChoice>>` sum types (`None`
-  strictly means an ordinary face-up front-face printing). Rules-owned triggers
-  use `TriggerCarrier::Intrinsic(IntrinsicRule)` (`SiegeDefeat`, `Decayed`,
-  `SpeedIncrease`, `MonarchDraw`, `MonarchCombatDamage`) while preserving v61
-  wire serialization.
+- **Object forms and intrinsic rules** live in `state/src/game_object.rs`
+  and `state/src/ability.rs`. Ordinary front faces need no `Object.form`.
+  A boxed `ObjectForm` holds printed or copied values, an optional face-down
+  mask and an optional choice. Face pairs own their orientation.
+  Pending and stacked rules triggers carry `TriggerCarrier::Intrinsic`
+  (`SiegeDefeat`, `Decayed`, `SpeedIncrease`, `MonarchDraw`, `MonarchCombatDamage`).
+  Descriptions and v61 serialization still use the corresponding condition.
 
 In a game every object has a kind (`ObjectKind::Card`, `Token`, `Emblem` or
 `Copy`): a token is never

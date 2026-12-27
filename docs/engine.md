@@ -5305,13 +5305,15 @@ packs) to a `CardId`-sorted copy-on-write tail. Every `CardId` stays equal to
 its card's object slot, so lookups between cards and objects stay arithmetic
 and serialized `CardId` numbers stay unchanged.
 
-An object's non-default runtime form lives in `Object.form`
-(`Option<Box<ObjectForm>>`). `None` strictly means an ordinary face-up
-front-face object on its own printing. When present, `ObjectForm` holds
-explicit sum types for copiable values (`CopiableForm`: printed single,
-transforming, modal, split, Room, inset, or meld; or copied single, Room, or
-transforming faces), `Orientation`, an optional `FaceDownForm` mask, and an
-optional entry `ValueChoice`, so illegal combinations cannot be represented.
+An ordinary front-face object on its own printing needs no `Object.form`.
+Other appearances use a boxed `ObjectForm`. Its `CopiableForm` distinguishes
+a printed face, inset, Room or meld from a copy with its own `CopyEffect`.
+Only a pair of faces stores an `Orientation`. A transforming token can apply
+exceptions to each raw face as it turns, or a copy effect can supply both
+faces. A copied Room keeps its combined card separately from the physical
+printing it will return to on a zone change. A `FaceDownForm` mask hides the
+shown face without discarding it. Emblems and conspiracies can also retain
+a `ValueChoice`.
 
 An object's kind is fixed when the object is made. A copy of a permanent spell
 resolves into a token (CR 111.12, 608.3f): the permanent is a new object of

@@ -32,7 +32,8 @@ use crate::state::{
         TokenDefinition,
     },
     game_object::{
-        CopiableValues, Object, ObjectKind, PermanentLki, PlayerId, PublicId, TransformingFaces,
+        CopiableValues, Object, ObjectKind, Orientation, PermanentLki, PlayerId, PublicId,
+        TransformingFaces,
     },
 };
 
@@ -66,11 +67,32 @@ pub enum DefinitionKind {
     Emblem,
 }
 
+/// Printed geometry. Only a double-faced front points to a second row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CardLayout {
+    Single,
+    Transforming(CardDefId),
+    Modal(CardDefId),
+    Split,
+    Adventure,
+}
+
+impl CardLayout {
+    fn back(self) -> Option<CardDefId> {
+        match self {
+            Self::Transforming(back) | Self::Modal(back) => Some(back),
+            Self::Single | Self::Split | Self::Adventure => None,
+        }
+    }
+}
+
 /// A registered definition and the catalog metadata excluded from its digest.
 #[derive(Clone)]
 pub struct CatalogRow {
     pub definition: ObjectDefinition,
     pub kind: DefinitionKind,
+    pub layout: CardLayout,
+    pub front_of_back: Option<CardDefId>,
     /// A made-up card for rules tests, in no set file.
     pub fixture: bool,
     compiled: CompiledFace,
@@ -162,6 +184,74 @@ fn outside_game_access_matches_the_catalog_programs() {
             row.name
         );
     }
+}
+
+#[test]
+fn catalog_layout_links_both_faces_of_cards_and_tokens() {
+    let pack = default_content_pack();
+    for (id, row) in pack.rows() {
+        let back = pack.back_face_row(id);
+        assert_eq!(
+            back.map(|(_, face)| face.name.as_str()),
+            row.definition.back_face.as_deref()
+        );
+        if let Some((back, _)) = back {
+            assert_eq!(pack.card_of_face(back), id);
+            assert_eq!(
+                matches!(row.layout, CardLayout::Modal(_)),
+                row.definition.modal_back
+            );
+        }
+        if matches!(
+            row.kind,
+            DefinitionKind::BackFace | DefinitionKind::TokenBackFace
+        ) {
+            assert_eq!(pack.back_face_row(pack.card_of_face(id)).unwrap().0, id);
+        } else {
+            assert_eq!(pack.card_of_face(id), id);
+        }
+    }
+}
+
+#[test]
+fn copied_room_keeps_its_doors_separate_from_its_physical_faces() {
+    let pack = default_content_pack();
+    let player = PlayerId(0);
+    let room = pack
+        .instantiate("Unholy Annex // Ritual Chamber", player, PublicId(1))
+        .unwrap();
+    let mut card = pack
+        .instantiate("Cecil, Dark Knight", player, PublicId(2))
+        .unwrap();
+    let original = card.clone();
+    let faces = pack.transforming_faces(&card).unwrap();
+    let wire = serde_json::to_value(&faces).unwrap();
+    assert_eq!(wire["back_up"], false);
+    assert!(wire.get("orientation").is_none());
+    card.become_copy_of_values(pack.copiable_values(&room), Some(faces.clone()), &[]);
+    card.show_room_doors(true, false);
+    assert_eq!(card.name, "Unholy Annex");
+    card.show_transforming_face(faces.turned_over());
+    assert!(card.is_transformed());
+    assert_eq!(card.name, "Unholy Annex");
+    assert_eq!(card.copiable_face().name, room.name);
+
+    let revealed = card.clone();
+    card.turn_face_down(Arc::clone(PrintedCharacteristics::cloaked()));
+    assert!(card.copy().is_none());
+    assert_eq!(card.masked_copy().unwrap().0, room.definition_id);
+    assert_eq!(card.retained_base().0, original.definition_id);
+    assert!(card.copiable_face().name.is_empty());
+    assert!(card.turn_face_up());
+    assert_eq!(card, revealed);
+    card.show_room_doors(true, true);
+    assert_eq!(card.name, room.name);
+    card.mint_appearance(
+        Some(crate::state::zone::ZoneType::Battlefield),
+        crate::state::zone::ZoneType::Graveyard,
+        false,
+    );
+    assert_eq!(card, original);
 }
 
 #[test]
@@ -493,15 +583,16 @@ impl ContentPack {
     }
 
     pub(super) fn register_card_faces(&mut self, card: &CardDefinition, fixture: bool) {
-        self.register(ObjectDefinition::card(card), DefinitionKind::Card, fixture);
+        let front = self.register(ObjectDefinition::card(card), DefinitionKind::Card, fixture);
         // A double-faced card's back face is its own row, right after its
         // front, so a transformed permanent observes and tokenizes as it.
         if let Some(back_face) = card.back_face.as_deref() {
-            self.register(
+            let back = self.register(
                 ObjectDefinition::face(back_face.clone()),
                 DefinitionKind::BackFace,
                 fixture,
             );
+            self.link_faces(front, back);
         }
     }
 
@@ -519,13 +610,14 @@ impl ContentPack {
 
     /// Append `token`'s object definition as the next row, found by its key.
     pub fn register_token(&mut self, token: &TokenDefinition) {
-        self.register(ObjectDefinition::token(token), DefinitionKind::Token, false);
+        let front = self.register(ObjectDefinition::token(token), DefinitionKind::Token, false);
         if let Some(back_face) = token.back_face.as_deref() {
-            self.register(
+            let back = self.register(
                 ObjectDefinition::token_face(back_face.clone()),
                 DefinitionKind::TokenBackFace,
                 false,
             );
+            self.link_faces(front, back);
         }
     }
 
@@ -544,8 +636,23 @@ impl ContentPack {
         );
     }
 
+    fn link_faces(&mut self, front: CardDefId, back: CardDefId) {
+        let row = &mut self.rows[front.0 as usize];
+        row.layout = if row.definition.modal_back {
+            CardLayout::Modal(back)
+        } else {
+            CardLayout::Transforming(back)
+        };
+        self.rows[back.0 as usize].front_of_back = Some(front);
+    }
+
     /// Index card faces by name and tokens and emblems by key.
-    fn register(&mut self, mut definition: ObjectDefinition, kind: DefinitionKind, fixture: bool) {
+    fn register(
+        &mut self,
+        mut definition: ObjectDefinition,
+        kind: DefinitionKind,
+        fixture: bool,
+    ) -> CardDefId {
         let compiled =
             compiler::lower(&mut definition, &mut self.queries).expect("valid card definition");
         let compile_inset =
@@ -591,7 +698,14 @@ impl ContentPack {
                 definition.name
             );
         }
+        let layout = match definition.inset {
+            Some(InsetSpell::Split { .. }) => CardLayout::Split,
+            Some(InsetSpell::Adventure(_)) => CardLayout::Adventure,
+            _ => CardLayout::Single,
+        };
         self.rows.push(CatalogRow {
+            layout,
+            front_of_back: None,
             compiled,
             inset,
             split_left,
@@ -600,12 +714,12 @@ impl ContentPack {
             fixture,
         });
         self.definition_digests.push(OnceLock::new());
+        definition_id
     }
 
     pub(crate) fn back_face_row(&self, front: CardDefId) -> Option<(CardDefId, &ObjectDefinition)> {
-        self.definition(front)?.back_face.as_ref()?;
-        let back = CardDefId(front.0 + 1);
-        Some((back, &self.rows[back.0 as usize].definition))
+        let back = self.row(front)?.layout.back()?;
+        Some((back, self.definition(back)?))
     }
 
     /// Both faces of a double-faced card use their registered face rows. A
@@ -792,20 +906,9 @@ impl ContentPack {
         self.rows.get(id.0 as usize)
     }
 
-    /// The card whose face `id` is: a back face's front, registered just
-    /// before it; any other row is its own card.
+    /// Back faces belong to their front. Every other row is its own card.
     pub fn card_of_face(&self, id: CardDefId) -> CardDefId {
-        match self.row(id) {
-            Some(row)
-                if matches!(
-                    row.kind,
-                    DefinitionKind::BackFace | DefinitionKind::TokenBackFace
-                ) =>
-            {
-                CardDefId(id.0 - 1)
-            }
-            _ => id,
-        }
+        self.row(id).and_then(|row| row.front_of_back).unwrap_or(id)
     }
 
     /// Immutable public characteristics reused by every capture of this content
@@ -875,7 +978,9 @@ impl ContentPack {
             return None;
         }
         match object.form {
-            Some(_) => object.form_faces().map(|faces| faces.back_up),
+            Some(_) => object
+                .form_faces()
+                .map(|faces| faces.orientation == Orientation::Back),
             None => self.back_face_row(object.definition_id).map(|_| false),
         }
     }
@@ -906,7 +1011,7 @@ impl ContentPack {
         Some(TransformingFaces {
             front: (front, Arc::clone(printed)),
             back: (back, Arc::clone(&row.printed)),
-            back_up: false,
+            orientation: Orientation::Front,
         })
     }
 
@@ -929,7 +1034,7 @@ impl ContentPack {
             // physical printing behind (CR 707.8a, 707.2).
             Some(TransformingFaces::both(
                 (object.definition_id, object.copiable_definition()),
-                object.is_transformed(),
+                object.orientation(),
             ))
         } else {
             self.transforming_faces(object)
@@ -957,11 +1062,7 @@ impl ContentPack {
                 };
                 // A single-faced copy of either face cannot transform (CR 712.7).
                 if values.faces.is_none()
-                    && (row.definition.back_face.is_some()
-                        || matches!(
-                            row.kind,
-                            DefinitionKind::BackFace | DefinitionKind::TokenBackFace
-                        ))
+                    && (row.layout.back().is_some() || row.front_of_back.is_some())
                 {
                     return false;
                 }

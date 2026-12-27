@@ -1242,6 +1242,14 @@ pub struct CopyEffect {
 }
 
 impl CopyEffect {
+    pub(crate) fn new(of: CardDefId) -> Self {
+        Self {
+            of,
+            exceptions: Vec::new(),
+            linked_sets: Vec::new(),
+        }
+    }
+
     /// The retained links by ability slot, for a face this copy shows with
     /// `activated_len` activated abilities. Each shown face has every
     /// `GrantActivated` exception appended, in order, after its own.

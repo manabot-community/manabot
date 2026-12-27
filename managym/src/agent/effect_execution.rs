@@ -1361,7 +1361,11 @@ impl<'a> Projection<'a> {
                 .append_copiable_definition(values)
                 .expect("copiable definition tokens");
         }
-        if let Some(faces) = values.faces.as_ref().filter(|faces| faces.back_up) {
+        if let Some(faces) = values
+            .faces
+            .as_ref()
+            .filter(|faces| faces.orientation == crate::state::game_object::Orientation::Back)
+        {
             let (front, _) = &faces.front;
             self.reference(
                 field::COPY_FRONT_FACE,

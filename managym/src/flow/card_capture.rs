@@ -1000,7 +1000,7 @@ mod tests {
         game.state[object].show_transforming_face(crate::state::game_object::TransformingFaces {
             front,
             back: (back, Arc::clone(&content.definition(back).unwrap().printed)),
-            back_up: true,
+            orientation: crate::state::game_object::Orientation::Back,
         });
         let after = snapshot(&game, object);
         assert_eq!(game.state[object].name, "Forest");

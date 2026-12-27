@@ -11,6 +11,7 @@ use super::zone::ZoneType;
 use super::{
     ability::{Effect, ObjectSelector, TargetSpec, TriggeredAbility},
     card::{CardDefId, PrintedCharacteristics, SpellProfile},
+    effect::CopyEffect,
     mana::ManaCost,
 };
 
@@ -809,6 +810,28 @@ pub enum ObjectKind {
 /// exceptions already applied to a snapshot of an overriding copy.
 pub type Face = (CardDefId, Arc<PrintedCharacteristics>);
 
+/// Only a pair of faces has an orientation (CR 712.6d).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, crate::walk::Walk)]
+pub enum Orientation {
+    Front,
+    Back,
+}
+
+impl Orientation {
+    pub fn opposite(self) -> Self {
+        match self {
+            Self::Front => Self::Back,
+            Self::Back => Self::Front,
+        }
+    }
+}
+
+impl serde::Serialize for Orientation {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_bool(*self == Self::Back)
+    }
+}
+
 /// The faces and orientation of a double-faced object (CR 712.1, 707.8a).
 /// Normally transforming applies copy exceptions to the raw face it shows.
 /// When a copy overrides both faces, a token snapshot holds the finished
@@ -817,22 +840,22 @@ pub type Face = (CardDefId, Arc<PrintedCharacteristics>);
 pub struct TransformingFaces {
     pub front: Face,
     pub back: Face,
-    /// The back face is up (CR 712.6d).
-    pub back_up: bool,
+    #[serde(rename = "back_up")]
+    pub orientation: Orientation,
 }
 
 impl TransformingFaces {
     /// A copy supplying both faces hides the physical back (CR 707.9b).
     pub fn exposed_back(&self, copy_overrides_faces: bool) -> Option<CardDefId> {
-        (!self.back_up && !copy_overrides_faces).then_some(self.back.0)
+        (self.orientation == Orientation::Front && !copy_overrides_faces).then_some(self.back.0)
     }
 
     /// One copy effect supplies both faces (CR 707.8a).
-    pub fn both(face: Face, back_up: bool) -> Self {
+    pub fn both(face: Face, orientation: Orientation) -> Self {
         Self {
             front: face.clone(),
             back: face,
-            back_up,
+            orientation,
         }
     }
 
@@ -845,7 +868,7 @@ impl TransformingFaces {
 
     /// The face that is up.
     pub fn shown(&self) -> &Face {
-        if self.back_up {
+        if self.orientation == Orientation::Back {
             &self.back
         } else {
             &self.front
@@ -855,49 +878,83 @@ impl TransformingFaces {
     /// The same faces turned over (CR 701.27a).
     pub fn turned_over(&self) -> Self {
         Self {
-            back_up: !self.back_up,
+            orientation: self.orientation.opposite(),
             ..self.clone()
         }
     }
 }
 
-/// What an object is beyond its shown printed face, in any zone, when that
-/// differs from an ordinary card or token resting on its own printing: the
-/// physical printing behind a face-down, melded or entry-copy permanent, an
-/// inset Adventure, Omen or prepared spell being cast or a modal back face
-/// cast or played (CR 715.3, 712.11), a transforming object's faces, and
-/// the copy effect behind its copiable values.
-///
-/// Boxed on [`Object::form`] so ordinary objects allocate nothing. Melded zone
-/// membership belongs to `ZoneManager`, not here.
+/// Only non-default appearances need storage. Faces own their orientation,
+/// and the face-down mask is independent of the copiable values it hides.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ObjectForm {
-    /// The object's own printing while it shows another face (a manifest's
-    /// 2/2, a meld result, an entry copy, an inset spell, a modal back face),
-    /// restored by its next zone move (CR 400.7, 707.5, 708.9, 713.8).
-    backing: Option<Face>,
-    /// Raw physical faces, or the finished pair on a token created from an
-    /// overriding copy. Ordinary front-face-up cards use the catalog.
-    faces: Option<TransformingFaces>,
-    /// Turning the object changes only its orientation, even without backing.
-    copy_overrides_faces: bool,
-    /// Face down (CR 708.2): a copy can be masked over the physical printing.
-    face_down: Option<FaceDown>,
-    /// The copy effect that made this object a copy (CR 707.2); the shown
-    /// face is then the copiable values that effect produced.
-    copy: Option<crate::effect::CopyEffect>,
-    /// The choice made for an emblem or conspiracy (CR 114.1, 702.106a).
+    copiable: CopiableForm,
+    mask: Option<FaceDownForm>,
     chosen: Option<Arc<crate::permanent::ValueChoice>>,
-    /// The combined card of a copy of a Room while it shows only its
-    /// unlocked doors (CR 709.5c). A Room card keeps its own combined card as
-    /// `backing`; a copy's `backing` is the physical card it returns to.
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum CopiableForm {
+    Printed(PrintedForm),
+    Copied(CopiedForm),
+}
+
+impl Default for CopiableForm {
+    fn default() -> Self {
+        Self::Printed(PrintedForm::Single)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum PrintedForm {
+    Single,
+    Double(TransformingFaces),
+    Inset(Face),
+    Room(Face),
+    Meld(Face),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct CopiedForm {
+    effect: CopyEffect,
+    /// An entry copy returns to its own printing. A token copy has none.
+    backing: Option<Face>,
+    faces: CopiedFaces,
+    /// A transforming object can itself copy a Room (CR 709.5c).
     room: Option<Arc<PrintedCharacteristics>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum FaceDown {
-    Printed,
-    Copy(Face),
+enum CopiedFaces {
+    Single,
+    RawTransforming(TransformingFaces),
+    OverridingBoth(TransformingFaces),
+}
+
+impl CopiableForm {
+    fn copied(&self) -> Option<&CopiedForm> {
+        match self {
+            Self::Printed(_) => None,
+            Self::Copied(copy) => Some(copy),
+        }
+    }
+
+    fn faces(&self) -> Option<&TransformingFaces> {
+        match self {
+            Self::Printed(PrintedForm::Double(faces))
+            | Self::Copied(CopiedForm {
+                faces: CopiedFaces::RawTransforming(faces) | CopiedFaces::OverridingBoth(faces),
+                ..
+            }) => Some(faces),
+            _ => None,
+        }
+    }
+}
+
+/// The exact face hidden by CR 708.2, including any applied exceptions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct FaceDownForm {
+    shown: Face,
 }
 
 /// One object in a game: a card, a token or a copy of a spell, told apart
@@ -966,14 +1023,26 @@ impl Object {
             Arc::clone(&values.definition.printed),
             values.definition.kind,
         );
-        if values.faces.is_some() || values.copy.is_some() {
-            object.form = Some(Box::new(ObjectForm {
-                copy_overrides_faces: values.copy_overrides_faces && values.faces.is_some(),
-                faces: values.faces.clone(),
-                copy: values.copy.clone(),
-                ..Default::default()
-            }));
-        }
+        let copiable = match (&values.copy, &values.faces) {
+            (None, None) => return object,
+            (None, Some(faces)) => CopiableForm::Printed(PrintedForm::Double(faces.clone())),
+            (Some(effect), faces) => CopiableForm::Copied(CopiedForm {
+                effect: effect.clone(),
+                backing: None,
+                faces: match faces {
+                    None => CopiedFaces::Single,
+                    Some(pair) if values.copy_overrides_faces => {
+                        CopiedFaces::OverridingBoth(pair.clone())
+                    }
+                    Some(pair) => CopiedFaces::RawTransforming(pair.clone()),
+                },
+                room: None,
+            }),
+        };
+        object.form = Some(Box::new(ObjectForm {
+            copiable,
+            ..Default::default()
+        }));
         object
     }
 
@@ -1009,8 +1078,10 @@ impl Object {
     /// right after becoming a copy: the ability is the last exception, and a
     /// retained ability of another kind has no set to keep.
     pub fn link_retained_activation(&mut self, set: Option<crate::ability::AbilitySet>) {
-        let copy = self.form.as_deref_mut().and_then(|form| form.copy.as_mut());
-        let (Some(copy), Some(set)) = (copy, set) else {
+        let (Some(form), Some(set)) = (self.form.as_deref_mut(), set) else {
+            return;
+        };
+        let CopiableForm::Copied(CopiedForm { effect: copy, .. }) = &mut form.copiable else {
             return;
         };
         if let Some(crate::effect::CopyException::GrantActivated(_)) = copy.exceptions.last() {
@@ -1033,14 +1104,14 @@ impl Object {
     ) {
         let (id, row) = self.retained_definition();
         let backing = (id, Arc::clone(row));
-        self.definition_id = definition_id;
-        self.registry_key = PublicId(definition_id.0);
-        self.definition = definition;
+        self.assign_definition(definition_id, definition);
         self.form = Some(Box::new(ObjectForm {
-            backing: Some(backing),
-            copy_overrides_faces: faces.is_some(),
-            faces,
-            copy,
+            copiable: CopiableForm::Copied(CopiedForm {
+                effect: copy.unwrap_or_else(|| CopyEffect::new(definition_id)),
+                backing: Some(backing),
+                faces: faces.map_or(CopiedFaces::Single, CopiedFaces::OverridingBoth),
+                room: None,
+            }),
             ..Default::default()
         }));
         self.apply_copy_exceptions(exceptions);
@@ -1049,51 +1120,71 @@ impl Object {
     /// Record the copy's root and apply new exceptions after inherited ones.
     pub fn apply_copy_exceptions(&mut self, exceptions: &[crate::effect::CopyException]) {
         for exception in exceptions {
-            exception.apply(self);
+            exception.apply(Arc::make_mut(&mut self.definition));
         }
-        let of = self.definition_id;
         let form = self.form.get_or_insert_with(Default::default);
-        if form.copy_overrides_faces && form.backing.is_none() && !exceptions.is_empty() {
-            // New exceptions are part of both token faces (CR 707.9b).
-            if let Some(faces) = &mut form.faces {
-                *faces = TransformingFaces::both((of, Arc::clone(&self.definition)), faces.back_up);
+        let mut copy = match std::mem::take(&mut form.copiable) {
+            CopiableForm::Copied(copy) => copy,
+            CopiableForm::Printed(printed) => {
+                let (backing, faces) = match printed {
+                    PrintedForm::Single => (None, CopiedFaces::Single),
+                    PrintedForm::Double(faces) => (None, CopiedFaces::RawTransforming(faces)),
+                    PrintedForm::Inset(face)
+                    | PrintedForm::Meld(face)
+                    | PrintedForm::Room(face) => (Some(face), CopiedFaces::Single),
+                };
+                CopiedForm {
+                    effect: CopyEffect::new(self.definition_id),
+                    backing,
+                    faces,
+                    room: None,
+                }
+            }
+        };
+        if let CopiedFaces::OverridingBoth(faces) = &mut copy.faces {
+            if copy.backing.is_none() && !exceptions.is_empty() {
+                // New exceptions are part of both token faces (CR 707.9b).
+                *faces = TransformingFaces::both(
+                    (self.definition_id, Arc::clone(&self.definition)),
+                    faces.orientation,
+                );
             }
         }
-        form.copy
-            .get_or_insert_with(|| crate::effect::CopyEffect {
-                of,
-                exceptions: Vec::new(),
-                linked_sets: Vec::new(),
-            })
-            .exceptions
-            .extend_from_slice(exceptions);
+        copy.effect.exceptions.extend_from_slice(exceptions);
+        form.copiable = CopiableForm::Copied(copy);
     }
 
     /// The copy effect that made this object a copy (CR 707.2).
-    pub fn copy(&self) -> Option<&crate::effect::CopyEffect> {
+    pub fn copy(&self) -> Option<&CopyEffect> {
         let form = self.form.as_deref()?;
-        form.copy.as_ref().filter(|_| form.face_down.is_none())
+        form.mask
+            .is_none()
+            .then_some(&form.copiable.copied()?.effect)
     }
 
     /// The copy effect under a face-down appearance, for canonical state.
-    pub fn masked_copy(&self) -> Option<(CardDefId, &crate::effect::CopyEffect)> {
+    pub fn masked_copy(&self) -> Option<(CardDefId, &CopyEffect)> {
         let form = self.form.as_deref()?;
-        match form.face_down.as_ref()? {
-            FaceDown::Printed => None,
-            FaceDown::Copy((id, _)) => form.copy.as_ref().map(|copy| (*id, copy)),
-        }
+        let (id, _) = &form.mask.as_ref()?.shown;
+        Some((*id, &form.copiable.copied()?.effect))
     }
 
     /// The printing behind a face-down, melded or entry-copy form.
     pub fn backing(&self) -> Option<&Face> {
-        self.form.as_deref()?.backing.as_ref()
+        let form = self.form.as_deref()?;
+        match &form.copiable {
+            CopiableForm::Copied(copy) => copy.backing.as_ref(),
+            CopiableForm::Printed(
+                PrintedForm::Inset(face) | PrintedForm::Meld(face) | PrintedForm::Room(face),
+            ) => Some(face),
+            CopiableForm::Printed(_) => form.mask.as_ref().map(|mask| &mask.shown),
+        }
     }
 
     /// Faces held by the form: a transformed card or a transforming token.
-    /// A double-faced card on its front face has none here; whether an object
-    /// can transform is `ContentPack::transforming_faces`.
+    /// Ordinary front faces resolve through the catalog.
     pub fn form_faces(&self) -> Option<&TransformingFaces> {
-        self.form.as_deref()?.faces.as_ref()
+        self.form.as_deref()?.copiable.faces()
     }
 
     /// Face down as a cloaked card (CR 701.58a): the shown 2/2 carries ward.
@@ -1103,9 +1194,7 @@ impl Object {
 
     /// Face down (CR 708.2).
     pub fn is_face_down(&self) -> bool {
-        self.form
-            .as_deref()
-            .is_some_and(|form| form.face_down.is_some())
+        self.form.as_deref().is_some_and(|form| form.mask.is_some())
     }
 
     /// Whether two objects are identical in everything except their unique `id`
@@ -1150,14 +1239,20 @@ impl Object {
 
     /// Assign a printing in a sampled world while preserving its current appearance.
     pub fn assign_hidden_printing(&mut self, id: CardDefId, row: Arc<PrintedCharacteristics>) {
-        match self
-            .form
-            .as_deref_mut()
-            .and_then(|form| form.backing.as_mut())
-        {
-            Some(backing) => *backing = (id, row),
-            None => self.show(id, row),
+        if let Some(form) = self.form.as_deref_mut() {
+            let backing = match &mut form.copiable {
+                CopiableForm::Copied(copy) => copy.backing.as_mut(),
+                CopiableForm::Printed(
+                    PrintedForm::Inset(face) | PrintedForm::Meld(face) | PrintedForm::Room(face),
+                ) => Some(face),
+                CopiableForm::Printed(_) => form.mask.as_mut().map(|mask| &mut mask.shown),
+            };
+            if let Some(backing) = backing {
+                *backing = (id, row);
+                return;
+            }
         }
+        self.show(id, row);
     }
 
     pub fn retained_definition(&self) -> (CardDefId, &Arc<PrintedCharacteristics>) {
@@ -1187,18 +1282,15 @@ impl Object {
             && !keeps_prototype
             && (self.is_card() || from == Some(ZoneType::Battlefield))
         {
-            if let Some(form) = self.form.as_deref_mut() {
-                if let Some((id, definition)) = form.backing.take() {
-                    // An entry copy, meld or face-down form ends with its
-                    // appearance (CR 707.5, 708.9, 713.8).
-                    self.form = None;
-                    self.show(id, definition);
-                } else if let Some(faces) = form.faces.as_ref().filter(|faces| faces.back_up) {
-                    // CR 712.6a. A token made as a copy keeps its inherent
-                    // copy exceptions on its front face, just as on a transform.
-                    let front = faces.turned_over();
-                    self.show_transforming_face(front);
-                }
+            if let Some((id, definition)) = self.backing().cloned() {
+                self.form = None;
+                self.assign_definition(id, definition);
+            } else if let Some(faces) = self
+                .form_faces()
+                .filter(|faces| faces.orientation == Orientation::Back)
+            {
+                // CR 712.6a. A token keeps its inherent copy exceptions.
+                self.show_transforming_face(faces.turned_over());
             }
         }
         // CR 111.12, 608.3f: the resolving copy's successor is a token.
@@ -1246,18 +1338,25 @@ impl Object {
         self.is_card() && self.retained_base().1.types.is_conspiracy()
     }
 
+    pub fn orientation(&self) -> Orientation {
+        self.form_faces()
+            .map_or(Orientation::Front, |faces| faces.orientation)
+    }
+
     /// A copy can cover both physical faces with one set of copiable values.
     pub fn copy_overrides_faces(&self) -> bool {
         self.form
             .as_deref()
-            .is_some_and(|form| form.copy_overrides_faces && form.face_down.is_none())
+            .filter(|form| form.mask.is_none())
+            .and_then(|form| form.copiable.copied())
+            .is_some_and(|copy| matches!(copy.faces, CopiedFaces::OverridingBoth(_)))
     }
 
     /// The front face sets mana value for a nonmodal back face (CR 202.3b).
     pub fn front_face_mana_cost_applies(&self) -> bool {
-        self.form_faces()
-            .is_some_and(|faces| faces.back_up && !faces.front.1.modal_back)
-            && !self.copy_overrides_faces()
+        self.form_faces().is_some_and(|faces| {
+            faces.orientation == Orientation::Back && !faces.front.1.modal_back
+        }) && !self.copy_overrides_faces()
             && !self.is_face_down()
     }
 
@@ -1278,7 +1377,7 @@ impl Object {
 
     /// Whether its back face is up (CR 712.6d).
     pub fn is_transformed(&self) -> bool {
-        self.form_faces().is_some_and(|faces| faces.back_up)
+        self.orientation() == Orientation::Back
     }
 
     /// Show the up face of `faces`, applying the copy effect's exceptions
@@ -1286,7 +1385,15 @@ impl Object {
     /// may transform at all is the caller's question (CR 712.7).
     pub fn show_transforming_face(&mut self, faces: TransformingFaces) {
         let shown = (!self.copy_overrides_faces()).then(|| faces.shown().clone());
-        self.form.get_or_insert_with(Default::default).faces = Some(faces);
+        match &mut self.form.get_or_insert_with(Default::default).copiable {
+            CopiableForm::Printed(printed) => *printed = PrintedForm::Double(faces),
+            CopiableForm::Copied(copy) => {
+                copy.faces = match copy.faces {
+                    CopiedFaces::OverridingBoth(_) => CopiedFaces::OverridingBoth(faces),
+                    _ => CopiedFaces::RawTransforming(faces),
+                };
+            }
+        }
         if let Some((id, row)) = shown {
             self.show(id, row);
         }
@@ -1296,21 +1403,17 @@ impl Object {
     /// Show a meld result (CR 713.5c), keeping the primary card's printing
     /// for its next zone move.
     pub fn show_melded(&mut self, id: CardDefId, definition: Arc<PrintedCharacteristics>) {
-        self.show_over_backing(id, definition);
+        self.show_over_backing(id, definition, PrintedForm::Meld);
     }
 
     /// Turn face down as `definition`, the face-down characteristics
     /// (CR 708.2), hiding this object's printing behind it.
     pub fn turn_face_down(&mut self, definition: Arc<PrintedCharacteristics>) {
-        let masked = if self.copy().is_some() {
-            let copy = (self.definition_id, Arc::clone(&self.definition));
-            self.assign_definition(CardDefId::ANONYMOUS, definition);
-            FaceDown::Copy(copy)
-        } else {
-            self.show_over_backing(CardDefId::ANONYMOUS, definition);
-            FaceDown::Printed
-        };
-        self.form.as_deref_mut().expect("backed form").face_down = Some(masked);
+        let form = self.form.get_or_insert_with(Default::default);
+        form.mask.get_or_insert_with(|| FaceDownForm {
+            shown: (self.definition_id, Arc::clone(&self.definition)),
+        });
+        self.assign_definition(CardDefId::ANONYMOUS, definition);
     }
 
     /// Show an inset spell while keeping the underlying card for its next move.
@@ -1322,75 +1425,70 @@ impl Object {
         if profile == SpellProfile::FaceDown {
             self.turn_face_down(spell);
         } else {
-            self.show_over_backing(self.definition_id, spell);
+            let form = if self.is_room_card() {
+                PrintedForm::Room
+            } else {
+                PrintedForm::Inset
+            };
+            self.show_over_backing(self.definition_id, spell, form);
         }
     }
 
     /// Show a Room's characteristics for its unlocked doors (CR 709.5),
     /// re-deriving from the combined card kept as the backing.
     pub fn show_room_doors(&mut self, left: bool, right: bool) {
-        let copy = self.copy().is_some();
-        let form = self.form.as_deref_mut();
-        let (id, combined) = if copy {
-            let id = self.definition_id;
-            let combined = form
-                .and_then(|form| form.room.take())
-                .unwrap_or_else(|| Arc::clone(&self.definition));
-            (id, combined)
-        } else {
-            form.and_then(|form| form.backing.take())
-                .unwrap_or_else(|| (self.definition_id, Arc::clone(&self.definition)))
-        };
-        match combined.room_face(left, right) {
-            None => self.show(id, combined),
-            Some(face) => {
-                let form = self.form.get_or_insert_with(Default::default);
-                if copy {
-                    form.room = Some(combined);
+        let combined = self.copiable_definition();
+        let door = combined.room_face(left, right);
+        let form = self.form.get_or_insert_with(Default::default);
+        match &mut form.copiable {
+            CopiableForm::Copied(copy) => copy.room = door.as_ref().map(|_| Arc::clone(&combined)),
+            CopiableForm::Printed(printed) => {
+                *printed = if door.is_some() {
+                    PrintedForm::Room((self.definition_id, Arc::clone(&combined)))
                 } else {
-                    form.backing = Some((id, combined));
-                }
-                self.show(id, face);
+                    PrintedForm::Single
+                };
             }
         }
+        self.show(self.definition_id, door.unwrap_or(combined));
         self.settle_form();
     }
 
-    /// Turn a face-down object face up in place, showing its hidden printing
-    /// (CR 708.8). False when it is not face down.
+    /// Restore the exact face hidden by the mask (CR 708.8).
     pub fn turn_face_up(&mut self) -> bool {
-        let Some(form) = self.form.as_deref_mut() else {
+        let Some(FaceDownForm {
+            shown: (id, definition),
+        }) = self.form.as_deref_mut().and_then(|form| form.mask.take())
+        else {
             return false;
         };
-        match form.face_down.take() {
-            None => return false,
-            Some(FaceDown::Printed) => {
-                let (id, definition) = form.backing.take().expect("face down over a printing");
-                self.show(id, definition);
-            }
-            Some(FaceDown::Copy((id, definition))) => self.assign_definition(id, definition),
-        }
+        self.assign_definition(id, definition);
         self.settle_form();
         true
     }
 
-    fn show_over_backing(&mut self, id: CardDefId, definition: Arc<PrintedCharacteristics>) {
+    fn show_over_backing(
+        &mut self,
+        id: CardDefId,
+        definition: Arc<PrintedCharacteristics>,
+        printed: fn(Face) -> PrintedForm,
+    ) {
         let backing = (self.definition_id, Arc::clone(&self.definition));
-        self.form.get_or_insert_with(Default::default).backing = Some(backing);
+        match &mut self.form.get_or_insert_with(Default::default).copiable {
+            CopiableForm::Printed(form) => *form = printed(backing),
+            CopiableForm::Copied(copy) => copy.backing = Some(backing),
+        }
         self.show(id, definition);
     }
 
-    /// Show one face. Its kind stays (a double-faced token is a token on
-    /// either face), and the copy effect's exceptions apply to it once,
-    /// keeping the copy's root (CR 707.8a, 707.9b).
-    fn show(&mut self, id: CardDefId, definition: Arc<PrintedCharacteristics>) {
-        self.assign_definition(id, definition);
-        if let Some(copy) = self.form.as_deref_mut().and_then(|form| form.copy.take()) {
+    /// Apply inherited exceptions once to a new raw face (CR 707.9b).
+    fn show(&mut self, id: CardDefId, mut definition: Arc<PrintedCharacteristics>) {
+        if let Some(copy) = self.copy() {
             for exception in &copy.exceptions {
-                exception.apply(self);
+                exception.apply(Arc::make_mut(&mut definition));
             }
-            self.form.as_deref_mut().expect("copy form").copy = Some(copy);
         }
+        self.assign_definition(id, definition);
     }
 
     /// The choice bound to this command-zone object.
@@ -1414,16 +1512,15 @@ impl Object {
     /// card back on its front face with no copy, backing or orientation.
     fn settle_form(&mut self) {
         let ordinary = self.form.as_deref().is_some_and(|form| {
-            form.backing.is_none()
-                && form.room.is_none()
-                && form.chosen.is_none()
-                && form.face_down.is_none()
-                && form.copy.is_none()
-                && !form.copy_overrides_faces
-                && form
-                    .faces
-                    .as_ref()
-                    .is_none_or(|faces| !faces.back_up && self.kind == ObjectKind::Card)
+            form.chosen.is_none()
+                && form.mask.is_none()
+                && match &form.copiable {
+                    CopiableForm::Printed(PrintedForm::Single) => true,
+                    CopiableForm::Printed(PrintedForm::Double(pair)) => {
+                        self.is_card() && pair.orientation == Orientation::Front
+                    }
+                    _ => false,
+                }
         });
         if ordinary {
             self.form = None;
@@ -1464,16 +1561,14 @@ impl Object {
     /// The face a copy effect copies. A Room permanent copies its combined
     /// card, not the half its unlocked doors show (CR 709.5c).
     pub fn copiable_face(&self) -> &Arc<PrintedCharacteristics> {
-        let form = self.form.as_deref().filter(|form| form.face_down.is_none());
-        form.and_then(|form| {
-            form.room.as_ref().or_else(|| {
-                form.backing
-                    .as_ref()
-                    .map(|(_, combined)| combined)
-                    .filter(|combined| combined.is_room_card())
-            })
-        })
-        .unwrap_or(&self.definition)
+        let Some(form) = self.form.as_deref().filter(|form| form.mask.is_none()) else {
+            return &self.definition;
+        };
+        match &form.copiable {
+            CopiableForm::Printed(PrintedForm::Room((_, combined))) => combined,
+            CopiableForm::Copied(copy) => copy.room.as_ref().unwrap_or(&self.definition),
+            _ => &self.definition,
+        }
     }
 
     pub fn shares_definition_with(&self, other: &Self) -> bool {
@@ -1595,7 +1690,7 @@ mod retained_link_tests {
         let mut snapshot = values(&source);
         snapshot.faces = Some(TransformingFaces::both(
             (id, source.copiable_definition()),
-            true,
+            Orientation::Back,
         ));
         snapshot.copy_overrides_faces = true;
 
@@ -1627,7 +1722,7 @@ mod retained_link_tests {
         copy.show_transforming_face(TransformingFaces {
             front: face(3),
             back: face(0),
-            back_up: false,
+            orientation: Orientation::Front,
         });
         assert_eq!(copy.activated_abilities.len(), 4);
         assert_eq!(links(&copy), [(3, set)]);
