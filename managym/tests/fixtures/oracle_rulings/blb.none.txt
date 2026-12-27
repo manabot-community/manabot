@@ -53,3 +53,7 @@ blb.ravine_raider
 blb.seedpod_squire
 blb.shrike_force
 blb.stickytongue_sentinel
+blb.otterball_antics
+blb.pearl_of_wisdom
+blb.psychic_whorl
+blb.ruthless_negotiation
