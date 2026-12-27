@@ -9,3 +9,4 @@
 7. Use Game::interchangeable plus hand-slot membership for equivalent hand sources. This reuses the engine's reference census and preserves choices when a rule names a particular card. Keep the implementation in flow/mana/hand.rs.
 8. Use the authored-card catalog invariant plus actual payment tests for pays_inline coverage. Leave workspace checks, release builds and benchmark runs to pre-PR verification per the implement step.
 9. Use policy_input/tests.rs for the private projection APIs (the Env viewer method requires Python). Use catalogued Cascading Cataracts for the nested fee.
+10. Compression keeps receipt picks as singleton slots. Distinct matching already prevents another slot from consuming the same card. Use one Cargo job on this 16 GiB host per the native guide and plan.

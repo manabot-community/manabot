@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review: hand-exile mana in payment windows</title>
+<title>Concept review: hand-exile mana in payment windows (built)</title>
 <style>
 /* Written by scripts/theme_catalogue.py from Loopflow Light and Loopflow Dark. Do not edit.
  * Override individual properties in .lf/theme.css. */
@@ -1142,265 +1142,178 @@ button.lf-mark-number {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review: hand-exile mana in payment windows</h1>
+<h1>Concept review: hand-exile mana in payment windows (built)</h1>
 
-<p><strong>Area:</strong> <code>managym</code> mana payment (<code>flow/mana.rs</code>, <code>mana/coupled.rs</code>, <code>payment.rs</code>, <code>play.rs</code>, <code>action.rs</code>, <code>decision.rs</code>, <code>policy_input/choices.rs</code>) as one seat holding Simian Spirit Guide uses it: at priority, while casting, and while answering a ward or "unless pays" tax, under <code>ManaPayment::Manual</code> and <code>Auto</code>. <strong>Stage:</strong> plan review, no code on the branch yet (<code>HEAD</code> is the checkout base). <code>plan.md</code> has no <code>## Review targets</code> section, so there is nothing to mark met or unmet.</p>
+<p><strong>Area:</strong> <code>managym</code> mana payment (<code>flow/mana.rs</code>, <code>mana/hand.rs</code>, <code>mana/coupled.rs</code>, <code>payment.rs</code>, <code>play.rs</code>, <code>action.rs</code>, <code>decision.rs</code>, <code>policy_input/choices.rs</code>) as one seat holding Simian Spirit Guide uses it: at priority, while casting, inside a mana ability's upfront fee, and while answering a ward or "unless pays" tax, under <code>ManaPayment::Manual</code> and <code>Auto</code>. <strong>Stage:</strong> built review of <code>3f70422d6</code> and <code>f54d890f0</code>, read from the diff against <code>main</code>. No build or test was run in this review; the implement passes recorded eleven <code>plc.rs</code> tests, the catalog invariant and one <code>policy_input</code> test as passing.</p>
 
-<p><strong>Verdict:</strong> the plan's core mapping holds. Four edits went into <code>plan.md</code>: one collapse of the hand-side nouns, one rule finished at priority, one duplicated guard unified, one privacy check added. One tension about what <code>Auto</code> may spend stays open as a reversible note.</p>
+<p><strong>Verdict: advance.</strong> The code's concepts match the domain and the plan's noun inventory on every point that changes behaviour. <code>plan.md</code> has no <code>## Review targets</code> section, so none are unmet. One inventory row was built differently from how it was written (a default hand where the plan said none); it is conservative on every caller I traced and goes to deferred findings.</p>
 
 <section data-region="alignment">
 <h2>Domain vs code concepts</h2>
 <table>
-<thead><tr><th>Domain concept</th><th>Code today</th><th>Plan</th><th>Verdict</th></tr></thead>
+<thead><tr><th>Domain concept</th><th>Code at HEAD</th><th>Verdict</th></tr></thead>
 <tbody>
 <tr>
-<td>Mana ability (CR 605.1a) the engine runs without the stack (CR 605.3b)</td>
-<td><code>is_mana_ability()</code> vs <code>pays_inline()</code>; they disagree only for Spirit Guide, hidden by the test carve-out</td>
-<td><code>pays_inline()</code> = <code>mana_parts()</code> or <code>hand_exile_mana()</code>; carve-out deleted</td>
-<td><strong>Aligned.</strong> The two recognizers are disjoint by zone. I walked all eight <code>pays_inline()</code> callers: only <code>mana.rs:5631</code> and <code>coupled.rs:464</code> iterate a permanent's abilities without a zone gate, and the plan already switches both to <code>mana_parts()</code>.</td>
+<td>Mana ability the engine runs without the stack (CR 605.1a, 605.3b)</td>
+<td><code>pays_inline()</code> = <code>mana_parts()</code> or <code>hand_exile_mana()</code>; the test carve-out is gone; the two permanent-only callers read <code>mana_parts()</code></td>
+<td><strong>Aligned.</strong> <code>is_mana_ability() == pays_inline()</code> with no exception.</td>
 </tr>
 <tr>
 <td>Who activates: a permanent or a card (CR 113.6)</td>
-<td><code>ActivationSource::{Permanent, Card}</code>, <code>Action::ActivateAbility</code> / <code>ActivateCardAbility</code></td>
-<td><code>PaymentStep::ActivateCard</code>, <code>PaymentCandidate::ActivateCard</code> beside the permanent forms</td>
-<td><strong>Aligned.</strong> The new variants repeat a split the domain and the wire already have, and map one to one onto the existing action. No new <code>Action</code> is the right call for <code>0.4.x</code>.</td>
+<td><code>PaymentStep::ActivateCard</code> and <code>PaymentCandidate::ActivateCard</code> beside the permanent forms, both mapping to the existing <code>Action::ActivateCardAbility</code></td>
+<td><strong>Aligned.</strong> No new <code>Action</code>, token, or decision shape.</td>
 </tr>
 <tr>
 <td>One object pays one cost (CR 601.2h)</td>
-<td>Graveyard side: one field, <code>CoupledPayment.graveyard: Option&lt;GraveyardExile&gt;</code>, checked by <code>graveyard_holds</code></td>
-<td>Hand side: two fields (<code>excluded_hand</code>, <code>hand_costs</code>) plus a separate <code>has_hand_exile_mana</code> scan</td>
-<td><strong>Mismatch 1</strong>, below.</td>
+<td><code>CoupledPayment.hand: Option&lt;HandMana&gt;</code>, one field beside <code>graveyard</code>; slots checked on every search node with <code>every_slot_fills</code></td>
+<td><strong>Aligned</strong>, with the constructor note below.</td>
 </tr>
 <tr>
-<td>Mana ability activated at priority with nothing to pay ("float")</td>
-<td>Permanents: offered only when <code>ManaFloats</code> is on. Spirit Guide: always offered</td>
-<td>Keeps Spirit Guide outside <code>ManaFloats</code> "to keep existing tests intact"</td>
-<td><strong>Mismatch 2.</strong> The exemption existed because priority was the only place the ability worked. This Task removes that reason.</td>
+<td>Mana ability at priority with nothing to pay is a float</td>
+<td><code>action.rs</code> offers the hand exile only when <code>mana_float_mode</code> is on; <code>activate_card_ability_action</code> rejects it otherwise</td>
+<td><strong>Aligned.</strong> The first <code>plc.rs</code> test asserts the offer is absent with floats off.</td>
 </tr>
 <tr>
-<td>A payment that spends more than mana needs the payer's say on an optional cost</td>
-<td>Four-clause guard written twice in <code>decision.rs</code> (life for mana)</td>
-<td>Adds a fifth clause to both copies</td>
-<td><strong>Mismatch 3.</strong> One predicate, two callers.</td>
+<td>An optional cost that spends more than mana needs the payer's say</td>
+<td>One <code>explicit_optional_mana</code>, called by both guards in <code>decision.rs</code></td>
+<td><strong>Aligned.</strong></td>
+</tr>
+<tr>
+<td>A hand is hidden until the card leaves it (CR 406.3)</td>
+<td><code>simian_spirit_guide_stays_private_until_exiled_for_mana_tithe</code> compares the waiting seat's <code>Observation</code> and both <code>PolicyInput</code> layouts against a control game holding an Island, at the open window and after a decline</td>
+<td><strong>Aligned.</strong> This is the two-decision walk from the viewer's seat: nothing differs until the exile.</td>
+</tr>
+<tr>
+<td>The menu, the witness and the validator agree</td>
+<td><code>activate_card_mana_ability</code> accepts an action only if <code>append_hand_mana</code> would offer it</td>
+<td><strong>Aligned.</strong> The validator is the enumerator, so they cannot drift. It costs one payability search per activation, only for a seat holding a Guide.</td>
 </tr>
 </tbody>
 </table>
 </section>
 
 <section data-region="biggest">
-<h2>Biggest mismatch: the hand side gets three nouns where the graveyard side has one</h2>
+<h2>Biggest mismatch: the hand has a default the plan said it would not have</h2>
 
-<p>The engine already models "the cost needs cards from a zone that mana abilities also change". It is one optional field, one need type, and one check at the end of the search:</p>
+<p>The inventory row reads "<code>committed</code> has no default, so a probe cannot forget self-exclusion". The built code keeps the private enumerator strict, then adds three constructors, one of which is a default:</p>
 
-<div class="lf-codeblock" data-path="managym/src/flow/mana/coupled.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana/coupled.rs</span><span class="lf-codeblock-range">:12-23</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="12"><td class="lf-ln lf-ln-single">12</td><td>pub(super) struct CoupledPayment&lt;&#39;a&gt; {</td></tr>
-<tr class="lf-code-row" data-line="13"><td class="lf-ln lf-ln-single">13</td><td>    game: &amp;&#39;a Game,</td></tr>
-<tr class="lf-code-row" data-line="14"><td class="lf-ln lf-ln-single">14</td><td>    player: PlayerId,</td></tr>
-<tr class="lf-code-row" data-line="15"><td class="lf-ln lf-ln-single">15</td><td>    ordered_taps: bool,</td></tr>
-<tr class="lf-code-row" data-line="16"><td class="lf-ln lf-ln-single">16</td><td>    mana_abilities_closed: bool,</td></tr>
-<tr class="lf-code-row" data-line="17"><td class="lf-ln lf-ln-single">17</td><td>    pub(super) reservations: Vec&lt;SourceReservation&gt;,</td></tr>
-<tr class="lf-code-row" data-line="18"><td class="lf-ln lf-ln-single">18</td><td>    help: HelpSource&lt;&#39;a&gt;,</td></tr>
-<tr class="lf-code-row" data-line="19"><td class="lf-ln lf-ln-single">19</td><td>    /// Graveyard cards the cost exiles after its mana that the mana</td></tr>
-<tr class="lf-code-row" data-line="20"><td class="lf-ln lf-ln-single">20</td><td>    /// abilities must put there first (CR 601.2g-h).</td></tr>
-<tr class="lf-code-row" data-line="21"><td class="lf-ln lf-ln-single">21</td><td>    pub(super) graveyard: Option&lt;GraveyardExile&gt;,</td></tr>
-<tr class="lf-code-row" data-line="22"><td class="lf-ln lf-ln-single">22</td><td>    tapped_return: Option&lt;TappedReturn&gt;,</td></tr>
-<tr class="lf-code-row" data-line="23"><td class="lf-ln lf-ln-single">23</td><td>}</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/mana/hand.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana/hand.rs</span><span class="lf-codeblock-range">:37-58</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="37"><td class="lf-ln lf-ln-single">37</td><td>    fn hand_mana(</td></tr>
+<tr class="lf-code-row" data-line="38"><td class="lf-ln lf-ln-single">38</td><td>        &amp;self,</td></tr>
+<tr class="lf-code-row" data-line="39"><td class="lf-ln lf-ln-single">39</td><td>        player: PlayerId,</td></tr>
+<tr class="lf-code-row" data-line="40"><td class="lf-ln lf-ln-single">40</td><td>        committed: impl Fn(ObjectId) -&gt; bool,</td></tr>
+<tr class="lf-code-row" data-line="41"><td class="lf-ln lf-ln-single">41</td><td>    ) -&gt; Option&lt;HandMana&gt; {</td></tr>
+<tr class="lf-code-row" data-line="42"><td class="lf-ln lf-ln-single">42</td><td>        let mut sources = Vec::new();</td></tr>
+<tr class="lf-code-row" data-line="43"><td class="lf-ln lf-ln-single">43</td><td>        for card in self.state.zone_cards(ZoneType::Hand, player) {</td></tr>
+<tr class="lf-code-row" data-line="44"><td class="lf-ln lf-ln-single">44</td><td>            let object = self.state.object_of(card);</td></tr>
+<tr class="lf-code-row" data-line="45"><td class="lf-ln lf-ln-single">45</td><td>            for (index, ability) in self.card_abilities(object, 0).enumerate() {</td></tr>
+<tr class="lf-code-row" data-line="46"><td class="lf-ln lf-ln-single">46</td><td>                if ability.hand_exile_mana().is_some()</td></tr>
+<tr class="lf-code-row" data-line="47"><td class="lf-ln lf-ln-single">47</td><td>                    &amp;&amp; !committed(object)</td></tr>
+<tr class="lf-code-row" data-line="48"><td class="lf-ln lf-ln-single">48</td><td>                    &amp;&amp; self.hand_mana_output(player, object, index).is_some()</td></tr>
+<tr class="lf-code-row" data-line="49"><td class="lf-ln lf-ln-single">49</td><td>                {</td></tr>
+<tr class="lf-code-row" data-line="50"><td class="lf-ln lf-ln-single">50</td><td>                    sources.push((object, index));</td></tr>
+<tr class="lf-code-row" data-line="51"><td class="lf-ln lf-ln-single">51</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="52"><td class="lf-ln lf-ln-single">52</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="53"><td class="lf-ln lf-ln-single">53</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="54"><td class="lf-ln lf-ln-single">54</td><td>        (!sources.is_empty()).then_some(HandMana {</td></tr>
+<tr class="lf-code-row" data-line="55"><td class="lf-ln lf-ln-single">55</td><td>            sources,</td></tr>
+<tr class="lf-code-row" data-line="56"><td class="lf-ln lf-ln-single">56</td><td>            slots: Vec::new(),</td></tr>
+<tr class="lf-code-row" data-line="57"><td class="lf-ln lf-ln-single">57</td><td>        })</td></tr>
+<tr class="lf-code-row" data-line="58"><td class="lf-ln lf-ln-single">58</td><td>    }</td></tr>
 </tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/payment.rs</span><span class="lf-codeblock-range">:1410-1417</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1410"><td class="lf-ln lf-ln-single">1410</td><td>/// A printed graveyard-exile cost from the payer&#39;s graveyard, other than</td></tr>
-<tr class="lf-code-row" data-line="1411"><td class="lf-ln lf-ln-single">1411</td><td>/// `excluded` (a source that moves for its own cost), as `source` sees them.</td></tr>
-<tr class="lf-code-row" data-line="1412"><td class="lf-ln lf-ln-single">1412</td><td>#[derive(Clone, Debug, PartialEq, Eq)]</td></tr>
-<tr class="lf-code-row" data-line="1413"><td class="lf-ln lf-ln-single">1413</td><td>pub(crate) struct GraveyardExile {</td></tr>
-<tr class="lf-code-row" data-line="1414"><td class="lf-ln lf-ln-single">1414</td><td>    pub need: GraveyardExileNeed,</td></tr>
-<tr class="lf-code-row" data-line="1415"><td class="lf-ln lf-ln-single">1415</td><td>    pub source: Option&lt;ObjectId&gt;,</td></tr>
-<tr class="lf-code-row" data-line="1416"><td class="lf-ln lf-ln-single">1416</td><td>    pub excluded: Option&lt;ObjectId&gt;,</td></tr>
-<tr class="lf-code-row" data-line="1417"><td class="lf-ln lf-ln-single">1417</td><td>}</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/mana/hand.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana/hand.rs</span><span class="lf-codeblock-range">:88-93</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="88"><td class="lf-ln lf-ln-single">88</td><td>        let Some((_, payment, _)) = self.paying().filter(|(p, _, _)| *p == player) else {</td></tr>
+<tr class="lf-code-row" data-line="89"><td class="lf-ln lf-ln-single">89</td><td>            return self.hand_mana(player, |_| false);</td></tr>
+<tr class="lf-code-row" data-line="90"><td class="lf-ln lf-ln-single">90</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="91"><td class="lf-ln lf-ln-single">91</td><td>        let object = self.payment_source_object(&amp;payment.operation)?;</td></tr>
+<tr class="lf-code-row" data-line="92"><td class="lf-ln lf-ln-single">92</td><td>        let (reserved, asker) = match &amp;payment.operation {</td></tr>
+<tr class="lf-code-row" data-line="93"><td class="lf-ln lf-ln-single">93</td><td>            Operation::Spell { cast, .. } =&gt; (</td></tr>
 </tbody></table></div></div>
 
-<p>The plan adds the hand twin as two loose fields and a free-standing scan. They answer one question (which hand cards may make mana for this payment, and which must be left for its other costs), and they are only ever needed together.</p>
+<p><code>payment_model_with_help</code>, which every older caller already uses, now fills the hand from that default:</p>
+
+<div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana.rs</span><span class="lf-codeblock-range">:4876-4905</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -4871,6 +4880,27 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4871" data-line="4880"><td class="lf-ln lf-ln-old">4871</td><td class="lf-ln lf-ln-new">4880</td><td class="lf-sign"> </td><td>        graveyard: Option&lt;GraveyardExile&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4872" data-line="4881"><td class="lf-ln lf-ln-old">4872</td><td class="lf-ln lf-ln-new">4881</td><td class="lf-sign"> </td><td>        tapped_return: Option&lt;TappedReturn&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4873" data-line="4882"><td class="lf-ln lf-ln-old">4873</td><td class="lf-ln lf-ln-new">4882</td><td class="lf-sign"> </td><td>        choosing_sacrifice: bool,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4883"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4883</td><td class="lf-sign">+</td><td>    ) -&gt; PaymentModel&lt;&#39;a&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="4884"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4884</td><td class="lf-sign">+</td><td>        self.payment_model_for_cost(</td></tr>
+<tr class="lf-add lf-code-row" data-line="4885"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4885</td><td class="lf-sign">+</td><td>            player,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4886"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4886</td><td class="lf-sign">+</td><td>            sacrifice,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4887"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4887</td><td class="lf-sign">+</td><td>            help,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4888"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4888</td><td class="lf-sign">+</td><td>            self.current_hand_mana(player),</td></tr>
+<tr class="lf-add lf-code-row" data-line="4889"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4889</td><td class="lf-sign">+</td><td>            graveyard,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4890"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4890</td><td class="lf-sign">+</td><td>            tapped_return,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4891"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4891</td><td class="lf-sign">+</td><td>            choosing_sacrifice,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4892"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4892</td><td class="lf-sign">+</td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="4893"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4893</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="4894"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4894</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="4895"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4895</td><td class="lf-sign">+</td><td>    fn payment_model_for_cost&lt;&#39;a&gt;(</td></tr>
+<tr class="lf-add lf-code-row" data-line="4896"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4896</td><td class="lf-sign">+</td><td>        &amp;&#39;a self,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4897"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4897</td><td class="lf-sign">+</td><td>        player: PlayerId,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4898"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4898</td><td class="lf-sign">+</td><td>        sacrifice: Option&lt;PermanentId&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4899"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4899</td><td class="lf-sign">+</td><td>        help: HelpSource&lt;&#39;a&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4900"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4900</td><td class="lf-sign">+</td><td>        hand: Option&lt;HandMana&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4901"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4901</td><td class="lf-sign">+</td><td>        graveyard: Option&lt;GraveyardExile&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4902"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4902</td><td class="lf-sign">+</td><td>        tapped_return: Option&lt;TappedReturn&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4903"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4903</td><td class="lf-sign">+</td><td>        choosing_sacrifice: bool,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4874" data-line="4904"><td class="lf-ln lf-ln-old">4874</td><td class="lf-ln lf-ln-new">4904</td><td class="lf-sign"> </td><td>    ) -&gt; PaymentModel&lt;&#39;a&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4875" data-line="4905"><td class="lf-ln lf-ln-old">4875</td><td class="lf-ln lf-ln-new">4905</td><td class="lf-sign"> </td><td>        let mut model = self.pure_payment_model(player);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4876" data-line="4906"><td class="lf-ln lf-ln-old">4876</td><td class="lf-ln lf-ln-new">4906</td><td class="lf-sign"> </td><td>        let profile = self.with_layer_board(|board| board.arithmetic);</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -4890,6 +4920,7 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4890" data-line="4920"><td class="lf-ln lf-ln-old">4890</td><td class="lf-ln lf-ln-new">4920</td><td class="lf-sign"> </td><td>            profile,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4891" data-line="4921"><td class="lf-ln lf-ln-old">4891</td><td class="lf-ln lf-ln-new">4921</td><td class="lf-sign"> </td><td>            help,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4892" data-line="4922"><td class="lf-ln lf-ln-old">4892</td><td class="lf-ln lf-ln-new">4922</td><td class="lf-sign"> </td><td>            self.shared_payment_sources(player),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4893" data-line="4924"><td class="lf-ln lf-ln-old">4893</td><td class="lf-ln lf-ln-new">4924</td><td class="lf-sign"> </td><td>            graveyard,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4894" data-line="4925"><td class="lf-ln lf-ln-old">4894</td><td class="lf-ln lf-ln-new">4925</td><td class="lf-sign"> </td><td>            tapped_return,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4895" data-line="4926"><td class="lf-ln lf-ln-old">4895</td><td class="lf-ln lf-ln-new">4926</td><td class="lf-sign"> </td><td>            self.closed_mana_callers(player, decisions.clone())</td></tr>
+</tbody></table></div></div>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><em>Plan as written (proposed, not code)</em></p>
-<pre><code>pub(super) struct CoupledPayment&lt;'a&gt; {
-    // ...
-    pub(super) graveyard: Option&lt;GraveyardExile&gt;,
-    tapped_return: Option&lt;TappedReturn&gt;,
-    excluded_hand: SmallVec&lt;[ObjectId; 2]&gt;,
-    hand_costs: Option&lt;Vec&lt;Vec&lt;ObjectId&gt;&gt;&gt;,
-}
-// plus Game::has_hand_exile_mana(player)
-// and  Game::has_hand_exile_mana_excluding(player, excluded)
-// each caller threads `excluded` and `hand_costs` separately</code></pre>
+<p><em>Plan row</em></p>
+<pre><code>Game::hand_mana(player, committed, slots) -&gt; Option&lt;HandMana&gt;
+// the only constructor; every caller names what is committed</code></pre>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><em>Recommended (proposed, not code)</em></p>
-<pre><code>/// Hand cards that may be exiled for mana in this payment, and the
-/// hand cards its other costs still need (CR 601.2g-h).
-pub(crate) struct HandMana {
-    pub sources: SmallVec&lt;[(ObjectId, usize); 2]&gt;,
-    pub slots: Vec&lt;Vec&lt;ObjectId&gt;&gt;,
-}
-
-pub(super) struct CoupledPayment&lt;'a&gt; {
-    // ...
-    pub(super) graveyard: Option&lt;GraveyardExile&gt;,
-    tapped_return: Option&lt;TappedReturn&gt;,
-    pub(super) hand: Option&lt;HandMana&gt;,
-}
-// built by one Game::hand_mana(player, committed, slots) -&gt; Option&lt;HandMana&gt;
-// checked by one CoupledSearch::hand_holds, beside graveyard_holds</code></pre>
+<p><em>Built</em></p>
+<pre><code>fn hand_mana(player, committed)            // private
+spell_hand_mana(player, object, asker, parts)   // cast probe: excludes the spell
+activation_hand_mana(player, operation)         // activation probe: excludes a leaving source
+current_hand_mana(player)                       // live window, or "nothing committed"</code></pre>
 
   </div>
 </div>
 
 
-<p>What this buys in real use:</p>
+<p>Why this does not block. During a live cast the spell is on the stack, not in hand, so self-exclusion only matters to probes made at priority. I traced the probes that reach the default with no payment open:</p>
 <ul>
-<li><strong>The exclusion list stops being stored state.</strong> The spell being cast, the leaving source, and receipt-reserved cards are arguments to the one constructor, which filters them out of <code>sources</code>. A card that is not in <code>sources</code> cannot be offered, searched, or accepted, so the three surfaces (menu, witness, validator) cannot drift.</li>
-<li><strong><code>None</code> is the ordinary game.</strong> <code>hand_mana</code> returns <code>None</code> when no eligible card is in hand, and the existing <code>fixed_mana_payable</code> fast path in <code>payable_with_help_and_life</code> stays guarded by <code>hand.is_none()</code>, the same shape as its <code>graveyard.is_none()</code> test. <code>has_hand_exile_mana</code> and <code>has_hand_exile_mana_excluding</code> are not needed as separate functions.</li>
-<li><strong><code>committed</code> is a required argument.</strong> A probe that forgets self-exclusion offers a cast that dead-ends with "committed cost has no payment witness". Making every caller state the committed card, with no default, puts that mistake at compile time.</li>
+<li><code>can_pay_priced_spell</code> and <code>can_pay_announced_activation</code> pass <code>spell_hand_mana</code> and <code>activation_hand_mana</code> explicitly. These are the two that decide whether a cast or activation is offered.</li>
+<li><code>play.rs:2621</code> (teamwork taps) and <code>mana.rs:5262</code> (interchangeable convoke creatures) use the model only to compare tap candidates. A hand source makes the model coupled, which sends both down their existing slower, exact path.</li>
+<li><code>payable_with_help</code> from <code>decision.rs</code>, <code>combat_actions.rs:533</code> and <code>payment.rs:2370</code> asks about a resolution or tax payment, where nothing in hand is committed and the default is the right answer.</li>
+<li>The fast-path guard in <code>can_pay_announced_activation</code> reads the default where the model reads <code>activation_hand_mana</code>. The mismatch only skips a shortcut.</li>
 </ul>
-
-<p>Why the slots are only a probe concern: <code>Discard</code>, <code>DiscardMatching</code> and <code>ExileFromHand</code> are not <code>chosen_after_mana</code>, so they are picked before the mana step and sit on the receipt when the window opens.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/payment.rs</span><span class="lf-codeblock-range">:379-387</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="379"><td class="lf-ln lf-ln-single">379</td><td>    fn chosen_after_mana(&amp;self) -&gt; bool {</td></tr>
-<tr class="lf-code-row" data-line="380"><td class="lf-ln lf-ln-single">380</td><td>        matches!(</td></tr>
-<tr class="lf-code-row" data-line="381"><td class="lf-ln lf-ln-single">381</td><td>            self,</td></tr>
-<tr class="lf-code-row" data-line="382"><td class="lf-ln lf-ln-single">382</td><td>            Self::ExileFromGraveyard { .. }</td></tr>
-<tr class="lf-code-row" data-line="383"><td class="lf-ln lf-ln-single">383</td><td>                | Self::ExileFromGraveyardSymbols { .. }</td></tr>
-<tr class="lf-code-row" data-line="384"><td class="lf-ln lf-ln-single">384</td><td>                | Self::ExileFromGraveyardCardTypes { .. }</td></tr>
-<tr class="lf-code-row" data-line="385"><td class="lf-ln lf-ln-single">385</td><td>                | Self::CollectEvidence { .. }</td></tr>
-<tr class="lf-code-row" data-line="386"><td class="lf-ln lf-ln-single">386</td><td>        ) || self.is_tapped_return()</td></tr>
-<tr class="lf-code-row" data-line="387"><td class="lf-ln lf-ln-single">387</td><td>    }</td></tr>
-</tbody></table></div></div>
-<p>Inside a live window the receipt cards are simply filtered out of <code>sources</code>, and <code>slots</code> is empty. <code>slots</code> carries weight in <code>can_pay_priced_spell</code> and in the candidate filters, before anything is chosen. The search must still read the fork's live hand, since an inline "discard your hand" mana ability can remove a source mid-search; the plan's memo key on <code>Hand</code> already covers that.</p>
+<p>So the default is correct or conservative everywhere it is reachable today. The cost is that the next probe written against <code>payment_model</code> at priority gets an unexcluded hand without asking for one, and that <code>current_hand_mana</code> and <code>activation_hand_mana</code> each spell out "the source that leaves is reserved".</p>
 </section>
 
 <section data-region="findings">
 <h2>Findings</h2>
 
-<div class="lf-decision" data-decision-id="f1">
+<div class="lf-decision" data-decision-id="b1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Collapse excluded_hand, hand_costs and the has_hand_exile_mana scans into Option&lt;HandMana&gt;</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>This work.</em> Applied to <code>plan.md</code>: noun inventory, affected surfaces, and Pass 1. Cost is neutral, since the same data is built either way. Reversible.</p>
-</div>
-  <div data-choice="f1" data-label="1. Collapse excluded_hand, hand_costs and the has_hand_exile_mana scans into Option&lt;HandMana&gt;">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f2">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Offer Spirit Guide at priority under ManaFloats, like every other mana ability</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>This work. Reverses kickoff assumption 2.</em> With <code>ManaFloats::Off</code>, the default, a land tap at priority is not offered but the Spirit Guide exile is, on every priority decision while the card is in hand:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/action.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/action.rs</span><span class="lf-codeblock-range">:2310-2322</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2310"><td class="lf-ln lf-ln-single">2310</td><td>                let inline = ability.pays_inline();</td></tr>
-<tr class="lf-code-row" data-line="2311"><td class="lf-ln lf-ln-single">2311</td><td>                if inline &amp;&amp; !ability.restrictions.requires_priority() {</td></tr>
-<tr class="lf-code-row" data-line="2312"><td class="lf-ln lf-ln-single">2312</td><td>                    if !mode.is_off()</td></tr>
-<tr class="lf-code-row" data-line="2313"><td class="lf-ln lf-ln-single">2313</td><td>                        &amp;&amp; targets_available()</td></tr>
-<tr class="lf-code-row" data-line="2314"><td class="lf-ln lf-ln-single">2314</td><td>                        &amp;&amp; self.can_activate_mana_ability(player, permanent_id, ability_index)</td></tr>
-<tr class="lf-code-row" data-line="2315"><td class="lf-ln lf-ln-single">2315</td><td>                    {</td></tr>
-<tr class="lf-code-row" data-line="2316"><td class="lf-ln lf-ln-single">2316</td><td>                        floats.push(Action::ActivateAbility {</td></tr>
-<tr class="lf-code-row" data-line="2317"><td class="lf-ln lf-ln-single">2317</td><td>                            player,</td></tr>
-<tr class="lf-code-row" data-line="2318"><td class="lf-ln lf-ln-single">2318</td><td>                            permanent: permanent_id,</td></tr>
-<tr class="lf-code-row" data-line="2319"><td class="lf-ln lf-ln-single">2319</td><td>                            ability_index,</td></tr>
-<tr class="lf-code-row" data-line="2320"><td class="lf-ln lf-ln-single">2320</td><td>                        });</td></tr>
-<tr class="lf-code-row" data-line="2321"><td class="lf-ln lf-ln-single">2321</td><td>                    }</td></tr>
-<tr class="lf-code-row" data-line="2322"><td class="lf-ln lf-ln-single">2322</td><td>                    continue;</td></tr>
-</tbody></table></div></div>
-<p>That exemption was the workaround for having no payment window. Once the window exists, an ungated priority exile is a second meaning for "mana ability at priority" and a junk action in default training action spaces. Cost: one branch where card abilities are enumerated in <code>action.rs</code>, and the three existing <code>plc.rs</code> tests that activate at priority set <code>ManaFloats</code> on. Not a wire change. Reversible; if this turns out to break a caller that relies on the ungated offer, the old branch is one line.</p>
-</div>
-  <div data-choice="f2" data-label="2. Offer Spirit Guide at priority under ManaFloats, like every other mana ability">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f3">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">3. One predicate for &#39;optional payment stays explicit under Auto&#39;</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>This work.</em> The same condition is written twice, and the plan adds a clause to each copy:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/decision.rs</span><span class="lf-codeblock-range">:4281-4285</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="4281"><td class="lf-ln lf-ln-single">4281</td><td>                        if self.automatic_mana_payment(player)</td></tr>
-<tr class="lf-code-row" data-line="4282"><td class="lf-ln lf-ln-single">4282</td><td>                            &amp;&amp; payment.can_decline()</td></tr>
-<tr class="lf-code-row" data-line="4283"><td class="lf-ln lf-ln-single">4283</td><td>                            &amp;&amp; !self.offers_life_for_mana(player, cost)</td></tr>
-<tr class="lf-code-row" data-line="4284"><td class="lf-ln lf-ln-single">4284</td><td>                            &amp;&amp; self.life_to_mana_permission(player).is_none()</td></tr>
-<tr class="lf-code-row" data-line="4285"><td class="lf-ln lf-ln-single">4285</td><td>                        {</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/decision.rs</span><span class="lf-codeblock-range">:5683-5687</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="5683"><td class="lf-ln lf-ln-single">5683</td><td>                if self.automatic_mana_payment(payment.player)</td></tr>
-<tr class="lf-code-row" data-line="5684"><td class="lf-ln lf-ln-single">5684</td><td>                    &amp;&amp; payment.can_decline()</td></tr>
-<tr class="lf-code-row" data-line="5685"><td class="lf-ln lf-ln-single">5685</td><td>                    &amp;&amp; !self.offers_life_for_mana(payment.player, &amp;cost)</td></tr>
-<tr class="lf-code-row" data-line="5686"><td class="lf-ln lf-ln-single">5686</td><td>                    &amp;&amp; self.life_to_mana_permission(payment.player).is_none()</td></tr>
-<tr class="lf-code-row" data-line="5687"><td class="lf-ln lf-ln-single">5687</td><td>                {</td></tr>
-</tbody></table></div></div>
-<p>Plan now names one <code>Game</code> predicate that both sites call. The plan's parenthetical "<code>PayCost</code> uses fixed taps only" contradicted its own demo 3 and is removed: with a Spirit Guide in hand the window opens and offers the exile.</p>
-</div>
-  <div data-choice="f3" data-label="3. One predicate for &#39;optional payment stays explicit under Auto&#39;">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f4">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">4. Declining must look the same to the waiting seat with or without a Spirit Guide</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>This work, one test.</em> Today a tapped-out payer is never asked about Mana Leak. After this change they are asked only when they hold a Spirit Guide. The plan's privacy test covers the open window; it now also compares the waiting seat's <code>Observation</code> and <code>PolicyInput</code> after a decline against the same game with no Spirit Guide.</p>
-<p><em>Note, not a fix:</em> the pause itself is visible to a human watching Academy. Hiding it would mean prompting every tapped-out payer, which costs a step in every game for a card almost no deck holds.</p>
-</div>
-  <div data-choice="f4" data-label="4. Declining must look the same to the waiting seat with or without a Spirit Guide">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">5. What may Auto spend without asking?</span>
+    <span class="lf-decision-title">1. current_hand_mana is a default; two constructors repeat the leaving-source rule</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Open tension, reversible, no change to the plan's behaviour.</em> The stated doctrine for the automatic payer:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana.rs</span><span class="lf-codeblock-range">:6454-6461</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="6454"><td class="lf-ln lf-ln-single">6454</td><td>    /// Follow one step of the live payment witness. The automatic payer pays</td></tr>
-<tr class="lf-code-row" data-line="6455"><td class="lf-ln lf-ln-single">6455</td><td>    /// mana with mana and never picks an object: units of one mana class are</td></tr>
-<tr class="lf-code-row" data-line="6456"><td class="lf-ln lf-ln-single">6456</td><td>    /// interchangeable, creatures and cards are not. Every other component is</td></tr>
-<tr class="lf-code-row" data-line="6457"><td class="lf-ln lf-ln-single">6457</td><td>    /// the player&#39;s, and so is a convoke or improvise tap or a delve exile</td></tr>
-<tr class="lf-code-row" data-line="6458"><td class="lf-ln lf-ln-single">6458</td><td>    /// when mana alone cannot pay; the payer resumes once it can. Waterbend</td></tr>
-<tr class="lf-code-row" data-line="6459"><td class="lf-ln lf-ln-single">6459</td><td>    /// taps are the one exception and are still made for the player. Optional</td></tr>
-<tr class="lf-code-row" data-line="6460"><td class="lf-ln lf-ln-single">6460</td><td>    /// costs still offer Pay/Decline, and a deliberate priority float still</td></tr>
-<tr class="lf-code-row" data-line="6461"><td class="lf-ln lf-ln-single">6461</td><td>    /// chooses its output.</td></tr>
-</tbody></table></div></div>
-<p>"Never picks an object … cards are not" interchangeable argues that exiling a hand card is the player's pick, like a delve exile. Against that, a Spirit Guide exile is a mana ability, and <code>Auto</code> already follows witness steps that sacrifice a permanent or pay life for mana on a mandatory cost. The plan follows the second reading (mandatory: follow the witness; optional: ask), which matches the nearest precedent, <code>PayLifeToAddMana</code>. Plan now requires hand sources to rank last in the witness and the doc comment to say so. Recorded in <code>questions.md</code>; flipping it later changes only games where a seat holds a Spirit Guide.</p>
+<p><em>Deferred to ship-review, not a target.</em> No reachable wrong answer found. A tidy-up would have <code>current_hand_mana</code> call <code>activation_hand_mana</code> for its <code>Operation::Activation</code> arm and rename the no-payment branch so the call site says "nothing committed". Private functions, reversible, roughly twenty lines.</p>
 </div>
-  <div data-choice="f5" data-label="5. What may Auto spend without asking?">
+  <div data-choice="b1" data-label="1. current_hand_mana is a default; two constructors repeat the leaving-source rule">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1408,15 +1321,87 @@ pub(super) struct CoupledPayment&lt;'a&gt; {
 </div>
 
 
-<div class="lf-decision" data-decision-id="f6">
+<div class="lf-decision" data-decision-id="b2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">6. permanent_ability_offer will project a card ability</span>
+    <span class="lf-decision-title">2. retain_payable_hand_choices pins slots.first_mut()</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Deferred nit.</em> Private function in <code>policy_input/choices.rs</code>; rename when the arm moves (for example <code>mana_ability_offer</code>). Listed under deferred findings.</p>
+<p><em>Note.</em> It relies on <code>current_hand_mana</code> putting the cost being chosen first, which holds because slots follow <code>payment.owed</code> order and receipt cards are appended after. The Thrill of Possibility and Pyrokinesis tests cover one discard and one pitch. A cost with two different hand components in one payment is not covered by a test; no catalogued card I found pairs them with a Guide-sized budget.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/mana/hand.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana/hand.rs</span><span class="lf-codeblock-range">:151-172</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="151"><td class="lf-ln lf-ln-single">151</td><td>        &amp;self,</td></tr>
+<tr class="lf-code-row" data-line="152"><td class="lf-ln lf-ln-single">152</td><td>        player: PlayerId,</td></tr>
+<tr class="lf-code-row" data-line="153"><td class="lf-ln lf-ln-single">153</td><td>        payment: &amp;Payment,</td></tr>
+<tr class="lf-code-row" data-line="154"><td class="lf-ln lf-ln-single">154</td><td>        choices: &amp;mut Vec&lt;ObjectId&gt;,</td></tr>
+<tr class="lf-code-row" data-line="155"><td class="lf-ln lf-ln-single">155</td><td>    ) {</td></tr>
+<tr class="lf-code-row" data-line="156"><td class="lf-ln lf-ln-single">156</td><td>        if !payment.owes_mana() || self.current_hand_mana(player).is_none() {</td></tr>
+<tr class="lf-code-row" data-line="157"><td class="lf-ln lf-ln-single">157</td><td>            return;</td></tr>
+<tr class="lf-code-row" data-line="158"><td class="lf-ln lf-ln-single">158</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="159"><td class="lf-ln lf-ln-single">159</td><td>        let model = self.payment_model(player, None);</td></tr>
+<tr class="lf-code-row" data-line="160"><td class="lf-ln lf-ln-single">160</td><td>        choices.retain(|&amp;card| {</td></tr>
+<tr class="lf-code-row" data-line="161"><td class="lf-ln lf-ln-single">161</td><td>            let mut after = model.clone();</td></tr>
+<tr class="lf-code-row" data-line="162"><td class="lf-ln lf-ln-single">162</td><td>            if let Some(hand) = after.coupled.as_mut().and_then(|c| c.hand.as_mut()) {</td></tr>
+<tr class="lf-code-row" data-line="163"><td class="lf-ln lf-ln-single">163</td><td>                if let Some(slot) = hand.slots.first_mut() {</td></tr>
+<tr class="lf-code-row" data-line="164"><td class="lf-ln lf-ln-single">164</td><td>                    slot.retain(|&amp;id| id == card);</td></tr>
+<tr class="lf-code-row" data-line="165"><td class="lf-ln lf-ln-single">165</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="166"><td class="lf-ln lf-ln-single">166</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="167"><td class="lf-ln lf-ln-single">167</td><td>            self.model_covers_payment(player, payment, after, [None; 2], None)</td></tr>
+<tr class="lf-code-row" data-line="168"><td class="lf-ln lf-ln-single">168</td><td>        });</td></tr>
+<tr class="lf-code-row" data-line="169"><td class="lf-ln lf-ln-single">169</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="170"><td class="lf-ln lf-ln-single">170</td><td></td></tr>
+<tr class="lf-code-row" data-line="171"><td class="lf-ln lf-ln-single">171</td><td>    pub(in crate::flow) fn explicit_optional_mana(</td></tr>
+<tr class="lf-code-row" data-line="172"><td class="lf-ln lf-ln-single">172</td><td>        &amp;self,</td></tr>
+</tbody></table></div></div>
 </div>
-  <div data-choice="f6" data-label="6. permanent_ability_offer will project a card ability">
+  <div data-choice="b2" data-label="2. retain_payable_hand_choices pins slots.first_mut()">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="b3">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">3. A Guide in hand makes every payment a coupled search</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>Deferred check, already in the plan's pre-PR list.</em> <code>hand.is_some()</code> forces <code>CoupledPayment</code>, turns off <code>exact_tap_model</code>, <code>split_payable</code> and the fixed fast paths, and the memo key now copies both hands. This costs nothing in a game with no Guide beyond the 0–7 card scan in <code>hand_mana</code>. The release <code>bench_steps</code> / <code>bench_search</code> digest and instruction comparison against <code>main</code> has not been run yet and is what confirms that.</p>
+</div>
+  <div data-choice="b3" data-label="3. A Guide in hand makes every payment a coupled search">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="b4">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">4. Manual upfront fees wait for PayCost while a Guide is in hand</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>Note.</em> <code>advance_mana_upfront</code> stops committing the automatic prefix when <code>current_hand_mana</code> is some, the same way it does for floats and life-for-mana. That is one more decision per mana-costed mana ability for a seat holding a Guide, and it is what lets the Cascading Cataracts test offer the exile inside the fee.</p>
+</div>
+  <div data-choice="b4" data-label="4. Manual upfront fees wait for PayCost while a Guide is in hand">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="b5">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">5. Carried from plan review, unchanged</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>Deferred.</em> What <code>Auto</code> may spend without asking (built as: mandatory costs follow the witness with hand sources last, optional costs ask; the doc comment on <code>automatic_payment_action</code> now says so). The visible pause when a tapped-out payer holding a Guide is asked about an optional tax. The lost price-sharing shortcut at <code>statics.rs:2143</code>.</p>
+</div>
+  <div data-choice="b5" data-label="5. Carried from plan review, unchanged">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1427,10 +1412,10 @@ pub(super) struct CoupledPayment&lt;'a&gt; {
 
 <section data-region="irreversible">
 <h2>Irreversible choices</h2>
-<p>None. No <code>Action</code>, observation, token, serialized, or catalog shape changes. Only <code>managym/cards/tests/cards/plc.rs</code>, <code>data/plc.json</code> and the <code>plc.jsonl</code> ruling fixture mention Spirit Guide, so no recorded replay or Academy fixture holds one.</p>
+<p>None. No <code>Action</code>, observation, token, serialized, or catalog shape changed. <code>PaymentStep</code>, <code>PaymentCandidate</code> and <code>HandMana</code> are private to <code>flow</code>. The <code>public_api</code> check is still owed before the PR, per the plan.</p>
 </section>
 </main>
-<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/9ef950-wire-hand-exile","work":{"kind":"task","issue":"9ef950"},"steer":{"kind":"work","work_id":"9ef950d4-72c0-80f9-afad-04b86c667700"},"operations":[],"images":[],"base":"33eef899be442d307c390f09aee0e37fc91b2338","head":"33eef899b","path":".lf/scratch/concept-review.html","build_id":"a3e2aa236befd3b9","controls":[{"kind":"choice","id":"f1","label":"1. Collapse excluded_hand, hand_costs and the has_hand_exile_mana scans into Option\u003cHandMana>","reference":"`.lf/scratch/concept-review.html` § 1. Collapse excluded_hand, hand_costs and the has_hand_exile_mana scans into Option\u003cHandMana>: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"2. Offer Spirit Guide at priority under ManaFloats, like every other mana ability","reference":"`.lf/scratch/concept-review.html` § 2. Offer Spirit Guide at priority under ManaFloats, like every other mana ability: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"3. One predicate for 'optional payment stays explicit under Auto'","reference":"`.lf/scratch/concept-review.html` § 3. One predicate for 'optional payment stays explicit under Auto': ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"4. Declining must look the same to the waiting seat with or without a Spirit Guide","reference":"`.lf/scratch/concept-review.html` § 4. Declining must look the same to the waiting seat with or without a Spirit Guide: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f5","label":"5. What may Auto spend without asking?","reference":"`.lf/scratch/concept-review.html` § 5. What may Auto spend without asking?: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f6","label":"6. permanent_ability_offer will project a card ability","reference":"`.lf/scratch/concept-review.html` § 6. permanent_ability_offer will project a card ability: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":45,"min_revision":45}}</script>
+<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/9ef950-wire-hand-exile","work":{"kind":"task","issue":"9ef950"},"steer":{"kind":"work","work_id":"9ef950d4-72c0-80f9-afad-04b86c667700"},"operations":[],"images":[],"base":"33eef899be442d307c390f09aee0e37fc91b2338","head":"f54d890f0","path":".lf/scratch/concept-review.html","build_id":"f9a732ccdfb68625","controls":[{"kind":"choice","id":"b1","label":"1. current_hand_mana is a default; two constructors repeat the leaving-source rule","reference":"`.lf/scratch/concept-review.html` § 1. current_hand_mana is a default; two constructors repeat the leaving-source rule: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"b2","label":"2. retain_payable_hand_choices pins slots.first_mut()","reference":"`.lf/scratch/concept-review.html` § 2. retain_payable_hand_choices pins slots.first_mut(): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"b3","label":"3. A Guide in hand makes every payment a coupled search","reference":"`.lf/scratch/concept-review.html` § 3. A Guide in hand makes every payment a coupled search: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"b4","label":"4. Manual upfront fees wait for PayCost while a Guide is in hand","reference":"`.lf/scratch/concept-review.html` § 4. Manual upfront fees wait for PayCost while a Guide is in hand: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"b5","label":"5. Carried from plan review, unchanged","reference":"`.lf/scratch/concept-review.html` § 5. Carried from plan review, unchanged: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":45,"min_revision":45}}</script>
 <script>
 (function () {
   "use strict";
