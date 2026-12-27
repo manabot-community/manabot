@@ -1825,7 +1825,7 @@
   },
   {
     "key": "dsk.fear_of_abduction",
-    "scryfall_id": "8f5495d7-ac44-47cd-aa39-48a35034b390",
+    "scryfall_id": "fc9374be-5e4b-4c23-8b6e-94c03d4f5ef1",
     "name": "Fear of Abduction",
     "mana_cost": "{4}{W}{W}",
     "types": ["Creature", "Enchantment"],
