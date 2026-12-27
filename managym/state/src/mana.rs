@@ -1146,7 +1146,7 @@ impl SpendingContext {
 
     /// A special-action payment's completion already names the action in
     /// the retained decision, so the serialized cost need not repeat it.
-    pub fn is_implicit(&self) -> bool {
+    fn is_implicit(&self) -> bool {
         matches!(self, Self::Resolving | Self::UnlockDoor | Self::TurnFaceUp)
     }
 }

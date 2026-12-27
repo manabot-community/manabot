@@ -222,10 +222,6 @@ fn sourceless_skips_cover_the_extra_and_ordinary_turn_with_a_tapped_vault() {
     assert!(game.state.permanents[vault].as_ref().unwrap().tapped);
 }
 
-fn postcombat_mains(game: &Game) -> u16 {
-    game.state.turn.history[0].postcombat_mains
-}
-
 /// CR 505.1a, 500.11: only the first postcombat main phase that begins is
 /// "your second main phase"; later ones are additional main phases, and a
 /// skipped one never begins.
@@ -233,7 +229,7 @@ fn postcombat_mains(game: &Game) -> u16 {
 fn the_postcombat_main_count_separates_second_from_additional_main_phases() {
     let mut game = game_with("Acrobatic Cheerleader");
     pass_until(&mut game, |game| at(game, 0, StepKind::Main));
-    assert_eq!(postcombat_mains(&game), 0);
+    assert_eq!(game.state.turn.history[0].postcombat_mains, 0);
     for _ in 0..2 {
         game.state.turn.additional_combats.push(AdditionalCombat {
             attackers: None,
@@ -241,34 +237,27 @@ fn the_postcombat_main_count_separates_second_from_additional_main_phases() {
             after_main: false,
         });
     }
-    let mut seen = Vec::new();
-    let mut inputs = Vec::new();
-    while !at(&game, 0, StepKind::End) {
-        if at(&game, 0, StepKind::PostcombatMain) && seen.last() != Some(&postcombat_mains(&game)) {
-            let count = postcombat_mains(&game);
-            seen.push(count);
-            let obs = Observation::for_player(&game, PlayerId(0));
-            assert_eq!(obs.agent.turn_history.postcombat_mains, count);
-            assert_eq!(game.state.turn.in_second_main_phase(), count == 1);
-            // The model sees the count a card reads (CR 505.1a).
-            inputs.push(
-                crate::policy_input::project_with_offer_limit(&game, 64, false)
+    for count in 1..=3 {
+        pass_until(&mut game, |game| at(game, 0, StepKind::PostcombatMain));
+        assert_eq!(game.state.turn.history[0].postcombat_mains, count);
+        let obs = Observation::for_player(&game, PlayerId(0));
+        assert_eq!(obs.agent.turn_history.postcombat_mains, count);
+
+        // Compare the same priority decision with only the phase count changed.
+        let mut previous = game.fork_observed();
+        previous.state.turn.history[0].postcombat_mains -= 1;
+        for card_frames in [false, true] {
+            let input = |game: &Game| {
+                crate::policy_input::project_with_offer_limit(game, 64, card_frames)
                     .unwrap()
                     .admit()
-                    .unwrap(),
-            );
+                    .unwrap()
+            };
+            assert!(input(&game) != input(&previous));
         }
-        let pass = game
-            .action_space()
-            .unwrap()
-            .actions
-            .iter()
-            .position(|a| matches!(a, Action::PassPriority { .. }))
-            .unwrap_or(0);
-        game.step(pass).unwrap();
+        pass_until(&mut game, |game| !at(game, 0, StepKind::PostcombatMain));
     }
-    assert_eq!(seen, [1, 2, 3]);
-    assert!(inputs.windows(2).all(|pair| pair[0] != pair[1]));
+    assert!(at(&game, 0, StepKind::End));
 }
 
 #[test]
@@ -288,5 +277,5 @@ fn a_skipped_postcombat_main_does_not_count() {
         EffectDuration::Indefinite,
     );
     pass_until(&mut game, |game| at(game, 0, StepKind::End));
-    assert_eq!(postcombat_mains(&game), 0);
+    assert_eq!(game.state.turn.history[0].postcombat_mains, 0);
 }

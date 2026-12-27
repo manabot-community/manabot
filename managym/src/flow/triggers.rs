@@ -5565,7 +5565,8 @@ impl Game {
                 GameEvent::StepStarted { step: started },
             ) => {
                 turn_step(*started) == Some(*step)
-                    && (*step != TurnStep::SecondMain || self.state.turn.in_second_main_phase())
+                    && (*step != TurnStep::SecondMain
+                        || self.state.turn.history[self.active_player().0].postcombat_mains == 1)
                     && if *chosen_player {
                         self.source_chosen_player(source_object) == Some(self.active_player())
                     } else if *attached_controller {

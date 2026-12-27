@@ -1350,12 +1350,6 @@ impl TurnState {
         }
     }
 
-    /// Whether the postcombat main phase now beginning is the turn's second
-    /// main phase rather than an additional one.
-    pub(crate) fn in_second_main_phase(&self) -> bool {
-        self.history[self.active_player.0].postcombat_mains == 1
-    }
-
     /// CR 725.1d and 514.3a both start a new cleanup step of this turn.
     /// A turn-long control interval ends only when the turn actually advances.
     pub(crate) fn start_cleanup(&mut self) {

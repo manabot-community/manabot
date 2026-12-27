@@ -188,7 +188,7 @@ pub enum CostComponent {
     AnyOf(Vec<Vec<CostComponent>>),
     Exile {
         what: ObjectSelector,
-        /// CR 607.2a: the exile is linked to the permanent the spell becomes.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
         linked: bool,
     },
     /// Behold `remaining` more distinct matching cards (CR 701.4a); with
@@ -329,6 +329,14 @@ fn single_card(remaining: &u8) -> bool {
 }
 fn alternative_cost(toward: &Toward) -> bool {
     *toward == Toward::Alternative
+}
+
+fn exile_toward(linked: bool) -> Toward {
+    if linked {
+        Toward::LinkedExile
+    } else {
+        Toward::Printed
+    }
 }
 
 impl CostComponent {
@@ -2249,11 +2257,6 @@ impl Game {
                 cost.count == 0
             }
             CostComponent::Exile { linked, .. } => {
-                let toward = if *linked {
-                    Toward::LinkedExile
-                } else {
-                    Toward::Printed
-                };
                 let Some(exiled) = self
                     .latest_appearance(object)
                     .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
@@ -2263,7 +2266,7 @@ impl Game {
                 let paid = exiled
                     .departed
                     .map_or(exiled.arrival.id(), |prior| prior.id());
-                receipt.contribute(paid, How::Exiled, toward);
+                receipt.contribute(paid, How::Exiled, exile_toward(*linked));
                 true
             }
             // CR 701.59a, CR 601.2h: the chosen cards leave together when
@@ -4407,12 +4410,9 @@ impl Game {
                 // once mana abilities are done, so it may tap for this cost
                 // first (CR 601.2g-h).
                 if let (CostComponent::Exile { linked, .. }, Some(_)) = (&component, permanent) {
-                    let toward = if *linked {
-                        Toward::LinkedExile
-                    } else {
-                        Toward::Printed
-                    };
-                    payment.receipt.contribute(object, How::Exiled, toward);
+                    payment
+                        .receipt
+                        .contribute(object, How::Exiled, exile_toward(*linked));
                     payment.owed.remove(0);
                 } else if self.pay_cost_object(
                     player,
@@ -4890,10 +4890,13 @@ impl Game {
         }
         let mut events: Vec<_> = self.returned_permanent_moves(&payment.receipt).collect();
         events.extend(self.blight_counter_events(player, &payment.receipt));
-        for object in [Toward::Printed, Toward::LinkedExile]
-            .into_iter()
-            .flat_map(|toward| payment.receipt.contributed(How::Exiled, toward))
-        {
+        for paid in payment.receipt.contributions() {
+            if paid.how != How::Exiled
+                || !matches!(paid.toward, Toward::Printed | Toward::LinkedExile)
+            {
+                continue;
+            }
+            let object = paid.object;
             if self.state.permanent_of(object).is_some() {
                 events.push(self.zone_move_proposal(object, ZoneType::Exile, Default::default()));
             } else if self.object_lki(object).is_some() {

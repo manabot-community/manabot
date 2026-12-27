@@ -395,13 +395,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     let creature = CardPredicate::creature;
     let lesson = SpendPredicate::Spell(CardPredicate::subtype("Lesson"));
     let predicate = || Box::new(creature());
-    register_rules(
-        out,
-        &CardPredicate {
-            face_down: true,
-            ..CardPredicate::default()
-        },
-    );
     let this = ObjectSelector::This;
     let counter = CounterKind::PlusOnePlusOne;
     let toward = Toward::Printed;
@@ -602,7 +595,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(
         out,
         &AdditionalCombat {
-            attackers: Some(CardPredicate::creature()),
+            attackers: Some(CardPredicate {
+                face_down: true,
+                ..creature()
+            }),
             followed_by_main: true,
             after_main: true,
         },
@@ -837,7 +833,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Tap(tap(), toward),
         Discard,
         AnyOf(vec![vec![CostComponent::Life(1)]]),
-        Exile { what: this.clone(), linked: false },
+        Exile { what: this.clone(), linked: true },
         Behold { predicate: predicate(), remaining: 1, exile: false, creature_type: None },
         BeholdChosenType { predicate: predicate(), count: 1, scope: None },
         Choose(Box::new(ObjectClause::creature_you_control())),
@@ -903,7 +899,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ReturnToHand(sacrifice()),
         RemoveCounters { from: this.clone(), kind: Some(counter), count: 1 },
         RemoveCountersX { from: this.clone(), kind: counter },
-        Exile { what: this.clone(), linked: false },
+        Exile { what: this.clone(), linked: true },
         Behold { predicate: creature(), count: 1, exile: false },
         Choose(Box::new(ObjectClause::creature_you_control())),
         DiscardAtRandom,

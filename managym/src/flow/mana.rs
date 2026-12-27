@@ -7769,6 +7769,22 @@ impl Game {
         })
     }
 
+    /// Hold the source and grantor costs before considering which other
+    /// permanents can leave as payment (CR 601.2g-h).
+    fn departure_model<'a>(
+        &'a self,
+        player: PlayerId,
+        payment: &'a Payment,
+    ) -> Option<(PaymentModel<'a>, impl Fn(PermanentId) -> bool)> {
+        let (mut model, reservations, _) =
+            self.announced_model(player, &payment.operation, payment.help_source())?;
+        for reservation in reservations.into_iter().flatten() {
+            model.reserve(reservation);
+        }
+        let competes = model.competing_sacrifices();
+        Some((model, competes))
+    }
+
     /// The permanents a cost may exile that leave the mana payable. A
     /// permanent chosen for exile may tap for mana first but cannot also be
     /// sacrificed for it (CR 601.2g-h).
@@ -7778,17 +7794,13 @@ impl Game {
         payment: &Payment,
         mut candidates: Vec<ObjectId>,
     ) -> Vec<ObjectId> {
-        let Some((mut model, reservations, _)) =
-            self.announced_model(player, &payment.operation, payment.help_source())
-        else {
-            return candidates;
-        };
-        for reservation in reservations.into_iter().flatten() {
-            model.reserve(reservation);
-        }
-        let competes = model.competing_sacrifices();
+        // Graveyard exiles never compete for a permanent.
+        let model = LazyCell::new(|| self.departure_model(player, payment));
         candidates.retain(|&object| {
             let Some(permanent) = self.state.permanent_of(object) else {
+                return true;
+            };
+            let Some((model, competes)) = model.as_ref() else {
                 return true;
             };
             !competes(permanent)
@@ -7815,15 +7827,7 @@ impl Game {
         toward: Toward,
         selected: Option<PermanentId>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
-        let model = self
-            .announced_model(player, &payment.operation, payment.help_source())
-            .map(|(mut model, reservations, _)| {
-                for reservation in reservations.into_iter().flatten() {
-                    model.reserve(reservation);
-                }
-                let competes = model.competing_sacrifices();
-                (model, competes)
-            });
+        let model = self.departure_model(player, payment);
         // A counted cost still needs all the other eligible permanents to
         // check whether the selection can be completed.
         let candidates = self.sacrifice_payment_candidates(

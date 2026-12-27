@@ -1858,14 +1858,9 @@
                   "what": {
                     "LibraryTop": {
                       "value": "Arithmetic",
-                      "op": "Max",
-                      "left": 0,
-                      "right": {
-                        "value": "Arithmetic",
-                        "op": "Sub",
-                        "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
-                        "right": 6
-                      }
+                      "op": "Sub",
+                      "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
+                      "right": 6
                     }
                   },
                   "to": "Exile"

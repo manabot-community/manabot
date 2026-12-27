@@ -458,31 +458,22 @@ impl Game {
         let active = self.active_player();
         match step {
             StepKind::BeginningOfCombat => {
-                super::turn::saturating_bump(
-                    &mut self
-                        .state
-                        .record_player(active, PlayerHistoryFact::CombatPhases)
-                        .combat_phases,
-                    1,
-                );
+                let history = self
+                    .state
+                    .record_player(active, PlayerHistoryFact::CombatPhases);
+                super::turn::saturating_bump(&mut history.combat_phases, 1);
             }
             StepKind::PostcombatMain => {
-                super::turn::saturating_bump(
-                    &mut self
-                        .state
-                        .record_player(active, PlayerHistoryFact::PostcombatMains)
-                        .postcombat_mains,
-                    1,
-                );
+                let history = self
+                    .state
+                    .record_player(active, PlayerHistoryFact::PostcombatMains);
+                super::turn::saturating_bump(&mut history.postcombat_mains, 1);
             }
             StepKind::End => {
-                super::turn::saturating_bump(
-                    &mut self
-                        .state
-                        .record_player(active, PlayerHistoryFact::EndSteps)
-                        .end_steps,
-                    1,
-                );
+                let history = self
+                    .state
+                    .record_player(active, PlayerHistoryFact::EndSteps);
+                super::turn::saturating_bump(&mut history.end_steps, 1);
                 self.expire_end_step_cast_grants(active);
             }
             _ => {}
