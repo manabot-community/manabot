@@ -3155,4 +3155,157 @@ mod part_1_compositions {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1, "Clue land draws");
         assert!(!crate::support::inspect::tapped(&s, giant));
     }
+
+    fn setup_top(
+        enchantment: &str,
+        top: &[&str],
+    ) -> (Scenario, Vec<managym::state::game_object::ObjectId>) {
+        let mut s = board(&[
+            enchantment,
+            "Savannah Lions",
+            "Hill Giant",
+            "Lightning Bolt",
+        ]);
+        put_onto_battlefield(&mut s, 0, enchantment);
+        let cards = crate::support::game::pin_top(&mut s, top);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        (s, cards)
+    }
+
+    #[test]
+    fn assemble_the_players_casts_one_small_creature_from_the_top_each_turn() {
+        use crate::support::{inspect::can_cast, play::cast_card};
+        let (s, cards) = setup_top("Assemble the Players", &["Hill Giant"]);
+        assert!(!can_cast(&s, cards[0]), "power 3 is too large");
+        let (mut s, cards) = setup_top(
+            "Assemble the Players",
+            &["Savannah Lions", "Savannah Lions"],
+        );
+        assert!(can_cast(&s, cards[0]));
+        cast_card(&mut s, cards[0]);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Savannah Lions").len(), 1);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            !can_cast(&s, cards[1]),
+            "once each turn, even for another power 2 creature"
+        );
+    }
+
+    #[test]
+    fn expedited_inheritance_lets_the_damaged_creatures_controller_exile_that_many() {
+        use crate::support::{
+            inspect::library,
+            play::{bolt, settle_answering_may},
+        };
+        let mut s = board(&["Expedited Inheritance", "Hill Giant", "Lightning Bolt"]);
+        put_onto_battlefield(&mut s, 0, "Expedited Inheritance");
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let before_library = library(&s, 1).len();
+        let before_exile = s.zone_size(1, ZoneType::Exile);
+        bolt(&mut s, theirs);
+        settle_answering_may(&mut s, true);
+        assert_eq!(library(&s, 1).len(), before_library - 3);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), before_exile + 3);
+    }
+
+    #[test]
+    fn expedited_inheritance_may_be_declined() {
+        use crate::support::play::{bolt, settle_answering_may};
+        let mut s = board(&["Expedited Inheritance", "Hill Giant", "Lightning Bolt"]);
+        put_onto_battlefield(&mut s, 0, "Expedited Inheritance");
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        bolt(&mut s, mine);
+        settle_answering_may(&mut s, false);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Exile),
+            0,
+            "declined: nothing exiled"
+        );
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2, "giant and bolt");
+    }
+
+    #[test]
+    fn connecting_the_dots_exiles_face_down_on_attack_and_returns_them_for_a_price() {
+        use crate::support::{game::clear_summoning_sickness, inspect::library, play::attack_with};
+        let mut s = board(&["Connecting the Dots", "Hill Giant"]);
+        let dots = put_onto_battlefield(&mut s, 0, "Connecting the Dots");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_summoning_sickness(&mut s, giant);
+        let before_library = library(&s, 0).len();
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, giant);
+        settle(&mut s);
+        assert_eq!(library(&s, 0).len(), before_library - 1);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::PostcombatMain);
+        s.set_player_mana_pool(0, "1R");
+        activate(&mut s, dots, 0);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
+        assert!(s.zone_size(0, ZoneType::Hand) >= 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Connecting the Dots")
+                .len(),
+            0
+        );
+    }
+
+    #[test]
+    fn lost_in_the_maze_taps_x_creatures_and_stuns_only_opposing_ones() {
+        use crate::support::inspect::{counters_of, tapped};
+        use managym::state::permanent::CounterKind;
+        let mut s = board(&["Lost in the Maze", "Hill Giant"]);
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.set_player_mana_pool(0, "2UU");
+        cast(&mut s, "Lost in the Maze");
+        crate::support::play::choose_mode(&mut s, 2);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        assert!(tapped(&s, mine) && tapped(&s, theirs));
+        assert_eq!(counters_of(&s, theirs, CounterKind::Stun), 1);
+        assert_eq!(counters_of(&s, mine, CounterKind::Stun), 0);
+    }
+
+    #[test]
+    fn polygraph_orb_takes_two_of_the_top_four_and_costs_two_life() {
+        use crate::support::game::pin_top;
+        let mut s = board(&["Polygraph Orb", "Hill Giant", "Lightning Bolt"]);
+        pin_top(
+            &mut s,
+            &[
+                "Hill Giant",
+                "Hill Giant",
+                "Lightning Bolt",
+                "Lightning Bolt",
+            ],
+        );
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "4B");
+        cast(&mut s, "Polygraph Orb");
+        resolve_top(&mut s);
+        crate::support::play::select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+        s.assert_life(0, 18);
+    }
+
+    #[test]
+    fn polygraph_orb_evidence_activation_lets_the_opponent_pay_or_lose_three() {
+        use crate::support::{game::clear_hand, play::select_cost_cards};
+        let mut s = board(&["Polygraph Orb", "Hill Giant"]);
+        clear_hand(&mut s, 1);
+        let orb = put_onto_battlefield(&mut s, 0, "Polygraph Orb");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, orb, 0);
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile), "evidence exiled");
+        s.assert_life(1, 17);
+    }
 }
