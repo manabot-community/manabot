@@ -38,7 +38,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             "This is a {power}/{toughness} {} card in every zone but the battlefield",
             subtypes
                 .iter()
-                .cloned()
+                .map(ToString::to_string)
                 .chain(types.iter().map(|ty| format!("{ty:?}")))
                 .collect::<Vec<_>>()
                 .join(" ")
@@ -330,7 +330,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             let added = types
                 .iter()
                 .map(|t| card_type(*t))
-                .chain(subtypes.iter().map(String::as_str))
+                .chain(subtypes.iter().map(|id| id.as_str()))
                 .collect::<Vec<_>>()
                 .join(" ");
             while_condition(

@@ -185,7 +185,7 @@ fn witness_protection_renames_a_creature_a_green_white_citizen() {
     settle(&mut s);
     let view = s.game().characteristics(drake);
     assert_eq!(&*view.name, "Legitimate Businessperson");
-    assert_eq!(view.subtypes, vec!["Citizen".to_string()]);
+    assert_eq!(view.subtypes.as_slice(), ["Citizen"]);
     assert_eq!(
         view.colors.iter().copied().collect::<Vec<_>>(),
         vec![Color::White, Color::Green]

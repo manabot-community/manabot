@@ -10374,7 +10374,7 @@ fn ardyn_replaces_types_color_and_base_pt_in_copiable_values() {
         let face = s.game().characteristics(copy);
         assert_eq!(face.name, "PuPu UFO");
         assert_eq!(face.types.types, [CardType::Creature].into());
-        assert_eq!(face.subtypes, ["Demon"]);
+        assert_eq!(face.subtypes.as_slice(), ["Demon"]);
         assert_eq!(face.colors, Colors::from_iter([Color::Black]));
         assert_eq!(face.pt(), (5, 5));
         assert!(face.keywords.has(Keyword::Flying));
@@ -10648,7 +10648,7 @@ fn fin_permanent_copies_use_a_tokens_created_characteristics() {
         let values = s.game().characteristics(copy);
         assert_eq!(values.name, bird_name, "{source}");
         assert_eq!(values.types.types, [CardType::Creature].into(), "{source}");
-        assert_eq!(values.subtypes, ["Bird"], "{source}");
+        assert_eq!(values.subtypes.as_slice(), ["Bird"], "{source}");
         assert_eq!(values.colors, [Color::Green].into(), "{source}");
         assert_eq!(values.pt(), (2, 2), "{source}");
         assert_eq!(
@@ -10808,7 +10808,12 @@ fn fin_double_faced_cards_use_the_shown_face_and_front_mana_value() {
                 });
                 assert_eq!(view.name, face.name);
                 assert_eq!(view.types, face.types, "{}", face.name);
-                assert_eq!(view.subtypes, face.subtypes, "{}", face.name);
+                assert_eq!(
+                    view.subtypes.as_slice(),
+                    face.subtypes.as_slice(),
+                    "{}",
+                    face.name
+                );
                 assert_eq!(view.colors, colors, "{}", face.name);
             }
         };

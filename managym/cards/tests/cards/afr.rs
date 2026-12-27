@@ -452,7 +452,7 @@ fn cr_111_4_minsc_names_the_hamster_boo() {
     let original = s.game().characteristics(boo);
     assert_eq!(s.game().state[card_of(&s, boo)].kind(), ObjectKind::Token);
     assert_eq!(original.name, "Boo");
-    assert_eq!(original.subtypes, ["Hamster"]);
+    assert_eq!(original.subtypes.as_slice(), ["Hamster"]);
     assert_eq!(original.pt(), (1, 1));
     assert_eq!(original.colors, Colors::from_iter([Color::Red]));
     assert!(original.is_legendary);

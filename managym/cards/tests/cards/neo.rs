@@ -100,7 +100,7 @@ fn entry_choice_secluded_courtyard() {
                 restriction.allows(&SpendingContext::Activate {
                     zone,
                     source: SpendingObject::new(
-                        ["Elf"],
+                        ["Elf".into()],
                         false,
                         &if creature {
                             CardTypes::new([CardType::Creature])
@@ -183,7 +183,12 @@ fn a_land_with_no_entry_choice_makes_no_spendable_colored_mana() {
         .unwrap();
     assert!(!restriction.allows(&SpendingContext::Activate {
         zone: ZoneType::Battlefield,
-        source: SpendingObject::new(["Elf"], false, &CardTypes::new([CardType::Creature]), 0),
+        source: SpendingObject::new(
+            ["Elf".into()],
+            false,
+            &CardTypes::new([CardType::Creature]),
+            0
+        ),
         equip: false,
     }));
 }

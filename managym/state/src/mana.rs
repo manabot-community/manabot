@@ -3,6 +3,7 @@
 // restrictions; ManaPool keeps, unit for unit, which object produced a
 // player's mana, so the receipt of a later payment (`payment`) can name it.
 
+use crate::symbol::SubtypeId;
 use std::{collections::BTreeSet, sync::Arc};
 
 use crate::{
@@ -896,7 +897,7 @@ impl ManaClass {
 pub struct SpendingObject {
     pub types: CardTypes,
     /// Sorted and deduplicated.
-    pub subtypes: Vec<String>,
+    pub subtypes: Vec<SubtypeId>,
     /// It has all creature types (CR 205.3m) beyond those listed.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub all_creature_types: bool,
@@ -929,14 +930,14 @@ impl std::hash::Hash for SpendingObject {
 }
 
 impl SpendingObject {
-    pub fn new<'a>(
-        subtypes: impl IntoIterator<Item = &'a str>,
+    pub fn new(
+        subtypes: impl IntoIterator<Item = SubtypeId>,
         all_creature_types: bool,
         types: &CardTypes,
         colors: u8,
     ) -> Arc<Self> {
         use std::hash::{Hash, Hasher};
-        let mut subtypes = subtypes.into_iter().map(String::from).collect::<Vec<_>>();
+        let mut subtypes = subtypes.into_iter().collect::<Vec<_>>();
         subtypes.sort_unstable();
         subtypes.dedup();
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -953,17 +954,10 @@ impl SpendingObject {
         })
     }
 
-    fn has_subtype(&self, name: &str) -> bool {
-        self.subtypes
-            .binary_search_by(|subtype| subtype.as_str().cmp(name))
-            .is_ok()
-            || (self.all_creature_types && crate::subtype::is_creature_type(name))
-    }
-
     fn matches_predicate(&self, predicate: &CardPredicate) -> bool {
         predicate.matches(None, |p| {
             p.matches_card_types(|kind| self.types.types.contains(&kind))
-                && p.matches_subtypes(|subtype| self.has_subtype(subtype))
+                && p.matches_subtypes(&self.subtypes, self.all_creature_types)
                 && (p.colors_any.is_empty()
                     || p.colors_any
                         .iter()
@@ -975,7 +969,7 @@ impl SpendingObject {
     /// repeats), so a rebuilt view can keep sharing it without allocating.
     pub fn describes(
         &self,
-        subtypes: &[String],
+        subtypes: &[SubtypeId],
         all_creature_types: bool,
         types: &CardTypes,
         colors: u8,
@@ -1104,7 +1098,7 @@ impl SpendingContext {
     ) -> Self {
         Self::Cast {
             spell: SpellSnapshot(Arc::new(PrintedCharacteristics {
-                subtypes: subtypes.into_iter().map(String::from).collect(),
+                subtypes: subtypes.into_iter().map(SubtypeId::from).collect(),
                 types: crate::card::CardTypes::new(types),
                 ..Default::default()
             })),
@@ -1119,7 +1113,12 @@ impl SpendingContext {
     pub fn ability<'a>(subtypes: impl IntoIterator<Item = &'a str>) -> Self {
         Self::Activate {
             zone: ZoneType::Battlefield,
-            source: SpendingObject::new(subtypes, false, &CardTypes::default(), 0),
+            source: SpendingObject::new(
+                subtypes.into_iter().map(SubtypeId::from),
+                false,
+                &CardTypes::default(),
+                0,
+            ),
             equip: false,
         }
     }
@@ -2956,7 +2955,7 @@ mod tests {
         assert!(equip.matches(&SpendingContext::Activate {
             zone: crate::zone::ZoneType::Battlefield,
             source: SpendingObject::new(
-                ["Equipment"],
+                ["Equipment".into()],
                 false,
                 &crate::card::CardTypes::new([CardType::Artifact]),
                 0,

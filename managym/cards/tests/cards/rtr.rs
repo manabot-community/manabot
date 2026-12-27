@@ -29,7 +29,7 @@ fn guildgates_enter_tapped_and_supply_either_color() {
         tapped_dual_land_pays_either_color(name, colors, |s, land| {
             assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
             assert!(s.game().state.stack_objects.is_empty());
-            assert_eq!(s.game().characteristics(land).subtypes, ["Gate"]);
+            assert_eq!(s.game().characteristics(land).subtypes.as_slice(), ["Gate"]);
         });
     }
 }
@@ -239,7 +239,7 @@ fn chromatic_lantern_leaves_land_types_alone() {
     s.force_permanent_on_battlefield(0, "Chromatic Lantern");
     let mountain = s.force_permanent_on_battlefield(0, "Mountain");
     let subtypes = s.game().characteristics(mountain).subtypes.clone();
-    assert_eq!(subtypes, ["Mountain"]);
+    assert_eq!(subtypes.as_slice(), ["Mountain"]);
 }
 
 /// CR 702.96a: the printed text returns one opposing nonland permanent; the

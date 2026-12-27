@@ -10107,7 +10107,12 @@ fn nog_level(s: &mut Scenario, nog: PermanentId, index: usize) {
 }
 
 fn nog_types(s: &Scenario, nog: PermanentId) -> Vec<String> {
-    s.game().characteristics(nog).subtypes.to_vec()
+    s.game()
+        .characteristics(nog)
+        .subtypes
+        .iter()
+        .map(ToString::to_string)
+        .collect()
 }
 
 /// Each ability checks Nog's creature type as it resolves: the Officer

@@ -37,7 +37,8 @@ use crate::{
         mana::{Color, Colors, Mana, ManaCost, SpendingContext, SpendingObject},
         permanent::{CounterKind, Counters, Permanent, ValueChoice},
         predicate::{CardPredicate, PredicateSource},
-        subtype::{is_creature_type, subtype_category, subtype_corresponds_to, CreatureTypes},
+        subtype::{is_creature_type, CreatureTypes, SubtypeSet},
+        symbol::SubtypeId,
         zone::ZoneType,
     },
 };
@@ -725,8 +726,7 @@ struct SourcePlan {
 
 #[derive(Clone)]
 struct CreatureSubtypeMatch {
-    short: Box<[u64]>,
-    long: Box<[String]>,
+    set: SubtypeSet,
     includes_creature_type: bool,
 }
 
@@ -735,7 +735,12 @@ impl CreatureSubtypeMatch {
         let StaticScope::Matching { predicate, .. } = scope else {
             return None;
         };
-        if predicate.subtypes_any.len() < 2 {
+        if predicate.subtypes_any.len() < 2
+            || predicate
+                .subtypes_any
+                .iter()
+                .any(|id| id.category().is_none())
+        {
             return None;
         }
         // Compare every other restriction before specializing the predicate.
@@ -745,66 +750,10 @@ impl CreatureSubtypeMatch {
         exact.then(|| Box::new(Self::new(&predicate.subtypes_any)))
     }
 
-    fn new(names: &[String]) -> Self {
-        let capacity = (2 * names.len()).next_power_of_two();
-        let mut short = vec![Self::EMPTY; capacity];
-        let mut long = Vec::new();
-        for name in names {
-            if let Some(key) = Self::short_key(name) {
-                let slot = Self::slot(&short, key);
-                short[slot] = key;
-            } else {
-                long.push(name.clone());
-            }
-        }
-        long.sort_unstable();
+    fn new(names: &[SubtypeId]) -> Self {
         Self {
-            short: short.into(),
-            long: long.into(),
-            includes_creature_type: names.iter().any(|name| is_creature_type(name)),
-        }
-    }
-
-    // Invalid UTF-8 distinct from the 0xff padding of even the empty name.
-    const EMPTY: u64 = 0xfefe_fefe_fefe_fefe;
-
-    fn slot(table: &[u64], key: u64) -> usize {
-        let mask = table.len() - 1;
-        let hash = key.wrapping_mul(0x9e37_79b9_7f4a_7c15);
-        let mut index = (hash >> 32) as usize & mask;
-        while table[index] != Self::EMPTY && table[index] != key {
-            index = (index + 1) & mask;
-        }
-        index
-    }
-
-    fn short_key(name: &str) -> Option<u64> {
-        // Fixed-width loads keep short names in registers. 0xff cannot occur
-        // in UTF-8, so padding preserves length as well as every input byte.
-        fn pack<const N: usize>(name: &[u8]) -> u64 {
-            let mut word = [0xff; 8];
-            word[..N].copy_from_slice(name);
-            u64::from_le_bytes(word)
-        }
-        let bytes = name.as_bytes();
-        Some(match bytes.len() {
-            0 => u64::MAX,
-            1 => pack::<1>(bytes),
-            2 => pack::<2>(bytes),
-            3 => pack::<3>(bytes),
-            4 => pack::<4>(bytes),
-            5 => pack::<5>(bytes),
-            6 => pack::<6>(bytes),
-            7 => pack::<7>(bytes),
-            8 => pack::<8>(bytes),
-            _ => return None,
-        })
-    }
-
-    fn contains(&self, name: &str) -> bool {
-        match Self::short_key(name) {
-            Some(key) => self.short[Self::slot(&self.short, key)] == key,
-            None => self.long.binary_search_by(|s| s.as_str().cmp(name)).is_ok(),
+            set: SubtypeSet::new(names, false),
+            includes_creature_type: names.iter().any(|id| id.is_creature_type()),
         }
     }
 }
@@ -1141,12 +1090,12 @@ impl EvalNode {
 
 /// CR 205.3d: a subtype of a known category is gained only with a card type
 /// on that list; subtypes outside the table are unconstrained.
-fn subtype_fits_types(subtype: &str, types: &crate::state::card::CardTypeSet) -> bool {
-    subtype_category(subtype).is_none() || types.iter().any(|t| subtype_corresponds_to(subtype, *t))
+fn subtype_fits_types(subtype: &SubtypeId, types: &crate::state::card::CardTypeSet) -> bool {
+    subtype.category().is_none() || types.iter().any(|t| subtype.corresponds_to(*t))
 }
 
-fn is_land_type(subtype: &str) -> bool {
-    subtype_category(subtype) == Some(crate::state::subtype::SubtypeCategory::Land)
+fn is_land_type(subtype: &SubtypeId) -> bool {
+    subtype.category() == Some(crate::state::subtype::SubtypeCategory::Land)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1157,7 +1106,7 @@ enum Operation<N = EffectValue> {
     /// rest of its abilities: not for a land that sets its own type as it
     /// enters, whose entry replacements must still apply.
     LandType {
-        subtype: String,
+        subtype: SubtypeId,
         strips: bool,
     },
     Inherit,
@@ -1725,7 +1674,7 @@ pub(super) fn evaluate_board<T>(
                     Operation::Control(record.controller)
                 } else if let Modification::SetBasicLandType(subtype) = &record.modification {
                     Operation::LandType {
-                        subtype: subtype.clone(),
+                        subtype: *subtype,
                         strips: true,
                     }
                 } else {
@@ -2157,7 +2106,7 @@ fn build_seed(
         toughness: source.toughness.unwrap_or(0),
         details: Arc::new(CharacteristicDetails {
             name: source.name.clone(),
-            subtypes: source.subtypes.clone(),
+            subtypes: smallvec::SmallVec::from_slice(&source.subtypes),
             creature_types: source.creature_types(),
             colors: source.colors(),
             mana_abilities: source.mana_abilities.clone(),
@@ -2308,7 +2257,7 @@ fn finish_object(
                 });
         let source = shared.unwrap_or_else(|| {
             SpendingObject::new(
-                view.subtypes.iter().map(String::as_str),
+                view.subtypes.iter().copied(),
                 view.creature_types.is_all(),
                 &view.types,
                 Color::bits(&view.colors),
@@ -2376,11 +2325,11 @@ fn assert_finished(view: &Characteristics, statics: &[StaticEntry], record: &Obj
         debug_assert!(
             listed
                 .iter()
-                .all(|t| is_creature_type(t) && view.subtypes.iter().any(|s| s == t))
+                .all(|t| t.is_creature_type() && view.subtypes.contains(t))
                 && view
                     .subtypes
                     .iter()
-                    .filter(|s| is_creature_type(s))
+                    .filter(|s| s.is_creature_type())
                     .all(|s| listed.binary_search(s).is_ok()),
             "incremental finish_object diverged on creature_types"
         );
@@ -3087,7 +3036,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 match nodes[index].resolved_modification() {
                     Some(Modification::AddTypes(types)) => types.as_slice() == [CardType::Creature],
                     Some(Modification::AddSubtypes(types)) => {
-                        ranges[slot].is_empty() && types.iter().all(|s| is_creature_type(s))
+                        ranges[slot].is_empty() && types.iter().all(|s| s.is_creature_type())
                     }
                     _ => false,
                 }
@@ -3495,7 +3444,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     let view = self.view(id);
                     view.is_creature()
                         && ((types.includes_creature_type && view.has_all_creature_types())
-                            || view.subtypes.iter().any(|name| types.contains(name)))
+                            || view.subtypes.iter().any(|&id| types.set.contains_id(id)))
                 } else {
                     self.matches_in_layer(id, &query)
                 }
@@ -4104,14 +4053,14 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     // CR 305.7: it loses its old land types, basic or not.
                     details.subtypes.retain(|s| !is_land_type(s));
                     details.added_subtypes.retain(|s| !is_land_type(s));
-                    details.subtypes.push(subtype.clone());
-                    details.added_subtypes.push(subtype.clone());
+                    details.subtypes.push(*subtype);
+                    details.added_subtypes.push(*subtype);
                 }
                 if *strips {
                     self.lose_all_abilities(id);
                 }
                 self.view_mut(id).details_mut().activated_abilities.extend(
-                    intrinsic_mana_ability(|name| name == subtype)
+                    intrinsic_mana_ability(|name| subtype == name)
                         .map(|ability| acquire(EffectiveActivation::printed(0, ability))),
                 );
                 self.object_mut(id).dirty |= DIRTY_TYPES | DIRTY_ACTIVATIONS;
@@ -4264,11 +4213,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     let creature = view.types.has_creature_subtypes();
                     let details = view.details_mut();
                     details.creature_types = CreatureTypes::default();
-                    details.subtypes.retain(|s| !is_creature_type(s));
+                    details.subtypes.retain(|s| !s.is_creature_type());
                     if creature {
-                        details.subtypes.extend(types.iter().cloned());
+                        details.subtypes.extend_from_slice(types);
                     }
-                    details.added_subtypes.retain(|s| !is_creature_type(s));
+                    details.added_subtypes.retain(|s| !s.is_creature_type());
                     self.object_mut(id).dirty |= DIRTY_TYPES;
                 }
                 Modification::LoseLandTypes => {
@@ -4301,8 +4250,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         details.activated_abilities.extend(gained);
                         for subtype in applicable {
                             if !details.subtypes.contains(subtype) {
-                                details.subtypes.push(subtype.clone());
-                                details.added_subtypes.push(subtype.clone());
+                                details.subtypes.push(*subtype);
+                                details.added_subtypes.push(*subtype);
                             }
                         }
                         self.object_mut(id).dirty |= DIRTY_TYPES;
@@ -4326,17 +4275,17 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         }
                         if had_creature_subtypes && !view.types.has_creature_subtypes() {
                             view.creature_types_set |= view.creature_types.is_all()
-                                || view.subtypes.iter().any(|s| is_creature_type(s));
+                                || view.subtypes.iter().any(|s| s.is_creature_type());
                             view.details_mut().creature_types = CreatureTypes::default();
                         }
                         // CR 205.3d: a subtype goes with the type whose list it is on,
                         // unless a remaining type shares that list.
                         let remaining: Vec<CardType> = view.types.types.iter().copied().collect();
-                        let keeps = |subtype: &String| {
-                            !types.iter().any(|t| subtype_corresponds_to(subtype, *t))
+                        let keeps = |subtype: &mut SubtypeId| {
+                            !types.iter().any(|t| subtype.corresponds_to(*t))
                                 || remaining
                                     .iter()
-                                    .any(|t| subtype_corresponds_to(subtype, *t))
+                                    .any(|t| subtype.corresponds_to(*t))
                         };
                         let details = view.details_mut();
                         details.subtypes.retain(keeps);
@@ -4351,19 +4300,19 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     // land stays a Forest; a Citizen loses other creature
                     // types).
                     let view = self.view_mut(id);
-                    let keeps = |subtype: &String| {
-                        types.iter().any(|t| subtype_corresponds_to(subtype, *t))
+                    let keeps = |subtype: &mut SubtypeId| {
+                        types.iter().any(|t| subtype.corresponds_to(*t))
                             && !subtypes
                                 .iter()
-                                .any(|set| subtype_category(set) == subtype_category(subtype))
+                                .any(|set| set.category() == subtype.category())
                     };
-                    let sets_creature_types = subtypes.iter().any(|s| is_creature_type(s));
+                    let sets_creature_types = subtypes.iter().any(|s| s.is_creature_type());
                     if !(types.contains(&CardType::Creature) || types.contains(&CardType::Kindred))
                         || sets_creature_types
                     {
                         view.creature_types_set |= sets_creature_types
                             || view.creature_types.is_all()
-                            || view.subtypes.iter().any(|s| is_creature_type(s));
+                            || view.subtypes.iter().any(|s| s.is_creature_type());
                         view.details_mut().creature_types = CreatureTypes::default();
                     }
                     view.types.types = types.iter().copied().collect();
@@ -4372,9 +4321,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     details.added_subtypes.retain(keeps);
                     for subtype in subtypes {
                         if !details.subtypes.contains(subtype) {
-                            details.subtypes.push(subtype.clone());
-                            if !is_creature_type(subtype) {
-                                details.added_subtypes.push(subtype.clone());
+                            details.subtypes.push(*subtype);
+                            if !subtype.is_creature_type() {
+                                details.added_subtypes.push(*subtype);
                             }
                         }
                     }
@@ -4740,7 +4689,7 @@ fn build_source_plan(
                     }
                     (Modification::AddChosenColor, _) => continue,
                     (Modification::AddChosenCreatureType, Some(ValueChoice::CreatureType(t))) => {
-                        Modification::AddSubtypes(vec![t.clone()])
+                        Modification::AddSubtypes(vec![t.as_str().into()])
                     }
                     (Modification::AddChosenCreatureType, _) => continue,
                     (m, _) => m.clone(),
@@ -4759,7 +4708,10 @@ fn build_source_plan(
             let Some(crate::state::permanent::ValueChoice::CreatureType(name)) = chosen else {
                 return None;
             };
-            add(Layer::Type, Modification::AddSubtypes(vec![name.clone()]));
+            add(
+                Layer::Type,
+                Modification::AddSubtypes(vec![name.as_str().into()]),
+            );
         }
         StaticAbility::HasChosenBasicLandType => {
             let Some(crate::state::permanent::ValueChoice::BasicLandType(name)) = chosen else {
@@ -4768,7 +4720,7 @@ fn build_source_plan(
             plan.parts.push((
                 Layer::Type,
                 Operation::LandType {
-                    subtype: name.clone(),
+                    subtype: name.as_str().into(),
                     strips: false,
                 },
             ));
@@ -4790,7 +4742,7 @@ fn build_source_plan(
             plan.parts.push((
                 Layer::Type,
                 Operation::LandType {
-                    subtype: set.subtype.clone(),
+                    subtype: set.subtype,
                     strips: true,
                 },
             ));
@@ -5021,7 +4973,7 @@ fn permanent_predicate_view<'a>(
 /// borrowed from a live permanent or a departed object's last known facts.
 struct CharacteristicView<'a> {
     types: &'a CardTypes,
-    subtypes: &'a [String],
+    subtypes: &'a [SubtypeId],
     all_creature_types: bool,
     colors: &'a Colors,
     name: &'a str,
@@ -5343,8 +5295,7 @@ impl CharacteristicView<'_> {
                     }
                 })
                 && p.matches_card_types(|t| self.types.types.contains(&t))
-                && p.subtype.as_ref().is_none_or(|s| self.has_subtype(s))
-                && (p.subtypes_any.is_empty() || p.subtypes_any.iter().any(|s| self.has_subtype(s)))
+                && p.matches_subtypes(self.subtypes, self.all_creature_types)
                 && (p.colors_any.is_empty() || p.colors_any.iter().any(|c| self.colors.contains(c)))
                 && p.min_colors
                     .is_none_or(|min| self.colors.len() >= usize::from(min))
@@ -5575,11 +5526,11 @@ fn hoisted_and_affected_pt_statics_preserve_per_target_characteristics() {
 fn prepared_subtype_scope_matches_exact_names_and_keeps_other_restrictions() {
     use crate::state::subtype::subtypes;
 
-    // Exercise short keys, long names, duplicates, and collisions in real subtype lists.
-    let names: Vec<String> = subtypes()
+    // Cross word boundaries and include duplicates.
+    let names: Vec<SubtypeId> = subtypes()
         .step_by(2)
         .chain(["Rat", "Squirrel", "Rat", "Time Lord"])
-        .map(str::to_owned)
+        .map(SubtypeId::from)
         .collect();
     let predicate = CardPredicate {
         subtypes_any: names.clone().into(),
@@ -5590,7 +5541,7 @@ fn prepared_subtype_scope_matches_exact_names_and_keeps_other_restrictions() {
     assert!(types.includes_creature_type);
     for name in subtypes().chain(["", "rat", "Rat\0", "Squirreł", "Time Lords"]) {
         assert_eq!(
-            types.contains(name),
+            types.set.contains(name),
             names.iter().any(|s| s == name),
             "{name:?}"
         );
@@ -5606,7 +5557,7 @@ fn prepared_subtype_scope_matches_exact_names_and_keeps_other_restrictions() {
 
     let noncreature = CreatureSubtypeMatch::new(&["Food".into(), "Equipment".into()]);
     assert!(!noncreature.includes_creature_type);
-    assert!(noncreature.contains("Equipment"));
+    assert!(noncreature.set.contains("Equipment"));
 }
 
 #[cfg(test)]

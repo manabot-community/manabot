@@ -5520,7 +5520,14 @@ fn token_definitions(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
                 .collect::<Vec<_>>(),
         )?;
         item.set_item("supertypes", &token.supertypes)?;
-        item.set_item("subtypes", &token.subtypes)?;
+        item.set_item(
+            "subtypes",
+            token
+                .subtypes
+                .iter()
+                .map(|id| id.as_str())
+                .collect::<Vec<_>>(),
+        )?;
         item.set_item("keywords", token.keywords.names())?;
         item.set_item("text_box", token.text_box.as_ref())?;
         definitions.append(item)?;

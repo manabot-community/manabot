@@ -13872,7 +13872,7 @@ fn serpentine_ambush_makes_a_blue_five_five_serpent() {
     settle(&mut s);
     let view = s.game().characteristics(ogre);
     assert_eq!(view.pt(), (6, 6));
-    assert_eq!(view.subtypes, vec!["Serpent".to_string()]);
+    assert_eq!(view.subtypes.as_slice(), ["Serpent"]);
     assert_eq!(
         view.colors.iter().copied().collect::<Vec<_>>(),
         vec![Color::Blue]
@@ -13913,7 +13913,7 @@ fn serpentine_ambush_replaces_creature_types_and_color_but_preserves_equipment_a
         let mut subtypes = view.subtypes.clone();
         subtypes.sort_unstable();
         assert_eq!(
-            subtypes,
+            subtypes.as_slice(),
             if equipment {
                 vec!["Equipment", "Serpent"]
             } else {
@@ -14613,7 +14613,7 @@ fn serpentine_ambush_and_bramble_armor_make_a_seven_six_serpent() {
         }
         let view = s.game().characteristics(ogre);
         assert_eq!(view.pt(), (7, 6), "{spells:?}");
-        assert_eq!(view.subtypes, vec!["Serpent".to_string()]);
+        assert_eq!(view.subtypes.as_slice(), ["Serpent"]);
     }
 }
 

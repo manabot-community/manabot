@@ -47,6 +47,7 @@ use crate::{
         permanent::{ActivationLimits, Permanent, ValueChoice},
         predicate::{CardPredicate, GraveyardArrival, PredicateSource},
         subtype::{is_creature_type, CreatureTypes},
+        symbol::SubtypeId,
         zone::ZoneType,
     },
 };
@@ -164,10 +165,10 @@ pub struct CharacteristicDetails {
     /// Set by a characteristic-setting Aura, or printed (CR 201.2).
     pub name: String,
     /// Every subtype it has: printed or set, then added by records.
-    pub subtypes: Vec<String>,
+    pub subtypes: smallvec::SmallVec<[SubtypeId; 4]>,
     /// Subtypes added on top of its printed or set ones (layer 4), in record
     /// order; creature types a record replaced are in `creature_types`.
-    pub added_subtypes: Vec<String>,
+    pub added_subtypes: smallvec::SmallVec<[SubtypeId; 2]>,
     /// Its creature types (CR 205.3m); none unless it is a creature.
     pub creature_types: CreatureTypes,
     /// Its printed ward cost (layer 6), unless it has lost its abilities.

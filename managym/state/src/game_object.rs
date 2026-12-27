@@ -4,6 +4,7 @@
 //! rows. `ObjectId` names one appearance. `PublicId` joins observations and
 //! orders timestamps.
 
+use crate::symbol::SubtypeId;
 use std::{collections::BTreeMap, num::NonZeroU32, sync::Arc};
 
 use super::zone::ZoneType;
@@ -373,7 +374,7 @@ impl CopiableValues {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct BattlefieldFacts {
     pub types: crate::card::CardTypes,
-    pub subtypes: Vec<String>,
+    pub subtypes: Vec<SubtypeId>,
     pub supertypes: Vec<String>,
     pub colors: crate::mana::Colors,
     pub name: String,

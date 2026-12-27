@@ -833,7 +833,7 @@ impl CopyData {
                 |name| ContinuousEffectData::record(name, "Indefinite".into(), source, timestamp);
             let row = match exception {
                 CopyException::AddSubtypes(types) => ContinuousEffectData {
-                    subtypes: types.clone(),
+                    subtypes: types.iter().map(ToString::to_string).collect(),
                     ..record("AddSubtypes")
                 },
                 CopyException::GrantTriggered(ability) => {
@@ -1114,7 +1114,7 @@ impl ContinuousEffectData {
                     .expect("SBA token program");
             }
             Modification::SetCreatureTypes(subtypes) | Modification::AddSubtypes(subtypes) => {
-                data.subtypes = subtypes.clone();
+                data.subtypes = subtypes.iter().map(ToString::to_string).collect();
             }
             Modification::LoyaltyAtInstantSpeed(_)
             | Modification::CantCast(_)
@@ -2609,7 +2609,11 @@ impl Observation {
             },
             granted_firebending: i32::from(characteristics.firebending),
             toxic: characteristics.toxic_value() as u32,
-            temp_subtypes: characteristics.added_subtypes.clone(),
+            temp_subtypes: characteristics
+                .added_subtypes
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
             cant_be_blocked_this_turn,
             is_animated: characteristics.is_animated,
             has_exile_link: game.state.exile_links.iter().any(|link| {
@@ -2657,9 +2661,14 @@ impl Observation {
                 .name_set
                 .then(|| characteristics.name.to_string()),
             // All creature types is projected by its shared-effect row.
-            creature_types: characteristics
-                .creature_types_set
-                .then(|| characteristics.creature_types.listed().to_vec()),
+            creature_types: characteristics.creature_types_set.then(|| {
+                characteristics
+                    .creature_types
+                    .listed()
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect()
+            }),
             is_granted_land: characteristics.is_land() && !object.types.is_land(),
             attacked_permanent: combat.attacked_permanent,
             blocking: if permanent.attacking {

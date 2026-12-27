@@ -62,7 +62,7 @@ use crate::{
             ActivatedAbilityOnStack, CopiableSpell, Departed, SpellOnStack, StackObject,
             TriggeredAbilityOnStack,
         },
-        subtype::{subtype_corresponds_to, CreatureTypes, SubtypeSet},
+        subtype::{CreatureTypes, SubtypeSet},
         zone::ZoneType,
     },
 };
@@ -3432,7 +3432,7 @@ impl Game {
             .map(|id| board.view(id))
             .filter(|view| view.is_land())
             .flat_map(|land| &land.subtypes)
-            .filter(|name| subtype_corresponds_to(name, CardType::Land))
+            .filter(|name| name.corresponds_to(CardType::Land))
             .collect();
         let mut captured = predicate.clone();
         captured.source_relation = None;
@@ -3553,11 +3553,11 @@ impl Game {
                 Modification::SetColors([chosen_color()?].into_iter().collect())
             }
             (Modification::AddChosenCreatureType, Some(ValueChoice::CreatureType(name))) => {
-                Modification::AddSubtypes(vec![name.clone()])
+                Modification::AddSubtypes(vec![name.as_str().into()])
             }
             (Modification::AddChosenCreatureType, _) => return None,
             (Modification::SetChosenBasicLandType, Some(ValueChoice::BasicLandType(name))) => {
-                Modification::SetBasicLandType(name.clone())
+                Modification::SetBasicLandType(name.as_str().into())
             }
             (Modification::SetChosenBasicLandType, _) => return None,
             (Modification::SetEnchant(enchant), _) => {
@@ -6976,7 +6976,7 @@ impl Game {
                 {
                     frame.queue.push_front(Effect::ApplyContinuous {
                         affected: ObjectSelector::Amassed,
-                        modification: Modification::AddSubtypes(vec![subtype.clone()]),
+                        modification: Modification::AddSubtypes(vec![subtype.as_str().into()]),
                         duration: EffectDuration::Indefinite,
                     });
                 }

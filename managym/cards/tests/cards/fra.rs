@@ -878,7 +878,7 @@ fn empower_choices_survive_doubling_and_spend_loyalty() {
     for id in candidates {
         let jace = s.game().characteristics(id);
         assert!(jace.types.is_planeswalker());
-        assert_eq!(jace.subtypes, ["Jace"]);
+        assert_eq!(jace.subtypes.as_slice(), ["Jace"]);
         assert_eq!(jace.colors, [Color::Blue].into_iter().collect());
         assert_eq!(counters_of(&s, id, CounterKind::Loyalty), 0);
 
@@ -13765,7 +13765,7 @@ fn aerid_konstraris_heartwood_produces_red_or_green_not_both() {
     };
     let view = s.game().characteristics(wood);
     assert_eq!(view.types.types, [CardType::Artifact].into());
-    assert_eq!(view.subtypes, ["Heartwood"]);
+    assert_eq!(view.subtypes.as_slice(), ["Heartwood"]);
     assert_eq!(view.activated_abilities.len(), 1);
     assert_eq!(s.game().state[card_of(&s, wood)].kind(), ObjectKind::Token);
     assert_eq!(

@@ -442,7 +442,7 @@ impl Game {
             permanent: permanent_id,
             battlefield: std::sync::Arc::new(BattlefieldFacts {
                 types: characteristics.types,
-                subtypes: characteristics.subtypes.clone(),
+                subtypes: characteristics.subtypes.to_vec(),
                 supertypes: definition.supertypes.clone(),
                 colors: characteristics.colors.clone(),
                 name: characteristics.name.clone(),

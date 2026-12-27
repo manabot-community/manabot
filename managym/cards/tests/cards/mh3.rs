@@ -655,7 +655,7 @@ fn harbinger_of_the_seas_makes_nonbasic_lands_islands() {
             .characteristics(id)
             .subtypes
             .iter()
-            .cloned()
+            .map(ToString::to_string)
             .collect()
     };
     assert_eq!(subtypes(&s, depths), ["Island"]);
@@ -686,10 +686,7 @@ fn harbinger_of_the_seas_keeps_making_islands_after_losing_its_abilities() {
     let depths = s.force_permanent_on_battlefield(1, "Dark Depths");
     crate::support::game::until_end_of_turn(&mut s, harbinger, Modification::LoseAllAbilities);
     let characteristics = s.game().characteristics(depths);
-    assert_eq!(
-        characteristics.subtypes.iter().cloned().collect::<Vec<_>>(),
-        ["Island"]
-    );
+    assert_eq!(characteristics.subtypes.as_slice(), ["Island"]);
 }
 
 #[test]
@@ -5140,7 +5137,7 @@ fn sorin_ravenous_neonate_minus_six_steals_and_grants_lifelink_with_a_white_perm
             .game()
             .characteristics(ogre)
             .subtypes
-            .contains(&"Vampire".to_string()));
+            .contains(&"Vampire".into()));
         assert_eq!(
             counters_of(&s, ogre, CounterKind::Lifelink),
             lifelink,

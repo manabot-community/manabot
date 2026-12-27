@@ -310,9 +310,11 @@ compute the requested facts from the actual face.
   `Modification::SpellCost` (CR 608.2h). `Continuous` reads such as damage
   floors use the live value at each event.
 - **Interned symbols (`state/src/symbol.rs`)**: `SubtypeId(u32)` indexes the
-  static CR `SUBTYPES` prefix (with a cold dynamic tail), `NameId(u32)` and
-  `ObjectNames([NameId; 2])` intern card and split-half names behind a
-  lock-free prefix seeded at `ContentPack::default()` (`NameId::EMPTY == 0`
+  static CR `SUBTYPES` prefix (with a cold dynamic tail). Catalog decoding
+  interns subtypes on printed faces, modifications and predicates. Copies
+  keep the IDs on their own face. Layer 4 stores up to four subtypes inline.
+  `NameId(u32)` and `ObjectNames([NameId; 2])` intern card and split-half names
+  behind a lock-free prefix seeded at `ContentPack::default()` (`NameId::EMPTY == 0`
   never matches name predicates, CR 201.2a), and `SupertypeMask(u8)` packs
   supertypes into one byte. `CounterKind` stays its 1-byte enum
   (`Symbol::Counter(CounterKind)`). Serialization always resolves symbols back

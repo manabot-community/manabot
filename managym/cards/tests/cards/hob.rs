@@ -8359,7 +8359,7 @@ fn supper_for_spiders_and_tom_bert_william_enter_as_noncreature_artifacts() {
         let view = s.game().characteristics(id);
         (
             view.types.types.iter().copied().collect::<Vec<_>>(),
-            view.subtypes.clone(),
+            view.subtypes.to_vec(),
             view.is_legendary,
         )
     };
@@ -8411,7 +8411,7 @@ fn supper_for_spiders_and_tom_bert_william_enter_as_noncreature_artifacts() {
     for id in [ogres[0], thranduil[0]] {
         let (card_types, subtypes, _) = types(&s, id);
         assert_eq!(card_types, vec![CardType::Artifact]);
-        assert_eq!(subtypes, vec!["Food".to_string()]);
+        assert_eq!(subtypes.as_slice(), ["Food"]);
     }
     let elf = thranduil[0];
     let returned = s.game().permanent_object(elf).unwrap();

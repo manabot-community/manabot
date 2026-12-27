@@ -68,7 +68,7 @@ pub(super) fn thornwood_arbor() -> CardDefinition {
         printed: PrintedCharacteristics {
             name: "Thornwood Arbor".to_string(),
             types: CardTypes::new([CardType::Land, CardType::Creature]),
-            subtypes: vec!["Forest".to_string(), "Dryad".to_string()],
+            subtypes: vec!["Forest".into(), "Dryad".into()],
             power: Some(1),
             toughness: Some(1),
             mana_abilities: vec![ManaAbility {

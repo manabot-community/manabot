@@ -1,6 +1,7 @@
 use crate::bound_program::ClauseId;
 use crate::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
 use crate::stack_object::{AdditionalCostKind, AnnouncedCosts};
+use crate::symbol::SubtypeId;
 use std::{borrow::Cow, sync::LazyLock};
 
 use super::card::{CardType, Keyword, Keywords};
@@ -3211,7 +3212,7 @@ impl PropertyValue {
         )
     }
 
-    pub fn basic_land_types(subtypes: &[String]) -> Self {
+    pub fn basic_land_types(subtypes: &[SubtypeId]) -> Self {
         let bits = crate::subtype::BASIC_LAND_TYPES
             .iter()
             .enumerate()
@@ -3250,10 +3251,10 @@ impl PropertyValue {
 
     pub fn subtypes(
         category: crate::subtype::SubtypeCategory,
-        subtypes: &[String],
+        subtypes: &[SubtypeId],
         all_creature_types: bool,
     ) -> Self {
-        use crate::subtype::{subtype_index, SubtypeCategory, SUBTYPES};
+        use crate::subtype::{SubtypeCategory, SUBTYPES};
 
         let mut words = [0; PROPERTY_SET_WORDS];
         let include = |index: usize| {
@@ -3267,7 +3268,7 @@ impl PropertyValue {
         } else {
             subtypes
                 .iter()
-                .filter_map(|name| subtype_index(name))
+                .filter_map(SubtypeId::index)
                 .for_each(include);
         }
         Self::Set(words)

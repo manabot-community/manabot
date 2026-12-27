@@ -6138,7 +6138,7 @@ impl Game {
         cost.purpose = SpendingContext::Activate {
             zone: ability.zone.zone(),
             source: SpendingObject::new(
-                definition.subtypes.iter().map(String::as_str),
+                definition.subtypes.iter().copied(),
                 definition.has_all_creature_types(),
                 &definition.types,
                 definition.color_bits() | self.global_added_colors(),

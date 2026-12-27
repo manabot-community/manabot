@@ -56,6 +56,7 @@ walk_leaf!(
     f64,
     char,
     String,
+    crate::symbol::SubtypeId,
     (),
     std::num::NonZeroU8,
     std::num::NonZeroU16,

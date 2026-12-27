@@ -3193,7 +3193,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::HasChosenBasicLandType,
         StaticAbility::OffBattlefieldCharacteristics {
             types: vec![CardType::Creature],
-            subtypes: vec!["Insect".to_string()],
+            subtypes: vec!["Insect".into()],
             power: 1,
             toughness: 1,
         },

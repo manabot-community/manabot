@@ -300,7 +300,7 @@ fn matches_and_search_clones_share_one_immutable_content_pack() {
     // definition in either the source branch or the process-wide pack.
     branch.state[first_card]
         .subtypes
-        .push("scenario-only".to_string());
+        .push("scenario-only".into());
     assert!(!game.state[first_card].has_subtype("scenario-only"));
     assert!(!branch.state[first_card].shares_definition_with(&game.state[first_card]));
     assert!(!admitted

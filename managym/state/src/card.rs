@@ -2,6 +2,7 @@ use crate::ability::{Modes, ObjectClause, Program};
 use crate::cost_modification::{ActivatedKind, CostModification};
 use crate::payment::Toward;
 use crate::permanent::RoomDoor;
+use crate::symbol::SubtypeId;
 use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
 use strum::VariantArray;
 
@@ -882,7 +883,7 @@ pub struct StaticTypeGrant {
     /// Subtypes added with them ("is an Avatar in addition to its other
     /// types").
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub subtypes: Vec<String>,
+    pub subtypes: Vec<SubtypeId>,
     /// "as long as ...", asked of the source's controller with the source as
     /// its permanent; absent for an unconditional grant.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -915,7 +916,7 @@ pub struct SetCharacteristics {
     /// The name it sets: a rules value, unlike a definition's own `name`, so
     /// it reaches the learning tokens.
     pub named: String,
-    pub creature_types: Vec<String>,
+    pub creature_types: Vec<SubtypeId>,
     pub power: i32,
     pub toughness: i32,
 }
@@ -955,7 +956,7 @@ pub struct StaticKeywordGrant {
 )]
 pub struct StaticLandType {
     pub predicate: CardPredicate,
-    pub subtype: String,
+    pub subtype: SubtypeId,
     /// A source question (counters): asked with the source as its permanent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub condition: Option<Condition>,
@@ -4410,7 +4411,7 @@ pub enum StaticAbility {
     /// face never already holds them.
     OffBattlefieldCharacteristics {
         types: Vec<CardType>,
-        subtypes: Vec<String>,
+        subtypes: Vec<SubtypeId>,
         power: i32,
         toughness: i32,
     },
@@ -5599,7 +5600,7 @@ impl PrintedCharacteristics {
                 }
                 for subtype in subtypes {
                     if !face.subtypes.contains(subtype) {
-                        face.subtypes.insert(0, subtype.clone());
+                        face.subtypes.insert(0, *subtype);
                     }
                 }
                 face.power = Some(*power);
@@ -5634,7 +5635,7 @@ pub struct PrintedCharacteristics {
     pub color_override: Option<Colors>,
     pub supertypes: Vec<String>,
     pub types: CardTypes,
-    pub subtypes: Vec<String>,
+    pub subtypes: Vec<SubtypeId>,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
     /// Printed starting loyalty (CR 306.5b), including zero.
@@ -5718,7 +5719,7 @@ pub struct TokenDefinition {
 /// followed by "Token" (CR 111.4), such as "Dwarf Berserker Token", or just
 /// "Token" when it has no subtypes. A token the effect names, or one copying
 /// an object (CR 707.2), keeps that name instead.
-pub fn default_token_name(subtypes: &[String]) -> String {
+pub fn default_token_name(subtypes: &[SubtypeId]) -> String {
     if subtypes.is_empty() {
         "Token".into()
     } else {
@@ -5862,7 +5863,7 @@ struct DefinitionWire<'a, Back> {
     mana_cost: &'a Option<ManaCost>,
     types: &'a CardTypes,
     supertypes: &'a Vec<String>,
-    subtypes: &'a Vec<String>,
+    subtypes: &'a Vec<SubtypeId>,
     abilities: &'a Vec<TriggeredAbility>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     statics: &'a Vec<StaticAbility>,
@@ -6759,7 +6760,7 @@ pub fn basic_land(name: &str, color: Color) -> PrintedCharacteristics {
         name: name.to_string(),
         types: CardTypes::new([CardType::Land]),
         supertypes: vec!["basic".to_string()],
-        subtypes: vec![name.to_string()],
+        subtypes: vec![name.into()],
         abilities: vec![],
         mana_abilities: vec![ManaAbility {
             mana: Mana::single(color),

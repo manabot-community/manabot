@@ -1111,7 +1111,7 @@ impl Game {
             .collect();
         let wanted_subtypes = subtypes
             .split_whitespace()
-            .map(str::to_owned)
+            .map(crate::state::symbol::SubtypeId::from)
             .collect::<Vec<_>>();
         let name_matches =
             |printed: &str| printed.trim_end_matches(" Token") == name.trim_end_matches(" Token");

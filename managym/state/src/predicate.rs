@@ -2,6 +2,7 @@
 // Reusable structural predicates over cards, shared by trigger subjects,
 // blocking restrictions, and zone counting (no scattered string compares).
 
+use crate::symbol::SubtypeId;
 use std::cell::OnceCell;
 
 use super::card::{CardType, CardTypes, Keyword, PrintedCharacteristics};
@@ -467,7 +468,7 @@ pub struct CardPredicate {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub warped: bool,
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
-    pub subtypes_any: Box<[String]>,
+    pub subtypes_any: Box<[SubtypeId]>,
     /// Has at least one of these colors ("white or blue"), as its
     /// characteristics are now (layer 5).
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -536,7 +537,7 @@ pub struct CardPredicate {
     /// creature, or enchantment").
     pub card_types_any: Vec<CardType>,
     /// Card must have this subtype (e.g. "Ally", "Lesson").
-    pub subtype: Option<Box<str>>,
+    pub subtype: Option<SubtypeId>,
     /// Card's power must be `max_power` or less ("power N or less").
     /// Checked against effective power when a permanent is in play.
     pub max_power: Option<i32>,
@@ -728,9 +729,11 @@ impl CardPredicate {
     }
 
     #[inline]
-    pub(crate) fn matches_subtypes(&self, has_subtype: impl Fn(&str) -> bool) -> bool {
-        self.subtype.as_deref().is_none_or(&has_subtype)
-            && (self.subtypes_any.is_empty() || self.subtypes_any.iter().any(|s| has_subtype(s)))
+    pub fn matches_subtypes(&self, subtypes: &[SubtypeId], all_creature_types: bool) -> bool {
+        let has =
+            |s: SubtypeId| subtypes.contains(&s) || (all_creature_types && s.is_creature_type());
+        self.subtype.is_none_or(has)
+            && (self.subtypes_any.is_empty() || self.subtypes_any.iter().copied().any(has))
     }
 
     pub fn card_type(card_type: CardType) -> Self {
@@ -1148,7 +1151,7 @@ impl CardPredicate {
                     .is_none_or(|max| power + toughness <= i32::from(max))
                 && object.matches_name(|name| p.accepts_name(name))
                 && (!p.token || kind == ObjectKind::Token)
-                && p.matches_subtypes(|s| object.has_subtype(s))
+                && p.matches_subtypes(&object.subtypes, object.has_all_creature_types())
                 && (p.colors_any.is_empty() || p.colors_any.iter().copied().any(has_color))
                 && p.min_colors
                     .is_none_or(|min| color_bits().count_ones() >= u32::from(min))

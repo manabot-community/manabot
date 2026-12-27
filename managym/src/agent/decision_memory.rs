@@ -356,7 +356,7 @@ fn snapshot(
         printed.power = Some(view.power);
         printed.toughness = Some(view.toughness);
         printed.types = view.types;
-        printed.subtypes = view.subtypes.clone();
+        printed.subtypes = view.subtypes.to_vec();
         printed.color_override = Some(view.colors.clone());
         printed.keywords = view.keywords;
         printed.mana_abilities = view.mana_abilities.clone();
