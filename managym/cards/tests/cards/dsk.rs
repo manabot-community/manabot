@@ -8482,4 +8482,60 @@ mod creature_rulings_one {
         assert_eq!(hand(&s, 1).len(), before + 1);
         assert_eq!(s.game().state.stack_objects.len(), 1);
     }
+
+    /// Ruling: Anthropede's Room target is chosen when the reflexive trigger goes on the stack.
+    #[test]
+    fn anthropede_chooses_its_target_after_the_payment() {
+        let mut s = five_color_setup(&["Anthropede", "Roaring Furnace // Steaming Sauna"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let room = s.force_permanent_on_battlefield(0, "Roaring Furnace // Steaming Sauna");
+        cast(&mut s, "Anthropede");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        assert!(s.game().state.stack_objects.last().unwrap().targets().is_empty());
+        choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+        let mut stacked = false;
+        for _ in 0..20 {
+            if s.game().state.stack_objects.last().is_some_and(|o| {
+                o.targets() == [Target::Permanent(room)]
+            }) {
+                stacked = true;
+                break;
+            }
+            let index = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| !matches!(a, Action::Decline { .. }))
+                .unwrap_or(0);
+            s.step_action(index);
+        }
+        assert!(stacked, "reflexive trigger never targeted the Room");
+        assert!(s.game().state.permanents[room].is_some());
+        settle(&mut s);
+        assert!(s.game().state.permanents[room].is_none());
+    }
+
+    /// Ruling: Ripper's target is chosen when the reflexive trigger goes on the stack.
+    #[test]
+    fn boilerbilges_ripper_chooses_its_target_after_the_sacrifice() {
+        let mut s = five_color_setup(&["Boilerbilges Ripper", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Boilerbilges Ripper");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert!(s.game().state.stack_objects.last().unwrap().targets().is_empty());
+        let ogre_card = card_of(&s, ogre);
+        crate::support::play::select_card(&mut s, ogre_card);
+        for _ in 0..20 {
+            if s.game().state.stack_objects.last().is_some_and(|o| !o.targets().is_empty())
+                || s.action_space().kind == ActionSpaceKind::Priority
+            {
+                break;
+            }
+            s.step_action(0);
+        }
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert_eq!(s.game().state.stack_objects.last().unwrap().targets().len(), 1);
+    }
 }
