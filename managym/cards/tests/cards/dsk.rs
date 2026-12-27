@@ -10461,3 +10461,242 @@ fn tapping_during_the_second_main_phase_is_too_late_for_survival() {
     settle(&mut s);
     assert_eq!(s.life(0), before);
 }
+
+fn survive_with(card: &str, prep: impl FnOnce(&mut Scenario)) -> (Scenario, PermanentId) {
+    let mut s = five_color_unfunded_setup(&[card, "Gray Ogre", "Hill Giant", "Forest"]);
+    let creature = s.force_permanent_on_battlefield(0, card);
+    clear_summoning_sickness(&mut s, creature);
+    prep(&mut s);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[creature]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    (s, creature)
+}
+
+/// CR 702.xxx Survival: Savior returns a creature card with mana value 3 or
+/// less, and leaves a bigger one.
+#[test]
+fn savior_of_the_small_returns_only_cheap_creature_cards() {
+    let mut cards = None;
+    let (mut s, _) = survive_with("Savior of the Small", |s| {
+        cards = Some((
+            plant_in_graveyard(s, 0, "Gray Ogre"),
+            plant_in_graveyard(s, 0, "Hill Giant"),
+        ));
+    });
+    let (ogre, giant) = cards.unwrap();
+    assert_eq!(
+        offered_targets_with_aliases(&s),
+        [Target::GraveyardCard(ogre)],
+        "mana value 4 is not offered"
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn savior_of_the_small_does_nothing_untapped() {
+    let mut s = five_color_unfunded_setup(&["Savior of the Small", "Gray Ogre"]);
+    let savior = s.force_permanent_on_battlefield(0, "Savior of the Small");
+    clear_summoning_sickness(&mut s, savior);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn shrewd_storyteller_puts_a_counter_on_a_creature_when_tapped() {
+    let (mut s, storyteller) = survive_with("Shrewd Storyteller", |_| {});
+    settle(&mut s);
+    assert_eq!(counters_of(&s, storyteller, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// CR 607.2a: Veteran Survivor counts cards exiled with its own linked ability.
+#[test]
+fn veteran_survivor_grows_after_three_exiled_cards() {
+    let mut s = five_color_unfunded_setup(&["Veteran Survivor", "Gray Ogre"]);
+    let survivor = s.force_permanent_on_battlefield(0, "Veteran Survivor");
+    clear_summoning_sickness(&mut s, survivor);
+    let base = |s: &Scenario| {
+        let c = s.game().characteristics(survivor);
+        (c.power, c.toughness)
+    };
+    assert_eq!(base(&s), (2, 1));
+    let cards: Vec<_> = (0..3).map(|_| plant_in_graveyard(&mut s, 0, "Gray Ogre")).collect();
+    for (i, card) in cards.iter().enumerate() {
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[survivor]);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert!(s.choose_target(Target::GraveyardCard(*card)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
+        let expected = if i == 2 { (5, 4) } else { (2, 1) };
+        assert_eq!(base(&s), expected);
+        assert_eq!(keywords(&s, survivor).has(Keyword::Hexproof), i == 2);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        clear_summoning_sickness(&mut s, survivor);
+    }
+}
+
+/// Enter `name` and put its triggers on the stack without resolving them.
+fn enter_unsettled(s: &mut Scenario, name: &str) -> ObjectId {
+    let id = library_card(s, 0, name);
+    move_card(s, id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if !s.game().state.pending_triggers.is_empty() {
+        s.pass_priority();
+    }
+    id
+}
+
+fn eerie_setup(card: &str) -> Scenario {
+    let mut s = five_color_unfunded_setup(&[card, "Phyrexian Arena", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, card);
+    s
+}
+
+#[test]
+fn scrabbling_skullcrab_mills_the_target_player() {
+    let mut s = eerie_setup("Scrabbling Skullcrab");
+    enter_and_settle(&mut s, "Gray Ogre");
+    settle_targeting_opponent(&mut s);
+    s.assert_zone_size(1, ZoneType::Graveyard, 0);
+    let before = s.zone_size(1, ZoneType::Library);
+    enter_unsettled(&mut s, "Phyrexian Arena");
+    settle_targeting_opponent(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Library), before - 2);
+    s.assert_zone_size(1, ZoneType::Graveyard, 2);
+}
+
+#[test]
+fn skullsnap_nuisance_surveils_on_eerie() {
+    let mut s = eerie_setup("Skullsnap Nuisance");
+    enter_unsettled(&mut s, "Phyrexian Arena");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+}
+
+#[test]
+fn stalked_researcher_attacks_despite_defender_only_after_eerie() {
+    let can_attack = |s: &Scenario, who: PermanentId| {
+        s.action_space().actions.iter().any(|a| {
+            matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == who)
+        })
+    };
+    let mut s = eerie_setup("Stalked Researcher");
+    let researcher = permanent_named(&s, "Stalked Researcher");
+    clear_summoning_sickness(&mut s, researcher);
+    enter_unsettled(&mut s, "Phyrexian Arena");
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
+    assert!(can_attack(&s, researcher));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::DeclareAttacker,
+        "defender again: no attack is possible next turn"
+    );
+}
+
+/// Victor's second resolution makes each opponent discard.
+#[test]
+fn victor_escalates_across_eerie_resolutions_in_a_turn() {
+    let mut s = five_color_unfunded_setup(&[
+        "Victor, Valgavoth's Seneschal",
+        "Phyrexian Arena",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    s.force_permanent_on_battlefield(0, "Victor, Valgavoth's Seneschal");
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let card = library_card(&s, 1, "Hill Giant");
+    move_card(&mut s, card, ZoneType::Hand);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand_before = hand(&s, 1).len();
+    enter_unsettled(&mut s, "Phyrexian Arena");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |_| true);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), hand_before, "first resolution only surveils");
+    enter_and_settle(&mut s, "Phyrexian Arena");
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), hand_before - 1, "second makes each opponent discard");
+    enter_and_settle(&mut s, "Phyrexian Arena");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield), "third reanimates");
+}
+
+fn cycles_for(name: &str, land: &str) {
+    let mut s = five_color_setup(&[name]);
+    s.set_player_mana_pool(0, "2");
+    let card = move_to_hand(&mut s, name);
+    let index = s.game().state[card]
+        .activated_abilities
+        .iter()
+        .position(|ability| ability.discards_source())
+        .unwrap();
+    activate_card(&mut s, card, index);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard), "{name}");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered: Vec<ObjectId> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect();
+    assert!(!offered.is_empty());
+    assert!(offered
+        .iter()
+        .all(|c| s.game().state[*c].subtypes.iter().any(|t| t == land)));
+    let found = offered[0];
+    choose(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == found));
+    assert_eq!(zone_of(&s, found), Some(ZoneType::Hand), "{name}");
+}
+
+#[test]
+fn landcycling_creatures_search_for_their_land_type() {
+    cycles_for("Shepherding Spirits", "Plains");
+    cycles_for("Slavering Branchsnapper", "Forest");
+    cycles_for("Spectral Snatcher", "Swamp");
+}
+
+#[test]
+fn spectral_snatcher_has_ward_discard() {
+    let mut s = five_color_unfunded_setup(&["Spectral Snatcher", "Lightning Bolt"]);
+    let snatcher = s.force_permanent_on_battlefield(0, "Spectral Snatcher");
+    assert!(s
+        .game()
+        .characteristics(snatcher)
+        .static_abilities
+        .iter()
+        .any(|a| matches!(a, StaticAbility::Ward(_))));
+}
+
+#[test]
+fn unsettling_twins_manifests_dread_on_entering() {
+    let mut s = five_color_unfunded_setup(&["Unsettling Twins", "Gray Ogre", "Hill Giant"]);
+    enter_unsettled(&mut s, "Unsettling Twins");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+}
+
+#[test]
+fn wary_watchdog_surveils_entering_and_dying() {
+    let mut s = five_color_unfunded_setup(&["Wary Watchdog", "Lightning Bolt", "Gray Ogre"]);
+    let dog = enter_unsettled(&mut s, "Wary Watchdog");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |_| true);
+    settle(&mut s);
+    let dog = permanent_of(&s, dog);
+    bolt(&mut s, dog.unwrap());
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+}
