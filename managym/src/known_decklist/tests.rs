@@ -93,7 +93,7 @@ fn face_down_departure_to_hand_uses_the_owner_and_leaves_only_a_minimum() {
     assert_eq!(game.known_hand(OWNER)[&definition], 1);
     assert!(game.known_hand(VIEWER).is_empty());
     assert_eq!(main(&game), counts(&[("Gray Ogre", 1)]));
-    assert!(game.visible_objects(VIEWER).opponent_hand().is_empty());
+    assert!(game.view_for_seat(VIEWER).opponent_hand().is_empty());
 
     game.state.disclosure = DecklistDisclosure::Open;
     game.scenario_refresh_priority().unwrap();
@@ -358,15 +358,15 @@ fn telepathy_keeps_deck_evidence_after_the_hand_closes() {
     setup.decklists = DecklistDisclosure::Closed.into();
     let mut game = Game::new(setup, 7, false);
     game.keep_opening_hands();
-    assert!(game.visible_objects(VIEWER).opponent_hand().is_empty());
+    assert!(game.view_for_seat(VIEWER).opponent_hand().is_empty());
     assert!(main(&game).is_empty());
     let telepathy = game
         .scenario_force_battlefield(VIEWER, "Telepathy", true)
         .unwrap();
     game.scenario_refresh_priority().unwrap();
-    let seven = game.visible_objects(VIEWER).opponent_hand().to_vec();
+    let seven = game.view_for_seat(VIEWER).opponent_hand().to_vec();
     assert_eq!(seven.len(), 7);
-    assert!(game.visible_objects(OWNER).opponent_hand().is_empty());
+    assert!(game.view_for_seat(OWNER).opponent_hand().is_empty());
     assert_eq!(
         Observation::for_player(&game, VIEWER)
             .opponent_cards
@@ -378,25 +378,25 @@ fn telepathy_keeps_deck_evidence_after_the_hand_closes() {
     assert_eq!(main(&game), counts(&[("Island", 7)]));
 
     game.draw_cards(OWNER, 1);
-    let eight = game.visible_objects(VIEWER).opponent_hand().to_vec();
+    let eight = game.view_for_seat(VIEWER).opponent_hand().to_vec();
     assert_eq!(eight.len(), 8);
     assert!(seven.iter().all(|object| eight.contains(object)));
     let known = game.known_decklist(VIEWER).unwrap();
     let hypothesis = Deck::new(counts(&[("Island", 8), ("Forest", 22)]), counts(&[]));
     let sampled = game.hypothesize_decklist(&known, &hypothesis, 19).unwrap();
-    assert_eq!(sampled.visible_objects(VIEWER).opponent_hand(), eight);
+    assert_eq!(sampled.view_for_seat(VIEWER).opponent_hand(), eight);
     let constraints = crate::possible_worlds::HiddenHandConstraints::for_viewer(&sampled, VIEWER);
     assert_eq!(constraints.known_hand.get("Island"), Some(&8));
     let world = constraints
         .materialize_hand(&sampled, &constraints.known_hand, 20)
         .unwrap();
-    assert_eq!(world.visible_objects(VIEWER).opponent_hand(), eight);
+    assert_eq!(world.view_for_seat(VIEWER).opponent_hand(), eight);
 
     game.move_object(
         game.permanent_object(telepathy).unwrap(),
         ZoneType::Graveyard,
     );
-    assert!(game.visible_objects(VIEWER).opponent_hand().is_empty());
+    assert!(game.view_for_seat(VIEWER).opponent_hand().is_empty());
     let known = game.known_decklist(VIEWER).unwrap();
     assert_eq!(known.known_main, counts(&[("Island", 8)]));
     let forest_only = Deck::new(counts(&[("Forest", 30)]), counts(&[]));
@@ -503,16 +503,16 @@ fn known_decklist_keeps_a_viewers_temporary_opponent_library_inspection() {
     });
     game.tick().unwrap();
     assert_eq!(main(&game), counts(&[("Island", library.len())]));
-    let visible = game.visible_objects(VIEWER);
+    let visible = game.view_for_seat(VIEWER);
     assert!(visible.library(VIEWER).is_empty());
     assert_eq!(visible.library(OWNER).len(), library.len());
     assert!(library
         .iter()
         .all(|&card| visible.reference(card).object.is_some()));
-    assert!(game.visible_objects(OWNER).library(OWNER).is_empty());
+    assert!(game.view_for_seat(OWNER).library(OWNER).is_empty());
     choose(&mut game, |act| matches!(act, Action::Decline { .. }));
     assert!(game.state.suspended_decision.is_none());
-    assert!(game.visible_objects(VIEWER).library(OWNER).is_empty());
+    assert!(game.view_for_seat(VIEWER).library(OWNER).is_empty());
     assert!(game.library_facts(OWNER, VIEWER).is_empty());
     assert_eq!(main(&game), counts(&[("Island", library.len())]));
 }
@@ -548,13 +548,13 @@ fn hypothesize_decklist_keeps_revealed_distinct_search_results_in_the_library() 
     choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
     let known = game.known_decklist(VIEWER).unwrap();
     assert_eq!(known.known_main, counts(&[("Island", 1), ("Mountain", 1)]));
-    let visible = game.visible_objects(VIEWER);
+    let visible = game.view_for_seat(VIEWER);
     let exact = visible.library(OWNER);
     assert_eq!(exact.len(), 2);
     let frame = game.semantic_decision_frame().unwrap();
     for seed in 0..8 {
         let mut branch = game.hypothesize_decklist(&known, &deck, seed).unwrap();
-        assert_eq!(branch.visible_objects(VIEWER).library(OWNER), exact);
+        assert_eq!(branch.view_for_seat(VIEWER).library(OWNER), exact);
         assert_eq!(
             branch.semantic_decision_frame().unwrap().fingerprint,
             frame.fingerprint
@@ -842,7 +842,7 @@ fn large_exile_capture_preserves_order_and_separates_memory_from_look_permission
         assert_eq!(binding.known_to, [object == exposed, object == remembered]);
     }
     for viewer in [VIEWER, OWNER] {
-        let visible = game.visible_objects(viewer);
+        let visible = game.view_for_seat(viewer);
         let mut board = Vec::new();
         crate::agent::observation::visit_visible_cards(&game, &visible, |object, zone| {
             if zone == ZoneType::Exile {
@@ -876,7 +876,7 @@ fn exile_evidence_tracks_only_inspectable_copies_for_each_viewer() {
             let top = game.library_from_top(owner).next().unwrap();
             let object = exile_card(&mut game, top, i != 0);
             if i == 18 {
-                let indexed = game.visible_objects(viewer);
+                let indexed = game.view_for_seat(viewer);
                 assert!(indexed.hides_exiled_card(object));
                 assert!(!indexed.hides_exiled_card(top));
             }
@@ -1169,7 +1169,7 @@ fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
         }
         let known = game.known_decklist(VIEWER).unwrap();
         assert_eq!(known.known_main, expected);
-        let exposed = game.visible_objects(VIEWER).opponent_hand().to_vec();
+        let exposed = game.view_for_seat(VIEWER).opponent_hand().to_vec();
         assert!(!exposed.is_empty());
         assert!(exposed
             .iter()
@@ -1181,7 +1181,7 @@ fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
             branch.semantic_decision_frame().unwrap().fingerprint,
             game.semantic_decision_frame().unwrap().fingerprint,
         );
-        assert_eq!(branch.visible_objects(VIEWER).opponent_hand(), exposed);
+        assert_eq!(branch.view_for_seat(VIEWER).opponent_hand(), exposed);
     }
 }
 

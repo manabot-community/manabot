@@ -17,10 +17,10 @@ use crate::{
         decision::Decision,
         event::{EventEntity, EventSubject, GameEvent},
         game::Game,
-        selection_sampling::VisibleObjects,
         statics::{Characteristics, LibraryTopAccess},
         trigger::PendingTrigger,
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
+        view::View,
     },
     state::{
         ability::{AbilityKey, AbilitySet, DayNight, HistoryTurn, PaymentCost, TurnCount},
@@ -1559,7 +1559,7 @@ pub(super) enum DecklistColumn {
 /// Visit each positive (column, definition, count). Known empty decklists
 /// remain distinguishable from hidden ones in the scalar projection.
 fn visit_decklist(
-    visible: &VisibleObjects<'_>,
+    visible: &View<'_>,
     data: &PlayerData,
     mut visit: impl FnMut(DecklistColumn, u32, u32),
 ) -> bool {
@@ -1875,7 +1875,7 @@ impl Observation {
         agent_player: PlayerId,
         expose_actions: bool,
     ) -> Result<Self, AgentError> {
-        let visible = game.visible_objects(agent_player);
+        let visible = game.view_for_seat(agent_player);
         let mut obs = Self::project_board(&visible, expose_actions)?;
         [obs.agent_permanents, obs.opponent_permanents] =
             Self::project_permanents(game, agent_player, Some(agent_player));
@@ -1918,10 +1918,7 @@ impl Observation {
         game.action_space().and_then(|space| space.player) == Some(viewer)
     }
 
-    fn project_board(
-        visible: &VisibleObjects<'_>,
-        expose_actions: bool,
-    ) -> Result<Self, AgentError> {
+    fn project_board(visible: &View<'_>, expose_actions: bool) -> Result<Self, AgentError> {
         let game = visible.game;
         let agent_player = visible.viewer;
         let opponent_player = PlayerId((agent_player.0 + 1) % 2);
@@ -2005,7 +2002,7 @@ impl Observation {
         game: &Game,
         player: PlayerId,
         agent: PlayerId,
-        visible: Option<&VisibleObjects<'_>>,
+        visible: Option<&View<'_>>,
     ) -> PlayerData {
         let viewer = visible.map(|objects| objects.viewer);
         let p = &game.state.players[player.0];
@@ -2257,7 +2254,7 @@ impl Observation {
         }
     }
 
-    fn project_cards(&mut self, visible: &VisibleObjects<'_>) -> [Vec<CardData>; 2] {
+    fn project_cards(&mut self, visible: &View<'_>) -> [Vec<CardData>; 2] {
         let game = visible.game;
         let agent_player = visible.viewer;
         let other = PlayerId(1 - agent_player.0);
@@ -3009,7 +3006,7 @@ impl Observation {
                         }
                         if spell.answers.divisions.iter().any(|&amount| amount > 0) {
                             details.push(super::effect_execution::division_description(
-                                &game.visible_objects(viewer),
+                                &game.view_for_seat(viewer),
                                 &spell.answers.chosen,
                                 &spell.answers.divisions,
                             ));
@@ -3527,7 +3524,7 @@ impl Observation {
     }
 
     fn action_option<'a>(
-        visible: &VisibleObjects<'a>,
+        visible: &View<'a>,
         action: &Action,
         trigger: Option<(&'a PendingTrigger, usize)>,
         descriptions: &mut TriggerDescriptions<'a>,
@@ -3642,10 +3639,7 @@ impl Observation {
         }
     }
 
-    pub(crate) fn action_focus(
-        visible: &VisibleObjects<'_>,
-        action: &Action,
-    ) -> SmallVec<[PublicId; 2]> {
+    pub(crate) fn action_focus(visible: &View<'_>, action: &Action) -> SmallVec<[PublicId; 2]> {
         Self::routed_focus(
             visible,
             action,
@@ -3656,7 +3650,7 @@ impl Observation {
 
     /// [`Self::action_focus`] with `route`, the action's resolved play route.
     fn routed_focus(
-        visible: &VisibleObjects<'_>,
+        visible: &View<'_>,
         action: &Action,
         route: Option<PlayRoute>,
         trigger: Option<&PendingTrigger>,
@@ -4854,7 +4848,7 @@ impl VisibleCard {
 /// from card data so other policy views can use the same reveal permissions.
 pub(crate) fn visit_visible_cards(
     game: &Game,
-    visible: &VisibleObjects<'_>,
+    visible: &View<'_>,
     mut visit: impl FnMut(ObjectId, ZoneType),
 ) {
     let agent_player = visible.viewer;

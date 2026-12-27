@@ -109,7 +109,7 @@ pub fn submitted_slots(env: &Env, viewer: usize) -> BTreeMap<i32, Slot> {
         roster.get(&game.state.card_id(id)?).copied()
     };
     let upgrades = upgrade_slots(game);
-    visit_visible_cards(game, &game.visible_objects(viewer), |id, zone| {
+    visit_visible_cards(game, &game.view_for_seat(viewer), |id, zone| {
         let object = &game.state[id];
         let slot = if zone == ZoneType::Command {
             upgrades.get(&id).copied()

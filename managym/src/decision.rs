@@ -430,7 +430,7 @@ impl Game {
         }
         let agent_obs = AgentObservation::try_for_player(self, viewer)
             .map_err(|error| SemanticError::IllegalCommand(error.0))?;
-        let visible = self.visible_objects(viewer);
+        let visible = self.view_for_seat(viewer);
         if !agent_obs.opponent_cards.iter().all(|card| {
             card.zone != ZoneType::Hand
                 || visible

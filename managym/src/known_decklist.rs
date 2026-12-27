@@ -161,7 +161,7 @@ impl DeckEvidence {
             }
         }
         let mut exact_objects = BTreeSet::new();
-        let visible_objects = game.visible_objects(viewer);
+        let visible_objects = game.view_for_seat(viewer);
         let exposed_hand = visible_objects.opponent_hand();
         let exposed_library = visible_objects.library(owner);
         for &card in player.deck.iter().chain(player.sideboard.iter()) {

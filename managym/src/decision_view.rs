@@ -592,7 +592,7 @@ impl Game {
     ) -> Result<(), AgentError> {
         // The source of the previous suspended part, which a payment with no
         // source of its own is paying for.
-        let visible = self.visible_objects(viewer);
+        let visible = self.view_for_seat(viewer);
         let mut parent_source = None;
         let caller = self.state.cast_caller.as_deref();
         if let Some(suspended) = caller {
@@ -635,7 +635,7 @@ impl Game {
     fn read_suspended(
         &self,
         part: ResolutionRef<'_>,
-        visible: &crate::flow::selection_sampling::VisibleObjects<'_>,
+        visible: &crate::flow::view::View<'_>,
         holder: &mut DecisionHolder,
         parent_source: Option<i32>,
     ) -> Option<i32> {

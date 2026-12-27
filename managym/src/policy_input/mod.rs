@@ -840,7 +840,7 @@ impl Projection<'_> {
             }
             self.targets.insert(item.as_target(), node);
         }
-        let visible = game.visible_objects(self.viewer);
+        let visible = game.view_for_seat(self.viewer);
         for seat in seats {
             let player = self.targets[&Target::Player(seat)];
             for (origin, pooled) in game.pooled_mana_sources(seat, &visible) {

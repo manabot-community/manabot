@@ -259,7 +259,7 @@ impl Game {
             observation,
             objects,
             opponent_hand: self
-                .visible_objects(viewer)
+                .view_for_seat(viewer)
                 .opponent_hand()
                 .iter()
                 .copied()

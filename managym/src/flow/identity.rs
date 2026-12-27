@@ -327,7 +327,7 @@ impl Game {
                 }
             }
         }
-        visit_visible_cards(self, &self.visible_objects(viewer), |object, _| {
+        visit_visible_cards(self, &self.view_for_seat(viewer), |object, _| {
             insert(self.state[object].id, object);
         });
         for stacked in &self.state.stack_objects {

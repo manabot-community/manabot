@@ -1692,7 +1692,7 @@ fn trigger_order_projection_tracks_visible_frames_across_groups() {
     game.publish_action_space(space);
 
     let check = |game: &Game, viewer, expected: &[Option<usize>]| {
-        let visible = game.visible_objects(viewer);
+        let visible = game.view_for_seat(viewer);
         let obs = Observation::for_player(game, viewer);
         let options = &obs.action_space.actions;
         let actions = &game.action_space().unwrap().actions;

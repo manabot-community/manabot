@@ -56,6 +56,7 @@ pub mod trigger;
 pub mod triggers;
 pub mod turn;
 mod value;
+pub(crate) mod view;
 pub mod zones;
 
 #[cfg(test)]

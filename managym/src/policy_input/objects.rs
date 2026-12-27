@@ -23,7 +23,7 @@ use std::collections::{BTreeMap, HashSet};
 impl Projection<'_> {
     pub(super) fn zone_cards(&mut self, seats: [PlayerId; 2]) -> Result<(), PolicyInputError> {
         let game = self.game;
-        let visible = game.visible_objects(self.viewer);
+        let visible = game.view_for_seat(self.viewer);
         let mut concealed = seats.map(|seat| {
             [ZoneType::Hand, ZoneType::Exile, ZoneType::Command]
                 .map(|zone| game.state.zones.size(zone, seat))

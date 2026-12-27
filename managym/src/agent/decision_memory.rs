@@ -881,7 +881,7 @@ pub(crate) fn capture(
         choice.kind = Some(public_choice_kind(action).into());
         if choice.references.is_empty() {
             choice.references = crate::agent::observation::Observation::action_focus(
-                &game.visible_objects(chooser),
+                &game.view_for_seat(chooser),
                 action,
             )
             .iter()

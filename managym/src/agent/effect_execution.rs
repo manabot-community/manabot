@@ -38,7 +38,7 @@ use crate::{
             EntryFace, EventBatch, EventBinding, ProposedDamageTarget, ProposedEvent, TokenSource,
             ZoneEntry,
         },
-        selection_sampling::VisibleObjects,
+        view::View,
     },
     state::{
         ability::{ContextMask, Effect, EffectValue},
@@ -463,7 +463,7 @@ fn characteristic_values(lki: &PermanentLki) -> impl Serialize + '_ {
 }
 
 struct Projection<'a> {
-    visible: &'a VisibleObjects<'a>,
+    visible: &'a View<'a>,
     tokens: TokenWriter<'static>,
     /// Whether any retained fact has been written. Nothing retained means no
     /// execution occurrence at all: no marker, holder or relation row.
@@ -474,7 +474,7 @@ struct Projection<'a> {
 }
 
 impl<'a> Projection<'a> {
-    fn new(visible: &'a VisibleObjects<'a>, text: bool) -> Self {
+    fn new(visible: &'a View<'a>, text: bool) -> Self {
         Self {
             visible,
             tokens: TokenWriter::new(default_content_pack()),
@@ -1024,7 +1024,7 @@ impl<'a> Projection<'a> {
         self.summary(|| division_description(visible, targets, divisions));
     }
 
-    fn focus_label(visible: &VisibleObjects<'_>, object: ObjectId) -> String {
+    fn focus_label(visible: &View<'_>, object: ObjectId) -> String {
         let name = Self::label(visible.reference(object));
         match visible.focus_id(object) {
             Some(id) => format!("{name} #{}", id.0),
@@ -1935,7 +1935,7 @@ impl ManaSpent {
 /// completes (CR 601.2h). The phrase reports the reservation while the object
 /// is still in its original zone.
 pub(crate) fn contribution_phrase(
-    visible: &VisibleObjects<'_>,
+    visible: &View<'_>,
     paid: &Contribution,
     counters_pending: bool,
 ) -> String {
@@ -2013,7 +2013,7 @@ pub(crate) fn contribution_phrase(
 
 /// One unit of mana spent toward a cost, as `viewer` may name its source:
 /// "{G} from Forest". A unit no object produced has no source to name.
-pub(crate) fn spent_mana_phrase(visible: &VisibleObjects<'_>, unit: &SpentMana) -> String {
+pub(crate) fn spent_mana_phrase(visible: &View<'_>, unit: &SpentMana) -> String {
     let mut amounts = [0; 6];
     amounts[unit.color as usize] = 1;
     let mana = mana_description(&Mana {
@@ -2137,7 +2137,7 @@ impl Game {
         let mut stack = self.state.stack_objects.iter().rev();
         let mut triggers = self.viewer_pending_triggers(viewer);
         let mut parts = self.resolution_continuation().into_iter();
-        let visible = self.visible_objects(viewer);
+        let visible = self.view_for_seat(viewer);
         for frame in frames {
             let mut out = Projection::new(&visible, text);
             if frame.trigger_damage > 0 {
@@ -2179,7 +2179,7 @@ impl Game {
     /// summary, both in stack, caller, announcement, suspension and trigger
     /// placement order.
     pub(crate) fn pending_lines(&self, viewer: PlayerId) -> Result<Vec<String>, AgentError> {
-        let visible = self.visible_objects(viewer);
+        let visible = self.view_for_seat(viewer);
         let mut amounts = Vec::new();
         let mut summaries = Vec::new();
         let mut triggered = |definition: Option<u32>, amount: i32| {
@@ -2348,7 +2348,7 @@ impl Game {
 }
 
 pub(crate) fn division_description(
-    visible: &VisibleObjects<'_>,
+    visible: &View<'_>,
     targets: &[Target],
     divisions: &[i32],
 ) -> String {
@@ -3414,7 +3414,7 @@ mod tests {
     }
 
     fn entry_notes(game: &Game, face: EntryFace) -> Vec<String> {
-        let visible = game.visible_objects(PlayerId(0));
+        let visible = game.view_for_seat(PlayerId(0));
         let mut out = Projection::new(&visible, true);
         out.entry(&ZoneEntry {
             face,
@@ -3444,7 +3444,7 @@ mod tests {
     }
 
     fn projected_frame(game: &Game, write: impl FnOnce(&mut Projection<'_>)) -> ContinuationFrame {
-        let visible = game.visible_objects(PlayerId(0));
+        let visible = game.view_for_seat(PlayerId(0));
         let mut out = Projection::new(&visible, false);
         write(&mut out);
         let mut frame = ContinuationFrame::default();
@@ -3459,7 +3459,7 @@ mod tests {
     #[test]
     fn choose_object_note_is_card_text() {
         let game = mountain_game(11);
-        let visible = game.visible_objects(PlayerId(0));
+        let visible = game.view_for_seat(PlayerId(0));
         let mut out = Projection::new(&visible, true);
         project_decision(
             &mut out,
@@ -3594,7 +3594,7 @@ mod tests {
             How::CounterRemoved(CounterKind::Charge),
             Toward::Printed,
         );
-        let visible = game.visible_objects(player);
+        let visible = game.view_for_seat(player);
         for (pending, expected) in [
             (
                 true,
@@ -3626,7 +3626,7 @@ mod tests {
             receipt.contribute(graveyard_id, How::Exiled, toward);
 
             let pending = {
-                let visible = game.visible_objects(player);
+                let visible = game.view_for_seat(player);
                 let mut out = Projection::new(&visible, true);
                 out.receipt(&receipt, None, true, || false);
                 out.text.unwrap().summary
@@ -3641,7 +3641,7 @@ mod tests {
             // contribution_phrase resolves the exiled appearance (CR 400.7j).
             let _exiled = game.move_object(graveyard_id, ZoneType::Exile);
             let committed = {
-                let visible = game.visible_objects(player);
+                let visible = game.view_for_seat(player);
                 let mut out = Projection::new(&visible, true);
                 out.receipt(&receipt, None, false, || false);
                 out.text.unwrap().summary
@@ -3713,7 +3713,7 @@ mod tests {
                 .rposition(|&token| token == label(reference))
                 .unwrap();
             let slot = tokens[index + 1].1 as usize;
-            let visible = game.visible_objects(player).object_reference(object);
+            let visible = game.view_for_seat(player).object_reference(object);
             assert!(visible.object.is_some());
             assert_eq!(frame.effect_execution_references[slot - 1], visible);
         }
@@ -4030,7 +4030,7 @@ mod tests {
         game.move_object(token, ZoneType::Exile);
         let departure = RetainedDeparture::new(token);
         let check = |game: &Game, viewer| {
-            let visible = game.visible_objects(viewer);
+            let visible = game.view_for_seat(viewer);
             let project = |cache| {
                 let mut out = Projection::new(&visible, true);
                 out.lki(game.object_lki(token).unwrap(), cache);

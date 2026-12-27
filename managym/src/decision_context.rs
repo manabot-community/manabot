@@ -220,7 +220,7 @@ impl Game {
         }
         let pending = self.state.suspended_decision.as_ref().map(|s| &s.decision);
         let mut observation: Option<Observation> = None;
-        let visible = self.visible_objects(viewer);
+        let visible = self.view_for_seat(viewer);
         let mut subjects = Vec::with_capacity(space.actions.len());
         for action in &space.actions {
             let target = match (action, pending) {
@@ -752,7 +752,7 @@ impl Game {
         );
         // Chosen objects and actually spent mana, in receipt order. Floating
         // mana is not part of this receipt.
-        let visible = self.visible_objects(viewer);
+        let visible = self.view_for_seat(viewer);
         view.paid = self
             .pending_receipt()
             .iter()
