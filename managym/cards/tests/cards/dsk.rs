@@ -10619,6 +10619,44 @@ fn ragged_playmate_only_targets_power_two_or_less() {
 }
 
 #[test]
+fn ragged_playmate_unblockability_persists_after_power_grows() {
+    let mut s = five_color_setup(&["Ragged Playmate", "Gray Ogre", "Hill Giant"]);
+    let playmate = s.force_permanent_on_battlefield(0, "Ragged Playmate");
+    clear_summoning_sickness(&mut s, playmate);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    activate(&mut s, playmate, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    assert_eq!(creature_stats(&s, ogre), (4, 4));
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[ogre]);
+    for _ in 0..20 {
+        assert!(
+            !s.action_space().actions.iter().any(|a| matches!(
+                a,
+                Action::DeclareBlocker { attacker: Some(t), .. } if *t == ogre
+            )),
+            "unblockable attacker offers no block"
+        );
+        if s.life(1) < 20 {
+            break;
+        }
+        if s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            choose(&mut s, |a| {
+                matches!(a, Action::DeclareBlocker { attacker: None, .. })
+            });
+        } else {
+            s.pass_priority();
+        }
+    }
+    assert_eq!(s.life(1), 16);
+}
+
+#[test]
 fn malevolent_chandelier_bottoms_a_graveyard_card_at_sorcery_speed() {
     let mut s = five_color_setup(&["Malevolent Chandelier", "Lightning Bolt"]);
     let chandelier = s.force_permanent_on_battlefield(0, "Malevolent Chandelier");
