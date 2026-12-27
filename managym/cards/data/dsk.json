@@ -6982,19 +6982,19 @@
   },
   {
     "key": "dsk.winter_misanthropic_guide",
-    "scryfall_id": "00000000-0000-0000-0000-000000000000",
+    "scryfall_id": "7cf9f742-a662-46b3-84e1-1609177d0c8a",
     "name": "Winter, Misanthropic Guide",
-    "mana_cost": "{3}{B}",
+    "mana_cost": "{1}{B}{R}{G}",
     "supertypes": ["Legendary"],
     "types": ["Creature"],
     "subtypes": ["Human", "Warlock"],
-    "power": 4,
+    "power": 3,
     "toughness": 4,
     "abilities": [
       {
         "Triggered": {
           "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
-          "program": [{"effect": "DrawCards", "who": "EachPlayer", "count": 1}]
+          "program": [{"effect": "DrawCards", "who": "EachPlayer", "count": 2}]
         }
       }
     ],
@@ -7037,7 +7037,7 @@
         }
       }
     ],
-    "text_box": "Ward {2}\nAt the beginning of your upkeep, each player draws a card.\nDelirium — As long as there are four or more card types among cards in your graveyard, each opponent's maximum hand size is equal to seven minus the number of those card types."
+    "text_box": "Ward {2}\nAt the beginning of your upkeep, each player draws two cards.\nDelirium — As long as there are four or more card types among cards in your graveyard, each opponent's maximum hand size is equal to seven minus the number of those card types."
   },
   {
     "key": "dsk.winters_intervention",
@@ -7076,9 +7076,9 @@
   },
   {
     "key": "dsk.zimone_all_questioning",
-    "scryfall_id": "00000000-0000-0000-0000-000000000001",
+    "scryfall_id": "7722f4f7-fe38-4107-a715-7b27b6a4e341",
     "name": "Zimone, All-Questioning",
-    "mana_cost": "{U}{G}",
+    "mana_cost": "{1}{U}{G}",
     "supertypes": ["Legendary"],
     "types": ["Creature"],
     "subtypes": ["Human", "Wizard"],
@@ -7133,6 +7133,6 @@
         }
       }
     ],
-    "text_box": "At the beginning of your end step, if a land entered the battlefield under your control this turn and you control a prime number of lands, create Primo, the Indivisible, a legendary 0/0 green and blue Fractal creature token, and put that many +1/+1 counters on it."
+    "text_box": "At the beginning of your end step, if a land entered the battlefield under your control this turn and you control a prime number of lands, create Primo, the Indivisible, a legendary 0/0 green and blue Fractal creature token, then put that many +1/+1 counters on it. (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, and 31 are prime numbers.)"
   }
 ]
