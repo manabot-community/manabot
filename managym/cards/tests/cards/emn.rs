@@ -1813,15 +1813,8 @@ fn spell_queller_exiles_a_spell_and_returns_it_castable_when_it_leaves() {
     let mut s = five_color_setup(&["Divination", "Spell Queller", "Lightning Bolt"]);
     let divination = cast(&mut s, "Divination");
     spend_colorless(&mut s);
-    s.pass_priority();
-    let queller = force_new_card_in_hand(&mut s, 1, "Spell Queller");
-    cast_card(&mut s, queller);
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
-    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
-    resolve_top(&mut s);
-    let exiled = now(&s, divination);
-    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    queller_exiles(&mut s);
+    assert_eq!(zone_of(&s, divination), Some(ZoneType::Exile));
     let queller = s.battlefield_permanents_named(1, "Spell Queller")[0];
     bolt(&mut s, queller);
     resolve_top(&mut s);
@@ -1831,9 +1824,7 @@ fn spell_queller_exiles_a_spell_and_returns_it_castable_when_it_leaves() {
     assert_eq!(zone_of(&s, now(&s, divination)), Some(ZoneType::Stack));
 }
 
-/// Cast Spell Queller as player 1 over `spell` (already cast by player 0 and
-/// holding priority), exile it, then let Player 0 kill the Queller so the
-/// exiled card's owner is offered the free cast.
+/// Player 1 responds to player 0's spell and exiles it with Spell Queller.
 fn queller_exiles(s: &mut Scenario) {
     s.pass_priority();
     let queller = force_new_card_in_hand(s, 1, "Spell Queller");
@@ -1854,7 +1845,7 @@ fn spell_queller_exiles_an_uncounterable_spell_before_it_resolves() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     spend_colorless(&mut s);
     queller_exiles(&mut s);
-    assert_eq!(zone_of(&s, now(&s, decay)), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, decay), Some(ZoneType::Exile));
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
 
@@ -1875,7 +1866,7 @@ fn spell_queller_leaving_before_its_enters_ability_resolves_exiles_forever() {
     let queller = s.battlefield_permanents_named(1, "Spell Queller")[0];
     bolt(&mut s, queller);
     settle(&mut s);
-    assert_eq!(zone_of(&s, now(&s, divination)), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, divination), Some(ZoneType::Exile));
     assert!(s
         .battlefield_permanents_named(1, "Spell Queller")
         .is_empty());
@@ -1885,24 +1876,20 @@ fn spell_queller_leaving_before_its_enters_ability_resolves_exiles_forever() {
 /// (here X = 2) do not carry over to the new spell.
 #[test]
 fn spell_queller_free_cast_of_an_x_spell_uses_x_zero() {
-    use crate::support::{
-        inspect::permanent_named,
-        play::{bolt, choose_mode, resolve_top},
-    };
+    use crate::support::play::{bolt, choose_mode, resolve_top};
     let mut s = five_color_setup(&["Walking Ballista", "Spell Queller", "Lightning Bolt"]);
     let ballista = force_new_card_in_hand(&mut s, 0, "Walking Ballista");
     s.set_player_mana_pool(0, "4");
     cast_card(&mut s, ballista);
     choose_mode(&mut s, 2);
     queller_exiles(&mut s);
-    assert_eq!(zone_of(&s, now(&s, ballista)), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, ballista), Some(ZoneType::Exile));
     let queller = s.battlefield_permanents_named(1, "Spell Queller")[0];
     bolt(&mut s, queller);
     resolve_top(&mut s);
     choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
     settle(&mut s);
-    assert_eq!(zone_of(&s, now(&s, ballista)), Some(ZoneType::Graveyard));
-    let _ = permanent_named;
+    assert_eq!(zone_of(&s, ballista), Some(ZoneType::Graveyard));
 }
 
 /// Oracle ruling: the chosen X counts toward the mana value limit, so an X = 3
@@ -1927,7 +1914,7 @@ fn spell_queller_cannot_exile_an_x_spell_whose_chosen_x_exceeds_the_limit() {
             .any(|a| matches!(a, Action::ChooseTarget { .. })),
         "no legal target"
     );
-    assert_eq!(zone_of(&s, now(&s, ballista)), Some(ZoneType::Stack));
+    assert_eq!(zone_of(&s, ballista), Some(ZoneType::Stack));
 }
 
 /// Oracle ruling: the free cast is part of the leaves ability's resolution, so
@@ -1966,6 +1953,6 @@ fn spell_queller_free_cast_ignores_alternative_costs() {
     choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
     let life = s.life(0);
     settle(&mut s);
-    assert_eq!(zone_of(&s, now(&s, snuff)), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, snuff), Some(ZoneType::Graveyard));
     assert_eq!(s.life(0), life);
 }

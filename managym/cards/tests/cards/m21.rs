@@ -1573,9 +1573,9 @@ fn terror_of_the_peaks_uses_last_known_power_of_the_creature_that_died() {
     assert_eq!(s.life(1), 18);
 }
 
-fn rime_chill_setup(life: i32) -> (crate::support::game::Scenario, Vec<PermanentId>) {
+fn rime_chill_setup(life: i32) -> (crate::support::game::Scenario, [PermanentId; 2]) {
     let mut s = five_color_setup(&["Terror of the Peaks", "Rime Chill"]);
-    let terrors = vec![
+    let terrors = [
         s.force_permanent_on_battlefield(1, "Terror of the Peaks"),
         s.force_permanent_on_battlefield(1, "Terror of the Peaks"),
     ];
@@ -1587,8 +1587,7 @@ fn rime_chill_setup(life: i32) -> (crate::support::game::Scenario, Vec<Permanent
 /// untargetable for lack of life to pay the tax.
 #[test]
 fn terror_of_the_peaks_tax_does_not_block_an_optional_target_clause() {
-    let (mut s, terrors) = rime_chill_setup(2);
-    let _ = &terrors;
+    let (mut s, _) = rime_chill_setup(2);
     let rime_chill = cast(&mut s, "Rime Chill");
     settle(&mut s);
     assert_eq!(s.game().state.players[0].life, 2);

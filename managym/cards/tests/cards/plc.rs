@@ -515,17 +515,6 @@ fn urborg_and_yavimaya_grant_separate_mana_choices_not_additive_mana() {
     }
 }
 
-#[test]
-fn simian_spirit_guide_exiles_from_hand_for_red_without_the_stack() {
-    let mut s = five_color_setup(&["Simian Spirit Guide"]);
-    s.set_player_mana_pool(0, "");
-    let guide = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
-    activate_card(&mut s, guide, 0);
-    assert_eq!(zone_of(&s, guide), Some(ZoneType::Exile));
-    assert!(s.game().state.stack_objects.is_empty());
-    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 1);
-}
-
 /// The mana from Simian Spirit Guide's exile pays for a spell cast right after
 /// it, with no land on the battlefield (CR 605.3b).
 #[test]
@@ -534,6 +523,9 @@ fn simian_spirit_guide_mana_pays_for_a_spell_without_lands() {
         crate::support::game::five_color_unfunded_setup(&["Simian Spirit Guide", "Lightning Bolt"]);
     let guide = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
     activate_card(&mut s, guide, 0);
+    assert_eq!(zone_of(&s, guide), Some(ZoneType::Exile));
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 1);
     cast(&mut s, "Lightning Bolt");
     assert!(s.choose_target(managym::state::game_object::Target::Player(
         managym::state::game_object::PlayerId(1)
@@ -615,23 +607,27 @@ fn simian_spirit_guide_hand_mana_obeys_activation_locks() {
     }
 }
 
-/// CR 117.3c, 605.3b: activating the hand mana ability does not use priority,
-/// so the activating player still holds it and may cast with the mana
-/// (follow-up for payment windows: Work 9ef950d4).
+/// CR 117.3c, 605.3b. After the active player passes, the opponent
+/// can activate a mana ability and keep priority.
 #[test]
 fn simian_spirit_guide_activation_keeps_priority_with_the_activator() {
     let mut s = five_color_setup(&["Simian Spirit Guide"]);
     let guide = force_new_card_in_hand(&mut s, 1, "Simian Spirit Guide");
     s.game_mut().scenario_refresh_priority().unwrap();
-    // Player 0 passes first; player 1 activates and, per CR 117.3c, still
-    // holds priority afterwards, with no pass reset or hand-off to player 0.
+    let step = s.current_step();
     s.pass_priority();
-    let before = s.action_space().player;
-    assert_eq!(before, Some(managym::state::game_object::PlayerId(1)));
+    let opponent = Some(managym::state::game_object::PlayerId(1));
+    assert_eq!(s.action_space().player, opponent);
     activate_card(&mut s, guide, 0);
-    assert_eq!(s.action_space().player, before);
+    assert_eq!(s.action_space().player, opponent);
     assert_eq!(
         s.action_space().kind,
         managym::agent::action::ActionSpaceKind::Priority
+    );
+    s.pass_priority();
+    assert_eq!(s.current_step(), step, "activation resets the earlier pass");
+    assert_eq!(
+        s.action_space().player,
+        Some(managym::state::game_object::PlayerId(0))
     );
 }

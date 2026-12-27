@@ -5086,40 +5086,34 @@ fn a_countered_faithless_salvaging_does_not_rebound() {
 }
 
 #[test]
-fn timeless_witness_returns_a_card_and_eternalizes_as_a_black_zombie() {
+fn timeless_witness_returns_a_card_to_hand() {
     use crate::support::{
-        game::{five_color_setup, move_card},
-        inspect::{library_card, now},
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::zone_of,
         play::{enter_until_target, settle},
     };
     use managym::state::{game_object::Target, zone::ZoneType};
 
     let mut s = five_color_setup(&["Timeless Witness", "Gray Ogre"]);
-    let ogre = library_card(&s, 0, "Gray Ogre");
-    let ogre = move_card(&mut s, ogre, ZoneType::Graveyard);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
     enter_until_target(&mut s, "Timeless Witness");
     assert!(s.choose_target(Target::GraveyardCard(ogre)));
     settle(&mut s);
-    assert_eq!(
-        crate::support::inspect::zone_of(&s, now(&s, ogre)),
-        Some(ZoneType::Hand)
-    );
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
 }
 
 #[test]
 fn timeless_witness_eternalizes_from_the_graveyard_into_a_four_four_zombie() {
     use crate::support::{
-        game::{five_color_setup, move_card},
-        inspect::{library_card, now, permanent_named, zone_of},
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{permanent_named, zone_of},
         play::{activate_card, settle},
     };
     use managym::state::zone::ZoneType;
 
     let mut s = five_color_setup(&["Timeless Witness", "Gray Ogre"]);
-    let witness = library_card(&s, 0, "Timeless Witness");
-    let witness = move_card(&mut s, witness, ZoneType::Graveyard);
-    let ogre = library_card(&s, 0, "Gray Ogre");
-    let ogre = move_card(&mut s, ogre, ZoneType::Graveyard);
+    let witness = plant_in_graveyard(&mut s, 0, "Timeless Witness");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
     s.set_player_mana_pool(0, "5GG");
     activate_card(&mut s, witness, 0);
     settle(&mut s);
@@ -5127,6 +5121,5 @@ fn timeless_witness_eternalizes_from_the_graveyard_into_a_four_four_zombie() {
     let stats = s.game().characteristics(token);
     assert_eq!((stats.power, stats.toughness), (4, 4));
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
-    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Hand));
-    let _ = witness;
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
 }

@@ -3361,7 +3361,7 @@ fn soulherder_flickers_another_creature_at_end_step_and_counts_the_exile() {
     settle(&mut s);
     assert_eq!(crate::support::inspect::counters(&s, herder), 1);
     assert_eq!(
-        zone_of(&s, now(&s, card)),
+        zone_of(&s, card),
         Some(managym::state::zone::ZoneType::Battlefield)
     );
 }
@@ -3370,10 +3370,7 @@ fn soulherder_flickers_another_creature_at_end_step_and_counts_the_exile() {
 /// the stack, so Soulherder can exile a creature that unearth would exile.
 #[test]
 fn soulherder_can_flicker_an_unearthed_creature_before_unearth_exiles_it() {
-    use crate::support::{
-        game::plant_in_graveyard,
-        play::{activate_card, spend_colorless},
-    };
+    use crate::support::{game::plant_in_graveyard, play::activate_card};
     let mut s = five_color_setup(&["Soulherder", "Scrapwork Mutt"]);
     s.force_permanent_on_battlefield(0, "Soulherder");
     let mutt = plant_in_graveyard(&mut s, 0, "Scrapwork Mutt");
@@ -3397,7 +3394,6 @@ fn soulherder_can_flicker_an_unearthed_creature_before_unearth_exiles_it() {
         );
         s.pass_priority();
     }
-    let _ = spend_colorless;
     let offered = offered_targets(&s);
     let target = s.battlefield_permanents_named(0, "Scrapwork Mutt")[0];
     assert!(offered.contains(&Target::Permanent(target)), "{offered:?}");

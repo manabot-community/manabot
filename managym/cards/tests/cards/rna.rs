@@ -927,27 +927,25 @@ mod judith {
     }
 }
 
-fn bolt_castable_by_seat_1(s: &mut crate::support::game::Scenario, pool: &str) -> bool {
-    use crate::support::{game::force_new_card_in_hand, play::castable};
-    let bolt = force_new_card_in_hand(s, 1, "Lightning Bolt");
-    s.set_player_mana_pool(1, pool);
-    castable(s, bolt)
-}
-
-/// During its controller's turn an opponent's spell costs {1} more (CR 601.2f);
-/// on the opponent's own turn it does not.
 #[test]
 fn tithe_taker_taxes_opponent_spells_only_during_its_controllers_turn() {
-    use crate::support::game::{clear_summoning_sickness, five_color_unfunded_setup};
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::castable,
+    };
     let mut s = five_color_unfunded_setup(&["Tithe Taker", "Lightning Bolt"]);
-    assert!(bolt_castable_by_seat_1_with_priority(&mut s, "R"));
-    let taker = s.force_permanent_on_battlefield(0, "Tithe Taker");
-    clear_summoning_sickness(&mut s, taker);
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!bolt_castable_by_seat_1_with_priority(&mut s, "R"));
-    assert!(bolt_castable_by_seat_1_with_priority(&mut s, "1R"));
-    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
-    assert!(bolt_castable_by_seat_1(&mut s, "R"), "own turn is untaxed");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.pass_priority();
+    s.set_player_mana_pool(1, "R");
+    assert!(castable(&mut s, bolt));
+    s.force_permanent_on_battlefield(0, "Tithe Taker");
+    assert!(!castable(&mut s, bolt));
+    s.set_player_mana_pool(1, "1R");
+    assert!(castable(&mut s, bolt));
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.set_player_mana_pool(1, "R");
+    assert!(castable(&mut s, bolt), "own turn is untaxed");
 }
 
 /// Oracle ruling: the tax is part of the total cost (CR 601.2f) and never
@@ -955,14 +953,13 @@ fn tithe_taker_taxes_opponent_spells_only_during_its_controllers_turn() {
 #[test]
 fn tithe_taker_tax_does_not_change_the_spells_mana_value() {
     use crate::support::{
-        game::{clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand},
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
         inspect::stack_spell_card,
         play::cast_card,
     };
     use managym::state::game_object::{PlayerId, Target};
     let mut s = five_color_unfunded_setup(&["Tithe Taker", "Lightning Bolt"]);
-    let taker = s.force_permanent_on_battlefield(0, "Tithe Taker");
-    clear_summoning_sickness(&mut s, taker);
+    s.force_permanent_on_battlefield(0, "Tithe Taker");
     s.game_mut().mana_payment[1] = managym::state::player::ManaPayment::Auto;
     s.game_mut().scenario_refresh_priority().unwrap();
     s.pass_priority();
@@ -974,37 +971,6 @@ fn tithe_taker_tax_does_not_change_the_spells_mana_value() {
     assert_eq!(s.game().state[card].mana_value_with_x(0), 1);
 }
 
-fn bolt_castable_by_seat_1_with_priority(
-    s: &mut crate::support::game::Scenario,
-    pool: &str,
-) -> bool {
-    s.pass_priority();
-    let result = bolt_castable_by_seat_1(s, pool);
-    result
-}
-
-/// Afterlife 1 (CR 702.135a): dying leaves a 1/1 white and black flying Spirit.
-#[test]
-fn tithe_taker_leaves_a_flying_spirit_when_it_dies() {
-    use crate::support::{
-        game::{five_color_setup, force_new_card_in_hand},
-        play::{cast_card, settle, spend_colorless},
-    };
-    use managym::state::game_object::Target;
-    let mut s = five_color_setup(&["Tithe Taker", "Lightning Bolt"]);
-    let taker = s.force_permanent_on_battlefield(0, "Tithe Taker");
-    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
-    cast_card(&mut s, bolt);
-    assert!(s.choose_target(Target::Permanent(taker)));
-    spend_colorless(&mut s);
-    settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Tithe Taker").is_empty());
-    let spirits = s.battlefield_permanents_named(0, "Spirit Token");
-    assert_eq!(spirits.len(), 1);
-    let c = s.game().characteristics(spirits[0]);
-    assert_eq!((c.power, c.toughness), (1, 1));
-}
-
 /// Blockers are declared simultaneously (CR 509.1), so a Spirit made by
 /// afterlife when the Taker dies after blocks cannot block: no second
 /// declare-blockers step opens, the Taker's attacker stays blocked (CR 506.4),
@@ -1012,12 +978,10 @@ fn tithe_taker_leaves_a_flying_spirit_when_it_dies() {
 #[test]
 fn tithe_taker_dying_in_combat_leaves_a_spirit_that_is_not_blocking() {
     use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        game::force_new_card_in_hand,
         play::{attack_with_group, cast_card, settle},
     };
-    use managym::{
-        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::Target,
-    };
+    use managym::state::{card::Keyword, game_object::Target, mana::Color};
     let mut s = five_color_setup(&["Tithe Taker", "Gray Ogre", "Lightning Bolt"]);
     s.game_mut().skip_trivial = true;
     s.allow_priority_floats();
@@ -1040,7 +1004,14 @@ fn tithe_taker_dying_in_combat_leaves_a_spirit_that_is_not_blocking() {
     assert!(s.choose_target(Target::Permanent(taker)));
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Tithe Taker").is_empty());
-    assert_eq!(s.battlefield_permanents_named(0, "Spirit Token").len(), 1);
+    crate::assert_creature_tokens(
+        &s,
+        "Spirit",
+        1,
+        (1, 1),
+        &[Color::White, Color::Black],
+        &[Keyword::Flying],
+    );
     assert_ne!(
         s.action_space().kind,
         ActionSpaceKind::DeclareBlocker,
@@ -1068,8 +1039,7 @@ mod tithe_taker_ability_tax {
     #[test]
     fn a_free_activated_ability_costs_one_during_its_controllers_turn() {
         let mut s = five_color_unfunded_setup(&["Tithe Taker", "Mother of Runes"]);
-        let taker = s.force_permanent_on_battlefield(0, "Tithe Taker");
-        clear_summoning_sickness(&mut s, taker);
+        s.force_permanent_on_battlefield(0, "Tithe Taker");
         let mother = s.force_permanent_on_battlefield(1, "Mother of Runes");
         clear_summoning_sickness(&mut s, mother);
         s.game_mut().mana_payment[1] = ManaPayment::Auto;
@@ -1086,8 +1056,7 @@ mod tithe_taker_ability_tax {
     #[test]
     fn mana_abilities_stay_free() {
         let mut s = five_color_unfunded_setup(&["Tithe Taker", "Llanowar Elves"]);
-        let taker = s.force_permanent_on_battlefield(0, "Tithe Taker");
-        clear_summoning_sickness(&mut s, taker);
+        s.force_permanent_on_battlefield(0, "Tithe Taker");
         let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
         clear_summoning_sickness(&mut s, elves);
         s.game_mut().scenario_refresh_priority().unwrap();
@@ -1100,7 +1069,7 @@ mod tithe_taker_ability_tax {
         use crate::support::play::{cast_card, spend_colorless};
         use managym::state::game_object::Target;
         let mut s = five_color_setup(&["Tithe Taker", "Lightning Bolt"]);
-        let mine = s.force_permanent_on_battlefield(0, "Tithe Taker");
+        s.force_permanent_on_battlefield(0, "Tithe Taker");
         let theirs = s.force_permanent_on_battlefield(1, "Tithe Taker");
         let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
         cast_card(&mut s, bolt);
@@ -1113,7 +1082,6 @@ mod tithe_taker_ability_tax {
             1,
             "afterlife triggered with no payment"
         );
-        let _ = mine;
     }
 }
 
