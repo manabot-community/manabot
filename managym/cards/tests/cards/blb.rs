@@ -13527,6 +13527,101 @@ mod creatures_part_four_interactions {
     }
 
     #[test]
+    fn stormsplitter_token_copies_what_it_became_while_its_trigger_was_on_the_stack() {
+        let mut s = auto(&["Stormsplitter", "Opt", "Mirrorform", "Gray Ogre"]);
+        let original = s.force_permanent_on_battlefield(0, "Stormsplitter");
+        clear_summoning_sickness(&mut s, original);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "UUUUUUU");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast(&mut s, "Opt");
+        cast(&mut s, "Mirrorform");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(
+            s.battlefield_permanents_named(0, "Stormsplitter")
+                .is_empty(),
+            "Mirrorform turned the original and the token its own trigger made into Gray Ogres"
+        );
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len(),
+            3,
+            "the trigger that resolved after the original became a copy made a Gray Ogre token"
+        );
+    }
+
+    #[test]
+    fn ygra_makes_a_creature_an_artifact_before_root_maze_taps_it_on_entry() {
+        let mut s = auto(&["Ygra, Eater of All", "Root Maze", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Root Maze");
+        enter_and_settle(&mut s, "Gray Ogre");
+        let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+        assert!(
+            !crate::support::inspect::tapped(&s, ogre),
+            "Root Maze alone"
+        );
+        s.force_permanent_on_battlefield(0, "Ygra, Eater of All");
+        enter_and_settle(&mut s, "Gray Ogre");
+        let entered = s.battlefield_permanents_named(0, "Gray Ogre");
+        let second = *entered.iter().find(|id| **id != ogre).unwrap();
+        assert!(
+            crate::support::inspect::tapped(&s, second),
+            "with Ygra the entering creature is an artifact, so Root Maze taps it"
+        );
+    }
+
+    #[test]
+    fn valley_mightcaller_counts_each_qualifying_creature_that_enters_with_it() {
+        let mut s = auto(&[
+            "Living Death",
+            "Valley Mightcaller",
+            "Bakersbane Duo",
+            "Valley Questcaller",
+        ]);
+        for name in ["Valley Mightcaller", "Bakersbane Duo", "Valley Questcaller"] {
+            crate::support::game::plant_in_graveyard(&mut s, 0, name);
+        }
+        s.set_player_mana_pool(0, "BBBBB");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast(&mut s, "Living Death");
+        settle(&mut s);
+        let caller = s.battlefield_permanents_named(0, "Valley Mightcaller")[0];
+        assert_eq!(
+            counters(&s, caller),
+            2,
+            "the Squirrel and the Rabbit entered simultaneously with the Mightcaller"
+        );
+    }
+
+    #[test]
+    fn valley_flamecaller_and_twinflame_tyrant_are_ordered_by_the_damaged_player() {
+        use crate::support::play::choose_mode;
+        let mut s = auto(&["Valley Flamecaller", "Twinflame Tyrant"]);
+        let attacker = s.force_permanent_on_battlefield(0, "Valley Flamecaller");
+        s.force_permanent_on_battlefield(0, "Twinflame Tyrant");
+        clear_summoning_sickness(&mut s, attacker);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, attacker);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        assert_eq!(
+            s.action_space().player,
+            Some(managym::state::game_object::PlayerId(1))
+        );
+        let mut outcomes = std::collections::BTreeSet::new();
+        for mode in 0..crate::support::inspect::mode_labels(&s).len() {
+            let mut branch = s.clone();
+            choose_mode(&mut branch, mode);
+            branch.advance_to_active_step(0, StepKind::PostcombatMain);
+            outcomes.insert(branch.life(1));
+        }
+        assert_eq!(
+            outcomes,
+            [12, 13].into_iter().collect(),
+            "(3 + 1) * 2 = 8 or 3 * 2 + 1 = 7"
+        );
+    }
+
+    #[test]
     fn vren_exiles_dying_opposing_creatures_and_makes_a_rat_for_each_at_end_step() {
         let mut s = auto(&["Vren, the Relentless", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, "Vren, the Relentless");
