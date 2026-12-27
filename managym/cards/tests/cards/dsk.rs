@@ -129,6 +129,57 @@ fn found_footage_shows_only_its_controller_the_opponents_face_down_creatures() {
     assert_eq!(after.opponent_permanents[0].registry_key, -1);
 }
 
+/// Ruling 2024-09-20: Found Footage does not reveal a face-down spell its
+/// controller's opponent has on the stack; only permanents are readable.
+#[test]
+fn found_footage_does_not_reveal_a_face_down_spell_on_the_stack() {
+    use crate::support::play::{cast_profile, spend_colorless};
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Found Footage", "Grim Haruspex"]);
+    s.force_permanent_on_battlefield(1, "Found Footage");
+    let card = move_to_hand(&mut s, "Grim Haruspex");
+    s.set_player_mana_pool(0, "3");
+    cast_profile(&mut s, card, SpellProfile::FaceDown);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let looker = Observation::for_player(s.game(), PlayerId(1));
+    let row = looker.stack_objects[0].spell.as_ref().unwrap();
+    assert_eq!(row.registry_key, -1);
+    assert!(!looker.to_json().contains("Grim Haruspex"));
+}
+
+/// A sampled world keeps the creature Found Footage lets its controller read,
+/// and resamples it once the artifact leaves.
+#[test]
+fn found_footage_pins_the_opponents_face_down_creature_across_sampled_worlds() {
+    let mut resampled_without = false;
+    for with_footage in [true, false] {
+        let mut s = five_color_setup(&["Found Footage", "Gray Ogre", "Lightning Bolt"]);
+        if with_footage {
+            s.force_permanent_on_battlefield(0, "Found Footage");
+        }
+        let cards = pin_top(&mut s, &["Gray Ogre"]);
+        s.game_mut().manifest(cards[0], PlayerId(1));
+        for seed in 0..30 {
+            let mut world = s.game().clone();
+            world.determinize(PlayerId(0), seed).unwrap();
+            let names: Vec<_> = world
+                .state
+                .latest_objects()
+                .filter(|(_, object)| object.is_face_down())
+                .map(|(_, object)| object.retained_base().1.name.clone())
+                .collect();
+            if with_footage {
+                assert_eq!(names, ["Gray Ogre"], "seed {seed}");
+            } else {
+                resampled_without |= names != ["Gray Ogre"];
+            }
+        }
+    }
+    assert!(resampled_without, "without Found Footage the card is hidden");
+}
+
 #[test]
 fn manifest_dread_restores_both_private_commands() {
     use crate::support::{

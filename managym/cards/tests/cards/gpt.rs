@@ -297,6 +297,43 @@ fn leyline_of_the_void_lets_an_opponents_token_die() {
     assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
 }
 
+/// XMage `LeylineOfTheVoidTest.testMorbidAbility`: a creature exiled instead
+/// of dying did not die, so morbid stays off at the end step.
+/// XMage `testMorbidAbilityWithAwakeningZoneTokens`: a token still dies
+/// (CR 704.5d), so morbid turns on.
+#[test]
+fn leyline_of_the_void_only_enables_morbid_for_creatures_that_die() {
+    use crate::support::{
+        inspect::{counters_of, permanent_named},
+        play::{bolt, cast},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+    for token in [false, true] {
+        let mut s = five_color_setup(&[
+            "Leyline of the Void",
+            "Cackling Prowler",
+            "Gray Ogre",
+            "Glimmerlight",
+            "Lightning Bolt",
+        ]);
+        s.force_permanent_on_battlefield(1, "Leyline of the Void");
+        let prowler = s.force_permanent_on_battlefield(0, "Cackling Prowler");
+        let victim = if token {
+            s.set_player_mana_pool(0, "2");
+            cast(&mut s, "Glimmerlight");
+            settle(&mut s);
+            permanent_named(&s, "Glimmer Token")
+        } else {
+            s.force_permanent_on_battlefield(0, "Gray Ogre")
+        };
+        bolt(&mut s, victim);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        let counters = counters_of(&s, prowler, CounterKind::PlusOnePlusOne);
+        assert_eq!(counters, i32::from(token), "token: {token}");
+    }
+}
+
 /// Ruling 2024-09-20: an ability that checks for a discard still triggers
 /// when Leyline of the Void exiles the card instead of binning it.
 #[test]
