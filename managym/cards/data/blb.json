@@ -995,6 +995,14 @@
     "name": "Bumbleflower's Sharepot",
     "mana_cost": "{2}",
     "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        }
+      }
+    ],
     "activated_abilities": [
       {
         "costs": [
@@ -1423,6 +1431,22 @@
     "mana_cost": "{1}{W}",
     "types": ["Artifact"],
     "subtypes": ["Food"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Sacrificed", "subject": "This"}
+            ]
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.rabbit", "count": 1},
+            {"effect": "Scry", "count": 1}
+          ]
+        }
+      }
+    ],
     "activated_abilities": [
       {
         "costs": [
@@ -3192,6 +3216,31 @@
     "name": "Fountainport Bell",
     "mana_cost": "{1}",
     "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"supertype": "basic", "card_type": "Land"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Reveal", "what": "Selected"},
+                    {"effect": "ShuffleAndPlace", "what": "Selected", "end": "Top"}
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
     "activated_abilities": [
       {
         "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
@@ -3541,6 +3590,35 @@
     "mana_cost": "{2}{G}",
     "types": ["Artifact"],
     "subtypes": ["Food"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Sacrificed", "subject": "This"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"supertype": "basic", "card_type": "Land"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                    "ShuffleLibrary"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
     "activated_abilities": [
       {
         "costs": [
@@ -3669,6 +3747,14 @@
     "scryfall_id": "4ba8f2e7-8357-4862-97dc-1942d066023a",
     "name": "Hidden Grotto",
     "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Surveil", "count": 1}]
+        }
+      }
+    ],
     "activated_abilities": [
       {
         "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
@@ -3851,6 +3937,16 @@
     "name": "Hoarder's Overflow",
     "mana_cost": "{1}{R}",
     "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [{"when": "EntersTheBattlefield", "subject": "This"}, {"Expend": 4}]
+          },
+          "program": [{"effect": "PutCounters", "on": "This", "kind": "stash", "amount": 1}]
+        }
+      }
+    ],
     "activated_abilities": [
       {
         "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
@@ -7386,6 +7482,17 @@
     "name": "Sinister Monolith",
     "mana_cost": "{3}{B}",
     "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
+            {"effect": "GainLife", "amount": 1}
+          ]
+        }
+      }
+    ],
     "activated_abilities": [
       {
         "costs": [

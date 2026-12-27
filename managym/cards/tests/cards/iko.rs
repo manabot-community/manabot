@@ -3023,3 +3023,20 @@ fn sprite_dragon_grows_for_noncreature_spells_only() {
     assert_eq!(counters_of(&s, dragon, CounterKind::PlusOnePlusOne), 1);
     assert_eq!(s.game().characteristics(dragon).pt(), (2, 2));
 }
+
+#[test]
+fn colossification_taps_the_enchanted_creature_and_adds_twenty() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::tapped,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Colossification", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Colossification");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert!(tapped(&s, giant));
+    assert_eq!(s.game().characteristics(giant).pt(), (23, 23));
+}

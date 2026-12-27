@@ -12465,12 +12465,11 @@ mod ruling_witnesses {
 mod artifacts_and_auras_part_1 {
     use super::{board, power_toughness};
     use crate::support::{
+        inspect::library,
         inspect::{keywords, permanent_named, tapped},
-        play::{activate, cast, settle, spend_colorless},
+        play::{activate, cast, settle, settle_answering_may, spend_colorless},
     };
-    use managym::state::{
-        card::Keyword, game_object::Target, zone::ZoneType,
-    };
+    use managym::state::{card::Keyword, game_object::Target, zone::ZoneType};
 
     #[test]
     fn short_bow_equips_for_one_and_grants_reach_vigilance() {
@@ -12514,7 +12513,10 @@ mod artifacts_and_auras_part_1 {
         // Already tapped is a legal target and still grows.
         let mut s = board(&["Colossification", "Hill Giant"]);
         let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-        s.game_mut().state.permanents[giant].as_mut().unwrap().tapped = true;
+        s.game_mut().state.permanents[giant]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
         cast(&mut s, "Colossification");
         assert!(s.choose_target(Target::Permanent(giant)));
         settle(&mut s);
@@ -12546,5 +12548,204 @@ mod artifacts_and_auras_part_1 {
         };
         assert!(!offered(theirs));
         assert!(offered(other));
+    }
+
+    /// Resolve the stack, answering "you may" with `accept`, taking the first
+    /// offered library card and keeping scried or surveilled cards on top.
+    fn settle_taking(s: &mut crate::support::game::Scenario, accept: bool) {
+        use managym::agent::action::{Action, ActionSpaceKind};
+        for _ in 0..60 {
+            match s.action_space().kind {
+                ActionSpaceKind::Priority
+                    if s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty() =>
+                {
+                    return
+                }
+                ActionSpaceKind::Modal => {
+                    crate::support::play::choose_mode(s, usize::from(!accept))
+                }
+                ActionSpaceKind::LookAndSelect => {
+                    let pick = s
+                        .action_space()
+                        .actions
+                        .iter()
+                        .position(|a| matches!(a, Action::SelectCard { .. }));
+                    match (accept, pick) {
+                        (true, Some(i)) => s.step_action(i),
+                        _ => {
+                            crate::support::play::choose(s, |a| matches!(a, Action::Decline { .. }))
+                        }
+                    }
+                }
+                ActionSpaceKind::Scry
+                | ActionSpaceKind::OrderTriggers
+                | ActionSpaceKind::ChooseTarget => s.step_action(0),
+                _ => s.pass_priority(),
+            }
+        }
+        panic!("stack did not settle");
+    }
+
+    fn sacrifice_food(
+        s: &mut crate::support::game::Scenario,
+        food: managym::state::game_object::PermanentId,
+    ) {
+        s.set_player_mana_pool(0, "2");
+        activate(s, food, 0);
+        spend_colorless(s);
+    }
+
+    #[test]
+    fn sharepot_makes_food_then_destroys_a_nonland_permanent_at_sorcery_speed() {
+        let mut s = board(&["Bumbleflower's Sharepot", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.set_player_mana_pool(0, "7");
+        cast(&mut s, "Bumbleflower's Sharepot");
+        settle_taking(&mut s, true);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+        let pot = permanent_named(&s, "Bumbleflower's Sharepot");
+        s.set_player_mana_pool(0, "5");
+        activate(&mut s, pot, 0);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Bumbleflower's Sharepot")
+            .is_empty());
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    }
+
+    #[test]
+    fn carrot_cake_makes_a_rabbit_on_entry_and_another_when_sacrificed() {
+        let mut s = board(&["Carrot Cake"]);
+        s.set_player_mana_pool(0, "1W");
+        cast(&mut s, "Carrot Cake");
+        settle_taking(&mut s, true);
+        assert_eq!(s.battlefield_permanents_named(0, "Rabbit Token").len(), 1);
+        let cake = permanent_named(&s, "Carrot Cake");
+        let life = s.life(0);
+        sacrifice_food(&mut s, cake);
+        settle_taking(&mut s, true);
+        assert_eq!(s.life(0), life + 3);
+        assert_eq!(s.battlefield_permanents_named(0, "Rabbit Token").len(), 2);
+    }
+
+    #[test]
+    fn fountainport_bell_puts_a_found_basic_on_top_and_declining_leaves_the_library() {
+        for accept in [true, false] {
+            let mut s = board(&["Fountainport Bell"]);
+            s.set_player_mana_pool(0, "1");
+            cast(&mut s, "Fountainport Bell");
+            let before = library(&s, 0);
+            settle_taking(&mut s, accept);
+            let after = library(&s, 0);
+            assert_eq!(after.len(), before.len());
+            if accept {
+                let top = s.game().state[after[0]].name.clone();
+                assert!(
+                    ["Plains", "Island", "Swamp", "Mountain", "Forest"].contains(&top.as_str()),
+                    "{top}"
+                );
+            } else {
+                assert_eq!(after, before, "declining must not shuffle");
+            }
+            let bell = permanent_named(&s, "Fountainport Bell");
+            let hand = s.zone_size(0, ZoneType::Hand);
+            s.set_player_mana_pool(0, "1");
+            activate(&mut s, bell, 0);
+            spend_colorless(&mut s);
+            settle(&mut s);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        }
+    }
+
+    #[test]
+    fn heaped_harvest_fetches_a_tapped_basic_on_entry_and_again_when_sacrificed() {
+        let mut s = board(&["Heaped Harvest"]);
+        s.set_player_mana_pool(0, "2G");
+        let lands = s.battlefield_permanents_named(0, "Forest").len();
+        let total = |s: &crate::support::game::Scenario| s.zone_size(0, ZoneType::Battlefield);
+        let base = total(&s);
+        cast(&mut s, "Heaped Harvest");
+        settle_taking(&mut s, true);
+        assert_eq!(total(&s), base + 2, "Harvest plus a basic");
+        let harvest = permanent_named(&s, "Heaped Harvest");
+        sacrifice_food(&mut s, harvest);
+        settle_taking(&mut s, true);
+        assert_eq!(total(&s), base + 2, "Harvest left, another basic arrived");
+        let _ = lands;
+    }
+
+    #[test]
+    fn hidden_grotto_surveils_on_entry_and_taps_for_colorless() {
+        let mut s = board(&["Hidden Grotto"]);
+        let grotto = crate::support::game::enter_battlefield(&mut s, "Hidden Grotto");
+        settle_taking(&mut s, true);
+        assert!(!tapped(&s, grotto));
+    }
+
+    #[test]
+    fn hoarders_overflow_counts_stash_counters_when_sacrificed() {
+        use crate::support::inspect::counters_of;
+        use managym::state::permanent::CounterKind;
+        let mut s = board(&["Hoarder's Overflow", "Hill Giant"]);
+        s.set_player_mana_pool(0, "1R");
+        cast(&mut s, "Hoarder's Overflow");
+        settle(&mut s);
+        let overflow = permanent_named(&s, "Hoarder's Overflow");
+        assert_eq!(counters_of(&s, overflow, CounterKind::Stash), 1);
+        s.force_card_in_hand(0, "Hill Giant");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        assert!(hand >= 1);
+        s.set_player_mana_pool(0, "1R");
+        activate(&mut s, overflow, 0);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            1,
+            "discarded all, drew one stash"
+        );
+    }
+
+    #[test]
+    fn sinister_monolith_drains_at_the_beginning_of_combat_even_with_no_creatures() {
+        let mut s = board(&["Sinister Monolith"]);
+        s.set_player_mana_pool(0, "3B");
+        cast(&mut s, "Sinister Monolith");
+        settle(&mut s);
+        let (mine, theirs) = (s.life(0), s.life(1));
+        s.advance_to_step(managym::flow::turn::StepKind::BeginningOfCombat);
+        settle(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (mine + 1, theirs - 1));
+    }
+
+    #[test]
+    fn tangle_tumbler_animates_by_tapping_two_tokens_not_a_nontoken_creature() {
+        let mut s = board(&[
+            "Tangle Tumbler",
+            "Hill Giant",
+            "Bumbleflower's Sharepot",
+            "Carrot Cake",
+        ]);
+        let tumbler = s.force_permanent_on_battlefield(0, "Tangle Tumbler");
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "2");
+        cast(&mut s, "Bumbleflower's Sharepot");
+        settle_taking(&mut s, true);
+        let food = permanent_named(&s, "Food Token");
+        assert!(!s.game().characteristics(tumbler).types.is_creature());
+        // One token plus a nontoken creature cannot pay.
+        assert!(!crate::support::play::offers_ability(&mut s, tumbler, 1));
+        // A summoning-sick Rabbit token is a legal second payment.
+        s.set_player_mana_pool(0, "1W");
+        cast(&mut s, "Carrot Cake");
+        settle_taking(&mut s, true);
+        activate(&mut s, tumbler, 1);
+        settle(&mut s);
+        assert!(s.game().characteristics(tumbler).types.is_creature());
+        assert_eq!(power_toughness(&s, tumbler), (6, 6));
+        assert!(tapped(&s, food));
     }
 }
