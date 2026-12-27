@@ -11131,6 +11131,115 @@ fn the_mindskinner_mills_and_deals_damage_when_damage_cant_be_prevented() {
     assert_eq!(library_len(&s, 1), before - 3);
 }
 
+/// Seat 0 controls The Mindskinner and a Sakashima copy of it; Sakashima's
+/// "legend rule doesn't apply" keeps both on the battlefield.
+fn two_mindskinners(extra: &[&str]) -> Scenario {
+    let mut names = vec!["The Mindskinner", "Sakashima of a Thousand Faces", "Lightning Bolt"];
+    names.extend_from_slice(extra);
+    let mut s = five_color_setup(&names);
+    let skinner = s.force_permanent_on_battlefield(0, "The Mindskinner");
+    let sakashima = move_to_hand(&mut s, "Sakashima of a Thousand Faces");
+    cast_card(&mut s, sakashima);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(skinner)));
+    settle(&mut s);
+    let copy = permanent_of(&s, sakashima).expect("Sakashima entered");
+    assert_eq!(s.game().characteristics(copy).name, "The Mindskinner");
+    s
+}
+
+fn replacement_choice_pending(s: &Scenario) -> bool {
+    matches!(
+        s.game().state.suspended_decision.as_ref().map(|d| &d.decision),
+        Some(managym::flow::decision::Decision::OrderReplacement { .. })
+    )
+}
+
+/// CR 616.1 / 120.8: two identical Mindskinners are interchangeable, so there is
+/// no ordering prompt, and the prevented damage is milled once, not twice.
+#[test]
+fn two_mindskinners_fold_into_one_mill_when_damage_is_prevented() {
+    let mut s = two_mindskinners(&[]);
+    let before = library_len(&s, 1);
+    bolt_at(&mut s, Target::Player(PlayerId(1)));
+    assert!(!replacement_choice_pending(&s));
+    s.assert_life(1, 20);
+    assert_eq!(library_len(&s, 1), before - 3);
+}
+
+/// CR 615.12: damage that can't be prevented is still dealt, and each copy
+/// still mills that many cards.
+#[test]
+fn two_mindskinners_each_mill_when_damage_cant_be_prevented() {
+    use managym::state::{
+        ability::DamageKind,
+        effect::{Affected, EffectDuration},
+    };
+    let mut s = two_mindskinners(&[]);
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [Affected::Player(PlayerId(0))],
+        Modification::DamageCantBePrevented(DamageKind::Any),
+        EffectDuration::EndOfTurn,
+    );
+    let before = library_len(&s, 1);
+    bolt_at(&mut s, Target::Player(PlayerId(1)));
+    assert!(!replacement_choice_pending(&s));
+    s.assert_life(1, 17);
+    assert_eq!(library_len(&s, 1), before - 6);
+}
+
+/// CR 616.1: with a tripler in play the affected player's controller picks the
+/// order; Mindskinner first mills the printed amount, tripling first mills the
+/// tripled amount.
+#[test]
+fn the_mindskinner_and_a_damage_tripler_are_ordered_by_the_damaged_player() {
+    let mut s = five_color_setup(&["The Mindskinner", "Fiery Emancipation", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "The Mindskinner");
+    s.force_permanent_on_battlefield(0, "Fiery Emancipation");
+    let spell = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(replacement_choice_pending(&s));
+    let before = library_len(&s, 1);
+    let mut milled = Vec::new();
+    for pick in 0..2 {
+        let mut branch = s.clone();
+        branch.step_action(pick);
+        settle(&mut branch);
+        branch.assert_life(1, 20);
+        milled.push(before - library_len(&branch, 1));
+    }
+    milled.sort();
+    assert_eq!(milled, [3, 9]);
+}
+
+/// CR 120.8: damage prevented by The Mindskinner is never dealt, so lifelink
+/// gains nothing and "deals damage to an opponent" triggers stay quiet.
+#[test]
+fn the_mindskinner_suppresses_lifelink_and_damage_triggers_on_prevented_combat_damage() {
+    let mut s = five_color_setup(&["The Mindskinner", "Vampire Nighthawk", "Hypnotic Specter"]);
+    s.force_permanent_on_battlefield(0, "The Mindskinner");
+    let nighthawk = s.force_permanent_on_battlefield(0, "Vampire Nighthawk");
+    let specter = s.force_permanent_on_battlefield(0, "Hypnotic Specter");
+    for creature in [nighthawk, specter] {
+        clear_summoning_sickness(&mut s, creature);
+    }
+    let hand_before = hand(&s, 1).len();
+    let library_before = library_len(&s, 1);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[nighthawk, specter]);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
+    assert_eq!(hand(&s, 1).len(), hand_before);
+    assert_eq!(library_len(&s, 1), library_before - 4);
+}
+
 /// Seat 0's mana pool holds only `{B}{R}`, then reports whether the planted
 /// Sprinter is a legal cast.
 fn sprinter_castable(s: &mut Scenario, card: ObjectId) -> bool {

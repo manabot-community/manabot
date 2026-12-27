@@ -1293,8 +1293,13 @@ impl ReplacementCandidate {
                     };
                     format!("Prevent the damage and put {quantity} {} {noun} on {destination}", counter_description(*kind))
                 }
-                DamageTransform::PreventAndMill { .. } => {
-                    "Prevent the damage and each opponent mills that many cards".into()
+                DamageTransform::PreventAndMill { who } => {
+                    let who = match who {
+                        crate::state::ability::Actor::You => "you mill",
+                        crate::state::ability::Actor::Opponent => "each opponent mills",
+                        crate::state::ability::Actor::AnyPlayer => "each player mills",
+                    };
+                    format!("Prevent the damage and {who} that many cards")
                 }
                 DamageTransform::PreventAndRetaliate => {
                     "Prevent the damage and deal that much to the creature source, or to the source's controller if it isn't a creature".into()
@@ -2195,6 +2200,11 @@ enum DuplicateFoldKey {
         additional: i32,
     },
     Tokens(i32),
+    /// CR 615.12: each copy mills the same seats. Under unpreventable damage the
+    /// loop re-collects the unapplied copy, so folding still mills once per copy.
+    PreventAndMill {
+        milled: [bool; 2],
+    },
     Counters {
         kind: Option<CounterKind>,
         multiplier: i32,
@@ -2206,6 +2216,7 @@ enum DuplicateFoldKey {
 fn duplicate_fold_key(
     event: &ProposedEvent,
     effect: &ReplacementEffect,
+    effect_controller: Option<PlayerId>,
 ) -> Option<DuplicateFoldKey> {
     use DamageTransform::*;
     match (event, effect) {
@@ -2245,9 +2256,15 @@ fn duplicate_fold_key(
                 | PreventAndAddCounters { .. }
                 | PreventAndRemoveCounters { .. }
                 | PreventAndRetaliate
-                | PreventAndMill { .. }
                 | PreventNext { .. }
                 | PreventNextAmount(_) => None,
+                PreventAndMill { who } => {
+                    let controller = effect_controller?;
+                    Some(DuplicateFoldKey::PreventAndMill {
+                        milled: [PlayerId(0), PlayerId(1)]
+                            .map(|player| who.includes(controller, player)),
+                    })
+                }
             }
         }
         (
@@ -2313,7 +2330,11 @@ fn duplicate_fold_key(
 /// ordering prompt only offers genuinely different choices. A pool folds only
 /// when no member can change what another matches; anything unknown fails
 /// closed.
-fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<ReplacementCandidate>) {
+fn fold_duplicate_candidates(
+    event: &ProposedEvent,
+    candidates: &mut Vec<ReplacementCandidate>,
+    controller_of: &dyn Fn(&ReplacementCandidate) -> Option<PlayerId>,
+) {
     if candidates.len() < 2 {
         return;
     }
@@ -2392,7 +2413,7 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<Replace
         let Some(key) = candidate
             .effect
             .declared()
-            .and_then(|effect| duplicate_fold_key(event, effect))
+            .and_then(|effect| duplicate_fold_key(event, effect, controller_of(candidate)))
         else {
             return true;
         };
@@ -2791,7 +2812,10 @@ impl Game {
         let mut candidates =
             self.collect_replacements(&pending.event, None, Some(&pending.applied[..]));
         candidates.retain(|candidate| !pending.applied.contains(&candidate.identity));
-        fold_duplicate_candidates(&pending.event, &mut candidates);
+        fold_duplicate_candidates(&pending.event, &mut candidates, &|c| {
+            c.effect_controller
+                .or_else(|| self.source_controller(c.identity.source))
+        });
         match candidates.as_slice() {
             [candidate]
                 if !candidate.is_optional() && candidate.redirect_destination().is_some() =>
@@ -2935,6 +2959,9 @@ impl Game {
     fn expand_mills(&mut self, batch: &mut EventBatch) {
         batch.has_mill = false;
         let events = std::mem::take(&mut batch.events);
+        // CR 701.17a: simultaneous mills each take the next cards from the top, so
+        // a later mill of the same library skips the cards an earlier one claims.
+        let mut claimed = [0usize; 2];
         for pending in events {
             let ProposedEvent::Mill { player, count } = pending.event else {
                 batch.events.push(pending);
@@ -2945,7 +2972,13 @@ impl Game {
             } else {
                 count.max(0) as usize
             };
-            for object in self.library_top_objects(player, count) {
+            let skip = claimed.get(player.0).copied().unwrap_or(0);
+            let objects = self.library_top_objects(player, skip + count);
+            let objects = objects.into_iter().skip(skip);
+            if let Some(slot) = claimed.get_mut(player.0) {
+                *slot += count;
+            }
+            for object in objects {
                 let event =
                     self.zone_move_proposal(object, ZoneType::Graveyard, ZoneEntry::library_top());
                 batch
@@ -3087,7 +3120,10 @@ impl Game {
                         )
                     });
                 }
-                fold_duplicate_candidates(&pending.event, &mut candidates);
+                fold_duplicate_candidates(&pending.event, &mut candidates, &|c| {
+                    c.effect_controller
+                        .or_else(|| self.source_controller(c.identity.source))
+                });
                 candidates
             } else {
                 copy_choices
@@ -9726,7 +9762,7 @@ mod tests {
             .enumerate()
             .map(|(i, e)| ReplacementCandidate::printed(object, i, e))
             .collect();
-        super::fold_duplicate_candidates(event, &mut candidates);
+        super::fold_duplicate_candidates(event, &mut candidates, &|c| c.effect_controller);
         candidates.len()
     }
 
