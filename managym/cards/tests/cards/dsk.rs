@@ -10489,3 +10489,107 @@ mod creature_rulings_one {
         assert_eq!(hand(&s, 1).len(), before + 1);
     }
 }
+
+/// Directed witnesses from the Phase, Forge and XMage scenarios for the
+/// first Duskmourn creature batch.
+mod external_scenarios {
+    use super::*;
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{card_of, hand, zone_of},
+        play::{bolt, cast, settle_answering_may},
+    };
+    use managym::state::game_object::Target;
+
+    /// CR 702.1: a creature that is not tapped when the second main phase
+    /// begins is too late to tap afterward.
+    #[test]
+    fn tapping_during_the_second_main_phase_is_too_late_for_survival() {
+        let mut s = five_color_unfunded_setup(&["Cautious Survivor", "Gray Ogre"]);
+        let creature = s.force_permanent_on_battlefield(0, "Cautious Survivor");
+        clear_summoning_sickness(&mut s, creature);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert!(s.game().state.stack_objects.is_empty());
+        s.game_mut().state.permanents[creature]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let before = s.life(0);
+        settle(&mut s);
+        assert_eq!(s.life(0), before);
+    }
+
+    /// CR 701.8c (XMage FanaticOfTheHarrowingTest): a discard that Rest in
+    /// Peace turns into exile is still a discard, so the draw happens.
+    #[test]
+    fn fanatic_still_draws_when_rest_in_peace_exiles_the_discard() {
+        let mut s = five_color_setup(&["Fanatic of the Harrowing", "Gray Ogre", "Rest in Peace"]);
+        s.force_permanent_on_battlefield(1, "Rest in Peace");
+        crate::support::game::clear_hand(&mut s, 0);
+        crate::support::game::clear_hand(&mut s, 1);
+        let discarded = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        cast(&mut s, "Fanatic of the Harrowing");
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 1, "the discard was still a discard");
+        assert_eq!(zone_of(&s, discarded), Some(ZoneType::Exile));
+    }
+
+    /// Ruling: Enduring Courage that dies again as a noncreature stays put.
+    #[test]
+    fn enduring_courage_dying_as_an_enchantment_stays_in_the_graveyard() {
+        let mut s = five_color_setup(&["Enduring Courage", "Lightning Bolt", "Disenchant"]);
+        let id = s.force_permanent_on_battlefield(0, "Enduring Courage");
+        bolt(&mut s, id);
+        settle(&mut s);
+        let back = permanent_named(&s, "Enduring Courage");
+        cast(&mut s, "Disenchant");
+        assert!(s.choose_target(Target::Permanent(back)));
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Enduring Courage")
+            .is_empty());
+    }
+
+    /// Ruling: Altanak draws only for a spell or ability an opponent controls.
+    #[test]
+    fn altanak_does_not_draw_for_its_controllers_own_spell() {
+        let mut s = five_color_setup(&["Altanak, the Thrice-Called", "Lightning Bolt"]);
+        let altanak = s.force_permanent_on_battlefield(0, "Altanak, the Thrice-Called");
+        let before = hand(&s, 0).len();
+        let card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        crate::support::play::cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Permanent(altanak)));
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert_eq!(
+            hand(&s, 0).len(),
+            before,
+            "the Bolt left the hand and drew nothing"
+        );
+    }
+
+    /// CR 400.7 (XMage AttackInTheBoxTest): a creature flickered after being
+    /// pumped is a new object and escapes the delayed sacrifice.
+    #[test]
+    fn attack_in_the_box_flickered_after_pumping_is_not_sacrificed() {
+        let mut s = five_color_unfunded_setup(&["Attack-in-the-Box", "Ephemerate"]);
+        let toy = s.force_permanent_on_battlefield(0, "Attack-in-the-Box");
+        clear_summoning_sickness(&mut s, toy);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[toy]);
+        settle_answering_may(&mut s, true);
+        s.set_player_mana_pool(0, "W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast(&mut s, "Ephemerate");
+        assert!(s.choose_target(Target::Permanent(toy)));
+        settle(&mut s);
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Attack-in-the-Box").len(),
+            1
+        );
+        let _ = card_of;
+    }
+}

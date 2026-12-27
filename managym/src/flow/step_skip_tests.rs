@@ -243,8 +243,7 @@ fn the_postcombat_main_count_separates_second_from_additional_main_phases() {
     }
     let mut seen = Vec::new();
     while !at(&game, 0, StepKind::End) {
-        if at(&game, 0, StepKind::PostcombatMain) && seen.last() != Some(&postcombat_mains(&game))
-        {
+        if at(&game, 0, StepKind::PostcombatMain) && seen.last() != Some(&postcombat_mains(&game)) {
             let count = postcombat_mains(&game);
             seen.push(count);
             let obs = Observation::for_player(&game, PlayerId(0));
