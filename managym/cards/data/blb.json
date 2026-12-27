@@ -1101,7 +1101,8 @@
                 "spec": {
                   "zones": ["Graveyard"],
                   "whose": {"owned_by": "You"},
-                  "card_types_any": ["Artifact", "Battle", "Enchantment", "Planeswalker"]
+                  "card_types_any": ["Artifact", "Battle", "Enchantment", "Planeswalker"],
+                  "none_of": [{"card_type": "Creature"}, {"card_type": "Land"}]
                 },
                 "min": 1,
                 "max": 1
@@ -3944,7 +3945,8 @@
                   "effects": [
                     {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
                     "ShuffleLibrary"
-                  ]
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
                 }
               ]
             }
@@ -4091,11 +4093,6 @@
     "activated_abilities": [
       {
         "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
-        "mana_cost": "{0}",
-        "effects": [{"effect": "AddMana", "mana": "{C}"}]
-      },
-      {
-        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
         "mana_cost": "{1}",
         "effects": [
           {
@@ -4111,6 +4108,7 @@
         ]
       }
     ],
+    "mana_abilities": [{"mana": "{C}"}],
     "text_box": "When this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color."
   },
   {

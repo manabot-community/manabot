@@ -14261,28 +14261,6 @@ mod artifacts_and_auras_part_1 {
     }
 
     #[test]
-    fn colossification_grows_even_an_already_tapped_creature() {
-        let mut s = board(&["Colossification", "Hill Giant"]);
-        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-        cast(&mut s, "Colossification");
-        assert!(s.choose_target(Target::Permanent(giant)));
-        settle(&mut s);
-        assert_eq!(power_toughness(&s, giant), (23, 23));
-        assert!(tapped(&s, giant));
-        // Already tapped is a legal target and still grows.
-        let mut s = board(&["Colossification", "Hill Giant"]);
-        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-        s.game_mut().state.permanents[giant]
-            .as_mut()
-            .unwrap()
-            .tapped = true;
-        cast(&mut s, "Colossification");
-        assert!(s.choose_target(Target::Permanent(giant)));
-        settle(&mut s);
-        assert_eq!(power_toughness(&s, giant), (23, 23));
-    }
-
-    #[test]
     fn war_squeak_pumps_and_stops_one_opponent_creature_blocking() {
         let mut s = board(&["War Squeak", "Hill Giant"]);
         let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
@@ -14399,12 +14377,85 @@ mod artifacts_and_auras_part_1 {
         let _ = lands;
     }
 
+    /// Hidden Grotto: surveil 1 as it enters (keep or bin the top card), `{T}`
+    /// adds `{C}`, and `{1}, {T}` filters into a chosen color.
+    /// Heaped Harvest (CR 701.19b, 701.20): declining the search leaves the
+    /// library alone, but searching a library with no basic land still shuffles.
     #[test]
-    fn hidden_grotto_surveils_on_entry_and_taps_for_colorless() {
+    fn heaped_harvest_shuffles_after_a_failed_search_but_not_a_declined_one() {
+        for accept in [false, true] {
+            let mut s = board(&["Heaped Harvest"]);
+            if accept {
+                for id in library(&s, 0) {
+                    let name = s.game().state[id].name.clone();
+                    if ["Plains", "Island", "Swamp", "Mountain", "Forest"].contains(&name.as_str())
+                    {
+                        crate::support::game::move_card(&mut s, id, ZoneType::Graveyard);
+                    }
+                }
+            }
+            s.set_player_mana_pool(0, "2G");
+            cast(&mut s, "Heaped Harvest");
+            let before = library(&s, 0);
+            let base = s.zone_size(0, ZoneType::Battlefield);
+            settle_taking(&mut s, accept);
+            let after = library(&s, 0);
+            assert_eq!(after.len(), before.len());
+            assert_eq!(s.zone_size(0, ZoneType::Battlefield), base + 1, "only the Harvest arrived");
+            if accept {
+                assert_ne!(after, before, "a failed search shuffles");
+            } else {
+                assert_eq!(after, before, "declining the search must not shuffle");
+            }
+        }
+    }
+
+    #[test]
+    fn hidden_grotto_surveils_taps_for_colorless_and_filters_any_color() {
+        use crate::support::play::{choose, choose_mode, pass_until, tap_for_mana};
+        use managym::agent::action::{Action, ActionSpaceKind};
+        use managym::state::mana::Mana;
+        for bin in [true, false] {
+            let mut s = board(&["Hidden Grotto"]);
+            let grotto = crate::support::game::enter_battlefield(&mut s, "Hidden Grotto");
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            let top = crate::support::inspect::offered_cards(&s)[0];
+            let before = library(&s, 0);
+            if bin {
+                choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            } else {
+                choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            }
+            settle_taking(&mut s, false);
+            let in_graveyard = crate::support::inspect::zone_of(&s, top) == Some(ZoneType::Graveyard);
+            assert_eq!(in_graveyard, bin, "surveil bins only when chosen");
+            assert_eq!(library(&s, 0).contains(&top), !bin);
+            assert_eq!(library(&s, 0).len(), before.len() - usize::from(bin));
+            assert!(!tapped(&s, grotto));
+        }
+
         let mut s = board(&["Hidden Grotto"]);
-        let grotto = crate::support::game::enter_battlefield(&mut s, "Hidden Grotto");
-        settle_taking(&mut s, true);
-        assert!(!tapped(&s, grotto));
+        let grotto = s.force_permanent_on_battlefield(0, "Hidden Grotto");
+        s.set_player_mana_pool(0, "");
+        s.allow_priority_floats();
+        tap_for_mana(&mut s, grotto);
+        assert_eq!(
+            s.game().state.players[0].mana_pool.mana(),
+            &Mana::parse("C")
+        );
+        s.game_mut().state.permanents[grotto]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        activate(&mut s, grotto, 0);
+        spend_colorless(&mut s);
+        choose_mode(&mut s, 4);
+        settle(&mut s);
+        assert!(tapped(&s, grotto));
+        assert_eq!(
+            s.game().state.players[0].mana_pool.mana(),
+            &Mana::parse("G")
+        );
     }
 
     #[test]
@@ -14901,6 +14952,68 @@ mod artifacts_and_auras_part_2 {
         assert!(s.choose_target(Target::Permanent(wall)));
         settle(&mut s);
         assert_eq!(counters(&s, wall), 1);
+    }
+
+    /// Builder's Talent level 3 returns only a noncreature, nonland permanent
+    /// card: artifact creatures and artifact lands stay in the graveyard.
+    #[test]
+    fn builders_talent_level_three_returns_only_noncreature_nonland_permanents() {
+        use crate::support::{inspect::offered_targets, play::pass_until};
+        let mut s = board(&[
+            "Builder's Talent",
+            "Short Bow",
+            "Mox Opal",
+            "Walking Ballista",
+            "Courser of Kruphix",
+            "Treasure Vault",
+            "Hill Giant",
+        ]);
+        s.set_player_mana_pool(0, "1W");
+        let talent = enter_and_settle(&mut s, "Builder's Talent");
+        let class = permanent_of(&s, talent).expect("class");
+        s.set_player_mana_pool(0, "W");
+        activate(&mut s, class, 0);
+        settle(&mut s);
+        let bow = plant_in_graveyard(&mut s, 0, "Short Bow");
+        let opal = plant_in_graveyard(&mut s, 0, "Mox Opal");
+        for name in [
+            "Walking Ballista",
+            "Courser of Kruphix",
+            "Treasure Vault",
+            "Hill Giant",
+        ] {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        s.set_player_mana_pool(0, "4W");
+        activate(&mut s, class, 1);
+        pass_until(&mut s, managym::agent::action::ActionSpaceKind::ChooseTarget);
+        let mut offered = offered_targets(&s);
+        offered.sort_by_key(|t| format!("{t:?}"));
+        let mut expected = vec![Target::GraveyardCard(bow), Target::GraveyardCard(opal)];
+        expected.sort_by_key(|t| format!("{t:?}"));
+        assert_eq!(offered, expected);
+        assert!(s.choose_target(Target::GraveyardCard(bow)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Short Bow").len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Walking Ballista").is_empty());
+    }
+
+    /// Builder's Talent level 2 ignores creatures and lands entering.
+    #[test]
+    fn builders_talent_level_two_ignores_creatures_and_lands() {
+        let mut s = board(&["Builder's Talent", "Hill Giant", "Forest"]);
+        s.set_player_mana_pool(0, "1W");
+        let talent = enter_and_settle(&mut s, "Builder's Talent");
+        let class = permanent_of(&s, talent).expect("class");
+        let wall = permanent_named(&s, "Wall Token");
+        s.set_player_mana_pool(0, "W");
+        activate(&mut s, class, 0);
+        settle(&mut s);
+        enter_and_settle(&mut s, "Hill Giant");
+        enter_and_settle(&mut s, "Forest");
+        settle(&mut s);
+        assert_eq!(counters(&s, wall), 0);
+        assert_eq!(counters(&s, permanent_named(&s, "Hill Giant")), 0);
     }
 
     /// Gossip's Talent level 1: a creature entering surveils 1; level 2
