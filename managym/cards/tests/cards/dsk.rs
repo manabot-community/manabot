@@ -8538,4 +8538,32 @@ mod creature_rulings_one {
         assert_eq!(s.game().state.stack_objects.len(), 1);
         assert_eq!(s.game().state.stack_objects.last().unwrap().targets().len(), 1);
     }
+
+    /// Ruling: Burning Alive's redirected damage equals the noncombat damage dealt.
+    #[test]
+    fn fear_of_burning_alive_redirects_the_amount_dealt() {
+        let mut s = five_color_setup(&[
+            "Fear of Burning Alive",
+            "Craw Wurm",
+            "Shock",
+            "Forest",
+            "Colossus Hammer",
+            "Manifest Dread",
+            "Gray Ogre",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Fear of Burning Alive");
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        for card in ["Gray Ogre", "Forest", "Colossus Hammer", "Manifest Dread"] {
+            crate::support::game::plant_in_graveyard(&mut s, 0, card);
+        }
+        s.set_player_mana_pool(0, "R");
+        let before = s.life(1);
+        let card = crate::support::game::force_new_card_in_hand(&mut s, 0, "Shock");
+        crate::support::play::cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(s.life(1), before - 2);
+        assert_eq!(s.game().state.permanents[wurm].as_ref().unwrap().damage, 2);
+    }
 }
