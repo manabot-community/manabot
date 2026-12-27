@@ -8,9 +8,9 @@ use crate::support::{
         card_of, hand, has_action, keywords, library, now, offered_cards, top_spell, zone_of,
     },
     play::{
-        activate, cast_card, castable, choose, choose_entry_value, command, fork_selecting,
-        pass_until, pay_rest, select_card, select_cost_cards, settle, settle_answering_may,
-        spend_colorless,
+        activate, cast_card, castable, castable_with_pool, choose, choose_entry_value, command,
+        fork_selecting, pass_until, pay_rest, select_card, select_cost_cards, settle,
+        settle_answering_may, spend_colorless,
     },
 };
 use managym::{
@@ -8597,6 +8597,1455 @@ fn ashiok_pays_dismembers_combined_life_from_the_library_only_when_it_holds_that
             "library {library} life {life}"
         );
     }
+}
+
+#[test]
+fn stormkeld_prowler_grows_for_a_high_mana_value_spell() {
+    use crate::support::inspect::counters;
+
+    let mut s = five_color_setup(&["Stormkeld Prowler", "Lightning Bolt", "Stormkeld Vanguard"]);
+    let prowler = s.force_permanent_on_battlefield(0, "Stormkeld Prowler");
+    crate::support::play::cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pay_and_settle(&mut s);
+    assert_eq!(counters(&s, prowler), 0);
+    crate::support::play::cast(&mut s, "Stormkeld Vanguard");
+    pay_and_settle(&mut s);
+    assert_eq!(counters(&s, prowler), 2);
+}
+
+#[test]
+fn storyteller_pixie_draws_for_the_adventure_half_only() {
+    let mut s = five_color_setup(&["Storyteller Pixie", "Ratcatcher Trainee"]);
+    s.force_permanent_on_battlefield(0, "Storyteller Pixie");
+    let before = s.zone_size(0, ZoneType::Hand);
+    let card = cast_adventure(&mut s, "Ratcatcher Trainee");
+    pay_and_settle(&mut s);
+    // Only the Adventure changes hand size. The creature is cast from exile.
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    cast_card(&mut s, card);
+    pay_and_settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+}
+
+#[test]
+fn sweettooth_witch_sacrifices_any_food_for_two_life_loss() {
+    let mut s = five_color_setup(&["Sweettooth Witch", "Tough Cookie"]);
+    let witch = s.force_permanent_on_battlefield(0, "Sweettooth Witch");
+    s.force_permanent_on_battlefield(0, "Tough Cookie");
+    activate(&mut s, witch, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    // A non-token Food artifact pays the cost like a Food token.
+    pay_and_settle(&mut s);
+    s.assert_life(1, 18);
+    assert!(s.battlefield_permanents_named(0, "Tough Cookie").is_empty());
+}
+
+#[test]
+fn tanglespan_lookout_draws_for_your_auras_only() {
+    let mut s = five_color_setup(&["Tanglespan Lookout", "Gray Ogre", "Pacifism"]);
+    s.force_permanent_on_battlefield(0, "Tanglespan Lookout");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let before = s.zone_size(0, ZoneType::Hand);
+    crate::support::play::cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_and_settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+}
+
+#[test]
+fn toadstool_admirer_grows_with_its_activated_ability() {
+    use crate::support::inspect::counters;
+
+    let mut s = five_color_setup(&["Toadstool Admirer"]);
+    let admirer = s.force_permanent_on_battlefield(0, "Toadstool Admirer");
+    activate(&mut s, admirer, 0);
+    pay_and_settle(&mut s);
+    assert_eq!(counters(&s, admirer), 1);
+}
+
+#[test]
+fn voracious_vermin_makes_a_rat_and_grows_when_another_creature_dies() {
+    use crate::support::inspect::counters;
+
+    let mut s = five_color_setup(&["Voracious Vermin", "Lightning Bolt", "Gray Ogre"]);
+    crate::support::play::cast(&mut s, "Voracious Vermin");
+    pay_and_settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    let vermin = s.battlefield_permanents_named(0, "Voracious Vermin")[0];
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::play::cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_and_settle(&mut s);
+    assert_eq!(counters(&s, vermin), 1);
+}
+
+#[test]
+fn warehouse_tabby_and_wicked_visitor_react_to_your_enchantments_dying() {
+    let mut s = five_color_setup(&[
+        "Warehouse Tabby",
+        "Wicked Visitor",
+        "Pacifism",
+        "Disenchant",
+    ]);
+    s.force_permanent_on_battlefield(0, "Warehouse Tabby");
+    s.force_permanent_on_battlefield(0, "Wicked Visitor");
+    let ench = s.force_permanent_on_battlefield(0, "Pacifism");
+    crate::support::play::cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(ench)));
+    pay_and_settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    s.assert_life(1, 19);
+}
+
+/// Enchantment tokens such as Roles go to the graveyard before ceasing to exist, so
+/// Warehouse Tabby and Wicked Visitor see a Role die (they ignore it leaving nothing).
+#[test]
+fn warehouse_tabby_and_wicked_visitor_react_to_a_role_token_dying() {
+    let mut s = five_color_setup(&[
+        "Warehouse Tabby",
+        "Wicked Visitor",
+        "Syr Armont, the Redeemer",
+        "Gray Ogre",
+        "Disenchant",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::play::cast(&mut s, "Syr Armont, the Redeemer");
+    pay_and_settle(&mut s);
+    s.force_permanent_on_battlefield(0, "Warehouse Tabby");
+    s.force_permanent_on_battlefield(0, "Wicked Visitor");
+    assert_eq!(roles_on(&s, 0, ogre), ["Monster"]);
+    assert!(s.battlefield_permanents_named(0, "Rat Token").is_empty());
+    s.assert_life(1, 20);
+    let role = s.battlefield_permanents_named(0, "Monster")[0];
+    force_new_card_in_hand(&mut s, 0, "Disenchant");
+    s.set_player_mana_pool(0, "1W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(role)));
+    pay_and_settle(&mut s);
+    assert!(roles_on(&s, 0, ogre).is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    s.assert_life(1, 19);
+}
+
+#[test]
+fn verdant_outrider_blocks_only_by_creatures_with_power_three_or_more_once_activated() {
+    use crate::support::game::{clear_summoning_sickness, combat_priority_setup};
+
+    let mut s = combat_priority_setup(&["Verdant Outrider", "Gray Ogre", "Hill Giant"]);
+    let outrider = s.force_permanent_on_battlefield(0, "Verdant Outrider");
+    clear_summoning_sickness(&mut s, outrider);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    activate(&mut s, outrider, 0);
+    pay_and_settle(&mut s);
+    assert_eq!(attack_and_block(&mut s, outrider, giant, &[ogre]), [false]);
+}
+
+fn saproling(s: &mut Scenario) {
+    s.game_mut()
+        .create_token("token.saproling", PlayerId(0))
+        .unwrap();
+}
+
+#[test]
+fn tenacious_tomeseeker_returns_an_instant_only_when_bargained() {
+    for bargain in [false, true] {
+        let mut s = five_color_setup(&["Tenacious Tomeseeker", "Lightning Bolt"]);
+        let bolt = crate::support::game::plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        saproling(&mut s);
+        cast_bargained(&mut s, "Tenacious Tomeseeker", bargain);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Saproling Token").len(),
+            usize::from(!bargain)
+        );
+        let in_hand = zone_of(&s, now(&s, bolt)) == Some(ZoneType::Hand);
+        assert_eq!(in_hand, bargain);
+    }
+}
+
+#[test]
+fn troublemaker_ouphe_exiles_an_opposing_artifact_only_when_bargained() {
+    for bargain in [false, true] {
+        let mut s = five_color_setup(&["Troublemaker Ouphe", "Sol Ring"]);
+        s.force_permanent_on_battlefield(1, "Sol Ring");
+        saproling(&mut s);
+        cast_bargained(&mut s, "Troublemaker Ouphe", bargain);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Sol Ring").len(),
+            usize::from(!bargain)
+        );
+    }
+}
+
+#[test]
+fn syr_armont_roles_another_creature_and_buffs_every_enchanted_creature() {
+    let mut s = five_color_setup(&["Syr Armont, the Redeemer", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::play::cast(&mut s, "Syr Armont, the Redeemer");
+    pay_and_settle(&mut s);
+    // 2/2 +1/+1 Monster Role, +1/+1 from Syr Armont's own static.
+    let view = s.game().characteristics(ogre);
+    assert_eq!((view.power, view.toughness), (4, 4));
+    assert!(view.keywords.has(Keyword::Trample));
+    let armont = s.battlefield_permanents_named(0, "Syr Armont, the Redeemer")[0];
+    assert_eq!(s.game().characteristics(armont).pt(), (4, 4));
+}
+
+#[test]
+fn tattered_ratter_pumps_a_blocked_rat() {
+    use crate::support::game::{clear_summoning_sickness, combat_priority_setup};
+
+    let mut s = combat_priority_setup(&["Tattered Ratter", "Voracious Vermin", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Tattered Ratter");
+    let rat = s.force_permanent_on_battlefield(0, "Voracious Vermin");
+    clear_summoning_sickness(&mut s, rat);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    attack_and_block(&mut s, rat, ogre, &[]);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(rat).pt(), (4, 1));
+}
+
+#[test]
+fn totentanz_makes_a_rat_when_a_nontoken_creature_dies_but_not_a_token() {
+    let mut s = five_color_setup(&[
+        "Totentanz, Swarm Piper",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Totentanz, Swarm Piper");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::play::cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_and_settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    let rat = s.battlefield_permanents_named(0, "Rat Token")[0];
+    crate::support::play::cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(rat)));
+    pay_and_settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Rat Token").is_empty());
+}
+
+#[test]
+fn tuinvale_guide_celebrates_after_two_nonland_permanents_enter() {
+    let mut s = five_color_setup(&["Tuinvale Guide", "Gray Ogre"]);
+    let guide = s.force_permanent_on_battlefield(0, "Tuinvale Guide");
+    assert_eq!(s.game().characteristics(guide).pt(), (2, 3));
+    for _ in 0..2 {
+        crate::support::play::cast(&mut s, "Gray Ogre");
+        pay_and_settle(&mut s);
+    }
+    let view = s.game().characteristics(guide);
+    assert_eq!(view.pt(), (3, 3));
+    assert!(view.keywords.has(Keyword::Lifelink));
+}
+
+#[test]
+fn unassuming_sage_pays_two_for_a_sorcerer_role() {
+    for pay in [false, true] {
+        let mut s = five_color_setup(&["Unassuming Sage"]);
+        crate::support::play::cast(&mut s, "Unassuming Sage");
+        pay_rest(&mut s);
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        choose(&mut s, |a| {
+            if pay {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        if pay {
+            pay_rest(&mut s);
+        }
+        settle(&mut s);
+        let sage = s.battlefield_permanents_named(0, "Unassuming Sage")[0];
+        assert_eq!(
+            s.game().characteristics(sage).pt(),
+            if pay { (3, 3) } else { (2, 2) }
+        );
+    }
+}
+
+#[test]
+fn wildwood_mentor_grows_on_tokens_and_pumps_another_attacker() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::counters,
+    };
+
+    let mut s = combat_priority_setup(&["Wildwood Mentor", "Gray Ogre", "Ratcatcher Trainee"]);
+    let mentor = s.force_permanent_on_battlefield(0, "Wildwood Mentor");
+    clear_summoning_sickness(&mut s, mentor);
+    cast_adventure(&mut s, "Ratcatcher Trainee");
+    pay_and_settle(&mut s);
+    assert_eq!(counters(&s, mentor), 2);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with_group(&mut s, &[mentor, ogre]);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (5, 5));
+}
+
+#[test]
+fn territorial_witchstalker_attacks_only_beside_a_power_four_creature() {
+    use crate::support::cards::walk_attack_declaration;
+    use crate::support::game::clear_summoning_sickness;
+
+    for big in [false, true] {
+        let mut s = five_color_setup(&[
+            "Territorial Witchstalker",
+            "Stormkeld Vanguard",
+            "Gray Ogre",
+        ]);
+        let stalker = s.force_permanent_on_battlefield(0, "Territorial Witchstalker");
+        clear_summoning_sickness(&mut s, stalker);
+        let other = s.force_permanent_on_battlefield(
+            0,
+            if big {
+                "Stormkeld Vanguard"
+            } else {
+                "Gray Ogre"
+            },
+        );
+        clear_summoning_sickness(&mut s, other);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        assert_eq!(
+            s.game().characteristics(stalker).pt(),
+            if big { (3, 3) } else { (2, 3) }
+        );
+        let asked = walk_attack_declaration(&mut s, &[]);
+        assert_eq!(
+            asked.iter().any(|(permanent, _)| *permanent == stalker),
+            big
+        );
+    }
+}
+
+#[test]
+fn troyan_mana_pays_only_for_big_or_x_spells() {
+    use crate::support::game::five_color_unfunded_setup;
+
+    // {G}{U} may pay for a mana value 6 spell, but not for a {1}{G} one.
+    for (spell, pool, castable) in [
+        ("Stormkeld Vanguard", "CCCCG", true),
+        ("Bear Cub", "C", false),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Troyan, Gutsy Explorer", spell]);
+        let troyan = s.force_permanent_on_battlefield(0, "Troyan, Gutsy Explorer");
+        crate::support::game::clear_summoning_sickness(&mut s, troyan);
+        let card = force_new_card_in_hand(&mut s, 0, spell);
+        s.set_player_mana_pool(0, pool);
+        assert_eq!(
+            crate::support::play::castable(&mut s, card),
+            castable,
+            "{spell}"
+        );
+    }
+}
+
+/// Troyan's two mana need not go to one spell: with {G}{U} floating, an X = 0
+/// Mockingbird takes the {U} and an X = 0 Pest Infestation takes the {G}, each
+/// paying a colored pip of a spell with {X} in its cost.
+#[test]
+fn troyan_mana_may_be_split_across_two_x_spells() {
+    use crate::support::play::{cast, choose_mode, tap_for_mana};
+    use managym::state::player::ManaFloats;
+    let mut s =
+        five_color_unfunded_setup(&["Troyan, Gutsy Explorer", "Mockingbird", "Pest Infestation"]);
+    let troyan = s.force_permanent_on_battlefield(0, "Troyan, Gutsy Explorer");
+    crate::support::game::clear_summoning_sickness(&mut s, troyan);
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
+    s.game_mut().mana_floats[0] = ManaFloats::All;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, troyan);
+    assert_eq!(s.game().state.players[0].mana_pool.unit_count(), 2);
+
+    cast(&mut s, "Mockingbird");
+    pay_rest(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.unit_count(), 1);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.unit_color(0),
+        4,
+        "{{G}} remains"
+    );
+    settle_answering_may(&mut s, false);
+    assert_eq!(s.battlefield_permanents_named(0, "Mockingbird").len(), 1);
+
+    cast(&mut s, "Pest Infestation");
+    choose_mode(&mut s, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.players[0].mana_pool.unit_count() == 0);
+}
+
+#[test]
+fn talions_messenger_loots_then_counters_a_faerie_only_after_a_discard() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::counters,
+    };
+
+    let mut s = combat_priority_setup(&["Talion's Messenger", "Gray Ogre"]);
+    let messenger = s.force_permanent_on_battlefield(0, "Talion's Messenger");
+    clear_summoning_sickness(&mut s, messenger);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with(&mut s, messenger);
+    settle(&mut s);
+    assert_eq!(counters(&s, messenger), 1);
+}
+
+/// The counter's target is chosen when the reflexive trigger is put on the stack, after the
+/// discard, not when Talion's Messenger's attack trigger goes on the stack.
+#[test]
+fn talions_messenger_chooses_its_counter_target_only_after_the_discard() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::counters,
+    };
+
+    let mut s = combat_priority_setup(&["Talion's Messenger", "Barrow Naughty"]);
+    let messenger = s.force_permanent_on_battlefield(0, "Talion's Messenger");
+    clear_summoning_sickness(&mut s, messenger);
+    s.force_permanent_on_battlefield(0, "Barrow Naughty");
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with(&mut s, messenger);
+    // The attack trigger goes on the stack without a target.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    s.pass_priority();
+    // The loot resolves, then the reflexive trigger asks for its target (CR 603.12).
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.game().state.stack_objects.is_empty());
+    s.step_action(0);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    assert_eq!(counters(&s, messenger), 1);
+}
+
+/// Cast Twisted Sewer-Witch and let its enters trigger resolve.
+fn cast_sewer_witch(s: &mut Scenario) {
+    let card = force_new_card_in_hand(s, 0, "Twisted Sewer-Witch");
+    cast_card(s, card);
+    crate::support::play::spend_colorless(s);
+    settle(s);
+}
+
+#[test]
+fn twisted_sewer_witch_gives_every_rat_you_control_a_wicked_role() {
+    let mut s = five_color_setup(&["Twisted Sewer-Witch", "Burglar Rat"]);
+    let ratter = s.force_permanent_on_battlefield(0, "Burglar Rat");
+    cast_sewer_witch(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Wicked").len(), 2);
+    assert_eq!(roles_on(&s, 0, ratter), ["Wicked"]);
+    let token = s.battlefield_permanents_named(0, "Rat Token")[0];
+    assert_eq!(roles_on(&s, 0, token), ["Wicked"]);
+}
+
+/// Twisted Sewer-Witch attaches each Role without targeting the Rat.
+#[test]
+fn twisted_sewer_witch_gives_a_wicked_role_to_a_shroud_rat() {
+    use managym::state::effect::Modification;
+
+    let mut s = five_color_setup(&["Twisted Sewer-Witch", "Burglar Rat"]);
+    let ratter = s.force_permanent_on_battlefield(0, "Burglar Rat");
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        ratter,
+        Modification::AddKeywords(managym::state::card::Keywords::of(&[Keyword::Shroud])),
+    );
+    cast_sewer_witch(&mut s);
+    assert_eq!(roles_on(&s, 0, ratter), ["Wicked"]);
+}
+
+#[test]
+fn syr_armont_roles_a_hexproof_creature_you_control() {
+    let mut s = five_color_setup(&["Syr Armont, the Redeemer", "Slippery Bogle"]);
+    let bogle = s.force_permanent_on_battlefield(0, "Slippery Bogle");
+    crate::support::play::cast(&mut s, "Syr Armont, the Redeemer");
+    pay_and_settle(&mut s);
+    assert_eq!(roles_on(&s, 0, bogle), ["Monster"]);
+}
+
+#[test]
+fn twisted_sewer_witch_skips_a_rat_protected_from_enchantments() {
+    use managym::state::card::{CardType, SourceQuality, StaticAbility};
+    use managym::state::effect::Modification;
+
+    let mut s = five_color_setup(&["Twisted Sewer-Witch", "Burglar Rat"]);
+    let ratter = s.force_permanent_on_battlefield(0, "Burglar Rat");
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        ratter,
+        Modification::GrantStatic(Box::new(StaticAbility::Protection(
+            SourceQuality::CardType(CardType::Enchantment),
+        ))),
+    );
+    cast_sewer_witch(&mut s);
+    assert!(roles_on(&s, 0, ratter).is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Wicked").len(), 1);
+}
+
+#[test]
+fn twisted_sewer_witch_doubled_by_a_token_doubler_leaves_one_role_per_rat() {
+    let mut s = five_color_setup(&["Twisted Sewer-Witch", "Doubling Season"]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    cast_sewer_witch(&mut s);
+    // Two Rats from the doubler; each ends with exactly one Wicked Role.
+    let rats = s.battlefield_permanents_named(0, "Rat Token");
+    assert_eq!(rats.len(), 2);
+    for rat in rats {
+        assert_eq!(roles_on(&s, 0, rat), ["Wicked"]);
+    }
+}
+
+/// Player 0 gains 3 life by sacrificing a Food from Tough Cookie, paid from the pool.
+fn gain_three_life_with_food(s: &mut Scenario) {
+    use crate::support::{inspect::permanent_named, play::enter_and_settle};
+    enter_and_settle(s, "Tough Cookie");
+    let food = permanent_named(s, "Food Token");
+    s.set_player_mana_pool(0, "11");
+    activate(s, food, 0);
+    settle(s);
+}
+
+/// Will's `{T}` ability, ready to activate at sorcery speed.
+fn activate_will(s: &mut Scenario) -> PermanentId {
+    let will = s.force_permanent_on_battlefield(0, "Will, Scion of Peace");
+    crate::support::game::clear_summoning_sickness(s, will);
+    activate(s, will, 0);
+    settle(s);
+    will
+}
+
+/// Will's discount is the life gained this turn, taken from generic mana of
+/// white and blue spells only; colored pips and other colors stay full price.
+#[test]
+fn will_scion_of_peace_discounts_generic_of_white_and_blue_spells_only() {
+    let mut s = five_color_unfunded_setup(&[
+        "Will, Scion of Peace",
+        "Tough Cookie",
+        "Serra Angel",
+        "Clone",
+        "Gray Ogre",
+    ]);
+    let angel = force_new_card_in_hand(&mut s, 0, "Serra Angel");
+    let clone = force_new_card_in_hand(&mut s, 0, "Clone");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    gain_three_life_with_food(&mut s);
+    assert!(
+        !castable_with_pool(&mut s, "WW", angel),
+        "full price before Will"
+    );
+    activate_will(&mut s);
+    assert!(castable_with_pool(&mut s, "WW", angel));
+    assert!(
+        !castable_with_pool(&mut s, "W", angel),
+        "pips are not reduced"
+    );
+    assert!(castable_with_pool(&mut s, "U", clone));
+    assert!(
+        !castable_with_pool(&mut s, "R", ogre),
+        "red is not discounted"
+    );
+    assert!(castable_with_pool(&mut s, "11R", ogre));
+}
+
+/// X is fixed as the ability resolves: life gained afterwards adds nothing.
+#[test]
+fn will_scion_of_peace_locks_x_at_resolution() {
+    let mut s = five_color_unfunded_setup(&["Will, Scion of Peace", "Tough Cookie", "Serra Angel"]);
+    let angel = force_new_card_in_hand(&mut s, 0, "Serra Angel");
+    activate_will(&mut s);
+    gain_three_life_with_food(&mut s);
+    assert!(!castable_with_pool(&mut s, "WW", angel));
+    assert!(castable_with_pool(&mut s, "111WW", angel));
+}
+
+/// A multicolor white-and-blue spell is discounted once, from its generic mana only.
+#[test]
+fn will_scion_of_peace_discounts_a_multicolor_spell_once() {
+    let mut s =
+        five_color_unfunded_setup(&["Will, Scion of Peace", "Tough Cookie", "Fractured Identity"]);
+    let identity = force_new_card_in_hand(&mut s, 0, "Fractured Identity");
+    gain_three_life_with_food(&mut s);
+    activate_will(&mut s);
+    assert!(castable_with_pool(&mut s, "WU", identity));
+    assert!(!castable_with_pool(&mut s, "W", identity));
+    assert!(!castable_with_pool(&mut s, "U", identity));
+}
+
+/// The discount belongs to the player's continuous effect, not to Will: it
+/// survives Will leaving, and a second activation after untapping resolves too.
+#[test]
+fn will_scion_of_peace_discount_persists_after_will_leaves_and_reactivates() {
+    let mut s = five_color_unfunded_setup(&[
+        "Will, Scion of Peace",
+        "Tough Cookie",
+        "Serra Angel",
+        "Go for the Throat",
+    ]);
+    let angel = force_new_card_in_hand(&mut s, 0, "Serra Angel");
+    let throat = force_new_card_in_hand(&mut s, 0, "Go for the Throat");
+    gain_three_life_with_food(&mut s);
+    let will = activate_will(&mut s);
+    s.game_mut().state.permanents[will].as_mut().unwrap().tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, will, 0);
+    settle(&mut s);
+    assert!(castable_with_pool(&mut s, "WW", angel));
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, throat);
+    assert!(s.choose_target(Target::Permanent(will)));
+    pay_and_settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Will, Scion of Peace")
+        .is_empty());
+    assert!(
+        castable_with_pool(&mut s, "WW", angel),
+        "the discount outlives Will"
+    );
+}
+
+/// Will's ability is sorcery-speed: not offered on the opponent's turn.
+#[test]
+fn will_scion_of_peace_is_not_activatable_on_the_opponents_turn() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Will, Scion of Peace"]);
+    let will = s.force_permanent_on_battlefield(0, "Will, Scion of Peace");
+    crate::support::game::clear_summoning_sickness(&mut s, will);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(
+        &s,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == will)
+    ));
+}
+
+/// Replacing a Wicked Role that Twisted Sewer-Witch's Rat already wears drains once.
+#[test]
+fn twisted_sewer_witch_replacing_a_wicked_role_drains_one() {
+    let mut s = five_color_setup(&["Twisted Sewer-Witch", "Burglar Rat"]);
+    let ratter = s.force_permanent_on_battlefield(0, "Burglar Rat");
+    cast_sewer_witch(&mut s);
+    s.assert_life(1, 20);
+    assert_eq!(roles_on(&s, 0, ratter), ["Wicked"]);
+    cast_sewer_witch(&mut s);
+    // Both earlier Rats (Burglar Rat and the first Witch's token) lose their old Wicked Role.
+    s.assert_life(1, 18);
+    assert_eq!(roles_on(&s, 0, ratter), ["Wicked"]);
+}
+
+/// Talion only watches spells its controller's opponents cast.
+#[test]
+fn talion_ignores_its_controllers_own_spells() {
+    use managym::state::permanent::ValueChoice;
+    let mut s = five_color_setup(&["Talion, the Kindly Lord", "Gray Ogre"]);
+    let talion = s.force_permanent_on_battlefield(0, "Talion, the Kindly Lord");
+    s.game_mut().state.permanents[talion]
+        .as_mut()
+        .unwrap()
+        .chosen = Some(std::sync::Arc::new(ValueChoice::Number(3)));
+    assert_eq!(talion_cast(&mut s, "Gray Ogre"), (0, 0));
+}
+
+/// Player 1 controls Talion, who chose `number`; player 0 casts into it.
+fn talion_choosing(number: u32, extra: &[&str]) -> Scenario {
+    use managym::state::permanent::ValueChoice;
+    let mut names = vec!["Talion, the Kindly Lord", "Gray Ogre", "Divination"];
+    names.extend(extra);
+    let mut s = five_color_setup(&names);
+    let talion = s.force_permanent_on_battlefield(1, "Talion, the Kindly Lord");
+    s.game_mut().state.permanents[talion]
+        .as_mut()
+        .unwrap()
+        .chosen = Some(std::sync::Arc::new(ValueChoice::Number(number)));
+    s
+}
+
+/// Player 0 casts `name`; returns (caster life lost, Talion controller cards drawn).
+fn talion_cast(s: &mut Scenario, name: &str) -> (i32, usize) {
+    let (life, cards) = (s.life(0), hand(s, 1).len());
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_card(s, card);
+    settle(s);
+    (life - s.life(0), hand(s, 1).len() - cards)
+}
+
+/// A spell matches on mana value, power, or toughness alone; one trigger per spell.
+#[test]
+fn talion_triggers_on_mana_value_power_or_toughness_once_per_spell() {
+    // Gray Ogre: mana value 3, 2/2.
+    assert_eq!(
+        talion_cast(&mut talion_choosing(3, &[]), "Gray Ogre"),
+        (2, 1)
+    );
+    assert_eq!(
+        talion_cast(&mut talion_choosing(2, &[]), "Gray Ogre"),
+        (2, 1)
+    );
+    assert_eq!(
+        talion_cast(&mut talion_choosing(4, &[]), "Gray Ogre"),
+        (0, 0)
+    );
+}
+
+/// A noncreature spell has no power or toughness (CR 208.3), so a chosen 0 never matches it.
+#[test]
+fn talion_noncreature_spell_has_no_power_or_toughness() {
+    assert_eq!(
+        talion_cast(&mut talion_choosing(0, &[]), "Divination"),
+        (0, 0)
+    );
+    assert_eq!(
+        talion_cast(&mut talion_choosing(3, &[]), "Divination"),
+        (2, 1)
+    );
+}
+
+/// A Vehicle spell carries its printed power and toughness on the stack (CR 208.3), and
+/// each of them matches independently of mana value.
+#[test]
+fn talion_matches_a_vehicle_spells_power_and_toughness_independently() {
+    // Apocalypse Runner: mana value 4, 6/5.
+    for (chosen, expected) in [(6, (2, 1)), (5, (2, 1)), (4, (2, 1)), (7, (0, 0))] {
+        assert_eq!(
+            talion_cast(
+                &mut talion_choosing(chosen, &["Apocalypse Runner"]),
+                "Apocalypse Runner"
+            ),
+            expected,
+            "chosen {chosen}"
+        );
+    }
+}
+
+/// Rowan-style stacking: the second activation's discount adds to the first's
+/// ({X1} + {X2}), it does not replace it or double the larger one.
+#[test]
+fn will_scion_of_peace_stacks_both_activations_discounts() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_unfunded_setup(&[
+        "Will, Scion of Peace",
+        "Tough Cookie",
+        "Hinterland Sanctifier",
+        "Zetalpa, Primal Dawn",
+    ]);
+    let zetalpa = force_new_card_in_hand(&mut s, 0, "Zetalpa, Primal Dawn");
+    enter_and_settle(&mut s, "Hinterland Sanctifier");
+    let start = s.life(0);
+    enter_and_settle(&mut s, "Tough Cookie");
+    let first = s.life(0) - start;
+    assert!(first > 0, "Sanctifier gains life as the first X");
+    let will = activate_will(&mut s);
+    let food = crate::support::inspect::permanent_named(&s, "Food Token");
+    s.set_player_mana_pool(0, "11");
+    activate(&mut s, food, 0);
+    settle(&mut s);
+    let second = (s.life(0) - start) as usize;
+    s.game_mut().state.permanents[will].as_mut().unwrap().tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, will, 0);
+    settle(&mut s);
+    // {6}{W}{W}: both discounts (X1 + X2) come off the generic mana, not 2 * X2.
+    let generic = 6 - (first as usize + second);
+    let pool = |generic: usize| format!("{}WW", "1".repeat(generic));
+    assert!(castable_with_pool(&mut s, &pool(generic), zetalpa));
+    assert!(!castable_with_pool(&mut s, &pool(generic - 1), zetalpa));
+}
+
+/// CR 604.3: a characteristic-defining ability sets the power and toughness of a
+/// creature spell on the stack, so Talion sees `*` as the caster's nonland permanents.
+#[test]
+fn talion_reads_a_cda_creature_spells_power_on_the_stack() {
+    let setup = |chosen| {
+        let mut s = talion_choosing(chosen, &["Regal Bunnicorn"]);
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        s
+    };
+    // Regal Bunnicorn: mana value 2, `*`/`*` = 3 with three nonland permanents.
+    assert_eq!(talion_cast(&mut setup(3), "Regal Bunnicorn"), (2, 1));
+    assert_eq!(talion_cast(&mut setup(0), "Regal Bunnicorn"), (0, 0));
+}
+
+/// Yenna ready to activate at sorcery speed with `{2}` available, plus `others`
+/// on the battlefield under player 0 (and `foes` under player 1).
+fn yenna_with(others: &[&str], foes: &[&str]) -> (Scenario, PermanentId) {
+    let mut names = vec!["Yenna, Redtooth Regent"];
+    names.extend(others);
+    names.extend(foes);
+    let mut s = five_color_unfunded_setup(&names);
+    let yenna = s.force_permanent_on_battlefield(0, "Yenna, Redtooth Regent");
+    crate::support::game::clear_summoning_sickness(&mut s, yenna);
+    for name in others {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    for name in foes {
+        s.force_permanent_on_battlefield(1, name);
+    }
+    s.set_player_mana_pool(0, "11");
+    (s, yenna)
+}
+
+/// Whether Yenna's ability offers `target`: activate it and look at the target choices.
+fn yenna_offers(s: &mut Scenario, yenna: PermanentId, target: PermanentId) -> bool {
+    if !crate::support::play::offers_ability(s, yenna, 0) {
+        return false;
+    }
+    activate(s, yenna, 0);
+    has_action(
+        s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == target),
+    )
+}
+
+fn yenna_copy(s: &mut Scenario, yenna: PermanentId, name: &str) {
+    activate(s, yenna, 0);
+    s.choose_target_named(name);
+    pay_rest(s);
+    settle(s);
+}
+
+/// A unique-name enchantment is copied as a token; the tap cost stays paid.
+#[test]
+fn yenna_redtooth_regent_copies_an_enchantment_with_a_unique_name() {
+    let (mut s, yenna) = yenna_with(&["Honor of the Pure"], &[]);
+    yenna_copy(&mut s, yenna, "Honor of the Pure");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Honor of the Pure").len(),
+        2
+    );
+    assert!(
+        crate::support::inspect::tapped(&s, yenna),
+        "not an Aura: Yenna stays tapped"
+    );
+}
+
+/// CR 707.9b: Yenna copies Estrid's Invocation, which entered as a copy of Honor of
+/// the Pure, so the token is Honor of the Pure (copiable values include the copy effect).
+#[test]
+fn yenna_redtooth_regent_copy_of_a_copy_enchantment_is_the_copied_card() {
+    use crate::support::play::{cast_card, resolve_top};
+    let mut s = five_color_unfunded_setup(&[
+        "Yenna, Redtooth Regent",
+        "Honor of the Pure",
+        "Estrid's Invocation",
+        "Disenchant",
+    ]);
+    let yenna = s.force_permanent_on_battlefield(0, "Yenna, Redtooth Regent");
+    crate::support::game::clear_summoning_sickness(&mut s, yenna);
+    let honor = s.force_permanent_on_battlefield(0, "Honor of the Pure");
+    let invocation = force_new_card_in_hand(&mut s, 0, "Estrid's Invocation");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, invocation);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    settle(&mut s);
+    let copy = crate::support::inspect::permanent_of(&s, invocation).expect("entered");
+    assert_eq!(s.game().characteristics(copy).name, "Honor of the Pure");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Honor of the Pure").len(),
+        2
+    );
+    force_new_card_in_hand(&mut s, 0, "Disenchant");
+    s.set_player_mana_pool(0, "1W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(honor)));
+    settle(&mut s);
+    s.set_player_mana_pool(0, "11");
+    yenna_copy(&mut s, yenna, "Honor of the Pure");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Honor of the Pure").len(),
+        2,
+        "the original is gone; the Invocation copy and Yenna's token remain"
+    );
+}
+
+/// CR 707.2: counters on the original are not copiable values.
+#[test]
+fn yenna_redtooth_regent_token_copies_values_not_counters() {
+    use crate::support::game::set_counters;
+    use managym::state::permanent::CounterKind;
+    let (mut s, yenna) = yenna_with(&["Honor of the Pure"], &[]);
+    let honor = s.battlefield_permanents_named(0, "Honor of the Pure")[0];
+    set_counters(&mut s, honor, CounterKind::PlusOnePlusOne, 2);
+    yenna_copy(&mut s, yenna, "Honor of the Pure");
+    let named = s.battlefield_permanents_named(0, "Honor of the Pure");
+    assert_eq!(named.len(), 2);
+    let token = *named.iter().find(|id| **id != honor).unwrap();
+    assert_eq!(crate::support::inspect::counters(&s, honor), 2);
+    assert_eq!(crate::support::inspect::counters(&s, token), 0);
+}
+
+/// CR 201.2: another permanent you control with the target's name makes it illegal,
+/// even when that permanent is not an enchantment; an opponent's does not.
+#[test]
+fn yenna_redtooth_regent_refuses_a_name_you_control_twice_but_not_an_opponents() {
+    let (mut s, yenna) = yenna_with(&["Honor of the Pure", "Honor of the Pure"], &[]);
+    let honor = s.battlefield_permanents_named(0, "Honor of the Pure")[0];
+    assert!(
+        !yenna_offers(&mut s, yenna, honor),
+        "two Honors: neither is legal"
+    );
+
+    let anthem = "Anthem of Champions";
+    let honor = "Honor of the Pure";
+    let heroism = "Frontline Heroism";
+    for board in [
+        &[anthem, honor, anthem, heroism][..],
+        &[honor, anthem, anthem, heroism, anthem][..],
+    ] {
+        let (mut s, yenna) = yenna_with(board, &[honor]);
+        let expected = [honor, heroism]
+            .map(|name| Target::Permanent(s.battlefield_permanents_named(0, name)[0]));
+        activate(&mut s, yenna, 0);
+        assert_eq!(
+            crate::support::inspect::offered_targets(&s),
+            expected,
+            "all Anthems are excluded and the opponent's Honor does not count on {board:?}"
+        );
+    }
+}
+
+/// CR 201.2: the name is shared even when the other permanent is not an enchantment.
+#[test]
+fn yenna_redtooth_regent_namesake_need_not_be_an_enchantment() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{card::CardType, effect::Modification};
+
+    let (mut s, yenna) = yenna_with(&["Honor of the Pure", "Honor of the Pure"], &[]);
+    let honors = s.battlefield_permanents_named(0, "Honor of the Pure");
+    until_end_of_turn(
+        &mut s,
+        honors[1],
+        Modification::RemoveTypes(vec![CardType::Enchantment]),
+    );
+    assert!(
+        !yenna_offers(&mut s, yenna, honors[0]),
+        "a non-enchantment namesake still blocks the target"
+    );
+}
+
+/// CR 201.2b: a Room with both doors unlocked shares a name with a Room that has
+/// only one of them unlocked, so neither is a legal target.
+#[test]
+fn yenna_redtooth_regent_refuses_rooms_sharing_an_unlocked_door_name() {
+    use managym::state::permanent::Designation;
+
+    let (mut s, yenna) = yenna_with(
+        &[
+            "Roaring Furnace // Steaming Sauna",
+            "Roaring Furnace // Steaming Sauna",
+        ],
+        &[],
+    );
+    let rooms = s.battlefield_permanents_named(0, "Roaring Furnace // Steaming Sauna");
+    for (index, room) in rooms.iter().enumerate() {
+        let room = s.game_mut().state.permanents[*room].as_mut().unwrap();
+        room.set_designation(Designation::LeftDoorUnlocked, true);
+        room.set_designation(Designation::RightDoorUnlocked, index == 0);
+    }
+    assert!(!yenna_offers(&mut s, yenna, rooms[0]), "both doors vs one");
+    assert!(!yenna_offers(&mut s, yenna, rooms[1]), "one door vs both");
+}
+
+/// CR 608.2b: a namesake that appears in response makes the target illegal, so the
+/// ability does nothing on resolution.
+#[test]
+fn yenna_redtooth_regent_fizzles_when_a_namesake_appears_in_response() {
+    let (mut s, yenna) = yenna_with(&["Nowhere to Run"], &[]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.allow_priority_floats();
+    activate(&mut s, yenna, 0);
+    s.choose_target_named("Nowhere to Run");
+    let second = force_new_card_in_hand(&mut s, 0, "Nowhere to Run");
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, second);
+    resolve_choosing(&mut s, None, 0);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Nowhere to Run").len(),
+        2,
+        "no token: the target became illegal"
+    );
+}
+
+fn attach_pacifism(s: &mut Scenario, host: PermanentId) -> PermanentId {
+    use managym::state::game_object::AttachmentTarget;
+    let aura = s.battlefield_permanents_named(0, "Pacifism")[0];
+    let object = card_of(s, host);
+    s.game_mut().state.permanents[aura]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(object));
+    aura
+}
+
+/// CR 303.4g: an Aura token with no legal host is not created, so Yenna stays tapped.
+#[test]
+fn yenna_redtooth_regent_aura_copy_with_no_legal_host_is_not_created() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{
+        card::{SourceQuality, StaticAbility},
+        effect::Modification,
+        mana::Color,
+    };
+
+    let (mut s, yenna) = yenna_with(&["Pacifism"], &[]);
+    let pacifism = attach_pacifism(&mut s, yenna);
+    // The original turns blue (not a copiable value), so it stays on Yenna while
+    // the white copy would be illegal there.
+    until_end_of_turn(
+        &mut s,
+        pacifism,
+        Modification::SetColors([Color::Blue].into()),
+    );
+    until_end_of_turn(
+        &mut s,
+        yenna,
+        Modification::GrantStatic(Box::new(StaticAbility::Protection(SourceQuality::Color(
+            Color::White,
+        )))),
+    );
+    yenna_copy(&mut s, yenna, "Pacifism");
+    assert_eq!(s.battlefield_permanents_named(0, "Pacifism").len(), 1);
+    assert!(
+        crate::support::inspect::tapped(&s, yenna),
+        "no Aura entered: Yenna stays tapped"
+    );
+}
+
+/// The token is not legendary, so the legend rule leaves both (CR 707.2).
+#[test]
+fn yenna_redtooth_regent_copy_of_a_legendary_enchantment_is_not_legendary() {
+    let (mut s, yenna) = yenna_with(&["Way of the Pyromancer"], &[]);
+    yenna_copy(&mut s, yenna, "Way of the Pyromancer");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Way of the Pyromancer")
+            .len(),
+        2
+    );
+    let token = s.battlefield_permanents_named(0, "Way of the Pyromancer")[1];
+    assert!(!s.game().characteristics(token).is_legendary);
+}
+
+/// An Aura token chooses its host without targeting (CR 303.4f); Yenna untaps and scries 2.
+#[test]
+fn yenna_redtooth_regent_aura_copy_attaches_untaps_yenna_and_scries() {
+    let (mut s, yenna) = yenna_with(&["Pacifism"], &[]);
+    attach_pacifism(&mut s, yenna);
+    let before = s.zone_size(0, ZoneType::Library);
+    yenna_copy(&mut s, yenna, "Pacifism");
+    assert_eq!(s.battlefield_permanents_named(0, "Pacifism").len(), 2);
+    assert!(
+        !crate::support::inspect::tapped(&s, yenna),
+        "Aura copy untaps Yenna"
+    );
+    assert_eq!(
+        s.zone_size(0, ZoneType::Library),
+        before,
+        "scry keeps the library size"
+    );
+}
+
+/// CR 303.4f: the Aura token's host is chosen as it enters, not targeted, so a
+/// shrouded creature can still be enchanted.
+#[test]
+fn yenna_redtooth_regent_aura_copy_may_enchant_a_shroud_host() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{card::Keywords, effect::Modification};
+
+    let (mut s, yenna) = yenna_with(&["Pacifism"], &[]);
+    until_end_of_turn(
+        &mut s,
+        yenna,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Shroud])),
+    );
+    attach_pacifism(&mut s, yenna);
+    yenna_copy(&mut s, yenna, "Pacifism");
+    let pacifisms = s.battlefield_permanents_named(0, "Pacifism");
+    assert_eq!(pacifisms.len(), 2);
+    for aura in pacifisms {
+        assert!(
+            s.game().state.permanents[aura]
+                .as_ref()
+                .unwrap()
+                .attached_to
+                .is_some(),
+            "both Auras are attached"
+        );
+    }
+}
+
+#[test]
+fn tangled_colony_leaves_a_rat_for_each_damage_dealt_to_it() {
+    let mut s = five_color_setup(&["Tangled Colony", "Lightning Bolt"]);
+    let colony = s.force_permanent_on_battlefield(0, "Tangled Colony");
+    cast_named_and_settle_target(&mut s, "Lightning Bolt", colony);
+    assert!(s
+        .battlefield_permanents_named(0, "Tangled Colony")
+        .is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 3);
+}
+
+#[test]
+fn tangled_colony_without_damage_leaves_no_rats() {
+    let mut s = five_color_setup(&["Tangled Colony", "Go for the Throat"]);
+    let colony = s.force_permanent_on_battlefield(0, "Tangled Colony");
+    cast_named_and_settle_target(&mut s, "Go for the Throat", colony);
+    assert!(s
+        .battlefield_permanents_named(0, "Tangled Colony")
+        .is_empty());
+    assert!(s.battlefield_permanents_named(0, "Rat Token").is_empty());
+}
+
+fn colony_with_seven_toughness(s: &mut Scenario) -> PermanentId {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::effect::Modification;
+
+    let colony = s.force_permanent_on_battlefield(0, "Tangled Colony");
+    until_end_of_turn(
+        s,
+        colony,
+        Modification::SetBasePt {
+            power: Some(3),
+            toughness: Some(7),
+        },
+    );
+    colony
+}
+
+#[test]
+fn tangled_colony_counts_damage_cumulatively_across_events() {
+    let mut s = five_color_setup(&[
+        "Tangled Colony",
+        "Lightning Bolt",
+        "Shock",
+        "Go for the Throat",
+    ]);
+    let colony = colony_with_seven_toughness(&mut s);
+    for spell in ["Lightning Bolt", "Shock"] {
+        cast_named_and_settle_target(&mut s, spell, colony);
+    }
+    assert_eq!(s.battlefield_permanents_named(0, "Tangled Colony").len(), 1);
+    cast_named_and_settle_target(&mut s, "Go for the Throat", colony);
+    assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 5);
+}
+
+/// Regeneration clears the marked damage, but the Colony still counts every
+/// damage event of the turn when it is later destroyed (CR 120.3, 701.19a).
+#[test]
+fn tangled_colony_regenerated_then_destroyed_still_counts_earlier_damage() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{card::ReplacementEffect, effect::Modification};
+
+    let mut s = five_color_setup(&[
+        "Tangled Colony",
+        "Lightning Bolt",
+        "Go for the Throat",
+        "Go for the Throat",
+    ]);
+    let colony = colony_with_seven_toughness(&mut s);
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Swamp");
+    }
+    cast_named_and_settle_target(&mut s, "Lightning Bolt", colony);
+    until_end_of_turn(
+        &mut s,
+        colony,
+        Modification::Replacement(Box::new(ReplacementEffect::Regenerate)),
+    );
+    cast_named_and_settle_target(&mut s, "Go for the Throat", colony);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Tangled Colony").len(),
+        1,
+        "regeneration replaces the destruction"
+    );
+    assert!(s.battlefield_permanents_named(0, "Rat Token").is_empty());
+    cast_named_and_settle_target(&mut s, "Go for the Throat", colony);
+    assert!(s
+        .battlefield_permanents_named(0, "Tangled Colony")
+        .is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Rat Token").len(),
+        3,
+        "the regenerated damage still counts"
+    );
+}
+
+#[test]
+fn tangled_colony_total_is_visible_then_forgotten_at_cleanup() {
+    use crate::support::inspect::observed;
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Tangled Colony", "Lightning Bolt"]);
+    let colony = colony_with_seven_toughness(&mut s);
+    cast_named_and_settle_target(&mut s, "Lightning Bolt", colony);
+    assert_eq!(observed(&s, colony).damage_received_this_turn, 3);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(observed(&s, colony).damage_received_this_turn, 0);
+}
+
+/// CR 702.80a: wither damage is still damage dealt, so the Colony that dies to
+/// the -1/-1 counters it caused still counts every point.
+#[test]
+fn tangled_colony_counts_wither_damage_that_dies_as_counters() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{card::Keywords, effect::Modification};
+
+    let mut s = five_color_setup(&["Bite Down", "Gray Ogre", "Tangled Colony"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Wither])),
+    );
+    s.force_permanent_on_battlefield(1, "Tangled Colony");
+    let bite = force_new_card_in_hand(&mut s, 0, "Bite Down");
+    cast_card(&mut s, bite);
+    s.choose_target_named("Gray Ogre");
+    s.choose_target_named("Tangled Colony");
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Tangled Colony")
+        .is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Rat Token").len(),
+        2,
+        "Gray Ogre deals 2"
+    );
+}
+
+/// -1/-1 counters placed by an effect are not damage: the Colony dies to them
+/// and leaves no Rats.
+#[test]
+fn tangled_colony_ignores_minus_counters_that_are_not_damage() {
+    use crate::support::game::set_counters;
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Tangled Colony", "Lightning Bolt"]);
+    let colony = s.force_permanent_on_battlefield(0, "Tangled Colony");
+    set_counters(&mut s, colony, CounterKind::MinusOneMinusOne, 9);
+    // Any resolution runs state-based actions.
+    crate::support::play::cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pay_and_settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Tangled Colony")
+        .is_empty());
+    assert!(s.battlefield_permanents_named(0, "Rat Token").is_empty());
+}
+
+/// Life lost earlier in the turn does not reduce what Will counts as gained.
+#[test]
+fn will_scion_of_peace_ignores_life_lost_this_turn() {
+    let mut s = five_color_unfunded_setup(&[
+        "Will, Scion of Peace",
+        "Tough Cookie",
+        "Serra Angel",
+        "Lightning Bolt",
+    ]);
+    let angel = force_new_card_in_hand(&mut s, 0, "Serra Angel");
+    gain_three_life_with_food(&mut s);
+    s.set_player_mana_pool(0, "R");
+    crate::support::play::cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    pay_and_settle(&mut s);
+    s.assert_life(0, 20);
+    activate_will(&mut s);
+    assert!(
+        castable_with_pool(&mut s, "WW", angel),
+        "3 gained, 3 lost still discounts {{3}}"
+    );
+}
+
+/// The discount changes what is paid, never the spell's mana value.
+#[test]
+fn will_scion_of_peace_leaves_mana_value_unchanged() {
+    let mut s = five_color_unfunded_setup(&["Will, Scion of Peace", "Tough Cookie", "Serra Angel"]);
+    let angel = force_new_card_in_hand(&mut s, 0, "Serra Angel");
+    gain_three_life_with_food(&mut s);
+    activate_will(&mut s);
+    assert!(castable_with_pool(&mut s, "WW", angel));
+    s.set_player_mana_pool(0, "WW");
+    cast_card(&mut s, angel);
+    pay_rest(&mut s);
+    let on_stack = now(&s, angel);
+    assert_eq!(s.game().state[on_stack].mana_value_with_x(0), 5);
+    settle(&mut s);
+}
+
+/// Wrath-style removal kills Totentanz and the Ogre together: a Rat for each.
+#[test]
+fn totentanz_triggers_for_each_nontoken_creature_dying_with_it() {
+    let mut s = five_color_setup(&["Totentanz, Swarm Piper", "Gray Ogre", "Day of Judgment"]);
+    s.force_permanent_on_battlefield(0, "Totentanz, Swarm Piper");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::play::cast(&mut s, "Day of Judgment");
+    pay_and_settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 2);
+}
+
+/// A leaving Aura-holder triggers nothing: the Aura falls off afterwards, not with it.
+fn aura_host_dies_to_bolt(host: &str) -> Scenario {
+    let mut s = five_color_setup(&[host, "Pacifism", "Lightning Bolt"]);
+    let host_id = s.force_permanent_on_battlefield(0, host);
+    s.force_permanent_on_battlefield(0, "Pacifism");
+    attach_pacifism(&mut s, host_id);
+    crate::support::play::cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(host_id)));
+    pay_and_settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, host).is_empty());
+    s
+}
+
+#[test]
+fn warehouse_tabby_ignores_an_aura_that_leaves_with_it() {
+    let s = aura_host_dies_to_bolt("Warehouse Tabby");
+    assert!(s.battlefield_permanents_named(0, "Rat Token").is_empty());
+}
+
+#[test]
+fn wicked_visitor_ignores_an_aura_that_leaves_with_it() {
+    let s = aura_host_dies_to_bolt("Wicked Visitor");
+    s.assert_life(1, 20);
+}
+
+/// An Adventurer card in the graveyard is a creature card, so bargain returns nothing.
+#[test]
+fn tenacious_tomeseeker_cannot_return_an_adventurer_from_the_graveyard() {
+    let mut s = five_color_setup(&["Tenacious Tomeseeker", "Bonecrusher Giant"]);
+    let giant = crate::support::game::plant_in_graveyard(&mut s, 0, "Bonecrusher Giant");
+    saproling(&mut s);
+    cast_bargained(&mut s, "Tenacious Tomeseeker", true);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, giant)), Some(ZoneType::Graveyard));
+}
+
+fn tapped_catapult_with_bolt_cast(extra: &[&str]) -> (Scenario, PermanentId, ObjectId) {
+    use crate::support::{game::clear_summoning_sickness, inspect::tapped};
+    let mut names = vec!["Unruly Catapult", "Lightning Bolt"];
+    names.extend(extra);
+    let mut s = five_color_setup(&names);
+    let catapult = s.force_permanent_on_battlefield(0, "Unruly Catapult");
+    clear_summoning_sickness(&mut s, catapult);
+    activate(&mut s, catapult, 0);
+    settle(&mut s);
+    assert!(tapped(&s, catapult));
+    let bolt = crate::support::play::cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pay_rest(&mut s);
+    (s, catapult, bolt)
+}
+
+/// The trigger resolves first; before the spell resolves, the Catapult is untapped and usable.
+#[test]
+fn unruly_catapult_untaps_before_the_spell_resolves_and_can_activate_in_between() {
+    use crate::support::{inspect::tapped, play::resolve_top};
+    let (mut s, catapult, _) = tapped_catapult_with_bolt_cast(&[]);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the spell is still on the stack"
+    );
+    assert!(!tapped(&s, catapult));
+    s.assert_life(1, 19);
+    activate(&mut s, catapult, 0);
+    resolve_top(&mut s);
+    s.assert_life(1, 18);
+    settle(&mut s);
+    s.assert_life(1, 15);
+}
+
+/// The trigger is independent of the spell that caused it: countering the spell does not stop it.
+#[test]
+fn unruly_catapult_untaps_even_if_the_spell_is_countered() {
+    use crate::support::{inspect::tapped, play::cast};
+    let (mut s, catapult, bolt) = tapped_catapult_with_bolt_cast(&["Counterspell"]);
+    cast(&mut s, "Counterspell");
+    assert!(s.choose_target(Target::StackSpell(now(&s, bolt))));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(!tapped(&s, catapult));
+    s.assert_life(1, 19);
+}
+
+/// Blocked is a fact about combat, not a restriction re-checked later: activating
+/// afterwards leaves the Outrider blocked.
+#[test]
+fn verdant_outrider_stays_blocked_when_activated_after_the_block() {
+    use crate::support::game::{clear_summoning_sickness, combat_priority_setup};
+    let mut s = combat_priority_setup(&["Verdant Outrider", "Gray Ogre"]);
+    let outrider = s.force_permanent_on_battlefield(0, "Verdant Outrider");
+    clear_summoning_sickness(&mut s, outrider);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert_eq!(
+        attack_and_block(&mut s, outrider, ogre, &[]),
+        Vec::<bool>::new()
+    );
+    s.set_player_mana_pool(0, "20GGGG");
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    activate(&mut s, outrider, 0);
+    pay_and_settle(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    assert!(crate::support::inspect::observed(&s, outrider).blocked);
+}
+
+/// The entry choice runs from 1 to 10 inclusive.
+#[test]
+fn talion_the_kindly_lord_offers_every_number_from_one_through_ten() {
+    let mut s = five_color_setup(&["Talion, the Kindly Lord"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Talion, the Kindly Lord");
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let labels: Vec<_> = frame.offers.iter().map(|o| o.label.clone()).collect();
+    let expected: Vec<String> = (1..=10).map(|n| format!("Choose {n}")).collect();
+    assert_eq!(labels, expected);
+}
+
+/// An X spell's mana value uses the announced X while it is on the stack (CR 202.3b).
+#[test]
+fn talion_the_kindly_lord_uses_the_announced_x_for_mana_value() {
+    for (x, triggers) in [(2, true), (1, false)] {
+        let mut s = talion_choosing(3, &["Subterranean Tremors"]);
+        let (life, cards) = (s.life(0), hand(&s, 1).len());
+        let card = force_new_card_in_hand(&mut s, 0, "Subterranean Tremors");
+        cast_card(&mut s, card);
+        crate::support::play::choose_mode(&mut s, x);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(life - s.life(0), if triggers { 2 } else { 0 }, "X = {x}");
+        assert_eq!(hand(&s, 1).len() - cards, usize::from(triggers), "X = {x}");
+    }
+}
+
+/// The copy's own enters-the-battlefield trigger fires when the token enters.
+#[test]
+fn yenna_redtooth_regent_copy_triggers_the_enchantments_enters_ability() {
+    let (mut s, yenna) = yenna_with(&["Frontline Heroism"], &[]);
+    assert!(s
+        .battlefield_permanents_named(0, "Soldier Token")
+        .is_empty());
+    yenna_copy(&mut s, yenna, "Frontline Heroism");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Frontline Heroism").len(),
+        2
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 1);
 }
 
 /// An animated Soulstone Sanctuary is both a land and a creature, so the

@@ -3210,6 +3210,10 @@ pub enum ObjectProperty {
     /// How many of a Room's doors are unlocked, `0..=2` (CR 709.5); any
     /// other object has none.
     UnlockedDoors,
+    /// Total damage dealt to it this turn, however it was dealt: marked,
+    /// as -1/-1 counters, or to a noncreature permanent. Regeneration does
+    /// not erase it (CR 120.3, 701.19a).
+    DamageDealtThisTurn,
 }
 
 #[derive(

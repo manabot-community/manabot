@@ -249,6 +249,7 @@ object_history_bits! {
     GRAVEYARD_ORDER = 19,
     DAMAGE_CONTROLLERS = 20,
     DAMAGE_DEALT_LOG = 21,
+    DAMAGE_RECEIVED_AMOUNT = 22,
 }
 
 impl HistoryMask {
@@ -464,6 +465,7 @@ mod tests {
             (HistoryMask::DAMAGE_CONTROLLERS, "neo.kumano_faces_kakkazan"),
             (HistoryMask::COMBAT_HITS, "fin.blitzball"),
             (HistoryMask::CREWED, "fin.balthier_and_fran"),
+            (HistoryMask::DAMAGE_RECEIVED_AMOUNT, "woe.tangled_colony"),
             (
                 HistoryMask::GRAVEYARD_ARRIVAL,
                 "msh.night_nurse_healer_of_heroes",
