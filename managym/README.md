@@ -218,17 +218,20 @@ are in the [README](../README.md#contracts-the-code-enforces).
 
 1. **`src/agent/`**: RL-facing API (`Env`, action spaces, observations)
 2. **`src/flow/`**: Game progression (turns, priority, combat)
-3. **`state/`**: the `managym-state` crate — rules vocabulary, game-state
-   types (cards, zones, mana, effects) and `CardSets`, re-exported here as `managym::state`;
-   **`src/state/`** adds players, decks and the canonical match-state hash
+3. **`state/`**: the `managym-state` crate — rules vocabulary, interned symbols
+   (`symbol.rs`), compiled predicates (`predicate.rs`), game-state types (cards,
+   zones, mana, effects, dungeons) and `CardSets`, re-exported here as
+   `managym::state`; **`src/state/`** adds players, decks and the canonical
+   match-state hash
 4. **`cards/`** holds first-printing authoring JSON files in `data/<set>.json`,
-   plus `data/tokens.json`, `data/emblems.json`, and `data/meld_results.json`.
-   At build time, `cards/build.rs` validates every file and compiles a compact
-   binary catalog blob (`OUT_DIR/cards.bin`) embedded via `include_bytes!` and
-   decoded once into `OnceLock`. `managym-cards` exports the link-time
-   `managym_card_sets() -> CardSets` provider alongside `src/printings/` and
-   `src/collation/`. The engine's `ContentPack` reads the definitions and
-   printing indexes through that provider.
+   plus `data/tokens.json`, `data/emblems.json`, `data/meld_results.json`, and
+   `data/dungeons.json`. At build time, `cards/build.rs` validates every file
+   and compiles compact binary catalog blobs (`OUT_DIR/cards.bin`,
+   `tokens.bin`, `emblems.bin`, `meld_results.bin`, `dungeons.bin`) embedded via
+   `include_bytes!` and decoded once into `OnceLock`. `managym-cards` exports
+   the link-time `managym_card_sets() -> CardSets` provider alongside
+   `src/printings/` and `src/collation/`. The engine's `ContentPack` reads the
+   definitions and printing indexes through that provider.
    **`src/cards/`** also holds rules fixtures, authored setups, pool support and
    learning tokens
 5. **`src/compiler/`**: Definition lowering (`lower.rs`) and dependency
@@ -262,11 +265,15 @@ cards: each is a `TokenDefinition` in `cards/data/tokens.json` with the same
 `PrintedCharacteristics`, keyed `token.*` and created by that key, with a
 Scryfall id unless it has no printing. Emblems live in `cards/data/emblems.json`
 (`emblem.*`), meld results live in `cards/data/meld_results.json` (supplied
-through `CardSets.meld_results`), and rules fixtures live in
+through `CardSets.meld_results`), dungeons live in `cards/data/dungeons.json`
+(supplied through `CardSets.dungeons`, validated at build time and kept outside
+`content_digest` on `0.4.x`), and rules fixtures live in
 `src/cards/fixtures.rs`.
 `ContentPack` registers every catalog row as an `ObjectDefinition` paired with
 its recorded `DefinitionKind` (`Card`, `BackFace`, `MeldResult`, `Token`,
-`Emblem`), `fixture` flag, and precomputed `CompiledFace` metadata. Read the
+`Emblem`), `CardLayout` (`Single`, `Transforming`, `Modal`, `Split`,
+`Adventure`, plus explicit `front_of_back` linkage instead of face-index
+arithmetic), `fixture` flag, and precomputed `CompiledFace` metadata. Read the
 row with `row(id)` or iterate `rows()`.
 Pool admission, state edits and Python consumers use this classification.
 
@@ -302,6 +309,28 @@ compute the requested facts from the actual face.
   Copies clear it (CR 707.10). `ResolutionStart` locks amounts such as
   `Modification::SpellCost` (CR 608.2h). `Continuous` reads such as damage
   floors use the live value at each event.
+- **Interned symbols (`state/src/symbol.rs`)**: `SubtypeId(u32)` indexes the
+  static CR `SUBTYPES` prefix (with a cold dynamic tail), `NameId(u32)` and
+  `ObjectNames([NameId; 2])` intern card and split-half names behind a
+  lock-free prefix seeded at `ContentPack::default()` (`NameId::EMPTY == 0`
+  never matches name predicates, CR 201.2a), and `SupertypeMask(u8)` packs
+  supertypes into one byte. `CounterKind` stays its 1-byte enum
+  (`Symbol::Counter(CounterKind)`). Serialization always resolves symbols back
+  to strings, and interned IDs never decide ordering.
+- **Compiled predicates (`state/src/predicate.rs`)**: `CardPredicate` lowers
+  the 55-field `0.4.x` `WirePredicate` into `{ domain: PredicateDomain, fast:
+  FastLeafMask, extra: Option<Box<PredicateExtra>> }` (`<= 64B` inline),
+  evaluated by one `PredicateTarget` trait across battlefield, LKI, and printed
+  cards. `WirePredicate` keeps `0.4.x` JSON, `CatalogBin`, `content_digest`,
+  and `CatalogTokens` unchanged (including `"dealt_damage_this_turn"` for
+  Rust's `was_dealt_damage_this_turn`).
+- **Object forms and intrinsic rules**: `Object.form` (`Option<Box<ObjectForm>>`)
+  splits non-default runtime forms into explicit `CopiableForm`, `Orientation`,
+  `Option<FaceDownForm>`, and `Option<Arc<ValueChoice>>` sum types (`None`
+  strictly means an ordinary face-up front-face printing). Rules-owned triggers
+  use `TriggerCarrier::Intrinsic(IntrinsicRule)` (`SiegeDefeat`, `Decayed`,
+  `SpeedIncrease`, `MonarchDraw`, `MonarchCombatDamage`) while preserving v61
+  wire serialization.
 
 In a game every object has a kind (`ObjectKind::Card`, `Token`, `Emblem` or
 `Copy`): a token is never
