@@ -10918,6 +10918,29 @@ fn reluctant_role_model_moves_a_dying_creatures_counters() {
 }
 
 #[test]
+fn reluctant_role_model_moves_its_own_counters_when_it_dies() {
+    let mut s = five_color_unfunded_setup(&["Reluctant Role Model", "Gray Ogre", "Lightning Bolt"]);
+    let model = s.force_permanent_on_battlefield(0, "Reluctant Role Model");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, model, CounterKind::PlusOnePlusOne, 1);
+    bolt(&mut s, model);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+}
+
+#[test]
+fn reluctant_role_model_alone_with_counters_has_no_target() {
+    let mut s = five_color_unfunded_setup(&["Reluctant Role Model", "Lightning Bolt"]);
+    let model = s.force_permanent_on_battlefield(0, "Reluctant Role Model");
+    set_counters(&mut s, model, CounterKind::PlusOnePlusOne, 1);
+    bolt(&mut s, model);
+    settle(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+}
+
+#[test]
 fn reluctant_role_model_ignores_a_creature_without_counters() {
     let mut s = five_color_unfunded_setup(&["Reluctant Role Model", "Gray Ogre", "Lightning Bolt"]);
     s.force_permanent_on_battlefield(0, "Reluctant Role Model");
