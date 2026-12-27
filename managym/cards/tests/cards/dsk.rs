@@ -11354,6 +11354,38 @@ mod richer_rooms {
         }
     }
 
+    /// Wizards ruling: with delirium, damage divided among targets is divided
+    /// first and then each part doubles (Fire's 1 + 1 becomes 2 + 2).
+    #[test]
+    fn rollercrusher_ride_doubles_each_part_of_damage_divided_beforehand() {
+        use crate::support::play::cast_profile;
+        let mut s = five_color_unfunded_setup(&[
+            RIDE,
+            "Fire // Ice",
+            "Gray Ogre",
+            "Hill Giant",
+            "Walking Ballista",
+            "Lava Dart",
+            "Forest",
+        ]);
+        for n in ["Hill Giant", "Walking Ballista", "Lava Dart", "Forest"] {
+            plant_in_graveyard(&mut s, 0, n);
+        }
+        s.force_permanent_on_battlefield(0, RIDE);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = move_to_hand(&mut s, "Fire // Ice");
+        s.set_player_mana_pool(0, "1R");
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        while s.action_space().kind != ActionSpaceKind::Priority {
+            s.step_action(0);
+        }
+        settle(&mut s);
+        s.assert_life(1, 20 - 2);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    }
+
     #[test]
     fn meathook_massacre_ii_returns_your_dying_creature_for_three_life() {
         let mut s = five_color_unfunded_setup(&[MASSACRE, "Hill Giant"]);
