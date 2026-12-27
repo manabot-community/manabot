@@ -1371,8 +1371,9 @@ graveyard restores Monica Rambeau.
 
 `TriggerCondition::Transforms` can match the permanent's resulting characteristics
 through a `CardPredicate`. Huntmaster of the Fells uses one ability for entry
-and for transforming back into its named front face. Both Werewolf upkeep
-wordings read `EffectValue::TurnHistory` from the same cast records. The front
+and for transforming back into its named front face. Use `"face_down": true`
+in a permanent predicate to match face-down status (CR 110.5, 708.2).
+Both Werewolf upkeep wordings read `EffectValue::TurnHistory` from the same cast records. The front
 checks the sum across players, and the back checks the most spells any one
 player cast during the preceding turn. The cast record also identifies that
 turn's active player, including when an extra turn keeps the same player active.
@@ -4417,7 +4418,9 @@ Use `{"Activated": {"source": <predicate>}}` for abilities of matching sources.
 `Only` list. After binding, an activation predicate can read only the card
 types, subtypes, and colors captured at activation.
 [Cargo Ship](../managym/cards/data/fin.json) uses `{"card_type": "Artifact"}`
-for both `Spell` and `Activated` spending.
+for both `Spell` and `Activated` spending. Include `"UnlockDoor"` or
+`"TurnFaceUp"` in `Only` to permit the corresponding special action
+(CR 116.2b, 116.2k).
 
 For subtype restrictions, list `{"Spell": {"subtype": "Angel"}}` or both
 `{"Spell": {"subtype": "Ally"}}` and `{"Activated": {"source": {"subtype": "Ally"}}}`

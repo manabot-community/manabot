@@ -2358,7 +2358,7 @@
           "label": "Pass priority"
         }
       ],
-      "digest": "7e6c133a040a36501623556ecbff2e966aca8232d9a55e20affc8edcf68a58f5",
+      "digest": "3288a32a6f7bfb672128139cc1320900e02da0d5a2fda4dcd81db824f499b4b6",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.discard",
@@ -2533,7 +2533,8 @@
             "turn_history": {
               "cards_drawn": 1,
               "combat_phases": 1,
-              "end_steps": 1
+              "end_steps": 1,
+              "postcombat_mains": 1
             },
             "hand": [
               {
@@ -3083,7 +3084,7 @@
           "version": "2.0.0",
           "manifest_sha256": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d"
         },
-        "frame_hash": "287e56c62bd1896fcb0b503d73641f5a470b6415d10bacca7170ca1c0ad15166"
+        "frame_hash": "8661900d8195f5f189c4512a20c9e9f3999acfa8afc6e0f4f481805ebc424157"
       }
     },
     "DECLARE_BLOCKER": {

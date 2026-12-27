@@ -3316,7 +3316,7 @@ fn run(
         let private = matches!(
             (recipe.state.as_str(), checkpoint),
             ("footage-manifests" | "transformation-zones", "priority")
-                | ("taste-exile" | "jar-hands", "settled")
+                | ("taste-exile" | "jar-hands" | "doomsday-exile", "settled")
                 | ("debut-library", "first")
                 | ("courier-return", "priority")
                 | ("woe-johann", "priority")
@@ -3334,6 +3334,7 @@ fn run(
                 "trawler-triggers"
                     | "valiant-history"
                     | "footage-manifests"
+                    | "doomsday-exile"
                     | "transformation-zones"
             );
         if layer == "hypothesize" && !private && !split
@@ -4353,6 +4354,26 @@ mod tests {
             "eagles-kicked-bounce",
         ] {
             assert_choices_at_every_size(name);
+        }
+    }
+
+    #[test]
+    fn dsk_creature_boards_reach_their_choices_at_every_size() {
+        for state in dsk_creatures::STATES {
+            assert_choices_at_every_size(state.name);
+        }
+    }
+
+    #[test]
+    fn fear_of_abduction_offers_every_exile_without_copying_sources_per_creature() {
+        for name in ["abduction-scions", "abduction-cradle"] {
+            let root = build(&recipe(name, 16));
+            benchmark_payments::reset();
+            let exile = follow(&root, &[("cast", 0)]);
+            let work = benchmark_payments::snapshot();
+            assert_eq!(exile.action_count().unwrap(), 16);
+            assert_eq!(work.reserved_source_copies, 0, "{name}");
+            assert_eq!(work.coupled_forks, 0, "{name}");
         }
     }
 

@@ -520,6 +520,7 @@ fn public_facts_step_counters_fold_passes_but_scheduled_end_steps_cut() {
         game.record_public_pass(seat);
         game.record_public_pass(other);
         game.state.turn.history[seat.0].combat_phases += 1;
+        game.state.turn.history[seat.0].postcombat_mains += 1;
         game.state.turn.history[seat.0].end_steps += 1;
         game.state.turn.current_phase = 4;
         game.record_public_pass(seat);

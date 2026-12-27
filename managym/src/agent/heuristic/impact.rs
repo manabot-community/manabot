@@ -1175,13 +1175,13 @@ fn observed_predicate_atoms(
         check(match flag {
             EvenManaValue => Some(mana_value.is_none_or(|n| n.is_multiple_of(2))),
             Discarded => Some(permanent.is_none()),
+            FaceDown => Some(permanent.is_some_and(|p| p.face_down)),
             _ => permanent.and_then(|p| {
                 Some(match flag {
                     ToughnessGreaterThanPower => p.toughness > p.power,
                     Entered => p.entered_this_turn,
                     Tapped => p.tapped,
                     Untapped => !p.tapped,
-                    FaceDown => p.face_down,
                     Attacking => p.attacking,
                     Attacked => p.attacked_this_turn,
                     WasDealtDamageThisTurn => p.dealt_damage_this_turn,
@@ -1293,6 +1293,16 @@ fn types_match(c: &CharacteristicsData, rule: &CardPredicate, creature: bool) ->
 #[cfg(test)]
 mod predicate_tests {
     use super::*;
+
+    #[test]
+    fn heuristic_face_down_predicate_requires_a_face_down_permanent() {
+        let rule = CardPredicate::default().with(|fields| fields.face_down = true);
+        let mut p = PermanentData::default();
+        assert!(!observed_predicate(&rule, &p.characteristics, None, None));
+        assert!(!predicate(&p, &rule));
+        p.face_down = true;
+        assert!(predicate(&p, &rule));
+    }
 
     #[test]
     fn heuristic_predicate_keeps_an_exclusion_with_unknown_facts_possible() {

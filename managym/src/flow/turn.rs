@@ -299,6 +299,13 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub end_steps: u16,
+    /// Postcombat main phases begun during this player's turn (CR 500.8,
+    /// 500.11, 505.1a): the first is the turn's second main phase and later
+    /// ones are additional main phases, which are not "your second main
+    /// phase".
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub postcombat_mains: u16,
     /// This player has flipped a coin this turn (CR 705), whether or not
     /// their flip was replaced.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1534,7 +1541,10 @@ impl TurnState {
         self.crewed_this_turn.clear();
         self.counters_put_this_turn.clear();
         self.targeted_this_turn.clear();
-        let history = std::mem::take(&mut self.history);
+        let mut history = std::mem::take(&mut self.history);
+        // Only the current turn reads the main-phase count. Keep it out of
+        // completed-turn history so it does not change later replay digests.
+        history[self.active_player.0].postcombat_mains = 0;
         self.graveyard_arrivals.clear();
         self.drawn_this_turn.clear();
         self.entered_this_turn.clear();

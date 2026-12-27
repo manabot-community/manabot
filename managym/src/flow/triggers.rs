@@ -711,7 +711,7 @@ pub(super) fn turn_step(step: StepKind) -> Option<TurnStep> {
         StepKind::BeginningOfCombat => Some(TurnStep::Combat),
         StepKind::End => Some(TurnStep::End),
         StepKind::EndOfCombat => Some(TurnStep::EndOfCombat),
-        StepKind::PostcombatMain => Some(TurnStep::SecondMain),
+        StepKind::PostcombatMain => Some(TurnStep::PostcombatMain),
         StepKind::Cleanup => Some(TurnStep::Cleanup),
         _ => None,
     }
@@ -5540,9 +5540,17 @@ impl Game {
                 },
                 GameEvent::StepStarted { step: started },
             ) => {
-                turn_step(*started) == Some(*step)
+                let active = self.active_player();
+                let step_matches = match *step {
+                    TurnStep::SecondMain => {
+                        *started == StepKind::PostcombatMain
+                            && self.state.turn.history[active.0].postcombat_mains == 1
+                    }
+                    step => turn_step(*started) == Some(step),
+                };
+                step_matches
                     && if *chosen_player {
-                        self.source_chosen_player(source_object) == Some(self.active_player())
+                        self.source_chosen_player(source_object) == Some(active)
                     } else if *attached_controller {
                         let host_controller = || {
                             let aura = self.lookup_current_permanent(source_object).ok()?;
@@ -5551,9 +5559,9 @@ impl Game {
                         };
                         self.enchanted_player(source_object)
                             .or_else(host_controller)
-                            == Some(self.active_player())
+                            == Some(active)
                     } else {
-                        whose.includes(source_controller, self.active_player())
+                        whose.includes(source_controller, active)
                     }
             }
             (TriggerCondition::Performs { who, any_of }, _) => {

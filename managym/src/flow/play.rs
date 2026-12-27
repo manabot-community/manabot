@@ -2865,6 +2865,18 @@ impl Game {
         let food;
         let (how, sacrifice, toward, asker) = if let Some((how, cost, toward)) = sacrifice {
             (how, cost, toward, Asker::Source(object))
+        } else if let Some(what) = extra.iter().find_map(|part| match part {
+            CostComponent::Exile { what, .. } => Some(what),
+            _ => None,
+        }) {
+            // CR 601.2g-h: reserve the chosen permanent against sacrifice, not taps.
+            let frame = self.cost_frame(player, Some(object));
+            let choices: Vec<_> = self
+                .select(what, &frame)
+                .into_iter()
+                .filter_map(|id| self.state.permanent_of(id))
+                .collect();
+            return payable(self, discarded, None, Some((&choices, 1, false)));
         } else if forage {
             if forage_by_exile(None) {
                 return true;
