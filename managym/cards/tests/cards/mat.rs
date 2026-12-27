@@ -374,9 +374,10 @@ fn calix_copy_of_an_aura_attaches_without_targeting() {
     pass_until(&mut s, ActionSpaceKind::PayOrNot);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     choose(&mut s, |_| true);
-    choose(&mut s, |a| {
-        matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == bogle)
-    });
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == bogle),
+    );
     settle(&mut s);
     let copy = s
         .battlefield_permanents_named(0, "Rancor")
@@ -384,7 +385,10 @@ fn calix_copy_of_an_aura_attaches_without_targeting() {
         .find(|p| *p != rancor)
         .expect("the copy entered");
     assert_eq!(
-        s.game().state.permanents[copy].as_ref().unwrap().attached_to,
+        s.game().state.permanents[copy]
+            .as_ref()
+            .unwrap()
+            .attached_to,
         Some(AttachmentTarget::Permanent(card_of(&s, bogle)))
     );
 }
