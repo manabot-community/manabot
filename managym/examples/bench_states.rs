@@ -3337,7 +3337,11 @@ fn run(
             continue;
         }
         let cast_targets = (recipe.state == "quality-targets" && checkpoint.starts_with("cast-"))
-            || (recipe.state == "fin_tiered_hand" && checkpoint == "ice-target");
+            || (recipe.state == "fin_tiered_hand" && checkpoint == "ice-target")
+            || (matches!(
+                recipe.state.as_str(),
+                "terror-bolt" | "terror-trail" | "terror-many" | "terror-single"
+            ) && checkpoint == "targets");
         if layer == "actions"
             && !cast_targets
             && !matches!(
@@ -3362,6 +3366,8 @@ fn run(
                         | "resolution-trigger"
                         | "resolution-entry"
                         | "resolve-batch"
+                        | "resolution-rabbit"
+                        | "resolution-anthem"
                         | "resolution-wipe"
                 ))
             || (layer == "step:land"

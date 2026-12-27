@@ -96,4 +96,5 @@ cohorts! {
     dsk_spells => "dsk_spells.rs",
     blb_creatures_2 => "blb_creatures_2.rs",
     blb_creatures_3 => "blb_creatures_3.rs",
+    cube_creature_interactions => "cube_creature_interactions.rs",
 }
