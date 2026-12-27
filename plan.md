@@ -240,3 +240,6 @@ Pass 15's proposed fix already exists: `choose_object` (coupled.rs ~1868) filter
 
 ## Pass 17 (decision: blocked)
 Passes 14-16 made no code progress on the Auto seed 5 step 131 hang (`CoupledSearch::visit_board` with Squandered Resources + Blood Moon/Calix/Fires boards). Needs instrumentation of which `sources_equivalent`/`interchangeable_permanents` clause rejects merging sacrificed lands in `choose_object` (coupled.rs ~1868), or a sample of the hung `four.py` process, before any edit. Tree clean; everything else in handoff is green (see Pass 13).
+
+## Pass 18 (review targets 1-3 done)
+Done: scryfall token.everywhere exception, PaidCouldProduce engine code reverted (cargo check workspace green), mh3.static_prison ruling now tested. Remaining: target 4 witnesses (Fires opponent-exile/CastDuringResolution in eld.rs; Calix hexproof host in mat.rs), then target 5 handoff (card roots, catalog, observability, extension rebuild, coverage/census scripts, seeded QA).
