@@ -1,17 +1,37 @@
-at: 47664f4c9a3fa8c2740061dfad60a15fe78d02ae
+at: 7c01c804e23112b4808525632ea04b20eb5f6cf0
 first:
-  - path: managym/src/flow/action.rs
-    why: play-grant sharing and priority enumeration core
+  - path: managym/state/src/payment.rs
+    why: append How::Revealed payment contribution variant
   - path: managym/src/flow/cast_permission.rs
-    why: permission scans skipped when unavailable
+    why: share Arc<PlayTerms> on PlayGrant and compact size guard
+  - path: managym/src/flow/payment.rs
+    why: record Reveal additional costs as How::Revealed
+  - path: managym/src/flow/resolution.rs
+    why: read paid Union/departed discards and hoist shared terms
+  - path: managym/src/flow/selection_sampling.rs
+    why: pin revealed cost cards in hidden-hand sampling
+  - path: managym/src/flow/action.rs
+    why: index grants lazily and screen unavailable faces early
   - path: managym/src/flow/play.rs
-    why: play routes and shared terms
+    why: direct play-cost screening and overlapping route pull
+  - path: managym/src/flow/statics.rs
+    why: fold instant-timing check onto explicit granted_flash
+  - path: managym/src/agent/continuation.rs
+    why: reuse projected trigger programs across equal frames
+  - path: managym/src/agent/ability_description.rs
+    why: reuse equal delayed trigger descriptions per face
   - path: managym/cards/data/dsk.json
-    why: 36 Duskmourn card definitions
+    why: 35 Duskmourn instant and sorcery definitions
+  - path: managym/cards/data/m13.json
+    why: Murder first-printing definition
+  - path: managym/cards/data/tokens.json
+    why: Glimmer and Gremlin token definitions
   - path: managym/cards/tests/cards/dsk.rs
-    why: per-card behavior tests
+    why: per-card and Oracle ruling witnesses for DSK 3
+  - path: managym/examples/bench_states/dsk_spells.rs
+    why: DSK spell stress-state benchmark cohort
 hide:
   - path: managym/tests/fixtures/
-    why: Scryfall, ruling and scenario data
+    why: Scryfall, Oracle ruling, Q&A, and external scenario ledgers
   - path: managym/cards/src/printings/
-    why: printing tables
+    why: regenerated printing tables
