@@ -14,3 +14,4 @@
 - Engine measurement retains the card-perf baseline and pairs the synced head with its actual parent 008d0a315 in a separate target directory because the NameId migration changed the measured path. Use the 16 GiB host's one-job Cargo override. Local probes and profiles stay in scratch.
 
 - Kept pass 1 opt-* logs intact and used keys-* for the same measurement sequence. Treat matching priority medians at 4/8 as parity.
+- WOE sync onto 46f928bdd: kept the sorted union of card definitions and both independent predicate callbacks for Yenna and Fires of Invention.

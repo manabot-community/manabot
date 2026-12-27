@@ -1,0 +1,23 @@
+at: c0ffa10c8de61ac5cedabe20a5d4c342584dbba8
+first:
+  - path: managym/cards/data/woe.json
+    why: The 26 new WOE creature definitions
+  - path: managym/cards/data/tokens.json
+    why: Sorcerer and Wicked Role tokens
+  - path: managym/state/src/predicate.rs
+    why: New predicate nodes the cards read
+  - path: managym/src/flow/resolution.rs
+    why: Multi-host Role token attachment
+  - path: managym/src/flow/statics.rs
+    why: Cost discounts and static effects
+  - path: managym/src/flow/turn.rs
+    why: Turn-scoped history tracking
+  - path: managym/cards/tests/
+    why: Directed tests per card
+hide:
+  - path: managym/tests/fixtures/
+    why: Regenerated Scryfall and ruling fixtures
+  - path: protocol/experience-v1.schema.json
+    why: Generated schema
+  - path: tests/public_api.json
+    why: Generated API snapshot

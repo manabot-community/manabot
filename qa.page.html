@@ -1,0 +1,13 @@
+<h1>QA: WOE 8 (26 creatures)</h1>
+<h2>Walked</h2>
+<ul>
+<li>Rebuilt the extension at HEAD 059796308 (release build, 2m55s).</li>
+<li>20 seeded games (5 decks of 5 or 6 new cards, 40 cards each, both ManaPayment modes, 2 seeds): all 20 reached game over. 0 exceptions, 0 cap hits. All 26 cards appeared in an offered action.</li>
+<li>Twisted Sewer-Witch with two Rats on board: ETB made a Rat token plus 3 Wicked Roles, one on each Rat. Each Rat gained +1/+1 (Azure Beastbinder 1/3 became 2/4). With only Human non-Rats, only the new token got a Role.</li>
+</ul>
+<h2>Not reached</h2>
+<ul>
+<li>Random play does not prove each card's branches. Those rest on the Rust directed tests. I did not run the Rust suite or the Academy conformance refresh.</li>
+<li>I did not play Wicked's life loss or Role replacement (CR 704.5y) end to end.</li>
+</ul>
+<h2>Broken</h2><p>Nothing found. No fixes made.</p>
