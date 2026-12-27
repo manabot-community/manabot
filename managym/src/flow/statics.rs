@@ -1645,7 +1645,7 @@ impl Game {
         {
             return None;
         }
-        let added = self.spell_creature_types(object);
+        let added = self.spell_creature_types(object, None);
         let new: Vec<_> = added.into_iter().filter(|t| !card.has_subtype(t)).collect();
         (!new.is_empty()).then(|| {
             let mut all = card.subtypes.clone();
@@ -2453,15 +2453,23 @@ impl Game {
         &types[player.0]
     }
 
-    /// Creature types a creature spell's controller's statics give it.
-    pub(crate) fn spell_creature_types(&self, object: ObjectId) -> Vec<String> {
-        // A departed spell without LKI keeps its owner from provenance (CR 400.7).
-        let controller = self.spell_controller(object).unwrap_or_else(|| {
-            self.state
-                .objects
-                .provenance(object)
-                .map_or_else(|| self.state[object].owner, |(_, owner, _)| owner)
-        });
+    /// Creature types a creature spell's controller's statics give it. A spell
+    /// not yet on the stack is controlled by `caster` (CR 601.2a); without one,
+    /// a departed spell without LKI keeps its owner from provenance (CR 400.7).
+    pub(crate) fn spell_creature_types(
+        &self,
+        object: ObjectId,
+        caster: Option<PlayerId>,
+    ) -> Vec<String> {
+        let controller = self
+            .spell_controller(object)
+            .or(caster)
+            .unwrap_or_else(|| {
+                self.state
+                    .objects
+                    .provenance(object)
+                    .map_or_else(|| self.state[object].owner, |(_, owner, _)| owner)
+            });
         self.off_battlefield_creature_types(controller)
     }
 
@@ -2695,7 +2703,7 @@ impl Game {
                 })
                 .unwrap_or_default()
         } else {
-            self.spell_creature_types(object)
+            self.spell_creature_types(object, None)
         }
     }
 

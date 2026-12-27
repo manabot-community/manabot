@@ -5212,7 +5212,7 @@ impl Game {
     ) -> Vec<TapUse> {
         // An assisting tap, another chosen cost, or a board that reads taps
         // can tell apart creatures that make the same mana.
-        let mana_only = self.unpriced_spell_cost(object, cast).is_some_and(|cost| {
+        let mana_only = self.unpriced_spell_cost(player, object, cast).is_some_and(|cost| {
             self.spell_help_source(object, cast, &cost)
                 .live(self, player)
                 .is_empty()
@@ -10160,7 +10160,7 @@ impl Game {
                 continue;
             }
             let cast = &Default::default();
-            let Some(cost) = self.unpriced_spell_cost(object_id, cast) else {
+            let Some(cost) = self.unpriced_spell_cost(player, object_id, cast) else {
                 continue;
             };
             let followup = if cost.monocolored_hybrid().is_empty()

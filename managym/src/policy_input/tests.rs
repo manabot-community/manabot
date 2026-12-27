@@ -14286,6 +14286,28 @@ fn a_food_gift_projects_to_every_consumer_and_the_food_activates() {
     assert_eq!(game.state.players[opponent.0].life, life + 3);
 }
 
+/// CR 601.2a, 613.1d: a creature spell is typed by whoever casts it, so a card
+/// the opponent owns, cast by Leyline's controller, gains the chosen type.
+#[test]
+fn leyline_of_transformation_types_a_foreign_cast_by_its_caster() {
+    use crate::state::permanent::ValueChoice;
+    let mut game = priority_fixture(&["Leyline of Transformation", "Gray Ogre"]);
+    let enemy_ogre = hand_card(&mut game, PlayerId(1), "Gray Ogre");
+    hand_card(&mut game, PlayerId(0), "Leyline of Transformation");
+    let leyline = game
+        .scenario_force_battlefield(PlayerId(0), "Leyline of Transformation", true)
+        .unwrap();
+    game.state.permanents[leyline].as_mut().unwrap().chosen =
+        Some(ValueChoice::CreatureType("Ally".into()).into());
+    game.scenario_refresh_priority().unwrap();
+    assert!(game.spell_creature_types(enemy_ogre, None).is_empty());
+    assert_eq!(
+        game.spell_creature_types(enemy_ogre, Some(PlayerId(0))),
+        ["Ally"]
+    );
+    assert!(game.spell_creature_types(enemy_ogre, Some(PlayerId(1))).is_empty());
+}
+
 /// CR 613.1d: a disclosed creature card in hand carries the type Leyline of
 /// Transformation adds, in both card-frame layouts, and the opponent's does not.
 #[test]

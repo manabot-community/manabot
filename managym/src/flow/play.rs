@@ -360,7 +360,7 @@ impl CastChoices {
                 card.kind(),
                 source.as_ref(),
                 game.global_added_colors(),
-                &game.spell_creature_types(object),
+                &game.spell_creature_types(object, None),
             )
         })
     }
@@ -407,7 +407,7 @@ impl CastChoices {
                         false,
                         source.as_ref(),
                         game.global_added_colors(),
-                        &game.spell_creature_types(object),
+                        &game.spell_creature_types(object, Some(prohibition.player)),
                     )
                 },
             )
@@ -1668,21 +1668,23 @@ impl Game {
     /// The mana obligation before hybrid choices that affect the total cost.
     pub(crate) fn unpriced_spell_cost(
         &self,
+        caster: PlayerId,
         object: ObjectId,
         cast: &CastChoices,
     ) -> Option<ManaCost> {
-        self.unpriced_spell_cost_with(object, cast, &self.spell_extra_costs(object, cast))
+        self.unpriced_spell_cost_with(caster, object, cast, &self.spell_extra_costs(object, cast))
     }
 
     /// The spell as announced (CR 601.2), with the creature types a global
     /// addition gives it (CR 613.1d; Leyline of Transformation).
     fn announced_spell_snapshot(
         &self,
+        caster: PlayerId,
         object: ObjectId,
         card: &Arc<PrintedCharacteristics>,
     ) -> SpellSnapshot {
         let added: Vec<_> = self
-            .spell_creature_types(object)
+            .spell_creature_types(object, Some(caster))
             .into_iter()
             .filter(|t| !card.has_subtype(t))
             .collect();
@@ -1698,6 +1700,7 @@ impl Game {
     /// [`Game::spell_cost_branches`], already computed by the caller.
     fn unpriced_spell_cost_with(
         &self,
+        caster: PlayerId,
         object: ObjectId,
         cast: &CastChoices,
         extra: &[CostComponent],
@@ -1706,7 +1709,7 @@ impl Game {
         let mut cost = self.casting_mana_cost(object, cast)?;
         cost.announce_x(cast.x);
         cost.purpose = SpendingContext::Cast {
-            spell: self.announced_spell_snapshot(object, card_ref),
+            spell: self.announced_spell_snapshot(caster, object, card_ref),
             from: self.casting_zone(object),
             x: cast.x,
             added_colors: self.global_added_colors(),
@@ -2559,7 +2562,7 @@ impl Game {
                 _ => 0,
             })
             .sum();
-        let cost = self.unpriced_spell_cost_with(object, cast, extra)?;
+        let cost = self.unpriced_spell_cost_with(player, object, cast, extra)?;
         // CR 702.194a: the creatures tapped for teamwork no longer make
         // mana, so the mana is checked on every board a teamwork payment can
         // leave.
@@ -4648,7 +4651,7 @@ impl Game {
         object: ObjectId,
         cast: &CastChoices,
     ) -> Option<[(Color, u8); 2]> {
-        let cost = self.unpriced_spell_cost(object, cast)?;
+        let cost = self.unpriced_spell_cost(player, object, cast)?;
         let announce_pairs = self.price_depends_on_hybrid_colors(player, object, cast, &cost);
         cost.hybrid_options(cast.hybrid.unwrap_or_default().count(), announce_pairs)
     }
@@ -4659,7 +4662,7 @@ impl Game {
         object: ObjectId,
         cast: &CastChoices,
     ) -> Option<(ManaCost, bool)> {
-        let cost = self.unpriced_spell_cost(object, cast)?;
+        let cost = self.unpriced_spell_cost(player, object, cast)?;
         let prefix = cast.hybrid.unwrap_or_default();
         let announce_pairs = self.price_depends_on_hybrid_colors(player, object, cast, &cost);
         let complete = cost
