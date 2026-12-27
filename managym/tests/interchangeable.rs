@@ -377,6 +377,7 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         cast_from: None,
         cast_keyword: None,
         gift_recipient: None,
+        cast_spell: None,
     });
     let mut receipt_b = managym::state::payment::PaymentReceipt::default();
     receipt_b.pay_life(2);
@@ -387,6 +388,7 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         cast_from: None,
         cast_keyword: None,
         gift_recipient: None,
+        cast_spell: None,
     });
     entry_game.state.permanents[p0]
         .as_mut()
@@ -409,6 +411,7 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         cast_from: None,
         cast_keyword: None,
         gift_recipient: None,
+        cast_spell: None,
     }));
     assert!(!entry_game.interchangeable(o0, o1));
 
@@ -425,6 +428,7 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
             cast_from: None,
             cast_keyword: None,
             gift_recipient: recipient,
+            cast_spell: None,
         }));
     }
     assert!(!gift_game.interchangeable(o0, o1));

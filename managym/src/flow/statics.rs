@@ -2439,7 +2439,7 @@ impl Game {
 
     /// A recorded event can still ask what its departed card was. Read the
     /// retained base and LKI independently of the object's later appearances.
-    pub(super) fn recorded_object_matches_predicate(
+    pub(crate) fn recorded_object_matches_predicate(
         &self,
         object: ObjectId,
         predicate: &CardPredicate,
@@ -2502,6 +2502,16 @@ impl Game {
         predicate: &CardPredicate,
         asker: Asker<'_>,
     ) -> bool {
+        // Exclude only the spell that became this permanent. Blinking or
+        // recasting creates a new object (CR 400.7).
+        if predicate.source_relation == Some(crate::state::predicate::SourceRelation::Other)
+            && asker
+                .object()
+                .and_then(|source| self.state.spell_entry(source))
+                .is_some_and(|entry| entry.cast_spell == Some(cast.object))
+        {
+            return false;
+        }
         self.recorded_spell_matches_predicate(cast.object, cast.profile, predicate, asker)
     }
 
@@ -3270,18 +3280,25 @@ impl Game {
         announced_x: Option<i32>,
         remembered: &[crate::state::binding::ObjectBinding],
     ) -> bool {
+        let has_frame = !remembered.is_empty() || matches!(triggering, Some(Target::StackSpell(_)));
         debug_assert!(
             condition.needs().fits(
                 ValueNeeds::SOURCE
                     .union(ValueNeeds::TRIGGERING)
+                    .union(ValueNeeds::FRAME.when(has_frame))
                     .union(ValueNeeds::ANNOUNCED_X.when(announced_x.is_some()))
                     .union(ValueNeeds::REMEMBERED.when(!remembered.is_empty()))
             ),
             "intervening-if condition needs more than its source and event: {condition:?}"
         );
-        // CR 603.4: the batch members are "those creatures" the condition reads.
-        let frame =
-            (!remembered.is_empty()).then(|| EffectFrame::for_remembered(controller, remembered));
+        // CR 603.4: the batch members are "those creatures" the condition reads,
+        // and the triggering spell is the object a cast-history count is
+        // measured against (CR 601.2i).
+        let frame = has_frame.then(|| EffectFrame {
+            context: triggering,
+            source_identity: Some(crate::state::game_object::AbilitySource::exact(source)),
+            ..EffectFrame::for_remembered(controller, remembered)
+        });
         self.condition_holds(
             condition,
             controller,

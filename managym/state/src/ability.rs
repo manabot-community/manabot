@@ -719,8 +719,15 @@ pub enum TriggerCondition {
     /// that becomes a token as it enters (CR 111.12, 608.3f).
     WasCreated { condition: Box<TriggerCondition> },
     /// "Whenever [subject] is sacrificed" (CR 701.21): once per sacrificed
-    /// permanent, matched as it last existed on the battlefield.
-    Sacrificed { subject: TriggerSubject },
+    /// permanent (`Object`), or once for one or more permanents sacrificed
+    /// together (`Batch`, CR 603.2c), matched as they last existed on the
+    /// battlefield.
+    Sacrificed {
+        subject: TriggerSubject,
+        #[author(default = Per::Object)]
+        #[serde(default, skip_serializing_if = "Per::is_object")]
+        per: Per,
+    },
     /// "Whenever [subject] exploits a [sacrificed]" (CR 702.110b): its
     /// exploit ability's controller sacrificed a `sacrificed` creature as
     /// that ability resolved, with `subject` still on the battlefield.
@@ -2628,6 +2635,9 @@ pub enum TurnCount {
     /// Creatures that left the battlefield under the player's control to any
     /// zone, tokens included (CR 400.7, 603.10a).
     CreaturesLeft,
+    /// Food permanents sacrificed under the player's control (CR 701.21a,
+    /// 111.10b), judged by last known information (CR 608.2h).
+    FoodsSacrificed,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).
@@ -2723,6 +2733,8 @@ pub enum KeywordAction {
     FaceDilemma,
     /// Once per investigation, regardless of the tokens created (CR 701.16a).
     Investigate,
+    /// A completed forage: a Food sacrificed or three graveyard cards exiled (CR 701.61a).
+    Forage,
     /// "Whenever you give a gift" (CR 702.174d): once the promised opponent
     /// receives the gift as the spell or its enters trigger resolves.
     GiveGift,
@@ -10928,7 +10940,7 @@ impl TriggerCondition {
         match self {
             Self::Dies { subject, .. }
             | Self::LeavesTheBattlefield { subject, .. }
-            | Self::Sacrificed { subject } => Some(subject),
+            | Self::Sacrificed { subject, .. } => Some(subject),
             _ => None,
         }
     }

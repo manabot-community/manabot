@@ -221,6 +221,13 @@ fn walk_values(
                             .union(Needs::TRIGGERING)
                             .union(Needs::REMEMBERED)
                     }
+                    // A cast trigger's check builds a frame around the
+                    // triggering spell (CR 601.2i, `check_intervening_if`).
+                    ("Triggered", "intervening_if")
+                        if fields["condition"].get("Casts").is_some() =>
+                    {
+                        Needs::SOURCE.union(Needs::TRIGGERING).union(Needs::FRAME)
+                    }
                     (_, "intervening_if" | "State") => Needs::SOURCE.union(Needs::TRIGGERING),
                     (_, "CastOnlyIf") => Needs::SOURCE,
                     (_, "FlashIf") | ("AlternativeMana", "condition") => Needs::default(),
