@@ -5123,7 +5123,7 @@ mod cache_tests {
             assert!(!restricted(&game, opponent), "{modification:?} absent");
             game.state[object].statics = vec![StaticAbility::PlayerHas {
                 who: Actor::Opponent,
-                modification: Box::new(modification.clone()),
+                modification: Box::new(modification.map_amount(|&amount| amount.into())),
                 condition: Some(Condition::YourTurn),
                 enchanted: false,
             }];

@@ -568,6 +568,7 @@ impl<N> Modification<N> {
             }
             Self::ModifyPt { power, toughness } => f(power).or_else(|| f(toughness)),
             Self::SetLoyalty(loyalty) => f(loyalty),
+            Self::MaxHandSize(MaxHandSize::SetTo(value)) => f(value),
             Self::Copy(_)
             | Self::StateBasedActionDoesntApply(_)
             | Self::SetName(_)

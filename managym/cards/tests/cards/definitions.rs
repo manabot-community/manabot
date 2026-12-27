@@ -3473,6 +3473,39 @@ fn any_zone_restrictions_target_activations_of_matching_sources() {
     }
 }
 
+/// `PlayerHas` rules read their amounts at layer-build time, where only
+/// `Fixed` amounts exist (`statics.rs` falls back to 0 otherwise); only
+/// `MaxHandSize::SetTo` evaluates its amount when asked (CR 402.2).
+#[test]
+fn player_has_modifications_carry_only_fixed_amounts() {
+    use managym::state::effect::MaxHandSize;
+    struct Check;
+    impl Visitor for Check {
+        fn node(&mut self, node: &dyn Any) {
+            let Some(StaticAbility::PlayerHas { modification, .. }) =
+                node.downcast_ref::<StaticAbility>()
+            else {
+                return;
+            };
+            if matches!(
+                **modification,
+                Modification::MaxHandSize(MaxHandSize::SetTo(_))
+            ) {
+                return;
+            }
+            let dynamic = modification
+                .find_amount(|value| (!matches!(value, EffectValue::Fixed(_))).then_some(value));
+            assert!(
+                dynamic.is_none(),
+                "PlayerHas amount {dynamic:?} would read as 0: {modification:?}"
+            );
+        }
+    }
+    for definition in authored_definitions() {
+        definition.walk(&mut Check);
+    }
+}
+
 #[test]
 fn any_number_costs_have_one_supported_payment_per_face() {
     use managym::state::card::AdditionalCost;

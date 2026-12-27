@@ -6857,6 +6857,12 @@ fn maximum_hand_size_effect_program_distinguishes_setting_and_adjustment() {
             "maximum hand size is increased by 5",
         ),
         (
+            MaxHandSize::SetTo(5),
+            "SetTo",
+            Some(5),
+            "maximum hand size is 5",
+        ),
+        (
             MaxHandSize::Unlimited,
             "Unlimited",
             None,
