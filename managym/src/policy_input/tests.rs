@@ -14333,3 +14333,80 @@ fn leyline_of_transformation_types_a_hand_creature_in_policy_input() {
         );
     }
 }
+
+/// CR 118.9: a spent once-each-turn static (Warped Space) projects as
+/// `AbilityTriggered` on its own Room only, in both card-frame layouts.
+#[test]
+fn spent_warped_space_projects_on_its_own_room_in_policy_input() {
+    use crate::state::ability::{AbilityKey, AbilitySet, AbilitySlot};
+    use crate::state::permanent::Designation;
+    const FOYER: &str = "Charred Foyer // Warped Space";
+    let mut game = priority_fixture(&[FOYER]);
+    let mut rooms = Vec::new();
+    for seat in [PlayerId(0), PlayerId(1)] {
+        hand_card(&mut game, seat, FOYER);
+        let id = game.scenario_force_battlefield(seat, FOYER, true).unwrap();
+        game.state.permanents[id]
+            .as_mut()
+            .unwrap()
+            .set_designation(Designation::RightDoorUnlocked, true);
+        rooms.push(id);
+    }
+    let key_of = |game: &Game, id: crate::state::game_object::PermanentId| {
+        let object = game.state.permanents[id].as_ref().unwrap().object;
+        let index = game
+            .characteristics(id)
+            .static_abilities
+            .iter()
+            .position(|ability| {
+                matches!(
+                    ability,
+                    StaticAbility::SpellsHaveAlternative {
+                        once_each_turn: true,
+                        ..
+                    }
+                )
+            })
+            .expect("Warped Space is a functioning static");
+        AbilityKey {
+            source: object,
+            set: AbilitySet::Printed(game.state[object].definition_id),
+            slot: AbilitySlot::Static(index),
+        }
+    };
+    let spent = |input: &PolicyInput| {
+        input
+            .nodes
+            .iter()
+            .filter(|node| {
+                node.programs
+                    .iter()
+                    .any(|entry| entry.first() == Some(&TextTerm::AbilityTriggered.word()))
+            })
+            .count()
+    };
+    game.scenario_refresh_priority().unwrap();
+    for card_frames in [false, true] {
+        assert_eq!(spent(&admitted_input(&game, card_frames)), 0);
+    }
+    let first = key_of(&game, rooms[0]);
+    game.state.turn.ability_uses_this_turn.insert(first, 1);
+    game.scenario_refresh_priority().unwrap();
+    for card_frames in [false, true] {
+        assert_eq!(
+            spent(&admitted_input(&game, card_frames)),
+            1,
+            "{card_frames}"
+        );
+    }
+    let second = key_of(&game, rooms[1]);
+    game.state.turn.ability_uses_this_turn.insert(second, 1);
+    game.scenario_refresh_priority().unwrap();
+    for card_frames in [false, true] {
+        assert_eq!(
+            spent(&admitted_input(&game, card_frames)),
+            2,
+            "{card_frames}"
+        );
+    }
+}
