@@ -1,0 +1,19 @@
+at: 9711f2f8c8de6b2efd6c837dfc764723d1ed22f5
+first:
+  - path: managym/state/src/predicate.rs
+    why: new predicate shared by the cards
+  - path: managym/src/flow/statics.rs
+    why: continuous-effect engine changes
+  - path: managym/src/flow/layers.rs
+  - path: managym/src/compiler/facts.rs
+  - path: managym/cards/data/
+    why: card definitions per set
+  - path: managym/cards/tests/cards/
+    why: per-card behavior tests
+  - path: managym/examples/bench_states/cube_continuous.rs
+    why: perf measurement for enchantment boards
+hide:
+  - path: managym/tests/fixtures/
+    why: Scryfall fixture rows
+  - path: managym/cards/src/printings/
+    why: printing index lines
