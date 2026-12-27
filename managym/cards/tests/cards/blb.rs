@@ -14223,7 +14223,7 @@ mod creatures_part_four_interactions {
 mod sorceries_part_two {
     use super::*;
     use crate::support::{
-        game::{clear_hand, plant_in_graveyard},
+        game::{clear_hand},
         inspect::{card_of, hand, library},
         play::target_opponent,
     };
@@ -15503,5 +15503,202 @@ mod ruling_closure {
         settle(&mut s);
         assert_eq!(zone_of(&s, now(&s, pins[0])), Some(ZoneType::Hand));
         assert_eq!(zone_of(&s, now(&s, pins[1])), Some(ZoneType::Graveyard));
+    }
+}
+
+/// Review gaps: optional exiles, instant-speed gifts, and the oracle texts' edge cases.
+mod review_gaps {
+    use super::*;
+    use crate::support::{
+        game::{clear_hand, plant_in_graveyard},
+        inspect::{hand, now},
+        play::choose,
+    };
+
+    fn portent_with_two_revealed(then: impl FnOnce(&mut Scenario, &[ObjectId])) -> (Scenario, Vec<ObjectId>) {
+        let mut s = five_color_setup(&["Portent of Calamity", "Mountain", "Gray Ogre"]);
+        let pins = pin_top(&mut s, &["Mountain", "Gray Ogre"]);
+        cast(&mut s, "Portent of Calamity");
+        choose_mode(&mut s, 2);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        then(&mut s, &pins);
+        settle(&mut s);
+        (s, pins)
+    }
+
+    #[test]
+    fn portent_may_exile_nothing_and_sends_every_revealed_card_to_the_graveyard() {
+        let (s, pins) = portent_with_two_revealed(|s, _| {
+            choose(s, |a| matches!(a, Action::Decline { .. }));
+        });
+        for pin in pins {
+            assert_eq!(zone_of(&s, now(&s, pin)), Some(ZoneType::Graveyard));
+        }
+    }
+
+    #[test]
+    fn portent_may_exile_some_types_and_declines_the_rest() {
+        let (s, pins) = portent_with_two_revealed(|s, pins| {
+            select_card(s, pins[1]);
+            choose(s, |a| matches!(a, Action::Decline { .. }));
+        });
+        assert_eq!(zone_of(&s, now(&s, pins[1])), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, now(&s, pins[0])), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn mind_spring_draws_x_cards() {
+        let mut s = five_color_setup(&["Mind Spring"]);
+        clear_hand(&mut s, 0);
+        cast(&mut s, "Mind Spring");
+        choose_mode(&mut s, 3);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 3);
+    }
+
+    #[test]
+    fn pearl_of_wisdom_costs_one_less_with_an_otter() {
+        let mut s = five_color_setup(&["Otterball Antics", "Pearl of Wisdom"]);
+        let pearl = crate::support::game::move_to_hand(&mut s, "Pearl of Wisdom");
+        assert!(!crate::support::play::castable_with_pool(&mut s, "1U", pearl));
+        assert!(crate::support::play::castable_with_pool(&mut s, "2U", pearl));
+        cast(&mut s, "Otterball Antics");
+        settle(&mut s);
+        assert!(crate::support::play::castable_with_pool(&mut s, "1U", pearl));
+    }
+
+    #[test]
+    fn ruthless_negotiation_exiles_the_card_the_opponent_chooses() {
+        let mut s = five_color_setup(&["Ruthless Negotiation", "Gray Ogre"]);
+        let ogre = crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        cast(&mut s, "Ruthless Negotiation");
+        crate::support::play::target_opponent(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Exile));
+    }
+
+    fn answer_sacrifices(s: &mut Scenario) {
+        for _ in 0..12 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                break;
+            }
+            s.step_action(0);
+        }
+    }
+
+    #[test]
+    fn season_of_the_burrow_may_exile_two_different_permanents() {
+        let mut s = five_color_setup(&["Season of the Burrow", "Hill Giant", "Gray Ogre"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let drawn = hand(&s, 1).len();
+        cast(&mut s, "Season of the Burrow");
+        super::seasons::choose_modes(&mut s, &[1, 1]);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        assert_eq!(hand(&s, 1).len(), drawn + 2);
+    }
+
+    #[test]
+    fn season_of_the_burrow_may_target_the_same_permanent_with_both_copies_of_a_mode() {
+        let mut s = five_color_setup(&["Season of the Burrow", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let drawn = hand(&s, 1).len();
+        cast(&mut s, "Season of the Burrow");
+        super::seasons::choose_modes(&mut s, &[1, 1]);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+        assert_eq!(
+            hand(&s, 1).len(),
+            drawn + 2,
+            "legality is checked once (CR 608.2b); its controller draws for each bullet"
+        );
+    }
+
+    #[test]
+    fn season_of_the_burrow_returns_a_cheap_permanent_with_an_indestructible_counter() {
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&["Season of the Burrow", "Gray Ogre"]);
+        let grave = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        cast(&mut s, "Season of the Burrow");
+        super::seasons::choose_modes(&mut s, &[2]);
+        assert!(s.choose_target(Target::GraveyardCard(grave)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        let [ogre] = s.battlefield_permanents_named(0, "Gray Ogre")[..] else {
+            panic!("one Ogre returned")
+        };
+        assert_eq!(
+            crate::support::inspect::counters_of(&s, ogre, CounterKind::Indestructible),
+            1
+        );
+    }
+
+    #[test]
+    fn season_of_gathering_destroys_all_artifacts_or_all_enchantments() {
+        let mut s = five_color_setup(&["Season of Gathering", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Season of Gathering");
+        super::seasons::choose_modes(&mut s, &[1]);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let options = s.action_space().actions.len();
+        assert!(options >= 2, "the artifacts/enchantments choice is offered");
+        s.step_action(0);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Gray Ogre").len(),
+            1,
+            "creatures survive either choice"
+        );
+    }
+
+    #[test]
+    fn season_of_loss_two_sacrifices_feed_the_life_loss() {
+        let mut s = five_color_setup(&["Season of Loss", "Gray Ogre", "Hill Giant"]);
+        for _ in 0..2 {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        for _ in 0..2 {
+            s.force_permanent_on_battlefield(1, "Hill Giant");
+        }
+        let life = s.life(1);
+        cast(&mut s, "Season of Loss");
+        super::seasons::choose_modes(&mut s, &[0, 0, 2]);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        answer_sacrifices(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(1), life - 2);
+    }
+
+    #[test]
+    fn season_of_loss_three_sacrifices_feed_the_draw() {
+        let mut s = five_color_setup(&["Season of Loss", "Gray Ogre", "Hill Giant"]);
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+            s.force_permanent_on_battlefield(1, "Hill Giant");
+        }
+        cast(&mut s, "Season of Loss");
+        let held = hand(&s, 0).len();
+        super::seasons::choose_modes(&mut s, &[0, 0, 0, 1]);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        answer_sacrifices(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), held + 3);
     }
 }
