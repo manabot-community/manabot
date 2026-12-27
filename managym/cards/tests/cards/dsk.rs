@@ -8193,3 +8193,131 @@ mod doomsday_excruciator {
         assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
     }
 }
+
+mod fear_of_abduction {
+    use super::*;
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{card_of, zone_of},
+    };
+    use managym::state::game_object::{ObjectId, Target};
+
+    const FEAR: &str = "Fear of Abduction";
+
+    struct Board {
+        s: Scenario,
+        fear: ObjectId,
+        own: ObjectId,
+        theirs: ObjectId,
+    }
+
+    fn board() -> Board {
+        let mut s = five_color_unfunded_setup(&[FEAR, "Gray Ogre", "Hill Giant"]);
+        let own_permanent = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let their_permanent = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let own = card_of(&s, own_permanent);
+        let theirs = card_of(&s, their_permanent);
+        let fear = force_new_card_in_hand(&mut s, 0, FEAR);
+        s.set_player_mana_pool(0, "WWWWWW");
+        Board {
+            s,
+            fear,
+            own,
+            theirs,
+        }
+    }
+
+    fn cast_and_target(b: &mut Board) {
+        cast_card(&mut b.s, b.fear);
+        pay_rest(&mut b.s);
+        while b.s.action_space().kind != ActionSpaceKind::ChooseTarget
+            && !b.s.game().state.stack_objects.is_empty()
+        {
+            resolve_top(&mut b.s);
+        }
+        if b.s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            let theirs = permanent_of(&b.s, b.theirs).expect("target on battlefield");
+            assert!(b.s.choose_target(Target::Permanent(theirs)));
+        }
+        settle(&mut b.s);
+    }
+
+    /// CR 607.2a: both the cost-exiled creature and the ETB-exiled creature
+    /// come home when Fear of Abduction leaves.
+    #[test]
+    fn leaving_returns_the_cost_and_trigger_exiles_to_their_owners() {
+        let mut b = board();
+        cast_and_target(&mut b);
+        assert_eq!(zone_of(&b.s, b.own), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&b.s, b.theirs), Some(ZoneType::Exile));
+        let fear = card_of(&b.s, permanent_named(&b.s, FEAR));
+        crate::support::play::move_and_settle(&mut b.s, fear, ZoneType::Graveyard);
+        assert_eq!(zone_of(&b.s, b.own), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&b.s, b.theirs), Some(ZoneType::Hand));
+    }
+
+    /// CR 601.2b: the additional cost needs a creature to exile.
+    #[test]
+    fn cannot_be_cast_without_a_creature_to_exile() {
+        let mut b = board();
+        crate::support::game::move_card(&mut b.s, b.own, ZoneType::Graveyard);
+        assert!(!castable(&mut b.s, b.fear));
+    }
+
+    /// CR 601.2g-h: a mana creature taps for mana before it is exiled as the
+    /// cost.
+    #[test]
+    fn a_mana_creature_funds_the_cast_and_is_then_exiled() {
+        let mut s = five_color_unfunded_setup(&[FEAR, "Llanowar Elves", "Hill Giant"]);
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        clear_summoning_sickness(&mut s, elves);
+        let elves = card_of(&s, elves);
+        let their = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let theirs = card_of(&s, their);
+        let fear = force_new_card_in_hand(&mut s, 0, FEAR);
+        s.set_player_mana_pool(0, "WWWWW");
+        let mut b = Board {
+            s,
+            fear,
+            own: elves,
+            theirs,
+        };
+        assert!(castable(&mut b.s, b.fear));
+        cast_and_target(&mut b);
+        assert_eq!(zone_of(&b.s, b.own), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&b.s, b.theirs), Some(ZoneType::Exile));
+    }
+
+    /// CR 400.7: a countered Fear of Abduction leaves the cost exile in exile.
+    #[test]
+    fn a_countered_spell_leaves_the_cost_creature_exiled() {
+        let mut b = board();
+        cast_card(&mut b.s, b.fear);
+        pay_rest(&mut b.s);
+        assert_eq!(zone_of(&b.s, b.own), Some(ZoneType::Exile));
+        let top = crate::support::inspect::now(&b.s, b.fear);
+        crate::support::game::move_card(&mut b.s, top, ZoneType::Graveyard);
+        settle(&mut b.s);
+        assert_eq!(zone_of(&b.s, b.own), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&b.s, b.theirs), Some(ZoneType::Battlefield));
+    }
+
+    /// [2024-09-20] Entering without being cast: nothing was exiled with it
+    /// until the trigger resolves, and then only that creature returns.
+    #[test]
+    fn entering_uncast_links_only_the_trigger_exile() {
+        let mut b = board();
+        crate::support::play::move_and_settle(&mut b.s, b.fear, ZoneType::Battlefield);
+        if b.s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            let theirs = permanent_of(&b.s, b.theirs).unwrap();
+            assert!(b.s.choose_target(Target::Permanent(theirs)));
+        }
+        settle(&mut b.s);
+        assert_eq!(zone_of(&b.s, b.own), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&b.s, b.theirs), Some(ZoneType::Exile));
+        let fear = card_of(&b.s, permanent_named(&b.s, FEAR));
+        crate::support::play::move_and_settle(&mut b.s, fear, ZoneType::Graveyard);
+        assert_eq!(zone_of(&b.s, b.theirs), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&b.s, b.own), Some(ZoneType::Battlefield));
+    }
+}

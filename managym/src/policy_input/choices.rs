@@ -143,7 +143,10 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
         CostComponent::SacrificePower { power } => Ok(PaymentCost::SacrificePower {
             power: (*power).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
         }),
-        CostComponent::Exile { what } => Ok(PaymentCost::Exile { what: what.clone() }),
+        CostComponent::Exile { what, linked } => Ok(PaymentCost::Exile {
+            what: what.clone(),
+            linked: *linked,
+        }),
         CostComponent::ExileFromHand { predicate, .. } => {
             Ok(PaymentCost::ExileFromHand(predicate.clone()))
         }
@@ -994,6 +997,7 @@ impl<'game> Projection<'game> {
                     clause: clause.clone(),
                     except: None,
                 },
+                linked: false,
             });
         }
         let terms = ActivatedAbilityDefinition {
@@ -1059,6 +1063,7 @@ impl<'game> Projection<'game> {
                         clause: clause.clone(),
                         except: None,
                     },
+                    linked: false,
                 },
                 actions,
             );
