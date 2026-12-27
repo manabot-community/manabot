@@ -21,8 +21,8 @@ use crate::{
         game::Game,
         proposed_event::{EventBinding, ZoneEntry},
         resolution::{GameValueEnv, TargetingSource},
-        value::evaluate_value,
         turn::NextTurn,
+        value::evaluate_value,
     },
     state::{
         ability::{DamageKind, DelayedExpiry},

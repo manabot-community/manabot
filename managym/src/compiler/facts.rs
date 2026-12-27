@@ -413,6 +413,7 @@ impl StateReads {
                 self.value(left);
                 self.value(right);
             }
+            Condition::IsPrime(value) => self.value(value),
             Condition::ControlsDistinctNamesAtLeast { predicate, .. } => {
                 self.distinct_names(predicate);
             }

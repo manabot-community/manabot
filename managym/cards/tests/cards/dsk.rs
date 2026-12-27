@@ -1,9 +1,10 @@
 //! Duskmourn card behavior and viewer-specific projections.
 use crate::support::{
     game::{
-        clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
-        force_new_card_in_hand, move_card, move_to_hand, pin_library_top, pin_top,
-        plant_in_graveyard, set_counters, shorten_library, until_end_of_turn, Scenario,
+        clear_summoning_sickness, five_color_setup, five_color_setup_counts,
+        five_color_unfunded_setup, force_new_card_in_hand, move_card, move_to_hand,
+        pin_library_top, pin_top, plant_in_graveyard, set_counters, shorten_library,
+        until_end_of_turn, Scenario,
     },
     inspect::{
         can_activate, can_play_land, card_of, counters_of, hand, keywords, library, library_card,
@@ -11271,4 +11272,99 @@ fn winter_misanthropic_guide_timestamp_order_with_an_unlimited_hand_size() {
     unlimited(&mut s);
     s.force_permanent_on_battlefield(0, "Winter, Misanthropic Guide");
     assert_eq!(seat_one_maximum(&s), Some(3));
+}
+
+const PRIMO: &str = "Primo, the Indivisible";
+
+/// Zimone plus `lands` Forests under seat 0's control; all but the last were
+/// already there, the last enters this turn unless `entered_this_turn` is
+/// false.
+fn zimone_with_lands(lands: usize, entered_this_turn: bool) -> Scenario {
+    let mut s = five_color_setup_counts(&[("Zimone, All-Questioning", 1), ("Forest", lands + 8)]);
+    s.force_permanent_on_battlefield(0, "Zimone, All-Questioning");
+    let forced = if entered_this_turn {
+        lands.saturating_sub(1)
+    } else {
+        lands
+    };
+    for _ in 0..forced {
+        s.force_permanent_on_battlefield(0, "Forest");
+    }
+    if entered_this_turn && lands > 0 {
+        enter_and_settle(&mut s, "Forest");
+    }
+    s
+}
+
+fn primos(s: &Scenario) -> Vec<PermanentId> {
+    s.battlefield_permanents_named(0, PRIMO)
+}
+
+fn end_step(s: &mut Scenario) {
+    s.advance_to_active_step(0, StepKind::End);
+    settle(s);
+}
+
+#[test]
+fn zimone_all_questioning_creates_primo_with_a_counter_per_land_for_prime_counts() {
+    for lands in [2, 3, 5, 7, 37] {
+        let mut s = zimone_with_lands(lands, true);
+        end_step(&mut s);
+        let made = primos(&s);
+        assert_eq!(made.len(), 1, "{lands} lands");
+        let id = made[0];
+        assert_eq!(
+            counters_of(&s, id, CounterKind::PlusOnePlusOne),
+            lands as i32
+        );
+        let view = s.game().characteristics(id);
+        assert_eq!((view.power, view.toughness), (lands as i32, lands as i32));
+        assert!(view.has_subtype("Fractal"));
+    }
+}
+
+#[test]
+fn zimone_all_questioning_does_nothing_for_non_prime_land_counts() {
+    for lands in [0, 1, 4, 6, 9] {
+        let mut s = zimone_with_lands(lands, true);
+        end_step(&mut s);
+        assert!(primos(&s).is_empty(), "{lands} lands");
+    }
+}
+
+#[test]
+fn zimone_all_questioning_needs_a_land_to_have_entered_this_turn() {
+    let mut s = zimone_with_lands(3, false);
+    end_step(&mut s);
+    assert!(primos(&s).is_empty());
+}
+
+#[test]
+fn zimone_all_questioning_ignores_a_land_that_enters_during_the_end_step() {
+    let mut s = zimone_with_lands(3, false);
+    s.advance_to_active_step(0, StepKind::End);
+    enter_and_settle(&mut s, "Forest");
+    settle(&mut s);
+    assert!(primos(&s).is_empty());
+}
+
+#[test]
+fn zimone_all_questioning_rechecks_primality_when_the_trigger_resolves() {
+    // Triggered at 3 lands; one more enters in response: 4 is not prime.
+    let mut s = zimone_with_lands(3, true);
+    s.advance_to_active_step(0, StepKind::End);
+    s.force_permanent_on_battlefield(0, "Forest");
+    settle(&mut s);
+    assert!(primos(&s).is_empty());
+    // Triggered at 3 lands; one is lost before resolution: 2 is still prime,
+    // and the counters follow the count at resolution.
+    let mut s = zimone_with_lands(3, true);
+    s.advance_to_active_step(0, StepKind::End);
+    let land = s.battlefield_permanents_named(0, "Forest")[0];
+    let object = card_of(&s, land);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    let made = primos(&s);
+    assert_eq!(made.len(), 1);
+    assert_eq!(counters_of(&s, made[0], CounterKind::PlusOnePlusOne), 2);
 }

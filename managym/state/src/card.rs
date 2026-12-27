@@ -4841,7 +4841,9 @@ impl StaticAbility {
     }
 
     /// "You have [modification]", unconditionally.
-    pub fn controller_has(modification: crate::effect::Modification<crate::ability::EffectValue>) -> Self {
+    pub fn controller_has(
+        modification: crate::effect::Modification<crate::ability::EffectValue>,
+    ) -> Self {
         Self::PlayerHas {
             who: Actor::You,
             modification: Box::new(modification),

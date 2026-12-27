@@ -1329,6 +1329,9 @@ pub enum Condition {
         op: CompareOp,
         right: Box<EffectValue>,
     },
+    /// "if the number of [value] is a prime number" (CR 107.1): a whole
+    /// number of at least 2 with no positive divisors but 1 and itself.
+    IsPrime(Box<EffectValue>),
     /// "If it's day" / "if it's night" (CR 732.1): false while it is
     /// neither.
     DayNight(DayNight),
@@ -1928,6 +1931,30 @@ impl CompareOp {
         }
     }
 }
+
+/// Whether `n` is a prime number (CR 107.1): a whole number of at least 2
+/// whose only positive divisors are 1 and itself.
+pub fn is_prime(n: i32) -> bool {
+    if n < 2 {
+        return false;
+    }
+    if n < 4 {
+        return true;
+    }
+    if n % 2 == 0 || n % 3 == 0 {
+        return false;
+    }
+    let mut divisor = 5i64;
+    let n = i64::from(n);
+    while divisor * divisor <= n {
+        if n % divisor == 0 || n % (divisor + 2) == 0 {
+            return false;
+        }
+        divisor += 6;
+    }
+    true
+}
+
 /// Facts retained from the enclosing resolution, after accounting for
 /// bindings introduced by modes, reflexive abilities and delayed triggers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -2147,6 +2174,7 @@ impl Condition {
     pub(crate) fn context_reads(&self) -> ContextMask {
         match self {
             Self::Compare { left, right, .. } => left.context_reads() | right.context_reads(),
+            Self::IsPrime(value) => value.context_reads(),
             Self::ObjectsShareColor { of }
             | Self::ObjectsShareName { of }
             | Self::ObjectsShareCardType { of } => of.context_reads(),
@@ -2238,6 +2266,7 @@ impl Condition {
         use ValueNeeds as Needs;
         match self {
             Self::Compare { left, right, .. } => left.needs().union(right.needs()),
+            Self::IsPrime(value) => value.needs(),
             Self::AllOf(conditions) | Self::AnyOf(conditions) => conditions
                 .iter()
                 .map(Self::needs)

@@ -2121,7 +2121,9 @@ impl Game {
             }
             if to_zone == ZoneType::Graveyard
                 && lki.was_creature()
-                && self.history_reads().reads(super::history_reads::HistoryMask::DIED_THIS_TURN)
+                && self
+                    .history_reads()
+                    .reads(super::history_reads::HistoryMask::DIED_THIS_TURN)
             {
                 self.state.record_creature_died(lki.clone());
             }

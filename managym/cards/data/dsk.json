@@ -7073,5 +7073,66 @@
       {"effect": "LoseLife", "player": "You", "amount": 2}
     ],
     "text_box": "Destroy target creature or enchantment. You lose 2 life."
+  },
+  {
+    "key": "dsk.zimone_all_questioning",
+    "scryfall_id": "00000000-0000-0000-0000-000000000001",
+    "name": "Zimone, All-Questioning",
+    "mana_cost": "{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {
+                "if": "Compare",
+                "left": {"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Land"}},
+                "op": "Ge",
+                "right": 1
+              },
+              {
+                "IsPrime": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Land"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.primo_the_indivisible", "count": 1},
+            {
+              "effect": "PutCounters",
+              "on": "CreatedThisWay",
+              "kind": "plus_one_plus_one",
+              "amount": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Land"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your end step, if a land entered the battlefield under your control this turn and you control a prime number of lands, create Primo, the Indivisible, a legendary 0/0 green and blue Fractal creature token, and put that many +1/+1 counters on it."
   }
 ]

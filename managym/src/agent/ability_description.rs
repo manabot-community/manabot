@@ -1815,6 +1815,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         {
             text
         }
+        Condition::IsPrime(value) => {
+            format!("{} is a prime number", value_description(triggering, value))
+        }
         Condition::Compare { left, op, right } => format!(
             "{} {} {}",
             value_description(triggering, left),
@@ -1932,6 +1935,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                     with_indefinite_article(&predicate_description(predicate, "permanent"))
                 )
             }
+            Condition::IsPrime(value) => format!(
+                "{} isn't a prime number",
+                value_description(triggering, value)
+            ),
             Condition::Compare { left, op, right } => format!(
                 "{} {} {}",
                 value_description(triggering, left),

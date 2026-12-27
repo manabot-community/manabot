@@ -2320,6 +2320,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CastAnotherNamedThisGame { .. } => "Condition::CastAnotherNamedThisGame",
         Condition::AllOf(_) => "Condition::AllOf",
         Condition::Compare { .. } => "Condition::Compare",
+        Condition::IsPrime(_) => "Condition::IsPrime",
         Condition::PerformedThisTurn { .. } => "Condition::PerformedThisTurn",
         Condition::SourceDealtCombatDamage => "Condition::SourceDealtCombatDamage",
         Condition::SourceDealtDamage => "Condition::SourceDealtDamage",
@@ -2427,6 +2428,7 @@ fn condition_witnesses() -> Vec<Condition> {
             op: managym::state::ability::CompareOp::Ge,
             right: Box::new(1.into()),
         },
+        Condition::IsPrime(Box::new(3.into())),
         Condition::PerformedThisTurn {
             who: Actor::You,
             any_of: vec![KeywordAction::Scry, KeywordAction::Surveil],

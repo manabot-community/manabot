@@ -6,6 +6,7 @@ use crate::compiler::facts::{
     mana_ability_reads, FactMask, StateReads, ABILITIES, CARD_TYPES, COLORS, CONTROL, KEYWORDS,
     NAME, POWER, SUBTYPES, SUPERTYPES,
 };
+use crate::state::ability::is_prime;
 use crate::state::permission::PlayKeyword;
 use crate::{
     cards::content_pack::default_content_pack,
@@ -3703,6 +3704,10 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             }
         }
         match condition {
+            Condition::IsPrime(value) => {
+                let controller = self.controller_of(source);
+                is_prime(self.layer_value(value, controller, Some(source), None))
+            }
             Condition::Compare { left, op, right } => {
                 let controller = self.controller_of(source);
                 if condition.is_default_attacked_this_turn() {
