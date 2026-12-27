@@ -144,18 +144,17 @@ impl StateReads {
         for (read, field) in [
             (D::NAME, NAME),
             (D::TYPES, CARD_TYPES),
-            (D::SUBTYPES, SUBTYPES),
+            // Attachments contribute Equipment and Aura subtypes.
+            (
+                D::SUBTYPES | D::EQUIPPED | D::ENCHANTED | D::MODIFIED,
+                SUBTYPES,
+            ),
             (D::SUPERTYPES, SUPERTYPES),
             (D::COLORS, COLORS),
             (D::KEYWORDS, KEYWORDS),
-            (D::PT, POWER),
-            (D::BASE_POWER, POWER),
+            (D::PT | D::BASE_POWER, POWER),
             (D::ABILITIES, ABILITIES),
             (D::CONTROL, CONTROL),
-            // Attachments contribute Equipment and Aura subtypes.
-            (D::EQUIPPED, SUBTYPES),
-            (D::ENCHANTED, SUBTYPES),
-            (D::MODIFIED, SUBTYPES),
         ] {
             if p.reads(read) {
                 fields |= field;
@@ -170,10 +169,8 @@ impl StateReads {
         self.facts
             .include_if(FactMask::GRAVEYARD, p.reads(D::EXILED));
         if changes_on_delve {
-            self.facts.include_if(
-                FactMask::GRAVEYARD,
-                p.reads(D::MANA_COST) || p.reads(D::ADVENTURE),
-            );
+            self.facts
+                .include_if(FactMask::GRAVEYARD, p.reads(D::MANA_COST | D::ADVENTURE));
             self.facts.delve(fields);
             if p.reads(D::TOKEN) {
                 self.facts.delve(OBJECT_KIND);

@@ -1234,69 +1234,15 @@ And a damage effect (such as `lea.lightning_bolt`):
 }
 ```
 
-Dungeons (CR 309) live in [`managym/cards/data/dungeons.json`](../managym/cards/data/dungeons.json)
-as `DungeonDefinition` entries keyed by `DungeonId`. Each entry lists its rooms
-topmost first (index `0` is the entry room), with room names, outgoing `next`
-room indices (omitted on the bottommost room), and authored `effects` programs:
+[Dungeons](../managym/cards/data/dungeons.json) (CR 309) have one entry per
+`DungeonId`. List rooms from top to bottom, starting at index 0. Each room
+needs a `name` and nonempty `effects` validated like printed effects. The
+`next` arrows must point to distinct later rooms. The build checks that every
+room is reachable and exactly one room omits `next` (the bottommost room).
 
-```json
-{
-  "id": "LostMineOfPhandelver",
-  "rooms": [
-    {"name": "Cave Entrance", "next": [1, 2], "effects": [{"effect": "Scry", "count": 1}]},
-    {"name": "Goblin Lair", "next": [3, 4], "effects": [{"effect": "CreateToken", "token": "token.goblin_1_1_r", "count": 1}]},
-    {"name": "Mine Tunnels", "next": [4, 5], "effects": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]},
-    {
-      "name": "Storeroom",
-      "next": [6],
-      "effects": [
-        {
-          "effect": "TargetClause",
-          "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 1},
-          "effects": [{"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}]
-        }
-      ]
-    },
-    {
-      "name": "Dark Pool",
-      "next": [6],
-      "effects": [
-        {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
-        {"effect": "GainLife", "amount": 1}
-      ]
-    },
-    {
-      "name": "Fungi Cavern",
-      "next": [6],
-      "effects": [
-        {
-          "effect": "TargetClause",
-          "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 1},
-          "effects": [
-            {
-              "effect": "ApplyContinuous",
-              "affected": "Target",
-              "modification": {"ModifyPt": {"power": -4, "toughness": 0}},
-              "duration": "UntilYourNextTurn"
-            }
-          ]
-        }
-      ]
-    },
-    {"name": "Temple of Dumathoin", "effects": [{"effect": "DrawCards", "count": 1}]}
-  ]
-}
-```
-
-List rooms from top to bottom. Each arrow must point to a distinct later
-room in the same dungeon. The build checks that every `DungeonId` appears
-once, every room is reachable from the entrance, and exactly one room has
-no arrows. Every room needs a name and a nonempty program that passes the
-same validation as printed effects.
-
-`ContentPack` loads the compiled graphs from `dungeons.bin`. Venturing moves
-the player's 3-byte `PlayerDungeon` marker and enqueues the room's effects.
-Dungeon data stays outside `content_digest` on `0.4.x`.
+`ContentPack` loads the graphs from `dungeons.bin`. Venturing moves the
+player's `PlayerDungeon` marker and enqueues the room's effects. Dungeon data
+stays outside `content_digest` on `0.4.x`.
 
 The authoring format (`managym/state/src/authoring.rs`, `authoring` feature) is
 a strict JSON serialization of `managym-state`'s types:

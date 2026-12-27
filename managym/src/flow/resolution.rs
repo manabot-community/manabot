@@ -5065,8 +5065,7 @@ impl Game {
                                 self.matches_selection_predicate(from, frame, object, predicate)
                             };
                             let matches = if graveyard_types {
-                                let types = &self.state[object].types.types;
-                                predicate.matches_card_types(|ty| types.contains(&ty))
+                                predicate.matches_card_types(self.state[object].types.types)
                             } else if slots.is_empty() {
                                 matches_predicate(&predicate)
                             } else {
@@ -9603,7 +9602,7 @@ impl Game {
             )
             .any(|predicate| {
                 if predicate.only_card_types() {
-                    predicate.matches_card_types(|ty| board.view(id).types.types.contains(&ty))
+                    predicate.matches_card_types(board.view(id).types.types)
                 } else {
                     self.permanent_matches_predicate_on_board(id, predicate, asker, board)
                 }

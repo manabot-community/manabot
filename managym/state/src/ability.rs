@@ -543,18 +543,16 @@ pub enum IntrinsicRule {
 
 impl IntrinsicRule {
     pub fn condition(self) -> &'static TriggerCondition {
-        static DEFEAT: LazyLock<TriggerCondition> =
-            LazyLock::new(|| TriggerCondition::LastCounterRemoved {
-                subject: TriggerSubject::This,
-                kind: CounterKind::Defense,
-            });
-        static DECAYED: LazyLock<TriggerCondition> =
-            LazyLock::new(|| TriggerCondition::attacks(TriggerSubject::This, Per::Object));
-        static SPEED: LazyLock<TriggerCondition> = LazyLock::new(|| TriggerCondition::LosesLife {
+        static DEFEAT: TriggerCondition = TriggerCondition::LastCounterRemoved {
+            subject: TriggerSubject::This,
+            kind: CounterKind::Defense,
+        };
+        static DECAYED: TriggerCondition =
+            TriggerCondition::attacks(TriggerSubject::This, Per::Object);
+        static SPEED: TriggerCondition = TriggerCondition::LosesLife {
             who: Actor::Opponent,
-        });
-        static DRAW: LazyLock<TriggerCondition> =
-            LazyLock::new(|| TriggerCondition::beginning_of(TurnStep::End, Actor::You));
+        };
+        static DRAW: TriggerCondition = TriggerCondition::beginning_of(TurnStep::End, Actor::You);
         static TRANSFER: LazyLock<TriggerCondition> =
             LazyLock::new(|| TriggerCondition::DealsCombatDamage {
                 subject: TriggerSubject::any(CardPredicate::creature()),
@@ -1736,7 +1734,7 @@ impl TriggerCondition {
     }
 
     /// "At the beginning of [whose] [step]".
-    pub fn beginning_of(step: TurnStep, whose: Actor) -> Self {
+    pub const fn beginning_of(step: TurnStep, whose: Actor) -> Self {
         TriggerCondition::BeginningOf {
             step,
             whose,
@@ -1764,7 +1762,7 @@ impl TriggerCondition {
         }
     }
 
-    pub fn attacks(subject: TriggerSubject, per: Per) -> Self {
+    pub const fn attacks(subject: TriggerSubject, per: Per) -> Self {
         TriggerCondition::Attacks {
             subject,
             per,

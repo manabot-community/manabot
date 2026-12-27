@@ -1166,12 +1166,14 @@ impl Object {
         form.copiable = CopiableForm::Copied(copy);
     }
 
+    fn visible_form(&self) -> Option<&CopiableForm> {
+        let form = self.form.as_deref()?;
+        form.mask.is_none().then_some(&form.copiable)
+    }
+
     /// The copy effect that made this object a copy (CR 707.2).
     pub fn copy(&self) -> Option<&CopyEffect> {
-        let form = self.form.as_deref()?;
-        form.mask
-            .is_none()
-            .then_some(&form.copiable.copied()?.effect)
+        Some(&self.visible_form()?.copied()?.effect)
     }
 
     /// The copy effect under a face-down appearance, for canonical state.
@@ -1354,10 +1356,8 @@ impl Object {
 
     /// A copy can cover both physical faces with one set of copiable values.
     pub fn copy_overrides_faces(&self) -> bool {
-        self.form
-            .as_deref()
-            .filter(|form| form.mask.is_none())
-            .and_then(|form| form.copiable.copied())
+        self.visible_form()
+            .and_then(CopiableForm::copied)
             .is_some_and(|copy| matches!(copy.faces, CopiedFaces::OverridingBoth(_)))
     }
 
@@ -1447,19 +1447,20 @@ impl Object {
     /// re-deriving from the combined card kept as the backing.
     pub fn show_room_doors(&mut self, left: bool, right: bool) {
         let combined = self.copiable_definition();
-        let door = combined.room_face(left, right);
+        let (shown, room) = match combined.room_face(left, right) {
+            Some(door) => (door, Some(combined)),
+            None => (combined, None),
+        };
         let form = self.form.get_or_insert_with(Default::default);
         match &mut form.copiable {
-            CopiableForm::Copied(copy) => copy.room = door.as_ref().map(|_| Arc::clone(&combined)),
+            CopiableForm::Copied(copy) => copy.room = room,
             CopiableForm::Printed(printed) => {
-                *printed = if door.is_some() {
-                    PrintedForm::Room((self.definition_id, Arc::clone(&combined)))
-                } else {
-                    PrintedForm::Single
-                };
+                *printed = room.map_or(PrintedForm::Single, |combined| {
+                    PrintedForm::Room((self.definition_id, combined))
+                });
             }
         }
-        self.show(self.definition_id, door.unwrap_or(combined));
+        self.show(self.definition_id, shown);
         self.settle_form();
     }
 
@@ -1569,12 +1570,9 @@ impl Object {
     /// The face a copy effect copies. A Room permanent copies its combined
     /// card, not the half its unlocked doors show (CR 709.5c).
     pub fn copiable_face(&self) -> &Arc<PrintedCharacteristics> {
-        let Some(form) = self.form.as_deref().filter(|form| form.mask.is_none()) else {
-            return &self.definition;
-        };
-        match &form.copiable {
-            CopiableForm::Printed(PrintedForm::Room((_, combined))) => combined,
-            CopiableForm::Copied(copy) => copy.room.as_ref().unwrap_or(&self.definition),
+        match self.visible_form() {
+            Some(CopiableForm::Printed(PrintedForm::Room((_, combined)))) => combined,
+            Some(CopiableForm::Copied(copy)) => copy.room.as_ref().unwrap_or(&self.definition),
             _ => &self.definition,
         }
     }

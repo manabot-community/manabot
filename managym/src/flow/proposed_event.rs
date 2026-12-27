@@ -2096,7 +2096,7 @@ impl<'a> ProspectiveEntry<'a> {
                 .permanent()
                 .and_then(|p| p.unmodified_types(self.game, EntryMoment::Replacement))
             {
-                return predicate.matches_card_types(|ty| types.types.contains(&ty));
+                return predicate.matches_card_types(types.types);
             }
         }
         self.replacement_view()

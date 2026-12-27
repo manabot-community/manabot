@@ -2,18 +2,20 @@
 // Reusable structural predicates over cards, shared by trigger subjects,
 // blocking restrictions, and zone counting (no scattered string compares).
 
-use crate::symbol::{NameId, SubtypeId, Supertype};
-use crate::{ability::CompareOp, card::CardTypeSet, permanent::Designation};
+use crate::{
+    ability::CompareOp,
+    card::{CardType, CardTypeSet, CardTypes, Keyword, PrintedCharacteristics},
+    game_object::{ObjectId, ObjectKind, PlayerId},
+    mana::{Color, ManaCost},
+    permanent::{CounterKind, Designation, Parity, ValueChoice},
+    permission::PlayKeyword,
+    symbol::{NameId, SubtypeId, Supertype},
+    zone::ZoneType,
+};
 use std::sync::Arc;
+
 mod wire;
 pub use wire::CardPredicate as WirePredicate;
-
-use super::card::{CardType, CardTypes, Keyword, PrintedCharacteristics};
-use super::game_object::{ObjectId, ObjectKind, PlayerId};
-use super::mana::{Color, ManaCost};
-use super::permanent::{CounterKind, Parity, ValueChoice};
-use super::permission::PlayKeyword;
-use super::zone::ZoneType;
 
 /// CR 202.1. Only printed symbols participate in predicate identity, even
 /// when comparing against a cost with a spending context or adjusted value.
@@ -317,7 +319,6 @@ domains!(
     EQUIPPED,
     ENCHANTED,
     MODIFIED,
-    GRAVEYARD_ARRIVAL,
     COLORS,
     WARPED,
     MANA_VALUE,
@@ -346,29 +347,38 @@ domains!(
     MANA_SPENT,
     OTHER,
     BRANCH,
-    MIN_COLORS,
     BASE_POWER
 );
-impl PredicateDomain {
-    fn include(&mut self, domain: Self, when: bool) {
-        if when {
-            self.0 |= domain.0;
-        }
+
+impl std::ops::BitOr for PredicateDomain {
+    type Output = Self;
+    fn bitor(self, rhs: Self) -> Self {
+        Self(self.0 | rhs.0)
     }
-    fn only(self, allowed: &[Self]) -> bool {
-        self.0 & !allowed.iter().fold(0, |bits, d| bits | d.0) == 0
+}
+
+impl PredicateDomain {
+    pub const GRAVEYARD_ARRIVAL: Self = Self(Self::FROM_GRAVEYARD_MOVE.0 | Self::DISCARDED.0);
+
+    fn only(self, allowed: Self) -> bool {
+        self.0 & !allowed.0 == 0
     }
 }
 
 // The same table packs and unpacks flags. Evaluation visits only set bits.
 macro_rules! flags {
-    ($($flag:ident => $field:ident),* $(,)?) => {
+    ($($flag:ident => $field:ident: $($read:ident)|+),* $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum FastFlag { $($flag),* }
         impl FastFlag {
             const ALL: &[Self] = &[$(Self::$flag),*];
-            fn pack(w: &WirePredicate) -> u32 {
-                0 $(| (u32::from(w.$field) << Self::$flag as u32))*
+            fn pack(w: &WirePredicate, domain: &mut PredicateDomain) -> u32 {
+                let mut bits = 0;
+                $(if w.$field {
+                    bits |= 1 << Self::$flag as u32;
+                    $(domain.0 |= PredicateDomain::$read.0;)+
+                })*
+                bits
             }
             fn unpack(bits: u32, w: &mut WirePredicate) {
                 $(w.$field = bits & (1 << Self::$flag as u32) != 0;)*
@@ -377,34 +387,34 @@ macro_rules! flags {
     }
 }
 flags! {
-    InCombat => in_combat,
-    AttackingAlone => attacking_alone,
-    Blocking => blocking,
-    Blocked => blocked,
-    Token => token,
-    Attacking => attacking,
-    AttackingYou => attacking_you,
-    Tapped => tapped,
-    Untapped => untapped,
-    Entered => entered_this_turn,
-    FromBattlefield => from_battlefield_this_turn,
-    Graveyard => put_into_graveyard_this_turn,
-    Discarded => discarded_this_turn,
-    Warped => warped,
-    HasX => has_x_in_mana_cost,
-    Adventure => has_adventure,
-    NoAbilities => no_abilities,
-    EvenManaValue => even_mana_value,
-    ToughnessGreaterThanPower => toughness_greater_than_power,
-    Attacked => attacked_this_turn,
-    WasDealtDamageThisTurn => was_dealt_damage_this_turn,
-    HasDealtDamageThisTurn => has_dealt_damage_this_turn,
-    Crewed => crewed_source_this_turn,
-    Equipped => equipped,
-    Enchanted => enchanted,
-    EnchantedByYou => enchanted_by_you,
-    AboveBasePower => power_greater_than_base_power,
-    Modified => modified,
+    InCombat => in_combat: COMBAT,
+    AttackingAlone => attacking_alone: COMBAT,
+    Blocking => blocking: COMBAT,
+    Blocked => blocked: COMBAT,
+    Token => token: TOKEN,
+    Attacking => attacking: COMBAT,
+    AttackingYou => attacking_you: SOURCE,
+    Tapped => tapped: TAPPED,
+    Untapped => untapped: OTHER,
+    Entered => entered_this_turn: ENTRY,
+    FromBattlefield => from_battlefield_this_turn: FROM_GRAVEYARD_MOVE,
+    Graveyard => put_into_graveyard_this_turn: FROM_GRAVEYARD_MOVE,
+    Discarded => discarded_this_turn: DISCARDED,
+    Warped => warped: WARPED,
+    HasX => has_x_in_mana_cost: MANA_COST,
+    Adventure => has_adventure: ADVENTURE,
+    NoAbilities => no_abilities: ABILITIES | KEYWORDS,
+    EvenManaValue => even_mana_value: MANA_VALUE,
+    ToughnessGreaterThanPower => toughness_greater_than_power: PT,
+    Attacked => attacked_this_turn: ATTACKS,
+    WasDealtDamageThisTurn => was_dealt_damage_this_turn: DAMAGE_TAKEN,
+    HasDealtDamageThisTurn => has_dealt_damage_this_turn: DAMAGE_DEALT,
+    Crewed => crewed_source_this_turn: SOURCE | CREWED,
+    Equipped => equipped: EQUIPPED,
+    Enchanted => enchanted: ENCHANTED,
+    EnchantedByYou => enchanted_by_you: ENCHANTED | CONTROL | SOURCE,
+    AboveBasePower => power_greater_than_base_power: BASE_POWER,
+    Modified => modified: MODIFIED | COUNTERS | CONTROL,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -528,176 +538,65 @@ relations! {
     ManaValueEqualsChosenNumber => (ManaValue, Eq, ChosenNumber),
     PowerAtMostSource => (Power, Le, SourcePower),
 }
-impl WirePredicate {
+
+impl PredicateNode {
     fn domain(&self) -> PredicateDomain {
         use PredicateDomain as D;
-        use SourceRelation as R;
-        let mut d = D::default();
-        let r = self.source_relation;
-        let mut add = |bit, when| d.include(bit, when);
-        add(
-            D::SOURCE,
-            r.is_some()
-                || self.counter_put_by_you_this_turn.is_some()
-                || self.crewed_source_this_turn
-                || self.attacking_you
-                || self.enchanted_by_you,
-        );
-        add(
-            D::PT,
-            self.min_power.is_some()
-                || self.max_power.is_some()
-                || self.min_toughness.is_some()
-                || self.max_toughness.is_some()
-                || self.max_power_plus_toughness.is_some()
-                || self.toughness_greater_than_power
-                || matches!(
-                    r,
-                    Some(R::PowerGreaterThanSource | R::PowerLessThanSource | R::PowerAtMostSource)
-                ),
-        );
-        add(
-            D::SOURCE_POWER,
-            matches!(
-                r,
-                Some(
-                    R::ManaValueAtMostSourcePower
-                        | R::ManaValueEqualsSourcePower
-                        | R::PowerGreaterThanSource
-                        | R::PowerLessThanSource
-                        | R::PowerAtMostSource
-                )
-            ),
-        );
-        add(D::MANA_SPENT, r == Some(R::ManaValueAtMostManaSpentToCast));
-        add(
-            D::MANA_VALUE,
-            self.min_mana_value.is_some()
-                || self.max_mana_value.is_some()
-                || self.even_mana_value
-                || matches!(
-                    r,
-                    Some(
-                        R::ChosenParity
-                            | R::ManaValueEqualsChosenNumber
-                            | R::ManaValueAtMostSourcePower
-                            | R::ManaValueAtMostManaSpentToCast
-                            | R::ManaValueEqualsSourcePower
-                    )
-                ),
-        );
-        add(
-            D::MANA_COST,
-            self.mana_cost.is_some() || self.has_mana_symbol.is_some() || self.has_x_in_mana_cost,
-        );
-        add(
-            D::NAME,
-            self.named.is_some()
-                || matches!(
-                    r,
-                    Some(
-                        R::Namesake
-                            | R::ChosenName
-                            | R::ExiledWithSourceName
-                            | R::NamesakeOfLegendaryYouControl
-                            | R::NamesakeOfTokenYouControl
-                    )
-                ),
-        );
-        add(
-            D::TYPES,
-            self.card_type.is_some()
-                || !self.card_types_any.is_empty()
-                || matches!(
-                    r,
-                    Some(R::ChosenCardType | R::SharesCardTypeWithExiledWithSource)
-                ),
-        );
-        add(
-            D::SUBTYPES,
-            self.subtype.is_some()
-                || !self.subtypes_any.is_empty()
-                || matches!(r, Some(R::ChosenSubtype | R::SharesNoLandTypeWithYourLands)),
-        );
-        add(
-            D::SUPERTYPES,
-            self.supertype.is_some() || r == Some(R::NamesakeOfLegendaryYouControl),
-        );
-        add(
-            D::COLORS,
-            !self.colors_any.is_empty()
-                || self.min_colors.is_some()
-                || matches!(r, Some(R::ChosenColor | R::SharesColorWithSource)),
-        );
-        add(D::MIN_COLORS, self.min_colors.is_some());
-        add(D::CONTROL, self.modified || self.enchanted_by_you);
-        add(D::BASE_POWER, self.power_greater_than_base_power);
-        add(D::ABILITIES, self.no_abilities);
-        add(D::KEYWORDS, self.keyword.is_some() || self.no_abilities);
-        add(D::EQUIPPED, self.equipped);
-        add(D::ENCHANTED, self.enchanted || self.enchanted_by_you);
-        add(D::MODIFIED, self.modified);
-        add(D::TAPPED, self.tapped);
-        add(
-            D::COMBAT,
-            self.in_combat
-                || self.attacking
-                || self.attacking_alone
-                || self.blocking
-                || self.blocked,
-        );
-        add(
-            D::COUNTERS,
-            !self.counters.is_unconstrained() || self.with_counter.is_some() || self.modified,
-        );
-        add(
-            D::EXILED,
-            matches!(
-                r,
-                Some(R::ExiledWithSourceName | R::SharesCardTypeWithExiledWithSource)
-            ),
-        );
-        add(D::ADVENTURE, self.has_adventure);
-        add(D::TOKEN, self.token);
-        add(D::DAMAGE_TAKEN, self.was_dealt_damage_this_turn);
-        add(D::DAMAGE_DEALT, self.has_dealt_damage_this_turn);
-        add(D::COUNTERS_PUT, self.counter_put_by_you_this_turn.is_some());
-        add(D::CREWED, self.crewed_source_this_turn);
-        add(D::ATTACKS, self.attacked_this_turn);
-        add(D::ENTRY, self.entered_this_turn);
-        add(
-            D::FROM_GRAVEYARD_MOVE,
-            self.from_battlefield_this_turn || self.put_into_graveyard_this_turn,
-        );
-        add(D::DISCARDED, self.discarded_this_turn);
-        add(
-            D::GRAVEYARD_ARRIVAL,
-            self.from_battlefield_this_turn
-                || self.put_into_graveyard_this_turn
-                || self.discarded_this_turn,
-        );
-        add(D::WARPED, self.warped);
-        add(
-            D::OTHER,
-            self.untapped
-                || self.play_keyword.is_some()
-                || self.cast_with.is_some()
-                || self.designation.is_some(),
-        );
-        add(
-            D::BRANCH,
-            !self.any_of.is_empty() || !self.none_of.is_empty(),
-        );
-        for child in self.any_of.iter().chain(&self.none_of) {
-            d.0 |= child.domain.0;
+        use RelKind::*;
+        match self {
+            Compare(prop, _, value) => {
+                let left = match prop {
+                    Power | Toughness | Total => D::PT,
+                    ManaValue => D::MANA_VALUE,
+                    // Spending checks color membership only, never a minimum count.
+                    Colors => D::COLORS | D::OTHER,
+                };
+                match value {
+                    Fixed(_) => left,
+                    SourcePower => left | D::SOURCE | D::SOURCE_POWER,
+                    ManaSpent => left | D::SOURCE | D::MANA_SPENT,
+                    ChosenNumber | ChosenParity => left | D::SOURCE,
+                }
+            }
+            Relation(relation) => {
+                D::SOURCE
+                    | match relation {
+                        Namesake | ChosenName | NamesakeOfTokenYouControl => D::NAME,
+                        NamesakeOfLegendaryYouControl => D::NAME | D::SUPERTYPES,
+                        ExiledWithSourceName => D::NAME | D::EXILED,
+                        SharesCardTypeWithExiledWithSource => D::TYPES | D::EXILED,
+                        ChosenCardType => D::TYPES,
+                        ChosenSubtype | SharesNoLandTypeWithYourLands => D::SUBTYPES,
+                        ChosenColor | SharesColorWithSource => D::COLORS,
+                        Other | This => D::default(),
+                    }
+            }
+            Has(Symbol::Name(_)) => D::NAME,
+            Has(Symbol::Keyword(_)) => D::KEYWORDS,
+            Has(Symbol::Supertype(_)) => D::SUPERTYPES,
+            Has(Symbol::Counter(_) | Symbol::Counters(_)) => D::COUNTERS,
+            Has(Symbol::CounterPut(_)) => D::SOURCE | D::COUNTERS_PUT,
+            Has(Symbol::Designation(_) | Symbol::Play(_) | Symbol::Cast(_)) => D::OTHER,
+            Has(Symbol::ManaSymbol(_)) | Self::Cost(_) => D::MANA_COST,
         }
-        d
     }
 }
 
 impl FastLeafMask {
     pub fn has(&self, flag: FastFlag) -> bool {
         self.flags & (1 << flag as u32) != 0
+    }
+
+    #[inline]
+    fn symbols(&self) -> impl Iterator<Item = Symbol> {
+        [
+            self.named.map(Symbol::Name),
+            self.keyword.map(Symbol::Keyword),
+            self.supertype.map(Symbol::Supertype),
+            self.with_counter.map(Symbol::Counter),
+        ]
+        .into_iter()
+        .flatten()
     }
 
     pub fn flags(&self) -> impl Iterator<Item = FastFlag> {
@@ -721,9 +620,10 @@ impl FastLeafMask {
 
 impl From<WirePredicate> for CardPredicate {
     fn from(w: WirePredicate) -> Self {
-        let domain = w.domain();
+        use PredicateDomain as D;
+        let mut domain = D::default();
         let fast = FastLeafMask {
-            flags: FastFlag::pack(&w),
+            flags: FastFlag::pack(&w, &mut domain),
             card_type: w.card_type,
             types_any: w.card_types_any.iter().copied().collect(),
             colors: w.colors_any.iter().fold(0, |bits, c| bits | c.bit()),
@@ -767,6 +667,31 @@ impl From<WirePredicate> for CardPredicate {
         if let Some(cost) = w.mana_cost {
             leaves.push(PredicateNode::Cost(cost));
         }
+        for (present, read) in [
+            (
+                fast.card_type.is_some() || !fast.types_any.is_empty(),
+                D::TYPES,
+            ),
+            (
+                fast.subtype.is_some() || !w.subtypes_any.is_empty(),
+                D::SUBTYPES,
+            ),
+            (fast.colors != 0, D::COLORS),
+        ] {
+            if present {
+                domain = domain | read;
+            }
+        }
+        for symbol in fast.symbols() {
+            domain = domain | Has(symbol).domain();
+        }
+        for leaf in &leaves {
+            domain = domain | leaf.domain();
+        }
+        for child in w.any_of.iter().chain(&w.none_of) {
+            domain = domain | D::BRANCH | child.domain;
+        }
+
         let compat = (!fast
             .types_any
             .into_iter()
@@ -858,6 +783,8 @@ impl CardPredicate {
         edit(&mut w);
         w.into()
     }
+
+    /// Whether this predicate or any child reads at least one of these facts.
     #[inline]
     pub fn reads(&self, domain: PredicateDomain) -> bool {
         self.domain.0 & domain.0 != 0
@@ -868,19 +795,19 @@ impl CardPredicate {
     }
 
     pub fn only_card_types(&self) -> bool {
-        self.domain.only(&[PredicateDomain::TYPES])
+        self.domain.only(PredicateDomain::TYPES)
     }
 
     pub fn only_types_subtypes_and_colors(&self) -> bool {
         use PredicateDomain as D;
         self.domain
-            .only(&[D::TYPES, D::SUBTYPES, D::COLORS, D::BRANCH])
+            .only(D::TYPES | D::SUBTYPES | D::COLORS | D::BRANCH)
     }
 
     pub fn only_type_line_and_colors(&self) -> bool {
         use PredicateDomain as D;
         self.domain
-            .only(&[D::TYPES, D::SUBTYPES, D::COLORS, D::BRANCH, D::SUPERTYPES])
+            .only(D::TYPES | D::SUBTYPES | D::COLORS | D::BRANCH | D::SUPERTYPES)
     }
 
     pub fn min_mana_value(&self) -> Option<u8> {
@@ -923,7 +850,7 @@ impl CardPredicate {
         self.fast
             .subtype
             .as_deref()
-            .filter(|_| self.extra.is_none() && self.domain.only(&[PredicateDomain::SUBTYPES]))
+            .filter(|_| self.extra.is_none() && self.domain.only(PredicateDomain::SUBTYPES))
     }
 
     pub fn source_relation(&self) -> Option<SourceRelation> {
@@ -942,9 +869,10 @@ impl CardPredicate {
         self.extra.as_ref().map_or(&[], |e| &e.none_of)
     }
 
-    pub fn matches_card_types(&self, has: impl Fn(CardType) -> bool) -> bool {
-        self.fast.card_type.is_none_or(&has)
-            && (self.fast.types_any.is_empty() || self.fast.types_any.into_iter().any(has))
+    #[inline]
+    pub fn matches_card_types(&self, types: CardTypeSet) -> bool {
+        self.fast.card_type.is_none_or(|ty| types.contains(&ty))
+            && (self.fast.types_any.is_empty() || self.fast.types_any.intersects(types))
     }
 
     pub fn matches_subtypes(&self, subtypes: &[SubtypeId], all: bool) -> bool {
@@ -1041,20 +969,12 @@ impl CardPredicate {
     }
 
     pub fn nonbasic_land() -> Self {
-        WirePredicate {
-            card_type: Some(CardType::Land),
-            ..Self::nonbasic().wire()
-        }
-        .into()
+        Self::nonbasic().with(|w| w.card_type = Some(CardType::Land))
     }
 
     /// An Army creature, the permanents an amass chooses among (CR 701.47a).
     pub fn army_creature() -> Self {
-        WirePredicate {
-            subtype: Some("Army".into()),
-            ..Self::creature().wire()
-        }
-        .into()
+        Self::creature().with(|w| w.subtype = Some("Army".into()))
     }
 
     pub fn subtype(subtype: &str) -> Self {
@@ -1119,14 +1039,10 @@ impl CardPredicate {
         {
             return None;
         }
-        Some(
-            WirePredicate {
-                source_relation: None,
-                subtype: Some(name.as_str().into()),
-                ..self.wire()
-            }
-            .into(),
-        )
+        Some(self.with(|w| {
+            w.source_relation = None;
+            w.subtype = Some(name.as_str().into());
+        }))
     }
 
     pub fn with_source(self, relation: SourceRelation) -> Self {
@@ -1258,7 +1174,7 @@ impl RelKind {
             }
             Self::SharesCardTypeWithExiledWithSource => source
                 .exiled_card_types
-                .is_some_and(|f| f().types.intersection(&t.types()).next().is_some()),
+                .is_some_and(|f| f().types.intersects(t.types())),
             Self::SharesNoLandTypeWithYourLands => {
                 debug_assert!(
                     false,
@@ -1351,34 +1267,21 @@ impl CardPredicate {
         available
             && self.matches_node(&|p| {
                 let f = &p.fast;
-                if !p.matches_types(t.types(), || t.subtypes(), || t.colors())
-                    || !f.named.is_none_or(|n| t.has(Symbol::Name(n), source))
-                    || !f.keyword.is_none_or(|k| t.has(Symbol::Keyword(k), source))
-                    || !f
-                        .supertype
-                        .is_none_or(|s| t.has(Symbol::Supertype(s), source))
-                    || !f
-                        .with_counter
-                        .is_none_or(|k| t.has(Symbol::Counter(k), source))
-                {
-                    return false;
-                }
-                for flag in f.flags() {
-                    if !match flag {
+                p.matches_types(t.types(), || t.subtypes(), || t.colors())
+                    && f.symbols().all(|symbol| t.has(symbol, source))
+                    && f.flags().all(|flag| match flag {
                         FastFlag::EvenManaValue => t.mana_value().is_multiple_of(2),
                         FastFlag::HasX => t.mana_cost().is_some_and(|c| c.x > 0),
                         FastFlag::ToughnessGreaterThanPower => {
-                            let (p, t) = t.pt();
-                            t > p
+                            let (power, toughness) = t.pt();
+                            toughness > power
                         }
                         _ => t.status(flag, source),
-                    } {
-                        return false;
-                    }
-                }
-                p.leaves().iter().all(|leaf| leaf.matches(t, source))
+                    })
+                    && p.leaves().iter().all(|leaf| leaf.matches(t, source))
             })
     }
+
     fn matches_node(&self, test: &impl Fn(&Self) -> bool) -> bool {
         test(self)
             && self.extra.as_ref().is_none_or(|e| {
@@ -1394,8 +1297,7 @@ impl CardPredicate {
         colors: impl FnOnce() -> u8,
     ) -> bool {
         let f = &self.fast;
-        f.card_type.is_none_or(|ty| types.contains(&ty))
-            && (f.types_any.is_empty() || f.types_any.intersection(&types).next().is_some())
+        self.matches_card_types(types)
             && (f.colors == 0 || f.colors & colors() != 0)
             && ((f.subtype.is_none() && self.subtypes_any().is_empty()) || {
                 let (ids, all) = subtypes();
@@ -1462,6 +1364,27 @@ mod tests {
         });
         assert!(!outer.reads(D::DAMAGE_TAKEN));
         assert!(outer.reads(D::DAMAGE_DEALT));
+    }
+
+    #[test]
+    fn predicate_card_type_mask_requires_both_the_fixed_type_and_an_alternative() {
+        use CardType::{Artifact, Creature, Land};
+        let predicate = CardPredicate::creature().with(|w| w.card_types_any = vec![Artifact, Land]);
+        assert!(predicate.only_card_types());
+        for (types, expected) in [
+            (vec![Creature], false),
+            (vec![Land, Artifact], false),
+            (vec![Creature, Land], true),
+        ] {
+            let face = PrintedCharacteristics {
+                types: CardTypes::new(types),
+                ..Default::default()
+            };
+            assert_eq!(
+                predicate.matches_printed_spell(None, &face, ObjectKind::Card, None, 0),
+                expected
+            );
+        }
     }
 
     #[test]

@@ -22,30 +22,28 @@ impl Game {
     /// CR 701.49a: choose a dungeon, or the next room of the one the marker
     /// is in. A lone option needs no choice.
     pub(crate) fn venture(&mut self, player: PlayerId) -> Option<Decision> {
-        // CR 701.49c: venturing from the bottommost room completes the dungeon
-        // first, though that room's ability may still be on the stack.
-        if bottommost_dungeon(self.state.players[player.0].dungeon).is_some() {
-            self.state.dungeon_mut(player).complete();
-        }
-        let options = match self.state.players[player.0].dungeon.current {
-            Some((dungeon, room)) => {
-                let next = default_content_pack()
-                    .dungeon_room(dungeon, room)?
-                    .next
-                    .as_slice();
-                if let &[only] = next {
+        if let Some((dungeon, room)) = self.state.players[player.0].dungeon.current {
+            let next = &default_content_pack().dungeon_room(dungeon, room)?.next;
+            match next.as_slice() {
+                // CR 701.49c: complete this dungeon before choosing another.
+                [] => self.state.dungeon_mut(player).complete(),
+                &[only] => {
                     self.enter_room(player, dungeon, only);
                     return None;
                 }
-                next.iter()
-                    .map(|&room| vec![Effect::EnterRoom { dungeon, room }])
-                    .collect()
+                rooms => {
+                    let options = rooms
+                        .iter()
+                        .map(|&room| vec![Effect::EnterRoom { dungeon, room }])
+                        .collect();
+                    return Some(Decision::ChooseOption { player, options });
+                }
             }
-            None => DungeonId::ALL
-                .into_iter()
-                .map(|dungeon| vec![Effect::EnterRoom { dungeon, room: 0 }])
-                .collect(),
-        };
+        }
+        let options = DungeonId::ALL
+            .into_iter()
+            .map(|dungeon| vec![Effect::EnterRoom { dungeon, room: 0 }])
+            .collect();
         Some(Decision::ChooseOption { player, options })
     }
 

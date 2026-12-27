@@ -185,6 +185,10 @@ impl CardTypeSet {
         CardTypeIter(self.0)
     }
 
+    pub fn intersects(self, other: Self) -> bool {
+        self.0 & other.0 != 0
+    }
+
     /// The types in both sets, in `CardType` order.
     pub fn intersection(&self, other: &Self) -> CardTypeIter {
         CardTypeIter(self.0 & other.0)
