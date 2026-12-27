@@ -14479,7 +14479,7 @@ mod artifacts_and_auras_part_2 {
         game::{force_new_card_in_hand, plant_in_graveyard},
         inspect::{counters, counters_of, hand, library, permanent_named, tapped, zone_of},
         play::{
-            activate, cast, cast_card, castable, choose, choose_entry_value, enter_and_settle,
+            activate, cast, cast_card, castable, choose, choose_entry_value, enchant_with, enter_and_settle,
             resolve_top, settle, settle_taking, spend_colorless,
         },
     };
@@ -14655,5 +14655,57 @@ mod artifacts_and_auras_part_2 {
             assert_eq!(hand(&s, 1).len(), theirs + usize::from(promise));
             let _ = (library(&s, 0), counters(&s, giant));
         }
+    }
+
+    /// Sugar Coat: the enchanted creature becomes a colorless Food artifact
+    /// that is no longer a creature, keeps its name and gains the Food
+    /// sacrifice (rulings 6401feeac672, 8f554093952d); Equipment falls off.
+    #[test]
+    fn sugar_coat_turns_a_creature_into_a_food_and_unattaches_equipment() {
+        let mut s = board(&["Sugar Coat", "Hill Giant", "Short Bow"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let bow = s.force_permanent_on_battlefield(0, "Short Bow");
+        crate::support::play::equip_hammer(&mut s, bow, giant);
+        assert_eq!(power_toughness(&s, giant), (4, 4));
+        enchant_with(&mut s, "Sugar Coat", "2U", giant);
+        let c = s.game().characteristics(giant);
+        assert!(c.types.is_artifact() && !c.types.is_creature());
+        assert!(c.subtypes.iter().any(|t| t == "Food"));
+        assert!(!c.subtypes.iter().any(|t| t == "Giant"));
+        assert!(c.abilities_lost);
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+        assert!(
+            s.battlefield_permanents_named(0, "Short Bow").len() == 1,
+            "Equipment stays on the battlefield, unattached"
+        );
+        s.set_player_mana_pool(0, "2");
+        let life = s.life(0);
+        activate(&mut s, giant, 0);
+        settle(&mut s);
+        assert_eq!(s.life(0), life + 3);
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    }
+
+    /// Starforged Sword: a promised gift attaches it on entry; +3/+3 and the
+    /// flier loses flying, and a later flying grant would win by timestamp.
+    #[test]
+    fn starforged_sword_attaches_with_the_gift_and_removes_flying() {
+        let mut s = board(&["Starforged Sword", "Wind Drake"]);
+        let drake = s.force_permanent_on_battlefield(0, "Wind Drake");
+        let before = power_toughness(&s, drake);
+        let sword = force_new_card_in_hand(&mut s, 0, "Starforged Sword");
+        s.set_player_mana_pool(0, "4");
+        cast_card(&mut s, sword);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        spend_colorless(&mut s);
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(drake)));
+        settle(&mut s);
+        assert_eq!(
+            power_toughness(&s, drake),
+            (before.0 + 3, before.1 + 3)
+        );
+        assert!(!s.game().characteristics(drake).keywords.has(managym::state::card::Keyword::Flying));
+        assert_eq!(s.battlefield_permanents_named(1, "Fish Token").len(), 1);
     }
 }

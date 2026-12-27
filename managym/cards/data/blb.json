@@ -635,6 +635,94 @@
     "text_box": "When Beza enters, create a Treasure token if an opponent controls more lands than you. You gain 4 life if an opponent has more life than you. Create two 1/1 blue Fish creature tokens if an opponent controls more creatures than you. Draw a card if an opponent has more cards in hand than you."
   },
   {
+    "key": "blb.blacksmiths_talent",
+    "scryfall_id": "4bb318fa-481d-40a7-978e-f01b49101ae0",
+    "name": "Blacksmith's Talent",
+    "mana_cost": "{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Class"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.sword", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{R}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 1}},
+        "effects": [{"SetClassLevel": 2}]
+      },
+      {
+        "mana_cost": "{3}{R}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 2}},
+        "effects": [{"SetClassLevel": 3}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceClassLevelAtLeast": 2},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+                "program": [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "subtype": "Equipment"
+                      },
+                      "min": 1,
+                      "max": 1
+                    }
+                  },
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      },
+                      "max": 1
+                    },
+                    "effects": [
+                      {
+                        "effect": "Attach",
+                        "attachment": {"ClauseTarget": 0},
+                        "what": {"ClauseTarget": 1}
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature", "equipped": true}
+          }
+        },
+        "condition": {"AllOf": [{"SourceClassLevelAtLeast": 3}, "YourTurn"]},
+        "modifications": [{"AddKeywords": ["haste", "double_strike"]}]
+      }
+    ],
+    "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhen this Class enters, create a colorless Equipment artifact token named Sword with \"Equipped creature gets +1/+1\" and equip {2}.\n{2}{R}: Level 2\nAt the beginning of combat on your turn, attach target Equipment you control to up to one target creature you control.\n{3}{R}: Level 3\nDuring your turn, equipped creatures you control have double strike and haste."
+  },
+  {
     "key": "blb.blooming_blast",
     "scryfall_id": "0cd92a83-cec3-4085-a929-3f204e3e0140",
     "name": "Blooming Blast",
@@ -988,6 +1076,102 @@
     "toughness": 2,
     "keywords": ["first_strike", "lifelink"],
     "text_box": "First strike, lifelink"
+  },
+  {
+    "key": "blb.builders_talent",
+    "scryfall_id": "15fa581a-724e-4196-a9a3-ff84c54bdb7d",
+    "name": "Builder's Talent",
+    "mana_cost": "{1}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Class"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.wall_0_4_w_defender", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"BecomesClassLevel": 3},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": ["Artifact", "Battle", "Enchantment", "Planeswalker"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{W}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 1}},
+        "effects": [{"SetClassLevel": 2}]
+      },
+      {
+        "mana_cost": "{4}{W}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 2}},
+        "effects": [{"SetClassLevel": 3}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceClassLevelAtLeast": 2},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "EntersTheBattlefield",
+                  "subject": {
+                    "Matching": {
+                      "whose": {"controlled_by": "You"},
+                      "predicate": {"none_of": [{"card_type": "Creature"}, {"card_type": "Land"}]}
+                    }
+                  },
+                  "per": "Batch"
+                },
+                "program": [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [
+                      {
+                        "effect": "PutCounters",
+                        "on": "Target",
+                        "kind": "plus_one_plus_one",
+                        "amount": 1
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhen this Class enters, create a 0/4 white Wall creature token with defender.\n{W}: Level 2\nWhenever one or more noncreature, nonland permanents you control enter, put a +1/+1 counter on target creature you control.\n{4}{W}: Level 3\nWhen this Class becomes level 3, return target noncreature, nonland permanent card from your graveyard to the battlefield."
   },
   {
     "key": "blb.bumbleflowers_sharepot",
@@ -2941,6 +3125,36 @@
     "text_box": "Destroy target creature."
   },
   {
+    "key": "blb.festival_of_embers",
+    "scryfall_id": "02134775-9c86-4f1a-af2e-5c1f531038fe",
+    "name": "Festival of Embers",
+    "mana_cost": "{4}{R}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {"costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}], "mana_cost": "{1}{R}"}
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+        "who": "You",
+        "terms": {
+          "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+          "own_turn_only": true,
+          "additional_costs": [{"Life": 1}]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "GraveyardInstead",
+        "what": {"Matching": {"whose": {"owned_by": "You"}, "include_tokens": true}},
+        "to": "Exile"
+      }
+    ],
+    "text_box": "During your turn, you may cast instant and sorcery spells from your graveyard by paying 1 life in addition to their other costs.\nIf a card or token would be put into your graveyard from anywhere, exile it instead.\n{1}{R}: Sacrifice this enchantment."
+  },
+  {
     "key": "blb.finch_formation",
     "scryfall_id": "1c671eab-d1ef-4d79-94eb-8b85f0d18699",
     "name": "Finch Formation",
@@ -3387,6 +3601,125 @@
       }
     ],
     "text_box": "Flying\nWhen this creature enters, each opponent loses 2 life and you gain 2 life."
+  },
+  {
+    "key": "blb.gossips_talent",
+    "scryfall_id": "b299889a-03d6-4659-b0e1-f0830842e40f",
+    "name": "Gossip's Talent",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Class"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          },
+          "program": [{"effect": "Surveil", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{U}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 1}},
+        "effects": [{"SetClassLevel": 2}]
+      },
+      {
+        "mana_cost": "{3}{U}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 2}},
+        "effects": [{"SetClassLevel": 3}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceClassLevelAtLeast": 2},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "Attacks",
+                  "subject": {
+                    "Matching": {
+                      "whose": {"controlled_by": "You"},
+                      "predicate": {"card_type": "Creature"}
+                    }
+                  },
+                  "per": "Batch",
+                  "attackers": "Any"
+                },
+                "program": [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "attacking": true,
+                        "card_type": "Creature",
+                        "max_power": 3
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"Restriction": "CantBeBlocked"},
+                        "duration": "EndOfTurn"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceClassLevelAtLeast": 3},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "DealsCombatDamage",
+                  "subject": {
+                    "Matching": {
+                      "whose": {"controlled_by": "You"},
+                      "predicate": {"card_type": "Creature"}
+                    }
+                  },
+                  "to": "AnyPlayer",
+                  "per": "Object"
+                },
+                "program": [
+                  {
+                    "effect": "May",
+                    "effects": [
+                      {"effect": "Move", "what": "Triggering", "to": "Exile"},
+                      {"effect": "Move", "what": "Moved", "to": "Battlefield", "under": "Owner"}
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhenever a creature you control enters, surveil 1.\n{1}{U}: Level 2\nWhenever you attack, target attacking creature with power 3 or less can't be blocked this turn.\n{3}{U}: Level 3\nWhenever a creature you control deals combat damage to a player, you may exile it, then return it to the battlefield under its owner's control."
   },
   {
     "key": "blb.harnesser_of_storms",
@@ -7955,6 +8288,65 @@
     "text_box": "Flying\nAt the beginning of your end step, if you gained or lost life this turn, look at the top four cards of your library. You may reveal a creature card with power 3 or less from among them and put it into your hand. Put the rest on the bottom of your library in a random order."
   },
   {
+    "key": "blb.starforged_sword",
+    "scryfall_id": "c23d8e96-b972-4c6c-b0c4-b6627621f048",
+    "name": "Starforged Sword",
+    "mana_cost": "{4}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "additional_costs": [{"Gift": "TappedFish"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "GiftPromised",
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Attach", "attachment": "This", "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{3}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 3, "toughness": 3}}, {"LoseKeywords": ["flying"]}]
+      }
+    ],
+    "text_box": "Gift a tapped Fish (You may promise an opponent a gift as you cast this spell. If you do, when it enters, they create a tapped 1/1 blue Fish creature token.)\nWhen this Equipment enters, if the gift was promised, attach this Equipment to target creature you control.\nEquipped creature gets +3/+3 and loses flying.\nEquip {3}"
+  },
+  {
     "key": "blb.stargaze",
     "scryfall_id": "777fc599-8de7-44d2-8fdd-9bddf5948a0c",
     "name": "Stargaze",
@@ -8323,6 +8715,48 @@
       }
     ],
     "text_box": "Haste\nWhenever you cast an instant or sorcery spell, create a token that's a copy of this creature. Exile that token at the beginning of the next end step."
+  },
+  {
+    "key": "blb.sugar_coat",
+    "scryfall_id": "fcacbe71-efb0-49e1-b2d0-3ee65ec6cf8b",
+    "name": "Sugar Coat",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "keywords": ["flash"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "any_of": [{"card_type": "Creature"}, {"subtype": "Food"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"SetTypes": {"types": ["Artifact"], "subtypes": ["Food"]}},
+          {"SetColors": []},
+          "LoseAllAbilities",
+          {
+            "GrantActivated": {
+              "costs": [
+                {"cost": "Object", "what": "This", "how": "Tapped"},
+                {"cost": "Object", "what": "This", "how": "Sacrificed"}
+              ],
+              "mana_cost": "{2}",
+              "effects": [{"effect": "GainLife", "amount": 3}]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Flash\nEnchant creature or Food\nEnchanted permanent is a colorless Food artifact with \"{2}, {T}, Sacrifice this artifact: You gain 3 life\" and loses all other card types and abilities."
   },
   {
     "key": "blb.sunshower_druid",
@@ -9950,6 +10384,60 @@
       }
     ],
     "text_box": "When this creature enters, mill three cards. When you do, target creature an opponent controls gets -X/-X until end of turn, where X is the greatest mana value among cards in your graveyard."
+  },
+  {
+    "key": "blb.wishing_well",
+    "scryfall_id": "e054e77f-94b9-4c43-94a4-75a7a5d1bd30",
+    "name": "Wishing Well",
+    "mana_cost": "{3}{U}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "coin", "amount": 1},
+          {
+            "effect": "If",
+            "condition": "CountersPut",
+            "then": [
+              {
+                "effect": "WhenYouDo",
+                "program": [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Graveyard"],
+                        "whose": {"owned_by": "You"},
+                        "card_types_any": ["Instant", "Sorcery"]
+                      },
+                      "min": 1,
+                      "max": 1,
+                      "exact_mana_value": {
+                        "value": "Property",
+                        "of": "This",
+                        "property": {"Counters": "coin"}
+                      }
+                    },
+                    "effects": [
+                      {
+                        "effect": "MayCast",
+                        "from": {"Objects": "Target"},
+                        "cost": "WithoutPayingManaCost",
+                        "leave_stack": "ExileInsteadOfGraveyard"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Put a coin counter on this artifact. When you do, you may cast target instant or sorcery card with mana value equal to the number of coin counters on this artifact from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead. Activate only as a sorcery."
   },
   {
     "key": "blb.ygra_eater_of_all",
