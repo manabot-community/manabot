@@ -1,0 +1,49 @@
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/cards)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1m 08s
+Testing a_c blb::artifacts_and_auras
+
+running 63 tests
+...............................................................
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 1481 filtered out; finished in 0.10s
+
+Testing d_g eld::charmed_sleep
+
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2430 filtered out; finished in 0.07s
+
+Testing h_l iko::colossification
+
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 954 filtered out; finished in 0.07s
+
+Testing m m11::sword_of_vengeance
+
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1843 filtered out; finished in 0.08s
+
+Testing managym_cards printings::
+
+running 4 tests
+....
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+Testing catalog 
+
+running 67 tests
+...................................................................
+test result: ok. 67 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+
+Testing observability 
+
+running 120 tests
+....................................................................................... 87/120
+.................................
+test result: ok. 120 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/src)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/tests/support)
+error: could not compile `managym` (test "rules_tests") due to 2 previous errors

@@ -1,0 +1,336 @@
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/src)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/tests/support)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1m 55s
+Testing conformance_tests 
+
+running 6 tests
+......
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+Testing rules_tests oracle_rulings
+
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 554 filtered out; finished in 1.57s
+
+Testing rules_tests mechanic_rulings --nocapture
+
+running 2 tests
+.set  mechanic                  total  tested  ignored  needs out-of-scope
+dft  cycling                       3       3        0      0            0
+dft  energy                        8       0        0      0            8
+dft  exhaust                       3       3        0      0            0
+dft  saddle                        6       6        0      0            0
+dft  speed                         6       6        0      0            0
+ecl  behold                        4       4        0      0            0
+ecl  blight                        6       6        0      0            0
+ecl  changeling                    4       4        0      0            0
+ecl  convoke                       4       4        0      0            0
+ecl  evoke                         2       2        0      0            0
+ecl  kindred                       4       3        0      0            1
+ecl  transforming-dfc              8       7        0      0            1
+ecl  vivid                         2       2        0      0            0
+eoe  lander                        2       2        0      0            0
+eoe  landfall                      3       3        0      0            0
+eoe  shock-land                    2       2        0      0            0
+eoe  spacecraft-commander          1       0        0      0            1
+eoe  station                      14      14        0      0            0
+eoe  void                          2       2        0      0            0
+eoe  warp                          2       2        0      0            0
+fdn  damage-assignment-order       2       2        0      0            0
+fdn  flashback                     6       6        0      0            0
+fdn  food                          4       3        0      0            1
+fdn  gates                         2       2        0      0            0
+fdn  kicker                        6       6        0      0            0
+fdn  landfall                      3       3        0      0            0
+fdn  raid                          3       3        0      0            0
+fin  adventure                    12      12        0      0            0
+fin  flashback                     6       6        0      0            0
+fin  job-select                    4       4        0      0            0
+fin  kicker                        6       6        0      0            0
+fin  landfall                      3       3        0      0            0
+fin  meld                         11      10        0      0            1
+fin  saga-creatures                9       9        0      0            0
+fin  sagas-update                  1       1        0      0            0
+fin  tiered                        6       6        0      0            0
+fin  town                          1       1        0      0            0
+fin  transforming-dfc              9       8        0      0            1
+fra  empower-jace                  4       4        0      0            0
+fra  flashback                     6       6        0      0            0
+fra  heartwood                     1       1        0      0            0
+fra  prepare                      15      15        0      0            0
+hob  adventure                    12      12        0      0            0
+hob  amass                         6       5        0      1            0
+hob  hone                          3       3        0      0            0
+hob  landfall                      3       3        0      0            0
+hob  recruit                       1       1        0      0            0
+hob  storied                       6       6        0      0            0
+msh  connive                       3       3        0      0            0
+msh  infinity-symbol               3       3        0      0            0
+msh  modal-double-faced-cards     11       8        0      0            3
+msh  plan                          1       1        0      0            0
+msh  power-up                      3       3        0      0            0
+msh  teamwork                      7       6        0      0            1
+msh  vibranium                     2       0        0      0            2
+sos  converge                      5       5        0      0            0
+sos  flashback                     6       6        0      0            0
+sos  increment                     5       5        0      0            0
+sos  opus                          1       1        0      0            0
+sos  paradigm                      3       2        0      0            1
+sos  prepare                      15      15        0      0            0
+sos  repartee                      2       2        0      0            0
+spm  connive                       3       3        0      0            0
+spm  harness                       3       3        0      0            0
+spm  mayhem                        2       2        0      0            0
+spm  modal-double-faced-cards     11       8        0      0            3
+spm  modified                      3       3        0      0            0
+spm  web-slinging                  4       4        0      0            0
+tdm  behold                        4       4        0      0            0
+tdm  endure                        3       3        0      0            0
+tdm  flurry                        1       1        0      0            0
+tdm  harmonize                     7       7        0      0            0
+tdm  mobilize                      2       2        0      0            0
+tdm  omen                         10      10        0      0            0
+tdm  renew                         1       1        0      0            0
+tla  airbend                       5       5        0      0            0
+tla  clue                          2       2        0      0            0
+tla  earthbend                     6       6        0      0            0
+tla  exhaust                       3       3        0      0            0
+tla  firebending                   5       5        0      0            0
+tla  flashback                     6       6        0      0            0
+tla  food                          4       3        0      0            1
+tla  waterbend                     5       5        0      0            0
+tmt  class                         6       6        0      0            0
+tmt  disappear                     1       1        0      0            0
+tmt  food                          3       3        0      0            0
+tmt  mutagen                       2       2        0      0            0
+tmt  partner-character-select      7       0        0      0            7
+tmt  sneak                         3       3        0      0            0
+vow  blood                         4       4        0      0            0
+vow  cleave                        4       4        0      0            0
+vow  daybound-nightbound          12      10        0      0            2
+vow  disturb                       7       7        0      0            0
+vow  dual-land-cycle               1       1        0      0            0
+vow  exploit                       5       5        0      0            0
+vow  soulbond                      8       0        0      0            8
+vow  training                      2       2        0      0            0
+vow  transforming-dfc             11      11        0      0            0
+.
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 553 filtered out; finished in 0.73s
+
+Testing rules_tests cr_citations
+
+running 3 tests
+...
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 552 filtered out; finished in 0.32s
+
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/src)
+    Finished `test` profile [optimized + debuginfo] target(s) in 3m 02s
+Testing managym_engine state_edit
+
+running 29 tests
+.............................
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 1731 filtered out; finished in 0.51s
+
+🍹 Building a mixed python/rust project
+🐍 Found CPython 3.13 at /Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/.venv/bin/python3
+🔗 Found pyo3 bindings
+📡 Using build options features, bindings from pyproject.toml
+💻 Using `MACOSX_DEPLOYMENT_TARGET=11.0` for aarch64-apple-darwin by default
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/cards)
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/src)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym)
+    Finished `release` profile [optimized] target(s) in 2m 15s
+📦 Including files matching "managym/arena_ids.json"
+📦 Including files matching "managym/academy/site/**/*"
+📦 Built wheel for CPython 3.13 to /Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/.cache/managym-extension-h8srttiq/managym-0.4.1-cp313-cp313-macosx_11_0_arm64.whl
+........................................................................ [ 81%]
+................                                                         [100%]
+88 passed in 4.31s
+
+## vow — Innistrad: Crimson Vow
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Paper | vow | 267 | requires --bulk | requires --bulk | 267 | 267 | 267 | 0 |
+| Limited (collation) | vow-boosters | 267 | requires --bulk | requires --bulk | 267 | 267 | 267 | 0 |
+
+## fdn — Foundations
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | fdn | 512 | requires --bulk | requires --bulk | 512 | 512 | 512 | 0 |
+| Limited (collation) | fdn-boosters | 281 | requires --bulk | requires --bulk | 281 | 281 | 281 | 0 |
+
+## tla — Avatar: The Last Airbender
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | tla | 279 | requires --bulk | requires --bulk | 279 | 279 | 279 | 0 |
+| Limited (collation) | tla-boosters | 342 | requires --bulk | requires --bulk | 342 | 342 | 342 | 0 |
+
+## fra — Reality Fracture
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | fra | 280 | requires --bulk | requires --bulk | 280 | 280 | 280 | 0 |
+| Limited (collation) | fra-boosters | 290 | requires --bulk | requires --bulk | 290 | 290 | 290 | 0 |
+
+## hob — The Hobbit
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | hob | 188 | requires --bulk | requires --bulk | 188 | 188 | 188 | 0 |
+| Limited (collation) | hob-boosters | 188 | requires --bulk | requires --bulk | 188 | 188 | 188 | 0 |
+
+## msh — Marvel Super Heroes
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | msh | 276 | requires --bulk | requires --bulk | 276 | 276 | 276 | 0 |
+| Limited (collation) | msh-boosters | 334 | requires --bulk | requires --bulk | 334 | 334 | 334 | 0 |
+
+## sos — Secrets of Strixhaven
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | sos | 266 | requires --bulk | requires --bulk | 266 | 266 | 266 | 0 |
+| Limited (collation) | sos-boosters | 342 | requires --bulk | requires --bulk | 342 | 342 | 342 | 0 |
+
+## spm — Marvel's Spider-Man
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | spm | 188 | requires --bulk | requires --bulk | 188 | 188 | 188 | 0 |
+| Limited (collation) | spm-boosters | 227 | requires --bulk | requires --bulk | 227 | 227 | 227 | 0 |
+
+## tmt — Teenage Mutant Ninja Turtles
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | tmt | 190 | requires --bulk | requires --bulk | 190 | 190 | 190 | 0 |
+| Limited (collation) | tmt-boosters | 210 | requires --bulk | requires --bulk | 210 | 210 | 210 | 0 |
+
+## ecl — Lorwyn Eclipsed
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | ecl | 268 | requires --bulk | requires --bulk | 268 | 268 | 268 | 0 |
+| Limited (collation) | ecl-boosters | 288 | requires --bulk | requires --bulk | 288 | 288 | 288 | 0 |
+
+## trk — Star Trek
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | trk | 306 | requires --bulk | requires --bulk | 306 | 306 | 306 | 0 |
+| Limited (collation) | trk-boosters | 336 | requires --bulk | requires --bulk | 336 | 336 | 336 | 0 |
+
+## eoe — Edge of Eternities
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | eoe | 261 | requires --bulk | requires --bulk | 261 | 261 | 261 | 0 |
+| Limited (collation) | eoe-boosters | 316 | requires --bulk | requires --bulk | 316 | 316 | 316 | 0 |
+
+## dft — Aetherdrift
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | dft | 271 | requires --bulk | requires --bulk | 271 | 271 | 271 | 0 |
+| Limited (collation) | dft-boosters | 281 | requires --bulk | requires --bulk | 281 | 281 | 281 | 0 |
+
+## fin — Final Fantasy
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | fin | 305 | requires --bulk | requires --bulk | 304 | 304 | 304 | 1 |
+| Limited (collation) | fin-boosters | 357 | requires --bulk | requires --bulk | 357 | 357 | 357 | 0 |
+
+## tdm — Tarkir: Dragonstorm
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | tdm | 270 | requires --bulk | requires --bulk | 270 | 270 | 270 | 0 |
+| Limited (collation) | tdm-boosters | 281 | requires --bulk | requires --bulk | 281 | 281 | 281 | 0 |
+
+## Ownership
+
+| Stage | First owner | Identities | Net additions |
+|---|---|---|---|
+| Admitted | main | requires --bulk | — |
+| VOW | vow | 267 | 0 |
+| VOW | vow-boosters | 267 | 0 |
+| Stage 1 | fdn | 512 | 0 |
+| Stage 1 | fdn-boosters | 281 | 0 |
+| Stage 1 | tla | 279 | 0 |
+| Stage 1 | tla-boosters | 342 | 0 |
+| Stage 1 | fra | 280 | 0 |
+| Stage 1 | fra-boosters | 290 | 0 |
+| Stage 1 | hob | 188 | 0 |
+| Stage 1 | hob-boosters | 188 | 0 |
+| Stage 1 | msh | 276 | 0 |
+| Stage 1 | msh-boosters | 334 | 0 |
+| Stage 1 | sos | 266 | 0 |
+| Stage 1 | sos-boosters | 342 | 0 |
+| Stage 1 | spm | 188 | 0 |
+| Stage 1 | spm-boosters | 227 | 0 |
+| Stage 1 | tmt | 190 | 0 |
+| Stage 1 | tmt-boosters | 210 | 0 |
+| Stage 1 | ecl | 268 | 0 |
+| Stage 1 | ecl-boosters | 288 | 0 |
+| Stage 1 | trk | 306 | 0 |
+| Stage 1 | trk-boosters | 336 | 0 |
+| Stage 1 | eoe | 261 | 0 |
+| Stage 1 | eoe-boosters | 316 | 0 |
+| Stage 1 | dft | 271 | 0 |
+| Stage 1 | dft-boosters | 281 | 0 |
+| Stage 1 | fin | 305 | 1 |
+| Stage 1 | fin-boosters | 357 | 0 |
+| Stage 1 | tdm | 270 | 0 |
+| Stage 1 | tdm-boosters | 281 | 0 |
+| Stage 2 | elemental | 401 | 0 |
+| Stage 2 | crucible | 250 | 0 |
+| Stage 2 | cube-staples | 1711 | 2 |
+| Stage 2 | gaelaria | 511 | 0 |
+
+## Arena buckets
+
+requires --bulk
+
+## Trophy corpus status (informational)
+
+- missing_trophy_corpus: trk — missing experiments/data/trk/corpus-v1/source.json, experiments/data/trk/corpus-v1/games.csv.gz, experiments/data/trk/corpus-v1/corpus.json, experiments/data/trk/pools-v1/corpus.json
+
+## Batch (.lf/scratch/batch.tsv)
+
+| Slice | Assigned | Printed | Eligible | Ready | Blocked |
+|---|---|---|---|---|---|
+| slice-1 | 14 | 14 | 14 | 14 | 0 |
+| slice-2 | 13 | 13 | 13 | 13 | 0 |
+| slice-3 | 1 | 1 | 1 | 1 | 0 |
+| slice-4 | 1 | 1 | 1 | 1 | 0 |
+| slice-5 | 1 | 0 | 0 | 0 | 1 |
+
+Blocked:
+- Heirloom Epic — creatures_pay_mana-solver
+
+## Problems
+
+None
+rulings snapshot: 2026-12-27T10:00:33.386+00:00
+scope: catalog (6493 cards: 4083 with 17491 rulings, 2410 with none)
+ledger rows: 16357 tested, 1 ignored, 245 needs, 888 out-of-scope
+missing rulings: 0
+missing zero-ruling cards: 0
+stale rows: 0
+index: 236 columns (4307 questions) since 2021-01-01
+in-scope mined: 69 (tested 64, blocked 2, out-of-scope 3)
+overlays: superseded 1, disagreement 0, ignored divergences 0
+superseded: tested 1, blocked 0, out-of-scope 0
+missing ledger rows: 0
+stale ledger rows: 0
+....................                                                     [100%]
+20 passed, 232 deselected in 2.31s
+.....                                                                    [100%]
+5 passed in 0.05s
