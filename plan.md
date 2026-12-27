@@ -373,3 +373,7 @@ For `ship-review` / separate follow-ups (do not block `c793e9`):
 - `layers.rs:4436` leaves `other_permanent_named: None` in `Eval` (matching `legendary_name_you_control: None`); wire when a static ability needs board-name comparisons.
 - `AttachHost::Player` in `resolution.rs:8770` still uses `selected_player` (singular); broaden when a multi-player Aura-token batch card arrives.
 - `npm --prefix academy/ui run check && npm --prefix academy/ui test` cannot run locally while `academy/ui/node_modules` is absent; verify in CI after landing the `badges.ts` / `badges.test.ts` update.
+
+## Pass 5 result (card-implement)
+- Talion Vehicle P/T witness added (commit "Witness Talion matching a Vehicle..."); extension rebuilt; test_check_scryfall + coverage_audit 88 pass; coverage report 0 problems.
+- Remaining review item 1: Tangled Colony wither/-1/-1 counters; Will second activation stacking/sorcery-speed/persists after leaving; Yenna non-enchantment same name, CR 608.2b fizzle, shroud host, no legal host. Then rerun the gate list in Review targets.
