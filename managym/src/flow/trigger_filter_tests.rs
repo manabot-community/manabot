@@ -375,8 +375,14 @@ fn coarse_filter_admits_trigger_occurrences() {
     check(transforms.clone(), entry.clone());
     check(transforms, E::PermanentTransformed { permanent });
     check(
-        C::TurnedFaceUp { subject: This, by: Actor::AnyPlayer },
-        E::PermanentTurnedFaceUp { permanent, by: PlayerId(0) },
+        C::TurnedFaceUp {
+            subject: This,
+            by: Actor::AnyPlayer,
+        },
+        E::PermanentTurnedFaceUp {
+            permanent,
+            by: PlayerId(0),
+        },
     );
 
     let death = moved(

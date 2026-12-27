@@ -5064,7 +5064,10 @@ impl Game {
                 GameEvent::PermanentAttached { attachment, .. },
             ) => self.subject_matches_permanent(subject, owner, *attachment),
             (
-                TriggerCondition::TurnedFaceUp { subject, by: wanted_by },
+                TriggerCondition::TurnedFaceUp {
+                    subject,
+                    by: wanted_by,
+                },
                 GameEvent::PermanentTurnedFaceUp { permanent, by },
             ) if wanted_by.is_any() || wanted_by.includes(source_controller, *by) => {
                 self.subject_matches_permanent(subject, owner, *permanent)

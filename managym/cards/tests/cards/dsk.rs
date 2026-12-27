@@ -10736,6 +10736,28 @@ fn fear_of_infinity_returns_from_the_graveyard_on_eerie() {
     }
 }
 
+/// Ruling 67ce71ce7b72: only the second door's unlock fully unlocks a Room,
+/// and Fear of Infinity triggers from the graveyard.
+#[test]
+fn fear_of_infinity_triggers_on_the_second_door_of_a_room() {
+    const ANNEX: &str = "Unholy Annex // Ritual Chamber";
+    let mut s = five_color_setup(&["Fear of Infinity", ANNEX]);
+    enter_and_settle(&mut s, ANNEX);
+    let fear = plant_in_graveyard(&mut s, 0, "Fear of Infinity");
+    for (door, home) in [
+        (RoomDoor::Left, ZoneType::Graveyard),
+        (RoomDoor::Right, ZoneType::Hand),
+    ] {
+        choose(
+            &mut s,
+            |a| matches!(a, Action::UnlockDoor { door: d, .. } if *d == door),
+        );
+        pay_rest(&mut s);
+        settle_answering_may(&mut s, true);
+        assert_eq!(zone_of(&s, now(&s, fear)), Some(home), "{door:?}");
+    }
+}
+
 fn enter_and_settle_may(s: &mut Scenario, accept: bool) {
     let id = library_card(s, 0, "Phyrexian Arena");
     move_card(s, id, ZoneType::Battlefield);
@@ -10965,11 +10987,21 @@ mod inquisitive_glimmer {
             .iter()
             .any(|l| l == "Unlock Unholy Annex for {2}{B}"));
         crate::support::play::choose(&mut s, |a| {
-            matches!(a, Action::UnlockDoor { door: RoomDoor::Left, .. })
+            matches!(
+                a,
+                Action::UnlockDoor {
+                    door: RoomDoor::Left,
+                    ..
+                }
+            )
         });
         pay_rest(&mut s);
         settle(&mut s);
-        assert_eq!(s.game().state.players[0].mana_pool.total(), 0, "paid {{1}}{{B}} exactly");
+        assert_eq!(
+            s.game().state.players[0].mana_pool.total(),
+            0,
+            "paid {{1}}{{B}} exactly"
+        );
         assert_eq!(unlockable(&mut s, "2BB"), vec![RoomDoor::Right]);
     }
 
@@ -11092,6 +11124,35 @@ mod hauntwoods_shrieker {
         assert_eq!(counters_of(&s, target, CounterKind::PlusOnePlusOne), 1);
         assert_eq!(counters_of(&s, mine, CounterKind::PlusOnePlusOne), 0);
         assert_eq!(counters_of(&s, theirs, CounterKind::PlusOnePlusOne), 2);
+    }
+
+    /// Ruling e4476042d40b: only the printed card counts, so a manifested
+    /// creature card that became a noncreature Vehicle still turns face up,
+    /// and a manifested noncreature card that is a 2/2 creature does not.
+    #[test]
+    fn only_the_printed_card_decides_whether_it_can_turn_up() {
+        let mut s =
+            five_color_setup(&["Hauntwoods Shrieker", "Gray Ogre", "Swift Reconfiguration"]);
+        let shrieker = s.force_permanent_on_battlefield(0, "Hauntwoods Shrieker");
+        let card = pin_top(&mut s, &["Gray Ogre"])[0];
+        let object = s.game_mut().manifest(card, PlayerId(0));
+        let target = s.game().lookup_current_permanent(object).unwrap();
+        let aura = force_new_card_in_hand(&mut s, 0, "Swift Reconfiguration");
+        cast_card(&mut s, aura);
+        assert!(s.choose_target(Target::Permanent(target)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        s.set_player_mana_pool(0, "1G");
+        activate(&mut s, shrieker, 0);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle_answering_may(&mut s, true);
+        assert!(!s.game().state[object].is_face_down());
+
+        let (s, object, _) = reveal("Forest", &[], true);
+        assert!(
+            s.game().state[object].is_face_down(),
+            "a 2/2 manifested land stays down"
+        );
     }
 
     /// Declining leaves the revealed creature face down.

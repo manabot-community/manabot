@@ -1931,7 +1931,10 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             TriggerCondition::dies(this()),
         ]),
         TriggerCondition::YouCycleThis,
-        TriggerCondition::TurnedFaceUp { subject: this(), by: Default::default() },
+        TriggerCondition::TurnedFaceUp {
+            subject: this(),
+            by: Default::default(),
+        },
         TriggerCondition::BecomesAttached { subject: this() },
         TriggerCondition::Transforms {
             subject: this(),
