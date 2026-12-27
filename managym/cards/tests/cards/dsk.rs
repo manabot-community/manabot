@@ -15,7 +15,7 @@ use crate::support::{
         activate, activate_card, attack_with_group, bolt, cast, cast_card, cast_clone_as,
         cast_profile, castable, castable_with_pool, choose, choose_mode, enter_and_settle,
         move_and_settle, pass_until, pay_rest, resolve_top, select_card, select_cost_cards, settle,
-        settle_answering_may, settle_targeting_opponent, spend_colorless, tap_for_mana,
+        settle_answering_may, settle_targeting_opponent, spend_colorless, tap, tap_for_mana,
         target_opponent,
     },
 };
@@ -10463,29 +10463,18 @@ fn tapping_during_the_second_main_phase_is_too_late_for_survival() {
     assert_eq!(s.life(0), before);
 }
 
-fn survive_with(card: &str, prep: impl FnOnce(&mut Scenario)) -> (Scenario, PermanentId) {
-    let mut s = five_color_unfunded_setup(&[card, "Gray Ogre", "Hill Giant", "Forest"]);
-    let creature = s.force_permanent_on_battlefield(0, card);
-    clear_summoning_sickness(&mut s, creature);
-    prep(&mut s);
-    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
-    attack_with_group(&mut s, &[creature]);
-    s.advance_to_active_step(0, StepKind::PostcombatMain);
-    (s, creature)
-}
-
 /// CR 207.2c Survival (an ability word): Savior returns a creature card with mana value 3 or
 /// less, and leaves a bigger one.
 #[test]
 fn savior_of_the_small_returns_only_cheap_creature_cards() {
-    let mut cards = None;
-    let (mut s, _) = survive_with("Savior of the Small", |s| {
-        cards = Some((
-            plant_in_graveyard(s, 0, "Gray Ogre"),
-            plant_in_graveyard(s, 0, "Hill Giant"),
-        ));
-    });
-    let (ogre, giant) = cards.unwrap();
+    let mut s = five_color_unfunded_setup(&["Savior of the Small", "Gray Ogre", "Hill Giant"]);
+    let savior = s.force_permanent_on_battlefield(0, "Savior of the Small");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    clear_summoning_sickness(&mut s, savior);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[savior]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert_eq!(
         offered_targets_with_aliases(&s),
         [Target::GraveyardCard(ogre)],
@@ -10509,7 +10498,7 @@ fn savior_of_the_small_does_nothing_untapped() {
 
 #[test]
 fn shrewd_storyteller_puts_a_counter_on_a_creature_when_tapped() {
-    let (mut s, storyteller) = survive_with("Shrewd Storyteller", |_| {});
+    let (mut s, storyteller) = survive("Shrewd Storyteller", true);
     settle(&mut s);
     assert_eq!(counters_of(&s, storyteller, CounterKind::PlusOnePlusOne), 1);
 }
@@ -10520,11 +10509,7 @@ fn veteran_survivor_grows_after_three_exiled_cards() {
     let mut s = five_color_unfunded_setup(&["Veteran Survivor", "Gray Ogre"]);
     let survivor = s.force_permanent_on_battlefield(0, "Veteran Survivor");
     clear_summoning_sickness(&mut s, survivor);
-    let base = |s: &Scenario| {
-        let c = s.game().characteristics(survivor);
-        (c.power, c.toughness)
-    };
-    assert_eq!(base(&s), (2, 1));
+    assert_eq!(stats(&s, survivor), (2, 1));
     let cards: Vec<_> = (0..3)
         .map(|_| plant_in_graveyard(&mut s, 0, "Gray Ogre"))
         .collect();
@@ -10536,7 +10521,7 @@ fn veteran_survivor_grows_after_three_exiled_cards() {
         settle(&mut s);
         assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
         let expected = if i == 2 { (5, 4) } else { (2, 1) };
-        assert_eq!(base(&s), expected);
+        assert_eq!(stats(&s, survivor), expected);
         assert_eq!(keywords(&s, survivor).has(Keyword::Hexproof), i == 2);
         s.advance_to_active_step(1, StepKind::Main);
         s.advance_to_active_step(0, StepKind::Main);
@@ -10609,13 +10594,7 @@ fn stalked_researcher_attacks_despite_defender_only_after_eerie() {
 /// Victor's second resolution makes each opponent discard.
 #[test]
 fn victor_escalates_across_eerie_resolutions_in_a_turn() {
-    let mut s = five_color_unfunded_setup(&[
-        "Victor, Valgavoth's Seneschal",
-        "Phyrexian Arena",
-        "Gray Ogre",
-        "Hill Giant",
-    ]);
-    s.force_permanent_on_battlefield(0, "Victor, Valgavoth's Seneschal");
+    let mut s = eerie_setup("Victor, Valgavoth's Seneschal");
     let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
     let card = library_card(&s, 1, "Hill Giant");
     move_card(&mut s, card, ZoneType::Hand);
@@ -10631,14 +10610,12 @@ fn victor_escalates_across_eerie_resolutions_in_a_turn() {
         "first resolution only surveils"
     );
     enter_and_settle(&mut s, "Phyrexian Arena");
-    settle(&mut s);
     assert_eq!(
         hand(&s, 1).len(),
         hand_before - 1,
         "second makes each opponent discard"
     );
     enter_and_settle(&mut s, "Phyrexian Arena");
-    settle(&mut s);
     assert_eq!(
         zone_of(&s, ogre),
         Some(ZoneType::Battlefield),
@@ -10650,7 +10627,6 @@ fn victor_escalates_across_eerie_resolutions_in_a_turn() {
         s.game().state.stack_objects.len(),
     );
     enter_and_settle(&mut s, "Phyrexian Arena");
-    settle(&mut s);
     assert_eq!(
         (s.zone_size(1, ZoneType::Graveyard), hand(&s, 1).len()),
         (yard, hand_now),
@@ -10807,8 +10783,12 @@ fn unwilling_vessel_counts_plus_and_minus_counters_before_sba_annihilation() {
     assert_eq!(stats(&s, spirits[0]), (5, 5));
 }
 
+fn delirium_deck(cards: &[&'static str]) -> Vec<&'static str> {
+    [cards, &DELIRIUM_FILLER].concat()
+}
+
 fn plant_delirium(s: &mut Scenario) {
-    for card in ["Gray Ogre", "Forest", "Colossus Hammer", "Manifest Dread"] {
+    for card in DELIRIUM_FILLER {
         plant_in_graveyard(s, 0, card);
     }
 }
@@ -10827,13 +10807,7 @@ fn delirium_wickerfolk_and_centipede_gain_stats_only_with_four_card_types() {
         ("Wildfire Wickerfolk", (3, 2), (4, 3), Keyword::Trample),
     ] {
         for delirium in [false, true] {
-            let mut s = five_color_unfunded_setup(&[
-                name,
-                DELIRIUM_FILLER[0],
-                DELIRIUM_FILLER[1],
-                DELIRIUM_FILLER[2],
-                DELIRIUM_FILLER[3],
-            ]);
+            let mut s = five_color_unfunded_setup(&delirium_deck(&[name]));
             let p = s.force_permanent_on_battlefield(0, name);
             if delirium {
                 plant_delirium(&mut s);
@@ -10862,13 +10836,7 @@ fn spineseeker_centipede_fetches_a_basic_land() {
 #[test]
 fn the_swarmweaver_pumps_insects_and_spiders_with_delirium() {
     for delirium in [false, true] {
-        let mut s = five_color_setup(&[
-            "The Swarmweaver",
-            DELIRIUM_FILLER[0],
-            DELIRIUM_FILLER[1],
-            DELIRIUM_FILLER[2],
-            DELIRIUM_FILLER[3],
-        ]);
+        let mut s = five_color_setup(&delirium_deck(&["The Swarmweaver"]));
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         if delirium {
             plant_delirium(&mut s);
@@ -10928,14 +10896,8 @@ fn the_wandering_rescuer_shields_other_tapped_creatures_only() {
     let rescuer = s.force_permanent_on_battlefield(0, "The Wandering Rescuer");
     let tapped_one = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let untapped = s.force_permanent_on_battlefield(0, "Hill Giant");
-    s.game_mut().state.permanents[tapped_one]
-        .as_mut()
-        .unwrap()
-        .tapped = true;
-    s.game_mut().state.permanents[rescuer]
-        .as_mut()
-        .unwrap()
-        .tapped = true;
+    tap(&mut s, tapped_one);
+    tap(&mut s, rescuer);
     assert!(keywords(&s, tapped_one).has(Keyword::Hexproof));
     assert!(!keywords(&s, untapped).has(Keyword::Hexproof));
     assert!(!keywords(&s, rescuer).has(Keyword::Hexproof));
@@ -11002,14 +10964,7 @@ fn vile_mutilator_sacrifices_nontoken_enchantment_then_creature() {
 }
 
 fn thresher_attack(top: &str, delirium: bool) -> (Scenario, ObjectId) {
-    let mut s = five_color_unfunded_setup(&[
-        "Wickerfolk Thresher",
-        "Forest",
-        "Gray Ogre",
-        "Hill Giant",
-        DELIRIUM_FILLER[2],
-        DELIRIUM_FILLER[3],
-    ]);
+    let mut s = five_color_unfunded_setup(&delirium_deck(&["Wickerfolk Thresher", "Hill Giant"]));
     let thresher = s.force_permanent_on_battlefield(0, "Wickerfolk Thresher");
     clear_summoning_sickness(&mut s, thresher);
     if delirium {
@@ -11095,14 +11050,6 @@ fn sawblade_skinripper_stays_quiet_when_nothing_was_sacrificed() {
     assert_eq!(s.life(1), before);
 }
 
-fn library_len(s: &Scenario, owner: usize) -> usize {
-    s.game()
-        .state
-        .zones
-        .zone_objects(ZoneType::Library, PlayerId(owner))
-        .len()
-}
-
 /// Player 0 casts Lightning Bolt at `target` and it resolves.
 fn bolt_at(s: &mut Scenario, target: Target) {
     let spell = force_new_card_in_hand(s, 0, "Lightning Bolt");
@@ -11116,10 +11063,10 @@ fn bolt_at(s: &mut Scenario, target: Target) {
 fn the_mindskinner_mills_the_opponent_for_noncombat_damage_instead_of_dealing_it() {
     let mut s = five_color_setup(&["The Mindskinner", "Lightning Bolt"]);
     s.force_permanent_on_battlefield(0, "The Mindskinner");
-    let before = library_len(&s, 1);
+    let before = s.zone_size(1, ZoneType::Library);
     bolt_at(&mut s, Target::Player(PlayerId(1)));
     s.assert_life(1, 20);
-    assert_eq!(library_len(&s, 1), before - 3);
+    assert_eq!(s.zone_size(1, ZoneType::Library), before - 3);
 }
 
 #[test]
@@ -11128,13 +11075,13 @@ fn the_mindskinner_ignores_damage_to_its_controller_and_to_creatures() {
     s.force_permanent_on_battlefield(0, "The Mindskinner");
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let ogre_card = card_of(&s, ogre);
-    let before = library_len(&s, 1);
+    let before = s.zone_size(1, ZoneType::Library);
     bolt_at(&mut s, Target::Permanent(ogre));
-    assert_eq!(library_len(&s, 1), before);
+    assert_eq!(s.zone_size(1, ZoneType::Library), before);
     assert_ne!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
     bolt_at(&mut s, Target::Player(PlayerId(0)));
     s.assert_life(0, 17);
-    assert_eq!(library_len(&s, 1), before);
+    assert_eq!(s.zone_size(1, ZoneType::Library), before);
 }
 
 #[test]
@@ -11142,22 +11089,19 @@ fn the_mindskinner_mills_for_combat_damage_and_deals_none() {
     let mut s = five_color_setup(&["The Mindskinner"]);
     let skinner = s.force_permanent_on_battlefield(0, "The Mindskinner");
     clear_summoning_sickness(&mut s, skinner);
-    let before = library_len(&s, 1);
+    let before = s.zone_size(1, ZoneType::Library);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with_group(&mut s, &[skinner]);
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.assert_life(1, 20);
-    assert_eq!(library_len(&s, 1), before - 10);
+    assert_eq!(s.zone_size(1, ZoneType::Library), before - 10);
 }
 
-#[test]
-fn the_mindskinner_mills_and_deals_damage_when_damage_cant_be_prevented() {
+fn make_damage_unpreventable(s: &mut Scenario) {
     use managym::state::{
         ability::DamageKind,
         effect::{Affected, EffectDuration},
     };
-    let mut s = five_color_setup(&["The Mindskinner", "Lightning Bolt"]);
-    s.force_permanent_on_battlefield(0, "The Mindskinner");
     s.game_mut().apply_continuous(
         None,
         PlayerId(0),
@@ -11165,22 +11109,27 @@ fn the_mindskinner_mills_and_deals_damage_when_damage_cant_be_prevented() {
         Modification::DamageCantBePrevented(DamageKind::Any),
         EffectDuration::EndOfTurn,
     );
-    let before = library_len(&s, 1);
+}
+
+#[test]
+fn the_mindskinner_mills_and_deals_damage_when_damage_cant_be_prevented() {
+    let mut s = five_color_setup(&["The Mindskinner", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "The Mindskinner");
+    make_damage_unpreventable(&mut s);
+    let before = s.zone_size(1, ZoneType::Library);
     bolt_at(&mut s, Target::Player(PlayerId(1)));
     s.assert_life(1, 17);
-    assert_eq!(library_len(&s, 1), before - 3);
+    assert_eq!(s.zone_size(1, ZoneType::Library), before - 3);
 }
 
 /// Seat 0 controls The Mindskinner and a Sakashima copy of it; Sakashima's
 /// "legend rule doesn't apply" keeps both on the battlefield.
-fn two_mindskinners(extra: &[&str]) -> Scenario {
-    let mut names = vec![
+fn two_mindskinners() -> Scenario {
+    let mut s = five_color_setup(&[
         "The Mindskinner",
         "Sakashima of a Thousand Faces",
         "Lightning Bolt",
-    ];
-    names.extend_from_slice(extra);
-    let mut s = five_color_setup(&names);
+    ]);
     let skinner = s.force_permanent_on_battlefield(0, "The Mindskinner");
     let sakashima = move_to_hand(&mut s, "Sakashima of a Thousand Faces");
     cast_card(&mut s, sakashima);
@@ -11208,35 +11157,25 @@ fn replacement_choice_pending(s: &Scenario) -> bool {
 /// no ordering prompt, and the prevented damage is milled once, not twice.
 #[test]
 fn two_mindskinners_fold_into_one_mill_when_damage_is_prevented() {
-    let mut s = two_mindskinners(&[]);
-    let before = library_len(&s, 1);
+    let mut s = two_mindskinners();
+    let before = s.zone_size(1, ZoneType::Library);
     bolt_at(&mut s, Target::Player(PlayerId(1)));
     assert!(!replacement_choice_pending(&s));
     s.assert_life(1, 20);
-    assert_eq!(library_len(&s, 1), before - 3);
+    assert_eq!(s.zone_size(1, ZoneType::Library), before - 3);
 }
 
 /// CR 615.12: damage that can't be prevented is still dealt, and each copy
 /// still mills that many cards.
 #[test]
 fn two_mindskinners_each_mill_when_damage_cant_be_prevented() {
-    use managym::state::{
-        ability::DamageKind,
-        effect::{Affected, EffectDuration},
-    };
-    let mut s = two_mindskinners(&[]);
-    s.game_mut().apply_continuous(
-        None,
-        PlayerId(0),
-        [Affected::Player(PlayerId(0))],
-        Modification::DamageCantBePrevented(DamageKind::Any),
-        EffectDuration::EndOfTurn,
-    );
-    let before = library_len(&s, 1);
+    let mut s = two_mindskinners();
+    make_damage_unpreventable(&mut s);
+    let before = s.zone_size(1, ZoneType::Library);
     bolt_at(&mut s, Target::Player(PlayerId(1)));
     assert!(!replacement_choice_pending(&s));
     s.assert_life(1, 17);
-    assert_eq!(library_len(&s, 1), before - 6);
+    assert_eq!(s.zone_size(1, ZoneType::Library), before - 6);
 }
 
 /// CR 616.1: with a tripler in play the affected player's controller picks the
@@ -11247,20 +11186,17 @@ fn the_mindskinner_and_a_damage_tripler_are_ordered_by_the_damaged_player() {
     let mut s = five_color_setup(&["The Mindskinner", "Fiery Emancipation", "Lightning Bolt"]);
     s.force_permanent_on_battlefield(0, "The Mindskinner");
     s.force_permanent_on_battlefield(0, "Fiery Emancipation");
-    let spell = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
-    cast_card(&mut s, spell);
-    assert!(s.choose_target(Target::Player(PlayerId(1))));
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
+    bolt_at(&mut s, Target::Player(PlayerId(1)));
     assert!(replacement_choice_pending(&s));
-    let before = library_len(&s, 1);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let before = s.zone_size(1, ZoneType::Library);
     let mut milled = Vec::new();
     for pick in 0..2 {
         let mut branch = s.clone();
         branch.step_action(pick);
         settle(&mut branch);
         branch.assert_life(1, 20);
-        milled.push(before - library_len(&branch, 1));
+        milled.push(before - branch.zone_size(1, ZoneType::Library));
     }
     milled.sort();
     assert_eq!(milled, [3, 9]);
@@ -11278,31 +11214,24 @@ fn the_mindskinner_suppresses_lifelink_and_damage_triggers_on_prevented_combat_d
         clear_summoning_sickness(&mut s, creature);
     }
     let hand_before = hand(&s, 1).len();
-    let library_before = library_len(&s, 1);
+    let library_before = s.zone_size(1, ZoneType::Library);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with_group(&mut s, &[nighthawk, specter]);
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.assert_life(0, 20);
     s.assert_life(1, 20);
     assert_eq!(hand(&s, 1).len(), hand_before);
-    assert_eq!(library_len(&s, 1), library_before - 4);
-}
-
-/// Seat 0's mana pool holds only `{B}{R}`, then reports whether the planted
-/// Sprinter is a legal cast.
-fn sprinter_castable(s: &mut Scenario, card: ObjectId) -> bool {
-    s.set_player_mana_pool(0, "BR");
-    castable(s, card)
+    assert_eq!(s.zone_size(1, ZoneType::Library), library_before - 4);
 }
 
 #[test]
 fn undead_sprinter_casts_from_graveyard_after_a_non_zombie_dies_and_enters_with_a_counter() {
     let mut s = five_color_setup(&["Undead Sprinter", "Lightning Bolt", "Gray Ogre"]);
     let sprinter = plant_in_graveyard(&mut s, 0, "Undead Sprinter");
-    assert!(!sprinter_castable(&mut s, sprinter));
+    assert!(!castable_with_pool(&mut s, "BR", sprinter));
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     bolt_at(&mut s, Target::Permanent(ogre));
-    assert!(sprinter_castable(&mut s, sprinter));
+    assert!(castable_with_pool(&mut s, "BR", sprinter));
     cast_card(&mut s, sprinter);
     settle(&mut s);
     let entered = permanent_of(&s, now(&s, sprinter)).expect("entered");
@@ -11315,7 +11244,7 @@ fn undead_sprinter_counts_a_non_zombie_that_died_before_it_reached_the_graveyard
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     bolt_at(&mut s, Target::Permanent(ogre));
     let sprinter = plant_in_graveyard(&mut s, 0, "Undead Sprinter");
-    assert!(sprinter_castable(&mut s, sprinter));
+    assert!(castable_with_pool(&mut s, "BR", sprinter));
 }
 
 #[test]
@@ -11324,7 +11253,7 @@ fn undead_sprinter_ignores_a_zombie_that_died() {
     let sprinter = plant_in_graveyard(&mut s, 0, "Undead Sprinter");
     let zombie = s.force_permanent_on_battlefield(1, "Undead Sprinter");
     bolt_at(&mut s, Target::Permanent(zombie));
-    assert!(!sprinter_castable(&mut s, sprinter));
+    assert!(!castable_with_pool(&mut s, "BR", sprinter));
 }
 
 #[test]
@@ -11346,13 +11275,13 @@ fn undead_sprinter_permission_ends_with_the_turn() {
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     bolt_at(&mut s, Target::Permanent(ogre));
     let sprinter = plant_in_graveyard(&mut s, 0, "Undead Sprinter");
-    assert!(sprinter_castable(&mut s, sprinter));
+    assert!(castable_with_pool(&mut s, "BR", sprinter));
     s.advance_to_active_step(1, StepKind::Upkeep);
     s.advance_to_active_step(1, StepKind::PostcombatMain);
     let turn = s.game().state.turn.turn_number;
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert!(s.game().state.turn.turn_number > turn);
-    assert!(!sprinter_castable(&mut s, sprinter));
+    assert!(!castable_with_pool(&mut s, "BR", sprinter));
 }
 
 const WINTER_YARD: [&str; 5] = [
@@ -11406,27 +11335,28 @@ fn winter_misanthropic_guide_counts_only_its_controllers_graveyard() {
     assert_eq!(seat_one_maximum(&s), Some(7));
 }
 
+fn grant_unlimited_hand_size(s: &mut Scenario) {
+    use managym::state::effect::{Affected, EffectDuration, MaxHandSize};
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [Affected::Player(PlayerId(1))],
+        Modification::MaxHandSize(MaxHandSize::Unlimited),
+        EffectDuration::Indefinite,
+    );
+}
+
 #[test]
 fn winter_misanthropic_guide_timestamp_order_with_an_unlimited_hand_size() {
-    use managym::state::effect::{Affected, EffectDuration, MaxHandSize};
-    let unlimited = |s: &mut Scenario| {
-        s.game_mut().apply_continuous(
-            None,
-            PlayerId(1),
-            [Affected::Player(PlayerId(1))],
-            Modification::MaxHandSize(MaxHandSize::Unlimited),
-            EffectDuration::Indefinite,
-        );
-    };
     // Winter first, then the opponent's later "no maximum" wins (CR 613.11).
     let mut s = winter_setup(&WINTER_YARD);
     s.force_permanent_on_battlefield(0, "Winter, Misanthropic Guide");
     assert_eq!(seat_one_maximum(&s), Some(3));
-    unlimited(&mut s);
+    grant_unlimited_hand_size(&mut s);
     assert_eq!(seat_one_maximum(&s), None);
     // The unlimited effect first, then Winter's newer setting replaces it.
     let mut s = winter_setup(&WINTER_YARD);
-    unlimited(&mut s);
+    grant_unlimited_hand_size(&mut s);
     s.force_permanent_on_battlefield(0, "Winter, Misanthropic Guide");
     assert_eq!(seat_one_maximum(&s), Some(3));
 }
@@ -11482,7 +11412,7 @@ fn zimone_all_questioning_creates_primo_with_a_counter_per_land_for_prime_counts
 
 #[test]
 fn zimone_all_questioning_does_nothing_for_non_prime_land_counts() {
-    for lands in [0, 1, 4, 6, 9] {
+    for lands in [0, 1, 4, 6, 9, 25, 49] {
         let mut s = zimone_with_lands(lands, true);
         end_step(&mut s);
         assert!(primos(&s).is_empty(), "{lands} lands");
@@ -11526,8 +11456,6 @@ fn zimone_all_questioning_rechecks_primality_when_the_trigger_resolves() {
     assert_eq!(counters_of(&s, made[0], CounterKind::PlusOnePlusOne), 2);
 }
 
-// --- Part 4 ruling witnesses ---
-
 /// CR 402.2 + CR 514.1: Winter's reduced maximum is enforced only in the
 /// cleanup step of the opponent's own turn.
 #[test]
@@ -11566,16 +11494,9 @@ fn winter_misanthropic_guide_upkeep_trigger_draws_two_for_each_player() {
 /// and off.
 #[test]
 fn winter_misanthropic_guide_delirium_changes_do_not_beat_a_later_unlimited_hand_size() {
-    use managym::state::effect::{Affected, EffectDuration, MaxHandSize};
     let mut s = winter_setup(&["Gray Ogre", "Lightning Bolt", "Forest"]);
     s.force_permanent_on_battlefield(0, "Winter, Misanthropic Guide");
-    s.game_mut().apply_continuous(
-        None,
-        PlayerId(1),
-        [Affected::Player(PlayerId(1))],
-        Modification::MaxHandSize(MaxHandSize::Unlimited),
-        EffectDuration::Indefinite,
-    );
+    grant_unlimited_hand_size(&mut s);
     assert_eq!(seat_one_maximum(&s), None);
     let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
     assert_eq!(seat_one_maximum(&s), None, "delirium turning on");
@@ -11583,15 +11504,14 @@ fn winter_misanthropic_guide_delirium_changes_do_not_beat_a_later_unlimited_hand
     assert_eq!(seat_one_maximum(&s), None, "delirium turning off");
 }
 
-/// CR 702.51a + CR 118.9: the permission from the graveyard changes where
-/// Undead Sprinter is cast from, not its cost or timing.
+/// CR 601.3 and CR 302.1 still govern casting Undead Sprinter from the graveyard.
 #[test]
 fn undead_sprinter_from_the_graveyard_still_needs_its_mana_and_sorcery_timing() {
     let mut s = five_color_setup(&["Undead Sprinter", "Lightning Bolt", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     bolt_at(&mut s, Target::Permanent(ogre));
     let sprinter = plant_in_graveyard(&mut s, 0, "Undead Sprinter");
-    assert!(sprinter_castable(&mut s, sprinter));
+    assert!(castable_with_pool(&mut s, "BR", sprinter));
     s.set_player_mana_pool(0, "B");
     assert!(!castable(&mut s, sprinter), "{{R}} is still owed");
     s.set_player_mana_pool(0, "BR");
@@ -11637,17 +11557,16 @@ fn vicious_clown_still_pumps_when_the_entrant_grows_while_the_trigger_is_on_the_
     assert_eq!(stats(&s, clown), (4, 3));
 }
 
-/// CR 701.17a: with the opponent's only creature an enchantment creature,
-/// the enchantment step takes it and the creature step has nothing left.
+/// After sacrificing the Dryad as an enchantment, the opponent must sacrifice the Ogre.
 #[test]
 fn vile_mutilator_sacrifices_an_enchantment_creature_once() {
     let mut s =
         five_color_unfunded_setup(&["Vile Mutilator", "Gray Ogre", "Dryad of the Ilysian Grove"]);
-    let ram = s.force_permanent_on_battlefield(1, "Dryad of the Ilysian Grove");
+    let dryad = s.force_permanent_on_battlefield(1, "Dryad of the Ilysian Grove");
     let spare = s.force_permanent_on_battlefield(1, "Gray Ogre");
     enter_unsettled(&mut s, "Vile Mutilator");
     settle(&mut s);
-    assert!(s.game().state.permanents[ram].is_none());
+    assert!(s.game().state.permanents[dryad].is_none());
     assert!(
         s.game().state.permanents[spare].is_none(),
         "the creature step takes another nontoken creature"
@@ -11660,7 +11579,7 @@ fn vile_mutilator_sacrifices_an_enchantment_creature_once() {
 fn the_wandering_rescuer_convoke_taps_no_more_creatures_than_its_cost_needs() {
     let mut s =
         five_color_unfunded_setup(&["The Wandering Rescuer", "Savannah Lions", "Gray Ogre"]);
-    let lions: Vec<PermanentId> = [
+    let creatures = [
         "Savannah Lions",
         "Savannah Lions",
         "Savannah Lions",
@@ -11669,9 +11588,7 @@ fn the_wandering_rescuer_convoke_taps_no_more_creatures_than_its_cost_needs() {
         "Gray Ogre",
         "Gray Ogre",
     ]
-    .into_iter()
-    .map(|name| s.force_permanent_on_battlefield(0, name))
-    .collect();
+    .map(|name| s.force_permanent_on_battlefield(0, name));
     let rescuer = force_new_card_in_hand(&mut s, 0, "The Wandering Rescuer");
     cast_card(&mut s, rescuer);
     let mut taps = 0;
@@ -11694,10 +11611,10 @@ fn the_wandering_rescuer_convoke_taps_no_more_creatures_than_its_cost_needs() {
         assert!(taps <= 5, "cost is five mana");
     }
     settle(&mut s);
-    let tapped_lions = lions.iter().filter(|&&p| tapped(&s, p)).count();
-    assert_eq!(tapped_lions, taps);
+    let tapped_creatures = creatures.iter().filter(|&&p| tapped(&s, p)).count();
+    assert_eq!(tapped_creatures, taps);
     assert_eq!(taps, 5, "exactly the cost");
-    for &p in &lions {
+    for &p in &creatures {
         assert_eq!(keywords(&s, p).has(Keyword::Hexproof), tapped(&s, p));
     }
 }

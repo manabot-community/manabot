@@ -1008,6 +1008,11 @@ fn token_name(key: &str) -> &str {
 }
 
 impl ReplacementCandidate {
+    fn controller(&self, game: &Game) -> Option<PlayerId> {
+        self.effect_controller
+            .or_else(|| game.source_controller(self.source()))
+    }
+
     /// A replacement printed at `definition_index` of the source's
     /// `replacement_effects`.
     fn printed(source: ObjectId, definition_index: usize, effect: ReplacementEffect) -> Self {
@@ -2215,9 +2220,10 @@ enum DuplicateFoldKey {
 
 fn duplicate_fold_key(
     event: &ProposedEvent,
-    effect: &ReplacementEffect,
-    effect_controller: Option<PlayerId>,
+    candidate: &ReplacementCandidate,
+    game: &Game,
 ) -> Option<DuplicateFoldKey> {
+    let effect = candidate.effect.declared()?;
     use DamageTransform::*;
     match (event, effect) {
         (
@@ -2259,7 +2265,7 @@ fn duplicate_fold_key(
                 | PreventNext { .. }
                 | PreventNextAmount(_) => None,
                 PreventAndMill { who } => {
-                    let controller = effect_controller?;
+                    let controller = candidate.controller(game)?;
                     Some(DuplicateFoldKey::PreventAndMill {
                         milled: [PlayerId(0), PlayerId(1)]
                             .map(|player| who.includes(controller, player)),
@@ -2333,7 +2339,7 @@ fn duplicate_fold_key(
 fn fold_duplicate_candidates(
     event: &ProposedEvent,
     candidates: &mut Vec<ReplacementCandidate>,
-    controller_of: &dyn Fn(&ReplacementCandidate) -> Option<PlayerId>,
+    game: &Game,
 ) {
     if candidates.len() < 2 {
         return;
@@ -2410,11 +2416,7 @@ fn fold_duplicate_candidates(
     };
     let mut seen: smallvec::SmallVec<[DuplicateFoldKey; 8]> = smallvec::SmallVec::new();
     candidates.retain(|candidate| {
-        let Some(key) = candidate
-            .effect
-            .declared()
-            .and_then(|effect| duplicate_fold_key(event, effect, controller_of(candidate)))
-        else {
+        let Some(key) = duplicate_fold_key(event, candidate, game) else {
             return true;
         };
         // PreventAll ends replacement outright, so a redirect cannot change it.
@@ -2812,10 +2814,7 @@ impl Game {
         let mut candidates =
             self.collect_replacements(&pending.event, None, Some(&pending.applied[..]));
         candidates.retain(|candidate| !pending.applied.contains(&candidate.identity));
-        fold_duplicate_candidates(&pending.event, &mut candidates, &|c| {
-            c.effect_controller
-                .or_else(|| self.source_controller(c.identity.source))
-        });
+        fold_duplicate_candidates(&pending.event, &mut candidates, self);
         match candidates.as_slice() {
             [candidate]
                 if !candidate.is_optional() && candidate.redirect_destination().is_some() =>
@@ -2956,29 +2955,20 @@ impl Game {
     /// keeps every unseen card out of the batch while a choice is pending.
     #[cold]
     #[inline(never)]
-    fn expand_mills(&mut self, batch: &mut EventBatch) {
+    fn expand_mills(&self, batch: &mut EventBatch) {
         batch.has_mill = false;
         let events = std::mem::take(&mut batch.events);
-        // CR 701.17a: simultaneous mills each take the next cards from the top, so
-        // a later mill of the same library skips the cards an earlier one claims.
-        let mut claimed = [0usize; 2];
+        // Simultaneous mills consume successive cards from each library (CR 701.17a).
+        let mut libraries = [PlayerId(0), PlayerId(1)].map(|player| self.library_from_top(player));
         for pending in events {
             let ProposedEvent::Mill { player, count } = pending.event else {
                 batch.events.push(pending);
                 continue;
             };
-            let count = if pending.suppressed {
-                0
-            } else {
-                count.max(0) as usize
-            };
-            let skip = claimed.get(player.0).copied().unwrap_or(0);
-            let objects = self.library_top_objects(player, skip + count);
-            let objects = objects.into_iter().skip(skip);
-            if let Some(slot) = claimed.get_mut(player.0) {
-                *slot += count;
+            if pending.suppressed {
+                continue;
             }
-            for object in objects {
+            for object in libraries[player.0].by_ref().take(count.max(0) as usize) {
                 let event =
                     self.zone_move_proposal(object, ZoneType::Graveyard, ZoneEntry::library_top());
                 batch
@@ -3120,10 +3110,7 @@ impl Game {
                         )
                     });
                 }
-                fold_duplicate_candidates(&pending.event, &mut candidates, &|c| {
-                    c.effect_controller
-                        .or_else(|| self.source_controller(c.identity.source))
-                });
+                fold_duplicate_candidates(&pending.event, &mut candidates, self);
                 candidates
             } else {
                 copy_choices
@@ -6650,10 +6637,7 @@ impl Game {
             (ProposedEvent::BeginTurn(next), ReplacementEffect::Skip { then, .. }) => {
                 if !then.is_empty() {
                     self.state.queue_skipped_turn_action(SkippedTurnAction {
-                        controller: candidate
-                            .effect_controller
-                            .or_else(|| self.source_controller(identity.source))
-                            .unwrap_or(next.player),
+                        controller: candidate.controller(self).unwrap_or(next.player),
                         source: identity.source,
                         effects: then.clone(),
                     });
@@ -6829,9 +6813,7 @@ impl Game {
                 ReplacementEffect::ModifyDamage { transform, .. },
             ) => match transform {
                 DamageTransform::ReplaceWithCounters(kind) => {
-                    let by = candidate
-                        .effect_controller
-                        .or_else(|| self.source_controller(identity.source));
+                    let by = candidate.controller(self);
                     let Some(mut placement) = by.and_then(|by| {
                         ProposedEvent::damage_counters(*target, *kind, *amount, by, *combat)
                     }) else {
@@ -6935,9 +6917,7 @@ impl Game {
                             target: object,
                             kind: *kind,
                             delta,
-                            by: candidate
-                                .effect_controller
-                                .or_else(|| self.source_controller(source)),
+                            by: candidate.controller(self),
                         });
                     }
                 }
@@ -6963,11 +6943,7 @@ impl Game {
                 }
                 DamageTransform::PreventAndMill { who } => {
                     if *amount > 0 {
-                        let source = candidate.identity.source;
-                        let controller = candidate
-                            .effect_controller
-                            .or_else(|| self.source_controller(source))
-                            .unwrap_or(PlayerId(0));
+                        let controller = candidate.controller(self).unwrap_or(PlayerId(0));
                         let count = *amount;
                         if !*cant_be_prevented && self.damage_can_be_prevented(*dealer, *combat) {
                             *amount = 0;
@@ -6990,10 +6966,7 @@ impl Game {
                 DamageTransform::AtLeast(value) | DamageTransform::Add(value) => {
                     if *amount > 0 {
                         let source = candidate.identity.source;
-                        let controller = candidate
-                            .effect_controller
-                            .or_else(|| self.source_controller(source))
-                            .unwrap_or(PlayerId(0));
+                        let controller = candidate.controller(self).unwrap_or(PlayerId(0));
                         let value = self.bound_value(value, controller, Some(source), None);
                         *amount = if matches!(transform, DamageTransform::AtLeast(_)) {
                             (*amount).max(value)
@@ -9753,6 +9726,7 @@ mod tests {
     }
 
     fn folded_len(
+        game: &Game,
         event: &ProposedEvent,
         object: ObjectId,
         effects: Vec<ReplacementEffect>,
@@ -9762,7 +9736,7 @@ mod tests {
             .enumerate()
             .map(|(i, e)| ReplacementCandidate::printed(object, i, e))
             .collect();
-        super::fold_duplicate_candidates(event, &mut candidates, &|c| c.effect_controller);
+        super::fold_duplicate_candidates(event, &mut candidates, game);
         candidates.len()
     }
 
@@ -9799,16 +9773,16 @@ mod tests {
         let plus = Some(CounterKind::PlusOnePlusOne);
         // One kind: a wildcard and a +1/+1 modifier touch the same counters.
         assert_eq!(
-            folded_len(&single, object, vec![modify(None), modify(plus)]),
+            folded_len(&game, &single, object, vec![modify(None), modify(plus)]),
             1
         );
         // Several kinds: they touch different subsets and stay distinct.
         assert_eq!(
-            folded_len(&several, object, vec![modify(None), modify(plus)]),
+            folded_len(&game, &several, object, vec![modify(None), modify(plus)]),
             2
         );
         assert_eq!(
-            folded_len(&several, object, vec![modify(plus), modify(plus)]),
+            folded_len(&game, &several, object, vec![modify(plus), modify(plus)]),
             1
         );
     }
@@ -9855,7 +9829,7 @@ mod tests {
             optional: false,
         };
         assert_eq!(
-            folded_len(&event, object, vec![multiply(), multiply(), replace]),
+            folded_len(&game, &event, object, vec![multiply(), multiply(), replace]),
             2
         );
     }

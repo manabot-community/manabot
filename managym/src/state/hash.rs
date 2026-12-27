@@ -241,7 +241,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             drawn_this_turn: &turn.drawn_this_turn,
             entered_this_turn: &turn.entered_this_turn,
             entered_characteristics: turn.entered_characteristics.as_deref().map_or(&[], |v| v),
-            died_this_turn: turn.died_this_turn.as_deref().map_or(&[], |v| v),
+            died_this_turn: turn.died_this_turn(),
             ability_triggers_this_turn,
             ability_resolutions_this_turn,
             acquired_ability_triggers,
