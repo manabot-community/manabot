@@ -3328,6 +3328,7 @@ fn run(
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
         let both_layouts = split
+            || blb_sorceries::STATES.iter().any(|s| s.name == recipe.state)
             || selection
             || matches!(
                 recipe.state.as_str(),
