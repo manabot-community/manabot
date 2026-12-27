@@ -8167,3 +8167,25 @@ fn woe_selector_target_and_attack_shapes_reach_the_learning_tokens() {
         .unwrap()
         .contains(&(TokenKind::Field as u16, name_value("who"))));
 }
+
+/// CR 700.2i: while a pawprint spell is still choosing modes, the announced
+/// spell binds nothing yet, so the live chosen modes and remaining {P} must
+/// reach every consumer or two different histories look identical.
+#[test]
+fn pawprint_choice_in_progress_shows_chosen_modes_and_remaining_budget() {
+    let seen = |modes: usize| {
+        let mut s = five_color_setup(&["Season of the Burrow"]);
+        cast(&mut s, "Season of the Burrow");
+        for _ in 0..modes {
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        }
+        let observation = Observation::for_player(s.game(), PlayerId(0));
+        let context = s.game().decision_context(PlayerId(0)).expect("context");
+        (observation.continuation, context.pending)
+    };
+    let (one_frames, one_pending) = seen(1);
+    let (two_frames, two_pending) = seen(2);
+    assert_ne!(one_frames, two_frames, "continuation must differ");
+    assert!(one_pending.iter().any(|p| p == "4 {P} remaining"));
+    assert!(two_pending.iter().any(|p| p == "3 {P} remaining"));
+}
