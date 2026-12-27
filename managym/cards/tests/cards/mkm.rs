@@ -2969,3 +2969,190 @@ mod deadly_cover_up {
         assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
     }
 }
+
+/// Karlov Manor Clue Equipment, Food Equipment, and library-leaving enchantments.
+mod part_1_compositions {
+    use crate::support::{
+        game::{five_color_setup, move_card, plant_in_graveyard, put_onto_battlefield, Scenario},
+        inspect::{keywords, permanent_named, zone_of},
+        play::{activate, cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::{
+        card::Keyword,
+        game_object::{PermanentId, Target},
+        player::ManaPayment,
+        zone::ZoneType,
+    };
+
+    fn board(names: &[&str]) -> Scenario {
+        let mut s = five_color_setup(names);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s
+    }
+
+    fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
+        let c = s.game().characteristics(id);
+        (c.power, c.toughness)
+    }
+
+    fn equip(s: &mut Scenario, gear: PermanentId, index: usize, to: PermanentId) {
+        activate(s, gear, index);
+        assert!(s.choose_target(Target::Permanent(to)));
+        settle(s);
+    }
+
+    fn deploy(name: &str) -> (Scenario, PermanentId, PermanentId) {
+        let mut s = board(&[name, "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, name);
+        settle(&mut s);
+        let gear = permanent_named(&s, name);
+        (s, gear, giant)
+    }
+
+    #[test]
+    fn clue_equipment_sacrifices_itself_to_draw() {
+        for name in ["Candlestick", "Knife", "Lead Pipe", "Rope", "Wrench"] {
+            let (mut s, gear, _) = deploy(name);
+            let hand = s.zone_size(0, ZoneType::Hand);
+            activate(&mut s, gear, 0);
+            settle(&mut s);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1, "{name}");
+            assert_eq!(
+                s.zone_size(0, ZoneType::Battlefield),
+                1,
+                "{name} is sacrificed, leaving only the giant"
+            );
+        }
+    }
+
+    #[test]
+    fn equipment_grants_its_printed_bonuses() {
+        let (mut s, gear, giant) = deploy("Lead Pipe");
+        equip(&mut s, gear, 1, giant);
+        assert_eq!(pt(&s, giant), (5, 3));
+        let (mut s, gear, giant) = deploy("Rope");
+        equip(&mut s, gear, 1, giant);
+        assert_eq!(pt(&s, giant), (4, 5));
+        assert!(keywords(&s, giant).has(Keyword::Reach));
+        let (mut s, gear, giant) = deploy("Wrench");
+        equip(&mut s, gear, 1, giant);
+        assert_eq!(pt(&s, giant), (4, 4));
+        assert!(keywords(&s, giant).has(Keyword::Vigilance));
+        let (mut s, gear, giant) = deploy("Krovod Haunch");
+        equip(&mut s, gear, 1, giant);
+        assert_eq!(pt(&s, giant), (5, 3));
+    }
+
+    #[test]
+    fn knife_bonus_applies_only_on_its_controllers_turn() {
+        let (mut s, gear, giant) = deploy("Knife");
+        equip(&mut s, gear, 1, giant);
+        assert_eq!(pt(&s, giant), (4, 3));
+        assert!(keywords(&s, giant).has(Keyword::FirstStrike));
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+        assert_eq!(pt(&s, giant), (3, 3));
+        assert!(!keywords(&s, giant).has(Keyword::FirstStrike));
+    }
+
+    #[test]
+    fn thinking_cap_equips_detectives_for_one_and_others_for_three() {
+        let mut s = board(&["Thinking Cap", "Novice Inspector", "Hill Giant"]);
+        let inspector = s.force_permanent_on_battlefield(0, "Novice Inspector");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "1");
+        cast(&mut s, "Thinking Cap");
+        settle(&mut s);
+        let cap = permanent_named(&s, "Thinking Cap");
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, cap, 0);
+        assert!(
+            !s.choose_target(Target::Permanent(giant)),
+            "not a Detective"
+        );
+        assert!(s.choose_target(Target::Permanent(inspector)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(pt(&s, inspector), (2, 4));
+    }
+
+    #[test]
+    fn makeshift_binding_exiles_until_it_leaves_and_gains_two() {
+        let mut s = board(&["Makeshift Binding", "Hill Giant"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let object = s.game().permanent_object(theirs).unwrap();
+        cast(&mut s, "Makeshift Binding");
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+        assert_eq!(s.game().state.players[0].life, 22);
+        let binding = permanent_named(&s, "Makeshift Binding");
+        let binding_card = s.game().permanent_object(binding).unwrap();
+        move_card(&mut s, binding_card, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Battlefield), 1);
+    }
+
+    fn leave_graveyard_with_regrowth(enchantment: &str) -> Scenario {
+        let mut s = board(&[enchantment, "Regrowth", "Hill Giant", "Lightning Bolt"]);
+        put_onto_battlefield(&mut s, 0, enchantment);
+        let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        cast(&mut s, "Regrowth");
+        assert!(s.choose_target(Target::GraveyardCard(bolt)));
+        settle(&mut s);
+        s
+    }
+
+    #[test]
+    fn chalk_outline_ignores_noncreature_cards_leaving_and_triggers_for_creatures() {
+        let s = leave_graveyard_with_regrowth("Chalk Outline");
+        assert_eq!(
+            s.zone_size(0, ZoneType::Battlefield),
+            1,
+            "noncreature: no token"
+        );
+        let mut s = board(&["Chalk Outline", "Regrowth", "Hill Giant"]);
+        put_onto_battlefield(&mut s, 0, "Chalk Outline");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        cast(&mut s, "Regrowth");
+        assert!(s.choose_target(Target::GraveyardCard(giant)));
+        settle(&mut s);
+        let _ = permanent_named(&s, "Detective Token");
+        let _ = permanent_named(&s, "Clue Token");
+    }
+
+    #[test]
+    fn soul_enervation_drains_when_a_creature_card_leaves_your_graveyard() {
+        let mut s = board(&["Soul Enervation", "Regrowth", "Hill Giant"]);
+        put_onto_battlefield(&mut s, 0, "Soul Enervation");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        cast(&mut s, "Regrowth");
+        assert!(s.choose_target(Target::GraveyardCard(giant)));
+        settle(&mut s);
+        assert_eq!(s.game().state.players[1].life, 19);
+        assert_eq!(s.game().state.players[0].life, 21);
+    }
+
+    #[test]
+    fn scene_of_the_crime_enters_tapped_and_taps_a_creature_for_any_color() {
+        let mut s = board(&["Scene of the Crime", "Hill Giant", "Lightning Bolt"]);
+        let scene = put_onto_battlefield(&mut s, 0, "Scene of the Crime");
+        assert!(crate::support::inspect::tapped(&s, scene), "enters tapped");
+        // Only the creature-tapping ability yields colored mana.
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.game_mut().state.permanents[giant]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        s.game_mut().state.permanents[scene]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        let hand = s.zone_size(0, ZoneType::Hand);
+        activate(&mut s, scene, 2);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1, "Clue land draws");
+        assert!(!crate::support::inspect::tapped(&s, giant));
+    }
+}

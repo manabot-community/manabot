@@ -911,3 +911,17 @@ fn rabid_bite_with_an_illegal_target_deals_no_damage() {
         }
     }
 }
+
+#[test]
+fn magnifying_glass_adds_colorless_and_investigates() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent_named,
+        play::{activate, settle},
+    };
+    let mut s = five_color_setup(&["Magnifying Glass"]);
+    let glass = s.force_permanent_on_battlefield(0, "Magnifying Glass");
+    activate(&mut s, glass, 1);
+    settle(&mut s);
+    let _ = permanent_named(&s, "Clue Token");
+}

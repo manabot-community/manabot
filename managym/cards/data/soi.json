@@ -273,6 +273,26 @@
     "text_box": "At the beginning of each player's end step, that player draws a card. If the player is your opponent and has four or more cards in hand, this enchantment deals 2 damage to that player."
   },
   {
+    "key": "soi.magnifying_glass",
+    "scryfall_id": "f7a708d5-f757-4fcf-a167-5b5920c6adeb",
+    "name": "Magnifying Glass",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{C}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{4}",
+        "effects": [{"effect": "Investigate", "token": "token.clue"}]
+      }
+    ],
+    "text_box": "{T}: Add {C}.\n{4}, {T}: Investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
     "key": "soi.rabid_bite",
     "scryfall_id": "2f573622-877b-4d21-adfc-40a32b7c2e6d",
     "name": "Rabid Bite",
