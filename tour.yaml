@@ -1,19 +1,33 @@
 at: 9711f2f8c8de6b2efd6c837dfc764723d1ed22f5
 first:
   - path: managym/state/src/predicate.rs
-    why: new predicate shared by the cards
+    why: ManaValueAtMostYourLands relation and PredicateSource callback
   - path: managym/src/flow/statics.rs
-    why: continuous-effect engine changes
-  - path: managym/src/flow/layers.rs
+    why: lazy per-controller LayerBoard land count cache
+  - path: managym/src/flow/play.rs
+    why: CR 118.9a non-Normal PlayCost exclusion under Fires
   - path: managym/src/compiler/facts.rs
+    why: fact masks for land count and Condition::Monarch
+  - path: managym/src/flow/game.rs
+    why: bump speed_and_step revision on set_monarch
+  - path: managym/src/flow/layers.rs
+    why: pass lands_you_control None in layer-eval source
+  - path: managym/src/agent/ability_description.rs
+    why: human/text phrasing for ManaValueAtMostYourLands
   - path: managym/cards/data/
-    why: card definitions per set
+    why: 17 card definitions and token.everywhere
+  - path: managym/tests/fixtures/scryfall_exceptions.json
+    why: CR 111.3 type-line exception for tdsk #16 Everywhere
+  - path: managym/tests/rules/oracle_rulings_ledger.rs
+    why: updated tle closed-set ruling count
   - path: managym/cards/tests/cards/
-    why: per-card behavior tests
+    why: per-card behavior and ruling witness tests
   - path: managym/examples/bench_states/cube_continuous.rs
-    why: perf measurement for enchantment boards
+    why: large-board benchmarks for enchantment stress shapes
 hide:
-  - path: managym/tests/fixtures/
-    why: Scryfall fixture rows
+  - path: managym/tests/fixtures/scryfall_cards/
+    why: regenerated Scryfall card fixture rows
+  - path: managym/tests/fixtures/oracle_rulings/
+    why: Oracle ruling ledger rows (verified by rulings_census.py)
   - path: managym/cards/src/printings/
-    why: printing index lines
+    why: generated printing index lines

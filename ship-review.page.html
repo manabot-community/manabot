@@ -1,0 +1,195 @@
+<h1>Ship Review — Cube Staples 21 (17 Enchantments &amp; Continuous Effects)</h1>
+
+<p><strong>Outcome to ship:</strong> Admit <strong>17 of the 18</strong> assigned cube-staple enchantments (plus <code>token.everywhere</code>) in <a href="https://github.com/manabot-community/manabot/pull/1295">PR #1295</a> at <code>9711f2f8c</code> against merge base <code>4914cc4c6</code>. By explicit operator decision (Dec 26), <strong>Squandered Resources</strong> (Scryfall Oracle ID <code data-no-check>620d0572-6d22-43e2-83a9-000e605c8a2b</code>) and its <code>ManaTypeSource::PaidCouldProduce</code> engine code were removed from this PR after seeded random-play QA hit a hang in coupled payment search (the multi-source mana solver) on a Blood Moon / Aphemia board, unblocking the 17 verified cards immediately while deferring Squandered Resources to a single-card follow-up Task.</p>
+
+<p><strong>Reading order:</strong> See <code>.lf/scratch/tour.yaml</code> (updated at <code>9711f2f8c</code>). Concept review passed at <code>7a350927a</code>/<code>dd000200b</code>, compression ran at <code>a74a4ec4b</code>, Fires land-count caching landed at <code>9711f2f8c</code>, and 32 seeded random-play games (16 seeds &times; Auto/Manual across all 17 cards) all finished cleanly at HEAD.</p>
+
+<hr/>
+
+<h2>1. What Changes for the Person</h2>
+
+<p>Decks built around 17 cube-staple enchantments are now playable across human play (Academy) and Python/Rust agents, with printings, Scryfall fixtures, and all 85 Oracle ruling dispositions (80 tested, 5 out-of-scope) recorded:</p>
+
+<ul>
+  <li><strong>Fires of Invention</strong> (<code>eld</code>): free <code>{0}</code> alternative cast for spells with mana value &le; lands you control (counting the Fires controller's lands even on an opponent's exiled card), two-spell-per-turn cap, opponent's-turn cast block, and flashback exclusion (CR 118.9a).</li>
+  <li><strong>Calix, Guided by Fate</strong> (<code>mat</code>): Constellation +1/+1 counter and once-per-turn non-targeting nonlegendary enchantment token copy on combat damage by Calix or any enchanted creature you control (including an opponent's Aura; copied Aura attaches without targeting per CR 303.4f).</li>
+  <li><strong>Three Monarch Courts</strong>: <strong>Court of Garenbrig</strong> (<code>woc</code>), <strong>Court of Bounty</strong> (<code>cmr</code>), and <strong>Court of Grace</strong> (<code>cmr</code>), backed by cache-invalidated <code>Condition::Monarch</code> reads.</li>
+  <li><strong>Continuous-effect &amp; keyword staples</strong>: <strong>Blood Moon</strong> (<code>drk</code>), <strong>Courser of Kruphix</strong> (<code>bng</code>), <strong>Glyph Elemental</strong> (<code>mh3</code>), <strong>Static Prison</strong> (<code>mh3</code>), <strong>Overlord of the Boilerbilges</strong>, <strong>Overlord of the Floodpits</strong>, <strong>Overlord of the Hauntwoods</strong> (<code>dsk</code>, creating <code>token.everywhere</code> with all five basic land types), <strong>Fire Nation Occupation</strong> (<code>tle</code>), <strong>Up the Beanstalk</strong> (<code>woe</code>), <strong>Spirited Companion</strong> (<code>neo</code>), <strong>Aphemia, the Cacophony</strong> (<code>thb</code>), and <strong>Bitter Reunion</strong> (<code>bro</code>).</li>
+</ul>
+
+<p><strong>Try it locally:</strong></p>
+<pre><code>uv run --no-sync python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv
+cargo test --manifest-path managym/Cargo.toml -p managym-cards --test d_g -- eld::fires_of_invention</code></pre>
+
+<pre><code>## Batch (.lf/scratch/batch.tsv)
+| Slice   | Assigned | Printed | Eligible | Ready | Blocked |
+| slice-2 |        1 |       1 |        1 |     1 |       0 |
+| slice-3 |        1 |       1 |        1 |     1 |       0 |
+| slice-4 |        3 |       3 |        3 |     3 |       0 |
+| slice-5 |        7 |       7 |        7 |     7 |       0 |
+| slice-6 |        5 |       5 |        5 |     5 |       0 |
+## Problems: None</code></pre>
+
+<hr/>
+
+<h2>2. How It Works</h2>
+
+<p>Click a subsystem in the map to inspect its real diff hunks and notes. Only four small engine seams changed; the remaining 15 cards compose existing engine primitives. (<em>Layer board</em> = the cached snapshot of layer-evaluated permanent characteristics for the current game revision; <code>OnceLock</code> = Rust's thread-safe write-once lazy cell; <em>digest</em> = deterministic state or search-score hash.)</p>
+
+<div class="lf-split">
+  <div class="lf-sticky">
+    <lf-map group="sub">
+      <lf-node key="predicate" title="Predicate &amp; Text" kicker="managym-state" delta="+19" diff="changed">SourceRelation::ManaValueAtMostYourLands &amp; PredicateSource callback</lf-node>
+      <lf-node key="flow" title="Layer Cache &amp; Play" kicker="managym/src/flow" delta="+35" diff="changed">Lazy LayerBoard.land_counts &amp; CR 118.9a permission guard</lf-node>
+      <lf-node key="monarch" title="Monarch Invalidation" kicker="compiler &amp; game" delta="+7" diff="changed">FactMask::SPEED &amp; set_monarch revision bump</lf-node>
+      <lf-node key="catalog" title="Catalog &amp; Benchmarks" kicker="17 cards + token" delta="+2316" diff="added">JSON defs, Everywhere exception, cube_continuous benches</lf-node>
+      <lf-tier label="Engine Rules">predicate flow monarch</lf-tier>
+      <lf-tier label="Content &amp; Proof">catalog</lf-tier>
+      <lf-edge from="predicate" to="flow"></lf-edge>
+      <lf-edge from="flow" to="catalog"></lf-edge>
+      <lf-edge from="monarch" to="catalog"></lf-edge>
+    </lf-map>
+  </div>
+
+  <div>
+    <section data-panel="sub:predicate">
+      <h3>Predicate &amp; Ability Description</h3>
+      <p>Appends <code>SourceRelation::ManaValueAtMostYourLands</code> (1-byte <code>Copy</code> enum variant) and a lazy <code>lands_you_control</code> callback on <code>PredicateSource</code> so Fires of Invention evaluates the Fires controller's land count without bloating <code>CardPredicate</code> or eager-counting on every board.</p>
+      <lf-diff path="managym/state/src/predicate.rs" lines="190-220">
+        <lf-note line="198">Appended at the end of SourceRelation to keep 0.4.x discriminant stability.</lf-note>
+        <lf-note line="214">External Rust callers constructing PredicateSource literally must set lands_you_control: None.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/state/src/predicate.rs" lines="293-305">
+        <lf-note line="298">Lazy closure runs only when a spell's predicate actually carries ManaValueAtMostYourLands.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/agent/ability_description.rs" lines="2306-2316"></lf-diff>
+    </section>
+
+    <section data-panel="sub:flow">
+      <h3>Lazy Per-Controller Land Cache &amp; CR 118.9a Guard</h3>
+      <p><code>LayerBoard::land_counts: [OnceLock&lt;u32&gt;; 2]</code> computes phased-in lands per controller at most once per evaluated layer board, eliminating the <code>O(spells &times; lands)</code> recount on Fires boards while keeping non-Fires boards at zero cost. Debug <code>validate_derived</code> recomputes warmed slots on a fresh board to catch any missed invalidation.</p>
+      <lf-diff path="managym/src/flow/statics.rs" lines="700-708">
+        <lf-note line="704">OnceLock is race-free across parallel search forks sharing Arc&lt;LayerBoard&gt;.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/statics.rs" lines="1640-1655">
+        <lf-note line="1646">Re-warms only populated slots before assert_eq! so debug validation verifies cache accuracy without forcing counts on unrelated boards.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/statics.rs" lines="4195-4265">
+        <lf-note line="4198">Counts phased-in lands via board.view(id).is_land(), respecting temporary land types and control changes.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/play.rs" lines="3990-4003">
+        <lf-note line="3995">Blocks Fires' {0} alternative on permissions that already carry their own cost (e.g., flashback), preserving PlayCost::Normal exile play grants (e.g., Robber of the Rich).</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="sub:monarch">
+      <h3>Monarch Cache Invalidation</h3>
+      <p>Unifies the three Courts onto existing <code>Condition::Monarch</code> and wires it into <code>FactMask::SPEED</code> + <code>revisions.speed_and_step</code> so cached layer/fact reads invalidate whenever the crown moves.</p>
+      <lf-diff path="managym/src/compiler/facts.rs" lines="151-158"></lf-diff>
+      <lf-diff path="managym/src/compiler/facts.rs" lines="538-547"></lf-diff>
+      <lf-diff path="managym/src/flow/game.rs" lines="2006-2014">
+        <lf-note line="2010">Bumps speed_and_step only on monarch changes, keeping unrelated boards untouched.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="sub:catalog">
+      <h3>Card Definitions, Everywhere Token &amp; Benchmarks</h3>
+      <p><code>Fires of Invention</code> composes two existing <code>CantCast</code> statics plus <code>SpellsHaveAlternative</code>; <code>Overlord of the Hauntwoods</code> creates <code>token.everywhere</code> with an explicit CR 111.3 Scryfall type-line exception for <code>tdsk #16</code>. Six large-board stress recipes live in <code>managym/examples/bench_states/cube_continuous.rs</code>.</p>
+      <lf-diff path="managym/cards/data/eld.json" lines="710-735"></lf-diff>
+      <lf-diff path="managym/cards/data/tokens.json" lines="1104-1136"></lf-diff>
+      <lf-diff path="managym/tests/fixtures/scryfall_exceptions.json" lines="77-90">
+        <lf-note line="81">tdsk #16 prints only 'Token Land' on Scryfall while Overlord of the Hauntwoods defines all five basic land types (2024-09-20 ruling).</lf-note>
+      </lf-diff>
+    </section>
+  </div>
+</div>
+
+<hr/>
+
+<h2>3. Engine Budget &amp; Performance Diagnosis</h2>
+
+<p><strong>CI Engine Budget status:</strong> Queued on <a href="https://github.com/manabot-community/manabot/pull/1295">PR #1295</a> at time of review (paired Linux timing remains owned by CI). Below are the verified local release measurements on <code>mini-heart</code> (arm64, sequential under shared build locks, <code>RAYON_NUM_THREADS=2</code>, uninstrumented binaries) comparing merge base <code>4914cc4c6</code>, pre-optimization <code>a74a4ec4b</code>, and HEAD <code>9711f2f8c</code>:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Workload</th>
+      <th>Base <code>4914cc4c6</code></th>
+      <th>Pre-opt <code>a74a4ec4b</code></th>
+      <th>HEAD <code>9711f2f8c</code></th>
+      <th>Delta vs. Base &amp; Digests</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>bench_steps</code> (512 games, 119,452 steps, 0 capped)</td>
+      <td>25,650,072,353 instr<br/>2.858 s (41,801 steps/s)</td>
+      <td>25,643,008,916 instr<br/>2.837 s (42,106 steps/s)</td>
+      <td>25,636,845,068 instr<br/>2.881 s (41,457 steps/s)</td>
+      <td><strong>&minus;0.052% retired instr</strong>; exact digest <code data-no-check>143573614047661880</code></td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> (seeds 1–3, 120 decisions, 0 cap hits)</td>
+      <td>287,806,879,935 instr<br/>37.175 s total / 0.883 s worst</td>
+      <td>287,741,143,409 instr<br/>37.103 s total</td>
+      <td>287,763,524,555 instr<br/>37.121 s total / 0.888 s worst</td>
+      <td><strong>&minus;0.015% retired instr</strong>; exact action counts, digests, and BLAKE3 score digests across all 3 seeds</td>
+    </tr>
+    <tr>
+      <td><code>bench_states</code> <code>fires-lands</code> vs <code>fires-hand</code> (N=32, 65 actions)</td>
+      <td>n/a (new fixture)</td>
+      <td>lands 95.6–99.7 &mu;s<br/>hand 82.6–85.4 &mu;s</td>
+      <td>lands 83.8–85.4 &mu;s<br/>hand 84.9–85.8 &mu;s</td>
+      <td><strong>&minus;10.7% to &minus;16.0%</strong> on <code>fires-lands</code>; callback samples 296/1780 &rarr; 26/1610; exact digest <code data-no-check>7d5fbab62babf5f73aa143de128d2b99038a7294d640ef047e3c2bf14cb127ef</code></td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Hot-path diagnosis:</strong> Non-Fires boards pay zero land-counting overhead because <code>LayerBoard::land_counts</code> is initialized lazily via <code>OnceLock</code> only when <code>SourceRelation::ManaValueAtMostYourLands</code> is evaluated, the CR 118.9a permission check sits behind <code>alternative_open</code>, and <code>revisions.speed_and_step</code> increments only inside <code>set_monarch</code>. All six <code>cube_continuous</code> stress boards (<code>calix-copy</code>, <code>moon-everywhere</code>, <code>fires-hand</code>, <code>fires-lands</code>, <code>occupation-attack</code>, <code>garenbrig-upkeep</code> at sizes 4/8/16, combined digest <code data-no-check>0c7ed5461b506d5d51da65de8dd6f00433b43214069ff84bf96b7fc3b45da67a</code>) scale linearly or better; no redundant branch-specific hot-path work remains.</p>
+
+<hr/>
+
+<h2>4. Trade-offs &amp; Security</h2>
+
+<ul>
+  <li><strong>Settled — Ship 17 cards now, defer Squandered Resources:</strong> Keeping Squandered Resources out of this PR avoids shipping a known payment-search hang on Blood Moon boards (Auto seed 5 step 131) and reverts all <code>PaidCouldProduce</code> code cleanly while delivering 17/18 cards.</li>
+  <li><strong>Settled — Lazy <code>[OnceLock&lt;u32&gt;; 2]</code> on <code>LayerBoard</code> vs. eager land count:</strong> Passing over an eager precomputed land count keeps every non-Fires game completely free of extra battlefield scans while still eliminating the <code>O(spells &times; lands)</code> recount on Fires boards.</li>
+  <li><strong>Settled — Single <code>AnyOf</code> trigger on the three new Overlords:</strong> Boilerbilges, Floodpits, and Hauntwoods each use one <code>AnyOf([EntersTheBattlefield, Attacks])</code> trigger matching their printed wording; previously shipped <code>Overlord of the Balemurk</code> is left untouched so its frozen card identity does not churn.</li>
+  <li><strong>Settled — <code>tdsk #16</code> Scryfall exception:</strong> Documented in <code>scryfall_exceptions.json</code> rather than stripping subtypes from <code>token.everywhere</code>, matching CR 111.3 and Overlord of the Hauntwoods' 2024-09-20 ruling.</li>
+  <li><strong>Rust crate surface &amp; security:</strong> Adding <code>lands_you_control</code> to <code>managym_state::predicate::PredicateSource</code> is a struct-literal break only for external Rust callers of the internal workspace crate; Python public API is unchanged (<code>public_api.py check</code> passes). No authentication, persistence, or viewer-privacy boundary changed; <code>lf tech-review</code> is optional if <code>PredicateSource</code> grows further and warrants <code>#[non_exhaustive]</code>.</li>
+</ul>
+
+<hr/>
+
+<h2>5. Fixed Here</h2>
+
+<ul>
+  <li>Corrected <a href="https://github.com/manabot-community/manabot/pull/1295">PR #1295</a> description copy: fixed Squandered Resources' Scryfall Oracle ID (<code data-no-check>620d0572-6d22-43e2-83a9-000e605c8a2b</code>, previously mislabeled as a Task ID), clarified Hauntwoods attack-trigger coverage and Courser's linked <code>afr</code> ruling witness, and updated verification status after running <code>coverage.py</code>, <code>rulings_census.py</code>, <code>judge_qa_census.py check</code>, and <code>public_api.py check</code> at HEAD <code>9711f2f8c</code>.</li>
+  <li>Updated <code>.lf/scratch/tour.yaml</code> at <code>9711f2f8c</code> to surface <code>play.rs</code>, <code>game.rs</code>, <code>ability_description.rs</code>, and <code>scryfall_exceptions.json</code> instead of hiding all of <code>managym/tests/fixtures/</code>.</li>
+</ul>
+
+<hr/>
+
+<h2>6. Outside Findings &amp; Open Choices</h2>
+
+<lf-component name="decision" id="f1" title="1. File single-card follow-up Task for Squandered Resources + CoupledSearch hang" recommendation="File Task">
+  <p><strong>Context:</strong> <code>Squandered Resources</code> (Oracle ID <code data-no-check>620d0572-6d22-43e2-83a9-000e605c8a2b</code>) was the 18th card assigned in this batch and was removed per Dec 26 operator decision because <code>CoupledSearch::visit_board</code> hung on Auto seed 5 step 131 (Aphemia <code>{1}{B}</code> with Blood Moon and no black source on board; <code>SourceClassCache</code> equivalence did not collapse sacrificed lands across the dynamic static board).</p>
+  <p><strong>Practical cost / effect:</strong> Filing a dedicated Task tracks the remaining 1 of 18 cube-staple cards and preserves the seed-5 step-131 repro notes for instrumentation of <code>coupled.rs</code> (<code>choose_object</code> / <code>sources_equivalent</code>). Dropping leaves the card unassigned in <code>targets/cube-staples.tsv</code> to be picked up in a later sweep, losing the focused hang context.</p>
+  <button data-lf='{"kind":"work.create","title":"Admit Squandered Resources and fix CoupledSearch sacrificed-land hang on Blood Moon boards"}'>File follow-up Task</button>
+</lf-component>
+
+<div data-choice="q1" data-label="1. Squandered Resources follow-up">
+  <p><strong>1. How should we track the deferred 18th card (<code>Squandered Resources</code> + Blood Moon <code>CoupledSearch</code> hang)?</strong></p>
+  <button data-value="1a">1a. File a dedicated single-card follow-up Task (Recommended)</button>
+  <button data-value="1b">1b. Leave it unassigned in targets/cube-staples.tsv for a future batch</button>
+</div>
+
+<h3>Clear drops (no Task needed)</h3>
+<ul>
+  <li><code>managym/src/flow/layers.rs:3868</code> (<code>Eval::predicate_source</code> passes <code>lands_you_control: None</code>) — matches its sibling fields (<code>legendary_name_you_control</code>, <code>token_name_you_control</code>, <code>room_name_you_control</code>); no layer-evaluated <code>Continuous</code> static uses <code>ManaValueAtMostYourLands</code>.</li>
+  <li>Separate Fires of Invention X-spell free <code>X=0</code> vs paid <code>X&gt;0</code> witness — free <code>X=0</code> is already witnessed by <code>fra::omnipresence_free_cast_fixes_x_at_zero_even_with_mana_available</code>, and Fires' normal-payment path is witnessed in <code>eld.rs</code>.</li>
+  <li>Separate attack-trigger tests for Boilerbilges and Floodpits — Hauntwoods' attack trigger is tested in <code>dsk.rs</code> and all three Overlords share the identical <code>AnyOf([EntersTheBattlefield, Attacks])</code> trigger shape.</li>
+  <li>Dedicated Courser viewer-privacy test in <code>bng.rs</code> — <code>RevealLibraryTop</code> viewer privacy, per-card multi-draw reveal, and cast-replacement holdback are already witnessed in <code>dgm</code>/<code>afr</code> and linked in <code>bng.jsonl</code>.</li>
+</ul>
+
+<p><strong>Deferred to CI (pending on PR #1295):</strong> Paired Linux <code>Engine Budget</code>, workspace <code>clippy</code>, and <code>scripts/card_tests.py</code> (<code>cargo-nextest</code> is not installed on <code>mini-heart</code>).</p>
