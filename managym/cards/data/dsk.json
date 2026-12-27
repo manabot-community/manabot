@@ -3776,6 +3776,74 @@
     "text_box": "Manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
   },
   {
+    "key": "dsk.marina_vendrell",
+    "scryfall_id": "5aafc6c3-14f2-45b1-bd5b-c27760d791dd",
+    "name": "Marina Vendrell",
+    "mana_cost": "{W}{U}{B}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warlock"],
+    "power": 3,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Reveal", "what": {"LibraryTop": 7}},
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 7},
+              "predicate": {"card_type": "Enchantment"},
+              "min": 7,
+              "max": 7,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": {"LibraryTop": 7},
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtype": "Room"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "UnlockDoor", "what": "Target", "mode": "LockOrUnlock"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "When Marina Vendrell enters, reveal the top seven cards of your library. Put all enchantment cards from among them into your hand and the rest on the bottom of your library in a random order.\n{T}: Lock or unlock a door of target Room you control. Activate only as a sorcery."
+  },
+  {
     "key": "dsk.midnight_mayhem",
     "scryfall_id": "4fc0b94f-08b3-4fb6-9b09-2f3a215203ca",
     "name": "Midnight Mayhem",

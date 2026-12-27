@@ -10893,3 +10893,27 @@ fn norin_cannot_block() {
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert_eq!(s.life(1), 18);
 }
+
+#[test]
+fn marina_vendrell_takes_every_enchantment_from_the_top_seven_to_hand() {
+    let mut s = five_color_unfunded_setup(&[
+        "Marina Vendrell",
+        "Dracogenesis",
+        "Gray Ogre",
+        "Dracogenesis",
+        "Hill Giant",
+    ]);
+    pin_top(
+        &mut s,
+        &["Dracogenesis", "Gray Ogre", "Dracogenesis", "Hill Giant"],
+    );
+    let before = hand(&s, 0).len();
+    enter_and_settle(&mut s, "Marina Vendrell");
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2, "both enchantments");
+    let names: Vec<_> = hand(&s, 0)
+        .iter()
+        .map(|id| s.game().state[*id].name.clone())
+        .collect();
+    assert!(!names.iter().any(|n| n == "Gray Ogre" || n == "Hill Giant"));
+}
