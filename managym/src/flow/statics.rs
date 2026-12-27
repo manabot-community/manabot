@@ -1633,25 +1633,25 @@ impl Game {
         &self,
         object: ObjectId,
     ) -> Option<Vec<String>> {
-        if !self.may_have_board_feature(BoardFeature::OffBattlefieldCreatureTypes) {
-            return None;
-        }
-        let card = &self.state[object];
-        if self.is_face_down_in_exile(object)
-            || !card
-                .types
-                .types
-                .contains(&crate::state::card::CardType::Creature)
-        {
-            return None;
-        }
-        let added = self.spell_creature_types(object, None);
-        let new: Vec<_> = added.into_iter().filter(|t| !card.has_subtype(t)).collect();
-        (!new.is_empty()).then(|| {
-            let mut all = card.subtypes.clone();
-            all.extend(new);
+        let added = self.live_added_subtypes(object);
+        (!added.is_empty()).then(|| {
+            let mut all = self.state[object].subtypes.clone();
+            all.extend(added);
             all
         })
+    }
+
+    fn live_added_subtypes(&self, object: ObjectId) -> Vec<String> {
+        if !self.may_have_board_feature(BoardFeature::OffBattlefieldCreatureTypes) {
+            return Vec::new();
+        }
+        let card = &self.state[object];
+        if self.is_face_down_in_exile(object) || !card.types.is_creature() {
+            return Vec::new();
+        }
+        let mut added = self.spell_creature_types(object, None);
+        added.retain(|t| !card.has_subtype(t));
+        added
     }
 
     /// Both players' [`Self::off_battlefield_creature_types`], read together.
@@ -2692,13 +2692,7 @@ impl Game {
     /// a departed spell keeps its controller's.
     fn recorded_predicate_subtypes(&self, object: ObjectId) -> Vec<String> {
         if self.state.live(object).is_some() {
-            self.effective_off_battlefield_subtypes(object)
-                .map(|all| {
-                    all.into_iter()
-                        .filter(|t| !self.state[object].has_subtype(t))
-                        .collect()
-                })
-                .unwrap_or_default()
+            self.live_added_subtypes(object)
         } else {
             self.spell_creature_types(object, None)
         }

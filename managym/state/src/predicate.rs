@@ -920,45 +920,24 @@ impl CardPredicate {
     /// match on any of `names`, and matches nothing when there are none
     /// (CR 709.5c).
     pub fn bind_room_names(&self, names: &[String]) -> Self {
-        let bind = |children: &[Self], negated: bool| -> Vec<Self> {
-            children
-                .iter()
-                .filter_map(|child| {
-                    if child.source_relation != Some(SourceRelation::NamesakeOfRoomYouControl) {
-                        return Some(child.bind_room_names(names));
-                    }
-                    if names.is_empty() {
-                        // An unnamed board is shared by nothing: an excluded
-                        // relation drops out and a required one never holds.
-                        return (!negated).then(|| child.clone());
-                    }
-                    Some(Self {
-                        source_relation: None,
-                        any_of: names
-                            .iter()
-                            .map(|name| Self {
-                                named: Some(name.as_str().into()),
-                                ..Self::default()
-                            })
-                            .collect(),
-                        ..child.clone()
-                    })
-                })
-                .collect()
-        };
-        let mut bound = Self {
-            any_of: bind(&self.any_of, false),
-            none_of: bind(&self.none_of, true),
-            ..self.clone()
-        };
-        // A root relation ("shares a name with a Room you control") binds in
-        // place; with no names it stays and matches nothing (CR 709.5c).
-        if bound.source_relation == Some(SourceRelation::NamesakeOfRoomYouControl)
-            && !names.is_empty()
-            && bound.any_of.is_empty()
-        {
-            bound.source_relation = None;
-            bound.any_of = names
+        let mut bound = self.clone();
+        bound.capture_room_names(names);
+        bound
+    }
+
+    fn capture_room_names(&mut self, names: &[String]) {
+        let relation = Some(SourceRelation::NamesakeOfRoomYouControl);
+        if names.is_empty() {
+            // No Room can share a name, so exclusions impose no restriction.
+            self.none_of
+                .retain(|child| child.source_relation != relation);
+        }
+        for child in self.any_of.iter_mut().chain(&mut self.none_of) {
+            child.capture_room_names(names);
+        }
+        if self.source_relation == relation && !names.is_empty() && self.any_of.is_empty() {
+            self.source_relation = None;
+            self.any_of = names
                 .iter()
                 .map(|name| Self {
                     named: Some(name.as_str().into()),
@@ -966,7 +945,6 @@ impl CardPredicate {
                 })
                 .collect();
         }
-        bound
     }
 
     pub fn with_source(mut self, relation: SourceRelation) -> Self {
