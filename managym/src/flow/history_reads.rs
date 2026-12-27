@@ -65,6 +65,7 @@ player_history_facts! {
     DilemmasFaced,
     PermanentsReturnedToHand,
     CreaturesLeft,
+    CreaturesExiled,
     FoodsSacrificed,
     Descended,
 }
@@ -122,6 +123,7 @@ impl PlayerHistoryFact {
             TurnCount::DilemmasFaced => Self::DilemmasFaced,
             TurnCount::PermanentsReturnedToHand => Self::PermanentsReturnedToHand,
             TurnCount::CreaturesLeft => Self::CreaturesLeft,
+            TurnCount::CreaturesExiled => Self::CreaturesExiled,
             TurnCount::FoodsSacrificed => Self::FoodsSacrificed,
             TurnCount::Descended => Self::Descended,
             TurnCount::DamageTaken => {

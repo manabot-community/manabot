@@ -44,23 +44,23 @@
       "commands": 297,
       "outcome": "terminal",
       "final_state_hash": "v61:db756314e8670081ff36ca94cc463daa5067c076b978fb1ccc04d80a18fd7027",
-      "trace_sha256": "1b820633ba4911d6b01a195db839d7179993e1cd9784b07662aee84884b88c4b"
+      "trace_sha256": "d14f05c530a8bc89d95ae4972314d299a96e7b52a8e9ef9c2a01c9528f25eb67"
     },
     {
       "case_id": "elemental-162",
       "orientation": "elemental_right_vs_left",
       "commands": 114,
       "outcome": "terminal",
-      "final_state_hash": "v61:78257fc17f761eaa6831c93db83133d45e0c29568b170a57c87fee2eb97176c5",
-      "trace_sha256": "c601e12a37c155cbf71860231f01df2b6bd7ac2d276ac2f04a984c80508826ba"
+      "final_state_hash": "v61:ea954080a49930bed2532b44554622aa3209b23818890360bfd37c9fb9019a1d",
+      "trace_sha256": "c9ad8af1eccdc9e8dfd843dd26327a960af0ab47efde1deb1cdd8dc96e47f343"
     },
     {
       "case_id": "elemental-163",
       "orientation": "elemental_left_vs_right",
       "commands": 223,
       "outcome": "terminal",
-      "final_state_hash": "v61:0519feac3a969f15620ae6b9603478d60c03284f6809f2cfc038f53a074ce227",
-      "trace_sha256": "f772177c403e9d80c7033ba688b05a3ee462d6d6470f2c92dff55768c4360077"
+      "final_state_hash": "v61:4a47b7b3422300b9ef625154dcae85158097906733fa18d929541cc9fec73acd",
+      "trace_sha256": "033ff2a16e20df06650b0a0c5f087b8012f0ebfdb844d210d76980494d2804e2"
     },
     {
       "case_id": "elemental-164",
@@ -68,7 +68,7 @@
       "commands": 293,
       "outcome": "terminal",
       "final_state_hash": "v61:14a823e962e5e65f7f0d500c96fc347d9ad6e24534a1552c8652ecf22c11dc84",
-      "trace_sha256": "bb995b3b98dca6504a726f040de7378a4d2e0d6a17f097b3138bfb11261b9f76"
+      "trace_sha256": "6af6ee2b9624eee341114166128f96af7c6ee2e1c46c2ddbd65009301f510578"
     },
     {
       "case_id": "sacrifice-162",
@@ -116,7 +116,7 @@
       "commands": 200,
       "outcome": "terminal",
       "final_state_hash": "v61:0918601a0d8f4d79638e08339aa3d198560959a11d2f8ccc4750508e4f53877f",
-      "trace_sha256": "d73af3d9c2efda374bf73f1c9cfdead4c841f993cdad02e9e8d3e9b8da7f3daa"
+      "trace_sha256": "78e6dae8916b48118894fe1fa9dbb19a058b05d004d339bc1388d537476a7ad2"
     }
   ],
   "exercised_prompt_kinds": [

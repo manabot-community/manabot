@@ -219,8 +219,13 @@ fn validate_rules(root: &impl Walk) -> Result<(), String> {
                     )
                 }
             } else if let Some(terms) = node.downcast_ref::<PlayTerms>() {
-                matches!(terms.cost, PlayCost::PayCountersManaValue(_))
-                    .then_some("counter pricing requires a CastWindow")
+                match terms.cost {
+                    PlayCost::PayCountersManaValue(_) => {
+                        Some("counter pricing requires a CastWindow")
+                    }
+                    PlayCost::Discard => Some("discard pricing requires a CastWindow"),
+                    _ => None,
+                }
             } else if let Some(PaymentCost::RemoveCountersX { from, .. }) =
                 node.downcast_ref::<PaymentCost>()
             {
