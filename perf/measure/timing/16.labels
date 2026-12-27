@@ -1,0 +1,33 @@
+1 pending=16 stack=0 bodies=1 frames=18 stackLabels=0 offerLabels=1
+stack={} offers={Some("Put on stack next — Waltz of Rage — delayed ability: Exile the top card of your library. You may play it until the end of your next turn")}
+2 pending=15 stack=1 bodies=1 frames=18 stackLabels=1 offerLabels=1
+3 pending=14 stack=2 bodies=1 frames=18 stackLabels=1 offerLabels=1
+4 pending=13 stack=3 bodies=1 frames=18 stackLabels=1 offerLabels=1
+5 pending=12 stack=4 bodies=1 frames=18 stackLabels=1 offerLabels=1
+6 pending=11 stack=5 bodies=1 frames=18 stackLabels=1 offerLabels=1
+7 pending=10 stack=6 bodies=1 frames=18 stackLabels=1 offerLabels=1
+8 pending=9 stack=7 bodies=1 frames=18 stackLabels=1 offerLabels=1
+9 pending=8 stack=8 bodies=1 frames=18 stackLabels=1 offerLabels=1
+10 pending=7 stack=9 bodies=1 frames=18 stackLabels=1 offerLabels=1
+11 pending=6 stack=10 bodies=1 frames=18 stackLabels=1 offerLabels=1
+12 pending=5 stack=11 bodies=1 frames=18 stackLabels=1 offerLabels=1
+13 pending=4 stack=12 bodies=1 frames=18 stackLabels=1 offerLabels=1
+14 pending=3 stack=13 bodies=1 frames=18 stackLabels=1 offerLabels=1
+15 pending=2 stack=14 bodies=1 frames=18 stackLabels=1 offerLabels=1
+16 pending=0 stack=16 bodies=1 frames=17 stackLabels=1 offerLabels=1
+stack={Some("Waltz of Rage — delayed ability: Exile the top card of your library. You may play it until the end of your next turn")} offers={None}
+17 pending=0 stack=15 bodies=1 frames=16 stackLabels=1 offerLabels=1
+18 pending=0 stack=14 bodies=1 frames=15 stackLabels=1 offerLabels=1
+19 pending=0 stack=13 bodies=1 frames=14 stackLabels=1 offerLabels=1
+20 pending=0 stack=12 bodies=1 frames=13 stackLabels=1 offerLabels=1
+21 pending=0 stack=11 bodies=1 frames=12 stackLabels=1 offerLabels=1
+22 pending=0 stack=10 bodies=1 frames=11 stackLabels=1 offerLabels=1
+23 pending=0 stack=9 bodies=1 frames=10 stackLabels=1 offerLabels=1
+24 pending=0 stack=8 bodies=1 frames=9 stackLabels=1 offerLabels=1
+25 pending=0 stack=7 bodies=1 frames=8 stackLabels=1 offerLabels=1
+26 pending=0 stack=6 bodies=1 frames=7 stackLabels=1 offerLabels=1
+27 pending=0 stack=5 bodies=1 frames=6 stackLabels=1 offerLabels=1
+28 pending=0 stack=4 bodies=1 frames=5 stackLabels=1 offerLabels=1
+29 pending=0 stack=3 bodies=1 frames=4 stackLabels=1 offerLabels=1
+30 pending=0 stack=2 bodies=1 frames=3 stackLabels=1 offerLabels=1
+31 pending=0 stack=1 bodies=1 frames=2 stackLabels=1 offerLabels=1
