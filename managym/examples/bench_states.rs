@@ -3316,7 +3316,7 @@ fn run(
         let private = matches!(
             (recipe.state.as_str(), checkpoint),
             ("footage-manifests" | "transformation-zones", "priority")
-                | ("taste-exile" | "jar-hands", "settled")
+                | ("taste-exile" | "jar-hands" | "doomsday-exile", "settled")
                 | ("debut-library", "first")
                 | ("courier-return", "priority")
                 | ("woe-johann", "priority")
@@ -3334,6 +3334,7 @@ fn run(
                 "trawler-triggers"
                     | "valiant-history"
                     | "footage-manifests"
+                    | "doomsday-exile"
                     | "transformation-zones"
             );
         if layer == "hypothesize" && !private && !split
@@ -4353,6 +4354,13 @@ mod tests {
             "eagles-kicked-bounce",
         ] {
             assert_choices_at_every_size(name);
+        }
+    }
+
+    #[test]
+    fn dsk_creature_boards_reach_their_choices_at_every_size() {
+        for state in dsk_creatures::STATES {
+            assert_choices_at_every_size(state.name);
         }
     }
 
