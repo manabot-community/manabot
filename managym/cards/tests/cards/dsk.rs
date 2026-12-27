@@ -10752,6 +10752,22 @@ fn overgrown_zealot_makes_one_free_color_or_two_restricted() {
 }
 
 #[test]
+fn overgrown_zealot_restricted_mana_cannot_cast_a_spell() {
+    use crate::support::inspect::can_cast;
+    let mut s = five_color_unfunded_setup(&["Overgrown Zealot", "Gray Ogre"]);
+    s.allow_priority_floats();
+    let zealot = s.force_permanent_on_battlefield(0, "Overgrown Zealot");
+    clear_summoning_sickness(&mut s, zealot);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "0");
+    activate(&mut s, zealot, 1);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+    assert!(!can_cast(&s, ogre), "turn-face-up mana never pays for a spell");
+}
+
+#[test]
 fn possessed_goat_grows_into_a_demon_once() {
     let mut s = five_color_unfunded_setup(&["Possessed Goat", "Gray Ogre"]);
     let goat = s.force_permanent_on_battlefield(0, "Possessed Goat");
