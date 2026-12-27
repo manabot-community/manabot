@@ -14710,7 +14710,6 @@ fn simian_spirit_guide_stays_private_until_exiled_for_mana_tithe() {
     let [payer, viewer] = [PlayerId(0), PlayerId(1)];
     let tax = |hidden: &str| {
         let mut game = priority_fixture(&["Lightning Bolt", "Mana Tithe", "Simian Spirit Guide"]);
-        game.skip_trivial = false;
         let bolt = hand_card(&mut game, payer, "Lightning Bolt");
         let tithe = hand_card(&mut game, payer, "Mana Tithe");
         game.state

@@ -43,13 +43,18 @@ impl MemoScratch {
         player: PlayerId,
         obligations: &'a [Obligation],
         prefix_taps: Option<usize>,
+        track_hand: bool,
     ) -> Probe<'a> {
         let state = &game.state;
-        for (seats, zone) in
-            self.zones
-                .iter_mut()
-                .zip([ZoneType::Graveyard, ZoneType::Exile, ZoneType::Hand])
-        {
+        let tracked = if track_hand {
+            &[ZoneType::Graveyard, ZoneType::Exile, ZoneType::Hand][..]
+        } else {
+            for objects in &mut self.zones[2] {
+                objects.clear();
+            }
+            &[ZoneType::Graveyard, ZoneType::Exile][..]
+        };
+        for (seats, &zone) in self.zones.iter_mut().zip(tracked) {
             for (seat, objects) in seats.iter_mut().enumerate() {
                 objects.clear();
                 objects.extend(
@@ -198,6 +203,7 @@ impl Probe<'_> {
 pub(super) struct CoupledMemoTable {
     scratch: MemoScratch,
     failures: Failures,
+    track_hand: bool,
 }
 
 #[derive(Default)]
@@ -207,6 +213,13 @@ struct Failures {
 }
 
 impl CoupledMemoTable {
+    pub(super) fn with_hand(track_hand: bool) -> Self {
+        Self {
+            track_hand,
+            ..Self::default()
+        }
+    }
+
     pub(super) fn miss(
         &mut self,
         game: &Game,
@@ -214,7 +227,9 @@ impl CoupledMemoTable {
         obligations: &[Obligation],
         prefix: Option<usize>,
     ) -> Option<u64> {
-        let probe = self.scratch.probe(game, player, obligations, prefix);
+        let probe = self
+            .scratch
+            .probe(game, player, obligations, prefix, self.track_hand);
         let hash = probe.hash();
         (!self.failures.contains(hash, &probe)).then_some(hash)
     }
@@ -232,7 +247,9 @@ impl CoupledMemoTable {
         obligations: &[Obligation],
         prefix: Option<usize>,
     ) {
-        let probe = self.scratch.probe(game, player, obligations, prefix);
+        let probe = self
+            .scratch
+            .probe(game, player, obligations, prefix, self.track_hand);
         debug_assert_eq!(hash, probe.hash());
         let failures = &mut self.failures;
         if !failures.contains(hash, &probe) {

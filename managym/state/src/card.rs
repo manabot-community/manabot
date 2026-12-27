@@ -3148,14 +3148,16 @@ impl ActivatedAbilityDefinition {
     /// cost is exiling its own card ("Exile this card from your hand: Add
     /// {R}"). It is paid and resolved in the activation, with no stack object.
     pub fn hand_exile_mana(&self) -> Option<&Mana> {
+        if self.zone != ActivationZone::Hand {
+            return None;
+        }
         let Program::Effects(effects) = &self.effects else {
             return None;
         };
         let [effect] = effects.as_slice() else {
             return None;
         };
-        (self.zone == ActivationZone::Hand
-            && self.is_mana_ability()
+        (self.is_mana_ability()
             && self.mana_cost.mana_value == 0
             && self.mana_cost.x == 0
             && matches!(

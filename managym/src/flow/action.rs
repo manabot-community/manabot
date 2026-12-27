@@ -3675,6 +3675,7 @@ mod identity_tests {
             let deck = BTreeMap::from([("Sol Ring".into(), 32), (source.into(), 8)]);
             let (mut game, player, hand) =
                 priority_hand(deck, "Sol Ring", PhaseKind::PrecombatMain);
+            game.mana_floats[player.0] = crate::state::player::ManaFloats::All;
             let lock = game
                 .scenario_force_battlefield(player, source, true)
                 .unwrap();

@@ -671,7 +671,7 @@ impl<'a> CoupledPayment<'a> {
             },
             prefix_taps: None,
             reserved_graveyard: self.game.reserved_graveyard_exiles(),
-            failed: CoupledMemoTable::default(),
+            failed: CoupledMemoTable::with_hand(self.hand.is_some()),
         };
         if automatic_prefix {
             // A tap can change later outputs, so the frozen supply cannot
