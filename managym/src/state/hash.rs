@@ -156,6 +156,8 @@ struct CanonicalTurn<'a> {
         serialize_with = "crate::state::game_object::exact"
     )]
     entered_this_turn: &'a [(ObjectId, PlayerId)],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    entered_characteristics: &'a [(ObjectId, PermanentLki)],
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     ability_triggers_this_turn: Vec<(ObjectId, (CardDefId, usize), u32)>,
@@ -236,6 +238,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             graveyard_arrivals: &turn.graveyard_arrivals,
             drawn_this_turn: &turn.drawn_this_turn,
             entered_this_turn: &turn.entered_this_turn,
+            entered_characteristics: turn.entered_characteristics.as_deref().map_or(&[], |v| v),
             ability_triggers_this_turn,
             ability_resolutions_this_turn,
             acquired_ability_triggers,

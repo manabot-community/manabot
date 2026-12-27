@@ -5183,6 +5183,54 @@
     "text_box": "Flying\nWhenever another creature you control enters, you gain 1 life."
   },
   {
+    "key": "blb.lilypad_village",
+    "scryfall_id": "7e95a7cc-ed77-4ca4-80db-61c0fc68bf50",
+    "name": "Lilypad Village",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": {
+              "mana": "",
+              "classes": [
+                [{"restriction": {"Only": [{"Spell": {"card_type": "Creature"}}]}}, "{U}"]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{U}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "PermanentsEnteredThisTurn",
+              "predicate": {
+                "any_of": [
+                  {"subtype": "Bird"},
+                  {"subtype": "Frog"},
+                  {"subtype": "Otter"},
+                  {"subtype": "Rat"}
+                ]
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        },
+        "effects": [{"effect": "Surveil", "count": 2}]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {U}. Spend this mana only to cast a creature spell.\n{U}, {T}: Surveil 2. Activate only if a Bird, Frog, Otter, or Rat entered the battlefield under your control this turn."
+  },
+  {
     "key": "blb.lilysplash_mentor",
     "scryfall_id": "64de7b1f-a03e-4407-91f1-e108a2f26735",
     "name": "Lilysplash Mentor",

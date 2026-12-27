@@ -580,6 +580,7 @@ impl<'a> ReferenceCensus<'a> {
             graveyard_arrivals: _, // gated in `same_object_pair_cheap`
             drawn_this_turn,
             entered_this_turn: _, // gated in `same_permanent_state_cheap`
+            entered_characteristics: _, // keyed by the objects `entered_this_turn` gates
             damage_pairs,
             damage_controllers,
             combat_hit_sources,

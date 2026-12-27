@@ -2299,6 +2299,19 @@ impl TrackedState {
         self.state.turn.entered_this_turn.push((object, controller));
     }
 
+    /// Keep what a permanent was as it entered (CR 603.4, 400.7).
+    pub(crate) fn record_entry_characteristics(&mut self, lki: crate::state::game_object::PermanentLki) {
+        self.note_turn_or_stack_write();
+        let object = lki.object;
+        std::sync::Arc::make_mut(
+            self.state
+                .turn
+                .entered_characteristics
+                .get_or_insert_with(Default::default),
+        )
+        .push((object, lki));
+    }
+
     pub(crate) fn record_damage_dealt(&mut self, permanent: PermanentId) {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent) {

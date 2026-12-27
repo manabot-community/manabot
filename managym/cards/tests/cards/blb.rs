@@ -14483,7 +14483,7 @@ mod artifacts_and_auras_part_2 {
         },
         play::{
             activate, cast, cast_card, castable, choose, choose_entry_value, enchant_with,
-            enter_and_settle, resolve_top, settle, settle_taking, spend_colorless,
+            enter_and_settle, offers_ability, resolve_top, settle, settle_taking, spend_colorless,
         },
     };
     use managym::agent::action::Action;
@@ -14575,6 +14575,32 @@ mod artifacts_and_auras_part_2 {
         assert_eq!(counters(&s, new), 1);
         assert_eq!(counters(&s, permanent_named(&s, "Gray Ogre")), 0);
         let _ = (tapped(&s, village), power_toughness(&s, new));
+    }
+
+    /// Lilypad Village (ruling 9eea6b7fb250): the surveil needs a Bird, Frog,
+    /// Otter or Rat that entered under your control this turn, judged as it
+    /// entered, so it still counts after it becomes a Food or dies.
+    #[test]
+    fn lilypad_village_surveils_after_a_frog_entered_even_once_it_is_a_food_or_gone() {
+        let mut s = board(&["Lilypad Village", "Waterspout Warden", "Gray Ogre", "Sugar Coat"]);
+        let village = s.force_permanent_on_battlefield(0, "Lilypad Village");
+        s.set_player_mana_pool(0, "U");
+        assert!(!offers_ability(&mut s, village, 1));
+        enter_and_settle(&mut s, "Gray Ogre");
+        s.set_player_mana_pool(0, "U");
+        assert!(!offers_ability(&mut s, village, 1), "an Ogre is no Frog");
+        enter_and_settle(&mut s, "Waterspout Warden");
+        let frog = permanent_named(&s, "Waterspout Warden");
+        enchant_with(&mut s, "Sugar Coat", "2U", frog);
+        assert!(!s.game().characteristics(frog).types.is_creature());
+        s.set_player_mana_pool(0, "U");
+        assert!(offers_ability(&mut s, village, 1), "it entered as a Frog");
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, frog, 0);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Waterspout Warden").is_empty());
+        s.set_player_mana_pool(0, "U");
+        assert!(offers_ability(&mut s, village, 1), "it entered, then it left");
     }
 
     /// Patchwork Banner: the chosen type gets +1/+1 for its controller only.

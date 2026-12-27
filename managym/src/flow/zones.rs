@@ -2464,6 +2464,15 @@ impl Game {
             permanent_id
         });
 
+        if entered_permanent.is_some()
+            && self
+                .history_reads()
+                .reads(super::history_reads::HistoryMask::ENTERED_PERMANENTS)
+        {
+            if let Some(lki) = self.snapshot_current_permanent(object_id) {
+                self.state.record_entry_characteristics(lki);
+            }
+        }
         self.capture_object_move(object_id, old_zone, Some(to_zone), event_controller);
         let event = GameEvent::CardMoved {
             object_id,
