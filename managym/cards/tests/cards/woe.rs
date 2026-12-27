@@ -9182,6 +9182,56 @@ fn will_scion_of_peace_discounts_a_multicolor_spell_once() {
     assert!(!castable_with_pool(&mut s, "U", identity));
 }
 
+/// The discount belongs to the player's continuous effect, not to Will: it
+/// survives Will leaving, and a second activation after untapping resolves too.
+#[test]
+fn will_scion_of_peace_discount_persists_after_will_leaves_and_reactivates() {
+    let mut s = five_color_unfunded_setup(&[
+        "Will, Scion of Peace",
+        "Tough Cookie",
+        "Serra Angel",
+        "Go for the Throat",
+    ]);
+    let angel = force_new_card_in_hand(&mut s, 0, "Serra Angel");
+    let throat = force_new_card_in_hand(&mut s, 0, "Go for the Throat");
+    gain_three_life_with_food(&mut s);
+    let will = s.force_permanent_on_battlefield(0, "Will, Scion of Peace");
+    crate::support::game::clear_summoning_sickness(&mut s, will);
+    activate(&mut s, will, 0);
+    settle(&mut s);
+    s.game_mut().state.permanents[will].as_mut().unwrap().tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, will, 0);
+    settle(&mut s);
+    assert!(castable_with_pool(&mut s, "WW", angel));
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, throat);
+    assert!(s.choose_target(Target::Permanent(will)));
+    pay_and_settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Will, Scion of Peace")
+        .is_empty());
+    assert!(
+        castable_with_pool(&mut s, "WW", angel),
+        "the discount outlives Will"
+    );
+}
+
+/// Will's ability is sorcery-speed: not offered on the opponent's turn.
+#[test]
+fn will_scion_of_peace_is_not_activatable_on_the_opponents_turn() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Will, Scion of Peace"]);
+    let will = s.force_permanent_on_battlefield(0, "Will, Scion of Peace");
+    crate::support::game::clear_summoning_sickness(&mut s, will);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(
+        &s,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == will)
+    ));
+}
+
 /// Replacing a Wicked Role that Twisted Sewer-Witch's Rat already wears drains once.
 #[test]
 fn twisted_sewer_witch_replacing_a_wicked_role_drains_one() {
