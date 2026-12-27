@@ -3777,7 +3777,7 @@
   },
   {
     "key": "dsk.marina_vendrell",
-    "scryfall_id": "5aafc6c3-14f2-45b1-bd5b-c27760d791dd",
+    "scryfall_id": "6428cddc-2fb6-41af-a643-e83c81dc04f5",
     "name": "Marina Vendrell",
     "mana_cost": "{W}{U}{B}{R}{G}",
     "supertypes": ["Legendary"],
@@ -3792,28 +3792,19 @@
           "program": [
             {"effect": "Reveal", "what": {"LibraryTop": 7}},
             {
-              "effect": "SelectCards",
-              "from": {"LibraryTop": 7},
-              "predicate": {"card_type": "Enchantment"},
-              "min": 7,
-              "max": 7,
-              "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Hand"},
-                {
-                  "effect": "Move",
-                  "library_end": "BottomRandom",
-                  "what": "Unselected",
-                  "to": "Library"
-                }
-              ],
-              "if_declined": [
-                {
-                  "effect": "Move",
-                  "library_end": "BottomRandom",
-                  "what": {"LibraryTop": 7},
-                  "to": "Library"
-                }
-              ]
+              "effect": "Move",
+              "what": {
+                "select": "Matching",
+                "of": "CardsThisWay",
+                "predicate": {"card_type": "Enchantment"}
+              },
+              "to": "Hand"
+            },
+            {
+              "effect": "Move",
+              "library_end": "BottomRandom",
+              "what": "CardsThisWay",
+              "to": "Library"
             }
           ]
         }
@@ -3845,7 +3836,7 @@
   },
   {
     "key": "dsk.miasma_demon",
-    "scryfall_id": "b1df6475-e1e8-4ef3-a7b2-919d5f121c57",
+    "scryfall_id": "6d167c00-75ff-4301-855a-8319b89e3689",
     "name": "Miasma Demon",
     "mana_cost": "{4}{B}{B}",
     "types": ["Creature"],
@@ -4008,7 +3999,7 @@
   },
   {
     "key": "dsk.nashi_searcher_in_the_dark",
-    "scryfall_id": "ade8fc6f-efaa-4a24-96d8-99ef5026cd74",
+    "scryfall_id": "0fbf9e1e-43f2-499e-844d-22fc10dbad06",
     "name": "Nashi, Searcher in the Dark",
     "mana_cost": "{U}{B}",
     "supertypes": ["Legendary"],
@@ -4032,7 +4023,7 @@
               "effect": "SelectCards",
               "from": "CardsThisWay",
               "predicate": {"any_of": [{"supertype": "Legendary"}, {"card_type": "Enchantment"}]},
-              "max": 99,
+              "max": {"value": "Objects", "of": "CardsThisWay"},
               "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}],
               "if_declined": [
                 {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
@@ -4272,7 +4263,7 @@
           "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
           "program": [
             {
-              "effect": "EachPlayerChooses",
+              "effect": "SelectCards",
               "from": {
                 "select": "Each",
                 "clause": {
@@ -4282,9 +4273,20 @@
                   "card_type": "Creature"
                 }
               },
-              "own": true,
-              "chooser": "You",
-              "min": 0,
+              "min": 1,
+              "max": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "untapped": true,
+                    "card_type": "Creature"
+                  }
+                }
+              },
+              "may": true,
               "effects": [
                 {"effect": "Tap", "what": "Selected"},
                 {
@@ -5201,7 +5203,7 @@
   },
   {
     "key": "dsk.reluctant_role_model",
-    "scryfall_id": "1fcea7eb-3174-4549-a1de-8dda577cd0b9",
+    "scryfall_id": "4dde86d6-34a0-4b3b-a46a-d9941501d08c",
     "name": "Reluctant Role Model",
     "mana_cost": "{1}{W}",
     "types": ["Creature"],

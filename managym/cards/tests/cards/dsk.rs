@@ -10950,13 +10950,27 @@ fn marina_vendrell_takes_every_enchantment_from_the_top_seven_to_hand() {
     );
     let before = hand(&s, 0).len();
     enter_and_settle(&mut s, "Marina Vendrell");
-    settle(&mut s);
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::LookAndSelect,
+        "the enchantments are taken without a choice"
+    );
     assert_eq!(hand(&s, 0).len(), before + 2, "both enchantments");
     let names: Vec<_> = hand(&s, 0)
         .iter()
         .map(|id| s.game().state[*id].name.clone())
         .collect();
     assert!(!names.iter().any(|n| n == "Gray Ogre" || n == "Hill Giant"));
+}
+
+#[test]
+fn marina_vendrell_with_no_enchantments_asks_nothing_and_takes_nothing() {
+    let mut s = five_color_unfunded_setup(&["Marina Vendrell", "Gray Ogre", "Hill Giant"]);
+    pin_top(&mut s, &["Gray Ogre", "Hill Giant"]);
+    let before = hand(&s, 0).len();
+    enter_and_settle(&mut s, "Marina Vendrell");
+    assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert_eq!(hand(&s, 0).len(), before);
 }
 
 fn miasma_demon_setup(hand_ogres: usize) -> (Scenario, PermanentId, PermanentId) {
@@ -11081,6 +11095,17 @@ fn nashi_takes_milled_legendary_and_enchantment_cards_without_a_counter() {
     );
     assert!(hand.iter().any(|n| n == "Dracogenesis"));
     assert!(hand.iter().any(|n| n == "Norin, Swift Survivalist"));
+    assert_eq!(power, 2);
+}
+
+#[test]
+fn nashi_taking_a_strict_subset_of_the_matches_gets_no_counter() {
+    let (hand, power) = nashi_attack(
+        ["Dracogenesis", "Norin, Swift Survivalist"],
+        &["Dracogenesis"],
+    );
+    assert!(hand.iter().any(|n| n == "Dracogenesis"));
+    assert!(!hand.iter().any(|n| n == "Norin, Swift Survivalist"));
     assert_eq!(power, 2);
 }
 
