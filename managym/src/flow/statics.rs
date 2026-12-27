@@ -2231,7 +2231,11 @@ impl Game {
             } else {
                 0
             };
-            let creature_types = self.all_off_battlefield_creature_types();
+            let creature_types = if predicate.reads_subtypes() {
+                self.all_off_battlefield_creature_types()
+            } else {
+                Default::default()
+            };
             let matches = self.off_battlefield_matcher(
                 predicate,
                 source,
@@ -2740,7 +2744,7 @@ impl Game {
                 false,
                 source.as_ref(),
                 self.recorded_predicate_colors(object, predicate),
-                &self.recorded_predicate_subtypes(object),
+                &self.recorded_predicate_subtypes(object, predicate),
             )
         })
     }
@@ -2768,8 +2772,12 @@ impl Game {
 
     /// Creature types a global addition gives a spell or card (CR 613.1d);
     /// a departed spell keeps its controller's.
-    fn recorded_predicate_subtypes(&self, object: ObjectId) -> Vec<String> {
-        if !self.has_off_battlefield_creature_types() {
+    fn recorded_predicate_subtypes(
+        &self,
+        object: ObjectId,
+        predicate: &CardPredicate,
+    ) -> Vec<String> {
+        if !predicate.reads_subtypes() || !self.has_off_battlefield_creature_types() {
             Vec::new()
         } else if self.state.live(object).is_some() {
             self.live_added_subtypes(object)
@@ -2844,7 +2852,7 @@ impl Game {
                 kind,
                 source.as_ref(),
                 self.recorded_predicate_colors(object, predicate),
-                &self.recorded_predicate_subtypes(object),
+                &self.recorded_predicate_subtypes(object, predicate),
             )
         })
     }
