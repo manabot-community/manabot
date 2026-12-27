@@ -16,7 +16,7 @@ mod preview;
 mod profile;
 use super::ability_coverage::{AbilityKind, CoverageKey};
 use super::history_reads::HistoryMask;
-use super::payment::SacrificeCandidate;
+use super::payment::{forage_food_cost, SacrificeCandidate, FORAGE_CARDS};
 use crate::cards::content_pack::{default_content_pack, spell_face};
 use crate::compiler::{FactMask, StateReads};
 use crate::fast_hash::{FastHashMap, FastHashSet, FastHasher};
@@ -7590,7 +7590,7 @@ impl Game {
         Some(FreeTapPayment { cost, toward, held })
     }
 
-    fn modeled_payment_possible(
+    pub(super) fn modeled_payment_possible(
         &self,
         player: PlayerId,
         payment: &Payment<impl Borrow<EffectiveActivation> + Clone>,
@@ -7814,7 +7814,15 @@ impl Game {
                 .announced_obligations(player, payment, false, 0)
                 .iter()
                 .all(Obligation::owes_nothing);
-        let feeds = help.delve.map(|_| self.sacrifice_feeds_graveyard(player));
+        let feeds = self.sacrifice_feeds_graveyard(player);
+        // CR 601.2h, 701.61a. A choice can consume at most one Food
+        // and add at most one card to the graveyard.
+        let missing = self.forage_shortfall(player, payment, toward);
+        let foods = if missing == 0 {
+            [None; 2]
+        } else {
+            self.unspent_forage_foods(player, payment)
+        };
         let mut shared = [None; 2];
         let mut by_name = Vec::new();
         (0..candidates.len()).filter_map(move |index| {
@@ -7826,7 +7834,8 @@ impl Game {
                 return None;
             }
             let (model, competes) = model.as_ref()?;
-            let fed = usize::from(feeds.as_ref().is_some_and(|feeds| feeds(permanent)));
+            let delve_feeds = help.delve.map(|_| &feeds);
+            let fed = usize::from(delve_feeds.is_some_and(|feeds| feeds(permanent)));
             let can_choose = |model: &PaymentModel<'_>| {
                 let payable = |model: &PaymentModel<'_>, arrivals| {
                     self.announced_cost_payable(
@@ -7844,7 +7853,7 @@ impl Game {
                 let rest = candidates.iter().copied().filter(|other| {
                     other.id != permanent && (name.is_none() || other.name != name)
                 });
-                self.sacrifices_payable(model, rest, cost.count - 1, feeds.as_ref(), payable)
+                self.sacrifices_payable(model, rest, cost.count - 1, delve_feeds, payable)
             };
             // Only noncompeting picks excluding the same name and feeding
             // delve equally leave interchangeable completions.
@@ -7875,8 +7884,61 @@ impl Game {
             } else {
                 solve()
             };
-            payable.then_some(permanent)
+            let forage_remains = || {
+                missing == 0
+                    || foods.iter().flatten().any(|&food| food != permanent)
+                    || (missing == 1 && how == How::Sacrificed && feeds(permanent))
+            };
+            (payable && forage_remains()).then_some(permanent)
         })
+    }
+
+    fn forage_shortfall(&self, player: PlayerId, payment: &Payment, toward: Toward) -> usize {
+        if toward == Toward::Forage {
+            return 0;
+        }
+        let Some(exiled) = payment.owed.iter().find_map(|part| match part {
+            CostComponent::Forage { exiled } => Some(*exiled),
+            _ => None,
+        }) else {
+            return 0;
+        };
+        let Some(spell) = payment.operation.spell() else {
+            return 0;
+        };
+        let needed = usize::from(FORAGE_CARDS - exiled);
+        let cards = self.graveyard_payers(player, spell).take(needed).count();
+        if cards == needed {
+            return 0;
+        }
+        (needed - cards).saturating_sub(self.graveyard_arrivals(player, payment).len())
+    }
+
+    fn unspent_forage_foods(
+        &self,
+        player: PlayerId,
+        payment: &Payment,
+    ) -> [Option<PermanentId>; 2] {
+        let cost = forage_food_cost();
+        let mut foods = self
+            .component_candidates(
+                player,
+                How::Sacrificed,
+                &cost,
+                Toward::Forage,
+                Asker::Rules,
+                None,
+            )
+            .filter(|&food| {
+                self.permanent_object(food).is_some_and(|object| {
+                    !payment
+                        .receipt
+                        .paid_as(How::Sacrificed)
+                        .chain(payment.receipt.paid_as(How::Returned))
+                        .any(|spent| spent == object)
+                })
+            });
+        [foods.next(), foods.next()]
     }
 
     /// Price the given announcement of a stack ability.

@@ -2544,7 +2544,7 @@ fn reserving_delve_cannot_unlock_a_convoke_color() {
     let forest = put_in_graveyard(&mut game, "Forest");
     let ogre = put(&mut game, "Gray Ogre");
     let ogre = game.move_object(game.permanent_object(ogre).unwrap(), ZoneType::Graveyard);
-    assert_eq!(game.graveyard_payers(PAYER, spell), [forest, ogre]);
+    assert!(game.graveyard_payers(PAYER, spell).eq([forest, ogre]));
     game.state[spell].mana_cost = Some(ManaCost::parse("1R"));
     game.state[spell].mana_assists =
         ManaPaymentAssists::new([ManaPaymentAssist::Delve, ManaPaymentAssist::Convoke]);
@@ -4680,4 +4680,72 @@ fn grand_abolisher_marks_the_layer_board_as_writing_non_pt() {
         .with_layer_board(|board| board.arithmetic)
         .flags
         .has(PaymentMask::WRITES_NON_PT));
+}
+
+#[test]
+fn repeated_sacrifices_still_require_forage_and_distinct_departures() {
+    let mut game = payment_game(372, [("Forest", 36), ("Gray Ogre", 4)]);
+    game.keep_opening_hands();
+    let first = put(&mut game, "Gray Ogre");
+    let source = game.permanent_object(first).unwrap();
+    let sacrifice = CostComponent::Sacrifice(
+        crate::state::card::SacrificeCost {
+            predicate: CardPredicate::creature(),
+            count: 1,
+            another: false,
+            attached_to_source: false,
+            distinct_names: false,
+        },
+        Toward::Printed,
+    );
+    let mut costs = vec![
+        CostComponent::Forage { exiled: 0 },
+        sacrifice.clone(),
+        sacrifice,
+    ];
+    put(&mut game, "Gray Ogre");
+    for _ in 0..2 {
+        put_in_graveyard(&mut game, "Forest");
+    }
+    assert!(!game.nonmana_parts_payable(PAYER, source, &costs, None));
+    put_in_graveyard(&mut game, "Forest");
+    assert!(game.nonmana_parts_payable(PAYER, source, &costs, None));
+    costs.push(costs[1].clone());
+    assert!(!game.nonmana_parts_payable(PAYER, source, &costs, None));
+    costs[3] = CostComponent::Source(How::Sacrificed);
+    assert!(!game.nonmana_parts_payable(PAYER, source, &costs, None));
+    put(&mut game, "Gray Ogre");
+    assert!(game.nonmana_parts_payable(PAYER, source, &costs, None));
+}
+
+#[test]
+fn forage_availability_tracks_reserved_food_and_partial_exile() {
+    use crate::state::payment::PaymentReceipt;
+
+    let mut game = payment_game(373, [("Forest", 39), ("Gingerbrute", 1)]);
+    game.keep_opening_hands();
+    let food = put(&mut game, "Gingerbrute");
+    let food = game.permanent_object(food).unwrap();
+    let first = put_in_graveyard(&mut game, "Forest");
+    put_in_graveyard(&mut game, "Forest");
+    let frame = EffectFrame::new(PAYER, Vec::new());
+    let payable = |game: &Game, exiled, receipt: &PaymentReceipt| {
+        game.can_pay_component(
+            PAYER,
+            None,
+            &frame,
+            &CostComponent::Forage { exiled },
+            receipt,
+        )
+    };
+    let mut spent = PaymentReceipt::default();
+    assert!(payable(&game, 0, &spent));
+    spent.contribute(food, How::Sacrificed, Toward::Printed);
+    assert!(!payable(&game, 0, &spent));
+    let mut partial = PaymentReceipt::default();
+    partial.contribute(first, How::Exiled, Toward::Forage);
+    assert!(!payable(&game, 1, &partial));
+    put_in_graveyard(&mut game, "Forest");
+    assert!(payable(&game, 1, &partial));
+    assert!(payable(&game, 0, &spent));
 }
