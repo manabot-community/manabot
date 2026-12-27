@@ -1,3 +1,10 @@
+## EXPLICIT OPERATOR DECISION (Dec 26 — DO NOT ASK AGAIN)
+
+1. **`Squandered Resources` + Blood Moon/Aphemia `CoupledSearch::visit_board` hang:** **APPROVED to remove `Squandered Resources` from this batch** so the other 17 green cards can ship immediately! Revert/remove `Squandered Resources` cleanly from cards JSON, printings TSV, Oracle rulings, tests, and `.lf/scratch/batch.tsv`, and record the Auto seed-5 step-131 `CoupledSearch::visit_board` hang as a single-card follow-up in the PR/handoff.
+2. **Ship the 17 green cards:** Rebuild `managym/_managym*.so` under `/usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1`, verify `coverage.py`, `rulings_census.py`, `judge_qa_census.py check`, `clippy`/`fmt`, and advance cleanly through `card-review` to `compress` and `land`.
+
+---
+
 # Cube staples 21 — enchantments and continuous effects, part 1 of 2 (18 cards)
 
 Batch manifest: `.lf/scratch/batch.tsv` (18 Oracle IDs, none currently admitted on `main` `ffa8e2e1e`, none in open sibling branches, none in `.lf/wave/coverage/review.jsonl`, 0 blocked).
