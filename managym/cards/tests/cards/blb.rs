@@ -340,6 +340,75 @@ fn feed_the_cycle_forages_a_food_token_and_delves_another_card() {
     s.assert_zone_size(0, ZoneType::Exile, 1);
 }
 
+/// Teval gives a convoke spell delve: Appeal to Eirdu ({3}{W}) is paid by
+/// three tapped creatures and one exiled graveyard card with no mana, and the
+/// receipt keeps each contribution under its own mechanism.
+#[test]
+fn teval_delve_composes_with_convoke() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{can_cast, card_of, has_action, now, top_spell},
+        play::{cast_card, choose, pass_until, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::payment::{How, Toward},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Appeal to Eirdu",
+        "Teval, Arbiter of Virtue",
+        "Savannah Lions",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let teval = s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let appeal = force_new_card_in_hand(&mut s, 0, "Appeal to Eirdu");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    // Three convoke creatures pay {W}{1}{1}: {1} short without delve.
+    let bones = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, appeal), "convoke and delve together pay");
+    cast_card(&mut s, appeal);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    for creature in [teval, lions, ogre] {
+        assert!(has_action(
+            &s,
+            |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == creature)
+        ));
+    }
+    select_card(&mut s, bones);
+    for creature in [teval, lions, ogre] {
+        choose(
+            &mut s,
+            |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == creature),
+        );
+    }
+    let spell = top_spell(&s);
+    assert_eq!(
+        spell
+            .spent
+            .contributed(How::Exiled, Toward::Delve)
+            .map(|paid| s.game().state.zones.successor(paid).unwrap())
+            .collect::<Vec<_>>(),
+        [now(&s, bones)]
+    );
+    assert_eq!(
+        spell
+            .spent
+            .contributed(How::Tapped, Toward::Convoke)
+            .collect::<Vec<_>>(),
+        [teval, lions, ogre].map(|creature| card_of(&s, creature))
+    );
+    assert_eq!(spell.spent.total(), 0);
+    settle(&mut s);
+}
+
 #[test]
 fn feed_the_cycle_delves_its_food_only_if_it_reaches_the_payers_graveyard() {
     use crate::support::{
