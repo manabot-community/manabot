@@ -97,4 +97,5 @@ cohorts! {
     blb_creatures_2 => "blb_creatures_2.rs",
     dsk_permanents => "dsk_permanents.rs",
     blb_creatures_3 => "blb_creatures_3.rs",
+    woe_roles => "woe_roles.rs",
 }
