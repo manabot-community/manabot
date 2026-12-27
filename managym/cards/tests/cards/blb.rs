@@ -15709,4 +15709,67 @@ mod review_gaps {
         settle(&mut s);
         assert_eq!(hand(&s, 0).len(), held + 3);
     }
+
+    #[test]
+    fn otterball_antics_flashback_puts_a_counter_on_the_otter() {
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&["Otterball Antics"]);
+        let card = plant_in_graveyard(&mut s, 0, "Otterball Antics");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::cast_card(&mut s, card);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        let [otter] = s.battlefield_permanents_named(0, "Otter Token")[..] else {
+            panic!("one Otter")
+        };
+        assert_eq!(
+            crate::support::inspect::counters_of(&s, otter, CounterKind::PlusOnePlusOne),
+            1
+        );
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+    }
+
+    #[test]
+    fn ruthless_negotiation_flashback_draws_and_exiles_with_an_empty_opponent_hand() {
+        let mut s = five_color_setup(&["Ruthless Negotiation"]);
+        let card = plant_in_graveyard(&mut s, 0, "Ruthless Negotiation");
+        clear_hand(&mut s, 1);
+        let held = hand(&s, 0).len();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::cast_card(&mut s, card);
+        crate::support::play::target_opponent(&mut s);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), held + 1);
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+    }
+
+    #[test]
+    fn psychic_whorl_surveils_only_with_a_rat() {
+        for (rat, expect_surveil) in [(true, true), (false, false)] {
+            let mut s = five_color_setup(&["Psychic Whorl"]);
+            if rat {
+                s.game_mut()
+                    .create_token("token.rat", managym::state::game_object::PlayerId(0))
+                    .unwrap();
+            }
+            cast(&mut s, "Psychic Whorl");
+            crate::support::play::target_opponent(&mut s);
+            spend_colorless(&mut s);
+            resolve_top(&mut s);
+            let surveilling = s.action_space().kind != ActionSpaceKind::Priority;
+            assert_eq!(surveilling, expect_surveil, "rat: {rat}");
+        }
+    }
+
+    #[test]
+    fn calamitous_tide_with_no_targets_still_loots() {
+        let mut s = five_color_setup(&["Calamitous Tide"]);
+        clear_hand(&mut s, 0);
+        cast(&mut s, "Calamitous Tide");
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 1, "drew two, discarded one");
+    }
 }
