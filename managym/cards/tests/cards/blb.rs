@@ -14477,14 +14477,19 @@ mod artifacts_and_auras_part_2 {
     use super::{board, power_toughness};
     use crate::support::{
         game::{force_new_card_in_hand, plant_in_graveyard},
-        inspect::{counters, counters_of, hand, library, permanent_named, tapped, zone_of},
+        inspect::{
+            card_of, counters, counters_of, hand, library, permanent_named, permanent_of, tapped,
+            zone_of,
+        },
         play::{
-            activate, cast, cast_card, castable, choose, choose_entry_value, enchant_with, enter_and_settle,
-            resolve_top, settle, settle_taking, spend_colorless,
+            activate, cast, cast_card, castable, choose, choose_entry_value, enchant_with,
+            enter_and_settle, resolve_top, settle, settle_taking, spend_colorless,
         },
     };
     use managym::agent::action::Action;
-    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+    use managym::state::{
+        card::Keyword, game_object::Target, permanent::CounterKind, zone::ZoneType,
+    };
 
     /// Lupinflower Village: the restricted {W} pays creature spells only, and
     /// the sacrifice digs six cards for a Bat, Bird, Mouse or Rabbit.
@@ -14698,14 +14703,142 @@ mod artifacts_and_auras_part_2 {
         cast_card(&mut s, sword);
         choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
         spend_colorless(&mut s);
-        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::ChooseTarget);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::ChooseTarget,
+        );
         assert!(s.choose_target(Target::Permanent(drake)));
         settle(&mut s);
-        assert_eq!(
-            power_toughness(&s, drake),
-            (before.0 + 3, before.1 + 3)
-        );
-        assert!(!s.game().characteristics(drake).keywords.has(managym::state::card::Keyword::Flying));
+        assert_eq!(power_toughness(&s, drake), (before.0 + 3, before.1 + 3));
+        assert!(!s
+            .game()
+            .characteristics(drake)
+            .keywords
+            .has(managym::state::card::Keyword::Flying));
         assert_eq!(s.battlefield_permanents_named(1, "Fish Token").len(), 1);
+    }
+
+    /// Wishing Well: the coin counter sets the mana value, and the reflexive
+    /// trigger casts the Lightning Bolt free, exiling it afterwards
+    /// (ruling abf0acf623dd).
+    #[test]
+    fn wishing_well_casts_a_matching_mana_value_card_free_and_exiles_it() {
+        let mut s = board(&["Wishing Well", "Lightning Bolt"]);
+        let well = s.force_permanent_on_battlefield(0, "Wishing Well");
+        let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        let life = s.life(1);
+        activate(&mut s, well, 0);
+        resolve_top(&mut s);
+        assert_eq!(counters_of(&s, well, CounterKind::Coin), 1);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::ChooseTarget,
+        );
+        assert!(s.choose_target(Target::GraveyardCard(bolt)));
+        settle_taking(&mut s, true);
+        settle(&mut s);
+        assert_eq!(
+            s.life(0) + s.life(1),
+            life + 20 - 3,
+            "the free Bolt resolved"
+        );
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    }
+
+    /// Festival of Embers: during your turn a graveyard instant is castable
+    /// for 1 life extra, and the spell is exiled rather than put in the
+    /// graveyard; sacrificing Festival exiles it (ruling 271f345401b3).
+    #[test]
+    fn festival_of_embers_casts_from_the_graveyard_for_life_and_exiles_itself() {
+        let mut s = board(&["Festival of Embers", "Lightning Bolt"]);
+        let festival = s.force_permanent_on_battlefield(0, "Festival of Embers");
+        let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        assert!(castable(&mut s, bolt));
+        let life = s.life(0);
+        cast_card(&mut s, bolt);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::ChooseTarget,
+        );
+        crate::support::play::target_opponent(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(0), life - 1);
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+        let card = card_of(&s, festival);
+        s.set_player_mana_pool(0, "1R");
+        activate(&mut s, festival, 0);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    /// Blacksmith's Talent: the Sword token it makes gives +1/+1 and, at
+    /// level 3, equipped creatures have double strike and haste on your turn.
+    #[test]
+    fn blacksmiths_talent_makes_a_sword_and_grants_double_strike_at_level_three() {
+        let mut s = board(&["Blacksmith's Talent", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "R");
+        let talent = enter_and_settle(&mut s, "Blacksmith's Talent");
+        let class = permanent_of(&s, talent).expect("class");
+        let sword = permanent_named(&s, "Sword");
+        s.set_player_mana_pool(0, "RRRRRRR");
+        for index in 0..2 {
+            activate(&mut s, class, index);
+            settle(&mut s);
+        }
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, sword, 0);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, giant), (4, 4));
+        let kw = s.game().characteristics(giant).keywords;
+        assert!(kw.has(Keyword::DoubleStrike) && kw.has(Keyword::Haste));
+    }
+
+    /// Builder's Talent: it makes a white 0/4 Wall, and at level 2 a
+    /// noncreature permanent entering puts a +1/+1 counter on a creature.
+    #[test]
+    fn builders_talent_makes_a_wall_and_counts_noncreature_permanents() {
+        let mut s = board(&["Builder's Talent", "Short Bow"]);
+        s.set_player_mana_pool(0, "1W");
+        let talent = enter_and_settle(&mut s, "Builder's Talent");
+        let class = permanent_of(&s, talent).expect("class");
+        let wall = permanent_named(&s, "Wall Token");
+        assert_eq!(power_toughness(&s, wall), (0, 4));
+        s.set_player_mana_pool(0, "W");
+        activate(&mut s, class, 0);
+        settle(&mut s);
+        s.set_player_mana_pool(0, "2");
+        cast(&mut s, "Short Bow");
+        spend_colorless(&mut s);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::ChooseTarget,
+        );
+        assert!(s.choose_target(Target::Permanent(wall)));
+        settle(&mut s);
+        assert_eq!(counters(&s, wall), 1);
+    }
+
+    /// Gossip's Talent level 1: a creature entering surveils 1; level 2
+    /// is offered afterward.
+    #[test]
+    fn gossips_talent_surveils_when_a_creature_enters() {
+        let mut s = board(&["Gossip's Talent", "Hill Giant"]);
+        s.set_player_mana_pool(0, "1U");
+        let talent = enter_and_settle(&mut s, "Gossip's Talent");
+        let class = permanent_of(&s, talent).expect("class");
+        s.set_player_mana_pool(0, "3R");
+        cast(&mut s, "Hill Giant");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle_taking(&mut s, true);
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+        s.set_player_mana_pool(0, "1U");
+        activate(&mut s, class, 0);
+        settle(&mut s);
+        assert_eq!(s.game().class_level(card_of(&s, class)), 2);
     }
 }
