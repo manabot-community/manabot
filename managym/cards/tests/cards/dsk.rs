@@ -11914,6 +11914,20 @@ mod richer_rooms {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
     }
 
+    /// Wizards ruling: only card types count, so two Legendary cards of
+    /// different card types share nothing (CR 205.4a supertypes are not types).
+    #[test]
+    fn tale_of_tamiyo_does_not_count_a_shared_supertype() {
+        let (s, hand) = tale_chapter_one(&[
+            "Thalia, Guardian of Thraben",
+            "Karakas",
+            "Gray Ogre",
+            "Gray Ogre",
+        ]);
+        assert_eq!(graveyard(&s), 2);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    }
+
     /// Chapter IV exiles the chosen instants, sorceries and Tamiyo
     /// planeswalkers, and the copies may be cast.
     #[test]
