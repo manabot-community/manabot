@@ -4235,10 +4235,11 @@ impl Game {
             };
             board.map_or_else(|| self.with_layer_board(lookup), lookup)
         };
-        let other_named = |controller, candidate, name: &str| {
+        let other_named = |candidate, name: &str| {
             let lookup = |board: &LayerBoard| {
                 self.iter_battlefield_permanents(controller).any(|id| {
-                    Some(self.live_permanent(id).object) != candidate && board.view(id).name == name
+                    Some(self.live_permanent(id).object) != candidate
+                        && shares_name_with(&board.view(id).name, name)
                 })
             };
             board.map_or_else(|| self.with_layer_board(lookup), lookup)

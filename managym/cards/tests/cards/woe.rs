@@ -9331,6 +9331,59 @@ fn talion_matches_a_vehicle_spells_power_and_toughness_independently() {
     }
 }
 
+/// Rowan-style stacking: the second activation's discount adds to the first's
+/// ({X1} + {X2}), it does not replace it or double the larger one.
+#[test]
+fn will_scion_of_peace_stacks_both_activations_discounts() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_unfunded_setup(&[
+        "Will, Scion of Peace",
+        "Tough Cookie",
+        "Hinterland Sanctifier",
+        "Zetalpa, Primal Dawn",
+    ]);
+    let zetalpa = force_new_card_in_hand(&mut s, 0, "Zetalpa, Primal Dawn");
+    enter_and_settle(&mut s, "Hinterland Sanctifier");
+    let start = s.life(0);
+    enter_and_settle(&mut s, "Tough Cookie");
+    let first = s.life(0) - start;
+    assert!(first > 0, "Sanctifier gains life as the first X");
+    let will = s.force_permanent_on_battlefield(0, "Will, Scion of Peace");
+    crate::support::game::clear_summoning_sickness(&mut s, will);
+    activate(&mut s, will, 0);
+    settle(&mut s);
+    let food = crate::support::inspect::permanent_named(&s, "Food Token");
+    s.set_player_mana_pool(0, "11");
+    activate(&mut s, food, 0);
+    settle(&mut s);
+    let second = (s.life(0) - start) as usize;
+    s.game_mut().state.permanents[will].as_mut().unwrap().tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, will, 0);
+    settle(&mut s);
+    // {6}{W}{W}: both discounts (X1 + X2) come off the generic mana, not 2 * X2.
+    let generic = 6 - (first as usize + second);
+    let pool = |generic: usize| format!("{}WW", "1".repeat(generic));
+    assert!(castable_with_pool(&mut s, &pool(generic), zetalpa));
+    assert!(!castable_with_pool(&mut s, &pool(generic - 1), zetalpa));
+}
+
+/// CR 604.3: a characteristic-defining ability sets the power and toughness of a
+/// creature spell on the stack, so Talion sees `*` as the caster's nonland permanents.
+#[test]
+fn talion_reads_a_cda_creature_spells_power_on_the_stack() {
+    let setup = |chosen| {
+        let mut s = talion_choosing(chosen, &["Regal Bunnicorn"]);
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        s
+    };
+    // Regal Bunnicorn: mana value 2, `*`/`*` = 3 with three nonland permanents.
+    assert_eq!(talion_cast(&mut setup(3), "Regal Bunnicorn"), (2, 1));
+    assert_eq!(talion_cast(&mut setup(0), "Regal Bunnicorn"), (0, 0));
+}
+
 /// Yenna ready to activate at sorcery speed with `{2}` available, plus `others`
 /// on the battlefield under player 0 (and `foes` under player 1).
 fn yenna_with(
@@ -9470,6 +9523,121 @@ fn yenna_redtooth_regent_refuses_a_name_you_control_twice_but_not_an_opponents()
     assert!(
         yenna_offers(&mut s, yenna, honor),
         "an opponent's Honor does not count"
+    );
+}
+
+/// CR 201.2: the name is shared even when the other permanent is not an enchantment.
+#[test]
+fn yenna_redtooth_regent_namesake_need_not_be_an_enchantment() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{card::CardType, effect::Modification};
+
+    let (mut s, yenna) = yenna_with(&["Honor of the Pure", "Honor of the Pure"], &[]);
+    let honors = s.battlefield_permanents_named(0, "Honor of the Pure");
+    until_end_of_turn(
+        &mut s,
+        honors[1],
+        Modification::RemoveTypes(vec![CardType::Enchantment]),
+    );
+    assert!(
+        !yenna_offers(&mut s, yenna, honors[0]),
+        "a non-enchantment namesake still blocks the target"
+    );
+}
+
+/// CR 201.2b: a Room with both doors unlocked shares a name with a Room that has
+/// only one of them unlocked, so neither is a legal target.
+#[test]
+fn yenna_redtooth_regent_refuses_rooms_sharing_an_unlocked_door_name() {
+    use managym::state::permanent::Designation;
+
+    let (mut s, yenna) = yenna_with(
+        &[
+            "Roaring Furnace // Steaming Sauna",
+            "Roaring Furnace // Steaming Sauna",
+        ],
+        &[],
+    );
+    let rooms = s.battlefield_permanents_named(0, "Roaring Furnace // Steaming Sauna");
+    for (room, doors) in rooms.iter().zip([
+        &[
+            Designation::LeftDoorUnlocked,
+            Designation::RightDoorUnlocked,
+        ][..],
+        &[Designation::LeftDoorUnlocked][..],
+    ]) {
+        for door in [
+            Designation::LeftDoorUnlocked,
+            Designation::RightDoorUnlocked,
+        ] {
+            s.game_mut().state.permanents[*room]
+                .as_mut()
+                .unwrap()
+                .set_designation(door, doors.contains(&door));
+        }
+    }
+    assert!(!yenna_offers(&mut s, yenna, rooms[0]), "both doors vs one");
+    assert!(!yenna_offers(&mut s, yenna, rooms[1]), "one door vs both");
+}
+
+/// CR 608.2b: a namesake that appears in response makes the target illegal, so the
+/// ability does nothing on resolution.
+#[test]
+fn yenna_redtooth_regent_fizzles_when_a_namesake_appears_in_response() {
+    let (mut s, yenna) = yenna_with(&["Nowhere to Run"], &[]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.allow_priority_floats();
+    activate(&mut s, yenna, 0);
+    s.choose_target_named("Nowhere to Run");
+    let second = force_new_card_in_hand(&mut s, 0, "Nowhere to Run");
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, second);
+    resolve_choosing(&mut s, None, 0);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Nowhere to Run").len(),
+        2,
+        "no token: the target became illegal"
+    );
+}
+
+/// CR 303.4g: an Aura token with no legal host is not created, so Yenna stays tapped.
+#[test]
+fn yenna_redtooth_regent_aura_copy_with_no_legal_host_is_not_created() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{
+        card::{SourceQuality, StaticAbility},
+        effect::Modification,
+        mana::Color,
+    };
+
+    let (mut s, yenna) = yenna_with(&["Pacifism"], &[]);
+    let pacifism = s.battlefield_permanents_named(0, "Pacifism")[0];
+    let host = s.game().state.permanents[yenna].as_ref().unwrap().object;
+    s.game_mut().state.permanents[pacifism]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+        host,
+    ));
+    // The original turns blue (not a copiable value), so it stays on Yenna while
+    // the white copy would be illegal there.
+    until_end_of_turn(
+        &mut s,
+        pacifism,
+        Modification::SetColors([Color::Blue].into()),
+    );
+    until_end_of_turn(
+        &mut s,
+        yenna,
+        Modification::GrantStatic(Box::new(StaticAbility::Protection(SourceQuality::Color(
+            Color::White,
+        )))),
+    );
+    yenna_copy(&mut s, yenna, "Pacifism");
+    assert_eq!(s.battlefield_permanents_named(0, "Pacifism").len(), 1);
+    assert!(
+        crate::support::inspect::tapped(&s, yenna),
+        "no Aura entered: Yenna stays tapped"
     );
 }
 

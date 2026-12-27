@@ -216,7 +216,7 @@ pub struct PredicateSource<'a> {
     pub legendary_name_you_control: Option<&'a dyn Fn(&str) -> bool>,
     /// Whether a permanent other than the candidate, controlled by the given
     /// player, has the given name as its characteristics are now.
-    pub other_permanent_named: Option<&'a dyn Fn(PlayerId, Option<ObjectId>, &str) -> bool>,
+    pub other_permanent_named: Option<&'a dyn Fn(Option<ObjectId>, &str) -> bool>,
     /// Whether the asking source's controller controls a token with the
     /// given name, as its characteristics are now.
     pub token_name_you_control: Option<&'a dyn Fn(&str) -> bool>,
@@ -291,9 +291,8 @@ impl SourceRelation {
             Self::SharesNameWithAnotherPermanentYouControl => {
                 !name.is_empty()
                     && source
-                        .controller
-                        .zip(source.other_permanent_named)
-                        .is_some_and(|(controller, other)| other(controller, candidate, name))
+                        .other_permanent_named
+                        .is_some_and(|other| other(candidate, name))
             }
             Self::NamesakeOfTokenYouControl => {
                 !name.is_empty() && source.token_name_you_control.is_some_and(|f| f(name))
