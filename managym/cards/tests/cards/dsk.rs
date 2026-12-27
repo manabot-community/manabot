@@ -2326,6 +2326,49 @@ fn a_manifested_double_faced_card_turns_up_as_its_front_face() {
     let _ = permanent_named(&s, "Jace, Vryn's Prodigy");
 }
 
+/// CR 702.37e, 708.2: a manifested creature card with morph also turns face up
+/// for its morph cost, not only its printed mana cost.
+#[test]
+fn a_manifested_morph_card_turns_up_for_its_morph_cost() {
+    use crate::support::{
+        inspect::now,
+        play::{cast, choose, select_card},
+    };
+
+    let mut s = five_color_setup(&["Manifest Dread", "Grim Haruspex"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast(&mut s, "Manifest Dread");
+    let [haruspex, _] = pin_top(&mut s, &["Grim Haruspex", "Forest"])
+        .try_into()
+        .unwrap();
+    resolve_top(&mut s);
+    select_card(&mut s, haruspex);
+    let object = now(&s, haruspex);
+    assert!(s.game().state[object].is_face_down());
+    s.set_player_mana_pool(0, "B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |action| matches!(action, Action::TurnFaceUp { object: chosen, .. } if *chosen == object),
+    );
+    // Turning up first asks which turn-up cost to pay, then takes the payment.
+    while matches!(
+        s.action_space().kind,
+        ActionSpaceKind::PayOrNot | ActionSpaceKind::Modal
+    ) {
+        let step = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PayCost { .. } | Action::ChooseMode { .. }))
+            .expect("a payment or mode");
+        s.step_action(step);
+    }
+    assert!(!s.game().state[object].is_face_down());
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.game().state[object].name, "Grim Haruspex");
+}
+
 mod chainsaw {
     use crate::support::{
         game::five_color_setup,
