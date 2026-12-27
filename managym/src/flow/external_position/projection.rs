@@ -312,8 +312,8 @@ impl ExternalPosition {
                     Some(object.definition_id) == item.source_definition_id()
                 });
                 let modes = item.bound().chosen_modes().into_vec();
-                let occupied_groups = item
-                    .target_req_indices()
+                let indices = item.answers().indices();
+                let occupied_groups = indices
                     .iter()
                     .max()
                     .map_or(usize::from(!item.targets().is_empty()), |&index| index + 1);
@@ -374,7 +374,10 @@ impl ExternalPosition {
                             .then_some(reference)
                     })();
                     if let Some(reference) = reference {
-                        if let Some(group) = target_groups.get_mut(item.target_clause(slot)) {
+                        if let Some(group) = indices
+                            .get(slot)
+                            .and_then(|&index| target_groups.get_mut(index))
+                        {
                             group.push(reference);
                         }
                     } else if let Some(identity) = &mut ability {

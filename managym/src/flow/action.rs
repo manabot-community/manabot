@@ -1074,8 +1074,9 @@ impl Game {
                 })?;
                 resolving
                     .bound()
-                    .requirements()
-                    .get(frame.active_requirement)
+                    .clauses()
+                    .into_iter()
+                    .find(|r| r.id == frame.targets.active)
                     .map(|requirement| requirement.spec.clone())
             });
         effects_description_for(spec.as_ref(), effects)

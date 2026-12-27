@@ -700,7 +700,7 @@ fn trigger_divides_each_clause_before_offering_the_next_targets() {
             Target::Player(opponent)
         ]
     );
-    assert_eq!(stacked.answers.clauses, [0, 0, 2]);
+    assert_eq!(stacked.answers.indices().as_slice(), [0, 0, 2]);
     assert_eq!(stacked.answers.divisions, [2, 1, 4]);
 }
 
@@ -751,6 +751,84 @@ fn repeated_trigger_modes_share_instructions_but_bind_separate_targets_across_a_
     assert_eq!(
         (fork.state.players[0].life, fork.state.players[1].life),
         (19, 19)
+    );
+}
+
+#[test]
+fn modal_relations_ignore_previous_bullets_but_restrict_their_own_targets() {
+    use crate::state::{ability::TargetRelation, bound_program::ClauseId};
+    let (mut game, source, ..) = fixture();
+    let player = PlayerId(0);
+    let other = PlayerId(1);
+    let distinct = Effect::TargetClause {
+        requirement: Box::new(TargetRequirement {
+            relation: Some(TargetRelation::DistinctFromEarlier),
+            ..TargetRequirement::one(TargetSpec::player())
+        }),
+        effects: vec![Effect::deal_damage(3, ObjectSelector::ClauseTarget(1))],
+    };
+    let damage = |amount| Effect::deal_damage(amount, ObjectSelector::target(TargetSpec::player()));
+    game.state.pending_triggers.push(trigger(
+        source,
+        Modes {
+            modes: vec![
+                vec![damage(1)],
+                vec![damage(2)],
+                vec![
+                    Effect::TargetClause {
+                        requirement: Box::new(TargetRequirement::one(TargetSpec::player())),
+                        effects: vec![Effect::deal_damage(4, ObjectSelector::ClauseTarget(0))],
+                    },
+                    distinct,
+                ],
+            ],
+            min: 3,
+            up_to: Some(3.into()),
+            ..Default::default()
+        },
+        0,
+    ));
+    for i in 0..3 {
+        assert_eq!(game.flush_triggers().unwrap().kind, ActionSpaceKind::Modal);
+        game.choose_trigger_mode(player, i).unwrap();
+    }
+    assert_eq!(
+        game.flush_triggers().unwrap().kind,
+        ActionSpaceKind::ChooseTarget
+    );
+    for seat in [player, other, other] {
+        game.trigger_target_action(player, Some(Target::Player(seat)))
+            .unwrap();
+    }
+    // Both players appeared in earlier bullets. Only this bullet's first
+    // player is excluded from its second target.
+    assert!(game
+        .trigger_target_action(player, Some(Target::Player(other)))
+        .is_err());
+    game.trigger_target_action(player, Some(Target::Player(player)))
+        .unwrap();
+    assert!(game.flush_triggers().is_none());
+    let item = game.state.stack_objects.last().unwrap();
+    assert_eq!(
+        item.answers().clauses,
+        [
+            ClauseId::new(0, 0),
+            ClauseId::new(1, 0),
+            ClauseId::new(2, 0),
+            ClauseId::new(2, 1)
+        ]
+    );
+    let crate::state::stack_object::StackObject::TriggeredAbility(trigger) = item else {
+        unreachable!()
+    };
+    assert_eq!(
+        serde_json::to_value(trigger).unwrap()["target_req_indices"],
+        serde_json::json!([0, 1, 2, 3])
+    );
+    game.resolve_top_of_stack();
+    assert_eq!(
+        (game.state.players[0].life, game.state.players[1].life),
+        (16, 14)
     );
 }
 
@@ -878,7 +956,7 @@ fn simultaneous_trigger_orders_have_distinct_rules_outcomes() {
 
 #[test]
 fn spell_availability_tracks_protection_and_remaining_target_domains() {
-    use crate::state::ability::TargetClauseRef;
+    use crate::state::ability::BoundClause;
     let mut game = main_phase_game(&[("Gray Ogre", 40)], 715);
     let player = PlayerId(1);
     let spell = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
@@ -890,7 +968,7 @@ fn spell_availability_tracks_protection_and_remaining_target_domains() {
             player,
             spell,
             &Default::default(),
-            &[TargetClauseRef::inferred(&spec)],
+            &[BoundClause::inferred(&spec)],
         )
     };
     assert!(available(&game, TargetSpec::creature()));
@@ -1400,14 +1478,14 @@ fn target_player_binding_intersects_the_batch_clause() {
     }));
     assert_eq!(selector.declared_target(), Some(&TargetSpec::player()));
     let mut frame = EffectFrame::new(you, vec![]);
-    frame.targets.push(ResolutionTarget {
+    frame.targets.slots.push(ResolutionTarget {
         target: Target::Player(you),
-        requirement: 0,
+        clause: managym_state::bound_program::ClauseId::new(0, 0),
         legal: true,
         division: 0,
     });
     assert!(game.select(&selector, &frame).is_empty());
-    frame.targets[0].target = Target::Player(opponent);
+    frame.targets.slots[0].target = Target::Player(opponent);
     assert_eq!(game.select(&selector, &frame), [opposing_object]);
 }
 
@@ -2291,10 +2369,14 @@ fn pending_source_keeps_v16_field_order_and_nullable_reference() {
     }
     pending.source_identity = Some(AbilitySource::new(source, None));
     pending.targets = crate::flow::targeting::TargetAnnouncement {
-        clause: 2,
+        cursor: 2,
         answers: TargetAnswers {
             chosen: vec![Target::Player(PlayerId(1)), Target::Player(PlayerId(0))],
-            clauses: vec![0, 2],
+            clauses: vec![
+                managym_state::bound_program::ClauseId::new(0, 0),
+                managym_state::bound_program::ClauseId::new(0, 2),
+            ],
+            layout: Default::default(),
             divisions: vec![3, 1],
         },
     };
@@ -3064,7 +3146,8 @@ fn activation_targeting_keeps_v16_compact_and_explicit_clause_fields() {
         targets: TargetAnnouncement {
             answers: TargetAnswers {
                 chosen: vec![Target::Player(PlayerId(0))],
-                clauses: vec![0],
+                clauses: vec![managym_state::bound_program::ClauseId::new(0, 0)],
+                layout: Default::default(),
                 divisions: Vec::new(),
             },
             ..Default::default()
@@ -3099,10 +3182,14 @@ fn activation_targeting_keeps_v16_compact_and_explicit_clause_fields() {
         serde_json::to_value(AbilitySet::Acquired(key)).unwrap()
     );
     activation.targets = TargetAnnouncement {
-        clause: 1,
+        cursor: 1,
         answers: TargetAnswers {
             chosen: vec![Target::Player(PlayerId(0)), Target::Player(PlayerId(1))],
-            clauses: vec![0, 1],
+            clauses: vec![
+                managym_state::bound_program::ClauseId::new(0, 0),
+                managym_state::bound_program::ClauseId::new(0, 1),
+            ],
+            layout: Default::default(),
             divisions: vec![0, 2],
         },
     };
@@ -4747,7 +4834,12 @@ fn splice_copy_keeps_each_clause_and_retargets_without_revealing_again() {
             source: ogre,
             key: GrantKey::new(None, Timestamp(1), Some(0)),
         }));
+    let bolt = &crate::cards::content_pack::default_content_pack()
+        .definition(card)
+        .unwrap()
+        .printed;
     for object in revealed {
+        source.bound.splice(card, bolt, None).unwrap();
         source.announced_costs.record(AnnouncedCost::Splice {
             card,
             revealed: Some(object),
@@ -4757,7 +4849,8 @@ fn splice_copy_keeps_each_clause_and_retargets_without_revealing_again() {
     let b = Target::Player(PlayerId(1));
     source.answers = TargetAnswers {
         chosen: vec![a, a],
-        clauses: vec![0, 1],
+        clauses: (0..2).map(|i| source.bound.clause_id(i).unwrap()).collect(),
+        layout: managym_state::bound_program::ClauseLayout::new(source.bound.segments()),
         divisions: vec![],
     };
     let Some(Decision::Retarget { object, .. }) =
@@ -4829,9 +4922,21 @@ fn splice_copy_resolves_legal_main_clause_after_appended_target_gains_hexproof()
         card,
         revealed: Some(revealed),
     });
+    spell
+        .bound
+        .splice(
+            card,
+            &crate::cards::content_pack::default_content_pack()
+                .definition(card)
+                .unwrap()
+                .printed,
+            None,
+        )
+        .unwrap();
     spell.answers = TargetAnswers {
         chosen: vec![Target::Player(PlayerId(0)), Target::Permanent(creature)],
-        clauses: vec![0, 1],
+        clauses: (0..2).map(|i| spell.bound.clause_id(i).unwrap()).collect(),
+        layout: managym_state::bound_program::ClauseLayout::new(spell.bound.segments()),
         divisions: vec![],
     };
     grant_hexproof(&mut game, creature);

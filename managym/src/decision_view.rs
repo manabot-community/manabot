@@ -917,12 +917,7 @@ impl Game {
         if let Some(definition) = object.source_definition_id().and_then(|id| id.catalog_id()) {
             program.source.definition = Some(definition.0);
         }
-        program.targets = self.clause_targets(
-            object.targets(),
-            object.target_req_indices(),
-            object.target_divisions(),
-            viewer,
-        );
+        program.targets = self.answered_targets(object.answers(), viewer);
         program
     }
 
@@ -1028,13 +1023,14 @@ impl Game {
         program.source_transforms = effect.source_transforms;
         program.resolutions_this_turn = effect.resolutions_this_turn;
         program.triggering_amount = effect.triggering_amount;
-        program.active_clause = Some(effect.active_requirement);
+        program.active_clause = effect.targets.layout.flat(effect.targets.active);
         program.targets = effect
             .targets
+            .slots
             .iter()
             .map(|slot| ClauseTarget {
                 reference: self.target_reference(slot.target, viewer),
-                clause: slot.requirement,
+                clause: effect.targets.layout.flat(slot.clause).unwrap_or_default(),
                 legal_at_resolution_start: Some(slot.legal),
                 division: slot.division,
             })
@@ -1072,10 +1068,10 @@ impl Game {
             trigger_damage(rule.event, trigger.triggering_amount)
         });
         program.source_transforms = trigger.source_lki.as_ref().map_or(0, |lki| lki.transforms);
-        program.active_clause = Some(trigger.targets.clause);
+        program.active_clause = Some(trigger.targets.cursor);
         program.targets = self.clause_targets(
             &trigger.targets.answers.chosen,
-            &trigger.targets.answers.clauses,
+            &trigger.targets.answers.indices(),
             &[],
             viewer,
         );
@@ -1151,31 +1147,19 @@ impl Game {
                 }
             }
             PendingChoice::ChooseTargets { targeting, .. } => {
-                program.active_clause = Some(targeting.targets.clause);
+                program.active_clause = Some(targeting.targets.cursor);
                 self.read_spell(targeting.object, viewer, &mut program)?;
             }
             PendingChoice::DivideAmount { parent, .. } => match parent.as_ref() {
                 DivisionParent::Spell(targeting) => {
-                    program.active_clause = Some(targeting.targets.clause);
+                    program.active_clause = Some(targeting.targets.cursor);
                     self.read_spell(targeting.object, viewer, &mut program)?;
                 }
                 DivisionParent::Activation(targeting) => {
                     self.read_activation(targeting, viewer, &mut program);
                 }
-                // The placing trigger holds the clauses; the division the shares.
                 DivisionParent::Trigger { targets, .. } => {
-                    let clauses = self
-                        .state
-                        .trigger_placement
-                        .as_ref()
-                        .and_then(|placement| placement.placing.as_ref())
-                        .map_or(&[][..], |trigger| &trigger.targets.answers.clauses);
-                    program.targets = self.clause_targets(
-                        &targets.answers.chosen,
-                        clauses,
-                        &targets.answers.divisions,
-                        viewer,
-                    );
+                    program.targets = self.answered_targets(&targets.answers, viewer);
                 }
             },
             PendingChoice::SpellMode { object, .. } => {
@@ -1301,7 +1285,7 @@ impl Game {
         program.source = self.activation_source(targeting.source, viewer);
         program.x = targeting.x;
         program.ability = Some(targeting.ability_index);
-        program.active_clause = Some(targeting.targets.clause);
+        program.active_clause = Some(targeting.targets.cursor);
         program.targets = self.answered_targets(&targeting.targets.answers, viewer);
         program.remembered = targeting
             .spent
@@ -1335,30 +1319,15 @@ impl Game {
         if *remaining <= 0 {
             return None;
         }
-        let (answers, clauses, active_clause) = match parent.as_ref() {
-            DivisionParent::Spell(targeting) => {
-                let answers = &self.announced_spell(targeting.object).ok()?.answers;
-                (answers, &answers.clauses, targeting.targets.clause)
+        let (answers, active_clause) = match parent.as_ref() {
+            DivisionParent::Spell(targeting) => (
+                &self.announced_spell(targeting.object).ok()?.answers,
+                targeting.targets.cursor,
+            ),
+            DivisionParent::Activation(targeting) => {
+                (&targeting.targets.answers, targeting.targets.cursor)
             }
-            DivisionParent::Activation(targeting) => (
-                &targeting.targets.answers,
-                &targeting.targets.answers.clauses,
-                targeting.targets.clause,
-            ),
-            // The placing trigger holds the clauses; the division holds the shares.
-            DivisionParent::Trigger { targets, .. } => (
-                &targets.answers,
-                &self
-                    .state
-                    .trigger_placement
-                    .as_ref()?
-                    .placing
-                    .as_ref()?
-                    .targets
-                    .answers
-                    .clauses,
-                0,
-            ),
+            DivisionParent::Trigger { targets, .. } => (&targets.answers, 0),
         };
         Some(Division {
             remaining: *remaining,
@@ -1367,14 +1336,14 @@ impl Game {
                 .get(slots[*next])
                 .map(|target| self.target_reference(*target, viewer)),
             active_clause,
-            targets: self.clause_targets(&answers.chosen, clauses, &answers.divisions, viewer),
+            targets: self.answered_targets(answers, viewer),
         })
     }
 
     fn answered_targets(&self, answers: &TargetAnswers, viewer: PlayerId) -> Vec<ClauseTarget> {
         self.clause_targets(
             &answers.chosen,
-            &answers.clauses,
+            &answers.indices(),
             &answers.divisions,
             viewer,
         )

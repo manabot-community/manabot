@@ -35,11 +35,11 @@ use crate::{
     },
     state::{
         ability::{
-            Actor, Aggregate, AttachHost, BoundController, CastFrom, CastManaValue, CastWindow,
-            CompareOp, Condition, ContextMask, CopyTargets, DelayedEvent, DelayedExpiry,
-            DelayedFrequency, Effect, EffectValue, Except, ExileStop, ExileViewer, HistoryTurn,
-            LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty, ObjectSelector, PaymentCost,
-            PlayerSelector, PropertyValue, TargetClauseRef, TargetSpec, TargetsTogether,
+            Actor, Aggregate, AttachHost, BoundClause, BoundController, CastFrom, CastManaValue,
+            CastWindow, CompareOp, Condition, ContextMask, CopyTargets, DelayedEvent,
+            DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, ExileStop, ExileViewer,
+            HistoryTurn, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty, ObjectSelector,
+            PaymentCost, PlayerSelector, PropertyValue, TargetSpec, TargetsTogether,
             TriggerCondition, TriggerRule, TriggerSubject, TriggeredAbility, TurnStep, ValueNeeds,
             SELECT_EXACTLY_MAX,
         },
@@ -67,6 +67,11 @@ use crate::{
     },
 };
 
+use crate::{
+    flow::decision::FrameTargets,
+    state::bound_program::{BoundSegment, ClauseId, ClauseLayout},
+};
+
 impl EffectFrame {
     /// A program-less frame carrying only what a delayed trigger captured, so
     /// its intervening-if reads `Remembered` when it would trigger (CR 603.4).
@@ -74,13 +79,7 @@ impl EffectFrame {
         Self {
             remembered: trigger.remembered.clone().into(),
             source_identity: Some(trigger.source_identity),
-            ..Self::for_stack(
-                trigger.controller,
-                Vec::new(),
-                Vec::new(),
-                None,
-                &AnnouncedCosts::NONE,
-            )
+            ..Self::new(trigger.controller, Vec::new())
         }
     }
 
@@ -92,66 +91,64 @@ impl EffectFrame {
     ) -> Self {
         Self {
             remembered: remembered.to_vec().into(),
-            ..Self::for_stack(
-                controller,
-                Vec::new(),
-                Vec::new(),
-                None,
-                &AnnouncedCosts::NONE,
-            )
+            ..Self::new(controller, Vec::new())
         }
     }
 
-    /// Lower the placed program's clauses using the same order as its target
-    /// requirements. Retargeting and copying keep those requirement indices.
-    /// A clause with no effects only declares its target: it leaves the cursor
-    /// alone, so later instructions read the first clause as "it".
+    /// Lower each segment in its own authored numbering. Only the queue's
+    /// SelectTargetRequirement op uses a scope-wide index (v61).
     pub(super) fn for_stack(
         controller: PlayerId,
-        effects: Vec<Effect>,
-        targets: Vec<ResolutionTarget>,
-        requirement_bases: Option<Box<[usize]>>,
+        segments: &[BoundSegment],
+        first_segment: u16,
+        slots: Vec<ResolutionTarget>,
         costs: &AnnouncedCosts,
     ) -> Self {
-        // Clause-free programs run as passed, without a second vector.
-        let program = if effects
-            .iter()
-            .any(|effect| matches!(effect, Effect::TargetClause { .. }))
-        {
-            let mut bound = Vec::new();
-            let mut index = 0;
+        let layout = ClauseLayout::new(segments);
+        let modal = layout.has_multiple_targeted_segments();
+        let active = layout.clause_id(0, first_segment).unwrap_or_default();
+        let mut queue = Vec::with_capacity(segments.iter().map(|s| s.effects().len()).sum());
+        let mut index = 0;
+        for segment in segments {
+            let start = index;
+            let effects = segment.effects();
+            if modal
+                && start != 0
+                && segment.clause_count() == 1
+                && !effects
+                    .iter()
+                    .any(|e| matches!(e, Effect::TargetClause { .. }))
+            {
+                queue.push(Effect::SelectTargetRequirement { index });
+            }
             for effect in effects {
-                match effect {
-                    Effect::TargetClause {
-                        requirement,
-                        effects,
-                    } => {
-                        // A bullet's first clause moves the cursor even when
-                        // empty, so its trailing effects read bullet-local clauses.
-                        let starts_bullet = requirement_bases
-                            .as_deref()
-                            .is_some_and(|bases| bases.get(index) == Some(&index));
-                        if !effects.is_empty() || starts_bullet {
-                            bound.push(Effect::SelectTargetRequirement { index });
-                        }
-                        index += 1;
-                        // CR 601.2c: a clause gated on an unpaid additional
-                        // cost names no targets, so its effects do not run.
-                        if !requirement.unpaid(costs) {
-                            bound.extend(effects);
-                        }
+                if let Effect::TargetClause {
+                    requirement,
+                    effects,
+                } = effect
+                {
+                    // An empty declaration leaves "it" alone except at a
+                    // bullet boundary, where trailing instructions are local.
+                    if !effects.is_empty() || (modal && index == start) {
+                        queue.push(Effect::SelectTargetRequirement { index });
                     }
-                    effect => bound.push(effect),
+                    index += 1;
+                    if !requirement.unpaid(costs) {
+                        queue.extend_from_slice(effects);
+                    }
+                } else {
+                    queue.push(effect.clone());
                 }
             }
-            bound
-        } else {
-            effects
-        };
+            index = start + segment.clause_count();
+        }
         Self {
-            targets,
-            requirement_bases,
-            ..Self::new(controller, program)
+            targets: FrameTargets {
+                slots,
+                active,
+                layout,
+            },
+            ..Self::new(controller, queue)
         }
     }
 }
@@ -945,8 +942,7 @@ impl ValueEnv for GameValueEnv<'_> {
                 // A singular read can vary by recipient within the active clause.
                 if let (ObjectSelector::Target(_), Some(slot)) = (
                     targets,
-                    self.slot
-                        .filter(|slot| slot.requirement == frame.active_requirement),
+                    self.slot.filter(|slot| slot.clause == frame.targets.active),
                 ) {
                     return Some(aggregate.properties(target(slot.target).into_iter()));
                 }
@@ -2193,45 +2189,34 @@ impl Game {
         let segments = program.segments();
         let main_count = segments.partition_point(|s| !matches!(s.kind(), SegmentKind::Splice(_)));
         let (main, splices) = segments.split_at(main_count);
-        let mut effects = Vec::with_capacity(main.iter().map(|s| s.effects().len()).sum());
-        for segment in main {
-            effects.extend_from_slice(segment.effects());
-        }
-        let bases = program.requirement_bases();
         let mut targets = targets;
         let mut splice_targets = smallvec::SmallVec::<[Vec<ResolutionTarget>; 2]>::new();
         if !splices.is_empty() {
             splice_targets.resize_with(splices.len(), Vec::new);
             targets.retain(|slot| {
-                let Some(id) = program.clause_id(slot.requirement) else {
-                    return false;
-                };
-                let Some(splice) = usize::from(id.segment).checked_sub(main_count) else {
+                let Some(splice) = usize::from(slot.clause.segment).checked_sub(main_count) else {
                     return true;
                 };
-                splice_targets[splice].push(ResolutionTarget {
-                    requirement: usize::from(id.local),
-                    ..*slot
-                });
+                splice_targets[splice].push(*slot);
                 false
             });
         }
         // CR 702.174b: the promised opponent gets the gift before the
         // spell's other effects.
         // A permanent spell's gift is a trigger on entry instead.
-        if let Some(gift) = spell
+        let gift = spell
             .announced_costs
             .gift_promised()
             .filter(|_| !self.state[object].types.is_permanent())
-        {
-            // CR 707.10: a copy gives the gift to the original's recipient.
-            let player = if spell.gift_recipient == Some(spell.controller) {
-                PlayerSelector::You
-            } else {
-                PlayerSelector::EachOpponent
-            };
-            effects.insert(0, Effect::GiveGift { to: player, gift });
-        }
+            .map(|gift| {
+                // CR 707.10: a copy gives the gift to the original's recipient.
+                let player = if spell.gift_recipient == Some(spell.controller) {
+                    PlayerSelector::You
+                } else {
+                    PlayerSelector::EachOpponent
+                };
+                Effect::GiveGift { to: player, gift }
+            });
         let announced_costs = spell.announced_costs.for_copy();
         let mut frame = EffectFrame {
             source_identity: source,
@@ -2247,12 +2232,13 @@ impl Game {
                 object,
                 attach_to: None,
             },
-            ..EffectFrame::for_stack(spell.controller, effects, targets, bases, &announced_costs)
+            ..EffectFrame::for_stack(spell.controller, main, 0, targets, &announced_costs)
         };
+        frame.prepend_effects(gift.into_iter());
         // CR 702.47: legality was checked for the entire spell. Execute
         // each text in a fresh scope, retaining its local clause numbering.
         // Only the last scope finishes the spell and moves its source.
-        for (segment, local) in splices.iter().zip(splice_targets).rev() {
+        for (offset, (segment, local)) in splices.iter().zip(splice_targets).enumerate().rev() {
             let next = EffectFrame {
                 source_identity: source,
                 announced_costs: frame.announced_costs.clone(),
@@ -2263,9 +2249,9 @@ impl Game {
                 completion: frame.completion,
                 ..EffectFrame::for_stack(
                     spell.controller,
-                    segment.effects().to_vec(),
+                    std::slice::from_ref(segment),
+                    (main_count + offset) as u16,
                     local,
-                    None,
                     &frame.announced_costs,
                 )
             };
@@ -2527,15 +2513,14 @@ impl Game {
         source: Option<AbilitySource>,
         targets: Vec<ResolutionTarget>,
     ) {
-        let effects = ability.bound.displayed().into_owned();
         let counted_key = ability
             .ability_key()
-            .filter(|_| effects.iter().any(Effect::reads_resolution_count));
+            .filter(|_| ability.bound.effects().any(Effect::reads_resolution_count));
         let resolutions_this_turn = counted_key
             .map(|key| self.state.record_ability_resolution(key))
             .unwrap_or(0);
         let program = if ability.program {
-            effects.clone()
+            ability.bound.effects().cloned().collect()
         } else {
             Vec::new()
         };
@@ -2569,9 +2554,9 @@ impl Game {
             resolutions_this_turn,
             ..EffectFrame::for_stack(
                 ability.controller,
-                effects,
+                ability.bound.segments(),
+                0,
                 targets,
-                ability.bound.requirement_bases(),
                 &AnnouncedCosts::NONE,
             )
         };
@@ -2605,15 +2590,12 @@ impl Game {
             _ => None,
         };
         let project_program = stacked_trigger_needs_program(&triggered, rule);
-        let effects = triggered.bound.effects().cloned().collect::<Vec<_>>();
+        let effects = || triggered.bound.effects();
         let intervening_if = rule.intervening_if.cloned();
-        let reads_resolution_count = effects.iter().any(Effect::reads_resolution_count);
+        let reads_resolution_count = effects().any(Effect::reads_resolution_count);
         let ability_key = triggered.ability_key();
-        let requirement_bases = triggered.bound.requirement_bases();
         let copiable_ability = match rule.event {
-            TriggerCarrier::Condition(condition)
-                if effects.iter().any(Effect::retains_copy_ability) =>
-            {
+            TriggerCarrier::Condition(condition) if effects().any(Effect::retains_copy_ability) => {
                 Some(Arc::new(CopyException::GrantTriggered(Box::new(
                     TriggeredAbility {
                         condition: condition.clone(),
@@ -2628,7 +2610,7 @@ impl Game {
         let occurrence = triggered.occurrence;
         let mut frame = EffectFrame {
             program: if project_program {
-                effects.clone()
+                effects().cloned().collect()
             } else {
                 Vec::new()
             },
@@ -2653,9 +2635,9 @@ impl Game {
             completion: FrameCompletion::Ability(triggered.id),
             ..EffectFrame::for_stack(
                 occurrence.controller,
-                effects,
+                triggered.bound.segments(),
+                0,
                 targets,
-                requirement_bases,
                 &occurrence.announced_costs,
             )
         };
@@ -2697,7 +2679,7 @@ impl Game {
         if source.is_none() && !room {
             return None;
         }
-        let requirements = stacked.bound().requirements();
+        let requirements = stacked.bound().clauses();
         let divisions = stacked.target_divisions();
         let targeting = self.stack_targeting_source(stacked, None);
         let mut slots: Vec<_> = stacked
@@ -2705,39 +2687,41 @@ impl Game {
             .iter()
             .enumerate()
             .map(|(index, target)| {
-                let requirement = stacked.target_clause(index);
-                ResolutionTarget {
+                let clause = *stacked.answers().clauses.get(index)?;
+                let requirement = *requirements.get(stacked.bound().flat(clause)?)?;
+                Some(ResolutionTarget {
                     target: *target,
-                    requirement,
-                    legal: requirements.get(requirement).is_some_and(|req| {
-                        self.target_fits_clause(
-                            *target,
-                            req,
-                            &targeting,
-                            source,
-                            stacked.linked_set(),
-                            stacked.x(),
-                            stacked.spent(),
-                            stacked.follows_departure(),
-                            stacked.context(),
-                            stacked.triggering_player(),
-                            stacked.remembered(),
-                        )
-                    }),
+                    clause,
+                    legal: self.target_fits_clause(
+                        *target,
+                        requirement,
+                        &targeting,
+                        source,
+                        stacked.linked_set(),
+                        stacked.x(),
+                        stacked.spent(),
+                        stacked.follows_departure(),
+                        stacked.context(),
+                        stacked.triggering_player(),
+                        stacked.remembered(),
+                    ),
                     division: divisions.get(index).copied().unwrap_or(0),
-                }
+                })
             })
-            .collect();
-        for (index, requirement) in requirements.iter().enumerate() {
-            let Some(together) = requirement.together else {
+            .collect::<Option<_>>()?;
+        for requirement in &requirements {
+            let Some(together) = requirement.together() else {
                 continue;
             };
             let clause = slots
                 .iter()
-                .filter(|slot| slot.requirement == index)
+                .filter(|slot| slot.clause == requirement.id)
                 .map(|slot| slot.target);
             if !self.targets_hold_together(together, clause) {
-                for slot in slots.iter_mut().filter(|slot| slot.requirement == index) {
+                for slot in slots
+                    .iter_mut()
+                    .filter(|slot| slot.clause == requirement.id)
+                {
                     slot.legal = false;
                 }
             }
@@ -2753,24 +2737,23 @@ impl Game {
     fn require_target_relations(
         &self,
         slots: &mut [ResolutionTarget],
-        requirements: &[crate::state::ability::TargetRequirement],
+        requirements: &[BoundClause<'_>],
     ) {
         use crate::state::ability::TargetRelation;
         for index in 0..slots.len() {
-            let clause = slots[index].requirement;
-            let Some(requirement) = requirements.get(clause) else {
+            let clause = slots[index].clause;
+            let Some(&requirement) = requirements.iter().find(|r| r.id == clause) else {
                 continue;
             };
-            let Some(relation) = requirement.relation else {
+            let Some(relation) = requirement.relation() else {
                 continue;
             };
-            let others = |legal_only: bool| -> Vec<(usize, Target)> {
+            let others = |legal_only: bool| {
                 slots
                     .iter()
                     .enumerate()
-                    .filter(|(other, slot)| *other != index && (!legal_only || slot.legal))
-                    .map(|(_, slot)| (slot.requirement, slot.target))
-                    .collect()
+                    .filter(move |(other, slot)| *other != index && (!legal_only || slot.legal))
+                    .map(|(_, slot)| (slot.clause, slot.target))
             };
             let host_legal = matches!(
                 relation,
@@ -2778,12 +2761,15 @@ impl Game {
                     | TargetRelation::OwnedByEarlier(_)
                     | TargetRelation::OwnedByControllerOf(_)
             );
-            if self.relation_admits(requirement, clause, slots[index].target, others(host_legal)) {
+            if self.relation_admits(requirement, slots[index].target, others(host_legal)) {
                 continue;
             }
             slots[index].legal = false;
             if let TargetRelation::DifferentControllerFrom(host) = relation {
-                for slot in slots.iter_mut().filter(|slot| slot.requirement == host) {
+                for slot in slots
+                    .iter_mut()
+                    .filter(|slot| Some(slot.clause) == clause.sibling(host))
+                {
                     slot.legal = false;
                 }
             }
@@ -3274,9 +3260,10 @@ impl Game {
             // (CR 101.4, 608.2b): "two target players each draw a card".
             PlayerSelector::TargetClause(index) => {
                 let frame = frame?;
+                let clause = frame.targets.active.sibling(*index)?;
                 let targeted = |seat: PlayerId| {
                     frame
-                        .legal_slots(Some(frame.clause_base() + *index))
+                        .legal_slots(Some(clause))
                         .any(|slot| slot.target == Target::Player(seat))
                 };
                 let seats = both().map(|seat| targeted(seat).then_some(seat));
@@ -5208,7 +5195,7 @@ impl Game {
                 }
             }
             Effect::SelectTargetRequirement { index } => {
-                frame.active_requirement = *index;
+                frame.targets.active = frame.targets.clause_id(*index)?;
                 None
             }
             Effect::TargetClause { .. } => unreachable!("clauses are bound before resolution"),
@@ -7949,6 +7936,7 @@ impl Game {
             }
             Effect::ForEachTarget { effects } => {
                 frame.iteration = Some(Box::new(TargetIteration {
+                    layout: frame.targets.layout.clone(),
                     remaining: frame.active_targets().collect(),
                     effects: effects.clone(),
                 }));
@@ -9314,7 +9302,7 @@ impl Game {
 
     pub(super) fn targets_for_characteristics<'a>(
         &'a self,
-        requirement: impl Into<TargetClauseRef<'a>>,
+        requirement: impl Into<BoundClause<'a>>,
         source: Option<AbilitySource>,
         linked_set: Option<AbilitySet>,
         targeting: TargetingSource,
@@ -9351,7 +9339,7 @@ impl Game {
     pub(crate) fn target_fits_clause<'a>(
         &self,
         target: Target,
-        requirement: impl Into<TargetClauseRef<'a>>,
+        requirement: impl Into<BoundClause<'a>>,
         targeting: &TargetingSource,
         source: Option<AbilitySource>,
         linked_set: Option<AbilitySet>,
@@ -9381,7 +9369,7 @@ impl Game {
     pub(super) fn target_fits_pending_spell_clause<'a>(
         &self,
         target: Target,
-        requirement: impl Into<TargetClauseRef<'a>>,
+        requirement: impl Into<BoundClause<'a>>,
         targeting: &TargetingSource,
         face: &PrintedCharacteristics,
         x: i32,
@@ -9401,7 +9389,7 @@ impl Game {
 
     fn target_clause_filter<'a>(
         &'a self,
-        requirement: TargetClauseRef<'a>,
+        requirement: BoundClause<'a>,
         targeting: TargetingSource,
         source: Option<AbilitySource>,
         x: i32,
@@ -9422,7 +9410,7 @@ impl Game {
         };
         let mut candidate = requirement.condition().map(|condition| {
             let mut frame = Box::new(announcement());
-            frame.targets.reserve(1);
+            frame.targets.slots.reserve(1);
             (condition, frame)
         });
         move |&target, asker| {
@@ -9443,10 +9431,10 @@ impl Game {
                 if !matches!(target, Target::Player(_)) {
                     return false;
                 }
-                frame.targets.clear();
-                frame.targets.push(ResolutionTarget {
+                frame.targets.slots.clear();
+                frame.targets.slots.push(ResolutionTarget {
                     target,
-                    requirement: 0,
+                    clause: ClauseId::default(),
                     legal: true,
                     division: 0,
                 });

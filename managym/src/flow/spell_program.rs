@@ -5,7 +5,7 @@ use std::sync::Arc;
 use crate::{
     cards::content_pack::default_content_pack,
     state::{
-        ability::TargetClauses,
+        ability::{segment_clauses, Program, TargetClauses},
         bound_program::BoundProgram,
         card::{CardDefId, PrintedCharacteristics},
         stack_object::AnnouncedCosts,
@@ -34,14 +34,18 @@ pub(super) fn candidate_clauses<'a>(
     modes: &[usize],
     costs: &AnnouncedCosts,
 ) -> TargetClauses<'a> {
-    let mut clauses = face.target_clauses_for_modes(modes);
-    for (id, _) in costs.spliced() {
-        if let Some(face) = default_content_pack().definition(id) {
-            let before = clauses.len();
-            clauses.extend(face.target_clauses().into_iter().map(|c| c.after(before)));
+    let splices = costs.spliced().filter_map(|(id, _)| {
+        match &default_content_pack().definition(id)?.printed.spell_effects {
+            Program::Effects(effects) => Some(effects.as_slice()),
+            Program::Modes(_) => None,
         }
+    });
+    match &face.spell_effects {
+        Program::Effects(effects) => {
+            segment_clauses(std::iter::once(effects.as_slice()).chain(splices))
+        }
+        Program::Modes(rule) => segment_clauses(rule.selected_modes(modes).chain(splices)),
     }
-    clauses
 }
 
 #[cfg(test)]
@@ -104,6 +108,7 @@ mod tests {
             assert_eq!(program.clauses().len(), expected.len());
             for (flat, &(segment, local)) in expected.iter().enumerate() {
                 let id = ClauseId { segment, local };
+                assert_eq!(program.clauses()[flat].id, id);
                 assert_eq!(program.clause_id(flat), Some(id));
                 assert_eq!(program.flat(id), Some(flat));
             }

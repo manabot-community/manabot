@@ -6,17 +6,91 @@ use smallvec::SmallVec;
 
 use crate::{
     ability::{
-        clause_requirements, effect_target_clauses, ContextMask, Effect, InlineTrigger, Program,
-        TargetClauses, TargetRequirement,
+        clause_requirements, effect_target_clauses, segment_clauses, ContextMask, Effect,
+        InlineTrigger, Program, TargetClauses, TargetRequirement,
     },
     card::{CardDefId, PrintedCharacteristics},
     walk::{Visitor, Walk},
 };
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, crate::walk::Walk)]
 pub struct ClauseId {
     pub segment: u16,
     pub local: u16,
+}
+
+impl ClauseId {
+    pub const fn new(segment: u16, local: u16) -> Self {
+        Self { segment, local }
+    }
+    pub fn sibling(self, local: usize) -> Option<Self> {
+        Some(Self::new(self.segment, local.try_into().ok()?))
+    }
+}
+
+/// End of each segment in the v61 target list. Only needed when a saved
+/// choice or suspended frame can span segments. Empty segments repeat an end.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ClauseLayout(Option<Arc<[u32]>>);
+
+impl Walk for ClauseLayout {
+    fn walk(&self, _: &mut dyn Visitor) {}
+}
+
+impl ClauseLayout {
+    pub fn new(segments: &[BoundSegment]) -> Self {
+        Self((segments.len() > 1).then(|| {
+            let mut end = 0;
+            segments
+                .iter()
+                .map(|segment| {
+                    end += u32::from(segment.facts.clauses);
+                    end
+                })
+                .collect()
+        }))
+    }
+
+    pub fn flat(&self, id: ClauseId) -> Option<usize> {
+        let Some(ends) = &self.0 else {
+            return Some(usize::from(id.local));
+        };
+        let segment = usize::from(id.segment);
+        let end = *ends.get(segment)?;
+        let start = segment.checked_sub(1).map_or(0, |i| ends[i]);
+        let flat = start + u32::from(id.local);
+        (flat < end).then_some(flat as usize)
+    }
+
+    pub fn clause_id(&self, index: usize, single: u16) -> Option<ClauseId> {
+        let Some(ends) = &self.0 else {
+            return Some(ClauseId::new(single, index.try_into().ok()?));
+        };
+        let segment = ends.partition_point(|&end| end as usize <= index);
+        ends.get(segment)?;
+        let start = segment.checked_sub(1).map_or(0, |i| ends[i] as usize);
+        Some(ClauseId::new(
+            segment.try_into().ok()?,
+            (index - start).try_into().ok()?,
+        ))
+    }
+
+    pub fn has_multiple_targeted_segments(&self) -> bool {
+        self.0
+            .as_deref()
+            .is_some_and(|ends| ends.windows(2).any(|w| w[0] > 0 && w[1] > w[0]))
+    }
+
+    pub fn requirement_bases(&self) -> Option<Vec<usize>> {
+        if !self.has_multiple_targeted_segments() {
+            return None;
+        }
+        let mut bases = Vec::new();
+        for &end in self.0.as_deref()? {
+            bases.resize(end as usize, bases.len());
+        }
+        Some(bases)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -303,30 +377,13 @@ impl BoundProgram {
     }
 
     pub fn clauses(&self) -> TargetClauses<'_> {
-        let mut clauses = TargetClauses::new();
-        for segment in &self.segments {
-            if segment.facts.clauses != 0 {
-                let before = clauses.len();
-                clauses.extend(
-                    effect_target_clauses(segment.effects())
-                        .into_iter()
-                        .map(|c| c.after(before)),
-                );
+        segment_clauses(self.segments.iter().map(|s| {
+            if s.facts.clauses == 0 {
+                &[][..]
+            } else {
+                s.effects()
             }
-        }
-        clauses
-    }
-
-    pub fn requirement_bases(&self) -> Option<Box<[usize]>> {
-        if self.mode_count() < 2 {
-            return None;
-        }
-        crate::ability::requirement_bases(
-            self.segments
-                .iter()
-                .take(self.mode_count())
-                .map(BoundSegment::clause_count),
-        )
+        }))
     }
 
     pub fn requirements(&self) -> Cow<'_, [TargetRequirement]> {

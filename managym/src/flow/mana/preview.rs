@@ -273,13 +273,11 @@ impl Game {
                         return Ok(PaymentPreview::needs_additional_cost());
                     }
                     helped = any_help(&owed);
-                    let requirements = targeting.bound.requirements();
-                    let completes = targeting.targets.clause + 1 == requirements.len()
-                        && targeting.targets.current_count() + 1
-                            >= requirements[targeting.targets.clause].max_for(
-                                i32::from(targeting.cast.x),
-                                &targeting.cast.announced_costs,
-                            );
+                    let completes = targeting.targets.next_pick_completes(
+                        &targeting.bound,
+                        i32::from(targeting.cast.x),
+                        &targeting.cast.announced_costs,
+                    );
                     if self.spell_priced_by_targets(targeting.object, &targeting.cast) && !completes
                     {
                         return Ok(PaymentPreview::message(PaymentPreviewState::NeedsChoice,
@@ -298,11 +296,11 @@ impl Game {
                     if self.activation_priced_by_targets(player, &targeting.ability) =>
                 {
                     let ability = &targeting.ability;
-                    let requirements = targeting.bound.requirements();
-                    let completes = targeting.targets.clause + 1 == requirements.len()
-                        && targeting.targets.current_count() + 1
-                            >= requirements[targeting.targets.clause]
-                                .max_for(targeting.x, &AnnouncedCosts::NONE);
+                    let completes = targeting.targets.next_pick_completes(
+                        &targeting.bound,
+                        targeting.x,
+                        &AnnouncedCosts::NONE,
+                    );
                     if !completes {
                         return Ok(PaymentPreview::message(
                             PaymentPreviewState::NeedsChoice,

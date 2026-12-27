@@ -930,9 +930,9 @@ impl Game {
                 ) {
                     return Err(unmatched());
                 }
-                frame.targets.push(ResolutionTarget {
+                frame.targets.slots.push(ResolutionTarget {
                     target,
-                    requirement: 0,
+                    clause: managym_state::bound_program::ClauseId::new(0, 0),
                     legal: true,
                     division: 0,
                 });
@@ -1308,6 +1308,27 @@ impl Game {
                     target_req_indices.push(index);
                 }
             }
+            let answers = |bound: &managym_state::bound_program::BoundProgram| {
+                use managym_state::bound_program::{ClauseId, ClauseLayout};
+                let clauses = target_req_indices
+                    .into_iter()
+                    .map(|index| {
+                        // Opaque external abilities carry groups without executable text.
+                        if bound.segments().is_empty() {
+                            ClauseId::default().sibling(index)
+                        } else {
+                            bound.clause_id(index)
+                        }
+                        .ok_or_else(|| invalid("unknown target group"))
+                    })
+                    .collect::<Result<_, _>>()?;
+                Ok::<_, AgentError>(managym_state::stack_object::TargetAnswers {
+                    chosen: targets,
+                    clauses,
+                    layout: ClauseLayout::new(bound.segments()),
+                    divisions: Vec::new(),
+                })
+            };
             let (source_definition_id, source_base) = self.state.source_base(source);
             let x = announced.x.unwrap_or_default();
             let resolved =
@@ -1354,11 +1375,7 @@ impl Game {
                         object: source,
                         controller,
                         source_definition_id,
-                        answers: managym_state::stack_object::TargetAnswers {
-                            chosen: targets,
-                            clauses: target_req_indices,
-                            divisions: Vec::new(),
-                        },
+                        answers: answers(&bound)?,
                         gift_recipient: announced_costs.gift_recipient(controller),
                         announced_costs,
                         x,
@@ -1371,18 +1388,18 @@ impl Game {
                 }
                 StackKind::Ability => {
                     let ability = resolved.map(|(face, index)| &face.activated_abilities[index]);
+                    let bound = match resolved {
+                        Some((face, index)) => {
+                            managym_state::bound_program::BoundProgram::printed_activation(
+                                face,
+                                index,
+                                &announced.modes,
+                            )
+                            .ok_or_else(|| invalid("invalid stack activation"))?
+                        }
+                        None => Default::default(),
+                    };
                     StackObject::ActivatedAbility(ActivatedAbilityOnStack {
-                        bound: match resolved {
-                            Some((face, index)) => {
-                                managym_state::bound_program::BoundProgram::printed_activation(
-                                    face,
-                                    index,
-                                    &announced.modes,
-                                )
-                                .ok_or_else(|| invalid("invalid stack activation"))?
-                            }
-                            None => Default::default(),
-                        },
                         copiable_ability: None,
                         program: ability.is_none(),
                         cant_be_copied: ability.is_some_and(|ability| ability.cant_be_copied),
@@ -1393,11 +1410,8 @@ impl Game {
                         source_definition_id,
                         source_object: source,
                         ability_index: resolved.map_or(0, |(_, index)| index),
-                        answers: managym_state::stack_object::TargetAnswers {
-                            chosen: targets,
-                            clauses: target_req_indices,
-                            divisions: Vec::new(),
-                        },
+                        answers: answers(&bound)?,
+                        bound,
                         attached: None,
                         x: i32::from(x),
                         linked_set: None,
@@ -1410,19 +1424,19 @@ impl Game {
                 }
                 StackKind::Trigger => {
                     let index = resolved.map(|(_, index)| index);
+                    let bound = match resolved {
+                        Some((face, index)) => {
+                            managym_state::bound_program::BoundProgram::printed_trigger(
+                                face,
+                                index,
+                                &announced.modes,
+                                None,
+                            )
+                            .ok_or_else(|| invalid("invalid stack trigger"))?
+                        }
+                        None => Default::default(),
+                    };
                     StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-                        bound: match resolved {
-                            Some((face, index)) => {
-                                managym_state::bound_program::BoundProgram::printed_trigger(
-                                    face,
-                                    index,
-                                    &announced.modes,
-                                    None,
-                                )
-                                .ok_or_else(|| invalid("invalid stack trigger"))?
-                            }
-                            None => Default::default(),
-                        },
                         source_face: (source_definition_id == CardDefId::ANONYMOUS).then(|| {
                             self.state.object(source).map_or_else(
                                 |_| Arc::new(source_base.clone()),
@@ -1432,11 +1446,8 @@ impl Game {
                         source_transforms: 0,
                         id,
                         source_definition_id: Some(source_definition_id),
-                        answers: managym_state::stack_object::TargetAnswers {
-                            chosen: targets,
-                            clauses: target_req_indices,
-                            divisions: Vec::new(),
-                        },
+                        answers: answers(&bound)?,
+                        bound,
                         occurrence: TriggerOccurrence {
                             program: index.is_none(),
                             announced_costs: announced.costs(&source_base),

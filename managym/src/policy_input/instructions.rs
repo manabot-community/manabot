@@ -1,10 +1,10 @@
-//! The source spans of the effective spell or ability. A requirement index
-//! addresses the flattened selected text; the policy sees its original bullet.
+//! The source spans of the effective spell or ability. Each selected bullet
+//! owns its local operands, including repeated picks of the same mode.
 use super::{program, PolicyInputError, Program, Span};
 use crate::cards::tokens::TokenKind;
 use crate::state::{
     ability::{ContextMask, Effect},
-    bound_program::{BoundProgram, SegmentKind},
+    bound_program::{BoundProgram, ClauseId, SegmentKind},
     stack_object::StackObject,
 };
 use std::borrow::Cow;
@@ -75,19 +75,25 @@ impl<'a> Instructions<'a> {
         self.bound.context_reads().reads(read)
     }
 
-    fn clause(&self, requirement: usize) -> Result<(usize, usize), PolicyInputError> {
-        let id = self
+    pub fn cursor(&self, index: usize) -> Result<ClauseId, PolicyInputError> {
+        self.bound
+            .clause_id(index)
+            .ok_or_else(|| PolicyInputError::projection("unbound target cursor"))
+    }
+
+    fn clause(&self, id: ClauseId) -> Result<(usize, usize), PolicyInputError> {
+        let flat = self
             .bound
-            .clause_id(requirement)
+            .flat(id)
             .ok_or_else(|| PolicyInputError::projection("target has no consuming instruction"))?;
         Ok(if self.whole {
-            (0, requirement)
+            (0, flat)
         } else {
             (usize::from(id.segment), usize::from(id.local))
         })
     }
 
-    pub fn prompt(&self, requirement: usize) -> Result<(Program, usize), PolicyInputError> {
+    pub fn prompt(&self, requirement: ClauseId) -> Result<(Program, usize), PolicyInputError> {
         let (index, operand) = self.clause(requirement)?;
         Ok((program(&self.spans[index])?, operand))
     }
@@ -96,7 +102,7 @@ impl<'a> Instructions<'a> {
     /// intervening condition carries them alongside its condition.
     pub fn binding(
         &self,
-        requirement: usize,
+        requirement: ClauseId,
         body: &Program,
     ) -> Result<(Span, usize), PolicyInputError> {
         let (index, operand) = self.clause(requirement)?;
@@ -156,7 +162,7 @@ fn modal_trigger_binds_each_inferred_target_to_its_own_bullet() {
     let body = program(&trigger.rule().shown(Some(&bound))).unwrap();
     let text = Instructions::bound(&bound);
     for i in 0..2 {
-        let (span, operand) = text.binding(i, &body).unwrap();
+        let (span, operand) = text.binding(ClauseId::new(i, 0), &body).unwrap();
         let tokens = program(&bullet(i as i32 + 1)).unwrap();
         assert_eq!(&body[span.start..span.end], &tokens[1..tokens.len() - 1]);
         assert_eq!(operand, 0);
@@ -176,8 +182,8 @@ fn whole_instruction_spans_reject_unbound_targets() {
     )
     .unwrap();
     let text = Instructions::bound(&bound);
-    assert_eq!(text.clause(0).unwrap(), (0, 0));
-    assert!(text.clause(1).is_err());
+    assert_eq!(text.clause(ClauseId::default()).unwrap(), (0, 0));
+    assert!(text.clause(ClauseId::new(1, 0)).is_err());
 }
 
 #[test]

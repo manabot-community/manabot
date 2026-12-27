@@ -1154,7 +1154,7 @@ pub enum PendingChoice {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         chosen_modes: Vec<usize>,
     },
-    /// Choosing targets for requirement `targeting.targets.clause` of the
+    /// Choosing targets at `targeting.targets.cursor` of the
     /// card's `target_requirements()` (CR 601.2c).
     ChooseTargets {
         #[serde(flatten)]

@@ -17,9 +17,10 @@ use crate::{
     },
     state::{
         ability::{
-            EffectValue, ObjectSelector, PaymentCost, TargetChooser, TargetClauseRef,
-            TargetRelation, TargetsTogether,
+            BoundClause, EffectValue, ObjectSelector, PaymentCost, TargetChooser, TargetRelation,
+            TargetsTogether,
         },
+        bound_program::{BoundProgram, ClauseId, ClauseLayout},
         card::EffectiveActivation,
         game_object::{AbilitySource, ObjectId, PlayerId, PublicId, Target},
         payment::{How, PaymentReceipt, Toward},
@@ -31,17 +32,21 @@ use crate::{
 /// target, including clause 0.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TargetAnnouncement {
-    pub clause: usize,
+    /// Position in the ordered offer list, including its terminal position.
+    pub cursor: usize,
     pub answers: TargetAnswers,
 }
 
 impl TargetAnnouncement {
-    fn choose(&mut self, target: Target) {
+    fn choose(&mut self, bound: &BoundProgram, id: ClauseId, target: Target) {
+        if self.answers.chosen.is_empty() {
+            self.answers.layout = ClauseLayout::new(bound.segments());
+        }
         self.answers.chosen.push(target);
-        self.answers.clauses.push(self.clause);
+        self.answers.clauses.push(id);
     }
 
-    fn pairs(&self) -> impl Iterator<Item = (usize, Target)> + Clone + '_ {
+    fn pairs(&self) -> impl Iterator<Item = (ClauseId, Target)> + Clone + '_ {
         self.answers
             .clauses
             .iter()
@@ -49,44 +54,34 @@ impl TargetAnnouncement {
             .zip(self.answers.chosen.iter().copied())
     }
 
-    fn clause_slots(&self) -> impl Iterator<Item = usize> + Clone + '_ {
+    fn clause_slots(&self, id: ClauseId) -> impl Iterator<Item = usize> + Clone + '_ {
         self.answers
             .clauses
             .iter()
             .enumerate()
-            .filter_map(|(slot, &clause)| (clause == self.clause).then_some(slot))
+            .filter_map(move |(slot, &clause)| (clause == id).then_some(slot))
     }
 
-    fn clause_targets(&self) -> impl Iterator<Item = Target> + Clone + '_ {
-        self.clause_slots().map(|slot| self.answers.chosen[slot])
+    fn clause_targets(&self, id: ClauseId) -> impl Iterator<Item = Target> + Clone + '_ {
+        self.clause_slots(id).map(|slot| self.answers.chosen[slot])
     }
 
-    pub(crate) fn current_count(&self) -> usize {
-        self.clause_slots().count()
+    fn current_count(&self, id: ClauseId) -> usize {
+        self.clause_slots(id).count()
     }
 
-    fn compact_clauses(&self) -> &[usize] {
-        if self
-            .answers
-            .clauses
-            .last()
-            .is_some_and(|&clause| clause != 0)
-        {
-            &self.answers.clauses
-        } else {
-            &[]
-        }
-    }
-
-    /// The record the stack entry keeps: clause indices are dropped when
-    /// every target answers clause 0.
-    pub(super) fn into_compact_answers(self) -> TargetAnswers {
-        let compact = self.compact_clauses().is_empty();
-        let mut answers = self.answers;
-        if compact {
-            answers.clauses = Vec::new();
-        }
-        answers
+    /// A target-dependent price is final once the next pick fills the last clause.
+    pub(crate) fn next_pick_completes(
+        &self,
+        bound: &BoundProgram,
+        x: i32,
+        costs: &AnnouncedCosts,
+    ) -> bool {
+        let clauses = bound.clauses();
+        self.cursor + 1 == clauses.len()
+            && clauses
+                .last()
+                .is_some_and(|clause| self.current_count(clause.id) + 1 >= clause.max_for(x, costs))
     }
 
     /// A placing trigger's divided clause keeps its pending-choice keys.
@@ -95,7 +90,7 @@ impl TargetAnnouncement {
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(None)?;
-        map.serialize_entry("requirement", &self.clause)?;
+        map.serialize_entry("requirement", &self.cursor)?;
         map.serialize_entry("chosen", &self.answers.chosen)?;
         if !self.answers.divisions.is_empty() {
             map.serialize_entry("divisions", &self.answers.divisions)?;
@@ -109,9 +104,9 @@ impl TargetAnnouncement {
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(None)?;
-        map.serialize_entry("requirement_index", &self.clause)?;
+        map.serialize_entry("requirement_index", &self.cursor)?;
         map.serialize_entry("chosen", &self.answers.chosen)?;
-        map.serialize_entry("chosen_req_indices", &self.answers.clauses)?;
+        map.serialize_entry("chosen_req_indices", self.answers.indices().as_slice())?;
         if !self.answers.divisions.is_empty() {
             map.serialize_entry("target_divisions", &self.answers.divisions)?;
         }
@@ -124,15 +119,15 @@ impl TargetAnnouncement {
     ) -> Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(None)?;
         map.serialize_entry("chosen", &self.answers.chosen)?;
-        let clauses = self.compact_clauses();
+        let clauses = self.answers.activation_indices();
         if !clauses.is_empty() {
-            map.serialize_entry("target_req_indices", clauses)?;
+            map.serialize_entry("target_req_indices", clauses.as_slice())?;
         }
         if !self.answers.divisions.is_empty() {
             map.serialize_entry("target_divisions", &self.answers.divisions)?;
         }
-        if self.clause != 0 {
-            map.serialize_entry("requirement", &self.clause)?;
+        if self.cursor != 0 {
+            map.serialize_entry("requirement", &self.cursor)?;
         }
         map.end()
     }
@@ -204,7 +199,7 @@ impl<'a> TargetContext<'a> {
         }
     }
 
-    fn chooser(self, clause: TargetClauseRef) -> Option<PlayerId> {
+    fn chooser(self, clause: BoundClause) -> Option<PlayerId> {
         match clause.chooser() {
             TargetChooser::Controller => Some(self.controller),
             TargetChooser::Opponent => Some(PlayerId(1 - self.controller.0)),
@@ -212,11 +207,11 @@ impl<'a> TargetContext<'a> {
         }
     }
 
-    fn minimum(self, clause: TargetClauseRef) -> usize {
+    fn minimum(self, clause: BoundClause) -> usize {
         clause.min_for(self.x, self.announced_costs)
     }
 
-    fn can_decline(self, clause: TargetClauseRef, count: usize, max: usize) -> bool {
+    fn can_decline(self, clause: BoundClause, count: usize, max: usize) -> bool {
         let min = self.minimum(clause);
         count >= min && count < max && max > min
     }
@@ -317,7 +312,7 @@ impl Game {
     fn clause_candidates<'r, R>(
         &self,
         context: TargetContext,
-        requirements: &[TargetClauseRef<'r>],
+        requirements: &[BoundClause<'r>],
         targets: &TargetAnnouncement,
         availability: bool,
         read: impl FnOnce(&mut dyn Iterator<Item = Target>) -> R,
@@ -327,7 +322,7 @@ impl Game {
         if identity.is_none() && !matches!(context.producer, TargetProducer::Trigger) {
             return read(&mut std::iter::empty());
         }
-        let clause = requirements[targets.clause];
+        let clause = requirements[targets.cursor];
         let player = context.controller;
         let spell = match context.producer {
             TargetProducer::Spell { object, cast } => Some((object, cast)),
@@ -343,7 +338,7 @@ impl Game {
             TargetProducer::Activation { ability, .. } => ability.linked_set,
             _ => None,
         };
-        let raw = |requirement: TargetClauseRef<'r>| {
+        let raw = |requirement: BoundClause<'r>| {
             self.targets_for_characteristics(
                 requirement,
                 identity,
@@ -449,7 +444,7 @@ impl Game {
             }
         };
         let mut payable = BTreeMap::new();
-        let chosen = targets.clause_targets();
+        let chosen = targets.clause_targets(clause.id);
         let can_add = self.clause_target_filter(clause, player, context.x, chosen.clone());
         let check_relation = !availability
             || clause.relation().is_none()
@@ -470,7 +465,7 @@ impl Game {
                 && (!check_relation
                     || self.relations_admit(
                         requirements,
-                        targets.clause,
+                        targets.cursor,
                         target,
                         targets.pairs(),
                         raw,
@@ -507,7 +502,7 @@ impl Game {
                 })
         });
         let look_for_partner = clause.needs_partner();
-        if !look_for_partner || targets.current_count() + 1 >= context.minimum(clause) {
+        if !look_for_partner || targets.current_count(clause.id) + 1 >= context.minimum(clause) {
             return read(&mut eligible);
         }
         let eligible: Vec<_> = eligible.collect();
@@ -525,7 +520,7 @@ impl Game {
     fn clause_available(
         &self,
         context: TargetContext,
-        requirements: &[TargetClauseRef<'_>],
+        requirements: &[BoundClause<'_>],
         index: usize,
     ) -> bool {
         let clause = requirements[index];
@@ -566,7 +561,7 @@ impl Game {
             context,
             requirements,
             &TargetAnnouncement {
-                clause: index,
+                cursor: index,
                 ..TargetAnnouncement::default()
             },
             true,
@@ -579,7 +574,7 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         cast: &CastChoices,
-        requirements: &[TargetClauseRef<'_>],
+        requirements: &[BoundClause<'_>],
     ) -> bool {
         let context = TargetContext::spell(player, object, cast);
         (0..requirements.len()).all(|index| self.clause_available(context, requirements, index))
@@ -712,18 +707,14 @@ impl Game {
     pub(super) fn trigger_mode_targets_available(
         &self,
         trigger: &PendingTrigger,
-        requirements: &[TargetClauseRef<'_>],
+        requirements: &[BoundClause<'_>],
     ) -> bool {
         let context = TargetContext::trigger(trigger);
         (0..requirements.len()).all(|index| self.clause_available(context, requirements, index))
     }
 
     /// Each divided target must receive at least one share (CR 601.2d).
-    fn target_limit(
-        &self,
-        context: TargetContext,
-        clause: TargetClauseRef,
-    ) -> (usize, Option<i32>) {
+    fn target_limit(&self, context: TargetContext, clause: BoundClause) -> (usize, Option<i32>) {
         let mut max = clause.max_for(context.x, context.announced_costs);
         let announcement = || {
             let mut frame = EffectFrame::at_announcement(
@@ -756,12 +747,12 @@ impl Game {
     fn decline_leaves_cost_payable(
         &self,
         context: TargetContext,
-        requirements: &[TargetClauseRef<'_>],
+        requirements: &[BoundClause<'_>],
         targets: &TargetAnnouncement,
     ) -> bool {
         match context.producer {
             TargetProducer::Spell { object, cast }
-                if targets.clause + 1 == requirements.len()
+                if targets.cursor + 1 == requirements.len()
                     && (self.spell_priced_by_targets(object, cast)
                         || cast.additional_cost.is_some()) =>
             {
@@ -779,9 +770,9 @@ impl Game {
     fn may_decline(
         &self,
         context: TargetContext,
-        requirements: &[TargetClauseRef<'_>],
+        requirements: &[BoundClause<'_>],
         targets: &TargetAnnouncement,
-        clause: TargetClauseRef<'_>,
+        clause: BoundClause<'_>,
         count: usize,
         max: usize,
     ) -> bool {
@@ -792,16 +783,16 @@ impl Game {
     fn advance_target_announcement<T>(
         &self,
         context: TargetContext,
-        requirements: &[TargetClauseRef<'_>],
+        requirements: &[BoundClause<'_>],
         targets: &mut TargetAnnouncement,
         mut declined: bool,
         mut read: impl FnMut(&mut dyn Iterator<Item = Target>, usize) -> Option<T>,
     ) -> TargetStep<T> {
-        while let Some(&clause) = requirements.get(targets.clause) {
+        while let Some(&clause) = requirements.get(targets.cursor) {
             let Some(chooser) = context.chooser(clause) else {
                 return TargetStep::Impossible;
             };
-            let count = targets.current_count();
+            let count = targets.current_count(clause.id);
             let min = context.minimum(clause);
             let (max, division) = self.target_limit(context, clause);
             if count == 0 && max < min {
@@ -834,11 +825,11 @@ impl Game {
             debug_assert!(count >= min, "offered target cannot complete its clause");
             if let Some(total) = division.filter(|_| count > 0) {
                 return TargetStep::Divide {
-                    slots: targets.clause_slots().collect(),
+                    slots: targets.clause_slots(clause.id).collect(),
                     total,
                 };
             }
-            targets.clause += 1;
+            targets.cursor += 1;
             declined = false;
         }
         TargetStep::Complete
@@ -848,20 +839,21 @@ impl Game {
     fn select_clause_target<T>(
         &self,
         context: TargetContext,
-        requirements: &[TargetClauseRef<'_>],
+        bound: &BoundProgram,
         targets: &mut TargetAnnouncement,
         actor: PlayerId,
         target: Option<Target>,
         cached: Option<&[Target]>,
         read: impl FnMut(&mut dyn Iterator<Item = Target>, usize) -> Option<T>,
     ) -> Result<TargetStep<T>, AgentError> {
+        let requirements = &bound.clauses();
         let clause = *requirements
-            .get(targets.clause)
+            .get(targets.cursor)
             .ok_or_else(|| AgentError("no target clause is pending".into()))?;
         if Some(actor) != context.chooser(clause) {
             return Err(AgentError("wrong player for target choice".into()));
         }
-        let count = targets.current_count();
+        let count = targets.current_count(clause.id);
         let (max, _) = self.target_limit(context, clause);
         if let Some(target) = target {
             if count >= max
@@ -882,7 +874,7 @@ impl Game {
             {
                 return Err(AgentError("illegal target choice".into()));
             }
-            targets.choose(target);
+            targets.choose(bound, clause.id, target);
         } else if !self.may_decline(context, requirements, targets, clause, count, max) {
             return Err(AgentError("cannot decline target choice".into()));
         }
@@ -904,9 +896,9 @@ impl Game {
     ) -> Option<ActionSpace> {
         let context = TargetContext::spell(targeting.player, targeting.object, &targeting.cast);
         let requirements = targeting.bound.clauses();
-        let clause = *requirements.get(targeting.targets.clause)?;
+        let clause = *requirements.get(targeting.targets.cursor)?;
         // A populated cache already proves that the clause has room for a target.
-        let can_decline = targeting.targets.current_count() >= context.minimum(clause)
+        let can_decline = targeting.targets.current_count(clause.id) >= context.minimum(clause)
             && self.decline_leaves_cost_payable(context, &requirements, &targeting.targets);
         Some(target_actions(
             context.chooser(clause)?,
@@ -930,8 +922,8 @@ impl Game {
         );
         let targets = &targeting.targets;
         let requirements = targeting.bound.clauses();
-        let clause = *requirements.get(targets.clause)?;
-        let can_decline = targets.current_count() >= context.minimum(clause);
+        let clause = *requirements.get(targets.cursor)?;
+        let can_decline = targets.current_count(clause.id) >= context.minimum(clause);
         let chooser = context.chooser(clause)?;
         Some(
             self.clause_candidates(context, &requirements, targets, false, |legal| {
@@ -1032,10 +1024,9 @@ impl Game {
                 let step = {
                     let context =
                         TargetContext::spell(targeting.player, targeting.object, &targeting.cast);
-                    let requirements = targeting.bound.clauses();
                     self.select_clause_target(
                         context,
-                        &requirements,
+                        &targeting.bound,
                         &mut targeting.targets,
                         actor,
                         target,
@@ -1065,7 +1056,7 @@ impl Game {
                 );
                 let step = self.select_clause_target(
                     context,
-                    &targeting.bound.clauses(),
+                    &targeting.bound,
                     &mut targeting.targets,
                     actor,
                     target,
@@ -1121,7 +1112,7 @@ impl Game {
         let mut targets = std::mem::take(&mut trigger.targets);
         let step = self.select_clause_target(
             TargetContext::trigger(&trigger),
-            &trigger.bound.clauses(),
+            &trigger.bound,
             &mut targets,
             actor,
             target,
@@ -1160,11 +1151,11 @@ impl Game {
     fn finish_division_parent(&mut self, parent: DivisionParent) -> Result<(), AgentError> {
         match parent {
             DivisionParent::Spell(mut targeting) => {
-                targeting.targets.clause += 1;
+                targeting.targets.cursor += 1;
                 self.advance_target_selection(targeting)
             }
             DivisionParent::Activation(mut targeting) => {
-                targeting.targets.clause += 1;
+                targeting.targets.cursor += 1;
                 self.advance_activation_targets(targeting)
             }
             DivisionParent::Trigger { targets, .. } => {
@@ -1172,7 +1163,7 @@ impl Game {
                     .placing_trigger_mut()
                     .expect("dividing a placing trigger");
                 trigger.targets.answers.divisions = targets.answers.divisions;
-                trigger.targets.clause += 1;
+                trigger.targets.cursor += 1;
                 Ok(())
             }
         }
@@ -1183,7 +1174,7 @@ impl Game {
     /// replacing one chosen slot.
     pub(super) fn clause_target_filter<'a>(
         &'a self,
-        requirement: impl Into<TargetClauseRef<'a>>,
+        requirement: impl Into<BoundClause<'a>>,
         controller: PlayerId,
         x: i32,
         chosen: impl Iterator<Item = Target> + Clone + 'a,
@@ -1225,17 +1216,20 @@ impl Game {
     /// Whether `target`, in clause `clause`, keeps the clause's relation to
     /// the targets `others` holds as `(clause, target)` pairs. Controllers
     /// are last known (CR 608.2h) so a departed target still compares.
-    pub(crate) fn relation_admits<'a>(
+    pub(crate) fn relation_admits(
         &self,
-        requirement: impl Into<TargetClauseRef<'a>>,
-        clause: usize,
+        requirement: BoundClause<'_>,
         target: Target,
-        others: impl IntoIterator<Item = (usize, Target)>,
+        others: impl IntoIterator<Item = (ClauseId, Target)>,
     ) -> bool {
-        let Some(relation) = requirement.into().relation() else {
+        let Some(relation) = requirement.relation() else {
             return true;
         };
-        let mut others = others.into_iter();
+        let clause = usize::from(requirement.id.local);
+        let mut others = others
+            .into_iter()
+            .filter(|(id, _)| id.segment == requirement.id.segment)
+            .map(|(id, target)| (usize::from(id.local), target));
         match relation {
             TargetRelation::DistinctFromEarlier => {
                 others.all(|(other, chosen)| other >= clause || chosen != target)
@@ -1290,25 +1284,25 @@ impl Game {
     /// earlier clause.
     fn relations_admit<'a, I: Iterator<Item = Target>>(
         &self,
-        requirements: &[TargetClauseRef<'a>],
+        requirements: &[BoundClause<'a>],
         clause: usize,
         target: Target,
-        chosen: impl Iterator<Item = (usize, Target)> + Clone,
-        candidates: impl Fn(TargetClauseRef<'a>) -> I,
-        minimum: impl Fn(TargetClauseRef) -> usize,
+        chosen: impl Iterator<Item = (ClauseId, Target)> + Clone,
+        candidates: impl Fn(BoundClause<'a>) -> I,
+        minimum: impl Fn(BoundClause) -> usize,
     ) -> bool {
         let Some(&requirement) = requirements.get(clause) else {
             return true;
         };
-        if !self.relation_admits(requirement, clause, target, chosen.clone()) {
+        if !self.relation_admits(requirement, target, chosen.clone()) {
             return false;
         }
-        let with = chosen.chain([(clause, target)]);
+        let with = chosen.chain([(requirement.id, target)]);
         requirements
             .iter()
-            .enumerate()
             .skip(clause + 1)
-            .filter(|(_, later)| {
+            .take_while(|later| later.id.segment == requirement.id.segment)
+            .filter(|later| {
                 minimum(**later) > 0
                     && match later.relation() {
                         Some(TargetRelation::DistinctFromEarlier) => true,
@@ -1318,7 +1312,7 @@ impl Game {
                             | TargetRelation::SameControllerAs(host)
                             | TargetRelation::OwnedByEarlier(host)
                             | TargetRelation::OwnedByControllerOf(host),
-                        ) => host == clause,
+                        ) => host == usize::from(requirement.id.local),
                         Some(
                             TargetRelation::OtherThanHost
                             | TargetRelation::OtherThanTargeted
@@ -1327,9 +1321,9 @@ impl Game {
                         | None => false,
                     }
             })
-            .all(|(index, later)| {
+            .all(|later| {
                 candidates(*later)
-                    .any(|candidate| self.relation_admits(*later, index, candidate, with.clone()))
+                    .any(|candidate| self.relation_admits(*later, candidate, with.clone()))
             })
     }
 

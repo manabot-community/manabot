@@ -15,7 +15,7 @@
 //! targets until the last slot is decided; a pending copy joins the stack only then.
 //! The final assignment and its targeting events are published together.
 
-use std::{borrow::Cow, sync::Arc};
+use std::sync::Arc;
 
 use crate::{
     cards::content_pack::default_content_pack,
@@ -24,7 +24,7 @@ use crate::{
         game::Game,
     },
     state::{
-        ability::TargetRequirement,
+        ability::{BoundClause, TargetClauses},
         card::StaticAbility,
         effect::CopyException,
         game_object::{Object, PlayerId, Target},
@@ -70,7 +70,7 @@ fn serialize_copy_face<S: serde::Serializer>(
 /// A stack object's targets as a change of targets sees them.
 struct TargetChange<'a> {
     stacked: &'a StackObject,
-    requirements: Cow<'a, [TargetRequirement]>,
+    requirements: TargetClauses<'a>,
     /// Ordered candidates shared by all slots of each used clause.
     candidates: Vec<Option<Vec<Target>>>,
     /// Whether each original target was legal in the original assignment.
@@ -80,8 +80,9 @@ struct TargetChange<'a> {
 impl TargetChange<'_> {
     fn changes(&self, slot: usize) -> impl Iterator<Item = Target> + '_ {
         let inherited = self.stacked.targets()[slot];
-        self.candidates
-            .get(self.stacked.target_clause(slot))
+        self.stacked
+            .target_index(slot)
+            .and_then(|i| self.candidates.get(i))
             .and_then(Option::as_deref)
             .unwrap_or_default()
             .iter()
@@ -121,12 +122,12 @@ impl Game {
             Retargeted::Stack(target) => (None, Some(*target)),
             Retargeted::Copy(copy) => (copy.face.as_ref(), None),
         };
-        let requirements = stacked.bound().requirements();
+        let requirements = stacked.bound().clauses();
         let controller = stacked.controller();
         // A retargetable object always has a source; only an inherent player ability lacks one.
         let source = stacked.effect_source()?;
         let targeting = self.stack_targeting_source(stacked, face);
-        let fits = |target, requirement: &TargetRequirement| match face {
+        let fits = |target, requirement: BoundClause<'_>| match face {
             Some(face) => self.target_fits_pending_spell_clause(
                 target,
                 requirement,
@@ -152,7 +153,7 @@ impl Game {
         // A submitted change needs only its own legality check. Enumerate
         // alternatives for the still undecided suffix only.
         if let Some((slot, target)) = replacement {
-            let requirement = requirements.get(stacked.target_clause(slot))?;
+            let requirement = requirements.get(stacked.target_index(slot)?).copied()?;
             if target == original[slot]
                 || Some(target) == live
                 || matches!(target, Target::Player(PlayerId(id)) if id >= self.state.players.len())
@@ -166,13 +167,13 @@ impl Game {
             candidates.resize_with(requirements.len(), || None);
         }
         for slot in first_open..original.len() {
-            let clause = stacked.target_clause(slot);
-            let Some(requirement) = requirements.get(clause) else {
+            let clause = stacked.target_index(slot)?;
+            let Some(&requirement) = requirements.get(clause) else {
                 continue;
             };
             candidates[clause].get_or_insert_with(|| {
                 self.target_candidates(
-                    &requirement.spec,
+                    requirement.spec,
                     controller,
                     Some(self.linked_with(source.object(), stacked.linked_set())),
                 )
@@ -187,8 +188,10 @@ impl Game {
             .iter()
             .enumerate()
             .map(|(slot, &target)| {
-                requirements
-                    .get(stacked.target_clause(slot))
+                stacked
+                    .target_index(slot)
+                    .and_then(|index| requirements.get(index))
+                    .copied()
                     .is_some_and(|requirement| {
                         fits(target, requirement)
                             && self.slot_rules_hold(stacked, requirement, original, slot)
@@ -207,25 +210,29 @@ impl Game {
     fn slot_rules_hold(
         &self,
         stacked: &StackObject,
-        requirement: &TargetRequirement,
+        requirement: BoundClause<'_>,
         assignment: &[Target],
         slot: usize,
     ) -> bool {
-        let clause = stacked.target_clause(slot);
+        let clause = requirement.id;
         let target = assignment[slot];
         let others = || {
-            assignment
+            stacked
+                .answers()
+                .clauses
                 .iter()
+                .copied()
+                .zip(assignment.iter().copied())
                 .enumerate()
                 .filter(move |(other, _)| *other != slot)
-                .map(|(other, target)| (stacked.target_clause(other), *target))
+                .map(|(_, pair)| pair)
         };
         let mates = others()
             .filter(|(other, _)| *other == clause)
             .map(|(_, target)| target);
         let can_replace =
             self.clause_target_filter(requirement, stacked.controller(), stacked.x(), mates);
-        can_replace(target) && self.relation_admits(requirement, clause, target, others())
+        can_replace(target) && self.relation_admits(requirement, target, others())
     }
 
     /// Whether `slot` of `assignment` is acceptable: a change obeys every
@@ -238,8 +245,10 @@ impl Game {
     ) -> bool {
         (assignment[slot] == change.stacked.targets()[slot] && !change.originally_legal[slot])
             || change
-                .requirements
-                .get(change.stacked.target_clause(slot))
+                .stacked
+                .target_index(slot)
+                .and_then(|index| change.requirements.get(index))
+                .copied()
                 .is_some_and(|requirement| {
                     self.slot_rules_hold(change.stacked, requirement, assignment, slot)
                 })
@@ -620,15 +629,17 @@ impl Game {
         if slots == 0 {
             return Vec::new();
         }
-        let requirements = stacked.bound().requirements();
+        let requirements = stacked.bound().clauses();
         let targeting = self.spell_targeting_source(controller, &face);
         candidates
             .into_iter()
             .filter(|&target| {
                 let assignment = vec![target; slots];
                 (0..slots).all(|slot| {
-                    requirements
-                        .get(stacked.target_clause(slot))
+                    stacked
+                        .target_index(slot)
+                        .and_then(|index| requirements.get(index))
+                        .copied()
                         .is_some_and(|requirement| {
                             self.target_fits_pending_spell_clause(
                                 target,

@@ -702,7 +702,7 @@ impl<'a> Projection<'a> {
         }
         self.spell_modes(&spell.bound.chosen_modes());
         self.division(&spell.answers.chosen, &spell.answers.divisions);
-        self.field(field::TARGET_CLAUSES, &spell.answers.clauses);
+        self.field(field::TARGET_CLAUSES, &spell.answers.indices().as_slice());
         for target in &spell.answers.chosen {
             self.target(field::TARGET, *target);
         }
@@ -1092,7 +1092,7 @@ impl<'a> Projection<'a> {
                     self.field(field::SACRIFICE_AT_NEXT_CLEANUP, &true);
                 }
                 self.spell_modes(&spell.bound.chosen_modes());
-                self.field(field::TARGET_CLAUSES, &spell.answers.clauses);
+                self.field(field::TARGET_CLAUSES, &spell.answers.indices().as_slice());
                 self.division(&spell.answers.chosen, &spell.answers.divisions);
                 for target in &spell.answers.chosen {
                     self.target(field::TARGET, *target);
@@ -2481,7 +2481,7 @@ fn project_frame(
     if let Some(attached) = effect.attached {
         out.retained_object(attached);
     }
-    for target in &effect.targets {
+    for target in &effect.targets.slots {
         out.retained_target(target.target, None);
     }
     if !effect.queue.is_empty() {
@@ -2592,14 +2592,15 @@ fn project_frame(
             &iteration.remaining.len(),
         );
         for target in &iteration.remaining {
+            let requirement = iteration.layout.flat(target.clause).unwrap_or_default();
             out.retained_target(target.target, None);
             out.target(field::REMAINING_TARGET, target.target);
             out.field_with_note(
                 field::TARGET_ELIGIBILITY,
-                &(target.requirement, target.legal),
+                &(requirement, target.legal),
                 || {
                     let legal = if target.legal { "legal" } else { "illegal" };
-                    format!("clause {} {legal}", target.requirement + 1)
+                    format!("clause {} {legal}", requirement + 1)
                 },
             );
         }

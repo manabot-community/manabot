@@ -273,7 +273,7 @@ fn cr_601_2d_announced_division_survives_payment() {
     let spell = top_spell(&s);
     assert_eq!(spell.x, 3);
     assert_eq!(spell.answers.chosen, targets);
-    assert_eq!(spell.answers.clauses, [0, 0]);
+    assert_eq!(spell.answers.indices().as_slice(), [0, 0]);
     assert_eq!(spell.answers.divisions, [2, 1]);
     let frames = s.game().continuation_frames(PlayerId(0));
     let [stack, announcement] = frames.as_slice() else {

@@ -10596,7 +10596,7 @@ mod tests {
                 caster,
                 TargetAnswers {
                     chosen: vec![Target::Player(owner)],
-                    clauses: vec![0],
+                    clauses: vec![managym_state::bound_program::ClauseId::new(0, 0)],
                     ..Default::default()
                 },
                 &Default::default(),

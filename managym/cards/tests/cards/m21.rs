@@ -557,7 +557,7 @@ fn sublime_epiphany_binds_each_target_to_its_chosen_mode() {
         }
         let spell = top_spell(&s);
         assert_eq!(spell.bound.chosen_modes().as_slice(), [2, 3]);
-        assert_eq!(spell.answers.clauses, [0, 1]);
+        assert_eq!(spell.answers.indices().as_slice(), [0, 1]);
         assert_eq!(
             serde_json::to_value(spell).unwrap()["chosen_modes"],
             serde_json::json!([2, 3])

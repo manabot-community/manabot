@@ -203,9 +203,7 @@ pub fn external_announced(
         .iter()
         .find(|item| item.id().0 == id)
         .ok_or_else(|| AgentError("committed external play is missing".into()))?;
-    let target_clauses = (0..item.targets().len())
-        .map(|i| item.target_clause(i))
-        .collect();
+    let target_clauses = item.answers().indices().into_vec();
     let modes = item.bound().chosen_modes().into_vec();
     Ok((item.bound().clause_count(), target_clauses, modes))
 }

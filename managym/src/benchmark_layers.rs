@@ -109,7 +109,7 @@ pub fn cast_targets(game: &crate::Game) -> Vec<crate::agent::action::Action> {
     };
     let spell = targeting.cast.spell(&game.state[targeting.object]);
     let requirements = targeting.bound.requirements();
-    let requirement = &requirements[targeting.targets.clause];
+    let requirement = &requirements[targeting.targets.cursor];
     assert_eq!(
         (
             requirement.min_for(i32::from(targeting.cast.x), &targeting.cast.announced_costs),

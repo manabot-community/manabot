@@ -346,11 +346,14 @@ impl serde::Serialize for PendingTrigger {
             map.serialize_entry("source_card", &source.object())?;
         }
         map.serialize_entry("targets", &self.targets.answers.chosen)?;
-        map.serialize_entry("target_req_indices", &self.targets.answers.clauses)?;
+        map.serialize_entry(
+            "target_req_indices",
+            self.targets.answers.indices().as_slice(),
+        )?;
         if !self.targets.answers.divisions.is_empty() {
             map.serialize_entry("target_divisions", &self.targets.answers.divisions)?;
         }
-        map.serialize_entry("requirement_index", &self.targets.clause)?;
+        map.serialize_entry("requirement_index", &self.targets.cursor)?;
         if self.source_identity.is_some() {
             let source_ref = self.source_ref();
             map.serialize_entry("source_ref", &crate::state::game_object::Exact(&source_ref))?;

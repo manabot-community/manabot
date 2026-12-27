@@ -3,6 +3,7 @@ use super::game_object::{
     AbilitySource, Exact, ObjectId, PermanentLki, PlayerId, PublicId, Target,
 };
 use crate::binding::ObjectBinding;
+use crate::bound_program::{ClauseId, ClauseLayout};
 use crate::card::{AdditionalCost, GiftKind, PrintedCharacteristics, SpellProfile};
 use crate::payment::PaymentReceipt;
 
@@ -350,19 +351,32 @@ impl AnnouncedCosts {
 
 /// The target, clause and division answers of one announcement (CR 601.2c-d),
 /// held the same way while it is being announced and once it is on the stack.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, crate::walk::Walk)]
 pub struct TargetAnswers {
-    /// In selection order.
     pub chosen: Vec<Target>,
-    /// The targeting clause each entry of `chosen` answers. An activated
-    /// ability on the stack leaves it empty when every target is clause 0.
-    pub clauses: Vec<usize>,
-    /// Announced divided amounts aligned with `chosen`; empty when undivided.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    /// One segment-local identity per chosen slot, even for activations.
+    pub clauses: Vec<ClauseId>,
     pub divisions: Vec<i32>,
+    pub layout: ClauseLayout,
 }
 
 impl TargetAnswers {
+    /// Preserve the list indices used by v61 and public observations.
+    pub fn indices(&self) -> smallvec::SmallVec<[usize; 4]> {
+        self.clauses
+            .iter()
+            .filter_map(|&id| self.layout.flat(id))
+            .collect()
+    }
+
+    pub fn activation_indices(&self) -> smallvec::SmallVec<[usize; 4]> {
+        let mut indices = self.indices();
+        if indices.iter().all(|&i| i == 0) {
+            indices.clear();
+        }
+        indices
+    }
+
     /// The keys a spell or triggered ability on the stack has always recorded.
     fn serialize_stacked<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
@@ -373,7 +387,7 @@ impl TargetAnswers {
 
     fn write_stacked<M: serde::ser::SerializeMap>(&self, map: &mut M) -> Result<(), M::Error> {
         map.serialize_entry("targets", &self.chosen)?;
-        map.serialize_entry("target_req_indices", &self.clauses)?;
+        map.serialize_entry("target_req_indices", self.indices().as_slice())?;
         if !self.divisions.is_empty() {
             map.serialize_entry("target_divisions", &self.divisions)?;
         }
@@ -388,8 +402,9 @@ impl TargetAnswers {
         use serde::ser::SerializeMap;
         let mut map = serializer.serialize_map(None)?;
         map.serialize_entry("targets", &self.chosen)?;
-        if !self.clauses.is_empty() {
-            map.serialize_entry("target_req_indices", &self.clauses)?;
+        let indices = self.activation_indices();
+        if !indices.is_empty() {
+            map.serialize_entry("target_req_indices", indices.as_slice())?;
         }
         if !self.divisions.is_empty() {
             map.serialize_entry("target_divisions", &self.divisions)?;
@@ -615,7 +630,7 @@ fn serialize_activation_program<S: serde::Serializer>(
         map.serialize_entry("chosen_modes", bound.chosen_modes().as_slice())?;
     }
     map.serialize_entry("effects", &bound.displayed())?;
-    if let Some(bases) = bound.requirement_bases() {
+    if let Some(bases) = ClauseLayout::new(bound.segments()).requirement_bases() {
         map.serialize_entry("requirement_bases", &bases)?;
     }
     map.end()
@@ -903,13 +918,8 @@ impl StackObject {
         }
     }
 
-    pub fn target_req_indices(&self) -> &[usize] {
-        &self.answers().clauses
-    }
-
-    /// Single-clause activations omit the per-slot indices.
-    pub fn target_clause(&self, slot: usize) -> usize {
-        self.target_req_indices().get(slot).copied().unwrap_or(0)
+    pub fn target_index(&self, slot: usize) -> Option<usize> {
+        self.bound().flat(*self.answers().clauses.get(slot)?)
     }
 
     pub fn target_divisions(&self) -> &[i32] {

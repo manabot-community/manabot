@@ -642,6 +642,7 @@ impl<'game> Projection<'game> {
                     chosen: targets,
                     clauses: target_req_indices,
                     divisions: target_divisions,
+                    ..
                 } = answers;
                 let effects = self.activation_effects(*source, ability);
                 let (body, text) = Self::activation_text(bound, &effects)?;
@@ -1291,14 +1292,14 @@ impl<'game> Projection<'game> {
         text: &Instructions<'_>,
         requirement: usize,
     ) -> Result<(), PolicyInputError> {
-        self.ask_target(text, requirement)?;
+        self.ask_target(text, text.cursor(requirement)?)?;
         self.target_offers(actions)
     }
 
     fn ask_target(
         &mut self,
         text: &Instructions<'_>,
-        requirement: usize,
+        requirement: crate::state::bound_program::ClauseId,
     ) -> Result<(), PolicyInputError> {
         let holder = self.holder.expect("targets belong to a spell or ability");
         let (span, slot) = text.binding(requirement, &self.nodes[holder].programs[0])?;
@@ -1315,7 +1316,7 @@ impl<'game> Projection<'game> {
         target: Target,
         remaining: i32,
     ) -> Result<(), PolicyInputError> {
-        (self.ask_text, self.ask_slot) = text.prompt(requirement)?;
+        (self.ask_text, self.ask_slot) = text.prompt(text.cursor(requirement)?)?;
         self.remaining = Some(remaining);
         self.ask_term = Some(AskTerm::Division);
         let focus = self.target(target);
@@ -1362,11 +1363,18 @@ impl<'game> Projection<'game> {
             .get(slot)
             .copied()
             .ok_or_else(|| PolicyInputError::projection("missing inherited target"))?;
+        let clause = |slot: usize| {
+            item.answers()
+                .clauses
+                .get(slot)
+                .copied()
+                .ok_or_else(|| PolicyInputError::projection("missing inherited clause"))
+        };
         let mut bind = |slot, target, label| {
             self.bind_target(
                 node,
                 &text,
-                item.target_clause(slot),
+                clause(slot)?,
                 target,
                 answer(label),
                 item.target_divisions().get(slot),
@@ -1377,7 +1385,7 @@ impl<'game> Projection<'game> {
             bind(slot, target, AnswerLabel::Selected)?;
         }
         self.ask_on(node);
-        self.ask_target(&text, item.target_clause(slot))?;
+        self.ask_target(&text, clause(slot)?)?;
         self.offers(actions, |view, action| {
             let (role, target) = match action {
                 Action::ChooseTarget { target, .. } => (None, *target),
@@ -1548,7 +1556,7 @@ impl<'game> Projection<'game> {
                 &trigger.targets.answers.clauses,
                 &[],
             )?;
-            return self.choose_target(actions, &text, trigger.targets.clause);
+            return self.choose_target(actions, &text, trigger.targets.cursor);
         }
         self.ask_term = Some(AskTerm::Triggers);
         self.offers(actions, |_, action| {
@@ -2726,12 +2734,12 @@ impl<'game> Projection<'game> {
             }
             (Some(PendingChoice::ChooseTargets { targeting: t, .. }), _) => {
                 let text = self.spell_targeting(t)?;
-                self.choose_target(actions, &text, t.targets.clause)
+                self.choose_target(actions, &text, t.targets.cursor)
             }
             (Some(PendingChoice::ActivatedTarget(t)), _) => {
                 let effects = self.activation_effects(t.source, &t.ability);
                 let text = self.activation_targeting(t, &effects)?;
-                self.choose_target(actions, &text, t.targets.clause)
+                self.choose_target(actions, &text, t.targets.cursor)
             }
             (
                 Some(PendingChoice::DivideAmount {
@@ -2745,14 +2753,14 @@ impl<'game> Projection<'game> {
             ) => {
                 let effects;
                 let (text, requirement) = match parent.as_ref() {
-                    DivisionParent::Spell(t) => (self.spell_targeting(t)?, t.targets.clause),
+                    DivisionParent::Spell(t) => (self.spell_targeting(t)?, t.targets.cursor),
                     DivisionParent::Activation(t) => {
                         effects = self.activation_effects(t.source, &t.ability);
-                        (self.activation_targeting(t, &effects)?, t.targets.clause)
+                        (self.activation_targeting(t, &effects)?, t.targets.cursor)
                     }
                     DivisionParent::Trigger { targets, .. } => (
                         self.trigger_targeting(&targets.answers.divisions)?,
-                        targets.clause,
+                        targets.cursor,
                     ),
                 };
                 self.divide_targets(

@@ -423,13 +423,14 @@ backed by immutable `Arc` `ProgramRef` slices and a `CastConditions` mask.
 `BoundProgram` is the sole owner of chosen modes and captured activated
 instructions, shares its `ProgramRef` slices across `fork_unobserved` without
 deep copying, and attaches `Splice` segments only after simultaneous reveal so
-uncommitted splice picks stay private (CR 702.47b). Every target slot,
-`TargetAnswers.clauses`, `TargetRelation`, `ResolutionTarget`, `EffectFrame`,
-and `policy_input` span addresses clauses by segment-scoped
-`ClauseId { segment, local }` rather than shifted flat offsets; `BoundProgram`
-alone translates between `ClauseId` and the flat index kept for
-`Effect::SelectTargetRequirement` and `MATCH_STATE_HASH_VERSION = 61`
-serialization.
+uncommitted splice picks stay private (CR 702.47b). Target slots, relations,
+resolution frames, and policy spans use `ClauseId { segment, local }`. The
+announcement cursor counts clauses in offer order, including declined ones.
+Saved answers and resolution frames use `ClauseLayout` to translate between
+segment-local identities and the ordered indices used by
+`Effect::SelectTargetRequirement`, public observations, and version 61
+replays. A single segment needs no table. Multiple segments share an immutable
+table of clause counts through forks, including entries for untargeted modes.
 A modal activated ability keeps one `AbilityKey` across all bullets, so
 `once_each_turn`, `once_only`, and per-ability `unchosen` /
 `unchosen_this_turn` history apply to the whole ability. The stack shows the

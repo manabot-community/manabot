@@ -1238,7 +1238,7 @@ impl Projection<'_> {
             node,
             text,
             item.targets(),
-            item.target_req_indices(),
+            &item.answers().clauses,
             item.target_divisions(),
         )
     }
@@ -1511,11 +1511,13 @@ impl Projection<'_> {
         source: usize,
         text: &Instructions<'_>,
         targets: &[Target],
-        requirements: &[usize],
+        requirements: &[crate::state::bound_program::ClauseId],
         divisions: &[i32],
     ) -> Result<(), PolicyInputError> {
         for (slot, target) in targets.iter().enumerate() {
-            let requirement = requirements.get(slot).copied().unwrap_or(0);
+            let requirement = *requirements
+                .get(slot)
+                .ok_or_else(|| PolicyInputError::projection("target missing clause"))?;
             self.bind_target(
                 source,
                 text,
@@ -1532,7 +1534,7 @@ impl Projection<'_> {
         &mut self,
         source: usize,
         text: &Instructions<'_>,
-        requirement: usize,
+        requirement: crate::state::bound_program::ClauseId,
         target: Target,
         role: Relation,
         division: Option<&i32>,

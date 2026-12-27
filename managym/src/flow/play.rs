@@ -6285,7 +6285,7 @@ impl Game {
         &mut self,
         targeting: ActivatedTargeting,
     ) -> Result<(), AgentError> {
-        let answers = targeting.targets.into_compact_answers();
+        let answers = targeting.targets.answers;
         self.begin_payment_pinning(
             targeting.player,
             Operation::Activation {

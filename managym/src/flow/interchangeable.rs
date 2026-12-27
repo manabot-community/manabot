@@ -1679,8 +1679,6 @@ impl<'a> ReferenceCensus<'a> {
             created,
             amassed,
             targets,
-            active_requirement: _,
-            requirement_bases: _,
             context,
             attached,
             entered_attached_to,
@@ -1710,11 +1708,12 @@ impl<'a> ReferenceCensus<'a> {
         if let Some(iteration) = iteration {
             let TargetIteration {
                 remaining,
+                layout: _,
                 effects: _,
             } = iteration.as_ref();
             for ResolutionTarget {
                 target,
-                requirement: _,
+                clause: _,
                 legal: _,
                 division: _,
             } in remaining
@@ -1758,10 +1757,10 @@ impl<'a> ReferenceCensus<'a> {
         self.mark_opt_object(*amassed);
         for ResolutionTarget {
             target,
-            requirement: _,
+            clause: _,
             legal: _,
             division: _,
-        } in targets
+        } in &targets.slots
         {
             self.mark_target(*target);
         }
