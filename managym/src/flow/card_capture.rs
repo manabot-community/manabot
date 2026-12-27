@@ -475,7 +475,9 @@ mod tests {
         let (caster, copier) = (PlayerId(0), PlayerId(1));
         let mut game = Game::new_capturing(configs_with_card(name), 17, true);
         let card = game.state.zones.zone_objects(ZoneType::Hand, caster)[0];
-        let indices = (0..targets.len()).collect();
+        let indices = (0..targets.len())
+            .map(|i| managym_state::bound_program::ClauseId::new(0, i as u16))
+            .collect();
         let spell = game
             .push_spell_to_stack(
                 game.latest_appearance(card).unwrap(),
@@ -483,6 +485,7 @@ mod tests {
                 crate::state::stack_object::TargetAnswers {
                     chosen: targets,
                     clauses: indices,
+                    layout: Default::default(),
                     divisions: Vec::new(),
                 },
                 &Default::default(),

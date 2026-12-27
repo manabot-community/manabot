@@ -34,6 +34,7 @@ use crate::{
             TriggerRule, TriggerSubject, TriggeredAbility, TurnStep,
         },
         binding::ObjectBinding,
+        bound_program::BoundProgram,
         card::{CardDefId, CardType, PrintedCharacteristics, StaticAbility, StaticScope},
         game_object::{
             AbilitySource, ObjectId, ObjectKind, PermanentId, PermanentLki, PlayerId, Target,
@@ -102,7 +103,7 @@ impl TriggerAbility {
                 let trigger = &source.granted_abilities()[position];
                 let mut pending =
                     PendingTrigger::new(id, source.controller, identity, trigger.slot);
-                pending.inline = Some(Box::new(InlineTrigger {
+                pending.inline = Some(Arc::new(InlineTrigger {
                     event: TriggerCarrier::Condition(trigger.ability.condition.clone()),
                     body: trigger.ability.trigger_rule().shown(None),
                 }));
@@ -876,14 +877,26 @@ impl Game {
             .map(TriggeredAbility::trigger_rule)
     }
 
+    fn bind_trigger(&self, trigger: &PendingTrigger, modes: &[usize]) -> Option<BoundProgram> {
+        if let Some(inline) = &trigger.inline {
+            return BoundProgram::inline_trigger(inline, modes);
+        }
+        let id = self.pending_trigger_definition(trigger);
+        let face = self.source_face(trigger.source_object()?, id)?;
+        let index = trigger.ability_index;
+        let facts = default_content_pack()
+            .compiled(id, face)
+            .and_then(|row| row.triggers.get(index)?.segment);
+        BoundProgram::printed_trigger(face, index, modes, facts)
+    }
+
     /// The program a pending frame projects, by the stacked rule
     /// (`stacked_trigger_program`).
-    pub(crate) fn pending_trigger_program(
-        &self,
-        trigger: &PendingTrigger,
-    ) -> Option<crate::state::ability::TriggerRuleBody> {
+    pub(crate) fn pending_trigger_program<'a>(
+        &'a self,
+        trigger: &'a PendingTrigger,
+    ) -> Option<TriggerRule<'a>> {
         let rule = self.pending_trigger_rule(trigger)?;
-        let chosen_modes = trigger.final_modes();
         let show_program = trigger.program
             || crate::flow::resolution::catalog_join_misses(
                 rule,
@@ -894,9 +907,9 @@ impl Game {
                         .then(|| self.pending_trigger_definition(trigger))
                 }),
                 trigger.ability_index,
-                chosen_modes,
+                trigger.modes_chosen.then(|| trigger.bound.mode_count()),
             );
-        show_program.then(|| rule.shown(chosen_modes))
+        show_program.then_some(rule)
     }
 
     pub(super) fn placing_trigger(&self) -> Option<&PendingTrigger> {
@@ -979,7 +992,7 @@ impl Game {
                         self.finish_mode_choice(
                             trigger.controller,
                             when_kicked,
-                            trigger.chosen_modes.len(),
+                            trigger.bound.mode_count(),
                         );
                     }
                     ModeSelection::Choose(actions) => {
@@ -994,6 +1007,14 @@ impl Game {
                         });
                     }
                 }
+            }
+            // A modal trigger binds each pick as it is announced. An empty
+            // selection is final too, even though it has no segments.
+            if !trigger.modes_chosen && trigger.bound.segments().is_empty() {
+                let Some(bound) = self.bind_trigger(&trigger, &[]) else {
+                    continue;
+                };
+                trigger.bound = bound;
             }
             match self.advance_trigger_targets(&mut trigger) {
                 TargetStep::Impossible => continue 'placement,
@@ -1043,7 +1064,7 @@ impl Game {
         self.mode_selection(
             trigger.controller,
             rule,
-            &trigger.chosen_modes,
+            &trigger.bound.chosen_modes(),
             trigger.x,
             trigger.triggering_amount,
             trigger.triggering_modes,
@@ -1077,10 +1098,15 @@ impl Game {
         }
         let key = self.restricted_trigger_key(trigger, rule);
         let this_turn = rule.unchosen_this_turn;
-        self.placing_trigger_mut()
-            .expect("validated trigger")
-            .chosen_modes
-            .push(mode);
+        let invalid = || AgentError("invalid trigger mode binding".into());
+        if trigger.bound.segments().is_empty() {
+            let bound = self.bind_trigger(trigger, &[mode]).ok_or_else(invalid)?;
+            self.placing_trigger_mut().ok_or_else(invalid)?.bound = bound;
+        } else {
+            self.placing_trigger_mut()
+                .and_then(|t| t.bound.append_mode(mode))
+                .ok_or_else(invalid)?;
+        }
         if let Some(key) = key {
             if let Ok(permanent) = self.lookup_current_permanent(key.source) {
                 self.state
@@ -1102,7 +1128,7 @@ impl Game {
             let when_kicked = rule.when_kicked;
             let placing = self.placing_trigger_mut().expect("validated trigger");
             placing.modes_chosen = true;
-            let chosen = placing.chosen_modes.len();
+            let chosen = placing.bound.mode_count();
             self.finish_mode_choice(player, when_kicked, chosen);
             return Ok(());
         }
@@ -1163,6 +1189,7 @@ impl Game {
             source_definition_id,
             answers,
             occurrence: trigger.occurrence,
+            bound: trigger.bound,
         }));
         #[cfg(any(test, feature = "python"))]
         if let Some(batch) = &mut self.external_trigger_batch {
@@ -2110,7 +2137,7 @@ impl Game {
             let modes = match event {
                 GameEvent::SpellCast { object_id, .. } if self.spell_is_modal(*object_id) => self
                     .spell_on_stack(*object_id)
-                    .map_or(0, |spell| spell.chosen_modes.len() as u8),
+                    .map_or(0, |spell| spell.bound.mode_count() as u8),
                 _ => 0,
             };
             let source_object = source.object;
@@ -3579,7 +3606,7 @@ impl Game {
             let mut pending = PendingTrigger::new(id, controller, source, 0);
             pending.source_lki = source_lki.map(Arc::new);
             pending.context = context;
-            pending.inline = Some(Box::new(inline));
+            pending.inline = Some(Arc::new(inline));
             pending.program = true;
             pending
         });
@@ -3658,7 +3685,7 @@ impl Game {
         let same = |source_ref: Option<ObjectId>,
                     ability_index: usize,
                     acquired: Option<GrantKey>,
-                    inline: &Option<Box<InlineTrigger>>| {
+                    inline: &Option<Arc<InlineTrigger>>| {
             source_ref == Some(source)
                 && match origin {
                     TriggerAbility::Printed(index) => {

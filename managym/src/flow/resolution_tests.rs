@@ -531,7 +531,11 @@ fn stack(
             controller,
             TargetAnswers {
                 chosen: targets,
-                clauses: indices,
+                clauses: indices
+                    .into_iter()
+                    .map(|i| managym_state::bound_program::ClauseId::new(0, i as u16))
+                    .collect(),
+                layout: Default::default(),
                 divisions: Vec::new(),
             },
             &Default::default(),
@@ -556,13 +560,14 @@ fn stack(
                 ..Default::default()
             }];
             StackObject::ActivatedAbility(ActivatedAbilityOnStack {
-                chosen_modes: Vec::new(),
-                requirement_bases: None,
+                bound: managym_state::bound_program::BoundProgram::captured(
+                    game.state[source_object].activated_abilities[0]
+                        .effects
+                        .clone(),
+                    &[],
+                )
+                .unwrap(),
                 copiable_ability: None,
-                effects: game.state[source_object].activated_abilities[0]
-                    .effects
-                    .selected(&[])
-                    .into_owned(),
                 program: false,
                 cant_be_copied: false,
                 source_transforms: 0,
@@ -573,8 +578,9 @@ fn stack(
                 source_object,
                 ability_index: 0,
                 answers: managym_state::stack_object::TargetAnswers {
+                    clauses: vec![Default::default(); targets.len()],
                     chosen: targets,
-                    clauses: Vec::new(),
+                    layout: Default::default(),
                     divisions: Vec::new(),
                 },
                 attached: None,
@@ -585,31 +591,37 @@ fn stack(
                 paid: Default::default(),
             })
         }
-        Entry::Triggered => StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-            source_face: Some(game.state[source_object].copiable_definition()),
-            source_transforms: 0,
-            id,
-            source_definition_id: Some(source_definition_id),
-            answers: managym_state::stack_object::TargetAnswers {
-                chosen: targets,
-                clauses: indices,
-                divisions: Vec::new(),
-            },
-            occurrence: TriggerOccurrence {
-                inline: Some(Box::new(InlineTrigger::new(
-                    TriggerCarrier::Delayed,
-                    effects,
-                ))),
-                ..TriggerOccurrence::new(
-                    controller,
-                    Some(crate::state::game_object::AbilitySource::new(
-                        source_object,
-                        Some(source_ref),
-                    )),
-                    0,
-                )
-            },
-        }),
+        Entry::Triggered => {
+            let inline = std::sync::Arc::new(InlineTrigger::new(TriggerCarrier::Delayed, effects));
+            StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+                bound: crate::state::bound_program::BoundProgram::inline_trigger(&inline, &[])
+                    .unwrap(),
+                source_face: Some(game.state[source_object].copiable_definition()),
+                source_transforms: 0,
+                id,
+                source_definition_id: Some(source_definition_id),
+                answers: managym_state::stack_object::TargetAnswers {
+                    chosen: targets,
+                    clauses: indices
+                        .into_iter()
+                        .map(|i| managym_state::bound_program::ClauseId::new(0, i as u16))
+                        .collect(),
+                    layout: Default::default(),
+                    divisions: Vec::new(),
+                },
+                occurrence: TriggerOccurrence {
+                    inline: Some(inline),
+                    ..TriggerOccurrence::new(
+                        controller,
+                        Some(crate::state::game_object::AbilitySource::new(
+                            source_object,
+                            Some(source_ref),
+                        )),
+                        0,
+                    )
+                },
+            })
+        }
         Entry::Spell => unreachable!(),
     };
     game.push_to_stack(object);
@@ -1096,6 +1108,13 @@ fn resolution_positional_power_damage_never_substitutes_an_illegal_victim() {
                 Entry::Spell,
                 controller,
                 vec![
+                    Effect::declare_target(TargetRequirement::up_to(
+                        2,
+                        TargetSpec::creature_you_control(),
+                    )),
+                    Effect::declare_target(TargetRequirement::one(
+                        TargetSpec::creature_opponent_controls(),
+                    )),
                     Effect::DealDamage {
                         amount: ObjectSelector::Affected
                             .property(ObjectProperty::Power, Aggregate::Sum),
@@ -1109,19 +1128,6 @@ fn resolution_positional_power_damage_never_substitutes_an_illegal_victim() {
                 vec![Target::Permanent(attacker), Target::Permanent(victim)],
                 vec![0, 1],
             );
-            let spell_card = match game.state.stack_objects.last().unwrap() {
-                StackObject::Spell(spell) => spell.object,
-                _ => unreachable!(),
-            };
-            let declared = [
-                TargetRequirement::up_to(2, TargetSpec::creature_you_control()),
-                TargetRequirement::one(TargetSpec::creature_opponent_controls()),
-            ];
-            game.state[spell_card]
-                .spell_effects
-                .effects_mut()
-                .unwrap()
-                .splice(0..0, declared.map(Effect::declare_target));
             hexproof(&mut game, victim, invalid_victim);
             if !invalid_victim {
                 game.state.permanents[attacker].as_mut().unwrap().controller =
@@ -1233,7 +1239,16 @@ fn counter_spell_cannot_affect_an_ability() {
         .unwrap();
     let source_object = game.state.permanents[source].as_ref().unwrap().object;
     let id = game.state.id_gen.next_id();
+    let inline = std::sync::Arc::new(InlineTrigger::new(
+        TriggerCarrier::Delayed,
+        vec![Effect::Counter {
+            what: ObjectSelector::target(TargetSpec::spell()),
+            exile_if: None,
+            to: None,
+        }],
+    ));
     game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+        bound: crate::state::bound_program::BoundProgram::inline_trigger(&inline, &[]).unwrap(),
         source_face: Some(game.state[source_object].copiable_definition()),
         source_transforms: 0,
         id,
@@ -1241,14 +1256,7 @@ fn counter_spell_cannot_affect_an_ability() {
         answers: Default::default(),
         occurrence: TriggerOccurrence {
             context: Some(Target::StackAbility(ability)),
-            inline: Some(Box::new(InlineTrigger::new(
-                TriggerCarrier::Delayed,
-                vec![Effect::Counter {
-                    what: ObjectSelector::target(TargetSpec::spell()),
-                    exile_if: None,
-                    to: None,
-                }],
-            ))),
+            inline: Some(inline),
             ..TriggerOccurrence::new(
                 PlayerId(0),
                 Some(crate::state::game_object::AbilitySource::new(
@@ -3787,9 +3795,9 @@ fn hypothesize_decklist_library_only_search_redraws_unseen_hand_and_manifest() {
                 slot_per_color: false,
             }],
         );
-        search.targets.push(ResolutionTarget {
+        search.targets.slots.push(ResolutionTarget {
             target: Target::Player(owner),
-            requirement: 0,
+            clause: managym_state::bound_program::ClauseId::new(0, 0),
             legal: true,
             division: 0,
         });
@@ -4049,7 +4057,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                     ..Default::default()
                 },
             ),
-            vec![],
+            Default::default(),
             &Default::default(),
             0,
         )
@@ -4521,7 +4529,7 @@ fn divided_counters_read_each_player_and_permanent_slot() {
             EffectValue::TargetDivision,
         )],
     );
-    frame.targets = [
+    frame.targets.slots = [
         (Target::Permanent(creature), 2, true),
         (Target::Player(opponent), 3, true),
         (Target::Player(you), 4, false),
@@ -4530,7 +4538,7 @@ fn divided_counters_read_each_player_and_permanent_slot() {
         target,
         division,
         legal,
-        requirement: 0,
+        clause: managym_state::bound_program::ClauseId::new(0, 0),
     })
     .into();
     game.run_frame(frame);
@@ -4555,7 +4563,7 @@ fn mill_uses_one_player_selector_and_skips_illegal_clause_slots() {
     let opponent = PlayerId(1);
     let player_target = |target, requirement, legal| ResolutionTarget {
         target: Target::Player(target),
-        requirement,
+        clause: managym_state::bound_program::ClauseId::new(0, requirement as u16),
         legal,
         division: 0,
     };
@@ -4592,7 +4600,7 @@ fn mill_uses_one_player_selector_and_skips_illegal_clause_slots() {
         };
         let before = size(&game);
         let mut frame = EffectFrame::new(you, vec![effect]);
-        frame.targets = slots;
+        frame.targets.slots = slots;
         game.run_frame(frame);
         let after = size(&game);
         assert_eq!([before[0] - after[0], before[1] - after[1]], expected);
@@ -7474,9 +7482,10 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                 }
                 "iteration" => {
                     frame.iteration = Some(Box::new(TargetIteration {
+                        layout: Default::default(),
                         remaining: vec![ResolutionTarget {
                             target: Target::Permanent(subject),
-                            requirement: 0,
+                            clause: managym_state::bound_program::ClauseId::new(0, 0),
                             legal: true,
                             division: 0,
                         }]
@@ -8268,10 +8277,11 @@ fn end_turn_resumes_its_state_based_check_before_cleanup() {
         Effect::exile_top_to_play(1, crate::state::permission::PlayDuration::ThisTurn),
     );
     game.run_frame(grant_frame);
-    let playable = game
-        .exile_playable_objects(player, &game.layer_board().play_rules[player.0])
-        .next()
-        .unwrap();
+    let [grant] = game.state.cast_permissions.grants.as_slice() else {
+        panic!("expected one this-turn grant");
+    };
+    let playable = grant.object;
+    assert_eq!(game.state.zones.zone_of(playable), Some(ZoneType::Exile));
     game.resolve_top_of_stack();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     assert_eq!(
@@ -9764,9 +9774,9 @@ fn effect_value_keeps_target_lki_and_filters_aggregates_by_source_name() {
     let target = game.permanent_object(other).unwrap();
     let mut frame = EffectFrame::new(player, vec![]);
     frame.source_identity = Some(AbilitySource::new(source, Some(source)));
-    frame.targets = vec![ResolutionTarget {
+    frame.targets.slots = vec![ResolutionTarget {
         target: Target::Permanent(other),
-        requirement: 0,
+        clause: managym_state::bound_program::ClauseId::new(0, 0),
         legal: true,
         division: 0,
     }];
@@ -9814,22 +9824,22 @@ fn effect_value_keeps_target_lki_and_filters_aggregates_by_source_name() {
     let illegal = game
         .scenario_force_battlefield(player, "Gray Ogre", true)
         .unwrap();
-    frame.targets.extend([
+    frame.targets.slots.extend([
         ResolutionTarget {
             target: Target::Permanent(first),
-            requirement: 0,
+            clause: managym_state::bound_program::ClauseId::new(0, 0),
             legal: true,
             division: 0,
         },
         ResolutionTarget {
             target: Target::Permanent(first),
-            requirement: 1,
+            clause: managym_state::bound_program::ClauseId::new(0, 1),
             legal: true,
             division: 0,
         },
         ResolutionTarget {
             target: Target::Permanent(illegal),
-            requirement: 1,
+            clause: managym_state::bound_program::ClauseId::new(0, 1),
             legal: false,
             division: 0,
         },
@@ -9868,9 +9878,9 @@ fn mana_symbol_predicate_agrees_with_the_permanent_property_before_and_after_dep
     let symbols = ObjectSelector::target(TargetSpec::creature())
         .property(ObjectProperty::ManaSymbols(Color::Blue), Aggregate::Sum);
     let mut frame = EffectFrame::new(player, vec![]);
-    frame.targets.push(ResolutionTarget {
+    frame.targets.slots.push(ResolutionTarget {
         target: Target::Permanent(drake),
-        requirement: 0,
+        clause: managym_state::bound_program::ClauseId::new(0, 0),
         legal: true,
         division: 0,
     });
@@ -9901,17 +9911,17 @@ fn per_recipient_amount_keeps_cross_clause_property_and_recipient_shares() {
         EffectDuration::EndOfTurn,
     );
     let mut frame = EffectFrame::new(player, vec![]);
-    frame.targets = [first, second]
+    frame.targets.slots = [first, second]
         .into_iter()
         .enumerate()
         .map(|(requirement, id)| ResolutionTarget {
             target: Target::Permanent(id),
-            requirement,
+            clause: managym_state::bound_program::ClauseId::new(0, requirement as u16),
             legal: true,
             division: [2, 3][requirement],
         })
         .collect();
-    let recipient = Some(frame.targets[1]);
+    let recipient = Some(frame.targets.slots[1]);
     let power = ObjectSelector::target(TargetSpec::creature())
         .property(ObjectProperty::Power, Aggregate::Sum);
     for (amount, expected) in [(power, 4), (EffectValue::TargetDivision, 3)] {
@@ -10768,7 +10778,8 @@ fn preparation_resolution_coursework_unprepares_only_the_attached_creature() {
         player,
         TargetAnswers {
             chosen: vec![Target::Permanent(permanent)],
-            clauses: vec![0],
+            clauses: vec![managym_state::bound_program::ClauseId::new(0, 0)],
+            layout: Default::default(),
             divisions: Vec::new(),
         },
         &Default::default(),
@@ -12042,9 +12053,9 @@ fn zone_of_library_search_counts_only_the_controllers_own_library() {
             }],
         );
         if let Some(player) = target {
-            frame.targets.push(ResolutionTarget {
+            frame.targets.slots.push(ResolutionTarget {
                 target: Target::Player(player),
-                requirement: 0,
+                clause: managym_state::bound_program::ClauseId::new(0, 0),
                 legal: true,
                 division: 0,
             });
@@ -12406,7 +12417,8 @@ fn cast_target_exclusion_survives_redirecting_the_spell() {
             caster,
             TargetAnswers {
                 chosen: vec![original_target],
-                clauses: vec![0],
+                clauses: vec![managym_state::bound_program::ClauseId::new(0, 0)],
+                layout: Default::default(),
                 divisions: vec![],
             },
             &Default::default(),
@@ -13616,9 +13628,11 @@ fn unpaid_only_if_paid_clause_skips_its_effects_but_keeps_numbering() {
     let queue = |costs: &AnnouncedCosts| {
         crate::flow::decision::EffectFrame::for_stack(
             PlayerId(0),
-            program(),
+            managym_state::bound_program::BoundProgram::captured(program().into(), &[])
+                .unwrap()
+                .segments(),
+            0,
             Vec::new(),
-            None,
             costs,
         )
         .queue
@@ -13662,9 +13676,18 @@ fn bullet_start_clause_moves_the_cursor_even_when_empty() {
     ];
     let frame = crate::flow::decision::EffectFrame::for_stack(
         PlayerId(0),
-        program,
+        managym_state::bound_program::BoundProgram::captured(
+            crate::state::ability::Modes {
+                modes: vec![program[..1].to_vec(), program[1..].to_vec()],
+                ..Default::default()
+            }
+            .into(),
+            &[0, 1],
+        )
+        .unwrap()
+        .segments(),
+        0,
         Vec::new(),
-        Some(vec![0, 1, 1].into()),
         &crate::state::stack_object::AnnouncedCosts::NONE,
     );
     let selects: Vec<_> = frame
@@ -13679,7 +13702,88 @@ fn bullet_start_clause_moves_the_cursor_even_when_empty() {
 }
 
 #[test]
-fn activated_modal_requirements_shift_relations_by_their_bullet_base() {
+fn repeated_bullet_resolves_each_inferred_target_in_its_own_segment() {
+    use crate::flow::decision::{EffectFrame, ResolutionTarget};
+    use crate::state::{
+        ability::Modes,
+        bound_program::{BoundProgram, ClauseId},
+        stack_object::AnnouncedCosts,
+    };
+    let player = PlayerId(0);
+    let (mut game, first, second) = fixture(player);
+    let modes = Modes {
+        modes: vec![vec![Effect::destroy(ObjectSelector::target(
+            TargetSpec::creature(),
+        ))]],
+        allow_repeat: true,
+        up_to: Some(2.into()),
+        ..Default::default()
+    };
+    let bound = BoundProgram::captured(modes.into(), &[0, 0]).unwrap();
+    let slot = |segment, id| ResolutionTarget {
+        target: Target::Permanent(id),
+        clause: ClauseId::new(segment, 0),
+        legal: true,
+        division: 0,
+    };
+    game.run_frame(EffectFrame::for_stack(
+        player,
+        bound.segments(),
+        0,
+        vec![slot(0, first), slot(1, second)],
+        &AnnouncedCosts::NONE,
+    ));
+    assert!(game.state.permanents[first].is_none());
+    assert!(game.state.permanents[second].is_none());
+}
+
+#[test]
+fn suspended_modal_frame_preserves_cursor_and_wire_slots_across_empty_bullets() {
+    use crate::flow::decision::{EffectFrame, ResolutionTarget};
+    use crate::state::{
+        ability::Modes,
+        bound_program::{BoundProgram, ClauseId},
+        stack_object::AnnouncedCosts,
+    };
+    let target = clause(TargetSpec::player(), Vec::new());
+    let bound = BoundProgram::captured(
+        Modes {
+            modes: vec![vec![], vec![target.clone()], vec![target.clone(), target]],
+            ..Default::default()
+        }
+        .into(),
+        &[0, 1, 0, 2],
+    )
+    .unwrap();
+    let slot = ResolutionTarget {
+        target: Target::Player(PlayerId(1)),
+        clause: ClauseId::new(3, 1),
+        legal: true,
+        division: 2,
+    };
+    let mut frame = EffectFrame::for_stack(
+        PlayerId(0),
+        bound.segments(),
+        0,
+        vec![slot],
+        &AnnouncedCosts::NONE,
+    );
+    assert_eq!(frame.targets.active, ClauseId::new(1, 0));
+    assert!(frame
+        .slots(&ObjectSelector::ClauseTarget(1))
+        .unwrap()
+        .next()
+        .is_none());
+    frame.targets.active = frame.targets.clause_id(2).unwrap();
+    let child = frame.child_scope(Vec::new());
+    assert_eq!(child.active_targets().next(), Some(slot));
+    assert_eq!(child.targets.clause_id(3), None);
+    let wire = serde_json::to_string(&child).unwrap();
+    assert!(wire.contains(r#""targets":[{"target":{"Player":1},"requirement":2,"legal":true,"division":2}],"active_requirement":2,"requirement_bases":[0,1,1],"context_target":"#));
+}
+
+#[test]
+fn activated_modal_segments_preserve_stack_wire_order() {
     use crate::state::ability::TargetRelation;
 
     let player = PlayerId(0);
@@ -13693,42 +13797,47 @@ fn activated_modal_requirements_shift_relations_by_their_bullet_base() {
         effects: Vec::new(),
     };
     let id = game.state.id_gen.next_id();
-    let ability = |requirement_bases| {
-        StackObject::ActivatedAbility(ActivatedAbilityOnStack {
-            chosen_modes: vec![0, 1],
-            requirement_bases,
-            copiable_ability: None,
-            effects: vec![clause(TargetSpec::creature(), Vec::new()), related.clone()],
-            program: false,
-            cant_be_copied: false,
-            source_transforms: 0,
-            inherited_from: None,
-            id,
-            controller: player,
-            source_definition_id: game.state[source_object].definition_id,
-            source_object,
-            ability_index: 0,
-            answers: TargetAnswers {
-                chosen: Vec::new(),
-                clauses: Vec::new(),
-                divisions: Vec::new(),
-            },
-            attached: None,
-            x: 0,
-            loyalty_change: None,
-            linked_set: None,
-            acquired: None,
-            paid: Default::default(),
-        })
+    let first = clause(TargetSpec::creature(), Vec::new());
+    let program = crate::state::ability::Modes {
+        modes: vec![vec![first.clone()], vec![first.clone(), related.clone()]],
+        ..Default::default()
+    }
+    .into();
+    let activation = ActivatedAbilityOnStack {
+        bound: managym_state::bound_program::BoundProgram::captured(program, &[0, 1]).unwrap(),
+        copiable_ability: None,
+        program: false,
+        cant_be_copied: false,
+        source_transforms: 0,
+        inherited_from: None,
+        id,
+        controller: player,
+        source_definition_id: game.state[source_object].definition_id,
+        source_object,
+        ability_index: 0,
+        answers: TargetAnswers {
+            chosen: Vec::new(),
+            clauses: Vec::new(),
+            layout: Default::default(),
+            divisions: Vec::new(),
+        },
+        attached: None,
+        x: 0,
+        loyalty_change: None,
+        linked_set: None,
+        acquired: None,
+        paid: Default::default(),
     };
-    let relation =
-        |stacked: &StackObject| game.stack_target_requirements(stacked, None)[1].relation;
     assert_eq!(
-        relation(&ability(None)),
-        Some(TargetRelation::SameControllerAs(0))
+        activation.bound.clause_id(2),
+        Some(managym_state::bound_program::ClauseId {
+            segment: 1,
+            local: 1
+        })
     );
-    assert_eq!(
-        relation(&ability(Some(vec![0, 1].into()))),
-        Some(TargetRelation::SameControllerAs(1))
-    );
+    let wire = serde_json::to_string(&activation).unwrap();
+    let effects = serde_json::to_string(&[first.clone(), first, related]).unwrap();
+    assert!(wire.starts_with(&format!(
+        r#"{{"chosen_modes":[0,1],"effects":{effects},"requirement_bases":[0,1,1],"id":"#
+    )));
 }

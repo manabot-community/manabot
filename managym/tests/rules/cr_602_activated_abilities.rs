@@ -703,7 +703,7 @@ fn modal_activated_hand_ability_prices_the_selected_bullet_before_discard() {
         [Action::ChooseMode { mode: 1, .. }]
     ));
     choose_mode(&mut s, 1);
-    assert_eq!(top_activation(&s).chosen_modes, [1]);
+    assert_eq!(top_activation(&s).bound.chosen_modes().as_slice(), [1]);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
     settle(&mut s);
     assert_eq!(s.life(0), life + 3);

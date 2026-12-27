@@ -133,7 +133,9 @@ impl<'a> TriggerDescriptions<'a> {
             )
         };
         let Some(face) = face.filter(|face| {
-            !face.name.is_empty() && trigger.inline.is_none() && rule.modes().is_none()
+            !face.name.is_empty()
+                && rule.modes().is_none()
+                && (trigger.inline.is_none() || matches!(rule.event, TriggerCarrier::Delayed))
         }) else {
             return Cow::Owned(render());
         };
@@ -142,6 +144,8 @@ impl<'a> TriggerDescriptions<'a> {
                 && last.ability_index == trigger.ability_index
                 && last.x == trigger.x
                 && last.triggering_amount == trigger.triggering_amount
+                // Delayed occurrences share a slot even when their rules differ.
+                && last.inline == trigger.inline
         });
         if !hit {
             self.previous = None;
@@ -157,13 +161,13 @@ impl<'a> TriggerDescriptions<'a> {
         game: &'a Game,
         trigger: &'a PendingTrigger,
     ) -> Option<Cow<'_, str>> {
-        let chosen = trigger.modes_chosen || !trigger.chosen_modes.is_empty();
+        let modes = trigger.bound.chosen_modes();
         Some(self.describe(
             game,
             trigger,
             game.pending_trigger_face(trigger),
             game.pending_trigger_rule(trigger)?,
-            chosen.then_some(trigger.chosen_modes.as_slice()),
+            (trigger.modes_chosen || !modes.is_empty()).then_some(modes.as_slice()),
         ))
     }
 
@@ -181,7 +185,7 @@ impl<'a> TriggerDescriptions<'a> {
             trigger,
             crate::flow::resolution::stacked_trigger_face(trigger),
             rule,
-            Some(&trigger.chosen_modes),
+            Some(&trigger.bound.chosen_modes()),
         );
         match grantor {
             Some(permanent) => format!(
@@ -2941,6 +2945,7 @@ fn describe_selector(
                 How::Discarded => "discarded",
                 How::Returned => "returned",
                 How::Beheld => "beheld",
+                How::Revealed => "revealed",
                 How::Blighted => "blighted",
                 How::Exerted => "exerted",
                 How::Chosen => "chosen",
@@ -4233,6 +4238,7 @@ pub(crate) fn paid_object_verb(how: How) -> &'static str {
         How::Discarded => "Discard",
         How::Returned => "Return to hand",
         How::Beheld => "Behold",
+        How::Revealed => "Reveal",
         How::Chosen => "Choose",
         How::Blighted => "Blight",
         How::Exerted => "Exert",

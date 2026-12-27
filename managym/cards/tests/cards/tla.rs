@@ -3113,7 +3113,7 @@ fn solstice_revelations_free_counterspell(origin: ZoneType, destination: ZoneTyp
             solstice,
             PlayerId(0),
             PlayDuration::ThisTurn,
-            Default::default(),
+            managym::state::permission::PlayTerms::default(),
         ));
     }
     s.set_player_mana_pool(
@@ -3258,7 +3258,7 @@ fn azula_announces_both_modes_then_binds_independent_targets_including_same_obje
         assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
         assert_eq!(s.action_space().actions.len(), 2);
         choose_mode(&mut s, 0);
-        assert_eq!(top_spell(&s).chosen_modes, [0]);
+        assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [0]);
         choose_mode(&mut s, 1);
         assert!(s.choose_target(Target::Permanent(first)));
         assert!(s.choose_target(Target::Permanent(second)));
@@ -19487,6 +19487,7 @@ fn sozin_payment_setup() -> Scenario {
         .unwrap()
         .frame
         .targets
+        .slots
         .is_empty());
     s
 }
@@ -22648,7 +22649,7 @@ fn oracle_firebender_ascension_copies_the_chosen_mode_above_the_original() {
         panic!("expected Appa and its copy")
     };
     assert_eq!(bottom.id, original);
-    assert_eq!(copy.chosen_modes, [1]);
+    assert_eq!(copy.bound.chosen_modes().as_slice(), [1]);
     assert_ne!(copy.id, original);
     resolve_top(&mut s);
     assert_eq!(zone_of(&s, target), Some(ZoneType::Exile));

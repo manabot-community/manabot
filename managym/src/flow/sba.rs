@@ -614,7 +614,7 @@ impl Game {
     /// yet left the stack, which keeps it from being put into a graveyard.
     fn defeat_trigger_pending(&self, battle: ObjectId) -> bool {
         let object = self.state.live(battle);
-        let defeat = |source: Option<ObjectId>, source_ref, inline: &Option<Box<_>>| {
+        let defeat = |source: Option<ObjectId>, source_ref, inline: &Option<std::sync::Arc<_>>| {
             source == Some(battle)
                 && source_ref == object
                 && matches!(

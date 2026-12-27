@@ -1044,7 +1044,7 @@ impl Game {
         )
     }
 
-    /// Hand cards revealed for behold or splice. A card revealed
+    /// Hand cards revealed for behold, splice, or a reveal cost. A card revealed
     /// to pay a cost stays revealed until the spell leaves the stack (CR
     /// 701.20a); the spell holds the reveal references, so the
     /// reveal ends with the spell or once the card leaves the hand. A
@@ -1061,6 +1061,7 @@ impl Game {
                 spell
                     .spent
                     .paid_as(How::Beheld)
+                    .chain(spell.spent.paid_as(How::Revealed))
                     .chain(spell.announced_costs.spliced().filter_map(|(_, id)| id))
                     .filter(|&object| self.state.zones.zone_of(object) == Some(ZoneType::Hand))
             })
