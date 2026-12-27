@@ -2954,13 +2954,17 @@ impl Game {
             unreachable!("forage pays for a spell")
         };
         // CR 601.2h: a chosen discard or sacrifice can supply a forage card.
+        let arrivals = self.graveyard_arrivals(player, payment);
+        let remaining = FORAGE_CARDS - exiled;
         let cards = self.graveyard_choices(
             self.graveyard_payers(player, spell)
                 .into_iter()
-                .chain(self.graveyard_arrivals(player, payment)),
-            FORAGE_CARDS - exiled,
+                .chain(arrivals.iter().copied()),
+            remaining,
         );
-        if !cards.is_empty() && self.forage_cards_leave_payable(player, payment, &cards, exiled) {
+        if !cards.is_empty()
+            && self.forage_cards_leave_payable(player, payment, &cards, &arrivals, remaining)
+        {
             objects.extend(cards);
         }
         objects
@@ -2975,7 +2979,8 @@ impl Game {
         player: PlayerId,
         payment: &Payment,
         cards: &[ObjectId],
-        exiled: u8,
+        arrivals: &[ObjectId],
+        remaining: u8,
     ) -> bool {
         let trailing = &payment.owed[1..];
         let graveyard_cost = trailing.iter().any(|part| {
@@ -2988,8 +2993,7 @@ impl Game {
             return self.can_pay_with_mana_abilities(player, payment.mana().0, None);
         }
         let mut fork = self.clone();
-        let arrivals = self.graveyard_arrivals(player, payment);
-        let take = usize::from(FORAGE_CARDS - exiled);
+        let take = usize::from(remaining);
         let from_graveyard = take.saturating_sub(arrivals.len());
         let in_graveyard = cards.iter().filter(|card| !arrivals.contains(card));
         for card in in_graveyard.take(from_graveyard) {
@@ -4353,30 +4357,22 @@ impl Game {
                     *remaining -= 1;
                 }
             }
-            CostComponent::Forage { exiled } => {
+            CostComponent::Forage { .. } => {
                 if !self.forage_objects(player, &payment).contains(&object) {
                     return Err(AgentError(
                         "not a Food or graveyard card to forage with".into(),
                     ));
                 }
-                if self.graveyard_arrivals(player, &payment).contains(&object) {
+                // A permanent already chosen for sacrifice can arrive in the graveyard.
+                if permanent.is_none()
+                    || self.graveyard_arrivals(player, &payment).contains(&object)
+                {
                     return self.choose_graveyard_exile(player, payment, object);
                 }
-                if permanent.is_some() {
-                    payment
-                        .receipt
-                        .contribute(object, How::Sacrificed, Toward::Forage);
-                    payment.owed.remove(0);
-                } else {
-                    payment
-                        .receipt
-                        .contribute(object, How::Exiled, Toward::Forage);
-                    if exiled + 1 < FORAGE_CARDS {
-                        payment.owed[0] = CostComponent::Forage { exiled: exiled + 1 };
-                    } else {
-                        payment.owed.remove(0);
-                    }
-                }
+                payment
+                    .receipt
+                    .contribute(object, How::Sacrificed, Toward::Forage);
+                payment.owed.remove(0);
             }
             CostComponent::ExileFromGraveyard { .. } => unreachable!("handled before cloning"),
             CostComponent::ExileFromGraveyardSymbols {

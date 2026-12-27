@@ -20,7 +20,8 @@ use managym::{
     flow::event::GameEvent,
     state::{
         card::ReplacementEffect,
-        game_object::{ObjectId, PlayerId, Target},
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
+        player::ManaPayment,
         zone::ZoneType,
     },
 };
@@ -8644,11 +8645,23 @@ fn long_river_lurker_ward_trigger_survives_the_lurker_leaving() {
     assert_eq!(permanent(&s, frog).damage, 0, "countered by the old ward");
 }
 
+fn board(names: &[&str]) -> Scenario {
+    let mut s = five_color_setup(names);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s
+}
+
+fn power_toughness(s: &Scenario, id: PermanentId) -> (i32, i32) {
+    let c = s.game().characteristics(id);
+    (c.power, c.toughness)
+}
+
 /// Bloomburrow creatures, part 3: evergreen bodies, Valiant, Bird/Frog
 /// enters triggers and the Mentor statics.
 mod creatures_part_3 {
+    use super::{board, power_toughness};
     use crate::support::{
-        game::{five_color_setup, five_color_unfunded_setup, move_to_hand, Scenario},
+        game::{five_color_unfunded_setup, move_to_hand, Scenario},
         inspect::{can_activate, counters, keywords, permanent, permanent_named},
         play::{activate, cast, castable, pass_until, settle},
     };
@@ -8658,20 +8671,8 @@ mod creatures_part_3 {
         state::{
             card::Keyword,
             game_object::{PermanentId, Target},
-            player::ManaPayment,
         },
     };
-
-    fn board(names: &[&str]) -> Scenario {
-        let mut s = five_color_setup(names);
-        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
-        s
-    }
-
-    fn power_toughness(s: &Scenario, id: PermanentId) -> (i32, i32) {
-        let c = s.game().characteristics(id);
-        (c.power, c.toughness)
-    }
 
     /// Cast `name`, resolve it, and aim its enters trigger at `target`.
     fn cast_aimed(s: &mut Scenario, name: &str, target: PermanentId) {
@@ -8937,10 +8938,11 @@ mod creatures_part_3 {
 /// Bloomburrow creatures, part 3 (continued): Offspring, flicker, Bat
 /// life-change triggers, Threshold, Expend and the Threaten effect.
 mod creatures_part_3_more {
+    use super::{board, power_toughness};
     use crate::support::{
         game::{
-            clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
-            force_new_card_in_hand, pin_top, plant_in_graveyard, Scenario,
+            clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand, pin_top,
+            plant_in_graveyard, Scenario,
         },
         inspect::{counters_of, hand, keywords, library, permanent_named, tapped},
         play::{
@@ -8954,23 +8956,12 @@ mod creatures_part_3_more {
         flow::turn::StepKind,
         state::{
             card::Keyword,
-            game_object::{PermanentId, PlayerId, Target},
+            game_object::{PlayerId, Target},
             permanent::CounterKind,
             player::ManaPayment,
             zone::ZoneType,
         },
     };
-
-    fn board(names: &[&str]) -> Scenario {
-        let mut s = five_color_setup(names);
-        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
-        s
-    }
-
-    fn power_toughness(s: &Scenario, id: PermanentId) -> (i32, i32) {
-        let c = s.game().characteristics(id);
-        (c.power, c.toughness)
-    }
 
     /// Gain 3 life through a Cat Collector's Food.
     fn gain_life(s: &mut Scenario) {
@@ -9784,10 +9775,10 @@ mod osteomancer_adept {
 /// Oracle-ruling witnesses for the part-3 creatures (see
 /// `tests/fixtures/oracle_rulings/blb.jsonl`).
 mod ruling_witnesses {
+    use super::board;
     use crate::support::{
         game::{
-            clear_summoning_sickness, five_color_setup, force_new_card_in_hand, pin_top,
-            plant_in_graveyard, Scenario,
+            clear_summoning_sickness, force_new_card_in_hand, pin_top, plant_in_graveyard, Scenario,
         },
         inspect::{permanent_named, zone_of},
         play::{
@@ -9800,16 +9791,9 @@ mod ruling_witnesses {
         flow::turn::StepKind,
         state::{
             game_object::{PermanentId, PlayerId, Target},
-            player::ManaPayment,
             zone::ZoneType,
         },
     };
-
-    fn board(names: &[&str]) -> Scenario {
-        let mut s = five_color_setup(names);
-        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
-        s
-    }
 
     fn power(s: &Scenario, id: PermanentId) -> i32 {
         s.game().characteristics(id).power

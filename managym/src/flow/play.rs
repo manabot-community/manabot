@@ -2731,9 +2731,9 @@ impl Game {
         // order, so each card a discard or sacrifice puts into the graveyard
         // is one more card delve may exile (CR 702.66a): it pays {1} of the
         // generic part and nothing else.
-        let reserved_food = std::cell::Cell::new(None);
         let payable = |game: &Game,
                        arrivals: usize,
+                       reserved_food: Option<PermanentId>,
                        sacrifice: Option<(&[PermanentId], usize, bool)>| {
             let cost = help.cost_after_arrivals(cost, arrivals);
             game.payable_with_help_and_life(
@@ -2743,7 +2743,7 @@ impl Game {
                 source,
                 CostPermissionContext::from_help(help)
                     .with_reserved_tap(harmonizer)
-                    .with_reserved_departure(emerged.or(reserved_food.get())),
+                    .with_reserved_departure(emerged.or(reserved_food)),
                 life.into(),
                 sacrifice,
                 graveyard.clone().and_then(|mut cost| {
@@ -2759,7 +2759,7 @@ impl Game {
             )
         };
         if let SpellPaymentProbe::Sacrifices(ids, count) = probe {
-            return count <= ids.len() && payable(self, 0, Some((ids, count, false)));
+            return count <= ids.len() && payable(self, 0, None, Some((ids, count, false)));
         }
         let discards = extra
             .iter()
@@ -2807,24 +2807,26 @@ impl Game {
             }
             _ => None,
         });
-        let food;
-        let (how, sacrifice, toward, asker) = if let Some((how, cost, toward)) = sacrifice {
-            (how, cost, toward, Asker::Source(object))
-        } else if forage {
-            // Forage can instead exile three cards, including discards.
-            if self.forage_by_exile_payable(
+        let forage_by_exile = |sacrifice: Option<(&[PermanentId], usize, bool)>| {
+            self.forage_by_exile_payable(
                 player,
                 object,
                 discarded,
                 help.delve.is_some() || graveyard.is_some(),
-                &payable,
-            ) {
+                |game, arrivals| payable(game, arrivals, None, sacrifice),
+            )
+        };
+        let food;
+        let (how, sacrifice, toward, asker) = if let Some((how, cost, toward)) = sacrifice {
+            (how, cost, toward, Asker::Source(object))
+        } else if forage {
+            if forage_by_exile(None) {
                 return true;
             }
             food = forage_food_cost();
             (How::Sacrificed, &food, Toward::Forage, Asker::Rules)
         } else {
-            return payable(self, discarded, None);
+            return payable(self, discarded, None, None);
         };
         // CR 601.2h: an announced count repeats the sacrifice, and every
         // repeat is a distinct permanent that cannot also make mana.
@@ -2849,26 +2851,10 @@ impl Game {
             // CR 601.2h: a sacrifice or return the spell has of its own is paid
             // beside forage, and one Food can't pay both.
             let candidates: Vec<_> = candidates.collect();
-            let by_exile =
-                |game: &Game, arrivals: usize, _: Option<(&[PermanentId], usize, bool)>| {
-                    payable(
-                        game,
-                        arrivals,
-                        Some((&candidates[..], owed, sacrifice.distinct_names)),
-                    )
-                };
-            if self.forage_by_exile_payable(
-                player,
-                object,
-                discarded,
-                help.delve.is_some() || graveyard.is_some(),
-                &by_exile,
-            ) {
+            if forage_by_exile(Some((&candidates, owed, sacrifice.distinct_names))) {
                 return true;
             }
-            // One Food can't pay both: reserve each Food as the forage and
-            // pay the spell's own sacrifice from the others.
-            let foods: Vec<_> = self
+            return self
                 .component_candidates(
                     player,
                     How::Sacrificed,
@@ -2877,20 +2863,19 @@ impl Game {
                     Asker::Rules,
                     None,
                 )
-                .collect();
-            return foods.into_iter().any(|food| {
-                reserved_food.set(Some(food));
-                let rest: Vec<_> = candidates
-                    .iter()
-                    .copied()
-                    .filter(|permanent| *permanent != food)
-                    .collect();
-                payable(
-                    self,
-                    discarded,
-                    Some((&rest[..], owed, sacrifice.distinct_names)),
-                )
-            });
+                .any(|food| {
+                    let rest: Vec<_> = candidates
+                        .iter()
+                        .copied()
+                        .filter(|permanent| *permanent != food)
+                        .collect();
+                    payable(
+                        self,
+                        discarded,
+                        Some(food),
+                        Some((&rest, owed, sacrifice.distinct_names)),
+                    )
+                });
         }
         if granter.is_some() && owed == 1 && pool.can_pay(cost) {
             // One payable return proves the cast can be offered. Payment itself
@@ -2901,6 +2886,7 @@ impl Game {
             if payable(
                 self,
                 discarded,
+                None,
                 Some((&[first], 1, sacrifice.distinct_names)),
             ) {
                 return true;
@@ -2910,22 +2896,22 @@ impl Game {
         payable(
             self,
             discarded,
+            None,
             Some((&candidates, owed, sacrifice.distinct_names)),
         )
     }
 
     /// Whether `player` can forage for `spell` by exiling three graveyard
     /// cards and still pay the rest. `discarded` cards a discard cost puts
-    /// into the graveyard can be among the three. With delve the cards forage
-    /// exiles are not there to delve: the rest is asked on a fork without
-    /// them.
+    /// into the graveyard can be among the three. Price delve and other graveyard
+    /// costs on a fork without the exiled cards.
     fn forage_by_exile_payable(
         &self,
         player: PlayerId,
         spell: ObjectId,
         discarded: usize,
-        delve: bool,
-        payable: &dyn Fn(&Game, usize, Option<(&[PermanentId], usize, bool)>) -> bool,
+        uses_graveyard: bool,
+        payable: impl FnOnce(&Game, usize) -> bool,
     ) -> bool {
         let graveyard = self.graveyard_payers(player, spell);
         let needed = usize::from(FORAGE_CARDS);
@@ -2933,8 +2919,8 @@ impl Game {
             return false;
         }
         let from_graveyard = needed.saturating_sub(discarded);
-        if from_graveyard == 0 || !delve {
-            return payable(self, discarded.saturating_sub(needed), None);
+        if from_graveyard == 0 || !uses_graveyard {
+            return payable(self, discarded.saturating_sub(needed));
         }
         let mut fork = self.clone();
         for card in &graveyard[..from_graveyard] {
@@ -2942,7 +2928,7 @@ impl Game {
                 let _ = fork.move_appearance(appearance, ZoneType::Exile);
             }
         }
-        payable(&fork, 0, None)
+        payable(&fork, 0)
     }
 
     /// CR 601.3a allows proposing an X spell if any legal announcement is permitted.
