@@ -1105,11 +1105,18 @@ impl ValueEnv for GameValueEnv<'_> {
     }
 
     fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize {
-        self.game
-            .matching_entries(self.controller, self.source, another, predicate, |object| {
-                self.game
-                    .recorded_object_matches_predicate(object, predicate, self.asker)
-            })
+        self.game.matching_entries(
+            self.controller,
+            self.source,
+            another,
+            predicate,
+            |object, entered_as| match entered_as {
+                Some(lki) => self.game.lki_matches_predicate(lki, predicate, self.asker),
+                None => self
+                    .game
+                    .recorded_object_matches_predicate(object, predicate, self.asker),
+            },
+        )
     }
 
     fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize {

@@ -185,6 +185,8 @@ pub enum CounterKind {
     Skewer,
     /// CR 122.1: no rules meaning of its own; Eluge makes a land an Island while it has one.
     Flood,
+    /// CR 122.1: no rules meaning of its own; Stocking the Pantry adds and removes it.
+    Supply,
 }
 
 impl CounterKind {
@@ -272,6 +274,7 @@ impl CounterKind {
             CounterKind::Saurian => "saurian",
             CounterKind::Skewer => "skewer",
             CounterKind::Flood => "flood",
+            CounterKind::Supply => "supply",
         }
     }
 
@@ -310,7 +313,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 81] = [
+    pub const ALL: [CounterKind; 82] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -392,6 +395,7 @@ impl CounterKind {
         CounterKind::Saurian,
         CounterKind::Skewer,
         CounterKind::Flood,
+        CounterKind::Supply,
     ];
 }
 
