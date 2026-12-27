@@ -1633,6 +1633,9 @@ impl Game {
         &self,
         object: ObjectId,
     ) -> Option<Vec<String>> {
+        if !self.may_have_board_feature(BoardFeature::OffBattlefieldCreatureTypes) {
+            return None;
+        }
         let card = &self.state[object];
         if self.is_face_down_in_exile(object)
             || !card
