@@ -1849,6 +1849,28 @@ impl Game {
             .collect()
     }
 
+    fn forage_foods<'a>(
+        &'a self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        frame: &'a EffectFrame,
+        receipt: &PaymentReceipt,
+        owed: &[CostComponent],
+    ) -> impl Iterator<Item = ObjectId> + 'a {
+        static FOOD: std::sync::LazyLock<SacrificeCost> =
+            std::sync::LazyLock::new(forage_food_cost);
+        let claimed = self.claimed_departures(source, receipt, owed);
+        self.cost_candidates(
+            player,
+            How::Sacrificed,
+            &FOOD.predicate,
+            Asker::Frame(frame),
+        )
+        .filter(move |id| !claimed.contains(id))
+        .filter(|&id| self.can_pay_toward(id, Toward::Forage))
+        .filter_map(|id| self.permanent_object(id))
+    }
+
     pub(crate) fn cost_objects(
         &self,
         player: PlayerId,
@@ -1942,19 +1964,7 @@ impl Game {
             CostComponent::Forage { exiled } => {
                 let mut objects = Vec::new();
                 if *exiled == 0 {
-                    let food = forage_food_cost();
-                    let claimed = self.claimed_departures(source, receipt, owed);
-                    objects.extend(
-                        self.cost_candidates(
-                            player,
-                            How::Sacrificed,
-                            &food.predicate,
-                            Asker::Frame(frame),
-                        )
-                        .filter(|id| !claimed.contains(id))
-                        .filter(|&id| self.can_pay_toward(id, Toward::Forage))
-                        .filter_map(|id| self.permanent_object(id)),
-                    );
+                    objects.extend(self.forage_foods(player, source, frame, receipt, owed));
                 }
                 objects.extend(self.forage_cards(player, receipt, None, *exiled, &[]));
                 objects
@@ -2113,16 +2123,26 @@ impl Game {
         }
         let frame = self.cost_frame(player, Some(source));
         let receipt = PaymentReceipt::default();
-        // CR 118.10: identical sacrifices share one set of distinct candidates.
-        // Only mixed costs need to match competing claims on the same object.
-        if let CostComponent::Sacrifice(cost, _) = first {
-            if !cost.distinct_names
-                && parts.len() > 1
-                && parts[1..].iter().all(|part| part.borrow() == first)
-            {
-                let candidates =
-                    self.cost_objects(player, Some(source), &frame, first, &receipt, &[]);
-                return candidates.len() >= cost.count.saturating_mul(parts.len());
+        // CR 118.10: identical sacrifices share one pool. Other costs (e.g.
+        // forage) still need checking, but only competing departures need matching.
+        let mut claims = parts.iter().map(Borrow::borrow).filter(|part| {
+            matches!(
+                part,
+                CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(..)
+            ) || part.fixed_departure(Some(source)).is_some()
+        });
+        let mut counted_sacrifices = false;
+        if let Some(part @ CostComponent::Sacrifice(cost, _)) = claims.next() {
+            if !cost.distinct_names {
+                let copies = claims.try_fold(1usize, |n, other| (other == part).then_some(n + 1));
+                if let Some(copies) = copies.filter(|&n| n > 1) {
+                    let candidates =
+                        self.cost_objects(player, Some(source), &frame, part, &receipt, &[]);
+                    if candidates.len() < cost.count.saturating_mul(copies) {
+                        return false;
+                    }
+                    counted_sacrifices = true;
+                }
             }
         }
         let mut departures = Vec::new();
@@ -2135,6 +2155,7 @@ impl Game {
                 (&mut hand_slots, cards, count)
             } else {
                 match part {
+                    CostComponent::Sacrifice(..) if counted_sacrifices => continue,
                     CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => (
                         &mut departures,
                         self.cost_objects(player, Some(source), &frame, part, &receipt, &[]),
@@ -2442,7 +2463,20 @@ impl Game {
                 *min_value,
                 *value,
             ),
-            CostComponent::Forage { .. } => !objects().is_empty(),
+            CostComponent::Forage { exiled } => {
+                // CR 701.61a: after the first exile only the exile route remains.
+                let needed = usize::from(FORAGE_CARDS - exiled);
+                self.graveyard_objects(player)
+                    .filter(unreserved_graveyard_cards(receipt))
+                    .take(needed)
+                    .count()
+                    == needed
+                    || (*exiled == 0
+                        && self
+                            .forage_foods(player, source, frame, receipt, &[])
+                            .next()
+                            .is_some())
+            }
             CostComponent::ExileFromGraveyardCardTypes {
                 min_types, types, ..
             } => {
