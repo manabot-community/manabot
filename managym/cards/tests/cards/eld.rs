@@ -4115,7 +4115,10 @@ fn fires_of_invention_counts_your_lands_for_an_opponents_exiled_card() {
         tap(&mut s, *land);
     }
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!can_cast(&s, cards[0]), "three lands of yours, four of theirs");
+    assert!(
+        !can_cast(&s, cards[0]),
+        "three lands of yours, four of theirs"
+    );
     let island = s.force_permanent_on_battlefield(0, "Island");
     tap(&mut s, island);
     s.game_mut().scenario_refresh_priority().unwrap();
