@@ -1,0 +1,18 @@
+   Compiling managym-state v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/c793e9-woe-8-woe/managym/state)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/c793e9-woe-8-woe/managym/cards)
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/c793e9-woe-8-woe/managym/src)
+warning: method `shown` is never used
+   --> src/flow/trigger.rs:290:19
+    |
+289 | impl PendingTrigger {
+    | ------------------- method in this implementation
+290 |     pub(crate) fn shown(&self, rule: crate::state::ability::TriggerRule<'_>) -> TriggerRuleBody {
+    |                   ^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `managym-engine` (lib) generated 1 warning
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/c793e9-woe-8-woe/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/c793e9-woe-8-woe/managym/tests/support)
+    Finished `test` profile [optimized + debuginfo] target(s) in 2m 31s
+  Executable tests/s_z.rs (managym/target/debug/deps/s_z-52034d00cc0de529)

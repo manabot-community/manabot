@@ -447,3 +447,24 @@ Yenna indexes layered name parts per offer and rechecks live at resolution. 18 f
 Ran .lf/scratch/measure/stress.sh (cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml with the host job override). At 4/8/16, actions, step and observe across all five WOE boards reproduced card-perf digest e8154f126ebe18cabe4d9bff577d9522096e3e3e3f59625c523534b0e91e50b7. Median µs for Sewer-Witch trigger 104.62/142.92/239.87, Yenna activation 13.38/16.21/24.33, Will cast 30.79/39.38/58.17, Talion cast 24.08/25.67/32.67, Colony damage 35.46/40.17/56.38 and Colony trigger 30.04/39.38/61.42.
 
 Extended actions and step at 4/8/16/32 for Yenna and Will produced digest 9d29ab8a11aacddd516b14fb47ddc0a0c394abb8ed130445a5822125e5bb0402. Yenna activation took 14.08/16.33/24.12/45.42 µs. Will actions took 2.79/4.83/9.92/23.79 µs while both discounts and spells grew. No profile isolates a branch regression in generic cost traversal. Keep the plan to one slice.
+
+## Engine performance review — Pass 1 (`a65baa5a6`, verdict: `iterate`)
+
+### What held
+- **Semantics & digests:** `a65baa5a6` preserves exact CR 201.2b split-name matching, live resolution rechecks, and all digests across `bench_steps` (`143573614047661880`), `bench_search` (`315857608085864485` / `4742163620004439216` / `17561986124750677614` + full BLAKE3 score digests), and `bench_states` (`e8154f12...`, `9d29ab8a...`).
+- **Curated workloads (`008d0a315` → `f68129f3e` → `a65baa5a6`, uninstrumented release, `/usr/bin/time -l`):**
+  - `bench_steps`: `25,932,777,209 → 25,785,946,766 → 25,773,960,046` retired instructions (−0.612% vs base, −0.046% vs head).
+  - `bench_search`: `273,967,866,789 → 273,556,810,141 → 273,736,318,159` retired instructions (−0.085% vs base, +0.066% vs head).
+- **Other WOE stress boards (`woe-sewer`, `woe-will`, `woe-talion`, `woe-colony`):** No branch-introduced superlinear hotspot. `TurnState::damage_received_this_turn` and `ReferenceCensus` are reader-gated (`HistoryMask::DAMAGE_RECEIVED_AMOUNT`), `woe-talion` and `woe-colony` scale linearly, and `woe-will`'s N discounts × N Divinations growth is dual-axis generic cost traversal (not a branch regression). Pre-existing `Observation::permanent_data` / `project_full_board` hotspot is already tracked in `acb5d1`.
+
+### What did not hold (why `iterate`)
+1. **Unaddressed regression on `woe-yenna` `priority` `actions`:**
+   - `extended.jsonl` → `opt-extended.jsonl` (4/8/16/32): `1.88 / 1.38 / 1.50 / 1.75 µs` → **`2.62 / 2.00 / 3.54 / 4.75 µs`** (**2.7x slower at size 32**; `states.jsonl` → `opt-states.jsonl` at 4/8/16: `1.50 / 1.33 / 1.46` → `1.67 / 1.96 / 2.58 µs`). `probe` also regressed slightly at 4/8 (`9.29 → 9.38`, `12.46 → 12.92 µs`).
+   - **Cause:** `TargetNames::sole_owner` builds the entire `BTreeMap` on the **first** `other_named` call, even when `targets_available` (every priority step while Yenna is in play, plus `begin_activation_targets`) and `enough_targets` only inspect the first legal candidate.
+2. **Large easy headroom still sitting in `opt-yenna.sample`:**
+   - `with_namesakes` is still **454 / 1054 samples (43% of `Env::step`, 70% of `Game::step`)** at `n = 64`: 237 samples in `activate_ability_action` (two single-target checks: `targets_available` 138 + `enough_targets` 99) and 216 samples in `pending_choice_action_space` (map build 129 + lookups 87).
+   - **Cause:** `NameId` (`managym/state/src/symbol.rs:369-380`) implements `Ord` and `Hash` via `self.as_str()` (so persisted/hashed structures stay intern-order-independent), while `PartialEq`/`Eq` compare its raw `u32`. Keying `TargetNames` with `BTreeMap<NameId, Option<ObjectId>>` (and `BTreeSet<NameId>`) turns every B-tree comparison into `NameId::cmp` → 2× `NameId::as_str()` + `_platform_memcmp` (`memcmp` 101 + `DYLD-STUB$$memcmp` 19 + `NameId::as_str` 94 + `NameId::cmp` 69 + `BTreeMap::insert_recursing` 14 leaf samples).
+
+### Slice 2 complete — 059796308
+
+Deferred the owner index to candidate two and sorted ephemeral raw keys. 18 focused debug tests and fmt passed. On mini-heart vs f68129f3e, extended priority actions tied at 4/8 and improved at 16/32 (1.88/1.38/1.46/1.50 µs), activation probe medians 9.25/11.88/16.88/25.88/44.75 µs at 4–64 (300 each, smallest margin 42 ns). Size 64 with_namesakes 44/554 Env::step samples with no string comparison or as_str below it. All non-timing fields and digests matched, including both stress sets. Steps/search 25,767,077,874/273,670,244,548 instructions (−0.639%/−0.109% vs 008d0a315, −0.073%/+0.041% vs f68129f3e), 3.20/36.12 s. Evidence in .lf/scratch/measure/keys-* alongside opt-* from pass 1. No planned slice remains.
