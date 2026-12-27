@@ -9684,6 +9684,9 @@ mod face_down_and_room_creatures {
             }
             choose(&mut s, unlock);
             if !pooled {
+                // The special-action payment still reads as restricted spending.
+                let view = Observation::for_player(s.game(), PlayerId(0));
+                assert!(view.continuation.iter().any(|frame| frame.lesson));
                 s.assert_exact_restore(|s| {
                     tap_for_mana(s, peeper);
                     pay_rest(s);
