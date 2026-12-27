@@ -11777,6 +11777,41 @@ mod osteomancer_adept {
         assert_eq!(counters_of(&s, arbiter, CounterKind::Finality), 1);
     }
 
+    #[test]
+    fn a_sacrificed_card_can_supply_the_third_forage_card_but_a_token_cannot() {
+        let mut s = adept_board(&["Arbiter of Woe", "Hill Giant", "Lightning Bolt"]);
+        let arbiter = plant_in_graveyard(&mut s, 0, "Arbiter of Woe");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        let gingerbrute = s
+            .game_mut()
+            .create_token("token.gingerbrute", PlayerId(0))
+            .unwrap();
+        let gingerbrute = s.game().state.permanents[gingerbrute]
+            .as_ref()
+            .unwrap()
+            .object;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s);
+        let adept = s.battlefield_permanents_named(0, "Osteomancer Adept")[0];
+        let adept = s.game().state.permanents[adept].as_ref().unwrap().object;
+        cast_card(&mut s, arbiter);
+        let offered = crate::support::inspect::offered_cards(&s);
+        assert!(offered.contains(&adept));
+        assert!(!offered.contains(&gingerbrute));
+        select_card(&mut s, adept);
+        // The Adept can now be exiled alongside the two graveyard cards.
+        // Choosing the first commits all three, leaving the Food untouched.
+        select_card(&mut s, giant);
+        select_card(&mut s, bolt);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(permanent_of(&s, gingerbrute).is_some());
+        assert_eq!(zone_of(&s, adept), Some(ZoneType::Exile));
+        let arbiter = permanent_of(&s, now(&s, arbiter)).expect("Arbiter resolved");
+        assert_eq!(counters_of(&s, arbiter, CounterKind::Finality), 1);
+    }
+
     /// CR 601.2h: sacrificing the only Food creature to the spell's own cost
     /// would leave nothing to forage, so it is never offered.
     #[test]

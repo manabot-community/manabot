@@ -7815,18 +7815,15 @@ impl Game {
                 .iter()
                 .all(Obligation::owes_nothing);
         let feeds = help.delve.map(|_| self.sacrifice_feeds_graveyard(player));
-        let trailing_forage = (toward != Toward::Forage)
-            .then(|| {
-                payment.owed.iter().find_map(|part| match part {
-                    CostComponent::Forage { exiled } => Some(*exiled),
-                    _ => None,
-                })
-            })
-            .flatten();
+        // CR 601.2h, 701.61a. Only the chosen sacrifice can add another
+        // card to the graveyard or consume the remaining Food.
+        let missing = self.forage_shortfall(player, payment, toward);
         let forage_remains = move |permanent| {
-            trailing_forage.is_none_or(|exiled| {
-                self.forage_survives_sacrifice(player, payment, how, exiled, permanent)
-            })
+            missing == 0
+                || (missing == 1
+                    && how == How::Sacrificed
+                    && self.sacrifice_feeds_graveyard(player)(permanent))
+                || self.has_other_food(player, payment, permanent)
         };
         let mut shared = [None; 2];
         let mut by_name = Vec::new();
@@ -7892,27 +7889,25 @@ impl Game {
         })
     }
 
-    /// Whether a forage still owed after another sacrifice (CR 701.61a,
-    /// 601.2h) can be paid once `chosen` is gone: three graveyard cards,
-    /// counting what the choices so far and `chosen` put there, or a
-    /// different Food.
-    fn forage_survives_sacrifice(
-        &self,
-        player: PlayerId,
-        payment: &Payment,
-        how: How,
-        exiled: u8,
-        chosen: PermanentId,
-    ) -> bool {
+    fn forage_shortfall(&self, player: PlayerId, payment: &Payment, toward: Toward) -> usize {
+        if toward == Toward::Forage {
+            return 0;
+        }
+        let Some(exiled) = payment.owed.iter().find_map(|part| match part {
+            CostComponent::Forage { exiled } => Some(*exiled),
+            _ => None,
+        }) else {
+            return 0;
+        };
         let Some(spell) = payment.operation.spell() else {
-            return true;
+            return 0;
         };
         let cards = self.graveyard_payers_count(player, spell)
-            + self.graveyard_arrivals(player, payment).len()
-            + usize::from(how == How::Sacrificed && self.sacrifice_feeds_graveyard(player)(chosen));
-        if cards >= usize::from(FORAGE_CARDS - exiled) {
-            return true;
-        }
+            + self.graveyard_arrivals(player, payment).len();
+        usize::from(FORAGE_CARDS - exiled).saturating_sub(cards)
+    }
+
+    fn has_other_food(&self, player: PlayerId, payment: &Payment, chosen: PermanentId) -> bool {
         let spent: Vec<_> = payment
             .receipt
             .paid_as(How::Sacrificed)
