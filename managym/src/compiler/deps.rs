@@ -494,8 +494,8 @@ impl Visitor for Analysis<'_> {
 
 #[test]
 fn evaluation_times_follow_the_rule_that_owns_the_read() {
-    use EvaluationTime::*;
     use crate::cards::content_pack::default_content_pack;
+    use EvaluationTime::*;
     #[derive(Default)]
     struct Census(Vec<EvaluationTime>);
     impl Visitor for Census {
