@@ -639,6 +639,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, StaticScope;
         Matching { whose, predicate: predicate(), another: true },
         This, Attached, AttachedToThis(predicate()), SpellsYouControl(creature()), AllObjects,
+        YourCreaturesAndCreatureCards,
         AttackingYou(creature()), AttackingOpponent(creature()), AttackingEnchantedPlayer,
     );
     witnesses!(out, EntryScope;

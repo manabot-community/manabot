@@ -314,6 +314,12 @@ pub(super) struct EvaluatedBoard<'a> {
     /// layer pass itself; a Layer 6 ability loss does not undo this
     /// (CR 613.6).
     pub global_added_colors: u8,
+    /// Creature types a functioning `StaticScope::YourCreaturesAndCreatureCards`
+    /// addition gives each player's creature cards outside the battlefield and
+    /// creature spells (Leyline of Transformation, CR 613.1d). Recorded as the
+    /// type layer applies, so a layer 6 ability loss does not undo it
+    /// (CR 613.6).
+    pub off_battlefield_creature_types: [Vec<String>; 2],
     pub global_color_sources: Vec<(AbilityOrigin, u8)>,
     pub has_layer_effects: bool,
     pub has_layers_before_power: bool,
@@ -657,6 +663,8 @@ struct Eval<'b, 's, I> {
     /// Colors the layer 5 pass has added board-wide so far; layer 6 and 7
     /// statics reading off-battlefield cards see them (CR 613.1e).
     global_added_colors: u8,
+    /// See [`EvaluatedBoard::off_battlefield_creature_types`].
+    off_battlefield_creature_types: [Vec<String>; 2],
 }
 
 /// Predicate inputs shared by all candidates in a layer scan.
@@ -1813,6 +1821,7 @@ pub(super) fn evaluate_board<T>(
         attachments_by_host: &OnceCell::new(),
         reads,
         global_added_colors: 0,
+        off_battlefield_creature_types: Default::default(),
     };
     if active_layers != 0 || has_pt_counters {
         for layer in Layer::ALL {
@@ -1898,6 +1907,34 @@ pub(super) fn evaluate_board<T>(
                                                     nodes[index].source(seeds_slice).origin();
                                                 global_color_sources.push((origin, added));
                                                 eval.global_added_colors |= added;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // The type layer fixes each player's off-battlefield
+                        // creature types before a layer 6 ability loss can
+                        // silence the source (CR 613.6).
+                        if layer == Layer::Type {
+                            if let Some(plan) = nodes[index].plan(seeds_slice) {
+                                if matches!(plan.scope, StaticScope::YourCreaturesAndCreatureCards)
+                                    && plan.condition.as_ref().is_none_or(|c| {
+                                        eval.condition(c, nodes[index].source(seeds_slice))
+                                    })
+                                {
+                                    let owner =
+                                        eval.controller_of(nodes[index].source(seeds_slice));
+                                    for (_, operation) in &plan.parts {
+                                        if let Operation::Modify(Modification::AddSubtypes(types)) =
+                                            operation
+                                        {
+                                            let known =
+                                                &mut eval.off_battlefield_creature_types[owner.0];
+                                            for t in types {
+                                                if !known.contains(t) {
+                                                    known.push(t.clone());
+                                                }
                                             }
                                         }
                                     }
@@ -2020,6 +2057,7 @@ pub(super) fn evaluate_board<T>(
         owned_views: eval_owned_views,
         reads,
         global_added_colors,
+        off_battlefield_creature_types,
         ..
     } = eval;
     *objects = eval_objects;
@@ -2031,6 +2069,7 @@ pub(super) fn evaluate_board<T>(
         pool_history_reads: game.pool_history_reads,
         removes_abilities,
         global_added_colors,
+        off_battlefield_creature_types,
         global_color_sources,
         has_layers_before_power: active_layers & !Layer::Ability.after_mask() != 0,
         has_layer_effects: active_layers != 0 || has_pt_counters,
@@ -2535,6 +2574,7 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
             predicate,
             self.eval.predicate_source(predicate, self.source),
             self.eval.global_added_colors,
+            &self.eval.off_battlefield_creature_types,
             |object| self.eval.card_pt(object),
         )
     }
@@ -3132,6 +3172,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 input: self.input,
                 reads: self.reads,
                 global_added_colors: self.global_added_colors,
+                off_battlefield_creature_types: self.off_battlefield_creature_types.clone(),
             };
             after.apply(&nodes[index], &instructions[ranges[b].clone()], None);
             let b_cda = nodes[index].cda(seeds);
@@ -3440,6 +3481,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 predicate,
                 another,
             } => (predicate, *another, *whose),
+            StaticScope::YourCreaturesAndCreatureCards => {
+                static CREATURE: std::sync::LazyLock<CardPredicate> =
+                    std::sync::LazyLock::new(CardPredicate::creature);
+                (&CREATURE, false, Whose::controlled_by(Actor::You))
+            }
             StaticScope::AttackingYou(p) => (p, false, Whose::controlled_by(Actor::Opponent)),
             // Only the controller's own creatures can attack an opponent.
             StaticScope::AttackingOpponent(p) => (p, false, Whose::controlled_by(Actor::You)),
@@ -3570,6 +3616,26 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         super::statics::most_shared_name(matching.map(|id| self.view(id).name.as_str()))
     }
 
+    fn distinct_object_names(
+        &self,
+        controller: PlayerId,
+        predicate: &CardPredicate,
+        source: Option<NodeSource>,
+        limit: usize,
+        split_names: bool,
+    ) -> usize {
+        if split_names {
+            let matching = self.live.iter().copied().filter(|&id| {
+                self.controller(id) == controller && self.matches(id, predicate, source)
+            });
+            return super::statics::count_distinct_names(
+                matching.flat_map(|id| super::statics::object_names(self.view(id).name.as_str())),
+                limit,
+            );
+        }
+        self.distinct_permanent_names(controller, predicate, source, limit)
+    }
+
     fn distinct_permanent_names(
         &self,
         controller: PlayerId,
@@ -3663,9 +3729,19 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 let read = |value| self.layer_value(value, controller, Some(source), None);
                 op.test(read(left), read(right))
             }
-            Condition::ControlsDistinctNamesAtLeast { count, predicate } => {
+            Condition::ControlsDistinctNamesAtLeast {
+                count,
+                predicate,
+                split_names,
+            } => {
                 let controller = self.controller_of(source);
-                self.distinct_permanent_names(controller, predicate, Some(source), *count) == *count
+                self.distinct_object_names(
+                    controller,
+                    predicate,
+                    Some(source),
+                    *count,
+                    *split_names,
+                ) == *count
             }
             Condition::AttachedTo {
                 attachment,
@@ -3700,6 +3776,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         predicate,
                         self.predicate_source(predicate, Some(source)),
                         self.global_added_colors,
+                        &self.off_battlefield_creature_types,
                         |object| {
                             let card = &self.input.game().state[object];
                             (0, card.toughness.unwrap_or(0))
@@ -3789,11 +3866,13 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 exiled_card_types: None,
                 legendary_name_you_control: None,
                 token_name_you_control: None,
+                room_name_you_control: None,
                 power: None,
                 controller: Some(self.controller(id)),
                 object: source.map(|source| source.object),
                 mana_spent: None,
                 colors: crate::state::mana::Color::bits(&self.view(id).colors),
+                attached: self.input.permanent(id).attached_object(),
             });
         }
         let asker = Asker::if_present(source.map(|source| source.object));
@@ -4164,6 +4243,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         predicate,
                         self.predicate_source(predicate, Some(ctx.source)),
                         self.global_added_colors,
+                        &self.off_battlefield_creature_types,
                         |object| self.card_pt(object),
                     );
                     self.for_each_ability_donor(
@@ -4686,6 +4766,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::Fading(_)
         | StaticAbility::Reconfigure
         | StaticAbility::LookAtLibraryTop
+        | StaticAbility::LookAtOpponentFaceDownCreatures
         | StaticAbility::RevealLibraryTop
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
@@ -5446,6 +5527,7 @@ fn turn_entry_thresholds_count_arrivals_after_replacements() {
                 attachments_by_host: &OnceCell::new(),
                 reads: board.reads,
                 global_added_colors: board.global_added_colors,
+                off_battlefield_creature_types: board.off_battlefield_creature_types.clone(),
             };
             assert_eq!(eval.condition(&land, source), expected > 0);
             assert_eq!(
@@ -5494,6 +5576,7 @@ fn effect_value_respects_layer_bindings() {
         attachments_by_host: &OnceCell::new(),
         reads: StateReads::default(),
         global_added_colors: 0,
+        off_battlefield_creature_types: Default::default(),
     };
     let env = LayerValueEnv {
         eval: &eval,

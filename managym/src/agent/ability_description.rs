@@ -1635,10 +1635,18 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::AnyGraveyardAtLeast { count } => {
             format!("a graveyard has {count} or more cards in it")
         }
-        Condition::ControlsDistinctNamesAtLeast { count, predicate } => format!(
-            "you control {count} or more {}s with different names",
-            predicate_description(predicate, "permanent")
-        ),
+        Condition::ControlsDistinctNamesAtLeast {
+            count,
+            predicate,
+            split_names,
+        } => {
+            let things = predicate_description(predicate, "permanent");
+            if *split_names {
+                format!("{count} or more different names among the unlocked doors of {things}s you control")
+            } else {
+                format!("you control {count} or more {things}s with different names")
+            }
+        }
         Condition::UnspentManaAtLeast { count } => {
             format!("you have {count} or more unspent mana")
         }
@@ -2316,11 +2324,15 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 }
                 SourceRelation::Other => "other than this permanent",
                 SourceRelation::This => "that is this permanent",
+                SourceRelation::Attached => "that is attached to this permanent",
                 SourceRelation::NamesakeOfLegendaryYouControl => {
                     "with the same name as a legendary permanent you control"
                 }
                 SourceRelation::NamesakeOfTokenYouControl => {
                     "with the same name as a token you control"
+                }
+                SourceRelation::NamesakeOfRoomYouControl => {
+                    "with the same name as a Room you control"
                 }
             }
             .into(),
@@ -4667,7 +4679,15 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ChooseRingBearer { what } => format!("Choose {} as your Ring-bearer", selector_description(triggering, what)),
         Harness { what } => format!("Harness {}", selector_description(triggering, what)),
         Solve { what } => format!("Solve {}", selector_description(triggering, what)),
-        UnlockDoor { what, .. } => format!("Unlock a locked door of {}", selector_description(triggering, what)),
+        UnlockDoor { what, mode } => format!(
+            "{} of {}",
+            match mode {
+                crate::state::permanent::RoomDoorMode::Unlock => "Unlock a locked door",
+                crate::state::permanent::RoomDoorMode::Lock => "Lock an unlocked door",
+                crate::state::permanent::RoomDoorMode::LockOrUnlock => "Lock or unlock a door",
+            },
+            selector_description(triggering, what)
+        ),
         PhaseOut { what } => format!("Phase out {}", selector_description(triggering, what)),
         Tap { what } => format!("Tap {}", selector_description(triggering, what)),
         Unattach { what } => format!("Unattach {}", selector_description(triggering, what)),
@@ -7511,10 +7531,24 @@ mod tests {
         let condition = Condition::ControlsDistinctNamesAtLeast {
             count: 10,
             predicate: CardPredicate::subtype("Gate"),
+            split_names: false,
         };
         assert_eq!(
             condition_text("permanent", &condition),
             "you control 10 or more Gate permanents with different names"
+        );
+    }
+
+    #[test]
+    fn split_name_threshold_describes_unlocked_doors() {
+        let condition = Condition::ControlsDistinctNamesAtLeast {
+            count: 8,
+            predicate: CardPredicate::subtype("Room"),
+            split_names: true,
+        };
+        assert_eq!(
+            condition_text("permanent", &condition),
+            "8 or more different names among the unlocked doors of Room permanents you control"
         );
     }
 

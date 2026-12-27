@@ -1646,12 +1646,18 @@ impl<'game> Projection<'game> {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::ChooseOne);
                     return self.offers(actions, |view, action| {
-                        let Action::UnlockDoor { object, door, .. } = action else {
+                        let (Action::UnlockDoor { object, door, .. }
+                        | Action::LockDoor { object, door, .. }) = action
+                        else {
                             return Err(unsupported(action));
+                        };
+                        let verb = match action {
+                            Action::LockDoor { .. } => TextTerm::LockDoor,
+                            _ => TextTerm::UnlockDoor,
                         };
                         Ok((
                             literal(
-                                Some(TextTerm::UnlockDoor.word()),
+                                Some(verb.word()),
                                 vec![super::designation_term(door.designation()).word()],
                             ),
                             Some(view.card(*object)?),

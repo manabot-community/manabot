@@ -359,6 +359,7 @@ impl PaymentProfileBuilder {
             | Fading(_)
             | Reconfigure
             | LookAtLibraryTop
+            | LookAtOpponentFaceDownCreatures
             | RevealLibraryTop
             | Restriction(_)
             | CreatureRule { .. }
@@ -887,6 +888,7 @@ fn static_scope_reads_only_types(scope: &crate::state::card::StaticScope) -> boo
         StaticScope::This
         | StaticScope::Attached
         | StaticScope::AllObjects
+        | StaticScope::YourCreaturesAndCreatureCards
         | StaticScope::SpellsYouControl(_) => true,
         StaticScope::Matching { predicate, .. } => reads_only_types(predicate),
         StaticScope::AttachedToThis(_)
@@ -1182,6 +1184,7 @@ fn unconditional_type_and_color_statics_do_not_couple_unrelated_sacrifices() {
                 card_type: Some(crate::state::card::CardType::Land),
                 ..Default::default()
             },
+            split_names: false,
         }),
         characteristic_defining: false,
         in_zone: None,

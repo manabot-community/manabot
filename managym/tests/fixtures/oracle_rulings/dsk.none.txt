@@ -31,3 +31,11 @@ dsk.clammy_prowler
 dsk.daggermaw_megalodon
 dsk.fanatic_of_the_harrowing
 dsk.fear_of_being_hunted
+dsk.baseball_bat
+dsk.bear_trap
+dsk.frantic_strength
+dsk.glimmerlight
+dsk.keys_to_the_house
+dsk.saw
+dsk.shardmages_rescue
+dsk.valgavoths_lair

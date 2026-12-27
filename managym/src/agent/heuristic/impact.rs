@@ -1256,6 +1256,7 @@ fn observed_predicate_atoms(
             && !crewed_source_this_turn
             && !tapped
             && !untapped
+            && !face_down
             && !entered_this_turn
             && !from_battlefield_this_turn
             && !put_into_graveyard_this_turn
