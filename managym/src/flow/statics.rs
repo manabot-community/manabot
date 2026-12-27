@@ -3151,10 +3151,11 @@ impl Game {
         object: ObjectId,
         cast: &crate::flow::game::CastChoices,
     ) -> bool {
-        let granted_flash = cast.route.is_some()
-            && self
-                .cast_play_permission(object, cast)
-                .is_some_and(|permission| permission.terms().flash);
+        let granted_flash = self.granted_flash(
+            object,
+            cast,
+            self.cast_play_permission(object, cast).as_ref(),
+        );
         self.has_instant_timing_with_flash(player, object, cast, granted_flash, None)
     }
 
@@ -3186,10 +3187,6 @@ impl Game {
         };
         let instant = cast.announced_costs.has_flash_surcharge()
             || granted_flash
-            || ((cast.route.is_some()
-                || cast.alternative.is_some()
-                || cast.window_keyword.is_some())
-                && self.cast_sneaks(object, cast))
             || spell.is_instant_speed()
             || (!spell.types.is_land()
                 && rules.map_or_else(

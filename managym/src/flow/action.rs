@@ -54,6 +54,8 @@ struct PriorityWindow<'a> {
     sorcery_timing: bool,
     hand_barred: bool,
     can_sneak: bool,
+    flash_permission: bool,
+    next_creature_flash: std::cell::OnceCell<bool>,
     land_available: std::cell::OnceCell<bool>,
     hand_cast: CastChoices,
     grants: &'a [PlayGrant],
@@ -1757,6 +1759,24 @@ impl Game {
         let mut foretells = Vec::new();
         let mut plots = Vec::new();
         let sorcery_timing = self.can_cast_sorceries(player);
+        let grants = &self.state.cast_permissions.grants;
+        let mut graveyard_grants = false;
+        let mut exile_grants = false;
+        let mut flash_permission = rules
+            .play_permissions
+            .iter()
+            .any(|entry| entry.ability.terms.flash);
+        for grant in grants {
+            if self.grant_player(grant) != Some(player) {
+                continue;
+            }
+            flash_permission |= grant.terms.flash;
+            match self.state.zones.zone_of(grant.object) {
+                Some(ZoneType::Graveyard) => graveyard_grants = true,
+                Some(ZoneType::Exile) => exile_grants = true,
+                _ => {}
+            }
+        }
         let window = PriorityWindow {
             player,
             rules,
@@ -1764,15 +1784,13 @@ impl Game {
             sorcery_timing,
             hand_barred: self.cant_play_from_hand_on(&board, player),
             can_sneak: self.can_sneak(player),
+            flash_permission,
+            next_creature_flash: Default::default(),
             land_available: Default::default(),
             hand_cast: CastChoices::default(),
-            grants: &self.state.cast_permissions.grants,
+            grants,
             by_object: Default::default(),
         };
-        let graveyard_grants = window
-            .grants
-            .iter()
-            .any(|grant| self.state.zones.zone_of(grant.object) == Some(ZoneType::Graveyard));
         for zone in [ZoneType::Hand, ZoneType::Graveyard] {
             let scavenge_grants = if zone == ZoneType::Graveyard
                 && rules.scavenge_grants > 0
@@ -1892,10 +1910,7 @@ impl Game {
                 self.priority_actions_for_object(&window, object, false, &mut offer);
             }
         }
-        if !self.state.cast_permissions.grants.is_empty()
-            || !rules.play_permissions.is_empty()
-            || printed_exile
-        {
+        if exile_grants || !rules.play_permissions.is_empty() || printed_exile {
             for object in self.exile_and_library_plays(player, rules) {
                 self.priority_actions_for_object(&window, object, false, &mut offer);
             }
@@ -2310,48 +2325,69 @@ impl Game {
         // CR 305.2, 712.8b — A spent land play rules out every route for
         // the land face, but the same card may still be cast as a spell.
         let available = |face: &PrintedCharacteristics| {
-            if face.types.is_land() {
-                *window.land_available.get_or_init(|| {
+            let land = face.types.is_land();
+            if land {
+                if !*window.land_available.get_or_init(|| {
                     self.is_active_player(player) && self.land_play_available(player)
-                })
-            } else {
-                !window.locked && face.types.is_castable()
+                }) {
+                    return false;
+                }
+            } else if window.locked || !face.types.is_castable() {
+                return false;
             }
+            // Only rule out faces with no possible instant timing. A front
+            // can grant its other face permission, and the exact route still
+            // decides conditions, costs and creature-land timing below.
+            window.sorcery_timing
+                || window.can_sneak
+                || window.flash_permission
+                || face.is_instant_speed()
+                || !face.statics.is_empty()
+                || !card.statics.is_empty()
+                || !face.additional_costs.is_empty()
+                || (!land && !rules.flash_spells.is_empty())
+                || (face.types.is_creature()
+                    && *window.next_creature_flash.get_or_init(|| {
+                        !self.state.effects.is_empty()
+                            && self.has_next_creature_cast_flash(player, false)
+                    }))
         };
-        let mut consider = |face: &PrintedCharacteristics, cast: &CastChoices, route, flash| {
-            if !window.sorcery_timing
-                && !self.has_instant_timing_with_flash(player, object, cast, flash, Some(rules))
-            {
-                return;
-            }
-            let profile = cast.profile;
-            if face.types.is_land() {
-                offer(
-                    Action::PlayLand {
-                        profile,
-                        player,
-                        object,
-                        route,
-                    },
-                    0,
-                    cast,
-                );
-            } else if let Some(value) =
-                self.castable_mana_value(player, object, cast, &rules.cast_prohibitions)
-            {
-                offer(
-                    Action::CastSpell {
-                        profile,
-                        player,
-                        object,
-                        route,
-                        flash_cleanup_sacrifice: cast.flash_cleanup_sacrifice,
-                    },
-                    value,
-                    cast,
-                );
-            }
-        };
+        let mut consider =
+            |face: &PrintedCharacteristics, cast: &CastChoices, named: bool, flash| {
+                if !window.sorcery_timing
+                    && !self.has_instant_timing_with_flash(player, object, cast, flash, Some(rules))
+                {
+                    return;
+                }
+                let profile = cast.profile;
+                let route = named.then_some(cast.route.unwrap_or(PlayRoute::Hand));
+                if face.types.is_land() {
+                    offer(
+                        Action::PlayLand {
+                            profile,
+                            player,
+                            object,
+                            route,
+                        },
+                        0,
+                        cast,
+                    );
+                } else if let Some(value) =
+                    self.castable_mana_value(player, object, cast, &rules.cast_prohibitions)
+                {
+                    offer(
+                        Action::CastSpell {
+                            profile,
+                            player,
+                            object,
+                            route,
+                            flash_cleanup_sacrifice: cast.flash_cleanup_sacrifice,
+                        },
+                        value,
+                        cast,
+                    );
+                }
+            };
         let hand_front = own_hand
             && !window.can_sneak
             && !window.hand_barred
@@ -2363,7 +2399,7 @@ impl Game {
                         .contains(&StaticAbility::FlashWithCleanupSacrifice)));
         if hand_front && card.split_halves().is_none() {
             if available(card) && !self.aftermath_prohibits(object, card) {
-                consider(card, &window.hand_cast, None, false);
+                consider(card, &window.hand_cast, false, false);
             }
             // Morph and transformed casting permissions are both static abilities.
             if card.inset.is_none() && !card.modal_back && card.statics.is_empty() {
@@ -2384,25 +2420,24 @@ impl Game {
                 continue;
             }
             // Name overlapping routes before testing affordability.
-            let mut casts = self
-                .permitted_priority_casts(
-                    player,
-                    object,
-                    profile,
-                    rules,
-                    window.hand_barred,
-                    window.grants_on(object),
-                )
-                .peekable();
-            let Some(first) = casts.next() else { continue };
-            let overlapping = casts.peek().is_some();
-            for (cast, flash) in std::iter::once(first).chain(casts) {
-                consider(
-                    face,
-                    &cast,
-                    overlapping.then_some(cast.route.unwrap_or(PlayRoute::Hand)),
-                    flash,
-                );
+            let mut casts = self.permitted_priority_casts(
+                player,
+                object,
+                profile,
+                rules,
+                window.hand_barred,
+                window.grants_on(object),
+            );
+            let Some((first, flash)) = casts.next() else {
+                continue;
+            };
+            let second = casts.next();
+            consider(face, &first, second.is_some(), flash);
+            if let Some((cast, flash)) = second {
+                consider(face, &cast, true, flash);
+                for (cast, flash) in casts {
+                    consider(face, &cast, true, flash);
+                }
             }
         }
     }
@@ -3656,6 +3691,7 @@ mod identity_tests {
     #[test]
     fn priority_tracks_next_creature_flash_on_a_plain_hand_cast() {
         use crate::state::{
+            card::CardType,
             effect::{Affected, EffectDuration, Modification},
             mana::Mana,
         };
@@ -3668,16 +3704,21 @@ mod identity_tests {
             )
         };
         assert!(!offered(&game));
-        game.apply_continuous(
-            None,
-            player,
-            [Affected::Player(player)],
-            Modification::NextCreatureCastFlash,
-            EffectDuration::EndOfTurn,
-        );
-        assert!(offered(&game));
-        game.end_next_creature_cast_flash(player, false);
-        assert!(!offered(&game));
+        for target in [
+            Affected::Player(player),
+            Affected::NextSpellOfType(player, CardType::Creature),
+        ] {
+            game.apply_continuous(
+                None,
+                player,
+                [target],
+                Modification::NextCreatureCastFlash,
+                EffectDuration::EndOfTurn,
+            );
+            assert!(offered(&game));
+            game.end_next_creature_cast_flash(player, false);
+            assert!(!offered(&game));
+        }
     }
 
     #[test]
@@ -3707,7 +3748,11 @@ mod identity_tests {
 
     #[test]
     fn priority_keeps_hand_timing_costs_and_cleanup_choices() {
-        use crate::state::{card::Keyword, mana::Mana};
+        use crate::state::{
+            ability::{Condition, ObjectSelector},
+            card::Keyword,
+            mana::Mana,
+        };
         let deck = BTreeMap::from([("Sol Ring".into(), 40)]);
         let (mut game, player, object) = priority_hand(deck, "Sol Ring", PhaseKind::Ending);
         let casts = |game: &Game| {
@@ -3740,6 +3785,95 @@ mod identity_tests {
         assert_eq!(casts(&game), [true]);
         game.state[object].keywords.insert(Keyword::Flash);
         assert_eq!(casts(&game), [false, true]);
+
+        *taxed.state.mana_pool_mut(player) = Mana::parse("1").into();
+        taxed.state[object]
+            .statics
+            .push(StaticAbility::FlashIf(Condition::at_least(
+                ObjectSelector::Zone(ZoneType::Graveyard).count(),
+                1,
+            )));
+        assert!(casts(&taxed).is_empty());
+        let top = taxed.state.zones.zone_objects(ZoneType::Library, player)[0];
+        taxed.move_object(top, ZoneType::Graveyard);
+        assert_eq!(casts(&taxed), [false]);
+    }
+
+    #[test]
+    fn priority_keeps_a_cards_own_flash_permission_in_exile() {
+        use crate::state::{
+            mana::Mana,
+            permission::{PlayTerms, StaticPlay},
+        };
+        let deck = BTreeMap::from([("Sol Ring".into(), 40)]);
+        let (mut game, player, hand) = priority_hand(deck, "Sol Ring", PhaseKind::Ending);
+        let object = game.move_object(hand, ZoneType::Exile);
+        *game.state.mana_pool_mut(player) = Mana::parse("1").into();
+        game.state[object]
+            .statics
+            .push(StaticAbility::PlayPermission(
+                StaticPlay::new(
+                    PlayScope::ThisCard(ZoneType::Exile),
+                    PlayTerms {
+                        flash: true,
+                        ..Default::default()
+                    },
+                )
+                .into(),
+            ));
+        let actions = game.compute_player_actions(player);
+        assert_eq!(
+            game.resolved_play_route(&actions[0]),
+            Some(PlayRoute::SelfCard(0))
+        );
+        game.execute_action(&actions[0]).unwrap();
+    }
+
+    #[test]
+    fn priority_granted_sneak_opens_only_for_an_unblocked_attacker() {
+        use crate::{
+            flow::combat::{AttackTarget, CombatState},
+            state::{
+                mana::Mana,
+                permission::{PlayDuration, PlayTerms},
+            },
+        };
+        let deck = BTreeMap::from([("Gray Ogre".into(), 40)]);
+        let (mut game, player, hand) = priority_hand(deck, "Gray Ogre", PhaseKind::Combat);
+        game.state.turn.current_step = 2; // Declare blockers
+        let object = game.move_object(hand, ZoneType::Graveyard);
+        let mut grant = PlayGrant::new(
+            object,
+            player,
+            PlayDuration::ThisTurn,
+            PlayTerms {
+                cost: PlayCost::Sneak(Some(ManaCost::parse("B"))),
+                ..Default::default()
+            },
+        );
+        grant.keyword = Some(PlayKeyword::Sneak);
+        game.state.cast_permissions.grant(grant);
+        *game.state.mana_pool_mut(player) = Mana::parse("B").into();
+        let cast = Action::CastSpell {
+            player,
+            object,
+            profile: SpellProfile::Front,
+            route: None,
+            flash_cleanup_sacrifice: false,
+        };
+        assert!(!game.compute_player_actions(player).contains(&cast));
+        let attacker = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        game.state.combat = Some(Box::new(CombatState {
+            attack_targets: vec![(
+                attacker,
+                Some(AttackTarget::Player(game.next_player(player))),
+            )],
+            ..Default::default()
+        }));
+        assert!(game.compute_player_actions(player).contains(&cast));
+        game.execute_action(&cast).unwrap();
     }
 
     #[test]
@@ -3856,6 +3990,16 @@ mod identity_tests {
                 land(high, Some(0)),
                 land(high, Some(1)),
                 land(low, Some(0)),
+                land(low, Some(1)),
+                Action::PassPriority { player },
+            ]
+        );
+        game.state.turn.current_phase = PhaseKind::Ending as usize;
+        assert_eq!(
+            game.compute_player_actions(player),
+            [
+                land(grave, None),
+                land(high, Some(1)),
                 land(low, Some(1)),
                 Action::PassPriority { player },
             ]

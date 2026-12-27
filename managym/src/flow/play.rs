@@ -689,7 +689,7 @@ impl Game {
                         player,
                         object,
                         &cast,
-                        permission.is_some_and(|p| p.terms().flash),
+                        self.granted_flash(object, &cast, permission),
                         None,
                     )
             })
@@ -703,7 +703,7 @@ impl Game {
                 player,
                 object,
                 &cast,
-                permission.is_some_and(|p| p.terms().flash),
+                self.granted_flash(object, &cast, permission),
                 None,
             )
         {
@@ -1240,14 +1240,13 @@ impl Game {
                 && matches!(route, PlayRoute::Static { .. } | PlayRoute::SelfCard(_))
                 && !cast.limited_route
             {
-                let terms = permission.terms();
                 let signature = RouteCast {
                     price: self.priority_cast_terms(object, &cast, spell, Some(permission)),
                     instant_timing: self.has_instant_timing_with_flash(
                         player,
                         object,
                         &cast,
-                        terms.flash,
+                        self.granted_flash(object, &cast, Some(permission)),
                         None,
                     ),
                     alternative_cost: self.alternative_cost_available(player, object, &cast),
@@ -1291,7 +1290,7 @@ impl Game {
                 }
             }
             let (cast, permission) = zone_casts.next()?;
-            let flash = permission.as_ref().is_some_and(|p| p.terms().flash);
+            let flash = self.granted_flash(object, &cast, permission.as_ref());
             if !cleanup {
                 return Some((cast, flash));
             }
@@ -3979,6 +3978,33 @@ impl Game {
     /// The keyword a cast is recorded with (`cast_with`): its alternative
     /// cost's keyword, Warp, or the play permission's keyword.
     pub(crate) fn cast_keyword(&self, object: ObjectId, cast: &CastChoices) -> Option<PlayKeyword> {
+        self.cast_keyword_or(object, cast, || {
+            self.cast_play_permission(object, cast)
+                .as_ref()
+                .and_then(PlayPermission::keyword)
+        })
+    }
+
+    // CR 702.190a — Sneak supplies instant timing only when it is the
+    // chosen keyword. Reuse the resolved route even for alternative costs.
+    pub(super) fn granted_flash(
+        &self,
+        object: ObjectId,
+        cast: &CastChoices,
+        permission: Option<&PlayPermission<'_>>,
+    ) -> bool {
+        permission.is_some_and(|p| p.terms().flash)
+            || self.cast_keyword_or(object, cast, || {
+                permission.and_then(PlayPermission::keyword)
+            }) == Some(PlayKeyword::Sneak)
+    }
+
+    fn cast_keyword_or(
+        &self,
+        object: ObjectId,
+        cast: &CastChoices,
+        permission_keyword: impl FnOnce() -> Option<PlayKeyword>,
+    ) -> Option<PlayKeyword> {
         if cast.window_keyword.is_some() {
             return cast.window_keyword;
         }
@@ -3987,10 +4013,7 @@ impl Game {
                 .chosen_alternative(object, cast)
                 .and_then(|cost| cost.keyword()),
             Some(CastAlternative::Warp) => Some(PlayKeyword::Warp),
-            _ => self
-                .cast_play_permission(object, cast)
-                .as_ref()
-                .and_then(PlayPermission::keyword),
+            _ => permission_keyword(),
         }
     }
 

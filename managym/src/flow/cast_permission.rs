@@ -847,6 +847,7 @@ impl Game {
 
     /// Resolve the caster independently of timing and payment. Preparation follows
     /// its source, while a fixed-player grant may require continued control.
+    #[inline]
     pub(crate) fn grant_player(&self, grant: &PlayGrant) -> Option<PlayerId> {
         match grant.until {
             PlayDuration::ThisTurn
