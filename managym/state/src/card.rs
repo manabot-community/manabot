@@ -3082,7 +3082,7 @@ impl ActivatedAbilityDefinition {
     /// Whether the payment engine runs this activation inline, adding its
     /// mana without using the stack ([`Self::mana_parts`]).
     pub fn pays_inline(&self) -> bool {
-        self.mana_parts().is_some()
+        self.mana_parts().is_some() || self.hand_exile_mana().is_some()
     }
 
     /// CR 605.1a: not a loyalty ability, no target, could add mana as it

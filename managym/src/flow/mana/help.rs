@@ -242,6 +242,7 @@ impl Game {
             HelpSource::Fixed(permissions.help),
             permissions,
             self.payment_life_owed(player),
+            self.current_hand_mana(player),
             None,
             None,
             None,
@@ -259,12 +260,14 @@ impl Game {
         source: HelpSource<'_>,
         permissions: CostPermissionContext,
         life: LifeCost,
+        hand: Option<HandMana>,
         sacrifice: Option<(&[PermanentId], usize, bool)>,
         graveyard: Option<GraveyardExile>,
         tapped_return: Option<TappedReturn>,
         taps: Option<(&[PermanentId], usize)>,
     ) -> bool {
         if sacrifice.is_none()
+            && hand.is_none()
             && graveyard.is_none()
             && tapped_return.is_none()
             && taps.is_none()
@@ -276,10 +279,11 @@ impl Game {
             }
         }
         let help = permissions.help.for_remaining_cost(cost);
-        let model = self.payment_model_with_help(
+        let model = self.payment_model_for_cost(
             player,
             None,
             source.for_remaining_cost(cost),
+            hand,
             graveyard,
             tapped_return,
             sacrifice.is_some(),

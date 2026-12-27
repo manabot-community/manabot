@@ -2047,7 +2047,7 @@ impl Game {
             )
     }
 
-    fn hand_cost_candidates(
+    pub(super) fn hand_cost_candidates(
         &self,
         player: PlayerId,
         source: ObjectId,
@@ -2998,7 +2998,9 @@ impl Game {
     ) -> Vec<ObjectId> {
         match payment.owed.first() {
             Some(component @ CostComponent::ExileFromHand { .. }) => {
-                self.announced_cost_objects(player, payment, component)
+                let mut cards = self.announced_cost_objects(player, payment, component);
+                self.retain_payable_hand_choices(player, payment, &mut cards);
+                cards
             }
             _ => Vec::new(),
         }
@@ -3468,7 +3470,7 @@ impl Game {
             .paid_as(How::Discarded)
             .chain(payment.receipt.reserved_hand_exiles())
             .collect();
-        match &payment.operation {
+        let mut cards = match &payment.operation {
             Operation::Spell { object, cast, .. } => {
                 let asker = Asker::PendingSpell(cast.spell(&self.state[*object]));
                 let mut slots = payment.owed.iter().flat_map(|part| {
@@ -3504,7 +3506,9 @@ impl Game {
                 .filter(|object| !chosen.contains(object))
                 .collect()
             }
-        }
+        };
+        self.retain_payable_hand_choices(player, payment, &mut cards);
+        cards
     }
 
     fn removable_counters<'a>(
@@ -5753,7 +5757,7 @@ fn excluded_tap_source<A>(
 }
 
 /// Whether every slot can take a distinct, unreserved candidate.
-fn every_slot_fills<T: Copy + PartialEq>(slots: &[Vec<T>], reserved: Option<T>) -> bool {
+pub(super) fn every_slot_fills<T: Copy + PartialEq>(slots: &[Vec<T>], reserved: Option<T>) -> bool {
     match slots {
         [] => return true,
         [only] => return only.iter().any(|&candidate| Some(candidate) != reserved),

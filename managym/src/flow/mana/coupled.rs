@@ -16,6 +16,7 @@ pub(super) struct CoupledPayment<'a> {
     mana_abilities_closed: bool,
     pub(super) reservations: Vec<SourceReservation>,
     help: HelpSource<'a>,
+    pub(super) hand: Option<HandMana>,
     /// Graveyard cards the cost exiles after its mana that the mana
     /// abilities must put there first (CR 601.2g-h).
     pub(super) graveyard: Option<GraveyardExile>,
@@ -50,6 +51,7 @@ impl HelpedCost {
 #[derive(Clone)]
 pub(super) enum PaymentCandidate<Production = (PermanentId, ManaActivationKind)> {
     Produce(Production),
+    ActivateCard(ObjectId, usize),
     /// A permanent selected for a tap or sacrifice cost.
     Chosen(PermanentId),
     HelpTap(PermanentId, TapPayment),
@@ -72,7 +74,11 @@ impl PaymentModel<'_> {
     /// those taps cannot alter the board that prices or produces mana.
     pub(super) fn exact_tap_model(&self) -> Option<Self> {
         let coupled = self.coupled.as_ref()?;
-        if coupled.ordered_taps || coupled.graveyard.is_some() || coupled.tapped_return.is_some() {
+        if coupled.hand.is_some()
+            || coupled.ordered_taps
+            || coupled.graveyard.is_some()
+            || coupled.tapped_return.is_some()
+        {
             return None;
         }
         Some(Self {
@@ -175,6 +181,7 @@ impl<'a> CoupledPayment<'a> {
         profile: BoardArithmeticProfile,
         source: HelpSource<'a>,
         scan: &ScannedSources,
+        hand: Option<HandMana>,
         graveyard: Option<GraveyardExile>,
         tapped_return: Option<TappedReturn>,
         mana_abilities_closed: bool,
@@ -200,7 +207,12 @@ impl<'a> CoupledPayment<'a> {
                         .any(|decision| upfront_mutates(game, profile, help, decision))
                 });
         let coupled = Self::activations_coupled(game, player, profile, help, scan);
-        if !(ordered_taps || graveyard.is_some() || tapped_return.is_some() || coupled) {
+        if !(hand.is_some()
+            || ordered_taps
+            || graveyard.is_some()
+            || tapped_return.is_some()
+            || coupled)
+        {
             return None;
         }
         Some(Box::new(Self {
@@ -210,6 +222,7 @@ impl<'a> CoupledPayment<'a> {
             mana_abilities_closed,
             reservations: Vec::new(),
             help: source,
+            hand,
             graveyard,
             tapped_return,
         }))
@@ -230,7 +243,7 @@ impl<'a> CoupledPayment<'a> {
         activation_mutates || game.life_to_mana_permission(player).is_some()
     }
 
-    pub(super) fn can_pay_life_to_add_mana(&self, obligations: &[Obligation]) -> bool {
+    pub(super) fn mana_abilities_open(&self, obligations: &[Obligation]) -> bool {
         !self.mana_abilities_closed
             && !matches!(obligations.first(), Some(Obligation::Helped(helped))
                 if !helped.permissions.stage.mana_abilities_open())
@@ -238,6 +251,7 @@ impl<'a> CoupledPayment<'a> {
 
     fn needs_coupled_mana(&self, sources: &[ManaSource], profile: BoardArithmeticProfile) -> bool {
         self.ordered_taps
+            || self.hand.is_some()
             || self.graveyard.is_some()
             || self.game.life_to_mana_permission(self.player).is_some()
             || any_activation_mutates(sources, profile, self.help.live(self.game, self.player))
@@ -292,7 +306,7 @@ impl<'a> CoupledPayment<'a> {
         pool: &Mana,
         obligations: &[Obligation],
     ) -> bool {
-        if self.game.state.suspended_decision.is_some()
+        if self.hand.is_some() || self.game.state.suspended_decision.is_some()
             || self.game.life_to_mana_permission(self.player).is_some()
             // Pending production is absent from both the pool and remaining sources.
             || obligations.iter().any(|o| matches!(o, Obligation::Output { .. }))
@@ -461,7 +475,7 @@ impl<'a> CoupledPayment<'a> {
                 .map(|source| u64::from(source.direct_tap(cost, Taps::Any).worth()))
                 .sum::<u64>();
         supply < u64::from(cost.generic_requirement())
-            && self.fixed_sources(|ability| !ability.pays_inline())
+            && self.fixed_sources(|ability| ability.mana_parts().is_none())
     }
 
     /// Inspect the underlying rules on both seats, including grants and mana
@@ -546,6 +560,7 @@ impl<'a> CoupledPayment<'a> {
         if choice.remaining != 1
             || !matches!(choice.how, How::Sacrificed | How::Tapped)
             || fee.mana_value != 0
+            || self.hand.is_some()
             || self.graveyard.is_some()
             || self.tapped_return.is_some()
         {
@@ -921,6 +936,10 @@ impl CoupledSearch<'_, '_> {
         let player = self.payment.player;
         let mut obligations = Cow::Borrowed(obligations);
         match candidate {
+            PaymentCandidate::ActivateCard(object, index) => {
+                let mana = game.hand_mana_output(player, object, index)?;
+                game.exile_for_hand_mana(player, object, &mana).ok()?;
+            }
             PaymentCandidate::Produce((permanent, ManaActivationKind::Activated(ability))) => {
                 game.begin_mana_activation(player, permanent, ability);
             }
@@ -1168,6 +1187,19 @@ impl CoupledSearch<'_, '_> {
         let player = self.payment.player;
         let game = input.as_ref()?;
         let pool = game.state.players[player.0].mana_pool.mana();
+        // A native activation may have discarded cards or exiled a source.
+        // No later mana step can use a card already lost from these slots.
+        if let Some(hand) = &self.payment.hand {
+            if !hand.slots.is_empty() {
+                let mut slots = hand.slots.clone();
+                for slot in &mut slots {
+                    slot.retain(|&id| game.state.zones.contains(id, ZoneType::Hand, player));
+                }
+                if !crate::flow::payment::every_slot_fills(&slots, None) {
+                    return None;
+                }
+            }
+        }
         let mut fee_purpose: &[SpendingContext] = &[];
         if let Some(suspended) = &game.state.suspended_decision {
             if self.prefix_taps.is_some()
@@ -1329,12 +1361,12 @@ impl CoupledSearch<'_, '_> {
         }
         let life_to_mana = self.policy == SourcePolicy::All
             && self.prefix_taps.is_none()
-            && self.payment.can_pay_life_to_add_mana(obligations)
+            && self.payment.mana_abilities_open(obligations)
             && game.life_to_mana_permission(player).is_some();
         // CR 605.3b. With an empty pool a chain of upfront fees needs
         // a first producer. No activation has resolved yet, so only the
         // price of starting matters, irrespective of eventual output.
-        if funding && pool.total() == 0 && !life_to_mana {
+        if funding && pool.total() == 0 && !life_to_mana && self.payment.hand.is_none() {
             let board = game.layer_board();
             if board.play_rules[player.0]
                 .activation_cost_modifiers
@@ -1482,6 +1514,18 @@ impl CoupledSearch<'_, '_> {
             && self.payment.graveyard.is_none()
             && self.payment.tapped_return.is_none()
             && help.delve.is_none();
+        let useful_mana = |output: &Mana| {
+            obligations.iter().any(|obligation| match obligation {
+                Obligation::Pay { cost, .. } => output.usable_total(cost) > 0,
+                Obligation::Helped(helped) => output.usable_total(&helped.cost) > 0,
+                _ => false,
+            }) || model.sources.iter().any(|source| {
+                source
+                    .abilities
+                    .iter()
+                    .any(|fee| fee.cost.mana_value > 0 && output.usable_total(&fee.cost) > 0)
+            })
+        };
         let useful_output = |ability: &ManaActivation| {
             if !inert_board
                 || ability.facts.rule_source
@@ -1491,18 +1535,7 @@ impl CoupledSearch<'_, '_> {
             {
                 return true;
             }
-            ability.outputs.iter().any(|output| {
-                obligations.iter().any(|obligation| match obligation {
-                    Obligation::Pay { cost, .. } => output.usable_total(cost) > 0,
-                    Obligation::Helped(helped) => output.usable_total(&helped.cost) > 0,
-                    _ => false,
-                }) || model.sources.iter().any(|source| {
-                    source
-                        .abilities
-                        .iter()
-                        .any(|fee| fee.cost.mana_value > 0 && output.usable_total(&fee.cost) > 0)
-                })
-            })
+            ability.outputs.iter().any(useful_mana)
         };
         for (index, (source, (fixed, roles))) in model
             .sources
@@ -1612,6 +1645,33 @@ impl CoupledSearch<'_, '_> {
                 }
             }
         }
+        if let Some(hand) = self.payment.hand.as_ref().filter(|_| {
+            production_allowed && all_sources && self.payment.mana_abilities_open(obligations)
+        }) {
+            let mut seen = Vec::new();
+            for &(object, index) in &hand.sources {
+                let Some(output) = game.hand_mana_output(player, object, index) else {
+                    continue;
+                };
+                if inert_board && !useful_mana(&output) {
+                    continue;
+                }
+                if seen
+                    .iter()
+                    .any(|&(other, i)| index == i && hand.equivalent(game, object, other))
+                {
+                    continue;
+                }
+                seen.push((object, index));
+                if let Some(path) = self.after(
+                    fork_for_payment(game),
+                    obligations,
+                    PaymentCandidate::ActivateCard(object, index),
+                ) {
+                    return Some(prepend(PaymentStep::ActivateCard(object, index), path));
+                }
+            }
+        }
         if funding {
             return None;
         }
@@ -1707,6 +1767,7 @@ impl CoupledSearch<'_, '_> {
             })
             || self.payment.graveyard.is_some()
             || self.payment.tapped_return.is_some()
+            || self.payment.hand.is_some()
             || game.life_to_mana_permission(player).is_some()
             || game.state.suspended_decision.as_ref()?.decisions().count() != 1
         {

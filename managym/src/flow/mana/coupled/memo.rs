@@ -14,7 +14,7 @@ struct CoupledMemoKey {
     arrivals: Vec<(ObjectId, GraveyardArrival)>,
     damage: crate::flow::turn::DamageHistory,
     effects: crate::state::effect::EffectRecords,
-    zones: [[Vec<ObjectId>; 2]; 2],
+    zones: [[Vec<ObjectId>; 2]; 3],
     pool: Mana,
     obligations: Vec<Obligation>,
     continuation: Option<Box<SuspendedResolution>>,
@@ -23,7 +23,7 @@ struct CoupledMemoKey {
 
 #[derive(Default)]
 struct MemoScratch {
-    zones: [[Vec<ObjectId>; 2]; 2],
+    zones: [[Vec<ObjectId>; 2]; 3],
     arrivals: Vec<(ObjectId, GraveyardArrival)>,
 }
 
@@ -32,7 +32,7 @@ struct Probe<'a> {
     pool: &'a Mana,
     obligations: &'a [Obligation],
     prefix_taps: Option<usize>,
-    zones: &'a [[Vec<ObjectId>; 2]; 2],
+    zones: &'a [[Vec<ObjectId>; 2]; 3],
     arrivals: &'a [(ObjectId, GraveyardArrival)],
 }
 
@@ -45,10 +45,10 @@ impl MemoScratch {
         prefix_taps: Option<usize>,
     ) -> Probe<'a> {
         let state = &game.state;
-        for (seats, zone) in self
-            .zones
-            .iter_mut()
-            .zip([ZoneType::Graveyard, ZoneType::Exile])
+        for (seats, zone) in
+            self.zones
+                .iter_mut()
+                .zip([ZoneType::Graveyard, ZoneType::Exile, ZoneType::Hand])
         {
             for (seat, objects) in seats.iter_mut().enumerate() {
                 objects.clear();

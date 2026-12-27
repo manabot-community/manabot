@@ -775,9 +775,7 @@ fn every_authored_mana_ability_pays_inline() {
                 return;
             };
             self.seen += 1;
-            // A hand-exile mana ability resolves inside its activation instead.
-            let inline = ability.pays_inline() || ability.hand_exile_mana().is_some();
-            if ability.is_mana_ability() != inline {
+            if ability.is_mana_ability() != ability.pays_inline() {
                 self.disagreeing.push(format!(
                     "{}: costs {:?}, effects {:?}",
                     self.card, ability.costs, ability.effects

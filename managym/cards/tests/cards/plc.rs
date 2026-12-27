@@ -519,18 +519,96 @@ fn urborg_and_yavimaya_grant_separate_mana_choices_not_additive_mana() {
 /// it, with no land on the battlefield (CR 605.3b).
 #[test]
 fn simian_spirit_guide_mana_pays_for_a_spell_without_lands() {
+    use managym::state::player::{ManaFloats, ManaPayment};
+    for mode in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            "Simian Spirit Guide",
+            "Lightning Bolt",
+        ]);
+        s.game_mut().mana_floats[0] = ManaFloats::Off;
+        s.game_mut().mana_payment[0] = mode;
+        s.game_mut().skip_trivial = false;
+        let guide = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!s.action_space().actions.iter().any(|a| matches!(a, managym::agent::action::Action::ActivateCardAbility { object, .. } if *object == guide)));
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        if mode == ManaPayment::Manual {
+            let index = s.action_space().actions.iter().position(|a| matches!(a,
+                managym::agent::action::Action::ActivateCardAbility { object, .. } if *object == guide))
+                .expect("inline hand mana");
+            s.step_action(index);
+        }
+        assert_eq!(zone_of(&s, guide), Some(ZoneType::Exile));
+        assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 0);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+    }
+}
+
+#[test]
+fn simian_spirit_guide_can_pay_for_another_copy_but_not_itself() {
+    use crate::support::play::{cast_card, castable};
+    let mut s = crate::support::game::five_color_unfunded_setup(&["Simian Spirit Guide"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Forest");
+    }
+    let first = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
+    assert!(!castable(&mut s, first));
+    let second = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
+    cast_card(&mut s, first);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Stack));
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Exile));
+}
+
+#[test]
+fn simian_spirit_guide_cannot_pay_both_the_discard_and_the_red_pip() {
+    use crate::support::play::{cast_card, castable};
+    use managym::agent::action::Action;
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Simian Spirit Guide",
+        "Thrill of Possibility",
+    ]);
+    s.game_mut().skip_trivial = false;
+    s.force_permanent_on_battlefield(0, "Forest");
+    let spell = force_new_card_in_hand(&mut s, 0, "Thrill of Possibility");
+    force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
+    assert!(!castable(&mut s, spell));
+    let discard = force_new_card_in_hand(&mut s, 0, "Island");
+    cast_card(&mut s, spell);
+    assert!(
+        matches!(s.action_space().actions.as_slice(), [Action::SelectCard { object, .. }] if *object == discard)
+    );
+}
+
+#[test]
+fn simian_spirit_guide_cannot_pay_both_the_pitch_and_thalias_tax() {
+    use crate::support::play::castable;
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Simian Spirit Guide",
+        "Pyrokinesis",
+        "Lightning Bolt",
+        "Thalia, Guardian of Thraben",
+    ]);
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let spell = force_new_card_in_hand(&mut s, 0, "Pyrokinesis");
+    force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
+    assert!(!castable(&mut s, spell));
+    force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(castable(&mut s, spell));
+}
+
+#[test]
+fn simian_spirit_guide_auto_prefers_a_mountain() {
     let mut s =
         crate::support::game::five_color_unfunded_setup(&["Simian Spirit Guide", "Lightning Bolt"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
     let guide = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
-    activate_card(&mut s, guide, 0);
-    assert_eq!(zone_of(&s, guide), Some(ZoneType::Exile));
-    assert!(s.game().state.stack_objects.is_empty());
-    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 1);
     cast(&mut s, "Lightning Bolt");
-    assert!(s.choose_target(managym::state::game_object::Target::Player(
-        managym::state::game_object::PlayerId(1)
-    )));
-    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 0);
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    assert_eq!(zone_of(&s, guide), Some(ZoneType::Hand));
+    assert!(s.game().state.permanents[mountain].as_ref().unwrap().tapped);
     assert_eq!(s.game().state.stack_objects.len(), 1);
 }
 
@@ -570,6 +648,7 @@ fn simian_spirit_guide_activation_is_a_mana_ability_and_the_hand_stays_private()
     use managym::agent::observation::Observation;
     use managym::state::game_object::PlayerId;
     let mut s = five_color_setup(&["Simian Spirit Guide"]);
+    s.game_mut().mana_floats = [managym::state::player::ManaFloats::All; 2];
     let guide = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
     s.game_mut().scenario_refresh_priority().unwrap();
     let mine = Observation::for_player(s.game(), PlayerId(0));
@@ -596,6 +675,7 @@ fn simian_spirit_guide_hand_mana_obeys_activation_locks() {
         (Modification::CantCastOrActivate, false),
     ] {
         let mut s = five_color_setup(&["Simian Spirit Guide"]);
+        s.game_mut().mana_floats = [managym::state::player::ManaFloats::All; 2];
         let guide = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
         crate::support::game::player_effect(&mut s, 0, lock.clone(), EffectDuration::EndOfTurn);
         s.game_mut().scenario_refresh_priority().unwrap();
@@ -612,6 +692,7 @@ fn simian_spirit_guide_hand_mana_obeys_activation_locks() {
 #[test]
 fn simian_spirit_guide_activation_keeps_priority_with_the_activator() {
     let mut s = five_color_setup(&["Simian Spirit Guide"]);
+    s.game_mut().mana_floats = [managym::state::player::ManaFloats::All; 2];
     let guide = force_new_card_in_hand(&mut s, 1, "Simian Spirit Guide");
     s.game_mut().scenario_refresh_priority().unwrap();
     let step = s.current_step();
