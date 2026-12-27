@@ -2089,6 +2089,7 @@ impl Game {
                     cast_from: spell.cast_from,
                     cast_keyword: lki.spent.cast_keyword(),
                     gift_recipient: spell.gift_recipient,
+                    cast_spell: self.spell_was_cast(&spell).then_some(spell.object),
                 });
                 let object = spell.object;
                 self.retain_departed_spell(spell);
