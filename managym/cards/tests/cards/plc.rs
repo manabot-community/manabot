@@ -614,3 +614,20 @@ fn simian_spirit_guide_hand_mana_obeys_activation_locks() {
         assert_eq!(listed, offered, "{lock:?}");
     }
 }
+
+/// CR 117.3c, 605.3b: activating the hand mana ability does not use priority,
+/// so the activating player still holds it and may cast with the mana
+/// (follow-up for payment windows: Work 9ef950d4).
+#[test]
+fn simian_spirit_guide_activation_keeps_priority_with_the_activator() {
+    let mut s = five_color_setup(&["Simian Spirit Guide"]);
+    let guide = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let before = s.action_space().player;
+    activate_card(&mut s, guide, 0);
+    assert_eq!(s.action_space().player, before);
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::Priority
+    );
+}

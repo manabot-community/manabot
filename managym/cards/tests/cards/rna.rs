@@ -1005,6 +1005,39 @@ fn tithe_taker_leaves_a_flying_spirit_when_it_dies() {
     assert_eq!((c.power, c.toughness), (1, 1));
 }
 
+/// Oracle ruling: blockers are declared simultaneously, so the afterlife Spirit
+/// made when a blocking Tithe Taker dies in combat damage is not blocking, and
+/// the attacker it blocked stays blocked and deals no damage to the defender
+/// (CR 506.4, 509.1h).
+#[test]
+fn tithe_taker_dying_in_combat_leaves_a_spirit_that_is_not_blocking() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Tithe Taker", "Gray Ogre"]);
+    s.game_mut().skip_trivial = true;
+    s.allow_priority_floats();
+    s.force_permanent_on_battlefield(0, "Tithe Taker");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::DeclareBlockers);
+    s.declare_block();
+    let life = s.game().state.players[0].life;
+    s.advance_to_active_step(1, StepKind::EndOfCombat);
+    assert!(s.battlefield_permanents_named(0, "Tithe Taker").is_empty());
+    let spirits = s.battlefield_permanents_named(0, "Spirit Token");
+    assert_eq!(spirits.len(), 1);
+    assert_eq!(
+        s.game().state.players[0].life,
+        life,
+        "the Ogre stays blocked"
+    );
+}
+
 /// Tithe Taker taxes activated abilities an opponent activates during its
 /// controller's turn, even ones that cost no mana (2019 ruling: {1} plus
 /// non-mana costs), but never mana abilities (CR 605.1a) and never
