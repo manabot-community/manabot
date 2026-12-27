@@ -169,8 +169,11 @@ impl StateReads {
                 | SourceRelation::PowerAtMostSource,
             ) => POWER,
             Some(SourceRelation::NamesakeOfLegendaryYouControl) => NAME | SUPERTYPES,
-            Some(SourceRelation::NamesakeOfTokenYouControl) => NAME,
-            Some(SourceRelation::Other | SourceRelation::This) => 0,
+            Some(
+                SourceRelation::NamesakeOfTokenYouControl
+                | SourceRelation::NamesakeOfRoomYouControl,
+            ) => NAME,
+            Some(SourceRelation::Other | SourceRelation::This | SourceRelation::Attached) => 0,
         };
         if p.named.is_some() {
             fields |= NAME;
@@ -612,6 +615,9 @@ impl StateReads {
             }
             StaticScope::AttackingEnchantedPlayer => self.facts.include(FactMask::COMBAT),
             StaticScope::SpellsYouControl(p) => self.predicate(p),
+            StaticScope::YourCreaturesAndCreatureCards => {
+                self.predicate(&CardPredicate::creature())
+            }
             StaticScope::This | StaticScope::Attached | StaticScope::AllObjects => {}
         }
     }

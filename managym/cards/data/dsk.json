@@ -65,6 +65,112 @@
     "text_box": "This spell can't be countered.\nTrample, haste\nDelirium — {2}{G}{G}: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only if there are four or more card types among cards in your graveyard and only as a sorcery."
   },
   {
+    "key": "dsk.baseball_bat",
+    "scryfall_id": "438accb1-6d2c-4710-adeb-df4301a7b8f1",
+    "name": "Baseball Bat",
+    "mana_cost": "{W}{G}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Attach", "attachment": "This", "what": "Target"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": "Attached",
+            "per": "Object",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [{"effect": "Tap", "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{3}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +1/+1.\nWhenever equipped creature attacks, tap up to one target creature.\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
+    "key": "dsk.bear_trap",
+    "scryfall_id": "e27c27d6-dc3a-4420-bb35-d97dc216e002",
+    "name": "Bear Trap",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "keywords": ["flash"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "DealDamage", "amount": 3, "what": "Target"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Flash\n{3}, {T}, Sacrifice this artifact: It deals 3 damage to target creature."
+  },
+  {
     "key": "dsk.beastie_beatdown",
     "scryfall_id": "5f889c95-46af-4fd9-aff2-573d5384fd58",
     "name": "Beastie Beatdown",
@@ -200,6 +306,66 @@
     "text_box": "{T}: Add {B}.\n{T}: Add {R}. Activate only if you control a Swamp or a Mountain."
   },
   {
+    "key": "dsk.bottomless_pool",
+    "scryfall_id": "606fe87c-d17b-4fa7-8e82-e7002d8229ef",
+    "name": "Bottomless Pool // Locker Room",
+    "types": ["Enchantment"],
+    "subtypes": ["Room"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Bottomless Pool",
+          "mana_cost": "{U}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "UnlocksDoor", "door": "left_door_unlocked"},
+                "program": [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                      "max": 1
+                    },
+                    "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+                  }
+                ]
+              }
+            }
+          ],
+          "text_box": "When you unlock this door, return up to one target creature to its owner's hand.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        },
+        "right": {
+          "name": "Locker Room",
+          "mana_cost": "{4}{U}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {
+                  "when": "DealsCombatDamage",
+                  "subject": {
+                    "Matching": {
+                      "whose": {"controlled_by": "You"},
+                      "predicate": {"card_type": "Creature"}
+                    }
+                  },
+                  "to": "AnyPlayer",
+                  "per": "Batch"
+                },
+                "program": [{"effect": "DrawCards", "count": 1}]
+              }
+            }
+          ],
+          "text_box": "Whenever one or more creatures you control deal combat damage to a player, draw a card.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        }
+      }
+    }
+  },
+  {
     "key": "dsk.break_down_the_door",
     "scryfall_id": "209e9bbc-a15d-47fc-b149-6b0c57dd09ea",
     "name": "Break Down the Door",
@@ -258,6 +424,75 @@
       }
     ],
     "text_box": "The owner of target artifact or enchantment an opponent controls shuffles it into their library. You may shuffle up to four target cards from your graveyard into your library."
+  },
+  {
+    "key": "dsk.central_elevator",
+    "scryfall_id": "e548befc-4cd4-46be-951f-045452261cda",
+    "name": "Central Elevator // Promising Stairs",
+    "types": ["Enchantment"],
+    "subtypes": ["Room"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Central Elevator",
+          "mana_cost": "{3}{U}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "UnlocksDoor", "door": "left_door_unlocked"},
+                "program": [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Library"},
+                    "predicate": {
+                      "none_of": [{"source_relation": "NamesakeOfRoomYouControl"}],
+                      "subtype": "Room"
+                    },
+                    "max": 1,
+                    "effects": [
+                      {"effect": "Reveal", "what": "Selected"},
+                      {"effect": "Move", "what": "Selected", "to": "Hand"},
+                      "ShuffleLibrary"
+                    ],
+                    "if_declined": ["ShuffleLibrary"]
+                  }
+                ]
+              }
+            }
+          ],
+          "text_box": "When you unlock this door, search your library for a Room card that doesn't have the same name as a Room you control, reveal it, put it into your hand, then shuffle.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        },
+        "right": {
+          "name": "Promising Stairs",
+          "mana_cost": "{2}{U}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+                "program": [
+                  {"effect": "Surveil", "count": 1},
+                  {
+                    "effect": "If",
+                    "condition": {
+                      "if": "ControlsDistinctNamesAtLeast",
+                      "count": 8,
+                      "predicate": {"subtype": "Room"},
+                      "split_names": true
+                    },
+                    "then": ["WinGame"]
+                  }
+                ]
+              }
+            }
+          ],
+          "text_box": "At the beginning of your upkeep, surveil 1. You win the game if there are eight or more different names among unlocked doors of Rooms you control.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        }
+      }
+    }
   },
   {
     "key": "dsk.chainsaw",
@@ -327,6 +562,55 @@
       }
     ],
     "text_box": "When this Equipment enters, it deals 3 damage to up to one target creature.\nWhenever one or more creatures die, put a rev counter on this Equipment.\nEquipped creature gets +X/+0, where X is the number of rev counters on this Equipment.\nEquip {3}"
+  },
+  {
+    "key": "dsk.charred_foyer",
+    "scryfall_id": "a128e6d1-b90f-45a1-b587-f8c29bd0ec8c",
+    "name": "Charred Foyer // Warped Space",
+    "types": ["Enchantment"],
+    "subtypes": ["Room"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Charred Foyer",
+          "mana_cost": "{3}{R}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+                "program": [
+                  {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+                  {
+                    "effect": "GrantPlay",
+                    "what": "Moved",
+                    "until": "ThisTurn",
+                    "terms": {"play_lands": true}
+                  }
+                ]
+              }
+            }
+          ],
+          "text_box": "At the beginning of your upkeep, exile the top card of your library. You may play it this turn.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        },
+        "right": {
+          "name": "Warped Space",
+          "mana_cost": "{4}{R}{R}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "statics": [
+            {
+              "static": "SpellsHaveAlternative",
+              "origin": "Exile",
+              "once_each_turn": true,
+              "cost": {"Pay": {"cost": {"Mana": "{0}"}}}
+            }
+          ],
+          "text_box": "Once each turn, you may pay {0} rather than pay the mana cost for a spell you cast from exile.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        }
+      }
+    }
   },
   {
     "key": "dsk.clockwork_percussionist",
@@ -416,6 +700,49 @@
     "text_box": "Look at the top four cards of your library. Put one of them into your hand and the rest into your graveyard. You gain 3 life."
   },
   {
+    "key": "dsk.conductive_machete",
+    "scryfall_id": "1cf37c1a-096b-4306-97cf-bc4d4c47d4a1",
+    "name": "Conductive Machete",
+    "mana_cost": "{4}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": ["ManifestDread", {"effect": "Attach", "attachment": "This", "what": "Moved"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{4}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 1}}]
+      }
+    ],
+    "text_box": "When this Equipment enters, manifest dread, then attach this Equipment to that creature.\nEquipped creature gets +2/+1.\nEquip {4}"
+  },
+  {
     "key": "dsk.coordinated_clobbering",
     "scryfall_id": "d498cd5d-5807-4297-bc8a-c0941f2f5ce2",
     "name": "Coordinated Clobbering",
@@ -458,6 +785,152 @@
       }
     ],
     "text_box": "Tap one or two target untapped creatures you control. They each deal damage equal to their power to target creature an opponent controls."
+  },
+  {
+    "key": "dsk.cracked_skull",
+    "scryfall_id": "7616ad5e-ed30-4876-8743-6f0f9f143ea1",
+    "name": "Cracked Skull",
+    "mana_cost": "{2}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1}
+            },
+            {
+              "effect": "LookAt",
+              "what": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"}
+            },
+            {
+              "effect": "SelectCards",
+              "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
+              "predicate": {"none_of": [{"card_type": "Land"}]},
+              "max": 1,
+              "effects": [{"effect": "DiscardCards", "what": "Selected"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "IsDealtDamage", "subject": "Attached"},
+          "program": [{"effect": "Destroy", "what": "Attached"}]
+        }
+      }
+    ],
+    "text_box": "Enchant creature\nWhen this Aura enters, look at target player's hand. You may choose a nonland card from it. That player discards that card.\nWhen enchanted creature is dealt damage, destroy it."
+  },
+  {
+    "key": "dsk.cursed_recording",
+    "scryfall_id": "5aacedd1-de6b-4485-891e-0283ef33f3d4",
+    "name": "Cursed Recording",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "time", "amount": 1},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "This", "property": {"Counters": "time"}},
+                "op": "Ge",
+                "right": 7
+              },
+              "then": [
+                {
+                  "effect": "RemoveCounters",
+                  "from": "This",
+                  "count": {"value": "Property", "of": "This", "property": {"Counters": "time"}},
+                  "chosen": "time"
+                },
+                {"effect": "DealDamage", "amount": 20, "what": {"Players": "You"}}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {
+              "Whenever": {
+                "when": "Casts",
+                "who": "You",
+                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+              }
+            },
+            "frequency": "Once",
+            "expiry": "ThisTurn",
+            "program": ["CopyTriggeringObject"]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever you cast an instant or sorcery spell, put a time counter on this artifact. Then if there are seven or more time counters on it, remove those counters and it deals 20 damage to you.\n{T}: When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy."
+  },
+  {
+    "key": "dsk.cursed_windbreaker",
+    "scryfall_id": "f651e216-f9da-4696-8a1d-6d674e9044c0",
+    "name": "Cursed Windbreaker",
+    "mana_cost": "{2}{U}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": ["ManifestDread", {"effect": "Attach", "attachment": "This", "what": "Moved"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{3}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {"static": "Continuous", "scope": "Attached", "modifications": [{"AddKeywords": ["flying"]}]}
+    ],
+    "text_box": "When this Equipment enters, manifest dread, then attach this Equipment to that creature.\nEquipped creature has flying.\nEquip {3}"
   },
   {
     "key": "dsk.demonic_counsel",
@@ -561,6 +1034,43 @@
     "text_box": "When this Equipment enters, manifest dread, then attach this Equipment to that creature.\nEquipped creature gets +2/+2 and has deathtouch and lifelink.\nEquip—Sacrifice a creature."
   },
   {
+    "key": "dsk.disturbing_mirth",
+    "scryfall_id": "f79b0c5d-6823-439c-a011-8b9bf424bdad",
+    "name": "Disturbing Mirth",
+    "mana_cost": "{B}{R}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_types_any": ["Creature", "Enchantment"]
+                },
+                "except": "This"
+              },
+              "optional": true
+            },
+            {"effect": "If", "condition": "Moved", "then": [{"effect": "DrawCards", "count": 2}]}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Sacrificed", "subject": "This"},
+          "program": ["ManifestDread"]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, you may sacrifice another enchantment or creature. If you do, draw two cards.\nWhen you sacrifice this enchantment, manifest dread."
+  },
+  {
     "key": "dsk.dont_make_a_sound",
     "scryfall_id": "b5f42e59-7315-41cb-9c41-346e44f0c5fb",
     "name": "Don't Make a Sound",
@@ -610,6 +1120,33 @@
       }
     ],
     "text_box": "Delirium — This spell costs {2} less to cast as long as there are four or more card types among cards in your graveyard.\nDestroy target nonland permanent."
+  },
+  {
+    "key": "dsk.duskmourns_domination",
+    "scryfall_id": "1d96dbc9-c2fd-42c1-9d55-5c14fa1c1c6f",
+    "name": "Duskmourn's Domination",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          "Control",
+          {"ModifyPt": {"power": -3, "toughness": 0}},
+          "LoseAllAbilities"
+        ]
+      }
+    ],
+    "text_box": "Enchant creature\nYou control enchanted creature.\nEnchanted creature gets -3/-0 and loses all abilities."
   },
   {
     "key": "dsk.emerge_from_the_cocoon",
@@ -1053,6 +1590,48 @@
     "text_box": "Flash\nVigilance\nWhen this creature enters, tap target creature an opponent controls and put a stun counter on it.\n{1}{U}, {T}: Shuffle this creature and target creature with a stun counter on it into their owners' libraries."
   },
   {
+    "key": "dsk.found_footage",
+    "scryfall_id": "b12eb087-762e-4e7d-a6e0-f48df603b7c7",
+    "name": "Found Footage",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "subtypes": ["Clue"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{2}",
+        "effects": [{"effect": "Surveil", "count": 2}, {"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "statics": ["LookAtOpponentFaceDownCreatures"],
+    "text_box": "You may look at face-down creatures your opponents control any time.\n{2}, Sacrifice this artifact: Surveil 2, then draw a card. (To surveil 2, look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
+  },
+  {
+    "key": "dsk.frantic_strength",
+    "scryfall_id": "bbd9d35d-7fd0-4193-9f7e-b8a59fae4ac5",
+    "name": "Frantic Strength",
+    "mana_cost": "{2}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "keywords": ["flash"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      },
+      {"static": "KeywordGrant", "scope": "Attached", "keywords": ["trample"]}
+    ],
+    "text_box": "Flash\nEnchant creature\nEnchanted creature gets +2/+2 and has trample."
+  },
+  {
     "key": "dsk.get_out",
     "scryfall_id": "5d9471c8-2db9-4ce3-a1e5-42b85134cb8e",
     "name": "Get Out",
@@ -1247,6 +1826,49 @@
     "text_box": "Draw two cards. Create a 1/1 white Glimmer enchantment creature token."
   },
   {
+    "key": "dsk.glimmerlight",
+    "scryfall_id": "1071691c-5c65-42d4-ac96-d302185ca678",
+    "name": "Glimmerlight",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.glimmer", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "When this Equipment enters, create a 1/1 white Glimmer enchantment creature token.\nEquipped creature gets +1/+1.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
     "key": "dsk.gloomlake_verge",
     "scryfall_id": "83f510b7-4cbd-4883-9c26-c8824bc668ac",
     "name": "Gloomlake Verge",
@@ -1311,6 +1933,188 @@
       }
     ],
     "text_box": "As an additional cost to cast this spell, discard a card.\nDraw two cards. If the discarded card wasn't a land card, Grab the Prize deals 2 damage to each opponent."
+  },
+  {
+    "key": "dsk.grievous_wound",
+    "scryfall_id": "6ed3dd5e-cd27-4b18-ad60-f5c4d9a811b9",
+    "name": "Grievous Wound",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "players": "AnyPlayer"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsDamage",
+            "source": {"Matching": {}},
+            "to": "EnchantedPlayer",
+            "per": "Batch"
+          },
+          "program": [
+            {
+              "effect": "LoseLife",
+              "player": "EnchantedPlayer",
+              "amount": {
+                "value": "Arithmetic",
+                "op": "DivUp",
+                "left": {"value": "Player", "who": "EnchantedPlayer", "quantity": "LifeTotal"},
+                "right": 2
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "PlayerHas", "modification": "CantGainLife", "enchanted": true}],
+    "text_box": "Enchant player\nEnchanted player can't gain life.\nWhenever enchanted player is dealt damage, they lose half their life, rounded up."
+  },
+  {
+    "key": "dsk.growing_dread",
+    "scryfall_id": "5479ac50-8335-4c6a-be99-750a44e24f25",
+    "name": "Growing Dread",
+    "mana_cost": "{U}{G}",
+    "types": ["Enchantment"],
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": ["ManifestDread"]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "TurnedFaceUp",
+            "subject": {"Matching": {"whose": {"controlled_by": "You"}}}
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "Triggering", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen this enchantment enters, manifest dread.\nWhenever you turn a permanent face up, put a +1/+1 counter on it."
+  },
+  {
+    "key": "dsk.haunted_screen",
+    "scryfall_id": "5e7d552f-a7ac-4a49-a582-9d378137005f",
+    "name": "Haunted Screen",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Life": 1}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{7}",
+        "restrictions": {"once_only": true},
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 7},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Spirit"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 0, "toughness": 0}},
+            "duration": "Indefinite"
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {W} or {B}.\n{T}, Pay 1 life: Add {G}, {U}, or {R}.\n{7}: Put seven +1/+1 counters on this artifact. It becomes a 0/0 Spirit creature in addition to its other types. Activate only once."
+  },
+  {
+    "key": "dsk.hedge_shredder",
+    "scryfall_id": "39e83502-2ffd-4169-94e3-116701323ed5",
+    "name": "Hedge Shredder",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "May", "effects": [{"effect": "MillCards", "count": 2}]}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "FromZone",
+            "zone": "Library",
+            "owner": "You",
+            "condition": {
+              "when": "PutIntoGraveyard",
+              "whose": "You",
+              "predicate": {"card_type": "Land"},
+              "per": "Batch"
+            }
+          },
+          "program": [
+            {"effect": "Move", "what": "Remembered", "to": "Battlefield", "tapped": true}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 1, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever this Vehicle attacks, you may mill two cards.\nWhenever one or more land cards are put into your graveyard from your library, put them onto the battlefield tapped.\nCrew 1"
   },
   {
     "key": "dsk.horrid_vigor",
@@ -1521,6 +2325,99 @@
     "text_box": "Ninjutsu {1}{U}{B}\nDuring your turn, as long as Kaito has one or more loyalty counters on him, he's a 3/4 Ninja creature and has hexproof.\n+1: You get an emblem with \"Ninjas you control get +1/+1.\"\n0: Surveil 2. Then draw a card for each opponent who lost life this turn.\n−2: Tap target creature. Put two stun counters on it."
   },
   {
+    "key": "dsk.keys_to_the_house",
+    "scryfall_id": "8c11a413-7f33-4b63-bdd9-e143e529f56d",
+    "name": "Keys to the House",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"supertype": "basic", "card_type": "Land"},
+            "max": 1,
+            "effects": [
+              {"effect": "Reveal", "what": "Selected"},
+              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{3}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtype": "Room"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "UnlockDoor", "what": "Target", "mode": "LockOrUnlock"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}, {T}, Sacrifice this artifact: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.\n{3}, {T}, Sacrifice this artifact: Lock or unlock a door of target Room you control. Activate only as a sorcery."
+  },
+  {
+    "key": "dsk.killers_mask",
+    "scryfall_id": "f1fc02ae-77b8-4e5e-94b4-22ecf7ae40ae",
+    "name": "Killer's Mask",
+    "mana_cost": "{2}{B}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": ["ManifestDread", {"effect": "Attach", "attachment": "This", "what": "Moved"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {"static": "Continuous", "scope": "Attached", "modifications": [{"AddKeywords": ["menace"]}]}
+    ],
+    "text_box": "When this Equipment enters, manifest dread, then attach this Equipment to that creature.\nEquipped creature has menace.\nEquip {2}"
+  },
+  {
     "key": "dsk.lets_play_a_game",
     "scryfall_id": "645911b4-7728-4380-9097-e4139b986423",
     "name": "Let's Play a Game",
@@ -1585,6 +2482,48 @@
     "text_box": "Delirium — Choose one. If there are four or more card types among cards in your graveyard, choose one or more instead.\n• Creatures your opponents control get -1/-1 until end of turn.\n• Each opponent discards two cards.\n• Each opponent loses 3 life and you gain 3 life."
   },
   {
+    "key": "dsk.leyline_of_hope",
+    "scryfall_id": "40960e47-3065-485e-aede-29a62411034e",
+    "name": "Leyline of Hope",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Enchantment"],
+    "statics": [
+      "BeginOnBattlefield",
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Player", "who": "You", "quantity": "LifeTotal"},
+          "op": "Ge",
+          "right": {
+            "value": "Arithmetic",
+            "op": "Add",
+            "left": {"value": "Player", "who": "You", "quantity": "StartingLife"},
+            "right": 7
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      }
+    ],
+    "replacement_effects": [{"replace": "ModifyLifeGain", "who": "You", "additional": 1}],
+    "text_box": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nIf you would gain life, you gain that much life plus 1 instead.\nAs long as you have at least 7 life more than your starting life total, creatures you control get +2/+2."
+  },
+  {
+    "key": "dsk.leyline_of_mutation",
+    "scryfall_id": "2359b670-41f0-4ec7-8db9-3f87f7577bc3",
+    "name": "Leyline of Mutation",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Enchantment"],
+    "statics": [
+      "BeginOnBattlefield",
+      {"static": "SpellsHaveAlternative", "cost": {"Pay": {"cost": {"Mana": "{W}{U}{B}{R}{G}"}}}}
+    ],
+    "text_box": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nYou may pay {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast."
+  },
+  {
     "key": "dsk.leyline_of_resonance",
     "scryfall_id": "92c5f0e3-345a-40a8-9cda-565a62156692",
     "name": "Leyline of Resonance",
@@ -1615,6 +2554,23 @@
     ],
     "statics": ["BeginOnBattlefield"],
     "text_box": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nWhenever you cast an instant or sorcery spell that targets only a single creature you control, copy that spell. You may choose new targets for the copy."
+  },
+  {
+    "key": "dsk.leyline_of_transformation",
+    "scryfall_id": "4bd941ca-f3d2-44c1-8df3-851362f6b848",
+    "name": "Leyline of Transformation",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Enchantment"],
+    "statics": [
+      "BeginOnBattlefield",
+      {
+        "static": "Continuous",
+        "scope": "YourCreaturesAndCreatureCards",
+        "modifications": ["AddChosenCreatureType"]
+      }
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CreatureType"}],
+    "text_box": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nAs this enchantment enters, choose a creature type.\nCreatures you control are the chosen type in addition to their other types. The same is true for creature spells you control and creature cards you own that aren't on the battlefield."
   },
   {
     "key": "dsk.live_or_die",
@@ -2485,6 +3441,68 @@
     }
   },
   {
+    "key": "dsk.saw",
+    "scryfall_id": "603c3ef4-4ef1-4db8-9ed2-e2b0926269d5",
+    "name": "Saw",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": "Attached",
+            "per": "Object",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "none_of": [{"source_relation": "This"}, {"source_relation": "Attached"}]
+                }
+              },
+              "optional": true
+            },
+            {"effect": "If", "condition": "Moved", "then": [{"effect": "DrawCards", "count": 1}]}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Equipped creature gets +2/+0.\nWhenever equipped creature attacks, you may sacrifice a permanent other than that creature or this Equipment. If you do, draw a card.\nEquip {2}"
+  },
+  {
     "key": "dsk.say_its_name",
     "scryfall_id": "94c58683-b5f2-4863-9562-6f6be1ec21fe",
     "name": "Say Its Name",
@@ -2606,6 +3624,41 @@
       }
     ],
     "text_box": "This spell costs {3} less to cast if it targets a tapped creature.\nDestroy target creature."
+  },
+  {
+    "key": "dsk.shardmages_rescue",
+    "scryfall_id": "05652e01-1144-4214-b962-c34f677e0a07",
+    "name": "Shardmage's Rescue",
+    "mana_cost": "{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "keywords": ["flash"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      },
+      {
+        "static": "KeywordGrant",
+        "scope": "Attached",
+        "condition": {"if": "SourceMatches", "entered_this_turn": true},
+        "keywords": ["hexproof"]
+      }
+    ],
+    "text_box": "Flash\nEnchant creature you control\nAs long as this Aura entered this turn, enchanted creature has hexproof.\nEnchanted creature gets +1/+1."
   },
   {
     "key": "dsk.sheltered_by_ghosts",
@@ -2792,6 +3845,88 @@
     "text_box": "When this creature enters, draw a card. Then discard a card unless you control another creature with power 2 or less."
   },
   {
+    "key": "dsk.sporogenic_infection",
+    "scryfall_id": "eaae086e-0781-4f4d-bc9c-a98228bc380c",
+    "name": "Sporogenic Infection",
+    "mana_cost": "{1}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1}
+            },
+            {
+              "effect": "Sacrifice",
+              "who": {"TargetClause": 0},
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"source_relation": "Attached"}],
+                  "card_type": "Creature"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "IsDealtDamage", "subject": "Attached"},
+          "program": [{"effect": "Destroy", "what": "Attached"}]
+        }
+      }
+    ],
+    "text_box": "Enchant creature\nWhen this Aura enters, target player sacrifices a creature of their choice other than enchanted creature.\nWhen enchanted creature is dealt damage, destroy it."
+  },
+  {
+    "key": "dsk.stay_hidden_stay_silent",
+    "scryfall_id": "9fdd7bdd-2ba8-4658-9825-741aecad5f42",
+    "name": "Stay Hidden, Stay Silent",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Tap", "what": "Attached"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{4}{U}{U}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "ShuffleIntoLibrary", "player": {"OwnerOf": "Attached"}, "what": "Attached"},
+          "ManifestDread"
+        ]
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "Attached", "kind": "DoesntUntap"}],
+    "text_box": "Enchant creature\nWhen this Aura enters, tap enchanted creature.\nEnchanted creature doesn't untap during its controller's untap step.\n{4}{U}{U}: Shuffle enchanted creature into its owner's library, then manifest dread. Activate only as a sorcery."
+  },
+  {
     "key": "dsk.the_jolly_balloon_man",
     "scryfall_id": "594df270-02d0-438b-a758-c32d71e8d4ff",
     "name": "The Jolly Balloon Man",
@@ -2885,6 +4020,45 @@
     "text_box": "{T}: Add {R}.\n{T}: Add {G}. Activate only if you control a Mountain or a Forest."
   },
   {
+    "key": "dsk.threats_around_every_corner",
+    "scryfall_id": "7201ee12-9104-48d8-aeec-08a318c8ee10",
+    "name": "Threats Around Every Corner",
+    "mana_cost": "{3}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": ["ManifestDread"]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"face_down": true}}
+            }
+          },
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"supertype": "basic", "card_type": "Land"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)\nWhenever a face-down permanent you control enters, search your library for a basic land card, put it onto the battlefield tapped, then shuffle."
+  },
+  {
     "key": "dsk.toby_beastie_befriender",
     "scryfall_id": "f33d3948-fe7b-4c3b-ab67-1022623fbb2b",
     "name": "Toby, Beastie Befriender",
@@ -2938,6 +4112,39 @@
       }
     ],
     "text_box": "When Toby enters, create a 4/4 white Beast creature token with \"This token can't attack or block alone.\"\nAs long as you control four or more creature tokens, creature tokens you control have flying."
+  },
+  {
+    "key": "dsk.trapped_in_the_screen",
+    "scryfall_id": "1fe95bfb-8ca7-434f-a2e7-a6b2e699584e",
+    "name": "Trapped in the Screen",
+    "mana_cost": "{2}{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_types_any": ["Artifact", "Creature", "Enchantment"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "text_box": "Ward {2} (Whenever this enchantment becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nWhen this enchantment enters, exile target artifact, creature, or enchantment an opponent controls until this enchantment leaves the battlefield."
   },
   {
     "key": "dsk.trial_of_agony",
@@ -3508,6 +4715,25 @@
       }
     ],
     "text_box": "Flying, lifelink\nWard—Sacrifice three nonland permanents.\nIf a card you didn't control would be put into an opponent's graveyard from anywhere, exile it instead.\nDuring your turn, you may play cards exiled with Valgavoth. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost."
+  },
+  {
+    "key": "dsk.valgavoths_lair",
+    "scryfall_id": "65ff914e-3f3e-4b7a-b69d-73575b68fb8e",
+    "name": "Valgavoth's Lair",
+    "types": ["Land", "Enchantment"],
+    "keywords": ["hexproof"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddOneColorManaValue", "amount": 1, "chosen_color": true}]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersTapped", "on": "This"},
+      {"replace": "AsEntersChoose", "kind": "Color"}
+    ],
+    "text_box": "Hexproof\nThis land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color."
   },
   {
     "key": "dsk.valgavoths_onslaught",

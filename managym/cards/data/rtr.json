@@ -259,6 +259,57 @@
     "text_box": "Flying\nAt the beginning of each combat, any opponent may sacrifice a creature of their choice. If a player does, tap this creature and put a +1/+1 counter on it."
   },
   {
+    "key": "rtr.ethereal_armor",
+    "scryfall_id": "76960e65-e5c7-4414-b9a5-37d7b2ded4a0",
+    "name": "Ethereal Armor",
+    "mana_cost": "{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Enchantment"
+                  }
+                }
+              },
+              "toughness": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Enchantment"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {"static": "KeywordGrant", "scope": "Attached", "keywords": ["first_strike"]}
+    ],
+    "text_box": "Enchant creature\nEnchanted creature gets +1/+1 for each enchantment you control and has first strike."
+  },
+  {
     "key": "rtr.fencing_ace",
     "scryfall_id": "a42d3066-f4ec-4d28-83ab-e48141206c72",
     "name": "Fencing Ace",

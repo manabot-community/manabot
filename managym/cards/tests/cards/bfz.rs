@@ -298,6 +298,7 @@ fn source_relative_cast_prohibition_filters_announced_x() {
                 .and_not(CardPredicate::default().with_source(SourceRelation::ChosenColor)),
             ))),
             condition: None,
+            enchanted: false,
         }];
         s.set_player_mana_pool(0, "1RR");
         s.game_mut().scenario_refresh_priority().unwrap();

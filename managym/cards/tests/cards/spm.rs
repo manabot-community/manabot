@@ -3310,6 +3310,8 @@ fn grant_white_web_slinging(s: &mut Scenario, granter: PermanentId) {
             predicate: CardPredicate::default(),
             cost: Box::new(AlternativeCost::WebSlinging(ManaCost::parse("{W}"))),
             who: managym::state::ability::Actor::You,
+            origin: managym::state::cost_modification::CastOrigin::Any,
+            once_each_turn: false,
         });
 }
 

@@ -564,6 +564,7 @@ impl Game {
                 who,
                 modification,
                 condition,
+                enchanted,
             } = ability
             else {
                 return;
@@ -571,7 +572,12 @@ impl Game {
             let Modification::MaxHandSize(change) = **modification else {
                 return;
             };
-            if !who.includes(source.controller, player)
+            let applies = if *enchanted {
+                self.enchanted_player(source.object) == Some(player)
+            } else {
+                who.includes(source.controller, player)
+            };
+            if !applies
                 || condition.as_ref().is_some_and(|condition| {
                     !self.check_source_condition(condition, source.controller, source.object)
                 })

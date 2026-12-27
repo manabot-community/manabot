@@ -2,7 +2,7 @@
 // Zone management, card movement, and utility methods on Game.
 
 use super::history_reads::PlayerHistoryFact;
-use crate::state::permanent::{Designation, RoomDoor};
+use crate::state::permanent::{Designation, RoomDoor, RoomDoorMode};
 use crate::state::stack_object::TargetAnswers;
 use std::{collections::VecDeque, sync::Arc};
 
@@ -1213,6 +1213,51 @@ impl Game {
             fully_unlocked,
         });
         true
+    }
+
+    /// CR 709.5e: lock an unlocked door. Locking is not unlocking, so no
+    /// unlock trigger fires.
+    pub(crate) fn lock_door(&mut self, id: PermanentId, door: RoomDoor) -> bool {
+        let Some(true) = self
+            .state
+            .edit_permanent(id, |p| p.set_designation(door.designation(), false))
+        else {
+            return false;
+        };
+        self.show_room_doors(id);
+        true
+    }
+
+    /// The doors `mode` may change on this Room, as the actions that change them.
+    pub(crate) fn room_door_actions(
+        &self,
+        player: PlayerId,
+        room: ObjectId,
+        mode: RoomDoorMode,
+    ) -> Vec<crate::agent::action::Action> {
+        let Some(id) = self.state.permanent_of(room) else {
+            return Vec::new();
+        };
+        let permanent = self.live_permanent(id);
+        RoomDoor::ALL
+            .into_iter()
+            .filter_map(|door| {
+                let unlocked = permanent.has_designation(door.designation());
+                mode.changes(unlocked).then_some(if unlocked {
+                    crate::agent::action::Action::LockDoor {
+                        player,
+                        object: room,
+                        door,
+                    }
+                } else {
+                    crate::agent::action::Action::UnlockDoor {
+                        player,
+                        object: room,
+                        door,
+                    }
+                })
+            })
+            .collect()
     }
 
     /// Show the face of a Room's currently unlocked doors (CR 709.5).
