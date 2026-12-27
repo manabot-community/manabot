@@ -1529,11 +1529,45 @@ fn terror_of_the_peaks_taxes_opponent_spells_that_target_it() {
 
 #[test]
 fn terror_of_the_peaks_not_offered_when_tax_is_unpayable() {
-    let (mut s, terror) = terror_bolt_setup(1, 2);
+    let (mut s, _) = terror_bolt_setup(1, 2);
     cast(&mut s, "Lightning Bolt");
-    let targets = offered_targets(&s);
-    assert!(!targets.contains(&Target::Permanent(terror)), "{targets:?}");
-    assert!(targets.contains(&Target::Player(PlayerId(1))));
+    assert_eq!(
+        offered_targets(&s),
+        [Target::Player(PlayerId(0)), Target::Player(PlayerId(1))]
+    );
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(0), 2);
+    assert_eq!(s.life(1), 17);
+}
+
+#[test]
+fn terror_of_the_peaks_charges_once_across_modes_alongside_thalia() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, castable_with_pool, choose_mode},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Dromoka's Command",
+        "Thalia, Guardian of Thraben",
+        "Terror of the Peaks",
+    ]);
+    let thalia = s.force_permanent_on_battlefield(0, "Thalia, Guardian of Thraben");
+    let terror = s.force_permanent_on_battlefield(1, "Terror of the Peaks");
+    let command = force_new_card_in_hand(&mut s, 0, "Dromoka's Command");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_set_life(PlayerId(0), 5);
+    assert!(!castable_with_pool(&mut s, "GW", command));
+    assert!(castable_with_pool(&mut s, "1GW", command));
+    cast_card(&mut s, command);
+    choose_mode(&mut s, 2);
+    choose_mode(&mut s, 3);
+    // CR 115.3 allows Terror as both the counter recipient and the fighter.
+    for target in [terror, thalia, terror] {
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+    settle(&mut s);
+    assert_eq!(s.life(0), 2);
 }
 
 #[test]

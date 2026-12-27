@@ -266,10 +266,11 @@ impl Game {
             })
             || self.with_layer_board(|board| {
                 board.play_rules.iter().any(|rules| {
-                    rules.spell_cost_modifiers.iter().any(|source| {
-                        source.modifier.target.is_some()
-                            && matches!(source.modifier.subject, CostSubject::Spells { .. })
-                    })
+                    !rules.target_life_costs.is_empty()
+                        || rules.spell_cost_modifiers.iter().any(|source| {
+                            source.modifier.target.is_some()
+                                && matches!(source.modifier.subject, CostSubject::Spells { .. })
+                        })
                 })
             })
     }
@@ -455,14 +456,21 @@ impl Game {
         cast: &CastChoices,
         targets: Option<&[Target]>,
     ) -> u32 {
-        let card_ref = cast.spell(&self.state[object]);
+        if self.with_layer_board(|board| {
+            let rules = &board.play_rules[player.0];
+            rules.spell_cost_modifiers.is_empty() && rules.target_life_costs.is_empty()
+        }) {
+            return 0;
+        }
         let board = self.layer_board();
+        let rules = &board.play_rules[player.0];
+        let card_ref = cast.spell(&self.state[object]);
         let requirements = LazyCell::new(|| price_requirements(card_ref, cast));
         let mut life = 0u32;
-        for source in &board.play_rules[player.0].spell_cost_modifiers {
+        let mut charge = |source: &CostModifierSource, target: Option<&CostTarget>| {
             let modifier = &*source.modifier;
             let CostChange::IncreaseLife(value) = &modifier.change else {
-                continue;
+                return;
             };
             if !self.spell_modifier_applies(
                 modifier,
@@ -471,9 +479,9 @@ impl Game {
                 object,
                 cast,
             ) {
-                continue;
+                return;
             }
-            if let Some(test) = &modifier.target {
+            if let Some(test) = target {
                 let taxed = |target| {
                     self.target_multiplier(
                         test,
@@ -494,7 +502,7 @@ impl Game {
                     }),
                 };
                 if !owed {
-                    continue;
+                    return;
                 }
             }
             let amount = self.spell_cost_value(
@@ -505,6 +513,35 @@ impl Game {
                 &cast.announced_costs,
             );
             life = life.saturating_add(amount.max(0) as u32);
+        };
+        for source in &rules.spell_cost_modifiers {
+            charge(source, source.modifier.target.as_ref());
+        }
+        if !rules.target_life_costs.is_empty() {
+            if let Some(chosen) = targets {
+                // CR 115.3 allows repeated targets across clauses. Each ability
+                // applies once even when its source is targeted more than once.
+                let mut objects: SmallVec<[_; 4]> = chosen
+                    .iter()
+                    .filter_map(|target| match target {
+                        Target::Permanent(id) => Some(self.live_permanent(*id).object),
+                        _ => None,
+                    })
+                    .collect();
+                objects.sort_unstable();
+                objects.dedup();
+                for id in objects {
+                    if let Some(costs) = rules.target_life_costs.get(&id) {
+                        for source in costs {
+                            charge(source, None);
+                        }
+                    }
+                }
+            } else {
+                for source in rules.target_life_costs.values().flatten() {
+                    charge(source, source.modifier.target.as_ref());
+                }
+            }
         }
         life
     }

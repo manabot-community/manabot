@@ -2549,9 +2549,10 @@ impl Game {
             modifier.reads_cast_move(from)
         };
         let reads = self.with_layer_board(|board| {
-            board.play_rules[player.0]
-                .spell_cost_modifiers
+            let rules = &board.play_rules[player.0];
+            rules.spell_cost_modifiers
                 .iter()
+                .chain(rules.target_life_costs.values().flatten())
                 .any(|source| reads(&source.modifier))
         }) || self.functioning_object_statics(object).any(|ability| {
             matches!(ability, StaticAbility::CostModification(modifier) if reads(modifier))
