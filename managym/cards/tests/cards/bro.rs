@@ -1566,20 +1566,19 @@ fn the_mightstone_and_weakstone_mana_can_pay_an_activated_ability() {
 /// and {1}, sacrifice gives creatures haste.
 #[test]
 fn bitter_reunion_rummages_and_grants_haste() {
-    use crate::support::game::{five_color_setup, force_new_card_in_hand, move_card};
+    use crate::support::game::{
+        enters_battlefield_with_triggers, five_color_setup, force_new_card_in_hand,
+    };
     use crate::support::inspect::{hand, keywords};
-    use crate::support::play::{activate, select_card, settle};
-    use managym::state::{card::Keyword, zone::ZoneType};
+    use crate::support::play::{activate, resolve_top, select_card, settle, stack_departures};
+    use managym::state::card::Keyword;
     for accept in [false, true] {
         let mut s = five_color_setup(&["Bitter Reunion", "Gray Ogre"]);
         let fodder = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
         let before = hand(&s, 0).len();
-        let card = crate::support::inspect::library_card(&s, 0, "Bitter Reunion");
-        move_card(&mut s, card, ZoneType::Battlefield);
-        s.game_mut().scenario_refresh_priority().unwrap();
-        s.pass_priority();
-        s.pass_priority();
-        s.pass_priority();
+        enters_battlefield_with_triggers(&mut s, 0, "Bitter Reunion");
+        stack_departures(&mut s);
+        resolve_top(&mut s);
         if accept {
             select_card(&mut s, fodder);
         }

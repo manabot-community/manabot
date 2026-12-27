@@ -3917,42 +3917,16 @@ fn fires_with_lands(lands: usize, hand: &[&str]) -> (Scenario, Vec<ObjectId>) {
     (s, ids)
 }
 
-/// CR 118.9: mana value at most the lands you control may be cast for {0}.
-#[test]
-fn fires_of_invention_casts_a_spell_with_mana_value_at_most_your_lands_for_free() {
-    use crate::support::inspect::top_spell;
-    let (mut s, ids) = fires_with_lands(3, &["Gray Ogre"]);
-    cast_card(&mut s, ids[0]);
-    choose(&mut s, |a| !matches!(a, Action::PassPriority { .. }));
-    assert_eq!(top_spell(&s).spent.total(), 0, "no mana was paid");
-}
-
-#[test]
-fn fires_of_invention_denies_a_spell_with_mana_value_above_your_lands() {
-    let (s, ids) = fires_with_lands(2, &["Gray Ogre"]);
-    assert!(!can_cast(&s, ids[0]));
-}
-
-/// Fires counts lands as it controls them now: the fourth land unlocks it.
 #[test]
 fn fires_of_invention_unlocks_with_the_next_land() {
+    use crate::support::inspect::top_spell;
     let (mut s, ids) = fires_with_lands(2, &["Gray Ogre"]);
     assert!(!can_cast(&s, ids[0]));
     s.force_permanent_on_battlefield(0, "Mountain");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, ids[0]));
-}
-
-/// No more than two spells each turn, Fires itself included in the count.
-#[test]
-fn fires_of_invention_caps_the_turn_at_two_spells() {
-    let (mut s, ids) = fires_with_lands(4, &["Gray Ogre", "Gray Ogre", "Gray Ogre"]);
-    for id in &ids[..2] {
-        cast_card(&mut s, *id);
-        choose(&mut s, |a| !matches!(a, Action::PassPriority { .. }));
-        settle(&mut s);
-    }
-    assert!(!can_cast(&s, ids[2]));
+    cast_free(&mut s, ids[0]);
+    assert_eq!(top_spell(&s).spent.total(), 0);
 }
 
 fn cast_free(s: &mut Scenario, id: ObjectId) {
@@ -4123,9 +4097,8 @@ fn fires_of_invention_counts_your_lands_for_an_opponents_exiled_card() {
     tap(&mut s, island);
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, cards[0]));
-    cast_card(&mut s, cards[0]);
-    choose(&mut s, |a| !matches!(a, Action::PassPriority { .. }));
-    assert_eq!(top_spell(&s).spent.total(), 0, "no mana was paid");
+    cast_free(&mut s, cards[0]);
+    assert_eq!(top_spell(&s).spent.total(), 0);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
 }

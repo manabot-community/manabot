@@ -1,3 +1,14 @@
+use crate::support::{
+    game::{clear_summoning_sickness, five_color_setup, Scenario},
+    inspect::card_of,
+    play::{attack_with, attack_with_group, choose, pass_until, settle},
+};
+use managym::{
+    agent::action::{Action, ActionSpaceKind},
+    flow::turn::StepKind,
+    state::game_object::{AttachmentTarget, PermanentId, Target},
+};
+
 #[test]
 fn crucible_nashi_exiles_and_casts_a_legendary_permanent_copy() {
     use crate::support::{
@@ -143,49 +154,43 @@ fn cosmic_rebirth_declined_small_card_goes_to_hand() {
     s.assert_life(0, 23);
 }
 
-/// Calix at the combat-damage step with an enchantment to copy; `host` is
-/// the creature that will attack, optionally enchanted by `aura_owner`'s Rancor.
-fn calix_attack(
-    aura_owner: Option<usize>,
-    attacker: &str,
-) -> (crate::support::game::Scenario, usize) {
-    use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup},
-        inspect::card_of,
-        play::attack_with,
-    };
-    use managym::{flow::turn::StepKind, state::game_object::AttachmentTarget};
+const CALIX: &str = "Calix, Guided by Fate";
+
+fn attach(s: &mut Scenario, attachment: PermanentId, host: PermanentId) {
+    let target = AttachmentTarget::Permanent(card_of(s, host));
+    s.game_mut().state.permanents[attachment]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(target);
+}
+
+fn calix_attack(attacker: &str, attachment: Option<(usize, &str)>) -> Scenario {
     let mut s = five_color_setup(&[
-        "Calix, Guided by Fate",
+        CALIX,
         "Terrasymbiosis",
         "Rancor",
         "Gray Ogre",
+        "Swiftfoot Boots",
     ]);
-    let calix = s.force_permanent_on_battlefield(0, "Calix, Guided by Fate");
+    let calix = s.force_permanent_on_battlefield(0, CALIX);
     s.force_permanent_on_battlefield(0, "Terrasymbiosis");
-    let host = if attacker == "Calix, Guided by Fate" {
+    let host = if attacker == CALIX {
         calix
     } else {
-        s.force_permanent_on_battlefield(0, "Gray Ogre")
+        s.force_permanent_on_battlefield(0, attacker)
     };
     clear_summoning_sickness(&mut s, host);
-    if let Some(owner) = aura_owner {
-        let rancor = s.force_permanent_on_battlefield(owner, "Rancor");
-        let donor = card_of(&s, host);
-        s.game_mut().state.permanents[rancor]
-            .as_mut()
-            .unwrap()
-            .attached_to = Some(AttachmentTarget::Permanent(donor));
+    if let Some((owner, name)) = attachment {
+        let id = s.force_permanent_on_battlefield(owner, name);
+        attach(&mut s, id, host);
     }
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, host);
     s.advance_to_active_step(0, StepKind::CombatDamage);
-    (s, 0)
+    s
 }
 
-fn accept_calix_copy(s: &mut crate::support::game::Scenario) {
-    use crate::support::play::{choose, pass_until, settle};
-    use managym::agent::action::{Action, ActionSpaceKind};
+fn accept_calix_copy(s: &mut Scenario) {
     pass_until(s, ActionSpaceKind::PayOrNot);
     choose(s, |a| matches!(a, Action::PayCost { .. }));
     if s.action_space().kind != ActionSpaceKind::Priority {
@@ -196,36 +201,35 @@ fn accept_calix_copy(s: &mut crate::support::game::Scenario) {
 
 #[test]
 fn calix_copies_an_enchantment_when_a_creature_enchanted_by_your_aura_connects() {
-    let (mut s, _) = calix_attack(Some(0), "Gray Ogre");
+    let mut s = calix_attack("Gray Ogre", Some((0, "Rancor")));
     accept_calix_copy(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Terrasymbiosis").len(), 2);
 }
 
 #[test]
 fn calix_counts_an_aura_an_opponent_controls_as_enchanting() {
-    let (mut s, _) = calix_attack(Some(1), "Gray Ogre");
+    let mut s = calix_attack("Gray Ogre", Some((1, "Rancor")));
     accept_calix_copy(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Terrasymbiosis").len(), 2);
 }
 
 #[test]
 fn calix_itself_connecting_copies_an_enchantment() {
-    let (mut s, _) = calix_attack(None, "Calix, Guided by Fate");
+    let mut s = calix_attack(CALIX, None);
     accept_calix_copy(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Terrasymbiosis").len(), 2);
 }
 
 #[test]
 fn calix_ignores_an_unenchanted_creature_connecting() {
-    let (mut s, _) = calix_attack(None, "Gray Ogre");
-    crate::support::play::settle(&mut s);
+    let mut s = calix_attack("Gray Ogre", None);
+    settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Terrasymbiosis").len(), 1);
 }
 
 /// Pass priority through the damage step, reporting whether Calix ever
 /// offered its optional copy.
-fn calix_offers_copy(s: &mut crate::support::game::Scenario) -> bool {
-    use managym::agent::action::ActionSpaceKind;
+fn calix_offers_copy(s: &mut Scenario) -> bool {
     for _ in 0..8 {
         match s.action_space().kind {
             ActionSpaceKind::PayOrNot => return true,
@@ -241,11 +245,8 @@ fn calix_offers_copy(s: &mut crate::support::game::Scenario) -> bool {
 /// once-each-turn cap stays unspent.
 #[test]
 fn calix_controlling_only_legendary_enchantments_offers_no_copy() {
-    use crate::support::game::five_color_setup;
-    use crate::support::{game::clear_summoning_sickness, play::attack_with};
-    use managym::flow::turn::StepKind;
-    let mut s = five_color_setup(&["Calix, Guided by Fate"]);
-    let calix = s.force_permanent_on_battlefield(0, "Calix, Guided by Fate");
+    let mut s = five_color_setup(&[CALIX]);
+    let calix = s.force_permanent_on_battlefield(0, CALIX);
     clear_summoning_sickness(&mut s, calix);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, calix);
@@ -256,85 +257,42 @@ fn calix_controlling_only_legendary_enchantments_offers_no_copy() {
 /// An equipped (not enchanted) creature is not "enchanted".
 #[test]
 fn calix_ignores_an_equipped_but_unenchanted_creature_connecting() {
-    use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup},
-        inspect::card_of,
-        play::attack_with,
-    };
-    use managym::{flow::turn::StepKind, state::game_object::AttachmentTarget};
-    let mut s = five_color_setup(&[
-        "Calix, Guided by Fate",
-        "Terrasymbiosis",
-        "Swiftfoot Boots",
-        "Gray Ogre",
-    ]);
-    s.force_permanent_on_battlefield(0, "Calix, Guided by Fate");
-    s.force_permanent_on_battlefield(0, "Terrasymbiosis");
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    clear_summoning_sickness(&mut s, ogre);
-    let boots = s.force_permanent_on_battlefield(0, "Swiftfoot Boots");
-    let donor = card_of(&s, ogre);
-    s.game_mut().state.permanents[boots]
-        .as_mut()
-        .unwrap()
-        .attached_to = Some(AttachmentTarget::Permanent(donor));
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, ogre);
-    s.advance_to_active_step(0, StepKind::CombatDamage);
+    let mut s = calix_attack("Gray Ogre", Some((0, "Swiftfoot Boots")));
     assert!(!calix_offers_copy(&mut s));
 }
 
 /// An enchanted Calix is one source, so it triggers once.
 #[test]
 fn calix_enchanted_and_connecting_triggers_once() {
-    let (mut s, _) = calix_attack(Some(1), "Calix, Guided by Fate");
+    let mut s = calix_attack(CALIX, Some((1, "Rancor")));
     accept_calix_copy(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Terrasymbiosis").len(), 2);
     assert!(!calix_offers_copy(&mut s));
 }
 
-/// Declining one of two simultaneous triggers leaves the other free to copy.
-#[test]
-fn calix_declining_one_simultaneous_trigger_lets_the_other_copy() {
-    use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup},
-        inspect::card_of,
-        play::{attack_with_group, choose, settle},
-    };
-    use managym::{
-        agent::action::{Action, ActionSpaceKind},
-        flow::turn::StepKind,
-        state::game_object::AttachmentTarget,
-    };
-    let mut s = five_color_setup(&[
-        "Calix, Guided by Fate",
-        "Terrasymbiosis",
-        "Rancor",
-        "Gray Ogre",
-    ]);
-    let calix = s.force_permanent_on_battlefield(0, "Calix, Guided by Fate");
+fn calix_and_enchanted_ogre_attack(aura_owner: usize) -> Scenario {
+    let mut s = five_color_setup(&[CALIX, "Terrasymbiosis", "Rancor", "Gray Ogre"]);
+    let calix = s.force_permanent_on_battlefield(0, CALIX);
     s.force_permanent_on_battlefield(0, "Terrasymbiosis");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     for id in [calix, ogre] {
         clear_summoning_sickness(&mut s, id);
     }
-    let rancor = s.force_permanent_on_battlefield(1, "Rancor");
-    let donor = card_of(&s, ogre);
-    s.game_mut().state.permanents[rancor]
-        .as_mut()
-        .unwrap()
-        .attached_to = Some(AttachmentTarget::Permanent(donor));
+    let rancor = s.force_permanent_on_battlefield(aura_owner, "Rancor");
+    attach(&mut s, rancor, ogre);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with_group(&mut s, &[calix, ogre]);
     s.advance_to_active_step(0, StepKind::CombatDamage);
-    assert!(calix_offers_copy(&mut s));
+    s
+}
+
+/// Declining one of two simultaneous triggers leaves the other free to copy.
+#[test]
+fn calix_declining_one_simultaneous_trigger_lets_the_other_copy() {
+    let mut s = calix_and_enchanted_ogre_attack(1);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
     choose(&mut s, |a| !matches!(a, Action::PayCost { .. }));
-    assert!(calix_offers_copy(&mut s), "the second trigger still offers");
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    if s.action_space().kind != ActionSpaceKind::Priority {
-        choose(&mut s, |_| true);
-    }
-    settle(&mut s);
+    accept_calix_copy(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Terrasymbiosis").len(), 2);
 }
 
@@ -342,32 +300,13 @@ fn calix_declining_one_simultaneous_trigger_lets_the_other_copy() {
 /// hexproof creature an opponent controls.
 #[test]
 fn calix_copy_of_an_aura_attaches_without_targeting() {
-    use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup},
-        inspect::card_of,
-        play::{attack_with, choose, pass_until, settle},
-    };
-    use managym::{
-        agent::action::{Action, ActionSpaceKind},
-        flow::turn::StepKind,
-        state::{game_object::AttachmentTarget, target::Target},
-    };
-    let mut s = five_color_setup(&[
-        "Calix, Guided by Fate",
-        "Rancor",
-        "Gray Ogre",
-        "Slippery Bogle",
-    ]);
-    s.force_permanent_on_battlefield(0, "Calix, Guided by Fate");
+    let mut s = five_color_setup(&[CALIX, "Rancor", "Gray Ogre", "Slippery Bogle"]);
+    s.force_permanent_on_battlefield(0, CALIX);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, ogre);
     let bogle = s.force_permanent_on_battlefield(1, "Slippery Bogle");
     let rancor = s.force_permanent_on_battlefield(0, "Rancor");
-    let donor = card_of(&s, ogre);
-    s.game_mut().state.permanents[rancor]
-        .as_mut()
-        .unwrap()
-        .attached_to = Some(AttachmentTarget::Permanent(donor));
+    attach(&mut s, rancor, ogre);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, ogre);
     s.advance_to_active_step(0, StepKind::CombatDamage);
@@ -397,16 +336,12 @@ fn calix_copy_of_an_aura_attaches_without_targeting() {
 /// enters.
 #[test]
 fn calix_may_put_the_counter_on_itself_as_it_enters() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::counters_of,
-        play::{enter_and_settle, settle},
-    };
+    use crate::support::{inspect::counters_of, play::enter_and_settle};
     use managym::state::permanent::CounterKind;
-    let mut s = five_color_setup(&["Calix, Guided by Fate"]);
-    enter_and_settle(&mut s, "Calix, Guided by Fate");
+    let mut s = five_color_setup(&[CALIX]);
+    enter_and_settle(&mut s, CALIX);
     settle(&mut s);
-    let calix = s.battlefield_permanents_named(0, "Calix, Guided by Fate")[0];
+    let calix = s.battlefield_permanents_named(0, CALIX)[0];
     assert_eq!(counters_of(&s, calix, CounterKind::PlusOnePlusOne), 1);
 }
 
@@ -414,9 +349,7 @@ fn calix_may_put_the_counter_on_itself_as_it_enters() {
 /// resolution, not targeted.
 #[test]
 fn calix_chooses_its_copy_on_resolution_without_targeting() {
-    use crate::support::play::{choose, pass_until, settle};
-    use managym::agent::action::{Action, ActionSpaceKind};
-    let (mut s, _) = calix_attack(Some(0), "Gray Ogre");
+    let mut s = calix_attack("Gray Ogre", Some((0, "Rancor")));
     pass_until(&mut s, ActionSpaceKind::PayOrNot);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert_ne!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
@@ -428,41 +361,11 @@ fn calix_chooses_its_copy_on_resolution_without_targeting() {
 /// triggers that turn do nothing.
 #[test]
 fn calix_copies_only_once_per_turn_across_simultaneous_triggers() {
-    use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup},
-        inspect::card_of,
-        play::{attack_with_group, settle},
-    };
-    use managym::{flow::turn::StepKind, state::game_object::AttachmentTarget};
-    let mut s = five_color_setup(&[
-        "Calix, Guided by Fate",
-        "Terrasymbiosis",
-        "Rancor",
-        "Gray Ogre",
-    ]);
-    let calix = s.force_permanent_on_battlefield(0, "Calix, Guided by Fate");
-    s.force_permanent_on_battlefield(0, "Terrasymbiosis");
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let rancor = s.force_permanent_on_battlefield(0, "Rancor");
-    let donor = card_of(&s, ogre);
-    s.game_mut().state.permanents[rancor]
-        .as_mut()
-        .unwrap()
-        .attached_to = Some(AttachmentTarget::Permanent(donor));
-    clear_summoning_sickness(&mut s, calix);
-    clear_summoning_sickness(&mut s, ogre);
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with_group(&mut s, &[calix, ogre]);
-    s.advance_to_active_step(0, StepKind::CombatDamage);
+    let mut s = calix_and_enchanted_ogre_attack(0);
     accept_calix_copy(&mut s);
-    settle(&mut s);
-    let copies = |s: &crate::support::game::Scenario| {
-        ["Terrasymbiosis", "Rancor"]
-            .iter()
-            .map(|n| s.battlefield_permanents_named(0, n).len())
-            .sum::<usize>()
-    };
-    assert_eq!(copies(&s), 3, "one copy from two triggers");
+    let enchantments = s.battlefield_permanents_named(0, "Terrasymbiosis").len()
+        + s.battlefield_permanents_named(0, "Rancor").len();
+    assert_eq!(enchantments, 3, "one copy from two triggers");
 }
 
 /// Nissa, Resurgent Animist: each landfall adds one mana of the chosen color.

@@ -1089,7 +1089,7 @@ fn aphemia_exiles_at_most_one_card_and_may_exile_itself_after_dying() {
     use crate::support::play::{resolve_top, select_card, settle};
     use managym::{flow::turn::StepKind, state::zone::ZoneType};
     let mut s = five_color_setup(&["Aphemia, the Cacophony"]);
-    let aphemia = s.force_permanent_on_battlefield(0, "Aphemia, the Cacophony");
+    s.force_permanent_on_battlefield(0, "Aphemia, the Cacophony");
     let a = plant_in_graveyard(&mut s, 0, "Aphemia, the Cacophony");
     let b = plant_in_graveyard(&mut s, 0, "Aphemia, the Cacophony");
     s.advance_to_active_step(0, StepKind::End);
@@ -1109,7 +1109,6 @@ fn aphemia_exiles_at_most_one_card_and_may_exile_itself_after_dying() {
     settle(&mut s);
     assert_eq!(zone_of(&s, dead), Some(ZoneType::Exile));
     assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 1);
-    let _ = aphemia;
 }
 
 mod the_akroan_war {

@@ -2953,24 +2953,12 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [
-            {
-              "effect": "DealDamage",
-              "amount": 4,
-              "what": {
-                "select": "Target",
-                "players": "AnyPlayer",
-                "zones": ["Battlefield"],
-                "card_types_any": ["Creature", "Planeswalker", "Battle"]
-              }
-            }
-          ]
-        }
-      },
-      {
-        "Triggered": {
-          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
           "program": [
             {
               "effect": "DealDamage",
@@ -3046,13 +3034,12 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [{"effect": "DrawCards", "count": 2}, {"effect": "Discard"}]
-        }
-      },
-      {
-        "Triggered": {
-          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
           "program": [{"effect": "DrawCards", "count": 2}, {"effect": "Discard"}]
         }
       },
@@ -3116,15 +3103,12 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [
-            {"effect": "CreateToken", "token": "token.everywhere", "count": 1, "tapped": true}
-          ]
-        }
-      },
-      {
-        "Triggered": {
-          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
           "program": [
             {"effect": "CreateToken", "token": "token.everywhere", "count": 1, "tapped": true}
           ]
