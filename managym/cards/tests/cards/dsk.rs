@@ -7404,3 +7404,100 @@ mod spells {
         s.assert_life(0, 20);
     }
 }
+
+/// Eerie creatures (CR 603.2): an enchantment entering under your control
+/// triggers each; the effects last until end of turn.
+mod eerie_creatures {
+    use super::*;
+    use crate::support::play::enter_and_settle;
+
+    const DECK: [&str; 6] = [
+        "Phyrexian Arena",
+        "Erratic Apparition",
+        "Dashing Bloodsucker",
+        "Cult Healer",
+        "Balemurk Leech",
+        "Hill Giant",
+    ];
+
+    fn stats(s: &Scenario, id: PermanentId) -> (i32, i32) {
+        let c = s.game().characteristics(id);
+        (c.power, c.toughness)
+    }
+
+    #[test]
+    fn erratic_apparition_grows_per_enchantment_not_creature() {
+        let mut s = five_color_setup(&DECK);
+        let id = s.force_permanent_on_battlefield(0, "Erratic Apparition");
+        assert!(keywords(&s, id).has(Keyword::Flying));
+        assert!(keywords(&s, id).has(Keyword::Vigilance));
+        assert_eq!(stats(&s, id), (1, 3));
+        enter_and_settle(&mut s, "Hill Giant");
+        assert_eq!(stats(&s, id), (1, 3), "a creature is not an enchantment");
+        enter_and_settle(&mut s, "Phyrexian Arena");
+        assert_eq!(stats(&s, id), (2, 4));
+    }
+
+    #[test]
+    fn dashing_bloodsucker_gets_power_and_lifelink() {
+        let mut s = five_color_setup(&DECK);
+        let id = s.force_permanent_on_battlefield(0, "Dashing Bloodsucker");
+        assert!(!keywords(&s, id).has(Keyword::Lifelink));
+        enter_and_settle(&mut s, "Phyrexian Arena");
+        assert_eq!(stats(&s, id), (4, 5));
+        assert!(keywords(&s, id).has(Keyword::Lifelink));
+    }
+
+    #[test]
+    fn cult_healer_gains_lifelink() {
+        let mut s = five_color_setup(&DECK);
+        let id = s.force_permanent_on_battlefield(0, "Cult Healer");
+        assert!(!keywords(&s, id).has(Keyword::Lifelink));
+        enter_and_settle(&mut s, "Phyrexian Arena");
+        assert!(keywords(&s, id).has(Keyword::Lifelink));
+        assert_eq!(stats(&s, id), (3, 3));
+    }
+
+    #[test]
+    fn balemurk_leech_drains_each_opponent_per_enchantment() {
+        let mut s = five_color_setup(&DECK);
+        s.force_permanent_on_battlefield(0, "Balemurk Leech");
+        let life = s.life(1);
+        enter_and_settle(&mut s, "Hill Giant");
+        assert_eq!(s.life(1), life);
+        enter_and_settle(&mut s, "Phyrexian Arena");
+        assert_eq!(s.life(1), life - 1);
+        assert_eq!(s.life(0), 20, "only opponents lose life");
+    }
+}
+
+/// Keyword and static shells of the creatures whose behavior is exercised
+/// by the engine's own rules tests.
+mod keyword_creatures {
+    use super::*;
+
+    #[test]
+    fn printed_keywords_are_present() {
+        let mut s = five_color_setup(&[
+            "Fear of Being Hunted",
+            "Appendage Amalgam",
+            "Bedhead Beastie",
+            "Daggermaw Megalodon",
+        ]);
+        let hunted = s.force_permanent_on_battlefield(0, "Fear of Being Hunted");
+        assert!(keywords(&s, hunted).has(Keyword::Haste));
+        let amalgam = s.force_permanent_on_battlefield(0, "Appendage Amalgam");
+        assert!(keywords(&s, amalgam).has(Keyword::Flash));
+        let beastie = s.force_permanent_on_battlefield(0, "Bedhead Beastie");
+        assert!(keywords(&s, beastie).has(Keyword::Menace));
+        let shark = s.force_permanent_on_battlefield(0, "Daggermaw Megalodon");
+        assert!(keywords(&s, shark).has(Keyword::Vigilance));
+    }
+
+    #[test]
+    fn clammy_prowler_and_bashful_beastie_are_defined() {
+        let mut s = five_color_setup(&["Clammy Prowler", "Bashful Beastie"]);
+        s.force_permanent_on_battlefield(0, "Clammy Prowler");
+        s.force_permanent_on_battlefield(0, "Bashful Beastie");
+    }
+}

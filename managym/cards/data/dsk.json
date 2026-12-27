@@ -21,6 +21,58 @@
     "text_box": "As an additional cost to cast this spell, exile six cards from your graveyard.\nFlying\nAt the beginning of each opponent's upkeep, manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
   },
   {
+    "key": "dsk.appendage_amalgam",
+    "scryfall_id": "d16b3cf3-7b85-4153-b25a-e6b5fce725cf",
+    "name": "Appendage Amalgam",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Horror"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "Surveil", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhenever this creature attacks, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "dsk.balemurk_leech",
+    "scryfall_id": "f0621b32-95c5-4f70-96cf-d46d20efc85d",
+    "name": "Balemurk Leech",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Leech"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "EntersTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Enchantment"}
+                  }
+                }
+              },
+              {"when": "FullyUnlocksRoom", "who": "You"}
+            ]
+          },
+          "program": [{"effect": "LoseLife", "player": "EachOpponent", "amount": 1}]
+        }
+      }
+    ],
+    "text_box": "Eerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, each opponent loses 1 life."
+  },
+  {
     "key": "dsk.balustrade_wurm",
     "scryfall_id": "76610e6e-b60f-494f-bb11-68371eb494f2",
     "name": "Balustrade Wurm",
@@ -63,6 +115,25 @@
     ],
     "statics": ["CantBeCountered"],
     "text_box": "This spell can't be countered.\nTrample, haste\nDelirium — {2}{G}{G}: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only if there are four or more card types among cards in your graveyard and only as a sorcery."
+  },
+  {
+    "key": "dsk.bashful_beastie",
+    "scryfall_id": "c20fa7ee-a4c2-4eb0-9467-195f3b894fa0",
+    "name": "Bashful Beastie",
+    "mana_cost": "{4}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 5,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": ["ManifestDread"]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
   },
   {
     "key": "dsk.beastie_beatdown",
@@ -128,6 +199,36 @@
       }
     ],
     "text_box": "Choose target creature you control and target creature an opponent controls.\nDelirium — If there are four or more card types among cards in your graveyard, put two +1/+1 counters on the creature you control.\nThe creature you control deals damage equal to its power to the creature an opponent controls."
+  },
+  {
+    "key": "dsk.bedhead_beastie",
+    "scryfall_id": "77c72b5b-dd81-4eb4-80d9-a0124e27e1dc",
+    "name": "Bedhead Beastie",
+    "mana_cost": "{4}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 5,
+    "toughness": 6,
+    "keywords": ["menace"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtype": "Mountain"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nMountaincycling {2} ({2}, Discard this card: Search your library for a Mountain card, reveal it, put it into your hand, then shuffle.)"
   },
   {
     "key": "dsk.betrayers_bargain",
@@ -329,6 +430,47 @@
     "text_box": "When this Equipment enters, it deals 3 damage to up to one target creature.\nWhenever one or more creatures die, put a rev counter on this Equipment.\nEquipped creature gets +X/+0, where X is the number of rev counters on this Equipment.\nEquip {3}"
   },
   {
+    "key": "dsk.clammy_prowler",
+    "scryfall_id": "237f0b93-f12e-4c5f-a3d7-83e8f20f8493",
+    "name": "Clammy Prowler",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Horror"],
+    "power": 2,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "source_relation": "Other",
+                  "attacking": true,
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"Restriction": "CantBeBlocked"},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature attacks, another target attacking creature can't be blocked this turn."
+  },
+  {
     "key": "dsk.clockwork_percussionist",
     "scryfall_id": "10986e5a-9fc6-41e2-8352-289328245171",
     "name": "Clockwork Percussionist",
@@ -458,6 +600,120 @@
       }
     ],
     "text_box": "Tap one or two target untapped creatures you control. They each deal damage equal to their power to target creature an opponent controls."
+  },
+  {
+    "key": "dsk.cult_healer",
+    "scryfall_id": "9c9b8fbe-8a5e-4b62-b53f-9ead8147bbbb",
+    "name": "Cult Healer",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Doctor"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "EntersTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Enchantment"}
+                  }
+                }
+              },
+              {"when": "FullyUnlocksRoom", "who": "You"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddKeywords": ["lifelink"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Eerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, this creature gains lifelink until end of turn."
+  },
+  {
+    "key": "dsk.daggermaw_megalodon",
+    "scryfall_id": "e72a38b9-29aa-4804-ab27-4c40321f0bc3",
+    "name": "Daggermaw Megalodon",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Shark"],
+    "power": 5,
+    "toughness": 7,
+    "keywords": ["vigilance"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtype": "Island"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "Vigilance\nIslandcycling {2} ({2}, Discard this card: Search your library for an Island card, reveal it, put it into your hand, then shuffle.)"
+  },
+  {
+    "key": "dsk.dashing_bloodsucker",
+    "scryfall_id": "790a90cc-d36f-43b5-8423-89e30bdf7b9f",
+    "name": "Dashing Bloodsucker",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Warrior"],
+    "power": 2,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "EntersTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Enchantment"}
+                  }
+                }
+              },
+              {"when": "FullyUnlocksRoom", "who": "You"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddKeywords": ["lifelink"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Eerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, this creature gets +2/+0 and gains lifelink until end of turn."
   },
   {
     "key": "dsk.demonic_counsel",
@@ -873,6 +1129,46 @@
     "text_box": "Flash\nEerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, draw a card."
   },
   {
+    "key": "dsk.erratic_apparition",
+    "scryfall_id": "a74fd612-2890-4333-a379-5bf7650fbb87",
+    "name": "Erratic Apparition",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Spirit"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["flying", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "EntersTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Enchantment"}
+                  }
+                }
+              },
+              {"when": "FullyUnlocksRoom", "who": "You"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, vigilance\nEerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, this creature gets +1/+1 until end of turn."
+  },
+  {
     "key": "dsk.exorcise",
     "scryfall_id": "f49006f2-a097-417d-8eb0-b8016ff2e0d5",
     "name": "Exorcise",
@@ -894,6 +1190,19 @@
       }
     ],
     "text_box": "Exile target artifact, enchantment, or creature with power 4 or greater."
+  },
+  {
+    "key": "dsk.fear_of_being_hunted",
+    "scryfall_id": "a0a5e716-68c1-4fa0-aa08-5b08114e08d8",
+    "name": "Fear of Being Hunted",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Nightmare"],
+    "power": 4,
+    "toughness": 2,
+    "keywords": ["haste"],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "MustBeBlocked"}],
+    "text_box": "Haste\nThis creature must be blocked if able."
   },
   {
     "key": "dsk.fear_of_missing_out",
