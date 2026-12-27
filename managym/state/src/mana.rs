@@ -262,11 +262,18 @@ pub enum SpendPredicate {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         permanent: bool,
     },
+    /// Unlocking a Room door as a special action (CR 116.2k, 709.5e).
+    UnlockDoor,
+    /// Turning a permanent face up as a special action (CR 116.2b).
+    TurnFaceUp,
 }
 
 impl SpendPredicate {
     pub(crate) fn chosen_subtype_predicate(&self) -> Option<&CardPredicate> {
-        let (Self::Spell(source) | Self::Activated { source, .. }) = self;
+        let source = match self {
+            Self::Spell(source) | Self::Activated { source, .. } => source,
+            Self::UnlockDoor | Self::TurnFaceUp => return None,
+        };
         (source.source_relation() == Some(SourceRelation::ChosenSubtype)).then_some(source)
     }
 
@@ -284,6 +291,7 @@ impl SpendPredicate {
                 equip: *equip,
                 permanent: *permanent,
             },
+            Self::UnlockDoor | Self::TurnFaceUp => self.clone(),
         })
     }
 
@@ -338,6 +346,8 @@ impl SpendPredicate {
                     && (!permanent || *zone == ZoneType::Battlefield)
                     && object.matches_predicate(source)
             }
+            (Self::UnlockDoor, SpendingContext::UnlockDoor)
+            | (Self::TurnFaceUp, SpendingContext::TurnFaceUp) => true,
             _ => false,
         }
     }
@@ -575,7 +585,9 @@ impl ManaRestriction {
         self.predicates()
             .filter_map(|predicate| match predicate {
                 SpendPredicate::Spell(spell) => spell.min_mana_value(),
-                SpendPredicate::Activated { .. } => None,
+                SpendPredicate::Activated { .. }
+                | SpendPredicate::UnlockDoor
+                | SpendPredicate::TurnFaceUp => None,
             })
             .max()
     }
@@ -678,6 +690,8 @@ impl ManaRestriction {
                 SpendPredicate::Activated { source, .. } if source.sole_subtype().is_none() => {
                     format!("abilities of {}", subject(source, "sources"))
                 }
+                SpendPredicate::UnlockDoor => "unlocking a door".into(),
+                SpendPredicate::TurnFaceUp => "turning a permanent face up".into(),
                 _ => continue,
             };
             parts.push(part);
@@ -1043,9 +1057,8 @@ impl serde::Serialize for SpellSnapshot {
     }
 }
 
-/// Why a cost is paid (CR 106.6): casting an announced spell, activating an
-/// ability of a source in a zone, or a cost an effect asks for while it
-/// resolves, which no casting or activation restriction admits.
+/// Why a cost is paid (CR 106.6): casting, activating, taking a special
+/// action, or paying a cost an effect asks for during resolution.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub enum SpendingContext {
     #[default]
@@ -1074,6 +1087,10 @@ pub enum SpendingContext {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         equip: bool,
     },
+    /// CR 116.2k: pay to unlock a locked Room door.
+    UnlockDoor,
+    /// CR 116.2b: pay to turn a permanent face up.
+    TurnFaceUp,
 }
 
 impl SpendingContext {
@@ -1121,6 +1138,12 @@ impl SpendingContext {
     pub fn is_resolving(&self) -> bool {
         matches!(self, Self::Resolving)
     }
+
+    /// A special-action payment's completion already names the action in
+    /// the retained decision, so the serialized cost need not repeat it.
+    fn is_implicit(&self) -> bool {
+        matches!(self, Self::Resolving | Self::UnlockDoor | Self::TurnFaceUp)
+    }
 }
 
 /// How freely a permission lets mana be spent on a cost (CR 609.4b).
@@ -1151,8 +1174,8 @@ pub enum ManaSpending {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub struct ManaCost {
     /// The payment's purpose, which decides the restricted mana it may use:
-    /// set for a cast spell or an activation, never for resolving effects.
-    #[serde(skip_serializing_if = "SpendingContext::is_resolving")]
+    /// set for a cast spell, an activation or a special action.
+    #[serde(skip_serializing_if = "SpendingContext::is_implicit")]
     pub purpose: SpendingContext,
     pub cost: [u8; 7],
     /// The total of these symbols. It is the object's mana value (CR 202.3)

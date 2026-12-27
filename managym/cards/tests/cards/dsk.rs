@@ -1,13 +1,21 @@
 //! Duskmourn card behavior and viewer-specific projections.
 use crate::support::{
     game::{
-        clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, move_to_hand,
-        pin_top, set_counters, until_end_of_turn, Scenario,
+        clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+        force_new_card_in_hand, move_card, move_to_hand, pin_library_top, pin_top,
+        plant_in_graveyard, set_counters, shorten_library, until_end_of_turn, Scenario,
     },
-    inspect::{counters_of, keywords, permanent, permanent_named, permanent_of, tapped},
+    inspect::{
+        can_activate, can_play_land, card_of, counters_of, hand, keywords, library, library_card,
+        now, offered_cards_with_aliases, offered_targets_with_aliases, permanent, permanent_named,
+        permanent_of, tapped, zone_of,
+    },
     play::{
-        attack_with_group, cast_card, castable, castable_with_pool, choose, pass_until, pay_rest,
-        resolve_top, settle,
+        activate, activate_card, attack_with_group, bolt, cast, cast_card, cast_clone_as,
+        cast_profile, castable, castable_with_pool, choose, choose_mode, enter_and_settle,
+        move_and_settle, pass_until, pay_rest, resolve_top, select_card, select_cost_cards, settle,
+        settle_answering_may, settle_targeting_opponent, spend_colorless, tap_for_mana,
+        target_opponent,
     },
 };
 use managym::{
@@ -18,11 +26,11 @@ use managym::{
     experience::PermanentRestriction,
     flow::turn::StepKind,
     state::{
-        card::{Keyword, Restriction, StaticAbility, StaticRestriction, StaticScope},
+        card::{Keyword, Restriction, SpellProfile, StaticAbility, StaticRestriction, StaticScope},
         effect::Modification,
-        game_object::{AttackTarget, PermanentId, PlayerId},
-        mana::Color,
-        permanent::CounterKind,
+        game_object::{AttackTarget, ObjectId, PermanentId, PlayerId, Target},
+        mana::{Color, ManaCost},
+        permanent::{CounterKind, Designation, RoomDoor},
         player::{DecklistDisclosure, ManaPayment},
         zone::ZoneType,
     },
@@ -5133,10 +5141,9 @@ fn silent_hallcreeper_copy_mode_becomes_the_chosen_creature() {
 mod enduring_tenacity {
     use crate::support::{
         game::five_color_setup,
-        inspect::zone_of,
         play::{bolt, cast, settle},
     };
-    use managym::state::{game_object::Target, zone::ZoneType};
+    use managym::state::game_object::Target;
 
     const TENACITY: &str = "Enduring Tenacity";
 
@@ -5222,8 +5229,6 @@ mod enduring_tenacity {
         assert!(s.choose_target(Target::Permanent(id)));
         settle(&mut s);
         assert!(s.battlefield_permanents_named(0, TENACITY).is_empty());
-        let _ = zone_of;
-        let _ = ZoneType::Exile;
     }
 }
 
@@ -9153,4 +9158,1306 @@ mod spells {
         let s = fizzled("Withering Torment");
         s.assert_life(0, 20);
     }
+}
+
+fn survive(card: &str, attack: bool) -> (Scenario, PermanentId) {
+    let mut s = five_color_unfunded_setup(&[card, "Gray Ogre"]);
+    let creature = s.force_permanent_on_battlefield(0, card);
+    clear_summoning_sickness(&mut s, creature);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    if attack {
+        attack_with_group(&mut s, &[creature]);
+    }
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    (s, creature)
+}
+
+#[test]
+fn acrobatic_cheerleader_triggers_once_per_incarnation() {
+    let (mut s, cheerleader) = survive("Acrobatic Cheerleader", true);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, cheerleader, CounterKind::Flying), 1);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[cheerleader]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, cheerleader, CounterKind::Flying), 1);
+    let card = card_of(&s, cheerleader);
+    s.game_mut().move_object(card, ZoneType::Hand);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let card = now(&s, card);
+    s.game_mut().move_object(card, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let back = s.battlefield_permanents_named(0, "Acrobatic Cheerleader")[0];
+    clear_summoning_sickness(&mut s, back);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[back]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, back, CounterKind::Flying), 1);
+}
+
+#[test]
+fn acrobatic_cheerleader_cannot_replace_a_removed_counter() {
+    let (mut s, c) = survive("Acrobatic Cheerleader", true);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, c, CounterKind::Flying), 1);
+    set_counters(&mut s, c, CounterKind::Flying, 0);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[c]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, c, CounterKind::Flying), 0);
+}
+
+#[test]
+fn altanak_discards_to_return_a_land_tapped() {
+    let mut s = five_color_unfunded_setup(&["Altanak, the Thrice-Called", "Forest"]);
+    let altanak = force_new_card_in_hand(&mut s, 0, "Altanak, the Thrice-Called");
+    let forest = plant_in_graveyard(&mut s, 0, "Forest");
+    s.set_player_mana_pool(0, "1G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, altanak, 0);
+    settle_answering_may(&mut s, true);
+    assert_eq!(zone_of(&s, altanak), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Battlefield));
+    assert!(tapped(&s, permanent_of(&s, forest).unwrap()));
+}
+
+#[test]
+fn altanak_draws_before_the_targeting_spell_resolves() {
+    let mut s = five_color_setup(&["Altanak, the Thrice-Called", "Lightning Bolt"]);
+    let altanak = s.force_permanent_on_battlefield(1, "Altanak, the Thrice-Called");
+    let before = hand(&s, 1).len();
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(altanak)));
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 1).len(), before + 1);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+}
+
+#[test]
+fn altanak_draws_once_when_one_spell_targets_it_twice() {
+    let mut s = five_color_setup(&["Altanak, the Thrice-Called", "Dissection Practice"]);
+    s.game_mut().skip_trivial = false;
+    let altanak = s.force_permanent_on_battlefield(1, "Altanak, the Thrice-Called");
+    let before = hand(&s, 1).len();
+    s.set_player_mana_pool(0, "B");
+    cast(&mut s, "Dissection Practice");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(altanak)));
+    assert!(s.choose_target(Target::Permanent(altanak)));
+    let targets = s.game().state.stack_objects[0].targets();
+    assert_eq!(
+        targets
+            .iter()
+            .filter(|t| **t == Target::Permanent(altanak))
+            .count(),
+        2
+    );
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 1).len(), before + 1);
+}
+
+#[test]
+fn altanak_does_not_draw_for_its_controllers_own_spell() {
+    let mut s = five_color_setup(&["Altanak, the Thrice-Called", "Lightning Bolt"]);
+    let altanak = s.force_permanent_on_battlefield(0, "Altanak, the Thrice-Called");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(altanak)));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    assert!(hand(&s, 0).is_empty());
+}
+
+/// Ruling 606112c6cf11: Altanak's draw resolves even when the targeting
+/// spell is countered.
+#[test]
+fn altanak_still_draws_when_the_targeting_spell_is_countered() {
+    let mut s = five_color_setup(&[
+        "Altanak, the Thrice-Called",
+        "Lightning Bolt",
+        "Counterspell",
+    ]);
+    let altanak = s.force_permanent_on_battlefield(1, "Altanak, the Thrice-Called");
+    let before = hand(&s, 1).len();
+    let card = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(altanak)));
+    s.set_player_mana_pool(1, "UU");
+    crate::support::cards::counter_pending_spell(&mut s, card, 1);
+    assert_eq!(hand(&s, 1).len(), before, "the trigger is still pending");
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 1).len(), before + 1);
+}
+
+#[test]
+fn altanak_draws_for_an_opponents_activated_ability() {
+    let mut s = five_color_setup(&["Altanak, the Thrice-Called", "Sower of Chaos"]);
+    let altanak = s.force_permanent_on_battlefield(1, "Altanak, the Thrice-Called");
+    let sower = s.force_permanent_on_battlefield(0, "Sower of Chaos");
+    clear_summoning_sickness(&mut s, sower);
+    s.set_player_mana_pool(0, "2R");
+    let before = hand(&s, 1).len();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, sower, 0);
+    assert!(s.choose_target(Target::Permanent(altanak)));
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 1).len(), before + 1);
+}
+
+#[test]
+fn anthropede_offers_the_payment_on_entry() {
+    let mut s = five_color_setup(&["Anthropede"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast(&mut s, "Anthropede");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Anthropede").len(), 1);
+}
+
+#[test]
+fn anthropede_chooses_its_target_after_the_payment() {
+    for discard in [false, true] {
+        let mut s = five_color_setup(&["Anthropede", "Roaring Furnace // Steaming Sauna"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let room = s.force_permanent_on_battlefield(0, "Roaring Furnace // Steaming Sauna");
+        let forest = move_to_hand(&mut s, "Forest");
+        cast(&mut s, "Anthropede");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert!(s.game().state.stack_objects[0].targets().is_empty());
+        if discard {
+            choose_mode(&mut s, 0);
+            select_card(&mut s, forest);
+            assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
+        } else {
+            choose_mode(&mut s, 1);
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            assert_eq!(zone_of(&s, forest), Some(ZoneType::Hand));
+        }
+        assert!(s.choose_target(Target::Permanent(room)));
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(
+            s.game().state.stack_objects[0].targets(),
+            [Target::Permanent(room)]
+        );
+        assert!(s.game().state.permanents[room].is_some());
+        settle(&mut s);
+        assert!(s.game().state.permanents[room].is_none());
+    }
+}
+
+/// CR 701.25: attacking with Appendage Amalgam surveils 1.
+#[test]
+fn appendage_amalgam_surveils_on_attack() {
+    let mut s = five_color_unfunded_setup(&["Appendage Amalgam", "Gray Ogre"]);
+    let amalgam = s.force_permanent_on_battlefield(0, "Appendage Amalgam");
+    assert!(keywords(&s, amalgam).has(Keyword::Flash));
+    clear_summoning_sickness(&mut s, amalgam);
+    let top = pin_top(&mut s, &["Gray Ogre"])[0];
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[amalgam]);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn arabella_counts_creatures_as_the_trigger_resolves() {
+    let mut s = five_color_unfunded_setup(&["Arabella, Abandoned Doll", "Gray Ogre", "Hill Giant"]);
+    let arabella = s.force_permanent_on_battlefield(0, "Arabella, Abandoned Doll");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, arabella);
+    let (me, them) = (s.life(0), s.life(1));
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[arabella]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    settle_targeting_opponent(&mut s);
+    assert_eq!(s.life(1), them - 3);
+    assert_eq!(s.life(0), me + 3);
+}
+
+#[test]
+fn attack_in_the_box_sacrifices_itself_only_when_pumped() {
+    for pump in [true, false] {
+        let mut s = five_color_unfunded_setup(&["Attack-in-the-Box"]);
+        let toy = s.force_permanent_on_battlefield(0, "Attack-in-the-Box");
+        clear_summoning_sickness(&mut s, toy);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[toy]);
+        settle_answering_may(&mut s, pump);
+        assert_eq!(
+            s.game().characteristics(toy).power,
+            if pump { 6 } else { 2 }
+        );
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.game().state.permanents[toy].is_none(), pump);
+    }
+}
+
+/// CR 400.7 (XMage AttackInTheBoxTest): a creature flickered after being
+/// pumped is a new object and escapes the delayed sacrifice.
+#[test]
+fn attack_in_the_box_flickered_after_pumping_is_not_sacrificed() {
+    let mut s = five_color_unfunded_setup(&["Attack-in-the-Box", "Ephemerate"]);
+    let toy = s.force_permanent_on_battlefield(0, "Attack-in-the-Box");
+    clear_summoning_sickness(&mut s, toy);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[toy]);
+    settle_answering_may(&mut s, true);
+    s.set_player_mana_pool(0, "W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Ephemerate");
+    assert!(s.choose_target(Target::Permanent(toy)));
+    settle(&mut s);
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Attack-in-the-Box").len(),
+        1
+    );
+}
+
+fn creature_stats(s: &Scenario, id: PermanentId) -> (i32, i32) {
+    let c = s.game().characteristics(id);
+    (c.power, c.toughness)
+}
+
+#[test]
+fn balemurk_leech_drains_each_opponent_per_enchantment() {
+    let mut s = five_color_setup(&["Balemurk Leech", "Phyrexian Arena", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Balemurk Leech");
+    let life = s.life(1);
+    enter_and_settle(&mut s, "Hill Giant");
+    assert_eq!(s.life(1), life);
+    enter_and_settle(&mut s, "Phyrexian Arena");
+    assert_eq!(s.life(1), life - 1);
+    assert_eq!(s.life(0), 20, "only opponents lose life");
+}
+
+/// CR 701.62: Bashful Beastie manifests dread when it dies.
+#[test]
+fn bashful_beastie_manifests_dread_on_death() {
+    let mut s = five_color_unfunded_setup(&[
+        "Bashful Beastie",
+        "Gray Ogre",
+        "Forest",
+        "Lightning Bolt",
+        "Lightning Bolt",
+    ]);
+    let beastie = s.force_permanent_on_battlefield(0, "Bashful Beastie");
+    let before = s.zone_size(0, ZoneType::Library);
+    bolt(&mut s, beastie);
+    bolt(&mut s, beastie);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), before - 4);
+    assert!(s
+        .game()
+        .state
+        .permanents
+        .iter()
+        .flatten()
+        .any(|p| p.entered_face_down));
+}
+
+fn cycle_searches(card: &str, keyword: Keyword, basic: &str) {
+    let mut s = five_color_unfunded_setup(&[card, basic]);
+    let creature = s.force_permanent_on_battlefield(0, card);
+    assert!(keywords(&s, creature).has(keyword));
+    let cycler = force_new_card_in_hand(&mut s, 0, card);
+    let land = library_card(&s, 0, basic);
+    s.set_player_mana_pool(0, "2");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, cycler, 0);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, land);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cycler), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
+}
+
+#[test]
+fn bedhead_beastie_cycling_finds_a_mountain() {
+    cycle_searches("Bedhead Beastie", Keyword::Menace, "Mountain");
+}
+
+#[test]
+fn boilerbilges_ripper_chooses_its_target_after_the_sacrifice() {
+    let mut s = five_color_setup(&["Boilerbilges Ripper", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Boilerbilges Ripper");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert!(s.game().state.stack_objects[0].targets().is_empty());
+    let ogre_card = card_of(&s, ogre);
+    select_card(&mut s, ogre_card);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    target_opponent(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(
+        s.game().state.stack_objects[0].targets(),
+        [Target::Player(PlayerId(1))]
+    );
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    s.assert_life(1, 20);
+    settle(&mut s);
+    s.assert_life(1, 18);
+}
+
+#[test]
+fn broodspinner_counts_types_after_sacrificing_itself() {
+    let mut s = five_color_unfunded_setup(&["Broodspinner", "Forest", "Gray Ogre"]);
+    let spinner = s.force_permanent_on_battlefield(0, "Broodspinner");
+    clear_summoning_sickness(&mut s, spinner);
+    plant_in_graveyard(&mut s, 0, "Forest");
+    s.set_player_mana_pool(0, "4BG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, spinner, 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Insect Token").len(), 2);
+}
+
+/// CR 614.1c: Cackling Slasher counts a death earlier this turn as it enters.
+#[test]
+fn cackling_slasher_enters_with_a_counter_after_a_death() {
+    for died in [false, true] {
+        let mut s = five_color_setup(&["Cackling Slasher", "Gray Ogre", "Lightning Bolt"]);
+        if died {
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            bolt(&mut s, ogre);
+            settle(&mut s);
+        }
+        cast(&mut s, "Cackling Slasher");
+        settle(&mut s);
+        let slasher = permanent_named(&s, "Cackling Slasher");
+        assert_eq!(
+            counters_of(&s, slasher, CounterKind::PlusOnePlusOne),
+            i32::from(died)
+        );
+        assert_eq!(s.game().characteristics(slasher).power, 3 + i32::from(died));
+    }
+}
+
+#[test]
+fn cautious_survivor_gains_life_only_when_tapped() {
+    for attack in [true, false] {
+        let (mut s, _) = survive("Cautious Survivor", attack);
+        let before = s.life(0);
+        settle(&mut s);
+        assert_eq!(s.life(0), before + if attack { 2 } else { 0 });
+    }
+}
+
+#[test]
+fn clammy_prowler_makes_an_attacker_unblockable() {
+    let mut s = five_color_unfunded_setup(&["Clammy Prowler", "Gray Ogre", "Hill Giant"]);
+    let prowler = s.force_permanent_on_battlefield(0, "Clammy Prowler");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Hill Giant"); // Not attacking.
+    let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, prowler);
+    clear_summoning_sickness(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[prowler, ogre]);
+    assert_eq!(offered_targets_with_aliases(&s), [Target::Permanent(ogre)]);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    let blocks = |s: &Scenario, who: PermanentId| {
+        s.action_space().actions.iter().any(|a| {
+            matches!(a, Action::DeclareBlocker { blocker: b, attacker: Some(x), .. }
+                if *b == blocker && *x == who)
+        })
+    };
+    assert!(!blocks(&s, ogre), "target is unblockable");
+    assert!(blocks(&s, prowler), "the Prowler itself is not");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    clear_summoning_sickness(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[ogre]);
+    settle(&mut s);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    assert!(blocks(&s, ogre), "the next turn's attack can be blocked");
+}
+
+const PEEPER: &str = "Creeping Peeper";
+const INSPECTOR: &str = "Cryptid Inspector";
+
+fn ready_peeper(s: &mut Scenario) -> PermanentId {
+    let peeper = s.force_permanent_on_battlefield(0, PEEPER);
+    clear_summoning_sickness(s, peeper);
+    s.allow_priority_floats();
+    peeper
+}
+
+fn manifest(s: &mut Scenario, seat: usize, name: &str) -> ObjectId {
+    let spell = force_new_card_in_hand(s, seat, "Manifest Dread");
+    s.set_player_mana_pool(seat, "1G");
+    cast_card(s, spell);
+    let cards = pin_library_top(s, seat, &[name, "Forest"]);
+    resolve_top(s);
+    select_card(s, cards[0]);
+    settle(s);
+    now(s, cards[0])
+}
+
+fn turn_up(s: &mut Scenario, object: ObjectId) {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        s,
+        |a| matches!(a, Action::TurnFaceUp { object: chosen, .. } if *chosen == object),
+    );
+    pay_rest(s);
+}
+
+/// CR 106.6: the same pool allows enchantments and rules out other spells
+/// and activated abilities, even when their costs are entirely generic.
+#[test]
+fn creeping_peeper_mana_can_cast_enchantments() {
+    let mut s = five_color_unfunded_setup(&[
+        PEEPER,
+        "Unable to Scream",
+        "Aegis Turtle",
+        "Opt",
+        "Diversion Specialist",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let peeper = ready_peeper(&mut s);
+    let specialist = s.force_permanent_on_battlefield(0, "Diversion Specialist");
+    let turtle = move_to_hand(&mut s, "Aegis Turtle");
+    let opt = move_to_hand(&mut s, "Opt");
+    let aura = move_to_hand(&mut s, "Unable to Scream");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, peeper);
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let view = Observation::for_player(s.game(), viewer);
+        let player = if viewer == PlayerId(0) {
+            view.agent
+        } else {
+            view.opponent
+        };
+        let restriction = player.pooled_mana_classes[0]
+            .restriction
+            .as_deref()
+            .unwrap();
+        for purpose in [
+            "enchantment spells",
+            "unlocking a door",
+            "turning a permanent face up",
+        ] {
+            assert!(restriction.contains(purpose), "{restriction}");
+        }
+    }
+    assert!(!castable(&mut s, turtle));
+    assert!(!castable(&mut s, opt));
+    assert!(!can_activate(&s, specialist));
+    assert!(!s
+        .game()
+        .can_pay_mana_cost(PlayerId(0), &ManaCost::parse("1")));
+    cast_card(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(specialist)));
+    settle(&mut s);
+    assert!(permanent_of(&s, aura).is_some());
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
+/// CR 116.2k: the door must be offered and its payment must accept both
+/// already pooled mana and mana from the source during payment.
+#[test]
+fn creeping_peeper_mana_unlocks_a_room_door() {
+    const ROOM: &str = "Roaring Furnace // Steaming Sauna";
+    for pooled in [false, true] {
+        let mut s = five_color_unfunded_setup(&[PEEPER, ROOM]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let room = move_to_hand(&mut s, ROOM);
+        s.set_player_mana_pool(0, "1R");
+        cast_profile(&mut s, room, SpellProfile::SplitLeft);
+        settle(&mut s);
+        let id = permanent_of(&s, room).unwrap();
+        let peeper = ready_peeper(&mut s);
+        let unlock = |a: &Action| {
+            matches!(
+                a,
+                Action::UnlockDoor {
+                    door: RoomDoor::Right,
+                    ..
+                }
+            )
+        };
+        s.set_player_mana_pool(0, "3U");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if pooled {
+            tap_for_mana(&mut s, peeper);
+        } else {
+            s.game_mut().mana_payment[0] = ManaPayment::Manual;
+        }
+        choose(&mut s, unlock);
+        if !pooled {
+            // The special-action payment still reads as restricted spending.
+            let view = Observation::for_player(s.game(), PlayerId(0));
+            assert!(view.continuation.iter().any(|frame| frame.lesson));
+            s.assert_exact_restore(|s| {
+                tap_for_mana(s, peeper);
+                pay_rest(s);
+            });
+        }
+        assert!(tapped(&s, peeper));
+        assert!(permanent(&s, id).has_designation(Designation::RightDoorUnlocked));
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+}
+
+/// CR 701.40b, 116.2b and Oracle ruling 31d6ddf0e38d.
+#[test]
+fn creeping_peeper_mana_turns_manifested_and_cloaked_cards_face_up() {
+    for cloak in [false, true] {
+        let mut s =
+            five_color_unfunded_setup(&[PEEPER, "Manifest Dread", "Aegis Turtle", "Cryptic Coat"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let object = if cloak {
+            let cards = pin_top(&mut s, &["Aegis Turtle"]);
+            enter_and_settle(&mut s, "Cryptic Coat");
+            now(&s, cards[0])
+        } else {
+            manifest(&mut s, 0, "Aegis Turtle")
+        };
+        assert!(s.game().state[object].is_face_down());
+        assert_eq!(s.game().state[object].is_cloaked(), cloak);
+        let peeper = ready_peeper(&mut s);
+        turn_up(&mut s, object);
+        assert!(tapped(&s, peeper));
+        assert!(!s.game().state[object].is_face_down());
+    }
+}
+
+#[test]
+fn autotapper_spends_creeping_peepers_mana_before_an_island() {
+    let mut s = five_color_unfunded_setup(&[PEEPER, "Unable to Scream", "Aegis Turtle"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let peeper = ready_peeper(&mut s);
+    let island = s.force_permanent_on_battlefield(0, "Island");
+    let target = s.force_permanent_on_battlefield(1, "Aegis Turtle");
+    let aura = move_to_hand(&mut s, "Unable to Scream");
+    let turtle = move_to_hand(&mut s, "Aegis Turtle");
+    cast_card(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(&mut s);
+    assert!(tapped(&s, peeper));
+    assert!(!tapped(&s, island));
+    assert!(castable(&mut s, turtle));
+}
+
+/// CR 708.2, 708.8: count your face-down entries and your flips, including
+/// the turn-face-up event that first gives an Inspector its own ability.
+#[test]
+fn cryptid_inspector_triggers_when_its_controller_manifests_or_turns_up() {
+    let mut s = five_color_unfunded_setup(&[INSPECTOR, "Manifest Dread", "Forest", "Gray Ogre"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let first = s.force_permanent_on_battlefield(0, INSPECTOR);
+    let counters = |s: &Scenario, id| counters_of(s, id, CounterKind::PlusOnePlusOne);
+
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(counters(&s, first), 0, "face-up entry");
+    let object = manifest(&mut s, 0, INSPECTOR);
+    let second = permanent_of(&s, object).unwrap();
+    assert_eq!(counters(&s, first), 1, "face-down entry");
+    assert_eq!(counters(&s, second), 0);
+
+    s.set_player_mana_pool(0, "2G");
+    turn_up(&mut s, object);
+    settle(&mut s);
+    assert_eq!(counters(&s, first), 2, "another permanent turned up");
+    assert_eq!(counters(&s, second), 1, "its own turn-up event");
+    assert!(keywords(&s, second).has(Keyword::Vigilance));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    manifest(&mut s, 1, "Gray Ogre");
+    assert_eq!(counters(&s, first), 2, "opponent's face-down entry");
+    assert_eq!(counters(&s, second), 1);
+}
+
+#[test]
+fn cult_healer_gains_lifelink() {
+    let mut s = five_color_setup(&["Cult Healer", "Phyrexian Arena", "Hill Giant"]);
+    let id = s.force_permanent_on_battlefield(0, "Cult Healer");
+    assert!(!keywords(&s, id).has(Keyword::Lifelink));
+    enter_and_settle(&mut s, "Phyrexian Arena");
+    assert!(keywords(&s, id).has(Keyword::Lifelink));
+    assert_eq!(creature_stats(&s, id), (3, 3));
+}
+
+#[test]
+fn cynical_loner_searches_into_the_graveyard() {
+    for search in [false, true] {
+        let (mut s, _) = survive("Cynical Loner", true);
+        let card = library_card(&s, 0, "Forest");
+        if search {
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            choose_mode(&mut s, 0);
+            select_card(&mut s, card);
+        }
+        settle_answering_may(&mut s, false);
+        assert_eq!(
+            zone_of(&s, card),
+            Some(if search {
+                ZoneType::Graveyard
+            } else {
+                ZoneType::Library
+            })
+        );
+    }
+}
+
+#[test]
+fn cynical_loner_stays_blocked_when_the_blocker_becomes_a_glimmer() {
+    use managym::state::effect::{Affected, EffectDuration, Modification};
+    let mut s = five_color_unfunded_setup(&["Cynical Loner", "Gray Ogre"]);
+    let loner = s.force_permanent_on_battlefield(0, "Cynical Loner");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, loner);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[loner]);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    let object = card_of(&s, ogre);
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [Affected::Object(object)],
+        Modification::AddSubtypes(vec!["Glimmer".into()]),
+        EffectDuration::Indefinite,
+    );
+    assert!(s.game().characteristics(ogre).has_subtype("Glimmer"));
+    let before = s.life(1);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.life(1), before);
+    assert!(
+        s.game().state.permanents[ogre].is_none(),
+        "the Ogre took the Loner's damage"
+    );
+}
+
+#[test]
+fn daggermaw_megalodon_cycling_finds_an_island() {
+    cycle_searches("Daggermaw Megalodon", Keyword::Vigilance, "Island");
+}
+
+#[test]
+fn dashing_bloodsucker_gets_power_and_lifelink() {
+    let mut s = five_color_setup(&["Dashing Bloodsucker", "Phyrexian Arena", "Hill Giant"]);
+    let id = s.force_permanent_on_battlefield(0, "Dashing Bloodsucker");
+    assert!(!keywords(&s, id).has(Keyword::Lifelink));
+    enter_and_settle(&mut s, "Phyrexian Arena");
+    assert_eq!(creature_stats(&s, id), (4, 5));
+    assert!(keywords(&s, id).has(Keyword::Lifelink));
+}
+
+#[test]
+fn defiant_survivor_manifests_dread_when_tapped() {
+    let (mut s, _) = survive("Defiant Survivor", true);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+}
+
+#[test]
+fn diversion_specialist_exiled_card_is_playable_only_this_turn() {
+    for sacrifice in ["Gray Ogre", "Phyrexian Arena"] {
+        let mut s = five_color_unfunded_setup(&["Diversion Specialist", sacrifice, "Forest"]);
+        let specialist = s.force_permanent_on_battlefield(0, "Diversion Specialist");
+        s.set_player_mana_pool(0, "1");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_activate(&s, specialist), "cannot sacrifice itself");
+        let other = s.force_permanent_on_battlefield(0, sacrifice);
+        let top = pin_top(&mut s, &["Forest"])[0];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, specialist, 0);
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert!(s.game().state.permanents[specialist].is_some());
+        assert!(s.game().state.permanents[other].is_none());
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+        assert!(can_play_land(&s, top));
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+        assert!(!can_play_land(&s, top));
+    }
+}
+
+#[test]
+fn doomsday_excruciator_exiles_all_but_the_bottom_six_face_down() {
+    let mut s = five_color_setup(&["Doomsday Excruciator", "Gray Ogre"]);
+    let card = move_to_hand(&mut s, "Doomsday Excruciator");
+    s.set_player_mana_pool(0, "BBBBBB");
+    let before = [0, 1].map(|seat| library(&s, seat));
+    let known = s.game().known_decklist(PlayerId(0)).unwrap().known_main;
+    cast_card(&mut s, card);
+    settle(&mut s);
+    for (seat, cards) in before.iter().enumerate() {
+        assert!(cards.len() > 8);
+        assert_eq!(library(&s, seat), &cards[..6]);
+        s.assert_zone_size(seat, ZoneType::Exile, cards.len() - 6);
+    }
+    // The cast reveals only Excruciator to the opponent.
+    assert_eq!(
+        s.game().known_decklist(PlayerId(0)).unwrap().known_main,
+        known
+    );
+    let opponent = s.game().known_decklist(PlayerId(1)).unwrap().known_main;
+    assert_eq!(opponent.len(), 1);
+    assert!(opponent.contains_key("Doomsday Excruciator"));
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let view = Observation::for_player(s.game(), viewer);
+        let exile = view
+            .agent_cards
+            .iter()
+            .chain(view.opponent_cards.iter())
+            .filter(|card| card.zone == ZoneType::Exile);
+        for card in exile {
+            assert!(card.face_down, "viewer {viewer:?}");
+        }
+    }
+}
+
+/// CR 603.4: only the cast Doomsday Excruciator triggers.
+#[test]
+fn doomsday_excruciator_does_nothing_when_it_enters_without_being_cast() {
+    let mut s = five_color_setup(&["Doomsday Excruciator"]);
+    let card = move_to_hand(&mut s, "Doomsday Excruciator");
+    let before = [0, 1].map(|seat| library(&s, seat));
+    move_and_settle(&mut s, card, ZoneType::Battlefield);
+    assert_eq!([0, 1].map(|seat| library(&s, seat)), before);
+}
+
+#[test]
+fn doomsday_excruciator_leaves_short_libraries_untouched() {
+    let mut s = five_color_setup(&["Doomsday Excruciator", "Gray Ogre"]);
+    let card = move_to_hand(&mut s, "Doomsday Excruciator");
+    s.set_player_mana_pool(0, "BBBBBB");
+    shorten_library(&mut s, 0, 6);
+    shorten_library(&mut s, 1, 3);
+    let before = [0, 1].map(|seat| library(&s, seat));
+    let exiled = [0, 1].map(|seat| s.zone_size(seat, ZoneType::Exile));
+    cast_card(&mut s, card);
+    settle(&mut s);
+    assert_eq!([0, 1].map(|seat| library(&s, seat)), before);
+    assert_eq!(
+        [0, 1].map(|seat| s.zone_size(seat, ZoneType::Exile)),
+        exiled
+    );
+}
+
+#[test]
+fn doomsday_excruciator_draws_at_its_controllers_upkeep_only() {
+    let mut s = five_color_setup(&["Doomsday Excruciator"]);
+    s.force_permanent_on_battlefield(0, "Doomsday Excruciator");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    let mine = hand(&s, 0).len();
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), mine, "opponent's upkeep draws nothing");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    let before = hand(&s, 0).len();
+    resolve_top(&mut s);
+    assert!(
+        s.current_step() == StepKind::Upkeep,
+        "still in the upkeep step"
+    );
+    assert_eq!(
+        hand(&s, 0).len(),
+        before + 1,
+        "drew from the upkeep trigger"
+    );
+}
+
+#[test]
+fn enduring_courage_buffs_entrants() {
+    let mut s = five_color_setup(&["Enduring Courage", "Gray Ogre"]);
+    let courage = s.force_permanent_on_battlefield(0, "Enduring Courage");
+    cast(&mut s, "Gray Ogre");
+    settle(&mut s);
+    let ogre = permanent_named(&s, "Gray Ogre");
+    assert_eq!(s.game().characteristics(ogre).power, 4);
+    assert!(keywords(&s, ogre).has(Keyword::Haste));
+    assert_eq!(
+        s.game().characteristics(courage).power,
+        3,
+        "not buffed itself"
+    );
+}
+
+#[test]
+fn enduring_courage_returns_without_creature_types() {
+    let mut s = five_color_setup(&["Enduring Courage", "Lightning Bolt", "Disenchant"]);
+    let id = s.force_permanent_on_battlefield(0, "Enduring Courage");
+    bolt(&mut s, id);
+    settle(&mut s);
+    let back = s.battlefield_permanents_named(0, "Enduring Courage");
+    assert_eq!(back.len(), 1);
+    let c = s.game().characteristics(back[0]);
+    assert!(c.types.is_enchantment() && !c.types.is_creature());
+    assert!(!c.has_subtype("Dog") && !c.has_subtype("Glimmer"));
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(back[0])));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Enduring Courage")
+        .is_empty());
+}
+
+#[test]
+fn enduring_courage_token_copy_does_not_return() {
+    let mut s = five_color_setup(&["Enduring Courage", "Electroduplicate", "Lightning Bolt"]);
+    let original = s.force_permanent_on_battlefield(0, "Enduring Courage");
+    cast(&mut s, "Electroduplicate");
+    assert!(s.choose_target(Target::Permanent(original)));
+    settle(&mut s);
+    let copy = s
+        .battlefield_permanents_named(0, "Enduring Courage")
+        .into_iter()
+        .find(|&p| p != original)
+        .expect("token copy entered");
+    bolt(&mut s, copy);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Enduring Courage"),
+        vec![original]
+    );
+}
+
+#[test]
+fn enduring_courage_nontoken_copy_returns_as_an_enchantment_only() {
+    let mut s = five_color_setup(&["Enduring Courage", "Clone", "Lightning Bolt"]);
+    let original = s.force_permanent_on_battlefield(0, "Enduring Courage");
+    cast_clone_as(&mut s, original);
+    let copy = s
+        .battlefield_permanents_named(0, "Enduring Courage")
+        .into_iter()
+        .find(|&p| p != original)
+        .expect("Clone entered as Courage");
+    bolt(&mut s, copy);
+    settle(&mut s);
+    let back = s.battlefield_permanents_named(0, "Clone");
+    assert_eq!(back.len(), 1);
+    let c = s.game().characteristics(back[0]);
+    assert!(c.types.is_enchantment() && !c.types.is_creature());
+}
+
+#[test]
+fn enduring_courage_stolen_returns_under_its_owner() {
+    let mut s = five_color_setup(&["Enduring Courage", "Control Magic", "Lightning Bolt"]);
+    let courage = s.force_permanent_on_battlefield(1, "Enduring Courage");
+    s.set_player_mana_pool(0, "2UU");
+    cast(&mut s, "Control Magic");
+    assert!(s.choose_target(Target::Permanent(courage)));
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Enduring Courage").len(),
+        1
+    );
+    let stolen = permanent_named(&s, "Enduring Courage");
+    bolt(&mut s, stolen);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Enduring Courage")
+        .is_empty());
+    let back = s.battlefield_permanents_named(1, "Enduring Courage");
+    assert_eq!(back.len(), 1, "it returns under its owner's control");
+    assert!(!s.game().characteristics(back[0]).types.is_creature());
+}
+
+#[test]
+fn erratic_apparition_grows_per_enchantment_not_creature() {
+    let mut s = five_color_setup(&["Erratic Apparition", "Phyrexian Arena", "Hill Giant"]);
+    let id = s.force_permanent_on_battlefield(0, "Erratic Apparition");
+    assert!(keywords(&s, id).has(Keyword::Flying));
+    assert!(keywords(&s, id).has(Keyword::Vigilance));
+    assert_eq!(creature_stats(&s, id), (1, 3));
+    enter_and_settle(&mut s, "Hill Giant");
+    assert_eq!(
+        creature_stats(&s, id),
+        (1, 3),
+        "a creature is not an enchantment"
+    );
+    enter_and_settle(&mut s, "Phyrexian Arena");
+    assert_eq!(creature_stats(&s, id), (2, 4));
+}
+
+#[test]
+fn fanatic_draws_only_if_its_controller_discarded() {
+    for (mine, theirs) in [(true, true), (false, true), (true, false)] {
+        let mut s = five_color_setup(&["Fanatic of the Harrowing", "Gray Ogre", "Forest"]);
+        if mine {
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        if theirs {
+            force_new_card_in_hand(&mut s, 1, "Forest");
+        }
+        cast(&mut s, "Fanatic of the Harrowing");
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), usize::from(mine));
+        assert_eq!(hand(&s, 1).len(), 0);
+    }
+}
+
+/// CR 701.8c (XMage FanaticOfTheHarrowingTest): a discard that Rest in
+/// Peace turns into exile is still a discard, so the draw happens.
+#[test]
+fn fanatic_still_draws_when_rest_in_peace_exiles_the_discard() {
+    let mut s = five_color_setup(&["Fanatic of the Harrowing", "Gray Ogre", "Rest in Peace"]);
+    s.force_permanent_on_battlefield(1, "Rest in Peace");
+    let discarded = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast(&mut s, "Fanatic of the Harrowing");
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 1, "the discard was still a discard");
+    assert_eq!(zone_of(&s, discarded), Some(ZoneType::Exile));
+}
+
+const FEAR: &str = "Fear of Abduction";
+
+struct Abduction {
+    s: Scenario,
+    fear: ObjectId,
+    own: ObjectId,
+    theirs: ObjectId,
+}
+
+impl Abduction {
+    fn new() -> Self {
+        let mut s = five_color_unfunded_setup(&[FEAR, "Gray Ogre", "Hill Giant", "Counterspell"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let fear = force_new_card_in_hand(&mut s, 0, FEAR);
+        s.set_player_mana_pool(0, "WWWWWW");
+        Self {
+            own: card_of(&s, ogre),
+            theirs: card_of(&s, giant),
+            s,
+            fear,
+        }
+    }
+
+    fn cast(&mut self) {
+        cast_card(&mut self.s, self.fear);
+        pay_rest(&mut self.s);
+    }
+
+    fn target(&mut self) {
+        pass_until(&mut self.s, ActionSpaceKind::ChooseTarget);
+        let target = permanent_of(&self.s, self.theirs).unwrap();
+        assert!(self.s.choose_target(Target::Permanent(target)));
+    }
+
+    fn leave(&mut self) {
+        let fear = now(&self.s, self.fear);
+        move_and_settle(&mut self.s, fear, ZoneType::Graveyard);
+    }
+}
+
+/// CR 607.2a: both the cost-exiled creature and the ETB-exiled creature
+/// come home when Fear of Abduction leaves.
+#[test]
+fn fear_of_abduction_returns_both_exiles_to_their_owners() {
+    let mut b = Abduction::new();
+    b.cast();
+    b.target();
+    settle(&mut b.s);
+    assert_eq!(zone_of(&b.s, b.own), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&b.s, b.theirs), Some(ZoneType::Exile));
+    b.leave();
+    assert_eq!(zone_of(&b.s, b.own), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&b.s, b.theirs), Some(ZoneType::Hand));
+}
+
+/// CR 601.2b: the additional cost needs a creature to exile.
+#[test]
+fn fear_of_abduction_cannot_be_cast_without_a_creature_to_exile() {
+    let mut b = Abduction::new();
+    move_card(&mut b.s, b.own, ZoneType::Graveyard);
+    assert!(!castable(&mut b.s, b.fear));
+}
+
+/// CR 601.2g-h: a mana creature taps for mana before it is exiled as the
+/// cost.
+#[test]
+fn fear_of_abduction_can_exile_the_creature_that_paid_for_it() {
+    let mut s = five_color_unfunded_setup(&[FEAR, "Llanowar Elves"]);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    clear_summoning_sickness(&mut s, elves);
+    let elves = card_of(&s, elves);
+    let fear = force_new_card_in_hand(&mut s, 0, FEAR);
+    assert!(castable_with_pool(&mut s, "WWWWW", fear));
+    cast_card(&mut s, fear);
+    pay_rest(&mut s);
+    assert_eq!(zone_of(&s, elves), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, fear), Some(ZoneType::Stack));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
+/// CR 400.7: a countered Fear of Abduction leaves the cost exile in exile.
+#[test]
+fn countering_fear_of_abduction_leaves_the_cost_creature_exiled() {
+    let mut b = Abduction::new();
+    b.cast();
+    assert_eq!(zone_of(&b.s, b.own), Some(ZoneType::Exile));
+    b.s.set_player_mana_pool(1, "UU");
+    crate::support::cards::counter_pending_spell(&mut b.s, b.fear, 1);
+    settle(&mut b.s);
+    assert_eq!(zone_of(&b.s, b.own), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&b.s, b.theirs), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn fear_of_abduction_entering_uncast_links_only_the_trigger_exile() {
+    let mut b = Abduction::new();
+    move_and_settle(&mut b.s, b.fear, ZoneType::Battlefield);
+    assert_eq!(zone_of(&b.s, b.own), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&b.s, b.theirs), Some(ZoneType::Exile));
+    b.leave();
+    assert_eq!(zone_of(&b.s, b.theirs), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&b.s, b.own), Some(ZoneType::Battlefield));
+}
+
+/// CR 601.2g-h. A Scion can pay for the spell or be exiled, but cannot do both.
+#[test]
+fn fear_of_abduction_reserves_the_exile_against_mana_sacrifices() {
+    let mut s = five_color_unfunded_setup(&[FEAR, "Hill Giant"]);
+    let scion = s
+        .game_mut()
+        .create_token("token.eldrazi_scion", PlayerId(0))
+        .unwrap();
+    let fear = force_new_card_in_hand(&mut s, 0, FEAR);
+    assert!(castable_with_pool(&mut s, "WWWWWW", fear));
+    assert!(!castable_with_pool(&mut s, "WWWWW", fear));
+
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    s.game_mut().skip_trivial = false;
+    assert!(castable(&mut s, fear));
+    cast_card(&mut s, fear);
+    assert_eq!(offered_cards_with_aliases(&s), [giant_card]);
+    select_card(&mut s, giant_card);
+    pay_rest(&mut s);
+    assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Exile));
+    assert!(s.game().state.permanents[scion].is_none());
+}
+
+/// CR 111.7, 400.7: a creature token exiled for the cost ceases to exist
+/// rather than coming home when Fear of Abduction leaves.
+#[test]
+fn fear_of_abduction_cannot_return_an_exiled_token() {
+    let mut s = five_color_unfunded_setup(&[FEAR, "Hill Giant"]);
+    let token = s
+        .game_mut()
+        .create_token("token.goblin_1_1_r", PlayerId(0))
+        .unwrap();
+    let token_object = card_of(&s, token);
+    let their = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let theirs = card_of(&s, their);
+    let fear = force_new_card_in_hand(&mut s, 0, FEAR);
+    s.set_player_mana_pool(0, "WWWWWW");
+    let mut b = Abduction {
+        s,
+        fear,
+        own: token_object,
+        theirs,
+    };
+    assert!(castable(&mut b.s, b.fear));
+    b.cast();
+    b.target();
+    settle(&mut b.s);
+    assert!(permanent_of(&b.s, token_object).is_none());
+    let hand_before = b.s.zone_size(0, ZoneType::Hand);
+    b.leave();
+    assert_eq!(zone_of(&b.s, b.theirs), Some(ZoneType::Hand));
+    assert_eq!(b.s.zone_size(0, ZoneType::Hand), hand_before);
+    assert!(b.s.battlefield_permanents_named(0, "Goblin").is_empty());
+}
+
+#[test]
+fn fear_of_abduction_leaving_first_without_a_cost_returns_nothing() {
+    let mut b = Abduction::new();
+    move_card(&mut b.s, b.fear, ZoneType::Battlefield);
+    b.s.game_mut().scenario_refresh_priority().unwrap();
+    b.target();
+    b.leave();
+    assert_eq!(zone_of(&b.s, b.own), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&b.s, b.theirs), Some(ZoneType::Exile));
+}
+
+#[test]
+fn fear_of_abduction_leaving_first_returns_only_the_casting_cost() {
+    let mut b = Abduction::new();
+    b.cast();
+    b.target();
+    b.leave();
+    assert_eq!(zone_of(&b.s, b.own), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&b.s, b.theirs), Some(ZoneType::Exile));
+}
+
+/// CR 509.1c: Fear of Being Hunted must be blocked if able.
+#[test]
+fn fear_of_being_hunted_must_be_blocked() {
+    let mut s = five_color_unfunded_setup(&["Fear of Being Hunted", "Gray Ogre"]);
+    let fear = s.force_permanent_on_battlefield(0, "Fear of Being Hunted");
+    assert!(keywords(&s, fear).has(Keyword::Haste));
+    let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[fear]);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::DeclareBlocker { attacker: None, .. })),
+        "the lone able blocker may not decline"
+    );
+    assert!(s.action_space().actions.iter().any(|a| matches!(a,
+        Action::DeclareBlocker { blocker: b, attacker: Some(id), .. } if *b == blocker && *id == fear
+    )));
+}
+
+fn burning_alive_with_delirium() -> (Scenario, PermanentId, [ObjectId; 4]) {
+    let mut s = five_color_unfunded_setup(&[
+        "Fear of Burning Alive",
+        "Craw Wurm",
+        "Shock",
+        "Forest",
+        "Colossus Hammer",
+        "Manifest Dread",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Fear of Burning Alive");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let yard = ["Gray Ogre", "Forest", "Colossus Hammer", "Manifest Dread"]
+        .map(|name| plant_in_graveyard(&mut s, 0, name));
+    (s, wurm, yard)
+}
+
+#[test]
+fn fear_of_burning_alive_punishes_with_delirium() {
+    for delirium in [false, true] {
+        let mut s = five_color_setup(&[
+            "Fear of Burning Alive",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Forest",
+            "Colossus Hammer",
+            "Manifest Dread",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        if delirium {
+            for card in ["Gray Ogre", "Forest", "Colossus Hammer", "Manifest Dread"] {
+                plant_in_graveyard(&mut s, 0, card);
+            }
+        }
+        let before = s.life(1);
+        cast(&mut s, "Fear of Burning Alive");
+        settle_answering_may(&mut s, true);
+        assert_eq!(s.life(1), before - 4);
+        assert_eq!(s.game().state.permanents[victim].is_none(), delirium);
+    }
+}
+
+#[test]
+fn fear_of_burning_alive_rechecks_delirium_before_repeating_damage() {
+    for lose_delirium in [false, true] {
+        let (mut s, wurm, yard) = burning_alive_with_delirium();
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Shock");
+        target_opponent(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        s.assert_life(1, 18);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        if lose_delirium {
+            // Shock adds a fifth type. Remove two before resolution (CR 603.4).
+            move_card(&mut s, yard[0], ZoneType::Exile);
+            move_card(&mut s, yard[3], ZoneType::Exile);
+        }
+        settle(&mut s);
+        assert_eq!(
+            permanent(&s, wurm).damage,
+            if lose_delirium { 0 } else { 2 }
+        );
+    }
+}
+
+/// CR 510.2. Combat damage does not trigger Fear even with delirium.
+#[test]
+fn fear_of_burning_alive_ignores_combat_damage() {
+    let (mut s, wurm, _) = burning_alive_with_delirium();
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[ogre]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    settle(&mut s);
+    s.assert_life(1, 18);
+    assert_eq!(permanent(&s, wurm).damage, 0);
+}
+
+#[test]
+fn survival_does_nothing_if_untapped_on_resolution() {
+    let (mut s, creature) = survive("Cautious Survivor", true);
+    s.game_mut().state.permanents[creature]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let before = s.life(0);
+    settle(&mut s);
+    assert_eq!(s.life(0), before);
+}
+
+#[test]
+fn survival_uses_last_known_tapped_status() {
+    let (mut s, creature) = survive("Cautious Survivor", true);
+    let card = card_of(&s, creature);
+    s.game_mut().move_object(card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let before = s.life(0);
+    settle(&mut s);
+    assert_eq!(s.life(0), before + 2);
+}
+
+#[test]
+fn survival_ignores_additional_main_phases() {
+    let mut s = five_color_setup(&["Cautious Survivor", "Relentless Assault"]);
+    s.allow_priority_floats();
+    let creature = s.force_permanent_on_battlefield(0, "Cautious Survivor");
+    clear_summoning_sickness(&mut s, creature);
+    cast(&mut s, "Relentless Assault");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let before = s.life(0);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[creature]);
+    s.advance_to_step(StepKind::End);
+    assert_eq!(s.life(0), before + 2);
+}
+
+/// CR 603.4. Survival checks the intervening condition when the phase begins.
+#[test]
+fn tapping_during_the_second_main_phase_is_too_late_for_survival() {
+    let (mut s, creature) = survive("Cautious Survivor", false);
+    assert!(s.game().state.stack_objects.is_empty());
+    s.game_mut().state.permanents[creature]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let before = s.life(0);
+    settle(&mut s);
+    assert_eq!(s.life(0), before);
 }

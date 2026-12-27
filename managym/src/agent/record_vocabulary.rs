@@ -313,6 +313,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     max_attack_batch_power: 1,
     combat_phases: 1,
     end_steps: 1,
+    postcombat_mains: 1,
     flipped_coin: true,
     plays_outside_hand: 1,
     cards_left_graveyard: 1,
@@ -594,7 +595,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(
         out,
         &AdditionalCombat {
-            attackers: Some(CardPredicate::creature()),
+            attackers: Some(creature().with(|fields| fields.face_down = true)),
             followed_by_main: true,
             after_main: true,
         },
@@ -622,6 +623,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, SpendPredicate;
         Spell(CardPredicate::subtype("Lesson")),
         Activated { source: CardPredicate::subtype("Wizard"), equip: false, permanent: false },
+        UnlockDoor, TurnFaceUp,
     );
     register_rules(out, &SpendPredicate::equip());
     let whose = Whose {
@@ -828,7 +830,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Tap(tap(), toward),
         Discard,
         AnyOf(vec![vec![CostComponent::Life(1)]]),
-        Exile { what: this.clone() },
+        Exile { what: this.clone(), linked: true },
         Behold { predicate: predicate(), remaining: 1, exile: false, creature_type: None },
         BeholdChosenType { predicate: predicate(), count: 1, scope: None },
         Choose(Box::new(ObjectClause::creature_you_control())),
@@ -894,7 +896,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ReturnToHand(sacrifice()),
         RemoveCounters { from: this.clone(), kind: Some(counter), count: 1 },
         RemoveCountersX { from: this.clone(), kind: counter },
-        Exile { what: this.clone() },
+        Exile { what: this.clone(), linked: true },
         Behold { predicate: creature(), count: 1, exile: false },
         Choose(Box::new(ObjectClause::creature_you_control())),
         DiscardAtRandom,

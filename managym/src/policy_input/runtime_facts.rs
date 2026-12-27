@@ -367,6 +367,7 @@ fn player_history(
     count!(MaxAttackBatchPower, max_attack_batch_power);
     count!(CombatPhases, combat_phases);
     count!(EndSteps, end_steps);
+    count!(PostcombatMains, postcombat_mains);
     count!(PlaysOutsideHand);
     count!(CardsLeftGraveyard);
     count!(CardsPutIntoExile);

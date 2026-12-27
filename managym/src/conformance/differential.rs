@@ -105,7 +105,9 @@ impl HistoryFold {
                 equal("TurnStarted.turn_number", &(self.number + 1), &turn_number)?;
                 if let Some(ended) = self.active.replace(player) {
                     self.completed[ended.0] += 1;
-                    self.previous = Some((ended, std::mem::take(&mut self.turn)));
+                    let mut completed = std::mem::take(&mut self.turn);
+                    completed.players[ended.0].postcombat_mains = 0;
+                    self.previous = Some((ended, completed));
                     self.damage_pairs = DamageHistory::default();
                     self.combat_hits.clear();
                     self.sourced_damage.clear();
@@ -130,6 +132,7 @@ impl HistoryFold {
                 }
                 match step {
                     StepKind::BeginningOfCombat => history[active.0].combat_phases += 1,
+                    StepKind::PostcombatMain => history[active.0].postcombat_mains += 1,
                     StepKind::End => history[active.0].end_steps += 1,
                     _ => {}
                 }
@@ -606,6 +609,7 @@ impl TurnHistory {
                 max_attack_batch_power: actual.max_attack_batch_power,
                 combat_phases: actual.combat_phases,
                 end_steps: actual.end_steps,
+                postcombat_mains: actual.postcombat_mains,
                 flipped_coin: actual.flipped_coin,
                 plays_outside_hand: actual.plays_outside_hand,
                 cards_left_graveyard: actual.cards_left_graveyard,

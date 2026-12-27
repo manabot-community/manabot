@@ -2590,9 +2590,8 @@ pub enum DamageRecipientFilter {
 }
 
 /// A step whose beginning triggers abilities (CR 503.1a, 504.2, 505.4,
-/// 507.1, 513.1). `FirstMain` is the precombat main phase; `SecondMain` is
-/// the postcombat main phase (CR 505.1a); `Combat` is the beginning of combat
-/// step.
+/// 507.1, 513.1). `FirstMain` is the precombat main phase and `Combat` is the
+/// beginning of combat step.
 #[derive(
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,
@@ -2611,9 +2610,12 @@ pub enum TurnStep {
     Combat,
     End,
     EndOfCombat,
+    /// The first postcombat main phase to begin this turn (CR 505.1a).
     SecondMain,
     /// CR 514.3a: a cleanup trigger gives players priority.
     Cleanup,
+    /// Any postcombat main phase, including additional main phases (CR 505.1a).
+    PostcombatMain,
 }
 
 /// A per-player count of this turn's committed events, as
@@ -3764,6 +3766,10 @@ pub enum PaymentCost {
     },
     Exile {
         what: ObjectSelector,
+        /// CR 607.2a: the exiled card is linked to the permanent this spell
+        /// becomes ("each card exiled with it").
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        linked: bool,
     },
     /// "Remove any number of [kind] counters from this" (CR 107.1c, 602.2b):
     /// the number is the announced X, which may be zero.
@@ -3941,7 +3947,7 @@ impl PaymentCost {
     pub(crate) fn moves_library_card(&self) -> bool {
         match self {
             Self::All(parts) | Self::AnyOf(parts) => parts.iter().any(Self::moves_library_card),
-            Self::Exile { what } | Self::Object { what, .. } => what.names_library(false),
+            Self::Exile { what, .. } | Self::Object { what, .. } => what.names_library(false),
             Self::Mana(_)
             | Self::Waterbend { .. }
             | Self::Life(_)
@@ -7795,7 +7801,7 @@ impl PaymentCost {
                 .collect::<ContextMask>(),
             Self::RemoveCounters { from: what, .. }
             | Self::RemoveCountersX { from: what, .. }
-            | Self::Exile { what }
+            | Self::Exile { what, .. }
             | Self::Object { what, .. } => what.context_reads(),
             // A bare ObjectClause has no controller, exclusion or value bounds.
             Self::Choose(_) => ContextMask::NONE,
@@ -11211,6 +11217,7 @@ mod tests {
         for cost in [
             PaymentCost::Exile {
                 what: ObjectSelector::This,
+                linked: false,
             },
             PaymentCost::RemoveCounters {
                 from: ObjectSelector::This,

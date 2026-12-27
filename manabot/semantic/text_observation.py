@@ -480,6 +480,10 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(f"attacked with up to {power} total power at once")
     if count := history.combat_phases:
         parts.append(f"began {count} combat phase{'' if count == 1 else 's'}")
+    if count := history.postcombat_mains:
+        parts.append(
+            f"began {count} postcombat main phase{'' if count == 1 else 's'}"
+        )
     if count := history.end_steps:
         parts.append(f"began {count} end step{'' if count == 1 else 's'}")
     if count := history.loyalty_abilities_activated:

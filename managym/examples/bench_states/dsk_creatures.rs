@@ -1,0 +1,255 @@
+use super::{
+    actions, advance_to, before_resolution, combat, follow,
+    msh::{choose, permanent},
+    settle, until, Action, ActionSpaceKind, CounterKind, Env, PlayerId, Recipe, Seat, State,
+    ZoneType,
+};
+use managym::state::{mana::Mana, player::ManaPayment};
+
+pub(super) const STATES: &[State] = &[
+    State::new("peeper-payment", "N Creeping Peepers and N basics (N >= 4) for spells, locked Rooms and manifested Turtles, with manual and automatic payment"),
+    State::new("doomsday-exile", "Doomsday Excruciator leaves six cards in each library of 24 + 2N, with both players sampling the hidden exiles"),
+    State::new("abduction-elves", "Fear of Abduction exiles one of N creatures, alternating Llanowar Elves and Gray Ogres (N >= 4)"),
+    State::new("abduction-scions", "As abduction-elves with Eldrazi Scions instead of Ogres, competing for sacrifice and exile"),
+    State::new("abduction-cradle", "As abduction-scions with Gaea's Cradle reading the number of surviving creatures during payment"),
+    State::new("broodspinner-combat", "One Broodspinner per four blockers, each making six Insects under Enduring Courage, then attack with Arabella, Clammy Prowler, Fear of Being Hunted, Cynical Loner and Bedhead Beastie into N blockers"),
+    State::new("inspector-manifests", "N Cryptid Inspectors (N >= 2) watching a Bashful Beastie turn up and Defiant Survivor manifest dread beside N manifests"),
+];
+
+pub(super) fn seats(name: &str, n: usize, [a, b]: &mut [Seat; 2]) {
+    a.hand.push("Plains".into());
+    match name {
+        "peeper-payment" => {
+            a.add("Creeping Peeper", n);
+            a.cycle(&["Island", "Mountain"], n);
+            a.add("Roaring Furnace // Steaming Sauna", n.div_ceil(2));
+            a.manifests = n.div_ceil(2);
+            a.library_top = vec!["Aegis Turtle".into(); a.manifests];
+            a.hand.extend(
+                [
+                    "Enduring Courage",
+                    "Control Magic",
+                    "Divination",
+                    "Gray Ogre",
+                ]
+                .map(String::from),
+            );
+        }
+        "abduction-elves" | "abduction-scions" | "abduction-cradle" => {
+            a.hand.push("Fear of Abduction".into());
+            a.add("Plains", 2);
+            a.add("Forest", 1);
+            a.add(
+                if name == "abduction-cradle" {
+                    "Gaea's Cradle"
+                } else {
+                    "Forest"
+                },
+                1,
+            );
+            let other = if name == "abduction-elves" {
+                "Gray Ogre"
+            } else {
+                "token.eldrazi_scion"
+            };
+            a.cycle(&["Llanowar Elves", other], n);
+            b.add("Hill Giant", 1);
+        }
+        "doomsday-exile" => {
+            a.hand.push("Doomsday Excruciator".into());
+            a.library_top = vec!["Gray Ogre".into(); 2 * n];
+            b.library_top = vec!["Hill Giant".into(); 2 * n];
+        }
+        "broodspinner-combat" => {
+            a.add("Broodspinner", n.div_ceil(4));
+            for name in [
+                "Enduring Courage",
+                "Arabella, Abandoned Doll",
+                "Fear of Being Hunted",
+                "Cynical Loner",
+                "Clammy Prowler",
+                "Bedhead Beastie",
+            ] {
+                a.add(name, 1);
+            }
+            a.graveyard = [
+                "Forest",
+                "Prophetic Prism",
+                "Lightning Bolt",
+                "Divination",
+                "Phyrexian Arena",
+            ]
+            .map(String::from)
+            .into();
+            b.cycle(&["Gray Ogre", "token.glimmer", "Giant Spider"], n);
+        }
+        "inspector-manifests" => {
+            a.hand.extend(vec!["Cryptid Inspector".into(); n]);
+            a.add("Defiant Survivor", 2);
+            a.library_top = vec!["Bashful Beastie".into(); n + 2];
+            a.manifests = n;
+        }
+        _ => unreachable!(),
+    }
+    if matches!(name, "doomsday-exile" | "broodspinner-combat") {
+        b.add("Mountain", 1);
+        b.hand.push("Lightning Bolt".into());
+    }
+}
+
+pub(super) fn prepare(r: &Recipe, env: &mut Env) {
+    if r.state == "inspector-manifests" {
+        // Seed the manifests before any Inspector can see them enter.
+        for _ in 0..r.size {
+            env.scenario_force_battlefield(0, "Cryptid Inspector", true)
+                .unwrap();
+        }
+        let survivor = permanent(env, "Defiant Survivor");
+        env.fixture_game_mut().state.permanents[survivor]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+    }
+    let g = env.fixture_game_mut();
+    g.mana_payment[0] = ManaPayment::Auto;
+    let mana = match r.state.as_str() {
+        "abduction-elves" | "abduction-scions" | "abduction-cradle" => {
+            // Keep each possible exile distinct in the decision.
+            for (i, p) in g.state.permanents.iter_mut().flatten().enumerate() {
+                p.change_counters(CounterKind::Quest, i as i32 + 1);
+            }
+            return;
+        }
+        "peeper-payment" => {
+            g.mana_payment[0] = ManaPayment::Manual;
+            return;
+        }
+        "broodspinner-combat" => {
+            g.state.players[1].life = 200;
+            "4BG"
+        }
+        "doomsday-exile" => "BBBBBB",
+        "inspector-manifests" => "4G",
+        _ => unreachable!(),
+    };
+    g.state.players[0].mana_pool.add(&Mana::parse(mana), None);
+}
+
+pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
+    let mut e = root.fork().unwrap();
+    let mut points = vec![];
+    match r.state.as_str() {
+        "peeper-payment" => {
+            let peeper = permanent(&mut e, "Creeping Peeper");
+            assert_eq!(
+                actions(&mut e)
+                    .iter()
+                    .filter(|a| matches!(a, Action::CastSpell { .. }))
+                    .count(),
+                4
+            );
+            for (label, unlock) in [("unlock", true), ("turn-up", false)] {
+                let mut pay = root.fork().unwrap();
+                choose(&mut pay, |a| match a {
+                    Action::UnlockDoor { .. } => unlock,
+                    Action::TurnFaceUp { .. } => !unlock,
+                    _ => false,
+                });
+                assert!(actions(&mut pay).iter().any(
+                    |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == peeper)
+                ));
+                points.push((label.into(), pay));
+            }
+            let mut auto = root.fork().unwrap();
+            auto.fixture_game_mut().mana_payment[0] = ManaPayment::Auto;
+            auto.scenario_refresh().unwrap();
+            points.push(("auto".into(), auto));
+        }
+        "abduction-elves" | "abduction-scions" | "abduction-cradle" => {
+            let exile = follow(root, &[("cast", 0)]);
+            assert_eq!(exile.action_count().unwrap(), r.size);
+            let mut paid = follow(&exile, &[("choice", 0)]);
+            assert_eq!(
+                paid.fixture_game_mut()
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Exile, PlayerId(0))
+                    .len(),
+                1
+            );
+            points.push(("exile".into(), exile));
+        }
+        "doomsday-exile" => {
+            let spell = before_resolution(follow(root, &[("cast", 0)]), false);
+            let etb = before_resolution(follow(&spell, &[("resolve", 0)]), false);
+            let mut result = follow(&etb, &[("resolve", 0)]);
+            let state = &result.fixture_game_mut().state;
+            for player in [PlayerId(0), PlayerId(1)] {
+                assert_eq!(state.zones.zone_objects(ZoneType::Library, player).len(), 6);
+            }
+            assert_eq!(state.cast_permissions.face_down.len(), 36 + 4 * r.size);
+            return vec![("resolution".into(), etb), ("settled".into(), result)];
+        }
+        "broodspinner-combat" => {
+            // The number of types is bounded. Grow the board by resolving
+            // successive batches before measuring the last one.
+            for _ in 1..r.size.div_ceil(4) {
+                e = settle(follow(&e, &[("activate", 0)]));
+                // Supply each activation separately so generic spending
+                // cannot use up a later activation's colored mana.
+                e.fixture_game_mut().state.players[0]
+                    .mana_pool
+                    .add(&Mana::parse("4BG"), None);
+                e.scenario_refresh().unwrap();
+            }
+            let activation = before_resolution(follow(&e, &[("activate", 0)]), false);
+            let order = follow(&activation, &[("resolve", 0)]);
+            assert_eq!(
+                order.action_space_kind(),
+                Some(ActionSpaceKind::OrderTriggers)
+            );
+            assert_eq!(order.action_count().unwrap(), 6);
+            let board = settle(order.fork().unwrap());
+            let attack = combat(&board, false).unwrap();
+            let mut all = attack.fork().unwrap();
+            while all.action_space_kind() == Some(ActionSpaceKind::DeclareAttacker) {
+                choose(&mut all, |a| {
+                    matches!(
+                        a,
+                        Action::DeclareAttacker {
+                            attack: Some(_),
+                            ..
+                        }
+                    )
+                });
+            }
+            let mut block = advance_to(all, ActionSpaceKind::DeclareBlocker);
+            let combat = block.fixture_game_mut().state.combat.as_ref().unwrap();
+            assert_eq!(combat.attackers().count(), 6 + 6 * r.size.div_ceil(4));
+            return vec![
+                ("resolution".into(), activation),
+                ("order".into(), order),
+                ("buffed".into(), board),
+                ("attack".into(), attack),
+                ("block".into(), block),
+            ];
+        }
+        "inspector-manifests" => {
+            let pick = until(root.fork().unwrap(), "survival", |e| {
+                e.action_space_kind() == Some(ActionSpaceKind::LookAndSelect)
+            });
+            for point in [&e, &pick] {
+                let order = follow(point, &[("choice", 0)]);
+                assert_eq!(
+                    order.action_space_kind(),
+                    Some(ActionSpaceKind::OrderTriggers)
+                );
+                assert_eq!(order.action_count().unwrap(), r.size);
+            }
+            points.push(("manifest".into(), pick));
+        }
+        _ => unreachable!(),
+    }
+    points.push(("priority".into(), e));
+    points
+}

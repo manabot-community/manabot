@@ -1019,6 +1019,7 @@ class PlayerTurnHistory:
     max_attack_batch_power: int
     combat_phases: int
     end_steps: int
+    postcombat_mains: int
     life_lost: int
 
 class RestrictedMana:

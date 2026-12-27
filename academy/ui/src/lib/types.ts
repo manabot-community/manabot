@@ -349,6 +349,7 @@ export interface PlayerTurnHistory {
   max_attack_batch_power?: number;
   combat_phases?: number;
   end_steps?: number;
+  postcombat_mains?: number;
 }
 
 export type ManaExpiry = 'step' | 'end_of_combat' | 'end_of_turn';

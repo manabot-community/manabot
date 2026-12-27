@@ -3634,6 +3634,70 @@ fn spending_the_last_mana_can_remove_the_only_tapped_return() {
 }
 
 #[test]
+fn fear_of_abduction_rechecks_the_selected_exile_before_reserving_it() {
+    let mut game = payment_game(
+        365,
+        [
+            ("Fear of Abduction", 4),
+            ("Gray Ogre", 4),
+            ("Hill Giant", 4),
+            ("Plains", 28),
+        ],
+    );
+    game.keep_opening_hands();
+    let spell = only_card_in_main(&mut game, PAYER, "Fear of Abduction");
+    let [ogre, copy, giant] = ["Gray Ogre", "Gray Ogre", "Hill Giant"].map(|name| {
+        let id = put(&mut game, name);
+        game.live_permanent(id).object
+    });
+    let scion = game.create_token("token.eldrazi_scion", PAYER).unwrap();
+    let foreign = game.create_token("token.soldier", PlayerId(1)).unwrap();
+    game.state
+        .mana_pool_mut(PAYER)
+        .add(&Mana::parse("3WW"), None);
+    game.mana_payment[PAYER.0] = ManaPayment::Auto;
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+
+    // CR 601.2g-h. Only the Scion can fund the last mana.
+    let select = |object| Action::SelectCard {
+        player: PAYER,
+        object,
+    };
+    assert_eq!(
+        game.action_space().unwrap().actions,
+        [select(ogre), select(giant)]
+    );
+    assert_eq!(game.action_aliases(), &[(0, copy)]);
+    let mut replay = game.fork_unobserved();
+    for id in [scion, foreign] {
+        assert!(game
+            .pay_with_object(PAYER, game.live_permanent(id).object)
+            .is_err());
+    }
+    let mut stale = game.fork_unobserved();
+    stale.move_object(giant, ZoneType::Hand);
+    assert!(stale.pay_with_object(PAYER, giant).is_err());
+    assert_eq!(game.action_aliases(), replay.action_aliases());
+
+    let paid = |game: &mut Game| {
+        step_action(game, select(giant)).unwrap();
+        let Some(StackObject::Spell(spell)) = game.state.stack_objects.last() else {
+            panic!("expected Fear of Abduction on the stack");
+        };
+        assert!(spell
+            .spent
+            .contributed(How::Exiled, Toward::LinkedExile)
+            .eq([giant]));
+        let arrival = game.state.zones.successor(giant).unwrap();
+        assert_eq!(game.state.zones.zone_of(arrival), Some(ZoneType::Exile));
+        assert!(game.state.permanents[scion].is_none());
+        spell.spent.clone()
+    };
+    assert_eq!(paid(&mut game), paid(&mut replay));
+}
+
+#[test]
 fn oculus_exile_picks_match_ordered_choices_through_payment() {
     for count in [6, 7] {
         let mut game = payment_game(
