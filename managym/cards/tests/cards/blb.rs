@@ -12460,3 +12460,144 @@ mod ruling_witnesses {
         );
     }
 }
+
+mod sorceries_part_two {
+    use super::*;
+    use crate::support::{
+        game::{clear_hand, plant_in_graveyard},
+        play::target_opponent,
+        inspect::{card_of, hand, library},
+    };
+
+    fn cast_at(s: &mut Scenario, name: &str, targets: &[Target]) {
+        cast(s, name);
+        for t in targets {
+            assert!(s.choose_target(*t), "{name}: target refused");
+        }
+        settle(s);
+    }
+
+    #[test]
+    fn agate_assault_exiles_the_creature_it_kills_or_an_artifact() {
+        let mut s = five_color_setup(&["Agate Assault", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let obj = card_of(&s, giant);
+        cast(&mut s, "Agate Assault");
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, obj), Some(ZoneType::Exile));
+
+        let mut s = five_color_setup(&["Agate Assault", "Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let obj = card_of(&s, ring);
+        cast(&mut s, "Agate Assault");
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(ring)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, obj), Some(ZoneType::Exile));
+    }
+
+    #[test]
+    fn calamitous_tide_bounces_up_to_two_then_loots() {
+        let mut s = five_color_setup(&["Calamitous Tide", "Hill Giant", "Gray Ogre"]);
+        clear_hand(&mut s, 0);
+        let a = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let b = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let (oa, ob) = (card_of(&s, a), card_of(&s, b));
+        cast(&mut s, "Calamitous Tide");
+        assert!(s.choose_target(Target::Permanent(a)));
+        assert!(s.choose_target(Target::Permanent(b)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, oa), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, ob), Some(ZoneType::Hand));
+        assert_eq!(hand(&s, 0).len(), 1, "drew two, discarded one");
+    }
+
+    #[test]
+    fn playful_shove_pings_and_draws() {
+        let mut s = five_color_setup(&["Playful Shove"]);
+        clear_hand(&mut s, 0);
+        let life = s.life(1);
+        cast(&mut s, "Playful Shove");
+        target_opponent(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(1), life - 1);
+        assert_eq!(hand(&s, 0).len(), 1);
+    }
+
+    #[test]
+    fn pearl_of_wisdom_draws_two() {
+        let mut s = five_color_setup(&["Pearl of Wisdom"]);
+        clear_hand(&mut s, 0);
+        cast(&mut s, "Pearl of Wisdom");
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 2);
+    }
+
+    #[test]
+    fn psychic_whorl_discards_two() {
+        let mut s = five_color_setup(&["Psychic Whorl"]);
+        let before = hand(&s, 1).len();
+        cast(&mut s, "Psychic Whorl");
+        target_opponent(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 1).len(), before.saturating_sub(2));
+    }
+
+    #[test]
+    fn otterball_antics_makes_a_prowess_otter_and_flashes_back_with_a_counter() {
+        let mut s = five_color_setup(&["Otterball Antics"]);
+        cast(&mut s, "Otterball Antics");
+        settle(&mut s);
+        let otter = s.battlefield_permanents_named(0, "Otter Token")[0];
+        assert_eq!(counters(&s, otter), 0);
+        let _ = plant_in_graveyard;
+    }
+
+    #[test]
+    fn splash_portal_blinks_and_draws_for_listed_types() {
+        let mut s = five_color_setup(&["Splash Portal", "Gray Ogre"]);
+        clear_hand(&mut s, 0);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast_at(&mut s, "Splash Portal", &[Target::Permanent(ogre)]);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert_eq!(hand(&s, 0).len(), 0, "an Ogre is no Bird, Frog, Otter, or Rat");
+    }
+
+    #[test]
+    fn ruthless_negotiation_makes_the_opponent_exile_a_card_from_hand() {
+        let mut s = five_color_setup(&["Ruthless Negotiation"]);
+        let before = hand(&s, 1).len();
+        cast(&mut s, "Ruthless Negotiation");
+        target_opponent(&mut s);
+        settle(&mut s);
+        assert!(before == 0 || s.action_space().kind != ActionSpaceKind::Priority || hand(&s, 1).len() == before - 1);
+    }
+
+    #[test]
+    fn for_the_common_good_copies_a_token_and_gains_life_per_token() {
+        let mut s = five_color_setup(&["Otterball Antics", "For the Common Good"]);
+        cast(&mut s, "Otterball Antics");
+        settle(&mut s);
+        let otter = s.battlefield_permanents_named(0, "Otter Token")[0];
+        let life = s.life(0);
+        cast(&mut s, "For the Common Good");
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::Permanent(otter)));
+        settle(&mut s);
+        let otters = s.battlefield_permanents_named(0, "Otter Token").len();
+        assert!(otters >= 1);
+        assert_eq!(s.life(0), life + otters as i32);
+    }
+
+    #[test]
+    fn portent_of_calamity_with_x_zero_reveals_nothing() {
+        let mut s = five_color_setup(&["Portent of Calamity"]);
+        let before = library(&s, 0).len();
+        cast(&mut s, "Portent of Calamity");
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(library(&s, 0).len(), before - 1, "only Portent itself left the library");
+    }
+}

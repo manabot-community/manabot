@@ -1,5 +1,45 @@
 [
   {
+    "key": "blb.agate_assault",
+    "scryfall_id": "7dd9946b-515e-4e0d-9da2-711e126e9fa6",
+    "name": "Agate Assault",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "DealDamage",
+              "amount": 4,
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Target",
+              "modification": {
+                "Replacement": {
+                  "replace": "GraveyardInstead",
+                  "what": "ThisPermanent",
+                  "to": "Exile"
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ],
+          [
+            {
+              "effect": "Move",
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"},
+              "to": "Exile"
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Agate Assault deals 4 damage to target creature. If that creature would die this turn, exile it instead.\n• Exile target artifact."
+  },
+  {
     "key": "blb.agate_blade_assassin",
     "scryfall_id": "39ebb84a-1c52-4b07-9bd0-b360523b3a5b",
     "name": "Agate-Blade Assassin",
@@ -1253,6 +1293,23 @@
       }
     ],
     "text_box": "Mill four cards. You may put a permanent card from among the cards milled this way into your hand. If you control a Squirrel or returned a Squirrel card to your hand this way, create a Food token. (To mill four cards, put the top four cards of your library into your graveyard. A Food token is an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")"
+  },
+  {
+    "key": "blb.calamitous_tide",
+    "scryfall_id": "178bc8b2-ffa0-4549-aead-aacb3db3cf19",
+    "name": "Calamitous Tide",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 2}
+      },
+      {"effect": "Move", "what": {"ClauseTarget": 0}, "to": "Hand"},
+      {"effect": "DrawCards", "count": 2},
+      {"effect": "Discard"}
+    ],
+    "text_box": "Return up to two target creatures to their owners' hands. Draw two cards, then discard a card."
   },
   {
     "key": "blb.camellia_the_seedmiser",
@@ -3073,6 +3130,54 @@
       }
     ],
     "text_box": "Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nValiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, Mice you control get +1/+0 until end of turn."
+  },
+  {
+    "key": "blb.for_the_common_good",
+    "scryfall_id": "3ec72a27-b622-47d7-bdf3-970ccaef0d2a",
+    "name": "For the Common Good",
+    "mana_cost": "{X}{X}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "token": true},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "CreateTokenCopy", "count": "X", "of": "Target"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "token": true
+              }
+            },
+            "modification": {"AddKeywords": ["indestructible"]},
+            "duration": "UntilYourNextTurn"
+          },
+          {
+            "effect": "GainLife",
+            "amount": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "token": true
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Create X tokens that are copies of target token you control. Then tokens you control gain indestructible until your next turn. You gain 1 life for each token you control."
   },
   {
     "key": "blb.fountainport",
@@ -5505,6 +5610,43 @@
     "text_box": "Deathtouch\n{T}: Until end of turn, you may cast creature spells from your graveyard by foraging in addition to paying their other costs. If you cast a spell this way, that creature enters with a finality counter on it. (To forage, exile three cards from your graveyard or sacrifice a Food. If a creature with a finality counter on it would die, exile it instead.)"
   },
   {
+    "key": "blb.otterball_antics",
+    "scryfall_id": "3ff83ff7-e428-4ccc-8341-f223dab76bd1",
+    "name": "Otterball Antics",
+    "mana_cost": "{1}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "CreateToken", "token": "token.otter_1_1_ur_prowess", "count": 1},
+      {
+        "effect": "If",
+        "condition": {
+          "AllOf": [
+            {"if": "CastFrom"},
+            {"Not": {"if": "CastFrom", "zone": "Hand", "owner": "You"}}
+          ]
+        },
+        "then": [
+          {
+            "effect": "PutCounters",
+            "on": "CreatedThisWay",
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{3}{U}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Create a 1/1 blue and red Otter creature token with prowess. If this spell was cast from anywhere other than your hand, put a +1/+1 counter on that creature. (Whenever you cast a noncreature spell, a creature with prowess gets +1/+1 until end of turn.)\nFlashback {3}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
     "key": "blb.overprotect",
     "scryfall_id": "079e979f-b618-4625-989c-e0ea5b61ed8a",
     "name": "Overprotect",
@@ -5680,6 +5822,38 @@
       }
     ],
     "text_box": "Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nTrample\nWhenever a creature you control becomes the target of a spell or ability an opponent controls, put a +1/+1 counter on target creature you control other than that creature."
+  },
+  {
+    "key": "blb.pearl_of_wisdom",
+    "scryfall_id": "13cb9575-1138-4f99-8e90-0eaf00bdf4a1",
+    "name": "Pearl of Wisdom",
+    "mana_cost": "{2}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "DrawCards", "count": 2}],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtype": "Otter"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "This spell costs {1} less to cast if you control an Otter.\nDraw two cards."
   },
   {
     "key": "blb.peerless_recycling",
@@ -5859,6 +6033,27 @@
     "text_box": "Flying\nWhen this creature enters, put a +1/+1 counter on target creature you control without flying."
   },
   {
+    "key": "blb.playful_shove",
+    "scryfall_id": "07956edf-34c1-4218-9784-ddbca13e380c",
+    "name": "Playful Shove",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 1,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Playful Shove deals 1 damage to any target.\nDraw a card."
+  },
+  {
     "key": "blb.plumecreed_escort",
     "scryfall_id": "f71320ed-2f30-49ce-bcb0-19aebba3f0e8",
     "name": "Plumecreed Escort",
@@ -6033,6 +6228,98 @@
       }
     ],
     "text_box": "When this creature enters, draw a card."
+  },
+  {
+    "key": "blb.portent_of_calamity",
+    "scryfall_id": "5fb6618b-276b-4ce1-873f-eace471fafde",
+    "name": "Portent of Calamity",
+    "mana_cost": "{X}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "Reveal", "what": {"LibraryTop": "X"}},
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": "X"},
+        "slots": [
+          {"card_type": "Creature"},
+          {"card_type": "Instant"},
+          {"card_type": "Sorcery"},
+          {"card_type": "Planeswalker"},
+          {"card_type": "Land"},
+          {"card_type": "Enchantment"},
+          {"card_type": "Artifact"},
+          {"card_type": "Kindred"},
+          {"card_type": "Battle"}
+        ],
+        "min": 99,
+        "max": 9,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Exile"},
+          {"effect": "Move", "what": "Unselected", "to": "Graveyard"},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Objects", "of": "Selected", "in_zone": "Exile"},
+              "op": "Ge",
+              "right": 4
+            },
+            "then": [
+              {
+                "effect": "MayCast",
+                "from": {"Objects": "Selected"},
+                "cost": "WithoutPayingManaCost",
+                "max_casts": 1
+              }
+            ]
+          },
+          {
+            "effect": "Move",
+            "what": {"select": "Matching", "of": "Selected", "in_zone": "Exile"},
+            "to": "Hand"
+          }
+        ],
+        "if_declined": [{"effect": "Move", "what": "Unselected", "to": "Graveyard"}]
+      }
+    ],
+    "text_box": "Reveal the top X cards of your library. For each card type, you may exile a card of that type from among them. Put the rest into your graveyard. You may cast a spell from among the exiled cards without paying its mana cost if you exiled four or more cards this way. Then put the rest of the exiled cards into your hand."
+  },
+  {
+    "key": "blb.psychic_whorl",
+    "scryfall_id": "df900308-8432-4a0a-be21-17482026012b",
+    "name": "Psychic Whorl",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+        "effects": [
+          {"effect": "Discard", "who": "Target", "count": 2},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Rat"
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [{"effect": "Surveil", "count": 2}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Target opponent discards two cards. Then if you control a Rat, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
   },
   {
     "key": "blb.quaketusk_boar",
@@ -6661,6 +6948,49 @@
       {"BlockRestriction": {"CantBeBlockedBy": {"card_type": "Creature", "max_power": 2}}}
     ],
     "text_box": "Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nThis creature can't be blocked by creatures with power 2 or less."
+  },
+  {
+    "key": "blb.ruthless_negotiation",
+    "scryfall_id": "c7f4360c-8d68-4058-b9ec-da9948cb060d",
+    "name": "Ruthless Negotiation",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+        "effects": [
+          {
+            "effect": "ForPlayer",
+            "player": "Target",
+            "effects": [
+              {
+                "effect": "SelectCards",
+                "from": {"Zone": "Hand"},
+                "min": 1,
+                "max": 1,
+                "effects": [{"effect": "Move", "what": "Selected", "to": "Exile"}]
+              }
+            ]
+          },
+          {
+            "effect": "If",
+            "condition": {"if": "CastFrom", "zone": "Graveyard"},
+            "then": [{"effect": "DrawCards", "count": 1}]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{4}{B}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Target opponent exiles a card from their hand. If this spell was cast from a graveyard, draw a card.\nFlashback {4}{B} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
   },
   {
     "key": "blb.salvation_swan",
@@ -7323,6 +7653,50 @@
       }
     ],
     "text_box": "Offspring {1}{U} (You may pay an additional {1}{U} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nWhen this creature enters, tap up to one target creature and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
+  },
+  {
+    "key": "blb.splash_portal",
+    "scryfall_id": "adbaa356-28ba-487f-930a-a957d9960ab0",
+    "name": "Splash Portal",
+    "mana_cost": "{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Exile"},
+          {"effect": "Move", "what": "Moved", "to": "Battlefield", "under": "Owner"},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Matching",
+                  "of": "Moved",
+                  "predicate": {"subtypes_any": ["Bird", "Frog", "Otter", "Rat"]},
+                  "in_zone": "Battlefield"
+                }
+              },
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [{"effect": "DrawCards", "count": 1}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Exile target creature you control, then return it to the battlefield under its owner's control. If that creature is a Bird, Frog, Otter, or Rat, draw a card."
   },
   {
     "key": "blb.star_charter",

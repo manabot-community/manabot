@@ -869,3 +869,18 @@ fn traverse_the_ulvenwald_counts_card_types_not_cards() {
         "Plains"
     ]));
 }
+
+#[test]
+fn rabid_bite_is_one_way_damage_equal_to_power() {
+    use crate::support::{inspect::permanent, play::cast};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Rabid Bite", "Gray Ogre", "Serra Angel"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Serra Angel");
+    cast(&mut s, "Rabid Bite");
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, theirs).damage, 2);
+    assert_eq!(permanent(&s, mine).damage, 0);
+}
