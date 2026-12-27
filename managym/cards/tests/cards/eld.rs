@@ -4093,15 +4093,38 @@ fn fires_of_invention_cap_blocks_a_cascade_cast_during_resolution() {
     );
 }
 
-/// XMage: the exiled land is never played, so the controller's land count is unchanged.
+/// XMage FiresOfInventionTest: Fires counts the lands its controller has, not the
+/// exiled card's owner, and the {0} alternative applies to Robber's play grant.
 #[test]
-fn robber_of_the_rich_exiled_land_adds_no_land_to_the_battlefield() {
-    let (mut s, _, cards) = robber_attacks(&["Forest", "Gray Ogre"], false);
+fn fires_of_invention_counts_your_lands_for_an_opponents_exiled_card() {
+    use crate::support::inspect::top_spell;
+    use crate::support::play::tap;
+    let (mut s, _, cards) = robber_attacks(&["Hill Giant", "Fires of Invention"], false);
     assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Exile));
     s.advance_to_phase(managym::flow::turn::PhaseKind::PostcombatMain);
+    s.set_player_mana_pool(0, "");
+    s.force_permanent_on_battlefield(0, "Fires of Invention");
+    let mut mine = s.battlefield_permanents_named(0, "Mountain");
+    for _ in 0..2 {
+        mine.push(s.force_permanent_on_battlefield(0, "Mountain"));
+    }
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(1, "Forest");
+    }
+    for land in &mine {
+        tap(&mut s, *land);
+    }
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!crate::support::inspect::can_play_land(&s, cards[0]));
-    assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 0);
+    assert!(!can_cast(&s, cards[0]), "three lands of yours, four of theirs");
+    let island = s.force_permanent_on_battlefield(0, "Island");
+    tap(&mut s, island);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, cards[0]));
+    cast_card(&mut s, cards[0]);
+    choose(&mut s, |a| !matches!(a, Action::PassPriority { .. }));
+    assert_eq!(top_spell(&s).spent.total(), 0, "no mana was paid");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
 }
 
 /// Oracle ruling (2019-10-04): a flashback permission still costs its
