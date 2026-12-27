@@ -1,0 +1,404 @@
+<header>
+  <h1>Ship Review — DSK 3 Instants &amp; Sorceries (36 cards) + Play-Grant Search Speedup</h1>
+  <p>
+    <strong>What ships:</strong> All 36 assigned cards in Task <code>75df59</code> (35 Duskmourn
+    instants and sorceries in <code>dsk.json</code> plus <em>Murder</em> first-printed in
+    <code>m13.json</code>, with <code>token.glimmer</code> and <code>token.gremlin</code>),
+    their Oracle rulings, Judge Q&amp;A, and XMage scenario witnesses, plus six measured engine
+    optimizations that cut 16-grant <em>Waltz of Rage</em> search time by <strong>68.0%</strong>
+    (83.8 → 26.9&nbsp;µs/sim), cut 16-death trigger-batch instructions by <strong>~49%</strong>,
+    and improve whole-engine non-mechanic guardrails (<strong>−0.80%</strong>
+    <code>bench_steps</code>, <strong>−1.77%</strong> <code>bench_search</code> retired
+    instructions, byte-identical digests).
+  </p>
+  <p>
+    <strong>Links:</strong>
+    <a href="https://github.com/manabot-community/manabot/pull/1288">PR #1288</a> ·
+    Branch <code>jack-heart/75df59-dsk-3-duskmourn</code> at <code>7c01c804e2</code> (base
+    <code>da302296b2</code>) ·
+    Reading order: <code>.lf/scratch/tour.yaml</code> ·
+    Prior review: <code>.lf/scratch/concept-review.html</code> ·
+    Phone review (Tailscale):
+    <a href="http://mbpro-heart.tail0eda02.ts.net:65152/nahmjOImTxi66golBEyU7tvF1B4h7UeTuh-_JExILsI/f/Users/jack/.lf/workspaces/manabot-c912e343/75df59-dsk-3-duskmourn/.lf/scratch/ship-review.html">open on phone</a>.
+  </p>
+  <p>
+    <strong>Terms used below:</strong>
+    <em>LKI</em> (last known information, CR 608.2h — reading a departed object as it last
+    existed); <em>CDA</em> (characteristic-defining ability, e.g., Tarmogoyf's <code>*/*</code>
+    power/toughness); <em>SBA</em> (state-based actions, CR 704); <em>Delirium</em> (4+ card
+    types among cards in your graveyard); <em>PlayGrant</em> (an engine record allowing a player
+    to play a specific exiled or graveyard object until a given expiry).
+  </p>
+</header>
+
+<section>
+  <h2>What changes for the person</h2>
+  <p>
+    Every assigned DSK 3 instant and sorcery (<em>Beastie Beatdown</em>, <em>Break Down the
+    Door</em>, <em>Cathartic Parting</em>, <em>Come Back Wrong</em>, <em>Commune with Evil</em>,
+    <em>Coordinated Clobbering</em>, <em>Demonic Counsel</em>, <em>Don't Make a Sound</em>,
+    <em>Drag to the Roots</em>, <em>Emerge from the Cocoon</em>, <em>Enter the Enigma</em>,
+    <em>Final Vengeance</em>, <em>Give In to Violence</em>, <em>Glimmerburst</em>, <em>Grab the
+    Prize</em>, <em>Horrid Vigor</em>, <em>Impossible Inferno</em>, <em>Jump Scare</em>,
+    <em>Let's Play a Game</em>, <em>Live or Die</em>, <em>Midnight Mayhem</em>, <em>Monstrous
+    Emergence</em>, <em>Murder</em>, <em>Peer Past the Veil</em>, <em>Rite of the Moth</em>,
+    <em>Say Its Name</em>, <em>Seized from Slumber</em>, <em>Trial of Agony</em>, <em>Twist
+    Reality</em>, <em>Untimely Malfunction</em>, <em>Unwanted Remake</em>, <em>Vanish from
+    Sight</em>, <em>Vengeful Possession</em>, <em>Waltz of Rage</em>, <em>Winter's
+    Intervention</em>, <em>Withering Torment</em>) is playable across Rust, Python, PolicyInput
+    (both <code>card_frames</code> layouts), <code>text_observation</code>, and Academy.
+  </p>
+
+  <pre><code>$ uv run --no-sync python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv
+## Batch (.lf/scratch/batch.tsv)
+| Slice   | Assigned | Printed | Eligible | Ready | Blocked |
+| slice-1 |       20 |      20 |       20 |    20 |       0 |
+| slice-2 |       12 |      12 |       12 |    12 |       0 |
+| slice-3 |        1 |       1 |        1 |     1 |       0 |
+| slice-4 |        2 |       2 |        2 |     2 |       0 |
+| slice-5 |        1 |       1 |        1 |     1 |       0 |
+## Problems: None</code></pre>
+
+  <p><strong>Try it in one line</strong> (stress cohort for all 8 DSK spell shapes):</p>
+  <pre><code>cd managym &amp;&amp; cargo run --release --locked --features benchmark --example bench_states -- waltz-deaths emergence-payment delirium-modes --sizes 4,8,16</code></pre>
+
+  <h3>Engine Budget &amp; hot-path performance</h3>
+  <p>
+    <strong>CI status:</strong> Linux CI <code>Engine Budget</code> (and full Rust/Python/WASM
+    suites) on <code>7c01c804e2</code> are currently queued/running on PR #1288 (the prior run on
+    <code>47664f4c9a</code> was superseded when the <code>j22.rs</code> comment fix pushed). The
+    table below reports paired uninstrumented release runs on the local Apple M4 Max (128 GiB,
+    two-order ABBA where noted) against synced base <code>86bc346138</code> and pre-optimization
+    <code>fc4207749c</code>. No neural training/eval model sizes changed (CPU rules engine only).
+  </p>
+  <table>
+    <thead>
+      <tr>
+        <th>Workload</th>
+        <th>Baseline</th>
+        <th>Candidate</th>
+        <th>Delta</th>
+        <th>Digest / parity</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>bench_steps</code> (512 games, 119,452 steps, vs <code>86bc346138</code>)</td>
+        <td>25.458B instr (64.9k steps/s)</td>
+        <td>25.257B instr (ABBA mean)</td>
+        <td><strong>−0.80%</strong> retired instr</td>
+        <td>Exact match: <code data-no-check>143573614047661880</code>, 0 caps</td>
+      </tr>
+      <tr>
+        <td><code>bench_search</code> (3 curated seeds, 120 replies, vs <code>86bc346138</code>)</td>
+        <td>287.465B instr (23.000s total / 0.560s worst)</td>
+        <td>282.399B instr (22.832s/0.570s &amp; 22.646s/0.536s)</td>
+        <td><strong>−1.77%</strong> retired instr</td>
+        <td>All 3 seed digests &amp; BLAKE3 scores exact (<code data-no-check>315857608085864485</code> / <code data-no-check>4742163620004439216</code> / <code data-no-check>17561986124750677614</code>)</td>
+      </tr>
+      <tr>
+        <td><code>waltz-deaths</code> 16-death resolution batch (vs <code>fc4207749c</code>)</td>
+        <td>23.755B instr · 1.31s · 13,934 allocs</td>
+        <td>12.180B instr · 0.72s · 4,618 allocs</td>
+        <td><strong>~−49%</strong> instr · <strong>−66.9%</strong> allocs</td>
+        <td>56/56 viewer histories &amp; labels byte-identical</td>
+      </tr>
+      <tr>
+        <td><code>waltz-deaths</code> 16-grant search (vs pre-Slice-3)</td>
+        <td>83.8&nbsp;µs/sim (72 sims)</td>
+        <td>26.9&nbsp;µs/sim (72 sims; +13.9% vs 4 grants)</td>
+        <td><strong>−68.0%</strong> µs/sim</td>
+        <td>66 rows exact (<code data-no-check>4e1397c9ccaa1a55</code>), 34 choices &amp; scores match</td>
+      </tr>
+      <tr>
+        <td><code>inside-information</code> 16-grant search (vs Slice 3)</td>
+        <td>26.3&nbsp;µs/sim (30/56 sims)</td>
+        <td>20.3&nbsp;µs/sim (30/56 sims)</td>
+        <td><strong>−23.0%</strong> µs/sim</td>
+        <td>12 rows exact (<code data-no-check>0e970047cc409d79</code>), 27 choices &amp; scores match</td>
+      </tr>
+      <tr>
+        <td><code>PlayGrant</code> struct size</td>
+        <td>880 bytes (14 cache lines)</td>
+        <td>152 bytes (guarded <code>&lt;= 160</code>)</td>
+        <td><strong>−82.7%</strong> footprint</td>
+        <td>Identical serde output &amp; <code>state_digest</code> (<code>serde</code> <code>rc</code>)</td>
+      </tr>
+    </tbody>
+  </table>
+  <p>
+    <strong>Hot-path check:</strong> Post-Slice-6 sampling on 16-grant <em>Waltz of Rage</em>
+    search cut <code>priority_actions</code> from ~60% to 21.5% (480/2,235 samples) and removed
+    <code>Vec&lt;PlayGrant&gt;::clone</code> from the profile; remaining time is dominated by core
+    game rollout (turn-based actions 17.0%, land execution 14.1%, turn ticks 12.3%, SBAs/layers
+    9.8%). Watch Linux CI <code>Engine Budget</code> on PR #1288 as the first Linux data point.
+  </p>
+</section>
+
+<section>
+  <h2>How it works</h2>
+  <div class="lf-split">
+    <div class="lf-sticky">
+      <lf-map group="node">
+        <lf-node key="catalog" title="Card Catalog" kicker="36 cards + 2 tokens" delta="+1,148 JSON lines" diff="added">
+          35 DSK spells, Murder (M13), Glimmer &amp; Gremlin tokens, 80 Oracle rulings, 8 stress recipes.
+        </lf-node>
+        <lf-node key="payment" title="Payment &amp; PlayGrant" kicker="How::Revealed · Arc&lt;PlayTerms&gt;" delta="880 → 152 B" diff="changed">
+          Append-only reveal cost contribution and compact shared grant terms.
+        </lf-node>
+        <lf-node key="resolution" title="Resolution &amp; Privacy" kicker="CR 608.2h · CR 701.20a" delta="LKI + sampling pin" diff="changed">
+          Paid Union power lookup, departed discard counts, and hidden-hand reveal pinning.
+        </lf-node>
+        <lf-node key="priority" title="Priority Search" kicker="PriorityWindow · ExilePlays" delta="−68% µs/sim" diff="changed">
+          Lazy grant index, early face screen, 16-slot inline exile dedup, explicit Sneak flash.
+        </lf-node>
+        <lf-node key="triggers" title="Trigger Views" kicker="Continuation + Descriptions" delta="−49% batch instr" diff="changed">
+          Reuse equal unconditional delayed trigger programs and descriptions per viewer/face.
+        </lf-node>
+        <lf-tier label="State &amp; Catalog">catalog payment</lf-tier>
+        <lf-tier label="Rules &amp; Search">resolution priority</lf-tier>
+        <lf-tier label="Agent &amp; Views">triggers</lf-tier>
+        <lf-edge from="catalog" to="resolution"></lf-edge>
+        <lf-edge from="payment" to="resolution"></lf-edge>
+        <lf-edge from="payment" to="priority"></lf-edge>
+        <lf-edge from="resolution" to="triggers"></lf-edge>
+      </lf-map>
+    </div>
+
+    <div>
+      <section data-panel="node:catalog">
+        <h3>Card Catalog — 35 DSK spells, Murder (M13), Glimmer &amp; Gremlin tokens</h3>
+        <p>
+          Cards live in <code>managym/cards/data/dsk.json</code> (35),
+          <code>managym/cards/data/m13.json</code> (<em>Murder</em>), and
+          <code>managym/cards/data/tokens.json</code> (<code>token.glimmer</code>,
+          <code>token.gremlin</code>). Two delayed-trigger cards (<em>Come Back Wrong</em>,
+          <em>Waltz of Rage</em>) register in <code>V11_DELAYED_CODES</code>. All 80 DSK Oracle
+          rulings, 2 Murder Judge Q&amp;A rows, and 4 XMage <code>WaltzOfRageTest</code> rows are
+          wired in the fixture ledgers, and <code>managym/examples/bench_states/dsk_spells.rs</code>
+          pins 8 scaling stress recipes.
+        </p>
+        <lf-diff path="managym/cards/data/m13.json" lines="160-178">
+          <lf-note line="164">First-printing placement rule: Murder belongs in m13.json while DSK printing metadata lives in printings/dsk.tsv.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/cards/tests/cards/definitions.rs" lines="3312-3376"></lf-diff>
+      </section>
+
+      <section data-panel="node:payment">
+        <h3>Payment &amp; PlayGrant — append-only <code>How::Revealed</code> &amp; compact <code>Arc&lt;PlayTerms&gt;</code></h3>
+        <p>
+          <code>How::Revealed</code> is appended at the end of <code>How</code> so every existing
+          discriminant and policy token stays unchanged. Separately, <code>PlayGrant.terms</code>
+          moved from inline <code>PlayTerms</code> (~750&nbsp;B) to <code>Arc&lt;PlayTerms&gt;</code>,
+          shrinking <code>PlayGrant</code> from 880 to 152 bytes (guarded <code>&lt;= 160</code>) so
+          multi-card grants and search forks clone a reference count instead of deep predicates.
+          <code>serde</code>'s <code>rc</code> feature keeps JSON/bincode and
+          <code>state_digest</code> byte-identical.
+        </p>
+        <lf-diff path="managym/state/src/payment.rs" lines="70-79">
+          <lf-note line="77">Appended variant keeps reveal costs (CR 701.20a) distinct from behold (CR 701.4a) without shifting prior discriminants.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/flow/cast_permission.rs" lines="84-126">
+          <lf-note line="91">PlayGrant.terms is shared across every card granted by one Effect::GrantPlay and across every search fork.</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:resolution">
+        <h3>Resolution &amp; Privacy — paid <code>Union</code>, departed discards, and reveal pinning</h3>
+        <p>
+          <em>Monstrous Emergence</em> reads power from <code>Union([Paid(Chosen),
+          Paid(Revealed)])</code> where each paid object was paid (live permanent → battlefield LKI
+          → live card → departed printing). <em>Grab the Prize</em> counts departed
+          <code>Paid(How::Discarded)</code> nonland cards via <code>paid_discard</code> /
+          <code>retained_base</code> even if exiled before resolution (CR 608.2h), while keeping
+          zone-specific selectors live-only. While on the stack, revealed hand cards are pinned in
+          <code>stack_revealed_hand_objects</code> so hidden-zone sampling never replaces them.
+        </p>
+        <lf-diff path="managym/src/flow/resolution.rs" lines="965-986">
+          <lf-note line="970">Guards to Paid-only Unions so each member resolves through paid_property (live or LKI).</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/flow/resolution.rs" lines="1057-1082">
+          <lf-note line="1069">Applies only when in_zone is None, so movement verbs never revive exiled discards.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/flow/selection_sampling.rs" lines="1044-1068">
+          <lf-note line="1064">Pins How::Revealed hand cards across determinize and both PolicyInput card_frames layouts.</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:priority">
+        <h3>Priority Search — lazy grant index, early face screen, and 16-slot <code>ExilePlays</code></h3>
+        <p>
+          In <code>priority_actions</code>, grants are summarized in one pass while collecting
+          exiled candidates into <code>ExilePlays</code> (16 inline slots + 256-slot bitset +
+          <code>BTreeSet</code> overflow, preserving exact first-visit order). <code>PriorityWindow::face_available</code>
+          rejects spent land faces and non-instant faces before enumerating routes, and
+          <code>grants_on</code> builds a <code>FastHashMap</code> lazily only when a face actually
+          needs routes and more than one grant exists. <code>PlayCost</code> compatibility is
+          screened without building throwaway <code>CastChoices</code>, and Sneak instant timing
+          lives explicitly in <code>granted_flash</code>.
+        </p>
+        <lf-diff path="managym/src/flow/action.rs" lines="49-155">
+          <lf-note line="53">16 inline slots avoid 1,624 spill allocations on 16-grant Waltz boards while staying unbounded on spill (17-land test).</lf-note>
+          <lf-note line="94">Per-face check keeps MDFC/adventure/face-down spell faces eligible even after the land play is spent.</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:triggers">
+        <h3>Trigger Views — frame program and delayed-description reuse</h3>
+        <p>
+          When <em>Waltz of Rage</em> kills <em>N</em> friendly creatures, <code>Observation</code>
+          previously cloned, tokenized, and rendered the same delayed ability text <em>O(N²)</em>
+          times across trigger-ordering menus and stack snapshots. Now
+          <code>FramePrograms::write_trigger</code> borrows unconditional
+          <code>Program::Effects</code> directly from the rule and reuses the prior viewer frame's
+          projection, and <code>TriggerDescriptions::describe</code> reuses identical nonmodal
+          delayed descriptions on the same named face while keeping per-occurrence event labels,
+          <code>x</code>, <code>triggering_amount</code>, and inline-rule equality intact.
+        </p>
+        <lf-diff path="managym/src/agent/continuation.rs" lines="337-354">
+          <lf-note line="346">Intervening-if and modal triggers still take the full ProgramProjection::of_trigger path.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/agent/ability_description.rs" lines="134-152">
+          <lf-note line="148">Delayed triggers share ability_index = usize::MAX, so full inline rule equality is required for a cache hit.</lf-note>
+        </lf-diff>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Trade-offs &amp; security</h2>
+  <ul>
+    <li>
+      <strong>No <code>EffectValue::If</code> for <em>Let's Play a Game</em> (settled):</strong>
+      Mode cap uses existing <code>Arithmetic</code> (<code>1 + 2 * min(1, distinct_gy_types / 4)</code>).
+      Avoids adding a new AST variant and token vocabulary while matching CR 601.2a/601.2b timing
+      (including graveyard cast exclusion); <code>text_observation</code> displays the printed
+      <code>text_box</code>, and only synthesized <code>modes_description</code> spells out the
+      formula. Revisit only if a second conditional-mode card lands.
+    </li>
+    <li>
+      <strong>No <code>ExileFromGraveyard.another</code> for <em>Say Its Name</em> (settled):</strong>
+      <code>graveyard_exile_source</code> already excludes <code>source</code> whenever
+      <code>source_leaves()</code> holds. Revisit only if a future card exiles "other" graveyard
+      cards without exiling itself.
+    </li>
+    <li>
+      <strong><code>PlayGrant.terms: Arc&lt;PlayTerms&gt;</code> on workspace-internal Rust struct (settled):</strong>
+      Cuts grant size 880 → 152 bytes with identical serialization/<code>state_digest</code> and
+      unchanged Python <code>public_api.json</code>. <code>PlayGrant::new</code> and
+      <code>bind_play_grant</code> accept <code>impl Into&lt;Arc&lt;PlayTerms&gt;&gt;</code>;
+      direct Rust struct-literal tests updated in-workspace. If the Rust crate API or priority
+      window contract is opened externally later, run <code>lf tech-review</code>.
+    </li>
+    <li>
+      <strong>Explicit Sneak instant timing in <code>granted_flash</code> (settled):</strong>
+      Removed the redundant <code>cast_sneaks</code> branch in
+      <code>has_instant_timing_with_flash</code>; Sneak timing now comes strictly from
+      <code>granted_flash</code> when Sneak is the active play keyword (covered by existing Ninja
+      Teen / Foot Ninjas combat fixtures).
+    </li>
+    <li>
+      <strong><code>ExilePlays</code> inline capacity = 16 (settled):</strong>
+      Eight inline slots saved 64 stack bytes but caused 1,624 heap spills per 16-grant Waltz
+      search; 16 slots eliminated spills while keeping unbounded <code>SmallVec</code> overflow
+      (tested at 17 lands).
+    </li>
+    <li>
+      <strong>Viewer privacy &amp; security:</strong> No new network, credential, or trust-boundary
+      code. Hidden-information invariants verified across both viewers and both
+      <code>card_frames</code> layouts for <em>Monstrous Emergence</em> (hand reveal pinned in
+      <code>selection_sampling.rs</code>), <em>Demonic Counsel</em> (Delirium find unrevealed), and
+      <em>Commune with Evil</em> (chosen card unrevealed).
+    </li>
+  </ul>
+</section>
+
+<section>
+  <h2>Fixed here</h2>
+  <ul>
+    <li>
+      Fixed doc comment typo in <code>managym/cards/tests/cards/j22.rs:289</code> ("saves Kogla" →
+      "saves the Librarian"), verified with <code>cargo fmt --check</code> and 13/13
+      <code>j22::</code> tests, committed at <code>7c01c804e2</code>, updated
+      <code>.lf/scratch/tour.yaml</code>, and republished PR #1288 with corrected card-count and
+      verification copy.
+    </li>
+    <li>
+      Removed three already-settled items from <code>## Deferred findings</code> in
+      <code>.lf/scratch/plan.md</code> (<em>Coordinated Clobbering</em> <code>Max</code> wrapper,
+      <em>Cathartic Parting</em> zero-target shuffle assertion, and local <code>anyio</code>
+      overlay for <code>test_text_observation.py</code>).
+    </li>
+  </ul>
+</section>
+
+<section>
+  <h2>Outside findings</h2>
+
+  <lf-component name="decision" id="f1" title="1. Departed */* CDA creature card revealed for Monstrous Emergence reads 0 power" recommendation="Drop">
+    <p>
+      In <code>managym/src/flow/resolution.rs:1770-1787</code>,
+      <code>departed_card_property</code> falls back to <code>printing.power.unwrap_or(0)</code>
+      when a revealed hand card leaves hand before <em>Monstrous Emergence</em> resolves. In-hand
+      <code>*/*</code> CDA cards (tested with <em>Tarmogoyf</em>) and fixed-power departures both
+      work; only the two-step case (reveal a <code>*/*</code> card, then discard or flash-cast it
+      before resolution) reads 0 instead of its CR 608.2h last-known CDA power.
+    </p>
+    <p>
+      <strong>Practical cost / effect:</strong> Fixing requires capturing non-battlefield LKI (or
+      evaluating CDA at zone departure) across hand/graveyard/exile moves — multi-file engine work
+      for a narrow corner case. Dropping leaves standard fixed-power and in-hand CDA paths exact
+      while that two-step corner case reads 0.
+    </p>
+    <div data-choice="q1" data-label="1. Departed */* CDA card revealed for Monstrous Emergence">
+      <button data-value="1a">1a — Drop (accept 0 power on reveal-then-depart */* corner case)</button>
+      <button data-value="1b">1b — File Task (capture non-battlefield CDA LKI on departure)</button>
+    </div>
+    <p>
+      <button data-lf='{"kind":"work.create","title":"Capture non-battlefield CDA LKI for departed revealed cost cards"}'>File Task for #1</button>
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f2" title="2. Inherited engine hotspots outside DSK scope &amp; remaining 16-grant scaling" recommendation="Drop">
+    <p>
+      Curated-matchup profiling surfaced pre-existing global hotspots outside DSK:
+      <code>priority_actions</code> (25.1% of search samples), payment frames (22.5%),
+      <code>layer_board</code> (11.9%), and permanent projection (14.9% of step samples). On
+      synthetic 16-grant <em>Waltz of Rage</em> boards, per-simulation cost still rises +13.9% from
+      4 to 16 grants (23.58 → 26.86&nbsp;µs/sim; 3.28&nbsp;µs headroom).
+    </p>
+    <p>
+      <strong>Practical cost / effect:</strong> This Task's directive specifies no additional Work,
+      and non-mechanic guardrails already improved (−0.80% steps, −1.77% search). Filing now adds
+      backlog churn before Linux CI <code>Engine Budget</code> or training throughput needs the
+      headroom; dropping waits for a real bottleneck signal.
+    </p>
+    <div data-choice="q2" data-label="2. Pre-existing curated hotspots &amp; residual 16-grant scaling">
+      <button data-value="2a">2a — Drop for now (wait for Linux Engine Budget / training signal)</button>
+      <button data-value="2b">2b — File one bundled engine-perf Task for curated priority/payment/layer hotspots</button>
+    </div>
+    <p>
+      <button data-lf='{"kind":"work.create","title":"Trim curated priority, payment, and layer_board search overhead"}'>File Task for #2</button>
+    </p>
+  </lf-component>
+
+  <h3>Clear drops (no card)</h3>
+  <ul>
+    <li>
+      <strong><code>EffectValue::If</code> for <em>Let's Play a Game</em>:</strong> Drop — existing
+      <code>Arithmetic</code> matches CR timing with zero schema churn; revisit only if a second
+      conditional-mode card lands.
+    </li>
+    <li>
+      <strong><code>PaymentCost::ExileFromGraveyard { another }</code> for <em>Say Its Name</em>:</strong>
+      Drop — <code>graveyard_exile_source</code> already excludes <code>source</code> when
+      <code>source_leaves()</code> holds.
+    </li>
+    <li>
+      <strong><em>Say Its Name</em> → <em>Altanak, the Thrice-Called</em> end-to-end test:</strong>
+      Drop here — <em>Altanak</em> belongs to the upcoming DSK creature batch, which owns that
+      retrieval witness.
+    </li>
+  </ul>
+</section>
