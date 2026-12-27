@@ -333,6 +333,11 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub creatures_left: u16,
+    /// Food permanents this player sacrificed (CR 701.21a, 111.10b), by
+    /// last known information (CR 608.2h).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub foods_sacrificed: u16,
     /// Permanent cards put into this player's graveyard from anywhere
     /// (CR 700.11a).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
@@ -368,6 +373,7 @@ impl PlayerTurnHistory {
             TurnCount::DilemmasFaced => u32::from(self.dilemmas_faced),
             TurnCount::PermanentsReturnedToHand => u32::from(self.permanents_returned_to_hand),
             TurnCount::CreaturesLeft => u32::from(self.creatures_left),
+            TurnCount::FoodsSacrificed => u32::from(self.foods_sacrificed),
             TurnCount::Descended => u32::from(self.descended),
         })
     }
@@ -377,8 +383,11 @@ impl PlayerTurnHistory {
             KeywordAction::Search => self.searched_library,
             KeywordAction::Scry => self.scried,
             KeywordAction::Surveil => self.surveilled,
-            // Turn history has no connive or investigate column; no card asks for either.
-            KeywordAction::Connive | KeywordAction::Investigate => false,
+            // No card asks turn history about these keyword actions.
+            KeywordAction::Connive
+            | KeywordAction::Investigate
+            | KeywordAction::Forage
+            | KeywordAction::GiveGift => false,
             KeywordAction::Proliferate => self.proliferated,
             KeywordAction::Discard => self.cards_discarded > 0,
             KeywordAction::FaceDilemma => self.dilemmas_faced > 0,
@@ -464,6 +473,24 @@ impl TurnAbilityCounts {
     pub fn clear(&mut self) {
         if !self.0.is_empty() {
             self.0 = EcoVec::new();
+        }
+    }
+
+    /// Forgets the uses of `source`'s printed abilities (CR 707.2, 607.1: a
+    /// new copiable value is a new instance of each printed ability).
+    pub fn clear_printed(&mut self, source: ObjectId) {
+        if self.0.iter().any(|(k, _)| {
+            k.source == source && matches!(k.set, crate::state::ability::AbilitySet::Printed(_))
+        }) {
+            self.0 = self
+                .0
+                .iter()
+                .filter(|(k, _)| {
+                    !(k.source == source
+                        && matches!(k.set, crate::state::ability::AbilitySet::Printed(_)))
+                })
+                .cloned()
+                .collect();
         }
     }
 
@@ -741,7 +768,7 @@ pub struct TurnState {
     /// damage to a permanent (CR 608.2h), read by "dealt damage this turn by
     /// a source you controlled". Derived from the same events as
     /// `damage_pairs`, recorded only when a card in the match reads it
-    /// (`HistoryReads::DAMAGE_CONTROLLERS`). Boxed to stay within
+    /// (`HistoryMask::DAMAGE_CONTROLLERS`). Boxed to stay within
     /// `TrackedState`'s inline footprint ceiling.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub damage_controllers: Option<Box<Vec<(PlayerId, ObjectId)>>>,

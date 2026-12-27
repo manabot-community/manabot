@@ -140,6 +140,9 @@ pub enum SourceRelation {
     /// Same name as a legendary permanent the asking source's controller
     /// controls (CR 201.2). An empty name names nothing (CR 201.2a).
     NamesakeOfLegendaryYouControl,
+    /// Same name as a token the asking source's controller controls
+    /// (CR 201.2, 111.1). An empty name names nothing (CR 201.2a).
+    NamesakeOfTokenYouControl,
     /// Mana value of the parity the source chose (CR 107.1b, 202.3e: zero is
     /// even, and a spell's X counts on the stack).
     ChosenParity,
@@ -206,6 +209,9 @@ pub struct PredicateSource<'a> {
     /// Whether the asking source's controller controls a legendary
     /// permanent with the given name, as its characteristics are now.
     pub legendary_name_you_control: Option<&'a dyn Fn(&str) -> bool>,
+    /// Whether the asking source's controller controls a token with the
+    /// given name, as its characteristics are now.
+    pub token_name_you_control: Option<&'a dyn Fn(&str) -> bool>,
     /// Combat membership reader for `SourceRelation::BlockedBySource`.
     pub combat: Option<&'a dyn CombatRelations>,
     /// The asking source's current power, when it is on the battlefield.
@@ -271,6 +277,9 @@ impl SourceRelation {
             }
             Self::NamesakeOfLegendaryYouControl => {
                 !name.is_empty() && source.legendary_name_you_control.is_some_and(|f| f(name))
+            }
+            Self::NamesakeOfTokenYouControl => {
+                !name.is_empty() && source.token_name_you_control.is_some_and(|f| f(name))
             }
             Self::ChosenParity => matches!(source.chosen,
                 Some(ValueChoice::Parity(parity)) if Parity::of(u32::from(mana_value())) == *parity),
@@ -1217,6 +1226,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            token_name_you_control: None,
             combat: None,
             power: None,
             controller: None,
@@ -1378,6 +1388,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            token_name_you_control: None,
             combat: None,
             power: None,
             controller: None,
@@ -1510,6 +1521,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            token_name_you_control: None,
             combat: None,
             power: None,
             controller: None,
@@ -1533,6 +1545,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            token_name_you_control: None,
             combat: None,
             power: None,
             controller: None,
@@ -1584,6 +1597,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            token_name_you_control: None,
             combat: None,
             power: None,
             controller: None,

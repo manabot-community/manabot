@@ -326,7 +326,7 @@ fn ordeal_of_nylea_attached_survives_aura_departure_and_ignores_event_objects() 
         play::{enter_and_settle, resolve_top},
     };
     use managym::state::{
-        ability::{Ability, Effect, ObjectSelector, TriggerCondition, TriggerSubject},
+        ability::{Effect, ObjectSelector, TriggerCondition, TriggerSubject, TriggeredAbility},
         predicate::CardPredicate,
     };
 
@@ -350,7 +350,7 @@ fn ordeal_of_nylea_attached_survives_aura_departure_and_ignores_event_objects() 
     inject_ability(
         &mut s,
         ordeal_object,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::another(CardPredicate::creature()),
                 per: managym_state::ability::Per::Object,

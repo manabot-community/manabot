@@ -87,7 +87,8 @@ pub struct PlayGrant {
     pub object: ObjectId,
     pub player: PlayerId,
     pub until: PlayDuration,
-    pub terms: PlayTerms,
+    /// Immutable across the objects of one instruction and across search forks.
+    pub terms: Arc<PlayTerms>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub source: Option<ObjectId>,
@@ -101,22 +102,31 @@ pub struct PlayGrant {
     /// one ends the rest of its group.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group: Option<u32>,
+    /// For `UntilYourNextTurn`: the player whose next turn ends the grant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_on_turn_of: Option<PlayerId>,
 }
 
 impl PlayGrant {
-    pub fn new(object: ObjectId, player: PlayerId, until: PlayDuration, terms: PlayTerms) -> Self {
+    pub fn new(
+        object: ObjectId,
+        player: PlayerId,
+        until: PlayDuration,
+        terms: impl Into<Arc<PlayTerms>>,
+    ) -> Self {
         Self {
             key: 0,
             origin: None,
             object,
             player,
             until,
-            terms,
+            terms: terms.into(),
             source: None,
             granted_turn: None,
             fixed_cost: None,
             keyword: None,
             group: None,
+            expires_on_turn_of: None,
         }
     }
 
@@ -660,8 +670,9 @@ impl Game {
         object: ObjectId,
         player: PlayerId,
         until: PlayDuration,
-        terms: PlayTerms,
+        terms: impl Into<Arc<PlayTerms>>,
     ) -> PlayGrant {
+        let terms = terms.into();
         PlayGrant {
             fixed_cost: (terms.cost == PlayCost::WaterbendManaValue)
                 .then(|| ManaCost::default().with_generic(self.object_mana_value(object))),
@@ -793,6 +804,21 @@ impl Game {
         }
     }
 
+    /// `UntilYourNextTurn` grants end as their effect controller's turn
+    /// begins (CR 502.1). Checked before writing, like the end-step sweep.
+    pub(crate) fn expire_next_turn_cast_grants(&mut self, active: PlayerId) {
+        let expires = |grant: &PlayGrant| {
+            grant.until == PlayDuration::UntilYourNextTurn
+                && grant.expires_on_turn_of.unwrap_or(grant.player) == active
+        };
+        if self.state.cast_permissions.grants.iter().any(expires) {
+            self.state
+                .cast_permissions_mut()
+                .grants
+                .retain(|grant| !expires(grant));
+        }
+    }
+
     /// Grants issued to an exact appearance, including the one a spell left
     /// when it moved to the stack during announcement (CR 601.2a).
     pub(super) fn issued_grants(&self, object: ObjectId) -> impl Iterator<Item = &PlayGrant> {
@@ -828,27 +854,32 @@ impl Game {
 
     /// Resolve the caster independently of timing and payment. Preparation follows
     /// its source, while a fixed-player grant may require continued control.
+    #[inline(always)]
     pub(crate) fn grant_player(&self, grant: &PlayGrant) -> Option<PlayerId> {
         match grant.until {
             PlayDuration::ThisTurn
             | PlayDuration::ThroughYourNextTurn
             | PlayDuration::UntilYourNextEndStep
+            | PlayDuration::UntilYourNextTurn
             | PlayDuration::WhileInZone
             | PlayDuration::WhileInExileAfterThisTurn
             | PlayDuration::UntilAnotherExiledWithSource => Some(grant.player),
             PlayDuration::WhileControllingSource
             | PlayDuration::WhileSourceOnBattlefield
-            | PlayDuration::WhileSourceFunctions => {
-                let id = self.lookup_current_permanent(grant.source?).ok()?;
-                let controller = self.state.permanents[id].as_ref()?.controller;
-                match grant.until {
-                    PlayDuration::WhileControllingSource => {
-                        (controller == grant.player).then_some(controller)
-                    }
-                    PlayDuration::WhileSourceFunctions if !self.source_keeps_abilities(id) => None,
-                    _ => Some(controller),
-                }
+            | PlayDuration::WhileSourceFunctions => self.source_grant_player(grant),
+        }
+    }
+
+    #[inline(never)]
+    fn source_grant_player(&self, grant: &PlayGrant) -> Option<PlayerId> {
+        let id = self.lookup_current_permanent(grant.source?).ok()?;
+        let controller = self.state.permanents[id].as_ref()?.controller;
+        match grant.until {
+            PlayDuration::WhileControllingSource => {
+                (controller == grant.player).then_some(controller)
             }
+            PlayDuration::WhileSourceFunctions if !self.source_keeps_abilities(id) => None,
+            _ => Some(controller),
         }
     }
 
@@ -948,16 +979,12 @@ impl Game {
             .filter_map(|grant| Some((grant, self.grant_player(grant)?)))
     }
 
-    /// Exiled objects `player` may have a play for, each once: those they
-    /// hold grants for, then counter-marked cards while a permanent of theirs
-    /// lets them play some. Priority already visits their graveyard, and
-    /// `play_routes` decides which routes are open now.
-    pub(super) fn exile_playable_objects<'a>(
+    /// Further exile candidates after exact grants, in static and printed order.
+    pub(super) fn static_exile_plays<'a>(
         &'a self,
         player: PlayerId,
         rules: &'a PlayerPlayRules,
     ) -> impl Iterator<Item = ObjectId> + 'a {
-        let mut seen = std::collections::BTreeSet::new();
         let linked = rules
             .play_permissions
             .iter()
@@ -1057,21 +1084,7 @@ impl Game {
                             .contains(&PlayScope::ThisCard(ZoneType::Exile))
                     })
             });
-        self.state
-            .cast_permissions
-            .grants
-            .iter()
-            .filter(move |grant| {
-                self.grant_player(grant) == Some(player)
-                    && self.state.zones.zone_of(grant.object) == Some(ZoneType::Exile)
-            })
-            .map(|grant| grant.object)
-            .chain(marked)
-            .chain(linked)
-            .chain(chosen)
-            .chain(exile)
-            .chain(own)
-            .filter(move |object| seen.insert(*object))
+        marked.chain(linked).chain(chosen).chain(exile).chain(own)
     }
 }
 
@@ -1079,6 +1092,12 @@ impl Game {
 mod tests {
     use super::*;
     use crate::cards::content_pack::default_content_pack;
+
+    #[test]
+    fn play_grant_stays_compact_for_search_forks() {
+        let bytes = std::mem::size_of::<PlayGrant>();
+        assert!(bytes <= 160, "PlayGrant occupies {bytes} bytes");
+    }
 
     #[test]
     fn catalog_play_route_codes_follow_scope_and_keyword() {

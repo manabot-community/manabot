@@ -525,7 +525,7 @@ fn cr_608_2h_entry_trigger_reads_current_or_last_known_toughness() {
         inspect::{card_of, permanent_of},
         play::{cast, resolve_top, settle},
     };
-    use managym::state::ability::{Ability, Aggregate, ObjectProperty, TriggerSubject};
+    use managym::state::ability::{Aggregate, ObjectProperty, TriggerSubject, TriggeredAbility};
 
     let mut s = response_priority_setup(&["Sol Ring", "Gray Ogre", "Giant Growth", "Unsummon"]);
     let source = s.force_permanent_on_battlefield(0, "Sol Ring");
@@ -533,7 +533,7 @@ fn cr_608_2h_entry_trigger_reads_current_or_last_known_toughness() {
     inject_ability(
         &mut s,
         source,
-        Ability::when_enters(
+        TriggeredAbility::when_enters(
             TriggerSubject::another_you_control(CardPredicate::creature()),
             vec![Effect::gain_life(
                 ObjectSelector::Triggering.property(ObjectProperty::Toughness, Aggregate::Sum),

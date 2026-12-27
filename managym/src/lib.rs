@@ -9,6 +9,7 @@ pub mod benchmark_payments;
 #[cfg(feature = "benchmark")]
 pub mod benchmark_search;
 pub mod cards;
+mod compiler;
 pub mod conformance;
 pub mod decision;
 pub mod decision_capture;

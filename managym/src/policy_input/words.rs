@@ -57,6 +57,7 @@ input_words!(AnswerLabel {
     Remaining => field("remaining"),
     Remembered => field("remembered"),
     Resolving => field("resolving"),
+    Revealed => field("revealed"),
     Returned => field("returned"),
     Sacrificed => field("sacrificed"),
     Selected => field("selected"),

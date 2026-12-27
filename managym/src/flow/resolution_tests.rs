@@ -138,14 +138,14 @@ fn this_does_not_follow_the_activations_sacrifice_cost() {
 
 #[test]
 fn death_batch_follows_departure_only_if_the_source_matched() {
-    use crate::state::ability::{Ability, Per, TriggerCondition, TriggerSubject};
+    use crate::state::ability::{Per, TriggerCondition, TriggerSubject, TriggeredAbility};
 
     for matches_source in [false, true] {
         let player = PlayerId(0);
         let (mut game, source, _) = fixture(player);
         let object = game.permanent_object(source).unwrap();
         let another = TriggerSubject::another(CardPredicate::creature());
-        game.state[object].abilities = vec![Ability::Triggered {
+        game.state[object].abilities = vec![TriggeredAbility {
             condition: TriggerCondition::Dies {
                 subject: if matches_source {
                     TriggerSubject::ThisOr(Box::new(another))
@@ -179,13 +179,13 @@ fn death_batch_follows_departure_only_if_the_source_matched() {
 
 #[test]
 fn this_or_dies_trigger_does_not_follow_departure_after_another_creature_dies() {
-    use crate::state::ability::{Ability, TriggerCondition, TriggerSubject};
+    use crate::state::ability::{TriggerCondition, TriggerSubject, TriggeredAbility};
 
     let player = PlayerId(0);
     let (mut game, source, other) = fixture(player);
     let source = game.permanent_object(source).unwrap();
     let other = game.permanent_object(other).unwrap();
-    game.state[source].abilities = vec![Ability::Triggered {
+    game.state[source].abilities = vec![TriggeredAbility {
         condition: TriggerCondition::dies(TriggerSubject::ThisOr(Box::new(
             TriggerSubject::another(CardPredicate::creature()),
         ))),
@@ -256,13 +256,13 @@ fn delayed_whenever_can_follow_departure_but_end_step_cannot() {
 
 #[test]
 fn reflexive_trigger_does_not_inherit_follows_departure() {
-    use crate::state::ability::{Ability, TriggerCondition, TriggerSubject};
+    use crate::state::ability::{TriggerCondition, TriggerSubject, TriggeredAbility};
 
     let player = PlayerId(0);
     let (mut game, source, _) = fixture(player);
     let object = game.permanent_object(source).unwrap();
     let controller = game.state[object].owner;
-    game.state[object].abilities = vec![Ability::Triggered {
+    game.state[object].abilities = vec![TriggeredAbility {
         condition: TriggerCondition::dies(TriggerSubject::This),
         intervening_if: None,
         program: vec![
@@ -293,7 +293,7 @@ fn reflexive_trigger_does_not_inherit_follows_departure() {
 
 #[test]
 fn attached_death_trigger_follows_departure_for_auras_not_equipment() {
-    use crate::state::ability::{Ability, TriggerCondition, TriggerSubject};
+    use crate::state::ability::{TriggerCondition, TriggerSubject, TriggeredAbility};
 
     for name in ["Angelic Destiny", "Goldvein Pick"] {
         let mut game = preparation_position(&[name, "Gray Ogre"]);
@@ -304,7 +304,7 @@ fn attached_death_trigger_follows_departure_for_auras_not_equipment() {
             .unwrap();
         assert!(game.attach_permanent_to(attachment, host));
         let source = game.permanent_object(attachment).unwrap();
-        game.state[source].abilities = vec![Ability::Triggered {
+        game.state[source].abilities = vec![TriggeredAbility {
             condition: TriggerCondition::dies(TriggerSubject::Attached),
             intervening_if: None,
             program: vec![Effect::return_to_hand(ObjectSelector::This)].into(),
@@ -5367,7 +5367,7 @@ fn selected_cards_bind_exact_objects_and_keep_the_callers_mill_result() {
 
 #[test]
 fn keyword_completion_captures_triggers_before_the_callers_suffix_removes_sources() {
-    use crate::state::ability::{Ability, Actor, KeywordAction, TriggerCondition};
+    use crate::state::ability::{Actor, KeywordAction, TriggerCondition, TriggeredAbility};
 
     let player = PlayerId(0);
     let (mut game, _, _) = fixture(player);
@@ -5383,7 +5383,7 @@ fn keyword_completion_captures_triggers_before_the_callers_suffix_removes_source
         StackObject::TriggeredAbility(ability) => ability.source_object().unwrap(),
         _ => unreachable!(),
     };
-    game.state[source].abilities = vec![Ability::Triggered {
+    game.state[source].abilities = vec![TriggeredAbility {
         condition: TriggerCondition::Performs {
             who: Actor::You,
             any_of: vec![KeywordAction::Scry, KeywordAction::Surveil],
@@ -5763,12 +5763,13 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
         .into(),
         ..Default::default()
     }];
-    game.state[source_object].abilities = vec![crate::state::ability::Ability::Triggered {
+    game.state[source_object].abilities = vec![crate::state::ability::TriggeredAbility {
         condition: crate::state::ability::TriggerCondition::BecomesTapped {
             subject: crate::state::ability::TriggerSubject::This,
             toward: None,
             per: managym_state::ability::Per::Object,
             first_this_turn: false,
+            by: managym_state::ability::Actor::AnyPlayer,
         },
         program: vec![Effect::gain_life(9)].into(),
         intervening_if: None,
@@ -5943,6 +5944,7 @@ fn repeated_sacrifices_require_distinct_eligible_permanents() {
         predicate: CardPredicate::creature(),
         another: false,
         attached_to_source: false,
+        distinct_names: false,
     };
     for another in [false, true] {
         let cost = SacrificeCost {
@@ -6635,7 +6637,7 @@ fn hidden_selection_merchant_bottoms_source_before_linked_return_and_shuffles_af
             decision::{Decision, EffectFrame},
             trigger::ExileLink,
         },
-        state::ability::Ability,
+        state::ability::TriggeredAbility,
     };
     let player = PlayerId(0);
     let deck = BTreeMap::from([
@@ -6672,7 +6674,7 @@ fn hidden_selection_merchant_bottoms_source_before_linked_return_and_shuffles_af
             to: crate::state::zone::ZoneType::Battlefield,
         },
     });
-    let Ability::Triggered {
+    let TriggeredAbility {
         program: Program::Effects(effects),
         ..
     } = &game.state[source].abilities[1]
@@ -8010,12 +8012,12 @@ fn history_game(name: &str) -> (Game, PermanentId) {
 #[test]
 fn creature_death_trigger_doubler_ignores_a_token_dying_during_a_mill() {
     use crate::flow::proposed_event::{EventBinding, ProposedEvent, ZoneEntry};
-    use crate::state::ability::{Ability, Per};
+    use crate::state::ability::{Per, TriggeredAbility};
 
     let player = PlayerId(0);
     let (mut game, source) = history_game("Drivnod, Carnage Dominus");
     let watcher = game.permanent_object(source).unwrap();
-    game.state[watcher].abilities.push(Ability::Triggered {
+    game.state[watcher].abilities.push(TriggeredAbility {
         condition: TriggerCondition::PutIntoGraveyard {
             whose: Actor::You,
             predicate: CardPredicate::default(),
@@ -8266,10 +8268,11 @@ fn end_turn_resumes_its_state_based_check_before_cleanup() {
         Effect::exile_top_to_play(1, crate::state::permission::PlayDuration::ThisTurn),
     );
     game.run_frame(grant_frame);
-    let playable = game
-        .exile_playable_objects(player, &game.layer_board().play_rules[player.0])
-        .next()
-        .unwrap();
+    let [grant] = game.state.cast_permissions.grants.as_slice() else {
+        panic!("expected one this-turn grant");
+    };
+    let playable = grant.object;
+    assert_eq!(game.state.zones.zone_of(playable), Some(ZoneType::Exile));
     game.resolve_top_of_stack();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     assert_eq!(
@@ -10423,6 +10426,62 @@ fn simultaneous_departure_keeps_copiable_values_before_source_leaves() {
     );
 }
 
+/// CR 707.2: a permanent that becomes a copy has new printed abilities, so an
+/// exhaust or once-only use of the old ones does not carry over.
+#[test]
+fn becoming_a_copy_resets_spent_printed_abilities() {
+    use crate::state::{
+        ability::{AbilitySet, AbilitySlot},
+        card::{ActivatedAbilityDefinition, ActivationRestrictions},
+    };
+
+    let player = PlayerId(1);
+    let (mut game, source, _) = fixture(PlayerId(0));
+    let ally = game.create_token("token.ally", player).unwrap();
+    let ally_object = game.permanent_object(ally).unwrap();
+    let exhaust = ActivatedAbilityDefinition {
+        restrictions: ActivationRestrictions {
+            exhaust: true,
+            ..ActivationRestrictions::default()
+        },
+        ..ActivatedAbilityDefinition::default()
+    };
+    let identity = (
+        AbilitySet::Printed(game.state[ally_object].definition_id),
+        AbilitySlot::Activated(0),
+    );
+    game.state.permanents[ally]
+        .as_mut()
+        .unwrap()
+        .record_activation(identity, &exhaust);
+    let spent = |game: &Game| {
+        game.state.permanents[ally]
+            .as_ref()
+            .unwrap()
+            .spent_abilities()
+            .len()
+    };
+    assert_eq!(spent(&game), 1);
+
+    let source = game.permanent_object(source).unwrap();
+    let mut frame = crate::flow::decision::EffectFrame::new(
+        player,
+        vec![Effect::BecomeCopy {
+            what: ObjectSelector::Selected,
+            of: ObjectSelector::This,
+            exceptions: Vec::new(),
+            retain_ability: false,
+            duration: None,
+        }],
+    );
+    frame.bind_source(Some(source), Some(source));
+    frame.selected = vec![ally_object];
+    frame.completion = crate::flow::decision::FrameCompletion::Continue;
+    game.run_frame(frame);
+    assert_eq!(game.copiable_printed(ally_object).name, "Gray Ogre");
+    assert_eq!(spent(&game), 0);
+}
+
 #[test]
 fn transferred_seed_suture_keeps_owner_and_follows_source_controller() {
     use crate::state::mana::Mana;
@@ -10741,7 +10800,7 @@ fn preparation_resolution_upkeep_checks_each_sources_live_link_twice() {
         let player = game.active_player();
         let permanent = game.scenario_force_battlefield(player, name, true).unwrap();
         let source = game.permanent_object(permanent).unwrap();
-        let crate::state::ability::Ability::Triggered {
+        let crate::state::ability::TriggeredAbility {
             program: Program::Effects(effects),
             ..
         } = &mut game.state[source].abilities[0]
@@ -12280,7 +12339,8 @@ fn cast_target_exclusion_survives_redirecting_the_spell() {
     use crate::{
         flow::{decision::Decision, retarget::Retargeted},
         state::ability::{
-            Ability, CopyTargets, Except, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier,
+            CopyTargets, Except, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier,
+            TriggeredAbility,
         },
     };
 
@@ -12302,7 +12362,7 @@ fn cast_target_exclusion_survives_redirecting_the_spell() {
         unreachable!()
     };
     each.except = Some(Except::Remembered);
-    game.state[source_object].abilities = vec![Ability::Triggered {
+    game.state[source_object].abilities = vec![TriggeredAbility {
         condition: TriggerCondition::Casts {
             who: Actor::AnyPlayer,
             predicate: CardPredicate::card_type(CardType::Instant),

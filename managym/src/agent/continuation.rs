@@ -32,12 +32,11 @@ use crate::{
     state::{
         ability::{
             DamageRecipientFilter, DelayedExpiry, DelayedFrequency, Effect, Per,
-            PlayerControlDuration, Program, TriggerCarrier, TriggerCondition, TriggerRuleBody,
-            TriggerSubject,
+            PlayerControlDuration, Program, TriggerCarrier, TriggerCondition, TriggerRule,
+            TriggerRuleBody, TriggerSubject,
         },
         game_object::{ObjectId, PlayerId, PublicId, Target},
         mana::ManaCost,
-        payment::PaymentReceipt,
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -90,6 +89,7 @@ pub(crate) mod obligation {
     pub const VOTE: u8 = 48;
     pub const ORDER_GRAVEYARD: u8 = 49;
     pub const CHOOSE_ROOM_DOOR: u8 = 50;
+    pub const ALLOCATE_REDIRECTION: u8 = 51;
 }
 
 pub(crate) mod opening {
@@ -336,6 +336,22 @@ struct FramePrograms<'a> {
 }
 
 impl<'a> FramePrograms<'a> {
+    fn write_trigger(
+        &mut self,
+        rule: TriggerRule<'a>,
+        modes: Option<&[usize]>,
+        frames: &[ContinuationFrame],
+        next: &mut ContinuationFrame,
+    ) {
+        if let (None, Program::Effects(effects)) = (rule.intervening_if, rule.program) {
+            self.write(effects, frames, next);
+        } else {
+            let projection = ProgramProjection::of_trigger(&rule.shown(modes));
+            next.program = projection.tokens;
+            next.program_description = projection.description;
+        }
+    }
+
     fn write(
         &mut self,
         effects: &'a [Effect],
@@ -409,22 +425,6 @@ pub(crate) fn trigger_damage(event: TriggerCarrier<&TriggerCondition>, amount: i
         }
         _ => 0,
     }
-}
-
-/// The receipt a stack object carries, when its frame shows any of it
-/// (`effect_execution::receipt_matters`).
-pub(super) fn stack_receipt(object: &StackObject) -> Option<&PaymentReceipt> {
-    let spent = match object {
-        StackObject::Spell(spell) => &spell.spent,
-        StackObject::TriggeredAbility(ability) => &ability.spent,
-        StackObject::ActivatedAbility(ability) => &ability.paid,
-    };
-    super::effect_execution::receipt_matters(
-        spent,
-        object.source_definition_id(),
-        object.source_object(),
-    )
-    .then_some(spent)
 }
 
 impl<'a> VisibleObjects<'a> {
@@ -948,10 +948,8 @@ impl Game {
                             Some(rule.target_requirements(trigger.final_modes()).len());
                     }
                 }
-                if let Some(body) = self.pending_trigger_program(trigger) {
-                    let projection = ProgramProjection::of_trigger(&body);
-                    frame.program = projection.tokens;
-                    frame.program_description = projection.description;
+                if let Some(rule) = self.pending_trigger_program(trigger) {
+                    programs.write_trigger(rule, trigger.final_modes(), frames, &mut frame);
                 }
                 frames.push(frame);
             }
@@ -1010,10 +1008,8 @@ impl Game {
             }
             StackObject::TriggeredAbility(ability) => {
                 frame.kind = kind::TRIGGERED_ABILITY;
-                if let Some(body) = crate::flow::resolution::stacked_trigger_program(ability) {
-                    let projection = ProgramProjection::of_trigger(&body);
-                    frame.program = projection.tokens;
-                    frame.program_description = projection.description;
+                if let Some(rule) = crate::flow::resolution::stacked_trigger_program(ability) {
+                    programs.write_trigger(rule, Some(&ability.chosen_modes), frames, &mut frame);
                 }
             }
         }
@@ -1174,7 +1170,7 @@ impl Game {
 
 /// Highest obligation code `decision_code` assigns. Captured continuation
 /// frames are validated against it; raise it with each new code.
-pub const MAX_DECISION_CODE: u8 = obligation::CHOOSE_ROOM_DOOR;
+pub const MAX_DECISION_CODE: u8 = obligation::ALLOCATE_REDIRECTION;
 
 /// A suspended obligation's stable code in `ContinuationFrame::decision`
 /// (1..=`MAX_DECISION_CODE`). Codes are part of retained captures: append
@@ -1233,6 +1229,7 @@ fn obligation_code(kind: DecisionKind, each_player: bool, ordered_end: Option<Or
         },
         Kind::OrderGraveyard => obligation::ORDER_GRAVEYARD,
         Kind::ChooseRoomDoor => obligation::CHOOSE_ROOM_DOOR,
+        Kind::AllocateRedirection => obligation::ALLOCATE_REDIRECTION,
         Kind::OrderSpellCopies => obligation::ORDER_SPELL_COPIES,
     }
 }
@@ -1246,6 +1243,45 @@ mod tests {
         state::payment::How,
         state::permission::PlayCost,
     };
+
+    #[test]
+    fn trigger_rows_preserve_context_conditions_and_chosen_modes() {
+        use crate::state::ability::{Condition, InlineTrigger, Modes};
+
+        let gain = InlineTrigger::new(TriggerCarrier::Delayed, vec![Effect::gain_life(1)]);
+        let other = InlineTrigger::new(TriggerCarrier::Delayed, vec![Effect::gain_life(2)]);
+        let mut conditional = other.clone();
+        conditional.body.intervening_if = Some(Condition::YourTurn);
+        let modal = InlineTrigger::new(
+            TriggerCarrier::Delayed,
+            Program::Modes(Box::new(Modes {
+                modes: vec![vec![Effect::gain_life(3)], vec![Effect::gain_life(4)]],
+                ..Default::default()
+            })),
+        );
+        let rows = [
+            (gain.clone(), None),
+            (gain, Some([].as_slice())),
+            (other, None),
+            (conditional, None),
+            (modal.clone(), None),
+            (modal, Some([1].as_slice())),
+        ];
+        let mut programs = FramePrograms::default();
+        let mut frames = Vec::new();
+        for (index, (trigger, modes)) in rows.iter().enumerate() {
+            let mut frame = ContinuationFrame {
+                triggering_amount: index as i32,
+                ..Default::default()
+            };
+            programs.write_trigger(trigger.rule(), *modes, &frames, &mut frame);
+            let expected = ProgramProjection::of_trigger(&trigger.rule().shown(*modes));
+            assert_eq!(frame.program, expected.tokens);
+            assert_eq!(frame.program_description, expected.description);
+            assert_eq!(frame.triggering_amount, index as i32);
+            frames.push(frame);
+        }
+    }
 
     #[test]
     fn nested_resolution_rows_keep_their_own_program_and_context() {
@@ -1508,6 +1544,24 @@ mod tests {
                 player: PlayerId(0),
                 candidates: Vec::new(),
             },
+            Decision::AllocateRedirection(Box::new(
+                crate::flow::proposed_event::RedirectionAllocation {
+                    player,
+                    source: game.state.object_of(game.state.players[0].deck[0]),
+                    identity: crate::flow::proposed_event::ReplacementId {
+                        source: game.state.object_of(game.state.players[0].deck[0]),
+                        definition_index: 0,
+                        static_ability: false,
+                        effect: None,
+                        copy_definition: None,
+                    },
+                    shield: crate::state::game_object::Timestamp(0),
+                    destination: crate::flow::proposed_event::ProposedDamageTarget::Player(player),
+                    remaining: 2,
+                    recipients: Vec::new(),
+                    allocated: Vec::new(),
+                },
+            )),
             Decision::ChoosePaymentX {
                 player,
                 unit: None,
@@ -1683,6 +1737,7 @@ mod tests {
             },
             Decision::PartitionPiles {
                 player,
+                owner: player,
                 chooser: player,
                 looked: vec![],
                 next: 0,

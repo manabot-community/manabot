@@ -12,7 +12,6 @@ use crate::{
         game::{Game, GameOutcome},
         priority::LoopSample,
         proposed_event::{EventBinding, ProposedEvent},
-        statics::BoardFeature,
         turn::{PhaseKind, StepKind, TurnState, PHASE_STEPS},
     },
     state::{
@@ -315,9 +314,7 @@ impl Game {
         if !self.state.turn.player_controls.is_empty() {
             self.state.end_cleanup_control_interval();
         }
-        let printed = self.may_have_board_feature(BoardFeature::Skip)
-            && self.with_layer_board(|board| board.arithmetic.skip_replacements);
-        if !printed {
+        if !self.has_printed_skip_replacement() {
             if !self.state.effects.has_replacement() {
                 self.advance_to_next_step();
                 return None;

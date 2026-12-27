@@ -983,7 +983,9 @@ fn cr_713_8_chittering_host_dies_once_and_puts_two_cards_in_graveyard() {
     use managym::{
         flow::{event::GameEvent, turn::StepKind},
         state::{
-            ability::{Ability, Actor, Effect, ObjectSelector, TriggerCondition, TriggerSubject},
+            ability::{
+                Actor, Effect, ObjectSelector, TriggerCondition, TriggerSubject, TriggeredAbility,
+            },
             predicate::CardPredicate,
             zone::ZoneType,
         },
@@ -1012,7 +1014,7 @@ fn cr_713_8_chittering_host_dies_once_and_puts_two_cards_in_graveyard() {
         inject_ability(
             &mut s,
             card,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition,
                 intervening_if: None,
                 program: vec![effect].into(),

@@ -3113,7 +3113,7 @@ fn solstice_revelations_free_counterspell(origin: ZoneType, destination: ZoneTyp
             solstice,
             PlayerId(0),
             PlayDuration::ThisTurn,
-            Default::default(),
+            managym::state::permission::PlayTerms::default(),
         ));
     }
     s.set_player_mana_pool(
@@ -7685,7 +7685,7 @@ fn day_of_black_sun_strips_and_destroys_creatures_with_mana_value_x_or_less() {
     ]);
     let animals = s.force_permanent_on_battlefield(1, "Curious Farm Animals");
     use managym::state::{
-        ability::{Ability, Actor, TriggerCondition},
+        ability::{Actor, TriggerCondition, TriggeredAbility},
         predicate::CardPredicate,
     };
     let animal_card = card_of(&s, animals);
@@ -7694,7 +7694,7 @@ fn day_of_black_sun_strips_and_destroys_creatures_with_mana_value_x_or_less() {
     crate::support::game::inject_ability(
         &mut s,
         animal_card,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::InGraveyard {
                 condition: Box::new(TriggerCondition::PutIntoGraveyard {
                     whose: Actor::You,
@@ -19846,7 +19846,7 @@ fn koh_inherited_death_trigger_uses_last_known_abilities() {
 
 #[test]
 fn koh_departed_once_each_turn_trigger_stays_in_program_vocabulary() {
-    use managym::state::ability::Ability;
+    use managym::state::ability::TriggeredAbility;
 
     let mut s = five_color_setup(&["Koh, the Face Stealer", "Suki, Courageous Rescuer"]);
     let koh = koh_inherits(&mut s, "Suki, Courageous Rescuer");
@@ -19868,7 +19868,7 @@ fn koh_departed_once_each_turn_trigger_stays_in_program_vocabulary() {
     assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
     let lki = s.game().object_lki(object).expect("departed Koh");
     assert!(lki.granted_abilities.iter().any(|trigger| {
-        let Ability::Triggered { condition, .. } = &trigger.ability;
+        let TriggeredAbility { condition, .. } = &trigger.ability;
         trigger.acquired.is_some() && condition.once_each_turn()
     }));
 
@@ -21724,7 +21724,7 @@ fn canyon_crawler_food_is_an_artifact_and_can_only_be_sacrificed_once() {
 // Release notes: tla/food #3 (CR 608.2b)
 #[test]
 fn canyon_crawler_food_trigger_fails_if_its_fixture_target_leaves() {
-    use managym::state::ability::{Ability, Program, TargetSpec};
+    use managym::state::ability::{Program, TargetSpec, TriggeredAbility};
     for remove_target in [false, true] {
         let mut s = five_color_setup(&["Canyon Crawler", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -21732,7 +21732,7 @@ fn canyon_crawler_food_trigger_fails_if_its_fixture_target_leaves() {
         let crawler = move_to_hand(&mut s, "Canyon Crawler");
         // TLA's printed Food-making abilities don't target. Put the real
         // trigger's Food instruction behind a required target for this case.
-        let Ability::Triggered { program, .. } = &mut s.game_mut().state[crawler].abilities[0];
+        let TriggeredAbility { program, .. } = &mut s.game_mut().state[crawler].abilities[0];
         let Program::Effects(effects) = program else {
             panic!("nonmodal trigger")
         };
@@ -21911,7 +21911,7 @@ fn beneath_a_waterbend_payment_mana_sources_cannot_also_contribute_a_tap() {
 #[test]
 fn hog_monkey_activation_trigger_goes_above_the_exhaust_ability() {
     use managym::state::{
-        ability::{Ability, Actor, EffectValue, TriggerCondition},
+        ability::{Actor, EffectValue, TriggerCondition, TriggeredAbility},
         predicate::CardPredicate,
     };
     let mut s = five_color_setup(&["Hog-Monkey"]);
@@ -21921,7 +21921,7 @@ fn hog_monkey_activation_trigger_goes_above_the_exhaust_ability() {
     until_end_of_turn(
         &mut s,
         monkey,
-        Modification::GrantTriggered(Box::new(Ability::Triggered {
+        Modification::GrantTriggered(Box::new(TriggeredAbility {
             condition: TriggerCondition::ActivatesAbility {
                 who: Actor::You,
                 source: CardPredicate::subtype("Monkey"),
@@ -22318,6 +22318,7 @@ fn oracle_foretell_combines_with_additional_costs_but_not_cleave() {
             predicate: CardPredicate::creature(),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         })),
         AdditionalCost::kicker(ManaCost::parse("{2}")),
     ]);
@@ -23523,7 +23524,7 @@ fn oracle_katara_instances_choose_modes_targets_and_payments_independently() {
 
 #[test]
 fn oracle_battle_fan_token_enters_as_one_one_before_becoming_equipped() {
-    use managym::state::ability::{Ability, TriggerCondition, TriggerSubject};
+    use managym::state::ability::{TriggerCondition, TriggerSubject, TriggeredAbility};
     use managym::state::predicate::CardPredicate;
     let mut s = five_color_setup(&["Kyoshi Battle Fan", "Gray Ogre"]);
     let watcher = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -23548,7 +23549,7 @@ fn oracle_battle_fan_token_enters_as_one_one_before_becoming_equipped() {
         crate::support::game::inject_ability(
             &mut s,
             object,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::another_you_control(predicate),
                     per: managym_state::ability::Per::Object,

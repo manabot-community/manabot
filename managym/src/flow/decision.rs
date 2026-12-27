@@ -26,13 +26,14 @@ use crate::{
     flow::{
         event::GameEvent,
         game::{CastChoices, Game},
-        history_reads::HistoryReads,
+        history_reads::HistoryMask,
         identity::LatestAppearance,
         knowledge::Announcement,
         payment::{CostComponent, LifeCost, LifePayment, Payment, PaymentProgress},
         proposed_event::{
             BatchProgress, DiscardCause, EntryFace, EventBatch, EventBinding, EventResult,
-            LibraryDeparture, ProposedEvent, ReplacementCandidate, ZoneEntry,
+            LibraryDeparture, ProposedEvent, RedirectionAllocation, ReplacementCandidate,
+            ZoneEntry,
         },
         retarget::Retargeted,
         sba::SbaProgress,
@@ -580,6 +581,11 @@ pub struct EffectFrame {
     /// card's position. A nested selection names its own pool, never this.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub selected_library_top: bool,
+    /// CR 101.4: each player chose among the objects they control, so the
+    /// object's controller (not the resolving player) performed what is done to
+    /// it, e.g. tapping it (CR 701.26a).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub selected_by_each: bool,
     /// Coins that came up heads in the scope's latest flip (CR 705.1).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub heads: i32,
@@ -784,6 +790,7 @@ impl EffectFrame {
             unselected: Vec::new(),
             selected_revealed: false,
             selected_library_top: false,
+            selected_by_each: false,
             heads: 0,
             die_result: 0,
             counters_put: false,
@@ -831,6 +838,7 @@ impl EffectFrame {
             unselected: self.unselected.clone(),
             selected_revealed: self.selected_revealed,
             selected_library_top: self.selected_library_top,
+            selected_by_each: self.selected_by_each,
             selected_from: self.selected_from.clone(),
             chosen_value: self.chosen_value.clone(),
             accepting: self.accepting,
@@ -931,6 +939,7 @@ impl EffectFrame {
         child.unselected = unselected;
         child.selected_revealed = false;
         child.selected_library_top = false;
+        child.selected_by_each = false;
         child.selected_from = from;
         child.iterating_colors = self.iterating_colors;
         child.counters_put = self.counters_put;
@@ -1561,6 +1570,9 @@ pub enum Decision {
         player: PlayerId,
         candidates: Vec<ReplacementCandidate>,
     },
+    /// CR 614.9: divide a depleting redirection shield among simultaneous
+    /// damage to several recipients. Boxed to keep `Decision` small.
+    AllocateRedirection(Box<RedirectionAllocation>),
     /// "You may have this creature enter as a copy of [a creature]" (CR
     /// 707.5): the entering card's controller chooses one of `candidates`
     /// or declines before its move commits; the copy's own entry
@@ -1791,10 +1803,13 @@ pub enum Decision {
         predicate: CardPredicate,
         optional: bool,
     },
-    /// The next unanswered card is looked[next]. The owner splits private
-    /// piles, and the owner's opponent splits public piles.
+    /// The next unanswered card is looked[next]. The owner splits unless the
+    /// separation is public and the card does not name its controller as the
+    /// splitter (`controller_splits`), in which case the owner's opponent splits.
     PartitionPiles {
         player: PlayerId,
+        /// Whose cards (or permanents) are being separated.
+        owner: PlayerId,
         /// Who then chooses a pile.
         chooser: PlayerId,
         looked: Vec<ObjectId>,
@@ -2018,6 +2033,7 @@ impl Decision {
     pub fn player(&self) -> PlayerId {
         match self {
             Decision::Payment(payment) | Decision::Behold(payment) => payment.player,
+            Decision::AllocateRedirection(allocation) => allocation.player,
             Decision::OrderMeldedCards { player, .. }
             | Decision::AssignCombatDamage { player, .. }
             | Decision::Proliferate { player, .. }
@@ -2091,12 +2107,10 @@ impl Decision {
                 ..
             } => None,
             Self::PartitionPiles {
-                player,
+                owner: player,
                 looked,
-                public: true,
                 ..
-            } => Some((PlayerId(1 - player.0), looked)),
-            Self::PartitionPiles { player, looked, .. }
+            }
             | Self::ChoosePile {
                 owner: player,
                 looked,
@@ -2143,6 +2157,7 @@ impl Decision {
             | Self::OrderSpellCopies { .. }
             | Self::AssignCombatDamage { .. }
             | Self::OrderReplacement { .. }
+            | Self::AllocateRedirection(_)
             | Self::EnterAttacking { .. }
             | Self::OrderEntryChoices { .. }
             | Self::ChooseEntryValue { .. }
@@ -2674,6 +2689,7 @@ impl Game {
             ));
             return None;
         }
+        let by_each = !walk.by_you && walk.own;
         let SelectionWalk {
             mut chosen,
             mut unchosen,
@@ -2689,6 +2705,7 @@ impl Game {
         unchosen.retain(|object| !chosen.contains(object));
         unchosen.retain(|object| seen.insert(*object));
         frame.select_scope(chosen, unchosen, None, effects);
+        frame.selected_by_each = by_each;
         None
     }
 
@@ -2937,10 +2954,10 @@ impl Game {
     }
 
     fn graveyard_order(&self, results: &[EventResult]) -> Option<Decision> {
-        if results.len() < 2 || !self.history_reads().reads(HistoryReads::GRAVEYARD_ORDER) {
+        if results.len() < 2 || !self.history_reads().reads(HistoryMask::GRAVEYARD_ORDER) {
             return None;
         }
-        let predicates = HistoryReads::graveyard_order_predicates();
+        let predicates = HistoryMask::graveyard_order_predicates();
         let mut owners = [self.active_player(), self.non_active_player()]
             .into_iter()
             .filter_map(|player| {
@@ -3419,6 +3436,7 @@ impl Game {
                                     cast_from,
                                     cast_keyword: frame.spent.cast_keyword(),
                                     gift_recipient: stack_spell.gift_recipient,
+                                    cast_spell: self.spell_was_cast(stack_spell).then_some(object),
                                 };
                                 (
                                     ZoneType::Battlefield,
@@ -3962,6 +3980,18 @@ impl Game {
                     .collect(),
                 focus: source_focus(),
             },
+            Decision::AllocateRedirection(allocation) => ActionSpace {
+                player: Some(allocation.player),
+                kind: ActionSpaceKind::Modal,
+                actions: allocation
+                    .range()
+                    .map(|amount| Action::ChooseMode {
+                        player: allocation.player,
+                        mode: amount as usize,
+                    })
+                    .collect(),
+                focus: source_focus(),
+            },
             Decision::EnterAttacking {
                 player,
                 object,
@@ -4103,6 +4133,7 @@ impl Game {
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::CollectEvidence { .. }
+                        | CostComponent::Forage { .. }
                         | CostComponent::RemoveCounters {
                             choosing_from: None,
                             ..
@@ -4815,14 +4846,17 @@ impl Game {
             *self.state.suspended_decision_mut() = Some(suspended);
             return Err(AgentError("illegal replacement".into()));
         };
-        self.choose_replacement(
-            suspended
-                .frame
-                .batch
-                .as_mut()
-                .expect("retained event batch"),
-            candidate,
-        );
+        let batch = suspended
+            .frame
+            .batch
+            .as_mut()
+            .expect("retained event batch");
+        if let Some(allocation) = self.redirection_allocation(batch, batch.cursor, candidate) {
+            suspended.decision = Decision::AllocateRedirection(Box::new(allocation));
+            *self.state.suspended_decision_mut() = Some(suspended);
+            return Ok(());
+        }
+        self.choose_replacement(batch, candidate);
         self.run_payment_frame(suspended.frame)
     }
 
@@ -5183,6 +5217,23 @@ impl Game {
             (Decision::OrderReplacement { .. }, Action::ChooseMode { mode, .. }) => {
                 self.apply_replacement_order(suspended, *mode)
             }
+            (Decision::AllocateRedirection(allocation), Action::ChooseMode { mode, .. }) => {
+                if !u32::try_from(*mode).is_ok_and(|amount| allocation.assign(amount)) {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Err(AgentError("illegal redirection amount".into()));
+                }
+                if allocation.is_complete() {
+                    let batch = suspended
+                        .frame
+                        .batch
+                        .as_mut()
+                        .expect("retained event batch");
+                    self.commit_redirection(batch, allocation);
+                    return self.run_payment_frame(suspended.frame);
+                }
+                *self.state.suspended_decision_mut() = Some(suspended);
+                Ok(())
+            }
             (
                 Decision::ChoosePaymentX {
                     player,
@@ -5302,6 +5353,7 @@ impl Game {
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::CollectEvidence { .. }
+                        | CostComponent::Forage { .. }
                         | CostComponent::RemoveCounters {
                             choosing_from: None,
                             ..
@@ -5503,7 +5555,7 @@ impl Game {
                             *self.state.suspended_decision_mut() = Some(suspended);
                             return Err(AgentError("cannot tap the source".into()));
                         };
-                        self.tap_permanent(permanent, false);
+                        self.tap_permanent(permanent, false, Some(payment.player));
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
@@ -6170,7 +6222,8 @@ impl Game {
             }
             (
                 Decision::PartitionPiles {
-                    player,
+                    player: _,
+                    owner,
                     chooser,
                     looked,
                     next,
@@ -6186,7 +6239,7 @@ impl Game {
                 *next += 1;
                 if *next == looked.len() {
                     let chooser = *chooser;
-                    let owner = if *public { chooser } else { *player };
+                    let owner = *owner;
                     if *outcome == PileOutcome::HandOrGraveyard {
                         // A private split reveals membership without revealing library order.
                         face_up.sort_unstable_by_key(|id| (self.state[*id].definition_id, *id));
@@ -6805,6 +6858,8 @@ impl Game {
         if offer.remaining == Some(0)
             || self.nonmana_priority_locked(player)
             || self.casts_only_as_sorcery(player)
+            || (offer.cards == OfferedCards::Zone(ZoneType::Hand)
+                && self.cant_play_from_hand(player))
             || (offer.cards != OfferedCards::Zone(ZoneType::Hand)
                 && self.casts_only_from_hand(player))
         {
@@ -6815,6 +6870,11 @@ impl Game {
         let prohibitions = &board.play_rules[player.0].cast_prohibitions;
         let mut candidates = Vec::new();
         for object in objects {
+            if self.state.zones.zone_of(object) == Some(ZoneType::Hand)
+                && self.cant_play_from_hand(player)
+            {
+                continue;
+            }
             let definition = &self.state[object];
             let profiles = if offer.transformed {
                 // A modal back is cast as itself, never transformed (CR 712.8b).
@@ -6865,7 +6925,11 @@ impl Game {
             return Vec::new();
         }
         let mut lands = Vec::new();
+        let hand_barred = self.cant_play_from_hand(player);
         for object in self.resolution_offered_objects(player, offer) {
+            if hand_barred && self.state.zones.zone_of(object) == Some(ZoneType::Hand) {
+                continue;
+            }
             let definition = &self.state[object];
             for profile in definition.spell_profiles() {
                 let cast = CastChoices {
@@ -8375,6 +8439,7 @@ mod payment_tests {
             predicate: CardPredicate::default(),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         });
         let names = ["Island", "Plains", "Swamp"];
         for board in [2, 3] {
@@ -8613,7 +8678,7 @@ mod payment_tests {
             }
 
             game.state.players[0].life = 1;
-            game.tap_permanent(island, false);
+            game.tap_permanent(island, false, None);
             game.tick().unwrap();
             assert_eq!(game.action_space().unwrap().actions, [decline.clone()]);
             let hash = game.state.deterministic_hash();

@@ -1187,8 +1187,11 @@ Cards live in per-set authoring JSON files under [`managym/cards/data/`](../mana
 At build time, `managym/cards/build.rs` parses and validates every file and
 compiles the catalog into a compact binary blob (`OUT_DIR/cards.bin`) embedded
 via `include_bytes!` and decoded once into `OnceLock` as the engine's own
-`CardDefinition` values. There is still one card representation: no card text
-parser, no card-specific logic, no mirror structs, and no intermediate language.
+`CardDefinition` values. At registration, `ContentPack::register` runs
+`managym/src/compiler/` once per row to lower keyword triggers in place and
+attach per-face dependency bitmasks (`CompiledFace`) on the catalog row.
+There is still one card representation: no card text parser, no card-specific
+logic, no mirror structs, and no second copy of card programs.
 
 From [`managym/cards/data/lea.json`](../managym/cards/data/lea.json):
 
@@ -1257,10 +1260,15 @@ a strict JSON serialization of `managym-state`'s types:
   the engine.
 - **Strict validation and canonical formatting.** Unknown fields, duplicate
   keys, invalid mana strings, mismatched `<set>.` key prefixes, invalid CDAs,
-  runtime-only AST variants (such as `Effect::EnterRoom`,
-  `Effect::ChooseRingBearer`, and `Modification::SetLoyalty`),
-  and manually duplicated Ward/Vanishing/Fading triggers fail `cargo check -p managym-cards`
-  with the file, card key, and JSON path. Run `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`
+  runtime-only AST variants (all five runtime-only `Effect` ops — `BindColor`,
+  `RestoreController`, `EnterRoom`, `ChooseRingBearer`, and `Enlist` — plus
+  `Modification::SetLoyalty`), and manually duplicated Ward/Vanishing/Fading
+  triggers fail `cargo check -p managym-cards` with the file, card key, and
+  JSON path. For example, putting `"Enlist"` in a spell's effects produces
+  `unknown or misshapen Effect variant "Enlist"`. Programmatic registration
+  also rejects runtime-only effects in `compiler::lower`.
+
+  Run `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`
   from `managym/` to rewrite edited data files in canonical key and card order.
 - **Catalog invariants (`--test catalog`).** [`definitions.rs`](../managym/cards/tests/cards/definitions.rs)
   walks every card, back face, token, emblem, and meld result (including
@@ -1299,7 +1307,8 @@ a strict JSON serialization of `managym-state`'s types:
   - `AdditionalCostPaid(kind)` and `TimesAdditionalCostPaid(kind)` require a
     matching printed cost on the same face. In `0.4.x`, use `Kicked` for
     Kicker, Multikicker, Entwine and Optional, `TimesKicked` for kicker counts,
-    `OffspringPaid` for Offspring and `GiftPromised` for Gift. Bargain requires
+    `OffspringPaid` for Offspring and `GiftPromised` for Gift. The last two
+    identify specific costs through `Condition::additional_cost_paid()`. Bargain requires
     `{"AdditionalCostPaid": "Bargain"}` even though it sets the kicked bit.
   - Every authored activated ability must agree between CR 605.1a
     (`ActivatedAbilityDefinition::is_mana_ability` — no loyalty cost, no target
@@ -1329,6 +1338,7 @@ or keep the card JSON name of a Rust field that was renamed:
 | `then` | `Effect::OnNthResolutionThisTurn.effect` | Avoids colliding with the `"effect"` tag on `Effect`. |
 | `any_clause_of` | `ObjectClause.any_of` | Avoids colliding with `CardPredicate.any_of` flattened into the same object. |
 | `SelectCards` | `Effect::SelectObjects` | Card JSON keeps `"SelectCards"` for the effect now named `SelectObjects`. |
+| `{"Triggered": { ... }}` | `TriggeredAbility` | Card JSON, `cards.bin`, and `0.4.x` tokens keep the `Ability::Triggered` wrapper for the `TriggeredAbility` struct. |
 | `left_door_unlocked` | `RoomDoor::Left` | Matches the `Designation` wire name for the left Room door. |
 | `right_door_unlocked` | `RoomDoor::Right` | Matches the `Designation` wire name for the right Room door. |
 
@@ -2338,7 +2348,7 @@ the next end step. Without a match, neither spell creates a trigger. Leaving
 the battlefield breaks the trigger's reference even if the card returns
 (CR 400.7).
 
-`HistoryReads::GRAVEYARD_ORDER` scans both admitted rosters in open games.
+`HistoryMask::GRAVEYARD_ORDER` scans both admitted rosters in open games.
 In closed games it never inspects private submitted cards; it enables only
 when a public rule (`GameSetup::closed_graveyard_order`) or publicly declared
 eligible cube/pool (such as a Pitfight `CardPool` or `SealedPacks::Cube`)
@@ -6060,9 +6070,13 @@ and sideboard counts. Permanent and keyword counter timestamps are inputs to
 layer evaluation. The legacy `CardData.x` field is empty on non-stack
 cards.
 
-`HistoryReads` gates the turn and card history in node programs and
-`Answers` edges. Viewer event logs and decision-memory recordings stay
-separate. For cross-turn inference see [belief and memory](belief-and-memory.md).
+`HistoryMask` gates the turn and card history projected into node programs
+and `Answers` edges. In open games, `ContentPack::transitive_history` includes
+facts read by reachable token, emblem, meld and back-face definitions. Closed
+games use `HistoryMask::closed` regardless of the hidden decklists.
+Viewer event logs and decision-memory recordings stay separate. For
+cross-turn inference see
+[belief and memory](belief-and-memory.md).
 The [field inventory](../managym/src/policy_input/coverage.rs) checks the
 admitted vocabulary for every object history bit and projects each player
 history bit in isolation for both the current and previous turn.
@@ -6856,5 +6870,6 @@ shuffles.
 | Replay verification and records | [`managym/recording.py`](../managym/recording.py), [`managym/replay.py`](../managym/replay.py), [`manabot/sim/replay.py`](../manabot/sim/replay.py) |
 | Possible worlds | [`possible_worlds.rs`](../managym/src/possible_worlds.rs) |
 | Cards and rules types | [`managym/cards/data/`](../managym/cards/data/), [`managym/state/`](../managym/state/) |
+| Definition lowering and masks | [`managym/src/compiler/`](../managym/src/compiler/) |
 | Worlds | [`world.rs`](../managym/src/world.rs), [WORLDS.md](../WORLDS.md) |
 | Python bindings | [`managym/src/python/`](../managym/src/python/), `managym` |

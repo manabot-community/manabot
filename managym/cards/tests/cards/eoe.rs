@@ -2863,7 +2863,7 @@ fn composition_beyond_the_quiet_exiles_the_union_simultaneously() {
         inspect::zone_of,
         play::{cast, pay_rest},
     };
-    use managym::state::ability::{Ability, Effect, TriggerCondition, TriggerSubject};
+    use managym::state::ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility};
     use managym::state::predicate::CardPredicate;
 
     let mut s = five_color_unfunded_setup(&[
@@ -2889,7 +2889,7 @@ fn composition_beyond_the_quiet_exiles_the_union_simultaneously() {
         inject_ability(
             &mut s,
             object,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition: TriggerCondition::LeavesTheBattlefield {
                     subject: TriggerSubject::matching(
                         managym::state::ability::Actor::AnyPlayer,
@@ -3056,7 +3056,7 @@ fn station_payment_preserves_a_pilots_granted_trigger_for_another_creature() {
     use managym::{
         agent::action::ActionSpaceKind,
         state::{
-            ability::{Ability, Actor, Effect, Per, TriggerCondition, TriggerSubject},
+            ability::{Actor, Effect, Per, TriggerCondition, TriggerSubject, TriggeredAbility},
             predicate::CardPredicate,
         },
     };
@@ -3068,12 +3068,13 @@ fn station_payment_preserves_a_pilots_granted_trigger_for_another_creature() {
     until_end_of_turn(
         &mut s,
         watcher,
-        Modification::GrantTriggered(Box::new(Ability::Triggered {
+        Modification::GrantTriggered(Box::new(TriggeredAbility {
             condition: TriggerCondition::BecomesTapped {
                 subject: TriggerSubject::matching(Actor::You, CardPredicate::creature(), true),
                 toward: None,
                 per: Per::Object,
                 first_this_turn: false,
+                by: Actor::AnyPlayer,
             },
             intervening_if: None,
             program: vec![Effect::gain_life(1)].into(),
@@ -7664,14 +7665,14 @@ fn result_kav_landseeker_keeps_its_lander_when_that_end_step_is_skipped() {
     // Stand-in for Time Stop: an entering creature that ends the turn.
     use crate::support::game::inject_ability;
     use managym::state::{
-        ability::{Ability, Effect, TriggerSubject},
+        ability::{Effect, TriggerSubject, TriggeredAbility},
         predicate::CardPredicate,
     };
     let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     inject_ability(
         &mut s,
         ogre,
-        Ability::when_enters(
+        TriggeredAbility::when_enters(
             TriggerSubject::any(CardPredicate::creature()),
             vec![Effect::EndTheTurn],
         ),

@@ -8,7 +8,7 @@ use std::{collections::BTreeMap, num::NonZeroU32, sync::Arc};
 
 use super::zone::ZoneType;
 use super::{
-    ability::{Ability, Effect, ObjectSelector, TargetSpec},
+    ability::{Effect, ObjectSelector, TargetSpec, TriggeredAbility},
     card::{CardDefId, PrintedCharacteristics, SpellProfile},
     mana::ManaCost,
 };
@@ -490,7 +490,7 @@ pub struct PermanentLki {
 impl PermanentLki {
     /// The printed triggered abilities it had as it left: none if it had lost
     /// all abilities.
-    pub fn printed_triggers<'a>(&self, face: &'a PrintedCharacteristics) -> &'a [Ability] {
+    pub fn printed_triggers<'a>(&self, face: &'a PrintedCharacteristics) -> &'a [TriggeredAbility] {
         if self.abilities_lost {
             &[]
         } else {

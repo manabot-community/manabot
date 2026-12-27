@@ -9,19 +9,19 @@ use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::subtype::is_basic_land_type;
 use managym::state::{
     ability::{
-        clause_requirements, effect_target_requirements, Ability, Actor, Aggregate, Condition,
-        ContextRead, DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, ExileStop,
-        Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, Program,
-        TargetRelation, TargetRequirement, TriggerCondition, TurnStep, ValueNeeds,
+        clause_requirements, effect_target_requirements, Actor, Aggregate, Condition, ContextMask,
+        DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, ExileStop, Modes,
+        ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, Program,
+        TargetRelation, TargetRequirement, TriggerCondition, TriggeredAbility, TurnStep,
+        ValueNeeds,
     },
     card::{
-        ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope, ManaAbility,
+        ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope,
         MeldResultDefinition, PrintedCharacteristics, ReplacementEffect, Restriction,
         StaticAbility, StaticContinuous, StaticRestriction, StaticScope, StaticTypeGrant,
-        TriggeredManaAbility,
     },
     effect::{CopyException, Modification},
-    mana::{ManaCost, SpendPredicate},
+    mana::ManaCost,
     permanent::CounterKind,
     predicate::CardPredicate,
     subtype::subtype_category,
@@ -220,6 +220,13 @@ fn walk_values(
                         Needs::SOURCE
                             .union(Needs::TRIGGERING)
                             .union(Needs::REMEMBERED)
+                    }
+                    // A cast trigger's check builds a frame around the
+                    // triggering spell (CR 601.2i, `check_intervening_if`).
+                    ("Triggered", "intervening_if")
+                        if fields["condition"].get("Casts").is_some() =>
+                    {
+                        Needs::SOURCE.union(Needs::TRIGGERING).union(Needs::FRAME)
                     }
                     (_, "intervening_if" | "State") => Needs::SOURCE.union(Needs::TRIGGERING),
                     (_, "CastOnlyIf") => Needs::SOURCE,
@@ -1380,6 +1387,7 @@ impl TargetAudit {
                 | Effect::Explore { .. }
                 | Effect::Endure { .. }
                 | Effect::Investigate { .. }
+                | Effect::GiveGift { .. }
                 | Effect::Fabricate { .. }
                 | Effect::Incubate { .. }
                 | Effect::LoseLife { .. }
@@ -1988,9 +1996,9 @@ fn values_and_conditions_read_only_the_context_available_to_them() {
 
 #[test]
 fn announced_x_is_bound_only_for_cast_and_self_entry_checks() {
-    let Ability::Triggered {
+    let TriggeredAbility {
         condition: enters, ..
-    } = Ability::enters(vec![]);
+    } = TriggeredAbility::enters(vec![]);
     for (condition, allowed) in [
         (TriggerCondition::YouCastThis, true),
         (
@@ -2006,7 +2014,7 @@ fn announced_x_is_bound_only_for_cast_and_self_entry_checks() {
         ),
     ] {
         let definition = PrintedCharacteristics {
-            abilities: vec![Ability::Triggered {
+            abilities: vec![TriggeredAbility {
                 condition,
                 intervening_if: Some(Condition::at_least(EffectValue::X, 5)),
                 program: vec![Effect::discard()].into(),
@@ -2043,7 +2051,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_while() {
 
     let intervening = PrintedCharacteristics {
         name: "Witness".into(),
-        abilities: vec![Ability::Triggered {
+        abilities: vec![TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: Some(Condition::target_controlled_by(Actor::You)),
             program: vec![Effect::discard()].into(),
@@ -2054,7 +2062,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_while() {
 
     let active = PrintedCharacteristics {
         name: "Witness".into(),
-        abilities: vec![Ability::Triggered {
+        abilities: vec![TriggeredAbility {
             condition: TriggerCondition::While {
                 holds: Condition::AnyOf(vec![Condition::Kicked, compares_x]),
                 condition: Box::new(TriggerCondition::beginning_of(TurnStep::End, Actor::You)),
@@ -2071,7 +2079,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_while() {
 
     let source_intervening = PrintedCharacteristics {
         name: "Witness".into(),
-        abilities: vec![Ability::Triggered {
+        abilities: vec![TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: Some(Condition::SourceTapped),
             program: vec![Effect::discard()].into(),
@@ -2082,7 +2090,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_while() {
 
     let source_active = PrintedCharacteristics {
         name: "Witness".into(),
-        abilities: vec![Ability::Triggered {
+        abilities: vec![TriggeredAbility {
             condition: TriggerCondition::While {
                 holds: Condition::SourceTapped,
                 condition: Box::new(TriggerCondition::beginning_of(TurnStep::End, Actor::You)),
@@ -3086,7 +3094,7 @@ fn rejects_modes_headers_their_position_ignores() {
     assert_eq!(silent_fields(&spell), ["ignored Modes.unchosen"]);
 
     let mut trigger = PrintedCharacteristics::default();
-    trigger.abilities = vec![Ability::Triggered {
+    trigger.abilities = vec![TriggeredAbility {
         condition: TriggerCondition::Chapter { chapter: 1 },
         intervening_if: None,
         program: Program::from(rule()),
@@ -3123,9 +3131,9 @@ fn life_and_counter_triggers_read_no_x() {
     }
     impl Visitor for Triggers<'_> {
         fn node(&mut self, node: &dyn Any) {
-            let Some(Ability::Triggered {
+            let Some(TriggeredAbility {
                 condition, program, ..
-            }) = node.downcast_ref::<Ability>()
+            }) = node.downcast_ref::<TriggeredAbility>()
             else {
                 return;
             };
@@ -3143,7 +3151,7 @@ fn life_and_counter_triggers_read_no_x() {
                     | TriggerCondition::Trains { .. }
             ) {
                 self.seen += 1;
-                if program.reads(ContextRead::AnnouncedX) {
+                if program.context_reads().reads(ContextMask::ANNOUNCED_X) {
                     self.reading_x.push(self.card.to_string());
                 }
             }
@@ -3192,6 +3200,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Emperor of Bones",
             "Ennis, Debate Moderator",
             "Erica Ortegas, Plucky Pilot",
+            "Esoteric Duplicator",
             "Explosive Getaway",
             "Fire Navy Trebuchet",
             "Fleeting Spirit",
@@ -3211,12 +3220,14 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Memory Jar",
             "Mimic Vat",
             "Mishra's Research Desk",
+            "Molten Duplication",
             "Morningtide's Light",
             "Mystifying Maze",
             "Nightblade Brigade",
             "Nine-Lives Familiar",
             "Old Hob, Alleycat Blues",
             "Otherworldly Journey",
+            "Parting Gust",
             "Phelia, Exuberant Shepherd",
             "Phyrexian Dragon Engine",
             "Priest of Fell Rites",
@@ -3266,6 +3277,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Codie, Vociferous Codex",
             "Ether",
             "Flamehold Grappler",
+            "Gadwick's First Duel",
             "Glimpse of Nature",
             "Jeong Jeong, the Deserter",
             "Loki Laufeyson",
@@ -3283,6 +3295,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Summon: G.F. Cerberus",
             "Summon: Good King Mog XII",
             "Summon: Good King Mog XII",
+            "Sword of Wealth and Power",
             "Teach by Example",
             "The Clone Saga",
             "The Mirari Conjecture",
@@ -3306,6 +3319,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
         &[
             "Alchemist's Gambit",
             "Coalstoke Gearhulk",
+            "Come Back Wrong",
             "Dragonhawk, Fate's Tempest",
             "Esper Terra",
             "Esper Terra",
@@ -3340,6 +3354,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Jace, Reality Sculptor",
             "Kari Zev, Skyship Raider",
             "Kavaron Harrier",
+            "Long River Lurker",
             "Lyra, Tolarian Archangel",
             "Mana Drain",
             "Mana Sculpt",
@@ -3361,6 +3376,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Thunder of Unity",
             "Thunder of Unity",
             "Wall of Tears",
+            "Waltz of Rage",
         ],
     ),
     (9, &["Pyre Rhymer"]),
@@ -3426,53 +3442,6 @@ fn every_land_with_a_basic_land_type_has_a_mana_ability() {
         .map(|card| &card.name)
         .collect();
     assert!(silent.is_empty(), "{silent:?}");
-}
-
-/// The X a cast may announce reads mana-value restrictions from the pool
-/// (`restricted_spend_mana_value`). A mana ability with one could make that
-/// mana after X is announced, so the probe would have to read the board too.
-#[test]
-fn mana_value_restricted_mana_is_pooled_before_casting() {
-    #[derive(Default)]
-    struct Restricted(bool);
-    impl Visitor for Restricted {
-        fn node(&mut self, node: &dyn Any) {
-            self.0 |= matches!(
-                node.downcast_ref::<SpendPredicate>(),
-                Some(SpendPredicate::Spell(spell)) if spell.min_mana_value.is_some()
-            );
-        }
-    }
-    fn restricted(node: &dyn Walk) -> bool {
-        let mut restricted = Restricted::default();
-        node.walk(&mut restricted);
-        restricted.0
-    }
-    #[derive(Default)]
-    struct DuringPayment(bool);
-    impl Visitor for DuringPayment {
-        fn node(&mut self, node: &dyn Any) {
-            self.0 |= if let Some(ability) = node.downcast_ref::<ActivatedAbilityDefinition>() {
-                ability.is_mana_ability() && restricted(ability)
-            } else if let Some(ability) = node.downcast_ref::<ManaAbility>() {
-                restricted(ability)
-            } else if let Some(ability) = node.downcast_ref::<TriggeredManaAbility>() {
-                restricted(ability)
-            } else {
-                false
-            };
-        }
-    }
-    let mut pooled = Vec::new();
-    for definition in authored_definitions() {
-        let mut during_payment = DuringPayment::default();
-        definition.walk(&mut during_payment);
-        assert!(!during_payment.0, "{}", definition.name);
-        if restricted(definition) {
-            pooled.push(definition.name.as_str());
-        }
-    }
-    assert!(pooled.contains(&"Ashling, Rimebound"), "{pooled:?}");
 }
 
 #[test]

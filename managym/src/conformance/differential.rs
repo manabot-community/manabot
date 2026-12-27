@@ -7,13 +7,14 @@ use crate::{
     flow::{
         event::{DamageTarget, GameEvent},
         game::Game,
+        statics::Asker,
         turn::{CombatHitSource, DamageHistory, PlayerTurnHistory, RecordedCast, StepKind},
     },
     state::{
         ability::DayNight,
         game_object::{ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
-        predicate::GraveyardArrival,
+        predicate::{CardPredicate, GraveyardArrival},
         zone::ZoneType,
     },
 };
@@ -299,6 +300,7 @@ impl HistoryFold {
                 ref target,
                 amount,
                 combat,
+                only_target: _,
             } => {
                 if amount == 0 {
                     return Err("zero DamageDealt".into());
@@ -375,8 +377,18 @@ impl HistoryFold {
                 self.targeted
                     .insert((permanent_object(game, permanent)?, by_controller));
             }
-            GameEvent::PermanentSacrificed { controller, .. } => {
-                history[controller.0].permanents_sacrificed += 1
+            GameEvent::PermanentSacrificed {
+                controller,
+                object_id,
+                ..
+            } => {
+                history[controller.0].permanents_sacrificed += 1;
+                let was_food = game.recorded_object_matches_predicate(
+                    object_id,
+                    &CardPredicate::subtype("Food"),
+                    Asker::Rules,
+                );
+                history[controller.0].foods_sacrificed += u16::from(was_food);
             }
             GameEvent::LoyaltyAbilityActivated { player, .. } => {
                 history[player.0].loyalty_abilities_activated += 1
@@ -605,6 +617,7 @@ impl TurnHistory {
                 dilemmas_faced: actual.dilemmas_faced,
                 permanents_returned_to_hand: actual.permanents_returned_to_hand,
                 creatures_left: actual.creatures_left,
+                foods_sacrificed: actual.foods_sacrificed,
                 descended: actual.descended,
                 land_entered: false,
                 plus_one_counters_put_on_creatures: 0,
@@ -747,7 +760,7 @@ mod tests {
 
     #[test]
     fn damage_dealt_log_keeps_controller_colors_and_kind_as_dealt() {
-        use crate::flow::{history_reads::HistoryReads, turn::RecordedDamageDealt};
+        use crate::flow::{history_reads::HistoryMask, turn::RecordedDamageDealt};
         use crate::state::mana::Color;
         let (mut game, baseline) = board();
         let knight = game.state.permanents[PermanentId(0)]
@@ -773,7 +786,7 @@ mod tests {
             "unread log stays empty"
         );
 
-        game.pool_history_reads = HistoryReads::DAMAGE_DEALT_LOG;
+        game.pool_history_reads = HistoryMask::DAMAGE_DEALT_LOG;
         deal(&mut game, knight, 1, false);
         deal(&mut game, elves, 0, true);
         let log = game.state.turn.damage_dealt_this_turn();
@@ -991,6 +1004,7 @@ mod tests {
                     target: DamageTarget::Player(player),
                     amount: 0,
                     combat: false,
+                    only_target: false,
                 },
                 "zero DamageDealt",
             ),

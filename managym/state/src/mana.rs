@@ -569,6 +569,16 @@ impl ManaRestriction {
         .flatten()
     }
 
+    /// The largest N of any "spells with mana value N or greater" (CR 106.6).
+    pub fn min_spell_mana_value(&self) -> Option<u8> {
+        self.predicates()
+            .filter_map(|predicate| match predicate {
+                SpendPredicate::Spell(spell) => spell.min_mana_value,
+                SpendPredicate::Activated { .. } => None,
+            })
+            .max()
+    }
+
     /// "Lesson or Shrine spells", "Ally spells or abilities of Ally sources",
     /// "anything but nonartifact spells", "anything but spells from hand".
     pub fn describe(&self) -> String {
@@ -625,6 +635,12 @@ impl ManaRestriction {
             }
             if chosen {
                 words.push("of the chosen type".into());
+            }
+            if let Some(min) = predicate.min_mana_value {
+                words.push(format!("with mana value {min} or greater"));
+            }
+            if predicate.has_x_in_mana_cost {
+                words.push("with {X} in their mana costs".into());
             }
             words.join(" ")
         };
@@ -1878,12 +1894,7 @@ impl Mana {
     pub fn max_spell_min_mana_value(&self) -> u8 {
         self.classes()
             .iter()
-            .filter_map(|(class, _)| class.restriction.as_ref())
-            .flat_map(ManaRestriction::predicates)
-            .filter_map(|predicate| match predicate {
-                SpendPredicate::Spell(spell) => spell.min_mana_value,
-                SpendPredicate::Activated { .. } => None,
-            })
+            .filter_map(|(class, _)| class.restriction.as_ref()?.min_spell_mana_value())
             .max()
             .unwrap_or(0)
     }
@@ -3400,6 +3411,35 @@ mod tests {
         assert_eq!(pool.restricted_colors(), [1, 2, 0, 0, 0, 0]);
         assert_eq!(ally.describe(), "Ally spells or abilities of Ally sources");
         assert_eq!(lesson_or_shrine.describe(), "Lesson or Shrine spells");
+    }
+
+    /// CR 106.6: a mana-value floor and an {X} requirement each name their own purpose.
+    #[test]
+    fn restriction_describes_mana_value_floor_and_x_spells() {
+        let creature = || CardPredicate {
+            card_type: Some(CardType::Creature),
+            ..CardPredicate::default()
+        };
+        let restriction = ManaRestriction::only_predicates(std::collections::BTreeSet::from([
+            SpendPredicate::Spell(CardPredicate {
+                min_mana_value: Some(4),
+                ..creature()
+            }),
+            SpendPredicate::Spell(CardPredicate {
+                has_x_in_mana_cost: true,
+                ..creature()
+            }),
+        ]));
+        assert_eq!(restriction.min_spell_mana_value(), Some(4));
+        let text = restriction.describe();
+        assert!(
+            text.contains("creature spells with mana value 4 or greater"),
+            "{text}"
+        );
+        assert!(
+            text.contains("creature spells with {X} in their mana costs"),
+            "{text}"
+        );
     }
 
     /// No subtype vocabulary is privileged: a restriction naming any subtype

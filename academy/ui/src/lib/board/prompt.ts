@@ -110,6 +110,7 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
       // A mana ability's color choice belongs to the tapped source, not the spell being paid.
       if (context?.stage === 'mana_color') return 'Choose the mana to add';
       if (context?.stage === 'assign_combat_damage') return 'Assign combat damage';
+      if (context?.stage === 'allocate_redirection') return 'Divide redirected damage';
       if (context?.stage === 'choose_creature_type') return 'Choose a creature type';
       if (context?.stage === 'name_card') return `Name a card${source ? ` for ${source}` : ''}`;
       if (context?.stage === 'order_replacement') {

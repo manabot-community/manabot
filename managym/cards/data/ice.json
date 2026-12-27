@@ -296,6 +296,46 @@
     "text_box": "{T}, Sacrifice a Forest: Add three mana in any combination of {R} and/or {G}."
   },
   {
+    "key": "ice.pyroblast",
+    "scryfall_id": "c342cac5-08ae-4428-9c2c-f6c5904e54d2",
+    "name": "Pyroblast",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Stack"]}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "predicate": {"colors_any": ["Blue"]}},
+                  "then": [{"effect": "Counter", "what": "Target"}]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Battlefield"]}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "predicate": {"colors_any": ["Blue"]}},
+                  "then": [{"effect": "Destroy", "what": "Targets"}]
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Counter target spell if it's blue.\n• Destroy target permanent if it's blue."
+  },
+  {
     "key": "ice.pyroclasm",
     "scryfall_id": "88040748-ad76-4b9a-bd4e-87e5980e9816",
     "name": "Pyroclasm",
