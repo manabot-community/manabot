@@ -182,10 +182,6 @@ struct CanonicalTurn<'a> {
     combat_followed_by_main: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     extra_main_resume: Option<(u8, u8)>,
-    /// Hashed only once an additional postcombat main began; otherwise the
-    /// current phase already determines it.
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    additional_postcombat_mains: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     day_night: Option<crate::state::ability::DayNight>,
     current_phase: usize,
@@ -249,11 +245,6 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             combat_attackers: turn.combat_attackers.as_deref().cloned(),
             combat_followed_by_main: turn.combat_followed_by_main,
             extra_main_resume: turn.extra_main_resume,
-            additional_postcombat_mains: if turn.postcombat_mains_begun > 1 {
-                turn.postcombat_mains_begun
-            } else {
-                0
-            },
             day_night: turn.day_night,
             current_phase: turn.current_phase,
             current_step: turn.current_step,

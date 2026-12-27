@@ -313,6 +313,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     max_attack_batch_power: 1,
     combat_phases: 1,
     end_steps: 1,
+    postcombat_mains: 1,
     flipped_coin: true,
     plays_outside_hand: 1,
     cards_left_graveyard: 1,

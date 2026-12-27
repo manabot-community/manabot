@@ -466,6 +466,15 @@ impl Game {
                     1,
                 );
             }
+            StepKind::PostcombatMain => {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(active, PlayerHistoryFact::PostcombatMains)
+                        .postcombat_mains,
+                    1,
+                );
+            }
             StepKind::End => {
                 super::turn::saturating_bump(
                     &mut self

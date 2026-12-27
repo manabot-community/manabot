@@ -55,6 +55,7 @@ player_history_facts! {
     MaxAttackBatchPower,
     CombatPhases,
     EndSteps,
+    PostcombatMains,
     FlippedCoin,
     SpellsCast,
     PlaysOutsideHand,
@@ -565,6 +566,8 @@ mod tests {
             // FirstOfTurn
             ("Genji Glove", Player::CombatPhases, ThisTurn),
             ("Y'shtola Rhul", Player::EndSteps, ThisTurn),
+            // BeginningOf SecondMain
+            ("Acrobatic Cheerleader", Player::PostcombatMains, ThisTurn),
             // SetDayNight, Daybound and Nightbound
             ("Into the Night", Player::SpellsCast, LastTurn),
             ("Fearful Villager", Player::SpellsCast, LastTurn),

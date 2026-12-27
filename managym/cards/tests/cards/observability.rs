@@ -719,7 +719,6 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         additional_combats: _,
         combat_followed_by_main: _,
         extra_main_resume: _,
-        postcombat_mains_begun: _,
         additional_upkeep_steps: _,
         additional_end_steps: _,
         in_additional_upkeep: _,
@@ -787,6 +786,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         max_attack_batch_power: _,
         combat_phases: _,
         end_steps: _,
+        postcombat_mains: _,
         life_lost: _,
     } = history[0];
     vec![
@@ -820,6 +820,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ("history.max_attack_batch_power", Seen::Via("player turn state")),
         ("history.combat_phases", Seen::Via("player turn state")),
         ("history.end_steps", Seen::Via("player turn state")),
+        ("history.postcombat_mains", Seen::Via("player turn state")),
         ("history.flipped_coin", Seen::Via("player turn state")),
         ("history.plays_outside_hand", Seen::Via("player turn state")),
         ("history.cards_left_graveyard", Seen::Via("PlayerData.turn_history")),

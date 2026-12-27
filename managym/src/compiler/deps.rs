@@ -15,7 +15,7 @@ use crate::{
             AttackSize, BoundController, Condition, Effect, EffectValue,
             HistoryTurn::{LastTurn, ThisTurn},
             ObjectProperty, ObjectSelector, Program, TriggerCondition, TriggerSubject,
-            TurnOccurrence,
+            TurnOccurrence, TurnStep,
         },
         bound_program::SegmentFacts,
         card::{
@@ -330,6 +330,10 @@ impl Visitor for Analysis<'_> {
                 TriggerCondition::Draws { nth: Some(_), .. } => Player::CardsDrawn.bit(ThisTurn),
                 TriggerCondition::Casts { nth: Some(_), .. } => Player::SpellsCast.bit(ThisTurn),
                 TriggerCondition::GainsLife { nth: Some(_), .. } => Player::LifeGains.bit(ThisTurn),
+                TriggerCondition::BeginningOf {
+                    step: TurnStep::SecondMain,
+                    ..
+                } => Player::PostcombatMains.bit(ThisTurn),
                 _ => return,
             }
         } else if let Some(value) = node.downcast_ref::<EffectValue>() {
