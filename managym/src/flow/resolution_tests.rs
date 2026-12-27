@@ -1108,6 +1108,13 @@ fn resolution_positional_power_damage_never_substitutes_an_illegal_victim() {
                 Entry::Spell,
                 controller,
                 vec![
+                    Effect::declare_target(TargetRequirement::up_to(
+                        2,
+                        TargetSpec::creature_you_control(),
+                    )),
+                    Effect::declare_target(TargetRequirement::one(
+                        TargetSpec::creature_opponent_controls(),
+                    )),
                     Effect::DealDamage {
                         amount: ObjectSelector::Affected
                             .property(ObjectProperty::Power, Aggregate::Sum),
@@ -1121,19 +1128,6 @@ fn resolution_positional_power_damage_never_substitutes_an_illegal_victim() {
                 vec![Target::Permanent(attacker), Target::Permanent(victim)],
                 vec![0, 1],
             );
-            let spell_card = match game.state.stack_objects.last().unwrap() {
-                StackObject::Spell(spell) => spell.object,
-                _ => unreachable!(),
-            };
-            let declared = [
-                TargetRequirement::up_to(2, TargetSpec::creature_you_control()),
-                TargetRequirement::one(TargetSpec::creature_opponent_controls()),
-            ];
-            game.state[spell_card]
-                .spell_effects
-                .effects_mut()
-                .unwrap()
-                .splice(0..0, declared.map(Effect::declare_target));
             hexproof(&mut game, victim, invalid_victim);
             if !invalid_victim {
                 game.state.permanents[attacker].as_mut().unwrap().controller =

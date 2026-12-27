@@ -2395,6 +2395,7 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     };
     use crate::state::ability::{DelayedExpiry, DelayedFrequency};
+    use crate::state::stack_object::StackObject;
     let (mut game, bolt, _, _, _) = fixture();
     let source = AbilitySource::new(bolt, Some(bolt));
     let delayed = DelayedTrigger {
@@ -2418,7 +2419,11 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
     game.fire_delayed_trigger(&delayed, None, None);
     let pending = game.state.pending_triggers.last().unwrap();
     assert_eq!(pending.source_identity, Some(source));
-    game.place_triggered_ability_on_stack(pending.clone());
+    assert!(game.flush_triggers().is_none());
+    let Some(StackObject::TriggeredAbility(stacked)) = game.state.stack_objects.last() else {
+        panic!("expected the delayed trigger on the stack");
+    };
+    assert_eq!(stacked.occurrence.source_identity, Some(source));
     let life = game.state.players[1].life;
     game.resolve_top_of_stack();
     assert_eq!(game.state.players[1].life, life + 3);
