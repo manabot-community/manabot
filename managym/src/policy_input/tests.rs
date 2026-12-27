@@ -8678,7 +8678,12 @@ fn play_grant_ends_at_cleanup_or_when_control_is_lost_even_if_regained() {
     let ogre = game.move_object(ogre, ZoneType::Graveyard);
     for duration in [PlayDuration::ThisTurn, PlayDuration::WhileControllingSource] {
         let mut branch = game.fork_unobserved();
-        let mut grant = PlayGrant::new(ogre, owner, duration, Default::default());
+        let mut grant = PlayGrant::new(
+            ogre,
+            owner,
+            duration,
+            crate::state::permission::PlayTerms::default(),
+        );
         grant.source = Some(source);
         branch.state.cast_permissions.grant(grant);
         pass_to_main(&mut branch, owner, turn);
@@ -14282,4 +14287,59 @@ fn a_food_gift_projects_to_every_consumer_and_the_food_activates() {
         });
     }
     assert_eq!(game.state.players[opponent.0].life, life + 3);
+}
+
+/// CR 701.20a: a creature card revealed to pay Monstrous Emergence stays
+/// public while the spell is on the stack: the opponent's input shows it
+/// answering the stacked spell as `Revealed`, and a determinized hidden world
+/// keeps that card in the revealer's hand.
+#[test]
+fn revealed_cost_card_stays_public_and_pinned_while_the_spell_is_on_the_stack() {
+    let mut game = priority_fixture_with_decklists(
+        &["Monstrous Emergence", "Hill Giant", "Gray Ogre"],
+        DecklistMode::Open,
+    );
+    let spell = hand_card(&mut game, PlayerId(0), "Monstrous Emergence");
+    let giant = hand_card(&mut game, PlayerId(0), "Hill Giant");
+    game.scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+        .unwrap();
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("GG"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
+    );
+    step_offer(&mut game, |a| matches!(a, Action::ChooseTarget { .. }));
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == giant),
+    );
+    assert!(game.pending_public_objects().contains(&giant));
+    assert_eq!(game.state.zones.zone_of(giant), Some(ZoneType::Hand));
+    for card_frames in [false, true] {
+        let input = project_for_player(&game, PlayerId(1), 64, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap();
+        let [edge] = answers(&input, "revealed").collect::<Vec<_>>()[..] else {
+            panic!("expected one reveal for card_frames={card_frames}");
+        };
+        assert_eq!(
+            input.nodes[edge.target].definition,
+            Some(game.state[giant].definition_id.0)
+        );
+    }
+    for fork in [game.fork_observed(), game.fork_unobserved()] {
+        assert!(fork.pending_public_objects().contains(&giant));
+        assert_eq!(fork.state.zones.zone_of(giant), Some(ZoneType::Hand));
+    }
+    let mut world = game.clone();
+    world.determinize(PlayerId(1), 7).unwrap();
+    assert_eq!(world.state.zones.zone_of(giant), Some(ZoneType::Hand));
+    assert_eq!(
+        world.state[giant].definition_id,
+        game.state[giant].definition_id
+    );
 }

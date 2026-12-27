@@ -878,10 +878,10 @@ impl Game {
 
     /// The program a pending frame projects, by the stacked rule
     /// (`stacked_trigger_program`).
-    pub(crate) fn pending_trigger_program(
-        &self,
-        trigger: &PendingTrigger,
-    ) -> Option<crate::state::ability::TriggerRuleBody> {
+    pub(crate) fn pending_trigger_program<'a>(
+        &'a self,
+        trigger: &'a PendingTrigger,
+    ) -> Option<TriggerRule<'a>> {
         let rule = self.pending_trigger_rule(trigger)?;
         let chosen_modes = trigger.final_modes();
         let show_program = trigger.program
@@ -896,7 +896,7 @@ impl Game {
                 trigger.ability_index,
                 chosen_modes,
             );
-        show_program.then(|| rule.shown(chosen_modes))
+        show_program.then_some(rule)
     }
 
     pub(super) fn placing_trigger(&self) -> Option<&PendingTrigger> {

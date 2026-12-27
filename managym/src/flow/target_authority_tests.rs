@@ -1906,15 +1906,16 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
     let mut dies = trigger(source, vec![], 0);
     dies.inline = None;
     let mut enters = dies.clone();
-    enters.id = TriggerId(1);
+    enters.id = TriggerId(2);
     enters.ability_index = 1;
     let mut delayed = trigger(
         source,
         vec![Effect::put_onto_battlefield(ObjectSelector::This, true)],
-        2,
+        3,
     );
     delayed.ability_index = usize::MAX; // Inline effects do not reference a card slot.
-    game.state.pending_triggers = vec![dies, enters, delayed];
+    let same_slot = trigger(source, vec![Effect::gain_life(1)], 1);
+    game.state.pending_triggers = vec![dies, same_slot, enters, delayed];
     let space = game.flush_triggers();
     game.set_unfolded_action_space(space);
     let observation = Observation::for_player(&game, PlayerId(0));
@@ -1926,13 +1927,14 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
         .collect();
     assert_eq!(labels, vec![
         "Put on stack next — Lightning Bolt — When this dies: Draw 2 cards",
+        "Put on stack next — Lightning Bolt — delayed ability: You gain 1 life",
         "Put on stack next — Lightning Bolt — When this enters the battlefield: You gain 3 life",
         "Put on stack next — Lightning Bolt — delayed ability: Return this card to the battlefield tapped",
     ]);
     assert!(labels
         .iter()
         .all(|label| !label.contains(game.state[source].text_box.as_ref())));
-    for id in 0..2 {
+    for id in 0..3 {
         game.choose_trigger(PlayerId(0), TriggerId(id)).unwrap();
         let space = game.flush_triggers();
         game.set_unfolded_action_space(space);
@@ -1951,6 +1953,94 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
             .map(|l| l.strip_prefix("Put on stack next — ").unwrap())
             .collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn trigger_descriptions_keep_delayed_events_bindings_and_chosen_modes() {
+    let (mut game, source, ..) = fixture();
+    let player = PlayerId(0);
+    let bound = |id, x, amount, seat| {
+        let mut pending = trigger(
+            source,
+            vec![
+                Effect::gain_life(EffectValue::X),
+                Effect::gain_life(EffectValue::TriggeringAmount),
+            ],
+            id,
+        );
+        pending.x = x;
+        pending.triggering_amount = amount;
+        pending.context = Some(Target::Player(PlayerId(seat)));
+        pending
+    };
+    let modal = |id| {
+        trigger(
+            source,
+            Program::from(Modes {
+                min: 1,
+                modes: vec![vec![Effect::gain_life(5)], vec![Effect::gain_life(6)]],
+                ..Default::default()
+            }),
+            id,
+        )
+    };
+    game.state.pending_triggers = vec![
+        bound(0, 1, 2, 0),
+        bound(1, 1, 2, 1),
+        bound(2, 3, 2, 1),
+        bound(3, 3, 4, 1),
+        trigger(source, vec![Effect::gain_life(7)], 4),
+        trigger(source, vec![Effect::gain_life(8)], 5),
+        modal(6),
+        modal(7),
+    ];
+    let space = game.flush_triggers().unwrap();
+    game.publish_action_space(space);
+    let menu = Observation::for_player(&game, player);
+    let mut labels = Vec::new();
+    for (option, action) in menu
+        .action_space
+        .actions
+        .iter()
+        .zip(&game.action_space().unwrap().actions)
+    {
+        // A single-action description renders independently of its neighbors.
+        assert_eq!(option.description, game.action_description(action));
+        labels.push(
+            option
+                .description
+                .as_deref()
+                .unwrap()
+                .strip_prefix("Put on stack next — ")
+                .unwrap(),
+        );
+    }
+    assert_eq!(labels.len(), 8);
+    assert!(labels[0].ends_with(" — event: Seat 1"));
+    assert!(labels[1].ends_with(" — event: Seat 2"));
+    assert!(labels[6].contains("Choose one"));
+    for id in 0..7 {
+        game.choose_trigger(player, TriggerId(id)).unwrap();
+        let space = game.flush_triggers();
+        game.set_unfolded_action_space(space);
+    }
+    for mode in [0, 1] {
+        game.choose_trigger_mode(player, mode).unwrap();
+        let space = game.flush_triggers();
+        game.set_unfolded_action_space(space);
+    }
+    labels[6] = "Lightning Bolt — delayed ability: chosen mode 1: You gain 5 life";
+    labels[7] = "Lightning Bolt — delayed ability: chosen mode 2: You gain 6 life";
+    labels.reverse();
+    for viewer in [player, PlayerId(1)] {
+        let view = Observation::for_player(&game, viewer);
+        let stacked: Vec<_> = view
+            .stack_objects
+            .iter()
+            .filter_map(|s| s.description.as_deref())
+            .collect();
+        assert_eq!(stacked, labels);
+    }
 }
 
 /// A departure trigger keeps the extra occurrences counted on the face the
