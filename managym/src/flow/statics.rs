@@ -54,7 +54,7 @@ use crate::{
     },
 };
 use std::{
-    cell::OnceCell,
+    cell::{Cell, OnceCell},
     collections::{BTreeMap, BTreeSet},
     ops::Deref,
     sync::{Arc, OnceLock},
@@ -63,9 +63,10 @@ use std::{
 /// Lazy lookups for a single controller and immutable target list.
 #[derive(Default)]
 pub(crate) struct TargetNames {
-    tokens: OnceCell<BTreeSet<NameId>>,
+    tokens: OnceCell<Vec<u32>>,
+    probed: Cell<bool>,
     // CR 201.2b: each name of a Room counts separately. None means multiple objects.
-    sole_owner: OnceCell<BTreeMap<NameId, Option<ObjectId>>>,
+    sole_owner: OnceCell<Vec<(u32, Option<ObjectId>)>>,
 }
 
 /// The ability or rules operation asking whether a candidate matches.
@@ -4164,7 +4165,16 @@ impl Game {
                     .map(|id| board.view(id).name)
                     .filter(|name| !name.is_empty());
                 if let Some(index) = target_names {
-                    index.tokens.get_or_init(|| names.collect()).contains(&name)
+                    index
+                        .tokens
+                        .get_or_init(|| {
+                            let mut keys: Vec<_> = names.map(NameId::raw).collect();
+                            keys.sort_unstable();
+                            keys.dedup();
+                            keys
+                        })
+                        .binary_search(&name.raw())
+                        .is_ok()
                 } else {
                     names.any(|candidate| candidate == name)
                 }
@@ -4192,33 +4202,42 @@ impl Game {
         };
         let other_named = |candidate, name: NameId| {
             let lookup = |board: &LayerBoard| {
-                if let Some(index) = target_names {
+                // Availability checks often stop after one candidate.
+                if let Some(index) = target_names.filter(|index| index.probed.replace(true)) {
                     let owners = index.sole_owner.get_or_init(|| {
-                        let mut owners = BTreeMap::new();
+                        let mut owners = Vec::new();
                         for id in self.iter_battlefield_permanents(controller) {
                             let object = self.live_permanent(id).object;
                             for part in board.view(id).name.parts() {
-                                let owner = owners.entry(part).or_insert(Some(object));
-                                if *owner != Some(object) {
-                                    *owner = None;
-                                }
+                                owners.push((part.raw(), Some(object)));
                             }
                         }
+                        owners.sort_unstable_by_key(|&(key, _)| key);
+                        owners.dedup_by(|next, kept| {
+                            if next.0 != kept.0 {
+                                return false;
+                            }
+                            if next.1 != kept.1 {
+                                kept.1 = None;
+                            }
+                            true
+                        });
                         owners
                     });
                     return name.parts().any(|part| {
                         owners
-                            .get(&part)
-                            .is_some_and(|owner| owner.is_none() || *owner != candidate)
+                            .binary_search_by_key(&part.raw(), |&(key, _)| key)
+                            .is_ok_and(|i| owners[i].1.is_none() || owners[i].1 != candidate)
                     });
                 }
+                let parts: smallvec::SmallVec<[NameId; 2]> = name.parts().collect();
                 self.iter_battlefield_permanents(controller).any(|id| {
                     Some(self.live_permanent(id).object) != candidate
                         && board
                             .view(id)
                             .name
                             .parts()
-                            .any(|x| name.parts().any(|y| x == y))
+                            .any(|part| parts.contains(&part))
                 })
             };
             board.map_or_else(|| self.with_layer_board(lookup), lookup)

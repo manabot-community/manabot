@@ -9441,23 +9441,23 @@ fn yenna_redtooth_regent_refuses_a_name_you_control_twice_but_not_an_opponents()
         "two Honors: neither is legal"
     );
 
-    let (mut s, yenna) = yenna_with(
-        &[
-            "Anthem of Champions",
-            "Honor of the Pure",
-            "Anthem of Champions",
-            "Frontline Heroism",
-        ],
-        &["Honor of the Pure"],
-    );
-    let honor = s.battlefield_permanents_named(0, "Honor of the Pure")[0];
-    let heroism = s.battlefield_permanents_named(0, "Frontline Heroism")[0];
-    activate(&mut s, yenna, 0);
-    assert_eq!(
-        crate::support::inspect::offered_targets(&s),
-        [honor, heroism].map(Target::Permanent),
-        "both Anthems are excluded and the opponent's Honor does not count"
-    );
+    let anthem = "Anthem of Champions";
+    let honor = "Honor of the Pure";
+    let heroism = "Frontline Heroism";
+    for board in [
+        &[anthem, honor, anthem, heroism][..],
+        &[honor, anthem, anthem, heroism, anthem][..],
+    ] {
+        let (mut s, yenna) = yenna_with(board, &[honor]);
+        let expected = [honor, heroism]
+            .map(|name| Target::Permanent(s.battlefield_permanents_named(0, name)[0]));
+        activate(&mut s, yenna, 0);
+        assert_eq!(
+            crate::support::inspect::offered_targets(&s),
+            expected,
+            "all Anthems are excluded and the opponent's Honor does not count on {board:?}"
+        );
+    }
 }
 
 /// CR 201.2: the name is shared even when the other permanent is not an enchantment.
