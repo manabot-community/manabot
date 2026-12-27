@@ -648,10 +648,7 @@ fn crew_uses_one_board_before_any_selected_creature_taps() {
     s.game_mut().state[lord_object]
         .statics
         .push(StaticAbility::Continuous(StaticContinuous {
-            scope: StaticScope::other_you_control(CardPredicate {
-                card_type: Some(CardType::Creature),
-                ..Default::default()
-            }),
+            scope: StaticScope::other_you_control(CardPredicate::card_type(CardType::Creature)),
             condition: Some(Condition::not(Condition::SourceTapped)),
             characteristic_defining: false,
             in_zone: None,
@@ -1113,7 +1110,7 @@ fn cultivators_caravan_crewing_retains_printed_pt_and_no_creature_types() {
     assert!(tapped(&s, ogre) && tapped(&s, giant));
     let view = s.game().characteristics(caravan);
     assert!(view.is_creature() && view.types.is_artifact());
-    assert_eq!(view.subtypes, ["Vehicle"]);
+    assert_eq!(view.subtypes.as_slice(), ["Vehicle"]);
     assert_eq!(view.pt(), (5, 5));
     s.assert_life(1, 20);
 

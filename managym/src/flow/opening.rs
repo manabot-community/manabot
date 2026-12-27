@@ -619,7 +619,10 @@ mod tests {
             printing.mana_cost = cost.map(ManaCost::parse);
             if cost.is_none() {
                 printing.types = CardTypes::new([CardType::Land]);
-                printing.subtypes = land_type.into_iter().map(str::to_owned).collect();
+                printing.subtypes = land_type
+                    .into_iter()
+                    .map(crate::state::symbol::SubtypeId::from)
+                    .collect();
             }
             game.assign_sampled_printing(probe, id, Arc::new(printing));
 

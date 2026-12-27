@@ -286,7 +286,7 @@ fn content_schema_and_referenced_definitions_change_the_hash() {
 
     let unrelated = CardDefinition {
         printed: PrintedCharacteristics {
-            name: "State Hash Test Definition".to_string(),
+            name: "State Hash Test Definition".into(),
             ..Default::default()
         },
         ..Default::default()
@@ -298,7 +298,7 @@ fn content_schema_and_referenced_definitions_change_the_hash() {
     let referenced = CardDefinition {
         key: "fixture.reference",
         printed: PrintedCharacteristics {
-            name: "State Hash Reference".to_string(),
+            name: "State Hash Reference".into(),
             ..Default::default()
         },
         ..Default::default()
@@ -359,7 +359,7 @@ fn card_names_are_compatibility_data_not_state_identity() {
     let game = make_game(23);
     let mut renamed = game.clone();
     let first = renamed.state.object_of(game.state.players[0].deck[0]);
-    renamed.state[first].name = "Compatibility-only rename".to_string();
+    renamed.state[first].name = "Compatibility-only rename".into();
 
     assert_eq!(
         game.state.deterministic_hash(),
@@ -746,7 +746,7 @@ fn exposed_back_face_distinguishes_a_cecil_token_from_a_copy_of_clone() {
 
     values.faces = Some(TransformingFaces::both(
         (clone.definition_id, clone.copiable_definition()),
-        false,
+        managym::state::game_object::Orientation::Front,
     ));
     values.copy_overrides_faces = true;
     game.state[object] = Object::token_with_copiable_values(id, player, &values, &[]);

@@ -1183,14 +1183,17 @@ See [how the policy reads names and references](observation-and-model.md#catalog
 ## Cards as programs
 
 Cards live in per-set authoring JSON files under [`managym/cards/data/`](../managym/cards/data/)
-(`<set>.json` for cards, `tokens.json`, `emblems.json`, and `meld_results.json`).
+(`<set>.json` for cards, `tokens.json`, `emblems.json`, `meld_results.json`,
+and `dungeons.json`).
 At build time, `managym/cards/build.rs` parses and validates every file and
-compiles the catalog into a compact binary blob (`OUT_DIR/cards.bin`) embedded
+compiles the catalog into compact binary blobs (`OUT_DIR/cards.bin`,
+`tokens.bin`, `emblems.bin`, `meld_results.bin`, and `dungeons.bin`) embedded
 via `include_bytes!` and decoded once into `OnceLock` as the engine's own
-`CardDefinition` values. At registration, `ContentPack::register` runs
+definition values. At registration, `ContentPack::register` runs
 `managym/src/compiler/` once per row to lower keyword triggers in place and
-record each face's dependencies, cast-completion predicate and nonmodal
-clause counts in `CompiledFace`.
+record each face's dependencies, cast-completion predicate, and nonmodal
+clause counts in `CompiledFace`. Catalog decoding interns names and subtypes
+on the printed face itself so detached copies retain their symbols.
 There is still one card representation: no card text parser, no card-specific
 logic, no mirror structs, and no second copy of card programs.
 
@@ -1230,6 +1233,16 @@ And a damage effect (such as `lea.lightning_bolt`):
   }
 }
 ```
+
+[Dungeons](../managym/cards/data/dungeons.json) (CR 309) have one entry per
+`DungeonId`. List rooms from top to bottom, starting at index 0. Each room
+needs a `name` and nonempty `effects` validated like printed effects. The
+`next` arrows must point to distinct later rooms. The build checks that every
+room is reachable and exactly one room omits `next` (the bottommost room).
+
+`ContentPack` loads the graphs from `dungeons.bin`. Venturing moves the
+player's `PlayerDungeon` marker and enqueues the room's effects. Dungeon data
+stays outside `content_digest` on `0.4.x`.
 
 The authoring format (`managym/state/src/authoring.rs`, `authoring` feature) is
 a strict JSON serialization of `managym-state`'s types:
@@ -1340,6 +1353,7 @@ or keep the card JSON name of a Rust field that was renamed:
 | `any_clause_of` | `ObjectClause.any_of` | Avoids colliding with `CardPredicate.any_of` flattened into the same object. |
 | `SelectCards` | `Effect::SelectObjects` | Card JSON keeps `"SelectCards"` for the effect now named `SelectObjects`. |
 | `{"Triggered": { ... }}` | `TriggeredAbility` | Card JSON, `cards.bin`, and `0.4.x` tokens keep the `Ability::Triggered` wrapper for the `TriggeredAbility` struct. |
+| `dealt_damage_this_turn` | `CardPredicate.was_dealt_damage_this_turn` | Card JSON, `cards.bin`, and `0.4.x` tokens keep `"dealt_damage_this_turn"` for the Rust flag renamed on `WirePredicate` (`predicate/wire.rs`) to distinguish it from `has_dealt_damage_this_turn`. |
 | `left_door_unlocked` | `RoomDoor::Left` | Matches the `Designation` wire name for the left Room door. |
 | `right_door_unlocked` | `RoomDoor::Right` | Matches the `Designation` wire name for the right Room door. |
 
@@ -2000,7 +2014,9 @@ source's own designation uses `Condition::SourceMatches` (for example,
 end-step solve trigger with `{"Not": {"if": "SourceMatches", "designation": "solved"}}`
 and its solved bonus with `{"if": "SourceMatches", "designation": "solved"}`).
 
-Use `SourceRelation` to compare a candidate with the asking ability's source.
+Use `"source_relation"` to compare a candidate with the asking ability's source
+(in Rust, `WirePredicate` lowers numeric and parity relations into
+`PredicateNode::Compare` leaves and the remaining relations into `RelKind`).
 
 ```jsonc
 // Banner of Kinship: "creatures you control of the chosen type"
@@ -2012,6 +2028,17 @@ Use `SourceRelation` to compare a candidate with the asking ability's source.
 // Emrakul / Worldspine Wurm: this exact arriving card off the battlefield
 {"source_relation": "This"}
 ```
+
+Card JSON keeps the flat [`WirePredicate`](../managym/state/src/predicate/wire.rs)
+shape. At load time each `CardPredicate` packs common tests into a
+`FastLeafMask` and records the facts it needs in `PredicateDomain`. The mask
+and remaining leaves must all match. The node also stores the alternatives
+and exclusions as shared child lists. Battlefield permanents, last known
+information and printed cards supply facts through `PredicateTarget`.
+
+In Rust, build a predicate with `CardPredicate::creature()`, for example,
+and add restrictions with `.with(|fields| fields.tapped = true)`. The builder
+recomputes the read mask, including the reads of any nested predicates.
 
 Every engine matching verb takes an `Asker` that identifies the source context.
 
@@ -2036,9 +2063,10 @@ game.object_matches_predicate(candidate, &CardPredicate::creature(), Asker::Rule
   Use `Asker::if_present` when the source may be unavailable during play.
   The catalog audit rejects source relations in slots that can run without it.
   [Catalog audit](../managym/cards/tests/cards/definitions.rs)
-- `CardPredicate::matches` checks the whole predicate, including
-  `any_of` and `none_of`, before matching. A missing required source triggers a
-  debug assertion and fails the entire predicate in release builds.
+- `PredicateDomain::SOURCE` records at lowering whether any branch — including
+  under `any_of` or `none_of` — requires a source. Before evaluating leaves, a
+  missing required source triggers a debug assertion and fails the entire
+  predicate in release builds.
 
 ### Object clauses
 
@@ -5217,9 +5245,23 @@ it:
 | Ability on the stack | CR 113, 602, 603 | `StackObject::ActivatedAbility`, `StackObject::TriggeredAbility` | source, effects and choices; not an `Object` |
 | Emblem | CR 114 | `Object` with `ObjectKind::Emblem`, from an `EmblemDefinition` | its own abilities in its controller’s command zone |
 
-`Card` is a small `Copy` value written once at setup: `owner`, `definition`
-and the `PublicId` observations show for it. `GameState::cards` holds both
-main decks, both sideboards, and any starting command-zone cards and never grows.
+`Card` is a small `Copy` value: `owner`, `definition` and the `PublicId`
+observations show for it. `GameState::cards` (`CardVec`) stores both main decks,
+both sideboards, and any starting command-zone cards in a dense initial slice,
+and appends cards created during play (such as conjured cards or opened booster
+packs) to a `CardId`-sorted copy-on-write tail. Every `CardId` stays equal to
+its card's object slot, so lookups between cards and objects stay arithmetic
+and serialized `CardId` numbers stay unchanged.
+
+An ordinary front-face object on its own printing needs no `Object.form`.
+Other appearances use a boxed `ObjectForm`. Its `CopiableForm` distinguishes
+a printed face, inset, Room or meld from a copy with its own `CopyEffect`.
+Only a pair of faces stores an `Orientation`. A transforming token can apply
+exceptions to each raw face as it turns, or a copy effect can supply both
+faces. A copied Room keeps its combined card separately from the physical
+printing it will return to on a zone change. A `FaceDownForm` mask hides the
+shown face without discarding it. Emblems and conspiracies can also retain
+a `ValueChoice`.
 
 An object's kind is fixed when the object is made. A copy of a permanent spell
 resolves into a token (CR 111.12, 608.3f): the permanent is a new object of

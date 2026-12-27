@@ -248,16 +248,14 @@ fn announced_counted_taps_cannot_spend_the_same_tap_as_mana() {
     let source_object = game.permanent_object(source).unwrap();
     game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::tap(
-            CardPredicate {
-                any_of: ["Mountain", "Gray Ogre"]
+            CardPredicate::default().with(|fields| {
+                fields.any_of = ["Mountain", "Gray Ogre"]
                     .into_iter()
-                    .map(|name| CardPredicate {
-                        named: Some(name.into()),
-                        ..Default::default()
+                    .map(|name| {
+                        CardPredicate::default().with(|fields| fields.named = Some(name.into()))
                     })
-                    .collect(),
-                ..Default::default()
-            },
+                    .collect()
+            }),
             2,
         )],
         mana_cost: ManaCost::parse("R"),
@@ -298,10 +296,9 @@ fn announced_counted_taps_cannot_spend_the_same_tap_as_mana() {
 fn coupled_payer_replacement_requires_the_completing_order() {
     let output = Effect::If {
         condition: Box::new(Condition::at_least(
-            ObjectSelector::each_you_control(CardPredicate {
-                min_power: Some(6),
-                ..CardPredicate::creature()
-            })
+            ObjectSelector::each_you_control(
+                CardPredicate::creature().with(|fields| fields.min_power = Some(6)),
+            )
             .count(),
             1,
         )),
@@ -588,10 +585,8 @@ fn coupled_counted_tap_reads_counters_removed_by_mana() {
     game.state.change_counters(payer, kind, 1);
     game.state[counted_object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::tap(
-            CardPredicate {
-                with_counter: Some(CounterKind::PlusOnePlusOne),
-                ..CardPredicate::creature()
-            },
+            CardPredicate::creature()
+                .with(|fields| fields.with_counter = Some(CounterKind::PlusOnePlusOne)),
             1,
         )],
         effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
@@ -696,10 +691,10 @@ fn check_counter_discount(tap_source: bool, life_cost: u32) {
     game.state[discount_object].activated_abilities.clear();
     game.state[discount_object].statics.push(
         CostModification::reduce_with_floor(
-            CostSubject::activated(CardPredicate {
-                with_counter: Some(CounterKind::PlusOnePlusOne),
-                ..CardPredicate::creature()
-            }),
+            CostSubject::activated(
+                CardPredicate::creature()
+                    .with(|fields| fields.with_counter = Some(CounterKind::PlusOnePlusOne)),
+            ),
             1,
             1,
         )
@@ -789,11 +784,10 @@ fn coupled_per_permanent_fee_discount_reads_tapped_lands() {
         },
         cost_modifications: vec![CostModification::reduce(
             CostSubject::This,
-            ObjectSelector::each_you_control(CardPredicate {
-                named: Some("Forest".into()),
-                tapped: true,
-                ..Default::default()
-            })
+            ObjectSelector::each_you_control(CardPredicate::default().with(|fields| {
+                fields.named = Some("Forest".into());
+                fields.tapped = true;
+            }))
             .count(),
         )]
         .into_boxed_slice(),
@@ -1093,11 +1087,8 @@ fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
             restrictions: ActivationRestrictions {
                 condition: needs_hexproof.then_some(
                     Condition::at_least(
-                        ObjectSelector::each_you_control(CardPredicate {
-                            keyword: Some(Keyword::Hexproof),
-                            ..Default::default()
-                        })
-                        .count(),
+                        ObjectSelector::each_you_control(CardPredicate::keyword(Keyword::Hexproof))
+                            .count(),
                         1,
                     )
                     .into(),
@@ -1163,10 +1154,8 @@ fn coupled_counted_tap_leaves_the_pre_payment_board_for_mana() {
     game.mana_floats[PAYER.0] = ManaFloats::All;
     let forest_object = game.permanent_object(forest).unwrap();
     let source_object = game.permanent_object(source).unwrap();
-    let named = |name: &str| CardPredicate {
-        named: Some(name.into()),
-        ..Default::default()
-    };
+    let named =
+        |name: &str| CardPredicate::default().with(|fields| fields.named = Some(name.into()));
     game.state[forest_object].statics = vec![StaticAbility::continuous(
         StaticScope::all(named("Mountain")),
         Some(Condition::SourceTapped),
@@ -1174,10 +1163,8 @@ fn coupled_counted_tap_leaves_the_pre_payment_board_for_mana() {
     )];
     game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::tap(
-            CardPredicate {
-                any_of: vec![named("Forest"), named("Island")],
-                ..Default::default()
-            },
+            CardPredicate::default()
+                .with(|fields| fields.any_of = vec![named("Forest"), named("Island")]),
             1,
         )],
         mana_cost: ManaCost::parse("R"),
@@ -1894,10 +1881,7 @@ fn improvise_with_delve_and_threshold_uses_the_pure_solver() {
     }
     let theorix = game.permanent_object(theorix).unwrap();
     game.state[theorix].statics.push(StaticAbility::continuous(
-        StaticScope::you_control(CardPredicate {
-            card_type: Some(CardType::Land),
-            ..Default::default()
-        }),
+        StaticScope::you_control(CardPredicate::card_type(CardType::Land)),
         Some(Condition::at_least(
             ObjectSelector::Zone(ZoneType::Graveyard).count(),
             15,
@@ -2075,16 +2059,9 @@ fn counted_mana_tap_commits_after_funding_and_before_output() {
     let funder = put(&mut game, "Mountain");
     let filter = put(&mut game, "Gray Ogre");
     let payer_object = game.permanent_object(payer).unwrap();
-    let island = CardPredicate {
-        named: Some("Island".into()),
-        ..Default::default()
-    };
+    let island = CardPredicate::default().with(|fields| fields.named = Some("Island".into()));
     let island_tapped = Condition::at_least(
-        ObjectSelector::each_you_control(CardPredicate {
-            tapped: true,
-            ..island.clone()
-        })
-        .count(),
+        ObjectSelector::each_you_control(island.with(|fields| fields.tapped = true)).count(),
         1,
     );
     let funder_object = game.permanent_object(funder).unwrap();
@@ -2211,11 +2188,10 @@ fn help_tap_cannot_enable_the_mana_for_a_colored_pip() {
             costs: vec![PaymentCost::source(How::Tapped)],
             effects: vec![Effect::If {
                 condition: Box::new(Condition::at_least(
-                    ObjectSelector::each_you_control(CardPredicate {
-                        named: Some(helper_name.into()),
-                        tapped: true,
-                        ..Default::default()
-                    })
+                    ObjectSelector::each_you_control(CardPredicate::default().with(|fields| {
+                        fields.named = Some(helper_name.into());
+                        fields.tapped = true;
+                    }))
                     .count(),
                     1,
                 )),
@@ -3090,10 +3066,9 @@ fn tapped_keyword_grant_orders_taps_only_for_a_keyword_reader() {
             restrictions: ActivationRestrictions {
                 condition: reads_keyword.then_some(
                     Condition::at_least(
-                        ObjectSelector::each_you_control(CardPredicate {
-                            keyword: Some(Keyword::Indestructible),
-                            ..Default::default()
-                        })
+                        ObjectSelector::each_you_control(CardPredicate::keyword(
+                            Keyword::Indestructible,
+                        ))
                         .count(),
                         1,
                     )
@@ -3635,11 +3610,10 @@ fn spending_the_last_mana_can_remove_the_only_tapped_return() {
             mana_cost: ManaCost::parse("G"),
             costs: vec![PaymentCost::ReturnToHand(
                 crate::state::card::SacrificeCost {
-                    predicate: CardPredicate {
-                        tapped: true,
-                        keyword: Some(Keyword::Lifelink),
-                        ..CardPredicate::creature()
-                    },
+                    predicate: CardPredicate::creature().with(|fields| {
+                        fields.tapped = true;
+                        fields.keyword = Some(Keyword::Lifelink);
+                    }),
                     another: false,
                     count: 1,
                     attached_to_source: false,
@@ -4118,10 +4092,7 @@ fn coupled_colors_include_an_island_unlocked_by_mana_or_departure() {
                 scope: StaticScope::Matching {
                     another: false,
                     whose: Default::default(),
-                    predicate: Box::new(CardPredicate {
-                        subtype: Some("Island".into()),
-                        ..Default::default()
-                    }),
+                    predicate: Box::new(CardPredicate::subtype("Island")),
                 },
                 kind: Restriction::CantActivateAbilities,
                 unless,
@@ -4150,10 +4121,7 @@ fn coupled_colors_include_treasure_after_a_sacrifice_lock_leaves() {
                 StaticScope::Matching {
                     another: false,
                     whose: Default::default(),
-                    predicate: Box::new(CardPredicate {
-                        subtype: Some("Treasure".into()),
-                        ..Default::default()
-                    }),
+                    predicate: Box::new(CardPredicate::subtype("Treasure")),
                 },
                 kind,
             ));
@@ -4513,10 +4481,10 @@ fn jeweled_amulet_reserves_charges_and_couples_with_counter_rules() {
     let object = reader.permanent_object(forest).unwrap();
     reader.state[object].statics.push(
         CostModification::reduce_with_floor(
-            CostSubject::activated(CardPredicate {
-                with_counter: Some(CounterKind::Charge),
-                ..Default::default()
-            }),
+            CostSubject::activated(
+                CardPredicate::default()
+                    .with(|fields| fields.with_counter = Some(CounterKind::Charge)),
+            ),
             1,
             1,
         )

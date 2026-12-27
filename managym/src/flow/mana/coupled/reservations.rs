@@ -310,10 +310,8 @@ fn tapped_return_cost(count: usize, another: bool) -> CostComponent {
     CostComponent::ReturnToHand(
         SacrificeCost {
             count,
-            predicate: CardPredicate {
-                tapped: true,
-                ..CardPredicate::card_type(CardType::Creature)
-            },
+            predicate: CardPredicate::card_type(CardType::Creature)
+                .with(|fields| fields.tapped = true),
             another,
             attached_to_source: false,
             distinct_names: false,

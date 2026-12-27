@@ -631,6 +631,9 @@ macro_rules! text {
 }
 
 text!(
+    crate::symbol::SubtypeId => |s| s.as_str().into(),
+    crate::symbol::NameId => |s| s.into(),
+    crate::symbol::Supertype => |s| s.as_str().into(),
     &'static str => |s| if s.is_empty() { "" } else { Box::leak(s.into_boxed_str()) },
     Arc<str> => Arc::from,
     Box<str> => String::into_boxed_str,
