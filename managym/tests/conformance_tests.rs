@@ -238,7 +238,7 @@ fn check_face(
             "Islandwalk",
             def.statics.iter().any(|a| {
                 matches!(a, StaticAbility::Landwalk(predicate)
-                    if predicate.subtype.as_deref() == Some("Island"))
+                    if predicate.fast().subtype.as_deref() == Some("Island"))
             }),
         ),
         ("Haste", def.keywords.has(Keyword::Haste)),

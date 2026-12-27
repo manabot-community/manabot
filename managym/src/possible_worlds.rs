@@ -399,7 +399,7 @@ fn name_counts(game: &Game, objects: impl IntoIterator<Item = ObjectId>) -> BTre
     let mut counts = BTreeMap::new();
     for object in objects {
         *counts
-            .entry(game.state[object].retained_base().1.name.clone())
+            .entry(game.state[object].retained_base().1.name.to_string())
             .or_insert(0) += 1;
     }
     counts
@@ -446,7 +446,7 @@ impl HiddenHandConstraints {
         let foretell = unseen
             .iter()
             .filter(|object| game.state[**object].retained_base().1.foretell().is_some())
-            .map(|object| game.state[*object].retained_base().1.name.clone())
+            .map(|object| game.state[*object].retained_base().1.name.to_string())
             .collect();
         let pool = name_counts(game, unseen.iter().copied());
         let (foretold, face_down_exile) = commitments.hidden_slots(game, opponent).exile_counts();
@@ -483,7 +483,7 @@ impl HiddenHandConstraints {
                 .definition(*definition)
                 .expect("known definition")
                 .name;
-            *known_library.entry(name.clone()).or_insert(0) += 1;
+            *known_library.entry(name.to_string()).or_insert(0) += 1;
         }
         let constraints = Self {
             viewer,
@@ -622,7 +622,7 @@ impl HiddenHandConstraints {
             let mut by_name: BTreeMap<String, Vec<ObjectId>> = BTreeMap::new();
             for object in pool {
                 by_name
-                    .entry(branch.state[object].retained_base().1.name.clone())
+                    .entry(branch.state[object].retained_base().1.name.to_string())
                     .or_default()
                     .push(object);
             }

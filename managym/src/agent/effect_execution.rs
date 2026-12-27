@@ -570,7 +570,7 @@ impl<'a> Projection<'a> {
             .and_then(|id| {
                 default_content_pack()
                     .definition(crate::state::card::CardDefId(id))
-                    .map(|definition| definition.name.clone())
+                    .map(|definition| definition.name.to_string())
             })
             .unwrap_or_else(|| "an unrevealed object".into())
     }
@@ -675,7 +675,7 @@ impl<'a> Projection<'a> {
                 game.state
                     .recorded_spell_printing(spell.object, spell.profile)
                     .name
-                    .clone()
+                    .to_string()
             };
             format!(
                 "Last known spell {}: mana value {}, {} color(s), {} mana spent.",
@@ -1361,7 +1361,11 @@ impl<'a> Projection<'a> {
                 .append_copiable_definition(values)
                 .expect("copiable definition tokens");
         }
-        if let Some(faces) = values.faces.as_ref().filter(|faces| faces.back_up) {
+        if let Some(faces) = values
+            .faces
+            .as_ref()
+            .filter(|faces| faces.orientation == crate::state::game_object::Orientation::Back)
+        {
             let (front, _) = &faces.front;
             self.reference(
                 field::COPY_FRONT_FACE,
@@ -3489,10 +3493,7 @@ mod tests {
         };
         let notes = [
             CostComponent::Discard,
-            CostComponent::DiscardMatching(Box::new(CardPredicate {
-                subtype: Some("Mountain".into()),
-                ..Default::default()
-            })),
+            CostComponent::DiscardMatching(Box::new(CardPredicate::subtype("Mountain"))),
             remove(CounterKind::Charge),
             remove(CounterKind::PlusOnePlusOne),
         ]

@@ -2278,7 +2278,7 @@ fn fae_of_wishes_granted_fetches_a_noncreature_outside_the_game_and_exiles() {
     resolve_top(&mut s);
     let names: Vec<_> = offered_cards(&s)
         .into_iter()
-        .map(|c| s.game().state[c].name.clone())
+        .map(|c| s.game().state[c].name.to_string())
         .collect();
     assert_eq!(names, ["Opt"]);
     let opt = offered_cards(&s)[0];
@@ -2292,7 +2292,7 @@ fn fae_of_wishes_granted_fetches_a_noncreature_outside_the_game_and_exiles() {
         .zones
         .zone_objects(ZoneType::Exile, PlayerId(0))
         .iter()
-        .map(|&c| s.game().state[c].name.clone())
+        .map(|&c| s.game().state[c].name.to_string())
         .collect();
     assert_eq!(exiled, ["Fae of Wishes"]);
 }
@@ -2328,7 +2328,7 @@ fn fae_of_wishes_granted_cannot_fetch_a_revealed_companion_creature() {
     resolve_top(&mut s);
     let names: Vec<_> = offered_cards(&s)
         .into_iter()
-        .map(|c| s.game().state[c].name.clone())
+        .map(|c| s.game().state[c].name.to_string())
         .collect();
     assert_eq!(names, ["Opt"]);
     choose(&mut s, |action| {
@@ -3640,7 +3640,7 @@ fn oko_plus_one_makes_a_food_a_vanilla_green_elk() {
     let c = s.game().characteristics(food);
     assert!(c.types.is_creature());
     assert!(!c.types.is_artifact());
-    assert_eq!(c.subtypes, vec!["Elk".to_string()]);
+    assert_eq!(c.subtypes.as_slice(), ["Elk"]);
     assert_eq!((c.power, c.toughness), (3, 3));
 }
 
@@ -3656,7 +3656,7 @@ fn oko_plus_one_strips_a_creatures_abilities_and_types() {
     settle(&mut s);
     let c = s.game().characteristics(flyer);
     assert_eq!((c.power, c.toughness), (3, 3));
-    assert_eq!(c.subtypes, vec!["Elk".to_string()]);
+    assert_eq!(c.subtypes.as_slice(), ["Elk"]);
     assert!(!c.keywords.has(managym::state::card::Keyword::Flying));
 }
 
@@ -3751,7 +3751,7 @@ fn oko_effect_outlasts_oko_and_the_turn() {
     s.advance_to_active_step(1, StepKind::Main);
     let c = s.game().characteristics(angel);
     assert_eq!((c.power, c.toughness), (3, 3));
-    assert_eq!(c.subtypes, vec!["Elk".to_string()]);
+    assert_eq!(c.subtypes.as_slice(), ["Elk"]);
 }
 
 /// Damage stays marked until end of turn, so lowering toughness with Oko's +1
@@ -3787,7 +3787,7 @@ fn oko_makes_a_temporarily_animated_land_a_permanent_elk() {
     s.advance_to_active_step(1, StepKind::Main);
     let c = s.game().characteristics(factory);
     assert!(c.types.is_creature());
-    assert_eq!(c.subtypes, vec!["Elk".to_string()]);
+    assert_eq!(c.subtypes.as_slice(), ["Elk"]);
     assert_eq!((c.power, c.toughness), (3, 3));
 }
 
@@ -3811,7 +3811,7 @@ fn oko_elk_keeps_later_abilities_and_counters_across_turns() {
     let c = s.game().characteristics(angel);
     assert!(c.keywords.has(Keyword::Haste));
     assert_eq!((c.power, c.toughness), (4, 4));
-    assert_eq!(c.subtypes, vec!["Elk".to_string()]);
+    assert_eq!(c.subtypes.as_slice(), ["Elk"]);
 }
 
 /// Taking a creature leaves its Equipment with its old controller, still

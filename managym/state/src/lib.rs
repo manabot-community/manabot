@@ -32,6 +32,7 @@ pub mod permission;
 pub mod predicate;
 pub mod stack_object;
 pub mod subtype;
+pub mod symbol;
 pub mod target;
 pub mod walk;
 pub mod zone;

@@ -981,7 +981,7 @@ impl Projection<'_> {
         if view.subtypes.as_slice() != shown.map_or([].as_slice(), |face| face.subtypes.as_slice())
             || all_types != shown.is_some_and(PrintedCharacteristics::has_all_creature_types)
         {
-            let mut subtypes = program(&view.subtypes)?;
+            let mut subtypes = program(&view.subtypes.as_slice())?;
             if all_types {
                 subtypes.extend(program(&CreatureTypes::All)?);
             }

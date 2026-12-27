@@ -645,10 +645,9 @@ pub fn set_counters(s: &mut Scenario, id: PermanentId, kind: CounterKind, count:
 }
 
 pub fn controlled_permanents_named(name: &str) -> ObjectSelector {
-    ObjectSelector::each_you_control(CardPredicate {
-        named: Some(name.into()),
-        ..Default::default()
-    })
+    ObjectSelector::each_you_control(
+        CardPredicate::default().with(|fields| fields.named = Some(name.into())),
+    )
 }
 
 pub fn inject_ability(s: &mut Scenario, object_id: ObjectId, ability: TriggeredAbility) {

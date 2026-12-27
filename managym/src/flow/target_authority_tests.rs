@@ -234,10 +234,9 @@ fn stack_target_mana_value_boundaries_have_explicit_expected_choices() {
         (4, vec![]),
     ];
     for (minimum, expected) in cases {
-        let spec = TargetSpec::spell_or_permanent(CardPredicate {
-            min_mana_value: Some(minimum),
-            ..Default::default()
-        });
+        let spec = TargetSpec::spell_or_permanent(
+            CardPredicate::default().with(|fields| fields.min_mana_value = Some(minimum)),
+        );
         assert_eq!(game.legal_targets_for_spec(&spec, PlayerId(0)), expected);
         for target in [
             Target::StackSpell(ogre),
@@ -481,10 +480,9 @@ fn restricted_trigger_rejects_low_value_spell_and_counters_legal_spell() {
     game.state.pending_triggers.push(trigger(
         bolt,
         vec![Effect::Counter {
-            what: ObjectSelector::target(TargetSpec::spell_or_permanent(CardPredicate {
-                min_mana_value: Some(2),
-                ..Default::default()
-            })),
+            what: ObjectSelector::target(TargetSpec::spell_or_permanent(
+                CardPredicate::default().with(|fields| fields.min_mana_value = Some(2)),
+            )),
             exile_if: None,
             to: None,
         }],
@@ -515,10 +513,9 @@ fn departed_only_target_prevents_even_untargeted_gain_life() {
         bolt,
         vec![
             Effect::Counter {
-                what: ObjectSelector::target(TargetSpec::spell_or_permanent(CardPredicate {
-                    min_mana_value: Some(2),
-                    ..Default::default()
-                })),
+                what: ObjectSelector::target(TargetSpec::spell_or_permanent(
+                    CardPredicate::default().with(|fields| fields.min_mana_value = Some(2)),
+                )),
                 exile_if: None,
                 to: None,
             },
@@ -549,10 +546,9 @@ fn recast_spell_resolves_before_the_old_targeted_ability() {
         source,
         vec![
             Effect::Counter {
-                what: ObjectSelector::target(TargetSpec::spell_or_permanent(CardPredicate {
-                    min_mana_value: Some(2),
-                    ..Default::default()
-                })),
+                what: ObjectSelector::target(TargetSpec::spell_or_permanent(
+                    CardPredicate::default().with(|fields| fields.min_mana_value = Some(2)),
+                )),
                 exile_if: None,
                 to: None,
             },
@@ -1001,10 +997,9 @@ fn audit_spell_or_permanent_must_respect_opponents_hexproof() {
     // A creature-only restriction and a spell-or-permanent restriction must
     // both exclude this opposing Ogre; changing spec cannot bypass hexproof.
     assert!(!game.test_target_is_legal(permanent, &TargetSpec::creature(), PlayerId(1)));
-    let spec = TargetSpec::spell_or_permanent(CardPredicate {
-        min_mana_value: Some(3),
-        ..Default::default()
-    });
+    let spec = TargetSpec::spell_or_permanent(
+        CardPredicate::default().with(|fields| fields.min_mana_value = Some(3)),
+    );
     assert!(!game
         .legal_targets_for_spec(&spec, PlayerId(1))
         .contains(&permanent));
@@ -1037,17 +1032,15 @@ fn hexproof_target_wordings_preserve_controller_and_predicate_restrictions() {
                     false,
                 ),
                 (
-                    TargetSpec::spell_or_permanent(CardPredicate {
-                        min_mana_value: Some(3),
-                        ..Default::default()
-                    }),
+                    TargetSpec::spell_or_permanent(
+                        CardPredicate::default().with(|fields| fields.min_mana_value = Some(3)),
+                    ),
                     own,
                 ),
                 (
-                    TargetSpec::spell_or_permanent(CardPredicate {
-                        min_mana_value: Some(4),
-                        ..Default::default()
-                    }),
+                    TargetSpec::spell_or_permanent(
+                        CardPredicate::default().with(|fields| fields.min_mana_value = Some(4)),
+                    ),
                     false,
                 ),
                 (TargetSpec::land_you_control(), false),
@@ -1077,10 +1070,9 @@ fn hexproof_target_wordings_preserve_controller_and_predicate_restrictions() {
         ));
         assert!(!game.test_target_is_legal(
             Target::Permanent(land),
-            &TargetSpec::spell_or_permanent(CardPredicate {
-                min_mana_value: Some(0),
-                ..Default::default()
-            }),
+            &TargetSpec::spell_or_permanent(
+                CardPredicate::default().with(|fields| fields.min_mana_value = Some(0))
+            ),
             PlayerId(1 - owner.0)
         ));
     }
@@ -1151,10 +1143,9 @@ fn response_hexproof_rechecks_selected_targets_and_all_invalid_stops_ability() {
             let second = game
                 .scenario_force_battlefield(opponent, "Gray Ogre", true)
                 .unwrap();
-            let spec = TargetSpec::spell_or_permanent(CardPredicate {
-                min_mana_value: Some(3),
-                ..Default::default()
-            });
+            let spec = TargetSpec::spell_or_permanent(
+                CardPredicate::default().with(|fields| fields.min_mana_value = Some(3)),
+            );
             let mut pending = trigger(
                 source,
                 vec![
@@ -1543,10 +1534,9 @@ fn spell_or_permanent_target_does_not_follow_a_reentered_card() {
             .unwrap();
         let object = game.state.permanents[id].as_ref().unwrap().object;
         let before = game.state.now(object);
-        let spec = TargetSpec::spell_or_permanent(CardPredicate {
-            min_mana_value: Some(3),
-            ..Default::default()
-        });
+        let spec = TargetSpec::spell_or_permanent(
+            CardPredicate::default().with(|fields| fields.min_mana_value = Some(3)),
+        );
         let mut pending = trigger(
             source,
             vec![
@@ -1987,7 +1977,7 @@ fn trigger_order_descriptions_keep_occurrence_values_and_faces() {
     {
         assert_eq!(option.description, game.action_description(action));
         let text = option.description.as_deref().unwrap();
-        assert!(text.contains(&game.state[source].name), "{text}");
+        assert!(text.contains(game.state[source].name.as_str()), "{text}");
         assert!(text.contains(&format!("X ({x})")), "{text}");
         assert!(text.contains(&format!("that many ({amount})")), "{text}");
     }
@@ -2187,10 +2177,9 @@ fn retained_departure_predicate_uses_departing_copy_after_reentry() {
         .statics
         .push(StaticAbility::TriggersAdditionalTime(
             crate::state::card::AdditionalTriggers::of(
-                crate::state::card::StaticScope::you_control(CardPredicate {
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                }),
+                crate::state::card::StaticScope::you_control(CardPredicate::card_type(
+                    CardType::Land,
+                )),
             ),
         ));
     let printed = TriggerSourceSnapshot::from(game.snapshot_current_permanent(object).unwrap());
@@ -2294,10 +2283,9 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
     let program = Program::from(Modes {
         modes: vec![vec![Effect::deal_damage(
             2,
-            ObjectSelector::target(TargetSpec::spell_or_permanent(CardPredicate {
-                min_mana_value: Some(0),
-                ..Default::default()
-            })),
+            ObjectSelector::target(TargetSpec::spell_or_permanent(
+                CardPredicate::default().with(|fields| fields.min_mana_value = Some(0)),
+            )),
         )]],
         min: 0,
         up_to: None,
@@ -2500,10 +2488,7 @@ fn retained_departure_recorded_card_and_spell_predicates_ignore_later_copy() {
     let later = game.move_object(bolt, ZoneType::Graveyard);
     let template = game.state[ogre].clone();
     game.state[later].become_copy_of(&template, &[]);
-    let predicate = CardPredicate {
-        card_type: Some(CardType::Instant),
-        ..Default::default()
-    };
+    let predicate = CardPredicate::card_type(CardType::Instant);
     let mut frame = EffectFrame::new(PlayerId(1), vec![]);
     frame.this_way = vec![bolt];
     frame.context = Some(Target::StackSpell(bolt));
@@ -2983,10 +2968,9 @@ fn exude_toxin_target_threshold_uses_the_announced_x() {
                 },
             )
             .unwrap();
-        let spec = TargetSpec::spell_or_permanent(CardPredicate {
-            min_mana_value: Some(3),
-            ..Default::default()
-        });
+        let spec = TargetSpec::spell_or_permanent(
+            CardPredicate::default().with(|fields| fields.min_mana_value = Some(3)),
+        );
         let target = Target::StackSpell(spell);
         assert_eq!(
             game.legal_targets_for_spec(&spec, PlayerId(1))
@@ -5151,10 +5135,7 @@ fn graveyard_arrival_matches_only_the_exact_source() {
         (SourceRelation::This, [true, true, false]),
         (SourceRelation::Other, [false, false, true]),
     ] {
-        let predicate = CardPredicate {
-            source_relation: Some(relation),
-            ..Default::default()
-        };
+        let predicate = CardPredicate::default().with_source(relation);
         let matches = |source, candidate| {
             game.object_matches_predicate(candidate, &predicate, Asker::Source(source))
         };
@@ -5451,10 +5432,7 @@ fn power_at_most_source_tracks_live_candidate_power_and_source_lki() {
             EffectDuration::EndOfTurn,
         );
     }
-    let predicate = |relation| CardPredicate {
-        source_relation: Some(relation),
-        ..Default::default()
-    };
+    let predicate = |relation| CardPredicate::default().with_source(relation);
     let source_object = game.permanent_object(source).unwrap();
     let matches = |game: &Game, relation, id| {
         let candidate = game.permanent_object(id).unwrap();
@@ -5546,7 +5524,7 @@ fn casualty_x_menu_matches_scan_at_power_and_announcement_limits() {
     game.scenario_force_battlefield(player, "Gray Ogre", true)
         .unwrap();
     let mut large = sacrifice;
-    large.predicate.min_power = Some(5);
+    large.predicate.update(|w| w.min_power = Some(5));
     game.state[spell]
         .additional_costs
         .push(AdditionalCost::Pay(PaymentCost::Sacrifice(large)));

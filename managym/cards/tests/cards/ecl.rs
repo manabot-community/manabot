@@ -5890,7 +5890,7 @@ fn answer_payments(s: &mut Scenario, pay: bool) {
 }
 
 fn name_of(s: &Scenario, id: PermanentId) -> String {
-    s.game().characteristics(id).name.clone()
+    s.game().characteristics(id).name.to_string()
 }
 
 /// Force `name` onto the battlefield and transform it through its own
@@ -6646,7 +6646,12 @@ fn pump(s: &mut Scenario, id: PermanentId) {
 }
 
 fn subtypes(s: &Scenario, id: PermanentId) -> Vec<String> {
-    s.game().characteristics(id).subtypes.to_vec()
+    s.game()
+        .characteristics(id)
+        .subtypes
+        .iter()
+        .map(ToString::to_string)
+        .collect()
 }
 
 fn on_battlefield(s: &Scenario, player: usize, name: &str) -> usize {
@@ -7746,7 +7751,7 @@ fn sacrificing_eirdu_while_casting_removes_convoke() {
     until_end_of_turn(
         &mut s,
         eirdu,
-        Modification::AddSubtypes(vec!["Goblin".to_string()]),
+        Modification::AddSubtypes(vec!["Goblin".into()]),
     );
     let company = s.force_permanent_on_battlefield(0, "Bolg's Company");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");

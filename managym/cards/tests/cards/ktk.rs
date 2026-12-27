@@ -326,7 +326,7 @@ fn a_sampled_world_backs_a_cast_face_down_object_only_with_a_morph_card() {
                 .state
                 .latest_objects()
                 .filter(|(_, object)| object.is_face_down())
-                .map(|(_, object)| object.retained_base().1.name.clone())
+                .map(|(_, object)| object.retained_base().1.name.to_string())
                 .collect();
             assert_eq!(cards, [HARUSPEX], "seed {seed}");
         }

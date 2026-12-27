@@ -1136,14 +1136,13 @@ fn fleshgorger_permissions_test_the_selected_prototype_and_compose_with_free_cas
             PlayDuration::WhileInZone,
             PlayTerms {
                 cost: PlayCost::WithoutPayingManaCost,
-                predicate: CardPredicate {
-                    colors_any: if black_only {
+                predicate: CardPredicate::default().with(|w| {
+                    w.colors_any = if black_only {
                         vec![Color::Black]
                     } else {
                         vec![]
-                    },
-                    ..Default::default()
-                },
+                    }
+                }),
                 ..Default::default()
             },
         ));

@@ -1180,10 +1180,10 @@ fn effect_witnesses() -> Vec<Effect> {
     let creature = CardPredicate::creature;
     let target = || TargetSpec::creature();
     let value = || {
-        ObjectSelector::each_you_control(CardPredicate {
-            with_counter: Some(CounterKind::PlusOnePlusOne),
-            ..CardPredicate::creature()
-        })
+        ObjectSelector::each_you_control(
+            CardPredicate::creature()
+                .with(|fields| fields.with_counter = Some(CounterKind::PlusOnePlusOne)),
+        )
         .count()
     };
     let draw = || vec![Effect::draw_cards(EffectValue::Fixed(1))];
@@ -1568,10 +1568,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::ExileLinked {
             chooser: LinkedChooser::Owner,
             zone: ZoneType::Battlefield,
-            predicate: Box::new(CardPredicate {
-                card_type: Some(CardType::Creature),
-                ..Default::default()
-            }),
+            predicate: Box::new(CardPredicate::card_type(CardType::Creature)),
             up_to: false,
             until: PlayDuration::WhileControllingSource,
             terms: Box::new(PlayTerms {
@@ -1599,21 +1596,21 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::OwnerPutsIntoLibrary {
             if_top: Vec::new(),
             top: false,
-            target: Some(Box::new(TargetSpec::permanent(CardPredicate {
-                card_types_any: vec![CardType::Creature, CardType::Enchantment],
-                ..Default::default()
-            }))),
+            target: Some(Box::new(TargetSpec::permanent(
+                CardPredicate::default().with(|fields| {
+                    fields.card_types_any = vec![CardType::Creature, CardType::Enchantment]
+                }),
+            ))),
         },
         Effect::RevealHandDiscardChosen {
             player: PlayerSelector::target(TargetSpec::opponent()),
-            predicate: Box::new(CardPredicate {
-                none_of: vec![
+            predicate: Box::new(CardPredicate::default().with(|fields| {
+                fields.none_of = vec![
                     CardPredicate::card_type(CardType::Land),
                     CardPredicate::card_type(CardType::Instant),
                     CardPredicate::card_type(CardType::Sorcery),
-                ],
-                ..Default::default()
-            }),
+                ]
+            })),
             optional: true,
         },
         Effect::LookAt {
@@ -1923,10 +1920,10 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::BecomesAttached { subject: this() },
         TriggerCondition::Transforms {
             subject: this(),
-            into: Some(CardPredicate {
-                named: Some("Huntmaster of the Fells".into()),
-                ..Default::default()
-            }),
+            into: Some(
+                CardPredicate::default()
+                    .with(|fields| fields.named = Some("Huntmaster of the Fells".into())),
+            ),
             or_enters: true,
         },
         TriggerCondition::ControlChanged {
@@ -1949,10 +1946,9 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::BecomesBlocked {
             subject: this(),
-            by: Some(CardPredicate {
-                colors_any: vec![Color::White],
-                ..Default::default()
-            }),
+            by: Some(
+                CardPredicate::default().with(|fields| fields.colors_any = vec![Color::White]),
+            ),
         },
         TriggerCondition::WasCast {
             condition: enters(),
@@ -2094,10 +2090,9 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::DealsDamage {
             kind: DamageKind::Any,
             source: this(),
-            to: DamageRecipientFilter::Permanent(Box::new(TriggerSubject::any(CardPredicate {
-                subtype: Some("Vampire".into()),
-                ..Default::default()
-            }))),
+            to: DamageRecipientFilter::Permanent(Box::new(TriggerSubject::any(
+                CardPredicate::subtype("Vampire"),
+            ))),
             per: managym_state::ability::Per::Object,
             min_amount: Some(4),
             max_amount: None,
@@ -2164,10 +2159,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::Blocks {
             subject: TriggerSubject::matching(
                 Actor::Opponent,
-                CardPredicate {
-                    max_toughness: Some(1),
-                    ..CardPredicate::creature()
-                },
+                CardPredicate::creature().with(|fields| fields.max_toughness = Some(1)),
                 false,
             ),
             attacker: None,
@@ -2404,10 +2396,7 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::CastThisTurn {
             who: Actor::You,
-            spell: CardPredicate {
-                card_types_any: vec![CardType::Instant, CardType::Sorcery],
-                ..Default::default()
-            },
+            spell: CardPredicate::instant_or_sorcery(),
         },
         Condition::CastAnotherThisTurn(CardPredicate::default()),
         Condition::FirstSpellOfGame,
@@ -2461,16 +2450,14 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::SourceAttackingAlone,
         Condition::SourceAttacking,
         Condition::SourceSaddled,
-        Condition::SourceMatches(CardPredicate {
-            modified: true,
-            ..CardPredicate::subtype("Scout")
-        }),
+        Condition::SourceMatches(
+            CardPredicate::subtype("Scout").with(|fields| fields.modified = true),
+        ),
         Condition::TargetCardExiled(CardPredicate::creature()),
         Condition::TriggeringHadCounters,
-        Condition::TriggeringMatches(CardPredicate {
-            attacking: true,
-            ..CardPredicate::default()
-        }),
+        Condition::TriggeringMatches(
+            CardPredicate::default().with(|fields| fields.attacking = true),
+        ),
         Condition::CardsThisWayMatch(CardPredicate::creature()),
         Condition::MovedMatching {
             whose: Default::default(),
@@ -3202,7 +3189,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::HasChosenBasicLandType,
         StaticAbility::OffBattlefieldCharacteristics {
             types: vec![CardType::Creature],
-            subtypes: vec!["Insect".to_string()],
+            subtypes: vec!["Insect".into()],
             power: 1,
             toughness: 1,
         },
@@ -3738,10 +3725,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
             player: Some(Actor::Opponent),
             permanent: Some(TriggerSubject::matching(
                 Actor::Opponent,
-                CardPredicate {
-                    max_toughness: Some(1),
-                    ..CardPredicate::creature()
-                },
+                CardPredicate::creature().with(|fields| fields.max_toughness = Some(1)),
                 false,
             )),
         },
@@ -4056,10 +4040,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         Except::Remembered,
         Except::Matching {
             whose: Whose::controlled_by(Actor::You),
-            predicate: Box::new(CardPredicate {
-                token: true,
-                ..Default::default()
-            }),
+            predicate: Box::new(CardPredicate::token()),
         },
     ] {
         let name = except_token(&except);
@@ -4416,7 +4397,7 @@ fn opponent_hidden_cards_do_not_reach_the_viewer() {
             .zones
             .zone_objects(ZoneType::Hand, PlayerId(1))
             .iter()
-            .map(|object| game.state[*object].name.clone())
+            .map(|object| game.state[*object].name.to_string())
             .collect::<Vec<_>>();
         names.sort();
         names
@@ -6903,7 +6884,7 @@ fn a_token_copy_reaches_copy_and_exceptions_for_both_viewers() {
     let is_tok = |id: PermanentId| s.game().state[card_of(&s, id)].kind() == ObjectKind::Token;
     let token = *dragons.iter().find(|id| is_tok(**id)).unwrap();
     let source = *dragons.iter().find(|id| !is_tok(**id)).unwrap();
-    let key = s.game().state[card_of(&s, source)].registry_key.0 as i32;
+    let key = s.game().state[card_of(&s, source)].registry_key().0 as i32;
     for viewer in [0, 1] {
         let view = observe(&s, viewer);
         let dragon = visible_permanent(s.game(), &view, token);

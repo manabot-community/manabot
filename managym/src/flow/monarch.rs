@@ -9,12 +9,8 @@ use super::{
     turn::StepKind,
 };
 use crate::state::{
-    ability::{
-        Actor, Effect, EffectValue, InlineTrigger, Per, PlayerSelector, TriggerCarrier,
-        TriggerCondition, TriggerSubject, TurnStep,
-    },
+    ability::IntrinsicRule,
     game_object::{PlayerId, Target},
-    predicate::CardPredicate,
 };
 
 impl Game {
@@ -47,16 +43,7 @@ impl Game {
             GameEvent::StepStarted {
                 step: StepKind::End,
             } if self.active_player() == monarch => {
-                let draw = InlineTrigger::new(
-                    TriggerCarrier::Condition(TriggerCondition::beginning_of(
-                        TurnStep::End,
-                        Actor::You,
-                    )),
-                    vec![Effect::DrawCards {
-                        who: PlayerSelector::TriggeringPlayer,
-                        count: EffectValue::Fixed(1),
-                    }],
-                );
+                let draw = IntrinsicRule::MonarchDraw.trigger();
                 self.enqueue_inline_trigger(None, monarch, draw, None)
                     .player = Some(monarch);
             }
@@ -68,16 +55,7 @@ impl Game {
                     let Some(creature) = self.permanent_or_lki(hit.source) else {
                         continue;
                     };
-                    let transfer = InlineTrigger::new(
-                        TriggerCarrier::Condition(TriggerCondition::DealsCombatDamage {
-                            subject: TriggerSubject::any(CardPredicate::creature()),
-                            to: Some(Actor::You),
-                            per: Per::Object,
-                        }),
-                        vec![Effect::BecomeMonarch {
-                            player: PlayerSelector::TriggeringController,
-                        }],
-                    );
+                    let transfer = IntrinsicRule::MonarchCombatDamage.trigger();
                     self.enqueue_inline_trigger(
                         None,
                         monarch,

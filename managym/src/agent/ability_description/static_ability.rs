@@ -12,7 +12,7 @@ use crate::state::permission::{PlayFace, PlayLimit, PlayScope, PlayTerms, Static
 
 /// "Islandwalk" for a bare land subtype, else "<predicate> landwalk" (CR 702.14a).
 pub(crate) fn landwalk_description(predicate: &CardPredicate) -> String {
-    if let Some(subtype) = &predicate.subtype {
+    if let Some(subtype) = &predicate.fast().subtype {
         if *predicate == CardPredicate::subtype(subtype) {
             return format!("{subtype}walk");
         }
@@ -38,7 +38,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             "This is a {power}/{toughness} {} card in every zone but the battlefield",
             subtypes
                 .iter()
-                .cloned()
+                .map(ToString::to_string)
                 .chain(types.iter().map(|ty| format!("{ty:?}")))
                 .collect::<Vec<_>>()
                 .join(" ")
@@ -335,7 +335,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             let added = types
                 .iter()
                 .map(|t| card_type(*t))
-                .chain(subtypes.iter().map(String::as_str))
+                .chain(subtypes.iter().map(|id| id.as_str()))
                 .collect::<Vec<_>>()
                 .join(" ");
             while_condition(
@@ -1040,10 +1040,7 @@ mod tests {
     fn flash_permission_describes_owned_cards_and_eligible_spells() {
         for (owned, subject) in [(true, "creature cards you own"), (false, "creature spells")] {
             let ability = StaticAbility::CastSpellsAsThoughFlash {
-                predicate: CardPredicate {
-                    card_type: Some(CardType::Creature),
-                    ..Default::default()
-                },
+                predicate: CardPredicate::card_type(CardType::Creature),
                 owned,
                 condition: None,
             };

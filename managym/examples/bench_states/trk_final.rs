@@ -143,7 +143,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
         let Some(object) = state.permanents[id].as_ref().map(|p| p.object) else {
             continue;
         };
-        let name = state[object].name.clone();
+        let name = state[object].name.to_string();
         let p = state.permanents[id].as_mut().unwrap();
         p.without_continuous_control = false;
         match recipe.state.as_str() {

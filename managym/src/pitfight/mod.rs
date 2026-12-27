@@ -348,7 +348,7 @@ impl FightResult {
             let Some(kind) = UpgradeKind::VARIANTS
                 .iter()
                 .copied()
-                .find(|kind| kind.card_name() == object.name)
+                .find(|kind| object.name == kind.card_name())
             else {
                 continue;
             };

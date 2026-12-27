@@ -332,7 +332,7 @@ fn genesis_wave_simultaneous_entry_and_graveyard_rest() {
 
     let names: Vec<_> = offered_cards(&s)
         .into_iter()
-        .map(|id| s.game().state[id].name.clone())
+        .map(|id| s.game().state[id].name.to_string())
         .collect();
     assert_eq!(names.len(), 3);
     assert!(names.iter().any(|n| n == "Impact Tremors"));

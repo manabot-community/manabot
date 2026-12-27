@@ -466,10 +466,7 @@ fn known_decklist_keeps_reveal_until_cards_put_back_in_random_order() {
     game.run_frame(EffectFrame::new(
         OWNER,
         vec![Effect::reveal_until_to(
-            CardPredicate {
-                named: Some("Forest".into()),
-                ..Default::default()
-            },
+            CardPredicate::default().with(|fields| fields.named = Some("Forest".into())),
             ZoneType::Hand,
         )],
     ));
@@ -1166,7 +1163,9 @@ fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
 
         let mut expected = BTreeMap::new();
         for &object in &hand {
-            *expected.entry(game.state[object].name.clone()).or_default() += 1;
+            *expected
+                .entry(game.state[object].name.to_string())
+                .or_default() += 1;
         }
         let known = game.known_decklist(VIEWER).unwrap();
         assert_eq!(known.known_main, expected);

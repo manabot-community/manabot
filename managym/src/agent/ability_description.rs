@@ -246,9 +246,9 @@ fn trigger_description(
             match event {
                 TriggerCarrier::Madness => Some("Madness".into()),
                 TriggerCarrier::Delayed => Some("delayed ability".into()),
-                TriggerCarrier::DungeonRoom(dungeon, room) => {
-                    dungeon.room(room).map(|room| room.name.into())
-                }
+                TriggerCarrier::DungeonRoom(dungeon, room) => default_content_pack()
+                    .dungeon_room(dungeon, room)
+                    .map(|room| room.name.into()),
                 _ => None,
             },
             TriggerText {
@@ -568,11 +568,8 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             let who = subject_description(subject, attached);
             let enters = if *or_enters { "enters or " } else { "" };
             let into = into.as_ref().map_or_else(String::new, |predicate| {
-                if let Some(name) = &predicate.named {
-                    let named = CardPredicate {
-                        named: Some(name.clone()),
-                        ..Default::default()
-                    };
+                if let Some(name) = &predicate.fast().named {
+                    let named = CardPredicate::default().with(|fields| fields.named = Some(*name));
                     if *predicate == named {
                         return format!(" into {name}");
                     }
@@ -1560,10 +1557,8 @@ fn additional_cost_name(kind: AdditionalCostKind) -> &'static str {
 
 fn solved_source(predicate: &CardPredicate) -> bool {
     *predicate
-        == (CardPredicate {
-            designation: Some(crate::state::permanent::Designation::Solved),
-            ..Default::default()
-        })
+        == (CardPredicate::default()
+            .with(|fields| fields.designation = Some(crate::state::permanent::Designation::Solved)))
 }
 
 fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
@@ -1890,16 +1885,16 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             }
             Condition::SourceMatches(predicate) => {
                 if let Some(keyword) = predicate
+                    .fast()
                     .keyword
                     .filter(|&k| *predicate == CardPredicate::keyword(k))
                 {
                     return format!("this doesn't have {}", keyword.printed());
                 }
                 if *predicate
-                    == (CardPredicate {
-                        counters: crate::state::predicate::CounterPresence::Absent,
-                        ..Default::default()
-                    })
+                    == (CardPredicate::default().with(|fields| {
+                        fields.counters = crate::state::predicate::CounterPresence::Absent
+                    }))
                 {
                     return "this has a counter on it".into();
                 }
@@ -2132,7 +2127,7 @@ fn countered_exile_description(exile_if: Option<&CardPredicate>) -> String {
 }
 
 pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
-    let CardPredicate {
+    let crate::state::predicate::WirePredicate {
         source_relation,
         named,
         keyword,
@@ -2178,7 +2173,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         max_power_plus_toughness,
         toughness_greater_than_power,
         attacked_this_turn,
-        dealt_damage_this_turn,
+        was_dealt_damage_this_turn,
         has_dealt_damage_this_turn,
         counter_put_by_you_this_turn,
         crewed_source_this_turn,
@@ -2189,7 +2184,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         modified,
         min_mana_value,
         max_mana_value,
-    } = p;
+    } = &p.wire();
     let mut terms = Vec::new();
     if *tapped {
         terms.push("tapped".into());
@@ -2356,7 +2351,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     if *attacked_this_turn {
         terms.push("that attacked this turn".into());
     }
-    if *dealt_damage_this_turn {
+    if *was_dealt_damage_this_turn {
         terms.push("that was dealt damage this turn".into());
     }
     if *has_dealt_damage_this_turn {
@@ -2474,14 +2469,12 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
 }
 
 fn exclusion_description(excluded: &CardPredicate) -> String {
-    if !excluded.colors_any.is_empty()
+    let w = excluded.wire();
+    if !w.colors_any.is_empty()
         && *excluded
-            == (CardPredicate {
-                colors_any: excluded.colors_any.clone(),
-                ..Default::default()
-            })
+            == (CardPredicate::default().with(|fields| fields.colors_any = w.colors_any.clone()))
     {
-        match excluded.colors_any.as_slice() {
+        match w.colors_any.as_slice() {
             [color] => return format!("non{}", color_word(*color)),
             colors if colors == Color::COLORS => return "colorless".into(),
             _ => {}
@@ -2490,17 +2483,17 @@ fn exclusion_description(excluded: &CardPredicate) -> String {
     if *excluded == CardPredicate::token() {
         return "nontoken".into();
     }
-    if let Some(kind) = excluded.card_type {
+    if let Some(kind) = w.card_type {
         if *excluded == CardPredicate::card_type(kind) {
             return format!("non{}", card_type(kind));
         }
     }
-    if let Some(kind) = &excluded.subtype {
+    if let Some(kind) = &w.subtype {
         if *excluded == CardPredicate::subtype(kind) {
             return format!("non-{kind}");
         }
     }
-    if let Some(kind) = &excluded.supertype {
+    if let Some(kind) = &w.supertype {
         if *excluded == CardPredicate::supertype(kind) {
             return format!("non{kind}");
         }
@@ -5254,8 +5247,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ChangeSpeed { player, delta, .. } if *delta >= 0 => format!("Increase {} speed by {delta}", possessive(&player_description(triggering, player))),
         ChangeSpeed { player, delta, .. } => format!("Decrease {} speed by {}", possessive(&player_description(triggering, player)), -(*delta as i32)),
         VentureIntoTheDungeon => "Venture into the dungeon".into(),
-        EnterRoom { dungeon, room: 0 } => format!("Enter {} ({})", dungeon.name(), dungeon.room(0).map_or("a room", |room| room.name)),
-        EnterRoom { dungeon, room } => format!("Enter {}", dungeon.room(*room).map_or("a room", |room| room.name)),
+        EnterRoom { dungeon, room: 0 } => format!("Enter {} ({})", dungeon.name(), default_content_pack().dungeon_room(*dungeon, 0).map_or("a room", |room| room.name)),
+        EnterRoom { dungeon, room } => format!("Enter {}", default_content_pack().dungeon_room(*dungeon, *room).map_or("a room", |room| room.name)),
         Fight { first, second } => format!("{} fights {}", selector_description(triggering, first), selector_description(triggering, second)),
         ShuffleIntoLibrary { player: PlayerSelector::You, what } => format!("Shuffle {} into your library", selector_description(triggering, what)),
         ShuffleIntoLibrary { player, what } => format!(
@@ -6755,7 +6748,7 @@ mod tests {
     #[test]
     fn dungeon_room_text_names_the_dungeon_and_room() {
         use crate::state::dungeon::DungeonId::LostMineOfPhandelver as lost_mine;
-        let entrance = lost_mine.room(0).unwrap().name;
+        let entrance = "Cave Entrance";
         assert_eq!(
             effect_description(
                 TriggerText::symbolic("permanent"),
@@ -7264,10 +7257,9 @@ mod tests {
             predicate_description(&ground_creature, "permanent"),
             "creature without flying"
         );
-        let unrelated = CardPredicate::excluding(CardPredicate {
-            keyword: Some(Keyword::Flying),
-            ..CardPredicate::creature()
-        });
+        let unrelated = CardPredicate::excluding(
+            CardPredicate::creature().with(|fields| fields.keyword = Some(Keyword::Flying)),
+        );
         assert_eq!(
             predicate_description(&unrelated, "permanent"),
             "not (flying creature) permanent"
@@ -7291,7 +7283,7 @@ mod tests {
             "any_of": [{"mana_cost": ManaCost::parse("{0}")}, {"mana_cost": ManaCost::parse("{1}")}],
         })).unwrap();
         assert_eq!(
-            predicate_description(&predicate.any_of[0], "card"),
+            predicate_description(&predicate.any_of()[0], "card"),
             "card with mana cost {0}"
         );
         let description = predicate_description(&predicate, "card");
@@ -7304,10 +7296,8 @@ mod tests {
 
     #[test]
     fn predicate_description_names_the_mana_symbol() {
-        let predicate = CardPredicate {
-            has_mana_symbol: Some(Color::Blue),
-            ..CardPredicate::noncreature()
-        };
+        let predicate =
+            CardPredicate::noncreature().with(|fields| fields.has_mana_symbol = Some(Color::Blue));
         assert_eq!(
             predicate_description(&predicate, "spell"),
             "noncreature spell with one or more blue mana symbols in its mana cost"
@@ -7772,10 +7762,7 @@ mod tests {
             (
                 TriggerCondition::BecomesBlocked {
                     subject: TriggerSubject::This,
-                    by: Some(CardPredicate {
-                        colors_any: vec![Color::White],
-                        ..Default::default()
-                    }),
+                    by: Some(CardPredicate::default().with(|fields| fields.colors_any = vec![Color::White])),
                 },
                 "Whenever this becomes blocked by a white creature",
             ),
@@ -7921,10 +7908,7 @@ mod tests {
                     first_this_turn: false,
                     who: Actor::You,
                     kind: None,
-                    subject: TriggerSubject::you_control(CardPredicate {
-                        subtypes_any: Box::new(["Goblin".into(), "Orc".into()]),
-                        ..Default::default()
-                    }),
+                    subject: TriggerSubject::you_control(CardPredicate::default().with(|fields| fields.subtypes_any = Box::new(["Goblin".into(), "Orc".into()]))),
                     per: managym_state::ability::Per::Object,
                 },
                 "Whenever you put one or more counters on a (Goblin or Orc) permanent you control",
@@ -8148,10 +8132,8 @@ mod tests {
             ),
             "its alternative cost was paid"
         );
-        let predicate = CardPredicate {
-            cast_with: Some(PlayKeyword::AlternativeCost),
-            ..Default::default()
-        };
+        let predicate = CardPredicate::default()
+            .with(|fields| fields.cast_with = Some(PlayKeyword::AlternativeCost));
         assert_eq!(
             predicate_description(&predicate, "spell"),
             "spell that was cast for its alternative cost"
