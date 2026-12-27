@@ -1,15 +1,15 @@
-<h1>Card &amp; Concept Review — Cube Staples 21 (17 Green Cards after Squandered Resources Deferral)</h1>
+<h1>Card &amp; Concept Review (Pass 2) — Cube Staples 21 (17 Green Cards)</h1>
 
-<p><strong>Area &amp; setup:</strong> Managym rules engine, card catalog, Scryfall printing fixture, Oracle rulings ledgers, and cross-consumer projections (<code>Observation</code>, <code>PolicyInput</code>, <code>text_observation</code>, Academy) on a two-seat duel setup (local <code>mini-heart</code> checkout serving human play in Academy and neural/heuristic agents via the Python extension) for the 17 surviving cube-staple enchantments after operator-approved deferral of <code>Squandered Resources</code>.</p>
+<p><strong>Area &amp; setup:</strong> Managym rules engine, card catalog, Scryfall printing fixture, Oracle rulings ledgers, and cross-consumer projections (<code>Observation</code>, <code>PolicyInput</code>, <code>text_observation</code>, Academy) on a two-seat duel setup (local <code>mini-heart</code> checkout serving human play in Academy and neural/heuristic agents via the Python extension) for the 17 cube-staple enchantments after operator-approved deferral of <code>Squandered Resources</code>.</p>
 
-<h2>Prior review targets (all 5 code targets met; handoff target exposed 3 blockers)</h2>
+<h2>Prior review targets (3 of 5 met; 2 remain open)</h2>
 
 <ul>
-  <li><strong>Target 1 (Met):</strong> Duplicate <code>Condition::IsMonarch</code> deleted; all three Courts use <code>Condition::Monarch { who: "You" }</code> with <code>set_monarch</code> bumping <code>speed_and_step</code> and <code>facts.rs</code> marking <code>FactMask::SPEED</code>.</li>
-  <li><strong>Target 2 &amp; 3 (Superseded by operator deferral):</strong> <code>Squandered Resources</code> was removed from cards, printings, rulings, tests, and <code>.lf/scratch/batch.tsv</code> (commit <code>222ff0163</code>) per the Dec 26 operator decision after seeded QA hit a <code>CoupledSearch::visit_board</code> hang on Blood Moon boards — <strong>but its engine <code>PaidCouldProduce</code> code was left behind unexercised</strong> (new target 2 below).</li>
-  <li><strong>Target 4 (Met; minor hexproof witness gap):</strong> <code>mat.json</code> wraps Calix's <code>MayOnceEachTurn</code> in <code>If(Compare(Objects &gt;= 1))</code>, and <code>mat.rs</code> tests legendary-only no-offer, declining first simultaneous trigger, equipped-only negative, and enchanted-Calix single trigger; <code>calix_copy_of_an_aura_attaches_without_targeting</code> still uses a non-hexproof <code>Gray Ogre</code> despite its CR 303.4f comment.</li>
-  <li><strong>Target 5 (Partially met):</strong> <code>SourceRelation::ManaValueAtMostYourLands</code> appended at the end of <code>SourceRelation</code>; cap-reset test and Static Prison <code>{E}{E}</code> assertion added; XMage <code>FiresOfInventionTest</code> opponent-exiled-card and <code>CastDuringResolution</code> witnesses still missing.</li>
-  <li><strong>Target 6 (Unmet — CI failure found):</strong> <code>tests/infra/test_check_scryfall.py</code> fails on <code>token.everywhere</code>'s <code>type_line</code>; <code>mh3.static_prison</code> marks an already-tested energy ruling hash (<code data-no-check>d6e868b6fd77</code>) as <code>out-of-scope</code>; seeded QA has not been re-run on the 17-card batch after removing <code>Squandered Resources</code>.</li>
+  <li><strong>Target 1 (Met):</strong> Added <code data-no-check>6b76b7a4-f398-4bb4-833e-97ec0d4e581a</code> (<code>tdsk #16</code>) <code>type_line</code> exception in <code>managym/tests/fixtures/scryfall_exceptions.json</code> (<code>12faa6fee</code>). <code>tests/infra/test_check_scryfall.py</code> passes (36/36).</li>
+  <li><strong>Target 2 (Met):</strong> Cleanly reverted all orphaned <code>PaidCouldProduce</code> engine/state hunks across 9 files (<code>12faa6fee</code>); zero residue remains in <code>managym/src</code>, <code>managym/state</code>, or <code>managym/cards</code>, while preserving <code>Condition::Monarch</code> invalidation, <code>SourceRelation::ManaValueAtMostYourLands</code>, and the <code>PlayCost::Normal</code> guard.</li>
+  <li><strong>Target 3 (Met):</strong> Updated <code>mh3.static_prison</code> ruling <code data-no-check>d6e868b6fd77</code> in <code>mh3.jsonl</code> to <code>tested</code> via <code>cards::kld::attune_with_aether::energy_persists_across_steps_and_turns</code> (<code>12faa6fee</code>). <code>rulings_census.py</code> across all 13 touched sets reports 0 missing / 0 stale, and all 5 remaining branch-added <code>out-of-scope</code> rows are strictly multiplayer monarch turn-order departure (3) or physical/symbol notes (2).</li>
+  <li><strong>Target 4 (Unmet — 1 vacuous test, 1 skipped XMage witness):</strong> <code>mat.rs::calix_copy_of_an_aura_attaches_without_targeting</code> now attaches to an opponent's hexproof <code>Slippery Bogle</code> (met). However, <code>eld.rs::fires_of_invention_cap_blocks_a_cascade_cast_during_resolution</code> is vacuous (it neither pins a cheaper card nor asserts no <code>CastDuringResolution</code> decision was offered; <code>settle()</code> silently clicks <code>Action::Decline</code> and exits with an empty stack), and the XMage opponent-exiled-card witness was skipped despite <code>robber_attacks</code> already existing in the same file (<code>eld.rs:2882</code>).</li>
+  <li><strong>Target 5 (Unmet — stale extension binary &amp; unrun post-revert QA/clippy/pytest):</strong> Verified green in Rust: <code>fmt</code>, <code>catalog</code> (66), <code>observability</code> (120), <code>printings</code> (4), <code>conformance_tests</code> (6), <code>rules_tests</code> (6), and all 17 batch card modules (<code>a_c</code> 8, <code>d_g</code> 18, <code>m</code> 16, <code>n_r</code> 1, <code>s_z</code> 9, <code>tle</code> 1). Still stale/unrun after <code>12faa6fee</code>: <code>managym/_managym.cpython-313-darwin.so</code> is still from <code>21:19</code> (pre-revert), workspace <code>clippy</code> has not been re-run, Python projection tests have not been run against a rebuilt <code>.so</code>, and bounded foreground seeded <code>Auto</code>/<code>Manual</code> QA has not been run on the 17-card batch.</li>
 </ul>
 
 <h2>Domain vs. code concepts</h2>
@@ -24,90 +24,56 @@
   </thead>
   <tbody>
     <tr>
-      <td><strong>CR 106.7 / 608.2h — Producible mana of a paid permanent</strong> (<code>Squandered Resources</code>, deferred)</td>
-      <td><code>ManaTypeSource::PaidCouldProduce(How)</code>, <code>PaymentReceipt::producible_mana</code> (serialized <code>u8</code>), <code>output_depends_on_cost_paid()</code>, <code>flow/mana.rs</code>, <code>flow/mana/coupled.rs</code>, <code>ability_description.rs</code>, <code>compiler/facts.rs</code></td>
-      <td><strong>Mismatch (orphaned dead engine code + hot-path leak):</strong> Zero catalog cards and zero tests exercise any of these 9 engine/state files now that <code>Squandered Resources</code> is deferred. Worse, <code>complete_mana_upfront</code> (<code>mana.rs:9367-9397</code>) now clones <code>activation.chosen</code> into <code>PendingManaOutput.spent</code> on every non-exile mana activation (and discards <code>paid_producible</code> if <code>exile.is_some()</code>), <code>Paid.producible_mana</code> adds an untested serialized field to <code>0.4.x</code>, <code>ability_description.rs</code> hardcodes <code>"a land"</code>, and <code>coupled.rs</code> carries half of the unfinished Blood Moon hang fix. Revert cleanly and land with the dedicated <code>Squandered Resources</code> Task.</td>
-    </tr>
-    <tr>
-      <td><strong>CR 111.3 / 305.6 — Creator-defined Everywhere token</strong> (<code>Overlord of the Hauntwoods</code>)</td>
-      <td><code>token.everywhere</code> in <code>tokens.json</code> (5 basic land subtypes + <code>ChooseOne</code> WUBRG) vs. Scryfall <code>tdsk #16</code> (<code>type_line: "Token Land"</code>)</td>
-      <td><strong>Mismatch (missing Scryfall exception — CI red):</strong> Engine definition is CR-faithful (matching <code>iko.indatha_triome</code> and the 2024-09-20 WotC ruling), while paper <code>tdsk #16</code> prints the five land types in the text box rather than the type line. Missing exception in <code>scryfall_exceptions.json</code> causes <code>tests/infra/test_check_scryfall.py</code> to fail.</td>
-    </tr>
-    <tr>
       <td><strong>CR 118.9 / 601.3 — Free alternative cost bounded by your lands</strong> (<code>Fires of Invention</code>)</td>
       <td><code>SourceRelation::ManaValueAtMostYourLands</code> (appended) + <code>PredicateSource::lands_you_control</code> + <code>StaticAbility::PlayerHas</code> + <code>play.rs</code> non-<code>Normal</code> <code>PlayCost</code> exclusion</td>
-      <td><strong>Aligned (2 XMage witnesses missing):</strong> Core rule, cross-zone casting, and CR 118.9a non-<code>Normal</code> permission exclusion match the CR. Add <code>eld.rs</code> tests for casting an opponent's exiled card (counting Fires' controller's lands) and blocking <code>CastDuringResolution</code> on opponent's turn / after 2 spells.</td>
+      <td><strong>Engine aligned; 2 witnesses incomplete:</strong> Engine semantics and cross-zone exclusion match the CR. Fix the vacuous cascade test in <code>eld.rs</code> and add the opponent-exiled-card land-count witness via <code>eld.rs::robber_attacks</code>.</td>
     </tr>
     <tr>
-      <td><strong>CR 726.1 / CR 303.4 / Composing enchantments</strong> (3 Courts, Calix, Blood Moon, Courser, Glyph Elemental, Static Prison, 3 Overlords, Fire Nation Occupation, Up the Beanstalk, Spirited Companion, Aphemia, Bitter Reunion)</td>
-      <td>Unified <code>Condition::Monarch</code>, <code>CardPredicate::enchanted</code> (unified with <code>main</code>), existing AST verbs</td>
-      <td><strong>Aligned (1 ruling ledger defect):</strong> <code>coverage.py</code> (17/17 ready), <code>catalog</code> (66), <code>observability</code> (120), <code>conformance_tests</code> (6), <code>rules_tests</code> (6), <code>printings</code> (4), <code>judge_qa</code> (0 missing), and <code>public_api</code> all pass. One ruling audit defect: <code>mh3.static_prison</code> marks already-tested shared hash <code data-no-check>d6e868b6fd77</code> as <code>out-of-scope</code> instead of linking <code>cards::kld::attune_with_aether::energy_persists_across_steps_and_turns</code>.</td>
+      <td><strong>CR 726.1 — Monarch designation</strong> (<code>Court of Garenbrig</code>, <code>Court of Bounty</code>, <code>Court of Grace</code>)</td>
+      <td>Unified <code>Condition::Monarch { who }</code> with <code>set_monarch</code> bumping <code>speed_and_step</code> and <code>facts.rs</code> marking <code>FactMask::SPEED</code></td>
+      <td><strong>Aligned:</strong> One AST variant, cache invalidation wired, all 11 Court tests green across <code>cmr</code> and <code>woc</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>CR 303.4 / 303.4f — Enchanted predicate &amp; Aura token copy</strong> (<code>Calix, Guided by Fate</code>)</td>
+      <td><code>CardPredicate::enchanted</code> + <code>If(Controls(nonlegendary enchantment))</code> guarding <code>MayOnceEachTurn</code></td>
+      <td><strong>Aligned:</strong> All 12 Calix tests green, including CR 303.4f non-targeting copy attachment onto opponent's hexproof <code>Slippery Bogle</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>CR 111.3 / Composing enchantments</strong> (Blood Moon, Courser, Glyph Elemental, Static Prison, 3 Overlords + <code>token.everywhere</code>, Fire Nation Occupation, Up the Beanstalk, Spirited Companion, Aphemia, Bitter Reunion)</td>
+      <td>Existing shared AST verbs + <code>tdsk #16</code> creator-defined exception in <code>scryfall_exceptions.json</code></td>
+      <td><strong>Aligned (extension rebuild &amp; QA pending):</strong> All Rust catalog, observability, printings, conformance, rules, and batch tests pass; rebuild <code>_managym*.so</code> so Python projections and seeded QA exercise the post-revert engine binary.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatches &amp; recommendations</h2>
+<h2>Biggest mismatch &amp; recommendation</h2>
 
-<h3>1. Orphaned <code>PaidCouldProduce</code> mechanism left behind across 9 engine/state files</h3>
+<h3>Vacuous <code>CastDuringResolution</code> witness &amp; skipped opponent-exile witness in <code>eld.rs</code></h3>
 
-<p>Commit <code>222ff0163</code> removed <code>Squandered Resources</code> and its tests, leaving <code>PaidCouldProduce</code> with zero callers, zero tests, an untested serialized field on <code>Paid</code>, and a hot-path regression in <code>complete_mana_upfront</code> that clones <code>activation.chosen</code> on every ordinary mana ability.</p>
-
-<lf-component name="before-after">
-  <div slot="before">
-    <p><strong>Current (unexercised mechanism + hot-path clone in <code>mana.rs</code> &amp; wire field in <code>payment.rs</code>):</strong></p>
-    <lf-file path="managym/src/flow/mana.rs" lines="9362-9400"></lf-file>
-    <lf-file path="managym/state/src/payment.rs" lines="200-224"></lf-file>
-  </div>
-  <div slot="after">
-    <p><strong>Recommended (revert orphaned mechanism; land it with <code>Squandered Resources</code> + hang fix):</strong></p>
-    <pre><code>// Restore complete_mana_upfront to zero-cost PaymentReceipt::default() when exile is None
-// Remove unused ManaTypeSource::PaidCouldProduce(How), Paid::producible_mana,
-// ActivatedAbilityDefinition::output_depends_on_cost_paid(), ManaTypeSet::from_bits,
-// paid_land_verb, and coupled.rs paid_land_types until the dedicated Squandered Resources Task.</code></pre>
-  </div>
-</lf-component>
-
-<h3>2. <code>token.everywhere</code> fails <code>tests/infra/test_check_scryfall.py</code></h3>
-
-<p>Paper <code>tdsk #16</code> omits the five basic land types from its printed type line and states them in its oracle text, so <code>test_native_catalog_face_join_and_snapshot_agreement</code> fails until the creator-defined token override is recorded in <code>scryfall_exceptions.json</code>.</p>
+<p><code>fires_of_invention_cap_blocks_a_cascade_cast_during_resolution</code> calls <code>settle(&amp;mut s)</code>, which silently picks <code>Action::Decline</code> on any optional decision and drains the stack, so <code>assert_eq!(stack_objects.len(), 0)</code> passes even if Fires failed to block Cascade's <code>CastDuringResolution</code> offer. Meanwhile, the opponent-exiled-card test was skipped despite <code>robber_attacks</code> living at <code>eld.rs:2882</code>.</p>
 
 <lf-component name="before-after">
   <div slot="before">
-    <p><strong>Current (<code>tdsk.jsonl</code> has <code>"Token Land"</code>, no entry in <code>scryfall_exceptions.json</code>):</strong></p>
-    <lf-file path="managym/tests/fixtures/scryfall_cards/tdsk.jsonl" lines="1-9"></lf-file>
+    <p><strong>Current (vacuous assertion after <code>settle()</code> in <code>eld.rs</code>):</strong></p>
+    <lf-file path="managym/cards/tests/cards/eld.rs" lines="4070-4090"></lf-file>
   </div>
   <div slot="after">
-    <p><strong>Recommended (record CR 111.3 creator-defined exception in <code>scryfall_exceptions.json</code>):</strong></p>
-    <pre><code data-no-check>"6b76b7a4-f398-4bb4-833e-97ec0d4e581a": {
-  "type_line": {
-    "engine": "Token Land — Plains Island Swamp Mountain Forest",
-    "scryfall": "Token Land",
-    "reason": "CR 111.3 / WotC ruling 2024-09-20: Overlord of the Hauntwoods creates a land token that is every basic land type; printed tdsk #16 lists the five basic land types in oracle text instead of the type line."
-  }
-}</code></pre>
-  </div>
-</lf-component>
-
-<h3>3. <code>mh3.static_prison</code> marks already-tested ruling <code data-no-check>d6e868b6fd77</code> as <code>out-of-scope</code></h3>
-
-<lf-component name="before-after">
-  <div slot="before">
-    <p><strong>Current (<code>mh3.jsonl</code>):</strong></p>
-    <lf-file path="managym/tests/fixtures/oracle_rulings/mh3.jsonl" lines="268-277"></lf-file>
-  </div>
-  <div slot="after">
-    <p><strong>Recommended (link existing shared witness, matching <code>kld.attune_with_aether</code> &amp; <code>mh3.wrath_of_the_skies</code>):</strong></p>
-    <pre><code data-no-check>{"card":"mh3.static_prison","published_at":"2024-06-07","ruling_hash":"d6e868b6fd77","status":"tested","test":"cards::kld::attune_with_aether::energy_persists_across_steps_and_turns","summary":"Energy counters are not mana and persist across steps and turns."}</code></pre>
+    <p><strong>Recommended (pin cascade hit, assert no non-priority offer while stack resolves, verify permanent counts):</strong></p>
+    <pre><code>// Pin a cheaper nonland (Gray Ogre) on top of library, cast Gray Ogre #1 and settle,
+// cast Bloodbraid Elf (spell #2), then pass priority strictly while stack is non-empty:
+// assert_eq!(s.action_space().kind, ActionSpaceKind::Priority, "no CastDuringResolution offer");
+// assert_eq!(s.battlefield_permanents_named(0, "Bloodbraid Elf").len(), 1);
+// assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+// Plus: use robber_attacks (eld.rs:2882) to exile opponent's 4-MV card with opponent at 4+ lands
+// and Fires' controller at 3 -&gt; 4 lands to prove Fires counts its controller's lands.</code></pre>
   </div>
 </lf-component>
 
 <h2>Findings &amp; open questions</h2>
 
 <ul>
-  <li><strong>[This work — tiny, CI blocker]</strong> Add <code>token.everywhere</code> (<code data-no-check>6b76b7a4-f398-4bb4-833e-97ec0d4e581a</code>) <code>type_line</code> exception to <code>managym/tests/fixtures/scryfall_exceptions.json</code> so <code>tests/infra/test_check_scryfall.py</code> passes.</li>
-  <li><strong>[This work — small]</strong> Revert the orphaned, untested <code>PaidCouldProduce</code> engine code across 9 files (<code>state/src/{ability,card,mana,payment}.rs</code>, <code>src/{agent/ability_description,compiler/facts,flow/mana,flow/mana/coupled,flow/statics}.rs</code>) so this PR ships no dead AST variants, no unexercised serialized field on <code>Paid</code>, and no <code>activation.chosen</code> clone on ordinary mana abilities.</li>
-  <li><strong>[This work — tiny]</strong> Update <code>mh3.static_prison</code> ruling <code data-no-check>d6e868b6fd77</code> in <code>mh3.jsonl</code> from <code>out-of-scope</code> to <code>tested</code> via <code>cards::kld::attune_with_aether::energy_persists_across_steps_and_turns</code>.</li>
-  <li><strong>[This work — small]</strong> Close the two remaining witness gaps: XMage <code>FiresOfInventionTest</code> opponent-exiled-card + <code>CastDuringResolution</code> witnesses in <code>eld.rs</code>, and a real hexproof host in <code>mat.rs::calix_copy_of_an_aura_attaches_without_targeting</code>; then rebuild the extension and run full handoff checks + bounded seeded QA on the 17 cards.</li>
-  <li><strong>[Separate outcome — operator-approved follow-up]</strong> Single-card Task for <code>Squandered Resources</code> (<code data-no-check>620d0572-6d22-43e2-83a9-000e605c8a2b</code>) with <code>PaidCouldProduce</code> and the <code>CoupledSearch::visit_board</code> Blood Moon/Calix/Fires hang fix (Auto seed 5 step 131).</li>
-  <li><strong>[Deferred notes]</strong> <code>layers.rs::Eval::predicate_source</code> passes <code>lands_you_control: None</code>; <code>eld.rs</code> X-spell paid-vs-free witness (covered generically by <code>fra::omnipresence_free_cast_fixes_x_at_zero_even_with_mana_available</code>); <code>dsk.rs</code> Overlord attack-trigger witnesses; <code>bng.rs</code> Courser opponent-visibility witness; <code>scripts/card_tests.py</code> (requires <code>cargo-nextest</code>, run in CI).</li>
+  <li><strong>[This work — small]</strong> Replace the vacuous cascade test in <code>managym/cards/tests/cards/eld.rs</code> with a strict no-offer witness and add the opponent-exiled-card land-count witness using <code>eld.rs::robber_attacks</code>.</li>
+  <li><strong>[This work — small]</strong> Rebuild <code>managym/_managym*.so</code> (currently stale from <code>21:19</code> before <code>12faa6fee</code>), run workspace <code>clippy</code>, verify the Python projection suite against the rebuilt extension, and run bounded foreground seeded <code>Auto</code>/<code>Manual</code> QA on the 17 surviving cards.</li>
+  <li><strong>[Separate outcome — operator-approved follow-up]</strong> Single-card Task for <code>Squandered Resources</code> (<code data-no-check>620d0572-6d22-43e2-83a9-000e605c8a2b</code>) + <code>PaidCouldProduce</code> + <code>CoupledSearch::visit_board</code> Blood Moon/Calix/Fires hang (Auto seed 5 step 131).</li>
+  <li><strong>[Deferred notes]</strong> <code>layers.rs::Eval::predicate_source</code> passes <code>lands_you_control: None</code>; <code>eld.rs</code> X-spell paid-vs-free witness; <code>dsk.rs</code> Overlord attack-trigger witnesses; <code>bng.rs</code> Courser opponent-visibility witness; <code>scripts/card_tests.py</code> (requires <code>cargo-nextest</code>, run in CI).</li>
 </ul>

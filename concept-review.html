@@ -3,39 +3,37 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Card &amp;amp; Concept Review — Cube Staples 21 (17 Green Cards after Squandered Resources Deferral)</title>
+<title>Card &amp;amp; Concept Review (Pass 2) — Cube Staples 21 (17 Green Cards)</title>
 <style>
-/* Default review page theme tokens (light and dark).
- * Override per repository in `.lf/theme.css` (CSS custom properties only). */
+/* Written by scripts/theme_catalogue.py from Loopflow Light and Loopflow Dark. Do not edit.
+ * Override individual properties in .lf/theme.css. */
 :root {
-  --lf-bg: #faf8f5;
-  --lf-surface: #fffdf9;
-  --lf-surface-muted: #f3eee7;
-  --lf-surface-element: #ece6dd;
-  --lf-border: #e6dfd6;
-  --lf-border-strong: #d6ccc0;
-  --lf-text: #2a2624;
-  --lf-text-secondary: #5f5752;
-  --lf-text-tertiary: #65605d;
-  --lf-accent: #722f37;
-  --lf-accent-hover: #5e2630;
-  --lf-accent-text: #faf8f5;
-  --lf-working-ink: #2f629f;
-  --lf-working-fill: #d5dde6;
-  --lf-warning-ink: #7f5a19;
-  --lf-warning-fill: #e4dccd;
-  --lf-failure-ink: #a64038;
-  --lf-failure-fill: #ecd9d5;
-  --lf-success-ink: #386c48;
-  --lf-success-fill: #d7dfd6;
-  --lf-highlight: rgba(114, 47, 55, 0.14);
-  --lf-highlight-active: rgba(114, 47, 55, 0.28);
-  --lf-highlight-line: rgba(114, 47, 55, 0.45);
-  --lf-shadow: 0 8px 26px rgba(42, 38, 36, 0.14);
-  --lf-shadow-sm: 0 3px 12px rgba(42, 38, 36, 0.08);
-  --lf-bubble-bg: #24201e;
-  --lf-bubble-text: #faf8f5;
-  --lf-bubble-border: #3a3430;
+  --lf-bg: #ffffff;
+  --lf-surface: #ffffff;
+  --lf-surface-muted: #f3f3f1;
+  --lf-surface-element: #e9e9e6;
+  --lf-border: #e8e8e5;
+  --lf-border-strong: #d9d9d5;
+  --lf-text: #171615;
+  --lf-text-secondary: #565551;
+  --lf-text-tertiary: #666562;
+  --lf-accent: #8b1e2d;
+  --lf-accent-hover: #781a27;
+  --lf-accent-text: #ffffff;
+  --lf-accent-ink: #8b1e2d;
+  --lf-working-ink: #3d5a78;
+  --lf-working-fill: #dce7f2;
+  --lf-warning-ink: #7a5200;
+  --lf-warning-fill: #f9e9c9;
+  --lf-failure-ink: #b3261e;
+  --lf-failure-fill: #f9d6d4;
+  --lf-success-ink: #2c6b3f;
+  --lf-success-fill: #d5ecdc;
+  --lf-highlight: rgba(139, 30, 45, 0.14);
+  --lf-highlight-active: rgba(139, 30, 45, 0.28);
+  --lf-highlight-line: rgba(139, 30, 45, 0.45);
+  --lf-shadow: 0 8px 26px rgba(0, 0, 0, 0.14);
+  --lf-shadow-sm: 0 3px 12px rgba(0, 0, 0, 0.08);
   --lf-font-serif: "Old Standard TT", Georgia, "Times New Roman", serif;
   --lf-font-sans: "Atkinson Hyperlegible Next", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --lf-font-mono: "Spline Sans Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
@@ -43,34 +41,32 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --lf-bg: #181615;
-    --lf-surface: #201d1b;
-    --lf-surface-muted: #282422;
-    --lf-surface-element: #312c29;
-    --lf-border: #38322e;
-    --lf-border-strong: #4a423d;
-    --lf-text: #efeae4;
-    --lf-text-secondary: #b9afa6;
-    --lf-text-tertiary: #8f857d;
-    --lf-accent: #c96b76;
-    --lf-accent-hover: #d8838d;
-    --lf-accent-text: #181615;
-    --lf-working-ink: #7eb2f0;
-    --lf-working-fill: #203147;
-    --lf-warning-ink: #e0b25c;
-    --lf-warning-fill: #3d311c;
-    --lf-failure-ink: #e67c73;
-    --lf-failure-fill: #452422;
-    --lf-success-ink: #7cc490;
-    --lf-success-fill: #213828;
-    --lf-highlight: rgba(201, 107, 118, 0.22);
-    --lf-highlight-active: rgba(201, 107, 118, 0.38);
-    --lf-highlight-line: rgba(201, 107, 118, 0.65);
+    --lf-bg: #2b2d30;
+    --lf-surface: #323437;
+    --lf-surface-muted: #383a3d;
+    --lf-surface-element: #3e4144;
+    --lf-border: #4b4c4d;
+    --lf-border-strong: #646464;
+    --lf-text: #f5f1ea;
+    --lf-text-secondary: #c9c6c1;
+    --lf-text-tertiary: #bab9b7;
+    --lf-accent: #8a3a44;
+    --lf-accent-hover: #722f37;
+    --lf-accent-text: #faf8f5;
+    --lf-accent-ink: #eba8ac;
+    --lf-working-ink: #adbcca;
+    --lf-working-fill: #3e454b;
+    --lf-warning-ink: #dab979;
+    --lf-warning-fill: #4b463d;
+    --lf-failure-ink: #f6a493;
+    --lf-failure-fill: #504242;
+    --lf-success-ink: #90cfa2;
+    --lf-success-fill: #3d4a45;
+    --lf-highlight: rgba(235, 168, 172, 0.16);
+    --lf-highlight-active: rgba(235, 168, 172, 0.34);
+    --lf-highlight-line: rgba(235, 168, 172, 0.65);
     --lf-shadow: 0 10px 30px rgba(0, 0, 0, 0.44);
     --lf-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.30);
-    --lf-bubble-bg: #efeae4;
-    --lf-bubble-text: #181615;
-    --lf-bubble-border: #d6ccc0;
   }
 }
 
@@ -122,6 +118,7 @@ h3 {
 p { margin: 0 0 12px; }
 ul, ol { margin: 0 0 12px; padding-left: 22px; }
 li { margin-bottom: 4px; }
+a[href] { color: var(--lf-accent-ink); }
 
 code, pre {
   font-family: var(--lf-font-mono);
@@ -248,7 +245,7 @@ main.lf-page:has(.lf-split, .lf-rail-layout) { max-width: 1280px; }
 .lf-rail-list [data-show] { width: 100%; }
 :is(.lf-seg, .lf-tabs, .lf-rail-list) [data-show]:hover { color: var(--lf-text); }
 :is(.lf-seg, .lf-tabs, .lf-rail-list) [data-show].is-selected {
-  color: var(--lf-accent);
+  color: var(--lf-accent-ink);
   border-color: var(--lf-border);
   background: var(--lf-surface);
 }
@@ -283,7 +280,7 @@ main.lf-page:has(.lf-split, .lf-rail-layout) { max-width: 1280px; }
 }
 
 .lf-kicker, .lf-map-tier-label { color: var(--lf-text-secondary); }
-.lf-delta { color: var(--lf-accent); }
+.lf-delta { color: var(--lf-accent-ink); }
 .lf-map { margin-bottom: 14px; }
 .lf-topic-links { list-style: none; margin: 14px 0 0; padding: 10px 0 0; border-top: 1px solid var(--lf-border); font-size: 13px; }
 .lf-topic-links li { margin: 2px 0; }
@@ -350,10 +347,10 @@ main.lf-page:has(.lf-split, .lf-rail-layout) { max-width: 1280px; }
   overflow-wrap: anywhere;
 }
 
-.lf-map-node:hover { border-color: var(--lf-accent); }
+.lf-map-node:hover { border-color: var(--lf-accent-ink); }
 button.lf-map-node.is-selected {
-  border-color: var(--lf-accent);
-  box-shadow: inset 0 0 0 1px var(--lf-accent);
+  border-color: var(--lf-accent-ink);
+  box-shadow: inset 0 0 0 1px var(--lf-accent-ink);
   background: var(--lf-surface);
   color: var(--lf-text);
 }
@@ -361,8 +358,8 @@ button.lf-map-node.is-selected {
 /* Change marks: a stripe and tint on nodes, color on wires. Selection adds an accent ring on top. */
 .lf-map-node[data-lf-diff] { box-shadow: inset 3px 0 0 var(--diff-ink); background: var(--diff-fill); border-color: var(--diff-ink); }
 button.lf-map-node[data-lf-diff].is-selected,
-.lf-map-node[data-lf-diff]:hover { background: var(--diff-fill); border-color: var(--lf-accent); }
-button.lf-map-node[data-lf-diff].is-selected { box-shadow: inset 3px 0 0 var(--diff-ink), 0 0 0 1px var(--lf-accent); }
+.lf-map-node[data-lf-diff]:hover { background: var(--diff-fill); border-color: var(--lf-accent-ink); }
+button.lf-map-node[data-lf-diff].is-selected { box-shadow: inset 3px 0 0 var(--diff-ink), 0 0 0 1px var(--lf-accent-ink); }
 [data-lf-diff="added"] { --diff-ink: var(--lf-success-ink); --diff-fill: var(--lf-success-fill); }
 [data-lf-diff="changed"] { --diff-ink: var(--lf-warning-ink); --diff-fill: var(--lf-warning-fill); }
 [data-lf-diff="removed"] { --diff-ink: var(--lf-failure-ink); --diff-fill: var(--lf-failure-fill); }
@@ -374,7 +371,7 @@ button.lf-map-node[data-lf-diff].is-selected { box-shadow: inset 3px 0 0 var(--d
 
 /* delta:off drops the change marks but keeps every box measurable for the wires. */
 main.lf-page:has([data-show="delta:off"].is-selected) .lf-map-node[data-lf-diff] { box-shadow: none; background: var(--lf-surface); border: 1px solid var(--lf-border-strong); }
-main.lf-page:has([data-show="delta:off"].is-selected) button.lf-map-node[data-lf-diff].is-selected { border-color: var(--lf-accent); box-shadow: 0 0 0 1px var(--lf-accent); }
+main.lf-page:has([data-show="delta:off"].is-selected) button.lf-map-node[data-lf-diff].is-selected { border-color: var(--lf-accent-ink); box-shadow: 0 0 0 1px var(--lf-accent-ink); }
 main.lf-page:has([data-show="delta:off"].is-selected) .lf-map-node[data-lf-diff] .lf-map-title { text-decoration: none; }
 main.lf-page:has([data-show="delta:off"].is-selected) .lf-map-wires [data-lf-diff] { stroke: currentColor; stroke-width: 1.25; }
 main.lf-page:has([data-show="delta:off"].is-selected) .lf-map-wires polygon[data-lf-diff] { fill: currentColor; }
@@ -382,7 +379,8 @@ main.lf-page:has([data-show="delta:off"].is-selected) :is(.lf-map-node, .lf-map-
 .lf-map-title { font-size: 13px; }
 .lf-map-detail { font-size: 12px; color: var(--lf-text-secondary); }
 
-[data-show]:focus-visible { outline: 2px solid var(--lf-accent); outline-offset: 2px; }
+a[href]:focus-visible,
+[data-show]:focus-visible { outline: 2px solid var(--lf-accent-ink); outline-offset: 2px; }
 
 @media (max-width: 750px) {
   .lf-split, .lf-rail-layout { grid-template-columns: minmax(0, 1fr); }
@@ -511,10 +509,13 @@ main.lf-page:has([data-show="delta:off"].is-selected) :is(.lf-map-node, .lf-map-
 }
 
 /* A noted row keeps its diff tint; only the gutter carries the note. */
-.lf-code-table tr.lf-code-row.lf-row-has-note td.lf-ln { background: var(--lf-highlight-active); }
+.lf-code-table tr.lf-code-row.lf-row-has-note td.lf-ln {
+  background: var(--lf-highlight-active);
+  color: var(--lf-text);
+}
 
 .lf-code-table tr.lf-code-row.lf-row-has-note td.lf-ln:first-child {
-  box-shadow: inset 3px 0 0 var(--lf-accent);
+  box-shadow: inset 3px 0 0 var(--lf-accent-ink);
 }
 
 .lf-code-table tr.lf-code-row.lf-row-selecting td { background: var(--lf-working-fill); }
@@ -726,17 +727,18 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 /* Warm-underlined cross-element note highlights */
 .lf-hl {
+  color: var(--lf-text);
   background: var(--lf-highlight);
-  border-bottom: 2px solid var(--lf-highlight-line, var(--lf-accent));
+  border-bottom: 2px solid var(--lf-highlight-line);
   border-radius: 2px;
   cursor: pointer;
   transition: background 0.12s ease;
 }
 
-.lf-hl:hover { background: var(--lf-highlight-active, var(--lf-highlight)); }
+.lf-hl:hover { background: var(--lf-highlight-active); }
 
 .lf-pulse-ring {
-  outline: 2px solid var(--lf-accent);
+  outline: 2px solid var(--lf-accent-ink);
   outline-offset: 2px;
   border-radius: 3px;
 }
@@ -752,15 +754,15 @@ button.lf-btn-quiet[aria-pressed="true"] {
   border-radius: 8px;
   background: var(--lf-bubble-bg, var(--lf-text));
   color: var(--lf-bubble-text, var(--lf-bg));
-  border: 1px solid var(--lf-bubble-border, var(--lf-border-strong));
-  box-shadow: var(--lf-shadow, 0 8px 26px rgba(0, 0, 0, 0.2));
+  border: 1px solid var(--lf-bubble-border, transparent);
+  box-shadow: var(--lf-shadow);
   font-size: 12px;
 }
 
 .lf-float-pill button {
   background: transparent;
   border: none;
-  color: var(--lf-bubble-text, var(--lf-bg));
+  color: inherit;
   padding: 4px 8px;
   border-radius: 5px;
   font-size: 12px;
@@ -781,7 +783,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
   position: fixed;
   background: var(--lf-surface);
   border: 1px solid var(--lf-border-strong);
-  box-shadow: var(--lf-shadow, 0 8px 26px rgba(0, 0, 0, 0.18));
+  box-shadow: var(--lf-shadow);
   font-size: 13px;
   display: flex;
   flex-direction: column;
@@ -856,10 +858,10 @@ button.lf-btn-quiet[aria-pressed="true"] {
   color: var(--lf-text);
   font-size: 12.5px;
   font-weight: 500;
-  box-shadow: var(--lf-shadow-sm, 0 3px 12px rgba(0, 0, 0, 0.08));
+  box-shadow: var(--lf-shadow-sm);
 }
 
-.lf-comments-toggle.has-notes { border-color: var(--lf-accent); }
+.lf-comments-toggle.has-notes { border-color: var(--lf-accent-ink); }
 
 .lf-comments-count {
   display: inline-flex;
@@ -886,7 +888,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
   z-index: 940;
   background: var(--lf-surface);
   border-left: 1px solid var(--lf-border-strong);
-  box-shadow: var(--lf-shadow, 0 8px 26px rgba(0, 0, 0, 0.18));
+  box-shadow: var(--lf-shadow);
   display: flex;
   flex-direction: column;
   transform: translateX(104%);
@@ -933,7 +935,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
   gap: 6px;
 }
 
-.lf-sidebar-item:hover { border-color: var(--lf-accent); }
+.lf-sidebar-item:hover { border-color: var(--lf-accent-ink); }
 
 /* Fixed T3 Code-style attached-chip composer dock (hidden in Loopflow Desktop) */
 .lf-dock {
@@ -947,7 +949,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
   background: var(--lf-surface);
   border: 1px solid var(--lf-border-strong);
   border-radius: 11px;
-  box-shadow: var(--lf-shadow, 0 8px 28px rgba(0, 0, 0, 0.16));
+  box-shadow: var(--lf-shadow);
   font-size: 13px;
   display: flex;
   flex-direction: column;
@@ -979,7 +981,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
   cursor: pointer;
 }
 
-.lf-chip:hover { border-color: var(--lf-accent); }
+.lf-chip:hover { border-color: var(--lf-accent-ink); }
 
 .lf-chip-tag {
   font-size: 11px;
@@ -991,7 +993,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
   flex-shrink: 0;
 }
 
-.lf-chip-tag.tag-note { background: var(--lf-highlight); color: var(--lf-accent); }
+.lf-chip-tag.tag-note { background: var(--lf-highlight); color: var(--lf-accent-ink); }
 .lf-chip-tag.tag-lines { background: var(--lf-working-fill); color: var(--lf-working-ink); }
 .lf-chip-tag.tag-choice { background: var(--lf-success-fill); color: var(--lf-success-ink); }
 .lf-chip-tag.tag-answer { background: var(--lf-warning-fill); color: var(--lf-warning-ink); }
@@ -1077,18 +1079,18 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Card &amp; Concept Review — Cube Staples 21 (17 Green Cards after Squandered Resources Deferral)</h1>
+<h1>Card &amp; Concept Review (Pass 2) — Cube Staples 21 (17 Green Cards)</h1>
 
-<p><strong>Area &amp; setup:</strong> Managym rules engine, card catalog, Scryfall printing fixture, Oracle rulings ledgers, and cross-consumer projections (<code>Observation</code>, <code>PolicyInput</code>, <code>text_observation</code>, Academy) on a two-seat duel setup (local <code>mini-heart</code> checkout serving human play in Academy and neural/heuristic agents via the Python extension) for the 17 surviving cube-staple enchantments after operator-approved deferral of <code>Squandered Resources</code>.</p>
+<p><strong>Area &amp; setup:</strong> Managym rules engine, card catalog, Scryfall printing fixture, Oracle rulings ledgers, and cross-consumer projections (<code>Observation</code>, <code>PolicyInput</code>, <code>text_observation</code>, Academy) on a two-seat duel setup (local <code>mini-heart</code> checkout serving human play in Academy and neural/heuristic agents via the Python extension) for the 17 cube-staple enchantments after operator-approved deferral of <code>Squandered Resources</code>.</p>
 
-<h2>Prior review targets (all 5 code targets met; handoff target exposed 3 blockers)</h2>
+<h2>Prior review targets (3 of 5 met; 2 remain open)</h2>
 
 <ul>
-  <li><strong>Target 1 (Met):</strong> Duplicate <code>Condition::IsMonarch</code> deleted; all three Courts use <code>Condition::Monarch { who: "You" }</code> with <code>set_monarch</code> bumping <code>speed_and_step</code> and <code>facts.rs</code> marking <code>FactMask::SPEED</code>.</li>
-  <li><strong>Target 2 &amp; 3 (Superseded by operator deferral):</strong> <code>Squandered Resources</code> was removed from cards, printings, rulings, tests, and <code>.lf/scratch/batch.tsv</code> (commit <code>222ff0163</code>) per the Dec 26 operator decision after seeded QA hit a <code>CoupledSearch::visit_board</code> hang on Blood Moon boards — <strong>but its engine <code>PaidCouldProduce</code> code was left behind unexercised</strong> (new target 2 below).</li>
-  <li><strong>Target 4 (Met; minor hexproof witness gap):</strong> <code>mat.json</code> wraps Calix's <code>MayOnceEachTurn</code> in <code>If(Compare(Objects &gt;= 1))</code>, and <code>mat.rs</code> tests legendary-only no-offer, declining first simultaneous trigger, equipped-only negative, and enchanted-Calix single trigger; <code>calix_copy_of_an_aura_attaches_without_targeting</code> still uses a non-hexproof <code>Gray Ogre</code> despite its CR 303.4f comment.</li>
-  <li><strong>Target 5 (Partially met):</strong> <code>SourceRelation::ManaValueAtMostYourLands</code> appended at the end of <code>SourceRelation</code>; cap-reset test and Static Prison <code>{E}{E}</code> assertion added; XMage <code>FiresOfInventionTest</code> opponent-exiled-card and <code>CastDuringResolution</code> witnesses still missing.</li>
-  <li><strong>Target 6 (Unmet — CI failure found):</strong> <code>tests/infra/test_check_scryfall.py</code> fails on <code>token.everywhere</code>'s <code>type_line</code>; <code>mh3.static_prison</code> marks an already-tested energy ruling hash (<code data-no-check>d6e868b6fd77</code>) as <code>out-of-scope</code>; seeded QA has not been re-run on the 17-card batch after removing <code>Squandered Resources</code>.</li>
+  <li><strong>Target 1 (Met):</strong> Added <code data-no-check>6b76b7a4-f398-4bb4-833e-97ec0d4e581a</code> (<code>tdsk #16</code>) <code>type_line</code> exception in <code>managym/tests/fixtures/scryfall_exceptions.json</code> (<code>12faa6fee</code>). <code>tests/infra/test_check_scryfall.py</code> passes (36/36).</li>
+  <li><strong>Target 2 (Met):</strong> Cleanly reverted all orphaned <code>PaidCouldProduce</code> engine/state hunks across 9 files (<code>12faa6fee</code>); zero residue remains in <code>managym/src</code>, <code>managym/state</code>, or <code>managym/cards</code>, while preserving <code>Condition::Monarch</code> invalidation, <code>SourceRelation::ManaValueAtMostYourLands</code>, and the <code>PlayCost::Normal</code> guard.</li>
+  <li><strong>Target 3 (Met):</strong> Updated <code>mh3.static_prison</code> ruling <code data-no-check>d6e868b6fd77</code> in <code>mh3.jsonl</code> to <code>tested</code> via <code>cards::kld::attune_with_aether::energy_persists_across_steps_and_turns</code> (<code>12faa6fee</code>). <code>rulings_census.py</code> across all 13 touched sets reports 0 missing / 0 stale, and all 5 remaining branch-added <code>out-of-scope</code> rows are strictly multiplayer monarch turn-order departure (3) or physical/symbol notes (2).</li>
+  <li><strong>Target 4 (Unmet — 1 vacuous test, 1 skipped XMage witness):</strong> <code>mat.rs::calix_copy_of_an_aura_attaches_without_targeting</code> now attaches to an opponent's hexproof <code>Slippery Bogle</code> (met). However, <code>eld.rs::fires_of_invention_cap_blocks_a_cascade_cast_during_resolution</code> is vacuous (it neither pins a cheaper card nor asserts no <code>CastDuringResolution</code> decision was offered; <code>settle()</code> silently clicks <code>Action::Decline</code> and exits with an empty stack), and the XMage opponent-exiled-card witness was skipped despite <code>robber_attacks</code> already existing in the same file (<code>eld.rs:2882</code>).</li>
+  <li><strong>Target 5 (Unmet — stale extension binary &amp; unrun post-revert QA/clippy/pytest):</strong> Verified green in Rust: <code>fmt</code>, <code>catalog</code> (66), <code>observability</code> (120), <code>printings</code> (4), <code>conformance_tests</code> (6), <code>rules_tests</code> (6), and all 17 batch card modules (<code>a_c</code> 8, <code>d_g</code> 18, <code>m</code> 16, <code>n_r</code> 1, <code>s_z</code> 9, <code>tle</code> 1). Still stale/unrun after <code>12faa6fee</code>: <code>managym/_managym.cpython-313-darwin.so</code> is still from <code>21:19</code> (pre-revert), workspace <code>clippy</code> has not been re-run, Python projection tests have not been run against a rebuilt <code>.so</code>, and bounded foreground seeded <code>Auto</code>/<code>Manual</code> QA has not been run on the 17-card batch.</li>
 </ul>
 
 <h2>Domain vs. code concepts</h2>
@@ -1103,186 +1105,75 @@ button.lf-btn-quiet[aria-pressed="true"] {
   </thead>
   <tbody>
     <tr>
-      <td><strong>CR 106.7 / 608.2h — Producible mana of a paid permanent</strong> (<code>Squandered Resources</code>, deferred)</td>
-      <td><code>ManaTypeSource::PaidCouldProduce(How)</code>, <code>PaymentReceipt::producible_mana</code> (serialized <code>u8</code>), <code>output_depends_on_cost_paid()</code>, <code>flow/mana.rs</code>, <code>flow/mana/coupled.rs</code>, <code>ability_description.rs</code>, <code>compiler/facts.rs</code></td>
-      <td><strong>Mismatch (orphaned dead engine code + hot-path leak):</strong> Zero catalog cards and zero tests exercise any of these 9 engine/state files now that <code>Squandered Resources</code> is deferred. Worse, <code>complete_mana_upfront</code> (<code>mana.rs:9367-9397</code>) now clones <code>activation.chosen</code> into <code>PendingManaOutput.spent</code> on every non-exile mana activation (and discards <code>paid_producible</code> if <code>exile.is_some()</code>), <code>Paid.producible_mana</code> adds an untested serialized field to <code>0.4.x</code>, <code>ability_description.rs</code> hardcodes <code>"a land"</code>, and <code>coupled.rs</code> carries half of the unfinished Blood Moon hang fix. Revert cleanly and land with the dedicated <code>Squandered Resources</code> Task.</td>
-    </tr>
-    <tr>
-      <td><strong>CR 111.3 / 305.6 — Creator-defined Everywhere token</strong> (<code>Overlord of the Hauntwoods</code>)</td>
-      <td><code>token.everywhere</code> in <code>tokens.json</code> (5 basic land subtypes + <code>ChooseOne</code> WUBRG) vs. Scryfall <code>tdsk #16</code> (<code>type_line: "Token Land"</code>)</td>
-      <td><strong>Mismatch (missing Scryfall exception — CI red):</strong> Engine definition is CR-faithful (matching <code>iko.indatha_triome</code> and the 2024-09-20 WotC ruling), while paper <code>tdsk #16</code> prints the five land types in the text box rather than the type line. Missing exception in <code>scryfall_exceptions.json</code> causes <code>tests/infra/test_check_scryfall.py</code> to fail.</td>
-    </tr>
-    <tr>
       <td><strong>CR 118.9 / 601.3 — Free alternative cost bounded by your lands</strong> (<code>Fires of Invention</code>)</td>
       <td><code>SourceRelation::ManaValueAtMostYourLands</code> (appended) + <code>PredicateSource::lands_you_control</code> + <code>StaticAbility::PlayerHas</code> + <code>play.rs</code> non-<code>Normal</code> <code>PlayCost</code> exclusion</td>
-      <td><strong>Aligned (2 XMage witnesses missing):</strong> Core rule, cross-zone casting, and CR 118.9a non-<code>Normal</code> permission exclusion match the CR. Add <code>eld.rs</code> tests for casting an opponent's exiled card (counting Fires' controller's lands) and blocking <code>CastDuringResolution</code> on opponent's turn / after 2 spells.</td>
+      <td><strong>Engine aligned; 2 witnesses incomplete:</strong> Engine semantics and cross-zone exclusion match the CR. Fix the vacuous cascade test in <code>eld.rs</code> and add the opponent-exiled-card land-count witness via <code>eld.rs::robber_attacks</code>.</td>
     </tr>
     <tr>
-      <td><strong>CR 726.1 / CR 303.4 / Composing enchantments</strong> (3 Courts, Calix, Blood Moon, Courser, Glyph Elemental, Static Prison, 3 Overlords, Fire Nation Occupation, Up the Beanstalk, Spirited Companion, Aphemia, Bitter Reunion)</td>
-      <td>Unified <code>Condition::Monarch</code>, <code>CardPredicate::enchanted</code> (unified with <code>main</code>), existing AST verbs</td>
-      <td><strong>Aligned (1 ruling ledger defect):</strong> <code>coverage.py</code> (17/17 ready), <code>catalog</code> (66), <code>observability</code> (120), <code>conformance_tests</code> (6), <code>rules_tests</code> (6), <code>printings</code> (4), <code>judge_qa</code> (0 missing), and <code>public_api</code> all pass. One ruling audit defect: <code>mh3.static_prison</code> marks already-tested shared hash <code data-no-check>d6e868b6fd77</code> as <code>out-of-scope</code> instead of linking <code>cards::kld::attune_with_aether::energy_persists_across_steps_and_turns</code>.</td>
+      <td><strong>CR 726.1 — Monarch designation</strong> (<code>Court of Garenbrig</code>, <code>Court of Bounty</code>, <code>Court of Grace</code>)</td>
+      <td>Unified <code>Condition::Monarch { who }</code> with <code>set_monarch</code> bumping <code>speed_and_step</code> and <code>facts.rs</code> marking <code>FactMask::SPEED</code></td>
+      <td><strong>Aligned:</strong> One AST variant, cache invalidation wired, all 11 Court tests green across <code>cmr</code> and <code>woc</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>CR 303.4 / 303.4f — Enchanted predicate &amp; Aura token copy</strong> (<code>Calix, Guided by Fate</code>)</td>
+      <td><code>CardPredicate::enchanted</code> + <code>If(Controls(nonlegendary enchantment))</code> guarding <code>MayOnceEachTurn</code></td>
+      <td><strong>Aligned:</strong> All 12 Calix tests green, including CR 303.4f non-targeting copy attachment onto opponent's hexproof <code>Slippery Bogle</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>CR 111.3 / Composing enchantments</strong> (Blood Moon, Courser, Glyph Elemental, Static Prison, 3 Overlords + <code>token.everywhere</code>, Fire Nation Occupation, Up the Beanstalk, Spirited Companion, Aphemia, Bitter Reunion)</td>
+      <td>Existing shared AST verbs + <code>tdsk #16</code> creator-defined exception in <code>scryfall_exceptions.json</code></td>
+      <td><strong>Aligned (extension rebuild &amp; QA pending):</strong> All Rust catalog, observability, printings, conformance, rules, and batch tests pass; rebuild <code>_managym*.so</code> so Python projections and seeded QA exercise the post-revert engine binary.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatches &amp; recommendations</h2>
+<h2>Biggest mismatch &amp; recommendation</h2>
 
-<h3>1. Orphaned <code>PaidCouldProduce</code> mechanism left behind across 9 engine/state files</h3>
+<h3>Vacuous <code>CastDuringResolution</code> witness &amp; skipped opponent-exile witness in <code>eld.rs</code></h3>
 
-<p>Commit <code>222ff0163</code> removed <code>Squandered Resources</code> and its tests, leaving <code>PaidCouldProduce</code> with zero callers, zero tests, an untested serialized field on <code>Paid</code>, and a hot-path regression in <code>complete_mana_upfront</code> that clones <code>activation.chosen</code> on every ordinary mana ability.</p>
+<p><code>fires_of_invention_cap_blocks_a_cascade_cast_during_resolution</code> calls <code>settle(&amp;mut s)</code>, which silently picks <code>Action::Decline</code> on any optional decision and drains the stack, so <code>assert_eq!(stack_objects.len(), 0)</code> passes even if Fires failed to block Cascade's <code>CastDuringResolution</code> offer. Meanwhile, the opponent-exiled-card test was skipped despite <code>robber_attacks</code> living at <code>eld.rs:2882</code>.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <p><strong>Current (unexercised mechanism + hot-path clone in <code>mana.rs</code> &amp; wire field in <code>payment.rs</code>):</strong></p>
-    <div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana.rs</span><span class="lf-codeblock-range">:9362-9400</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="9362"><td class="lf-ln lf-ln-single">9362</td><td>                sink.mana_output.insert(source.object, key);</td></tr>
-<tr class="lf-code-row" data-line="9363"><td class="lf-ln lf-ln-single">9363</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="9364"><td class="lf-ln lf-ln-single">9364</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="9365"><td class="lf-ln lf-ln-single">9365</td><td>        // CR 608.2h: what the sacrificed permanents could produce is read</td></tr>
-<tr class="lf-code-row" data-line="9366"><td class="lf-ln lf-ln-single">9366</td><td>        // before they leave, under the layers as they stand.</td></tr>
-<tr class="lf-code-row" data-line="9367"><td class="lf-ln lf-ln-single">9367</td><td>        let mut paid_producible = activation.chosen.clone();</td></tr>
-<tr class="lf-code-row" data-line="9368"><td class="lf-ln lf-ln-single">9368</td><td>        if let Effect::AddManaOfType {</td></tr>
-<tr class="lf-code-row" data-line="9369"><td class="lf-ln lf-ln-single">9369</td><td>            of: ManaTypeSource::PaidCouldProduce(how),</td></tr>
-<tr class="lf-code-row" data-line="9370"><td class="lf-ln lf-ln-single">9370</td><td>        } = &amp;activation.output</td></tr>
-<tr class="lf-code-row" data-line="9371"><td class="lf-ln lf-ln-single">9371</td><td>        {</td></tr>
-<tr class="lf-code-row" data-line="9372"><td class="lf-ln lf-ln-single">9372</td><td>            let mut types = ManaTypeSet::EMPTY;</td></tr>
-<tr class="lf-code-row" data-line="9373"><td class="lf-ln lf-ln-single">9373</td><td>            let views: Vec&lt;_&gt; = self.with_layer_board(|board| {</td></tr>
-<tr class="lf-code-row" data-line="9374"><td class="lf-ln lf-ln-single">9374</td><td>                activation</td></tr>
-<tr class="lf-code-row" data-line="9375"><td class="lf-ln lf-ln-single">9375</td><td>                    .chosen</td></tr>
-<tr class="lf-code-row" data-line="9376"><td class="lf-ln lf-ln-single">9376</td><td>                    .paid_as(*how)</td></tr>
-<tr class="lf-code-row" data-line="9377"><td class="lf-ln lf-ln-single">9377</td><td>                    .filter_map(|object| self.state.permanent_of(object))</td></tr>
-<tr class="lf-code-row" data-line="9378"><td class="lf-ln lf-ln-single">9378</td><td>                    .map(|id| (id, board.view_arc(id)))</td></tr>
-<tr class="lf-code-row" data-line="9379"><td class="lf-ln lf-ln-single">9379</td><td>                    .collect()</td></tr>
-<tr class="lf-code-row" data-line="9380"><td class="lf-ln lf-ln-single">9380</td><td>            });</td></tr>
-<tr class="lf-code-row" data-line="9381"><td class="lf-ln lf-ln-single">9381</td><td>            for (id, view) in views {</td></tr>
-<tr class="lf-code-row" data-line="9382"><td class="lf-ln lf-ln-single">9382</td><td>                self.add_permanent_producible_types(id, &amp;view, true, &amp;mut types);</td></tr>
-<tr class="lf-code-row" data-line="9383"><td class="lf-ln lf-ln-single">9383</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="9384"><td class="lf-ln lf-ln-single">9384</td><td>            paid_producible.record_producible_mana(types);</td></tr>
-<tr class="lf-code-row" data-line="9385"><td class="lf-ln lf-ln-single">9385</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="9386"><td class="lf-ln lf-ln-single">9386</td><td>        let output = PendingManaOutput {</td></tr>
-<tr class="lf-code-row" data-line="9387"><td class="lf-ln lf-ln-single">9387</td><td>            announced_x: activation.announced_x,</td></tr>
-<tr class="lf-code-row" data-line="9388"><td class="lf-ln lf-ln-single">9388</td><td>            player,</td></tr>
-<tr class="lf-code-row" data-line="9389"><td class="lf-ln lf-ln-single">9389</td><td>            source: source.map(|source| source.object),</td></tr>
-<tr class="lf-code-row" data-line="9390"><td class="lf-ln lf-ln-single">9390</td><td>            tapped,</td></tr>
-<tr class="lf-code-row" data-line="9391"><td class="lf-ln lf-ln-single">9391</td><td>            chosen: source.and_then(|source| source.chosen.clone()),</td></tr>
-<tr class="lf-code-row" data-line="9392"><td class="lf-ln lf-ln-single">9392</td><td>            spent: if activation.exile.is_some() {</td></tr>
-<tr class="lf-code-row" data-line="9393"><td class="lf-ln lf-ln-single">9393</td><td>                activation.chosen</td></tr>
-<tr class="lf-code-row" data-line="9394"><td class="lf-ln lf-ln-single">9394</td><td>            } else {</td></tr>
-<tr class="lf-code-row" data-line="9395"><td class="lf-ln lf-ln-single">9395</td><td>                paid_producible</td></tr>
-<tr class="lf-code-row" data-line="9396"><td class="lf-ln lf-ln-single">9396</td><td>            },</td></tr>
-<tr class="lf-code-row" data-line="9397"><td class="lf-ln lf-ln-single">9397</td><td>            output: activation.output,</td></tr>
-<tr class="lf-code-row" data-line="9398"><td class="lf-ln lf-ln-single">9398</td><td>            suffix: activation.suffix,</td></tr>
-<tr class="lf-code-row" data-line="9399"><td class="lf-ln lf-ln-single">9399</td><td>            caller: caller.frame,</td></tr>
-<tr class="lf-code-row" data-line="9400"><td class="lf-ln lf-ln-single">9400</td><td>            resume,</td></tr>
-</tbody></table></div></div>
-    <div class="lf-codeblock" data-path="managym/state/src/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/state/src/payment.rs</span><span class="lf-codeblock-range">:200-224</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="200"><td class="lf-ln lf-ln-single">200</td><td>    cast_origin: Option&lt;Option&lt;crate::zone::ZoneType&gt;&gt;,</td></tr>
-<tr class="lf-code-row" data-line="201"><td class="lf-ln lf-ln-single">201</td><td>    /// The creature type chosen while paying (CR 601.2b).</td></tr>
-<tr class="lf-code-row" data-line="202"><td class="lf-ln lf-ln-single">202</td><td>    #[serde(skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="203"><td class="lf-ln lf-ln-single">203</td><td>    creature_type: Option&lt;String&gt;,</td></tr>
-<tr class="lf-code-row" data-line="204"><td class="lf-ln lf-ln-single">204</td><td>    /// CR 106.7 / 608.2h: the types the permanent sacrificed to pay could</td></tr>
-<tr class="lf-code-row" data-line="205"><td class="lf-ln lf-ln-single">205</td><td>    /// produce, as last known when it was sacrificed (`ManaTypeSet` bits).</td></tr>
-<tr class="lf-code-row" data-line="206"><td class="lf-ln lf-ln-single">206</td><td>    #[serde(skip_serializing_if = &quot;crate::is_zero&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="207"><td class="lf-ln lf-ln-single">207</td><td>    producible_mana: u8,</td></tr>
-<tr class="lf-code-row" data-line="208"><td class="lf-ln lf-ln-single">208</td><td>    /// The defender of the attacker returned to pay ninjutsu (CR 702.49a).</td></tr>
-<tr class="lf-code-row" data-line="209"><td class="lf-ln lf-ln-single">209</td><td>    #[serde(skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="210"><td class="lf-ln lf-ln-single">210</td><td>    attack_target: Option&lt;crate::game_object::AttackTarget&gt;,</td></tr>
-<tr class="lf-code-row" data-line="211"><td class="lf-ln lf-ln-single">211</td><td>}</td></tr>
-<tr class="lf-code-row" data-line="212"><td class="lf-ln lf-ln-single">212</td><td></td></tr>
-<tr class="lf-code-row" data-line="213"><td class="lf-ln lf-ln-single">213</td><td>static NOTHING: Paid = Paid {</td></tr>
-<tr class="lf-code-row" data-line="214"><td class="lf-ln lf-ln-single">214</td><td>    mana: Vec::new(),</td></tr>
-<tr class="lf-code-row" data-line="215"><td class="lf-ln lf-ln-single">215</td><td>    contributions: Vec::new(),</td></tr>
-<tr class="lf-code-row" data-line="216"><td class="lf-ln lf-ln-single">216</td><td>    life: 0,</td></tr>
-<tr class="lf-code-row" data-line="217"><td class="lf-ln lf-ln-single">217</td><td>    phyrexian_paid_with_life: 0,</td></tr>
-<tr class="lf-code-row" data-line="218"><td class="lf-ln lf-ln-single">218</td><td>    cast_with: None,</td></tr>
-<tr class="lf-code-row" data-line="219"><td class="lf-ln lf-ln-single">219</td><td>    cast_origin: None,</td></tr>
-<tr class="lf-code-row" data-line="220"><td class="lf-ln lf-ln-single">220</td><td>    creature_type: None,</td></tr>
-<tr class="lf-code-row" data-line="221"><td class="lf-ln lf-ln-single">221</td><td>    producible_mana: 0,</td></tr>
-<tr class="lf-code-row" data-line="222"><td class="lf-ln lf-ln-single">222</td><td>    attack_target: None,</td></tr>
-<tr class="lf-code-row" data-line="223"><td class="lf-ln lf-ln-single">223</td><td>};</td></tr>
-<tr class="lf-code-row" data-line="224"><td class="lf-ln lf-ln-single">224</td><td></td></tr>
+    <p><strong>Current (vacuous assertion after <code>settle()</code> in <code>eld.rs</code>):</strong></p>
+    <div class="lf-codeblock" data-path="managym/cards/tests/cards/eld.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/eld.rs</span><span class="lf-codeblock-range">:4070-4090</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="4070"><td class="lf-ln lf-ln-single">4070</td><td>/// Oracle ruling (2019-10-04): the two-spell cap also stops a spell cast</td></tr>
+<tr class="lf-code-row" data-line="4071"><td class="lf-ln lf-ln-single">4071</td><td>/// during resolution (cascade), though the cascade spell itself counts.</td></tr>
+<tr class="lf-code-row" data-line="4072"><td class="lf-ln lf-ln-single">4072</td><td>#[test]</td></tr>
+<tr class="lf-code-row" data-line="4073"><td class="lf-ln lf-ln-single">4073</td><td>fn fires_of_invention_cap_blocks_a_cascade_cast_during_resolution() {</td></tr>
+<tr class="lf-code-row" data-line="4074"><td class="lf-ln lf-ln-single">4074</td><td>    let (mut s, ids) = fires_with_lands(4, &amp;[&quot;Gray Ogre&quot;, &quot;Bloodbraid Elf&quot;]);</td></tr>
+<tr class="lf-code-row" data-line="4075"><td class="lf-ln lf-ln-single">4075</td><td>    cast_free(&amp;mut s, ids[0]);</td></tr>
+<tr class="lf-code-row" data-line="4076"><td class="lf-ln lf-ln-single">4076</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="4077"><td class="lf-ln lf-ln-single">4077</td><td>    cast_card(&amp;mut s, ids[1]);</td></tr>
+<tr class="lf-code-row" data-line="4078"><td class="lf-ln lf-ln-single">4078</td><td>    for _ in 0..6 {</td></tr>
+<tr class="lf-code-row" data-line="4079"><td class="lf-ln lf-ln-single">4079</td><td>        if s.action_space().kind != ActionSpaceKind::Priority {</td></tr>
+<tr class="lf-code-row" data-line="4080"><td class="lf-ln lf-ln-single">4080</td><td>            break;</td></tr>
+<tr class="lf-code-row" data-line="4081"><td class="lf-ln lf-ln-single">4081</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="4082"><td class="lf-ln lf-ln-single">4082</td><td>        s.pass_priority();</td></tr>
+<tr class="lf-code-row" data-line="4083"><td class="lf-ln lf-ln-single">4083</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="4084"><td class="lf-ln lf-ln-single">4084</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="4085"><td class="lf-ln lf-ln-single">4085</td><td>    assert_eq!(</td></tr>
+<tr class="lf-code-row" data-line="4086"><td class="lf-ln lf-ln-single">4086</td><td>        s.game().state.stack_objects.len(),</td></tr>
+<tr class="lf-code-row" data-line="4087"><td class="lf-ln lf-ln-single">4087</td><td>        0,</td></tr>
+<tr class="lf-code-row" data-line="4088"><td class="lf-ln lf-ln-single">4088</td><td>        &quot;the cap leaves the cascade without a cast&quot;</td></tr>
+<tr class="lf-code-row" data-line="4089"><td class="lf-ln lf-ln-single">4089</td><td>    );</td></tr>
+<tr class="lf-code-row" data-line="4090"><td class="lf-ln lf-ln-single">4090</td><td>}</td></tr>
 </tbody></table></div></div>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <p><strong>Recommended (revert orphaned mechanism; land it with <code>Squandered Resources</code> + hang fix):</strong></p>
-    <pre><code>// Restore complete_mana_upfront to zero-cost PaymentReceipt::default() when exile is None
-// Remove unused ManaTypeSource::PaidCouldProduce(How), Paid::producible_mana,
-// ActivatedAbilityDefinition::output_depends_on_cost_paid(), ManaTypeSet::from_bits,
-// paid_land_verb, and coupled.rs paid_land_types until the dedicated Squandered Resources Task.</code></pre>
-  
-  </div>
-</div>
-
-
-<h3>2. <code>token.everywhere</code> fails <code>tests/infra/test_check_scryfall.py</code></h3>
-
-<p>Paper <code>tdsk #16</code> omits the five basic land types from its printed type line and states them in its oracle text, so <code>test_native_catalog_face_join_and_snapshot_agreement</code> fails until the creator-defined token override is recorded in <code>scryfall_exceptions.json</code>.</p>
-
-<div class="lf-before-after">
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">Before</div>
-    
-    <p><strong>Current (<code>tdsk.jsonl</code> has <code>"Token Land"</code>, no entry in <code>scryfall_exceptions.json</code>):</strong></p>
-    <div class="lf-codeblock" data-path="managym/tests/fixtures/scryfall_cards/tdsk.jsonl"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/tests/fixtures/scryfall_cards/tdsk.jsonl</span><span class="lf-codeblock-range">:1-9</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1"><td class="lf-ln lf-ln-single">1</td><td>{&quot;id&quot;:&quot;377f1a20-b270-4b07-9892-7170cd0bee38&quot;,&quot;set&quot;:&quot;tdsk&quot;,&quot;layout&quot;:&quot;token&quot;,&quot;name&quot;:&quot;Insect&quot;,&quot;type_line&quot;:&quot;Token Creature — Insect&quot;,&quot;mana_cost&quot;:&quot;&quot;,&quot;colors&quot;:[&quot;B&quot;,&quot;G&quot;],&quot;power&quot;:&quot;1&quot;,&quot;toughness&quot;:&quot;1&quot;,&quot;oracle_text&quot;:&quot;Flying&quot;,&quot;keywords&quot;:[&quot;Flying&quot;]}</td></tr>
-<tr class="lf-code-row" data-line="2"><td class="lf-ln lf-ln-single">2</td><td>{&quot;id&quot;:&quot;b802aea8-0ca3-4d2c-a8ef-a80e16729c9b&quot;,&quot;set&quot;:&quot;tdsk&quot;,&quot;layout&quot;:&quot;token&quot;,&quot;name&quot;:&quot;Insect&quot;,&quot;type_line&quot;:&quot;Token Creature — Insect&quot;,&quot;mana_cost&quot;:&quot;&quot;,&quot;colors&quot;:[&quot;W&quot;],&quot;power&quot;:&quot;2&quot;,&quot;toughness&quot;:&quot;1&quot;,&quot;oracle_text&quot;:&quot;Flying&quot;,&quot;keywords&quot;:[&quot;Flying&quot;]}</td></tr>
-<tr class="lf-code-row" data-line="3"><td class="lf-ln lf-ln-single">3</td><td>{&quot;id&quot;:&quot;f43e18d8-529d-4d63-b627-b9d9fa4f3f38&quot;,&quot;set&quot;:&quot;tdsk&quot;,&quot;layout&quot;:&quot;token&quot;,&quot;name&quot;:&quot;Beast&quot;,&quot;type_line&quot;:&quot;Token Creature — Beast&quot;,&quot;mana_cost&quot;:&quot;&quot;,&quot;colors&quot;:[&quot;W&quot;],&quot;power&quot;:&quot;4&quot;,&quot;toughness&quot;:&quot;4&quot;,&quot;oracle_text&quot;:&quot;This creature can&#39;t attack or block alone.&quot;,&quot;keywords&quot;:[]}</td></tr>
-<tr class="lf-code-row" data-line="4"><td class="lf-ln lf-ln-single">4</td><td>{&quot;id&quot;:&quot;6b76b7a4-f398-4bb4-833e-97ec0d4e581a&quot;,&quot;set&quot;:&quot;tdsk&quot;,&quot;layout&quot;:&quot;token&quot;,&quot;name&quot;:&quot;Everywhere&quot;,&quot;type_line&quot;:&quot;Token Land&quot;,&quot;mana_cost&quot;:&quot;&quot;,&quot;colors&quot;:[],&quot;oracle_text&quot;:&quot;This land is a Plains, Island, Swamp, Mountain, and Forest. ({T}: Add {W}, {U}, {B}, {R}, or {G}.)&quot;,&quot;keywords&quot;:[]}</td></tr>
-<tr class="lf-code-row" data-line="5"><td class="lf-ln lf-ln-single">5</td><td>{&quot;id&quot;:&quot;4f8852eb-1318-40c2-aa2a-8c0e830cca71&quot;,&quot;set&quot;:&quot;tdsk&quot;,&quot;layout&quot;:&quot;token&quot;,&quot;name&quot;:&quot;Spider&quot;,&quot;type_line&quot;:&quot;Token Creature — Spider&quot;,&quot;mana_cost&quot;:&quot;&quot;,&quot;colors&quot;:[&quot;G&quot;],&quot;power&quot;:&quot;2&quot;,&quot;toughness&quot;:&quot;2&quot;,&quot;oracle_text&quot;:&quot;Reach&quot;,&quot;keywords&quot;:[&quot;Reach&quot;]}</td></tr>
-<tr class="lf-code-row" data-line="6"><td class="lf-ln lf-ln-single">6</td><td>{&quot;id&quot;:&quot;bba307eb-814c-4c87-acdf-b54c87d04f82&quot;,&quot;set&quot;:&quot;tdsk&quot;,&quot;layout&quot;:&quot;token&quot;,&quot;name&quot;:&quot;Demon&quot;,&quot;type_line&quot;:&quot;Token Creature — Demon&quot;,&quot;mana_cost&quot;:&quot;&quot;,&quot;colors&quot;:[&quot;B&quot;],&quot;power&quot;:&quot;6&quot;,&quot;toughness&quot;:&quot;6&quot;,&quot;oracle_text&quot;:&quot;Flying&quot;,&quot;keywords&quot;:[&quot;Flying&quot;]}</td></tr>
-<tr class="lf-code-row" data-line="7"><td class="lf-ln lf-ln-single">7</td><td>{&quot;id&quot;:&quot;4b7697e3-b3fb-481c-a90f-1ae08d8a9880&quot;,&quot;set&quot;:&quot;tdsk&quot;,&quot;layout&quot;:&quot;token&quot;,&quot;name&quot;:&quot;Spirit&quot;,&quot;type_line&quot;:&quot;Token Creature — Spirit&quot;,&quot;mana_cost&quot;:&quot;&quot;,&quot;colors&quot;:[&quot;W&quot;],&quot;power&quot;:&quot;3&quot;,&quot;toughness&quot;:&quot;1&quot;,&quot;oracle_text&quot;:&quot;Flying&quot;,&quot;keywords&quot;:[&quot;Flying&quot;]}</td></tr>
-<tr class="lf-code-row" data-line="8"><td class="lf-ln lf-ln-single">8</td><td>{&quot;id&quot;:&quot;475c7449-2c95-4873-94de-68a5e06cdfb8&quot;,&quot;set&quot;:&quot;tdsk&quot;,&quot;layout&quot;:&quot;token&quot;,&quot;name&quot;:&quot;Glimmer&quot;,&quot;type_line&quot;:&quot;Token Enchantment Creature — Glimmer&quot;,&quot;mana_cost&quot;:&quot;&quot;,&quot;colors&quot;:[&quot;W&quot;],&quot;power&quot;:&quot;1&quot;,&quot;toughness&quot;:&quot;1&quot;,&quot;oracle_text&quot;:&quot;&quot;,&quot;keywords&quot;:[]}</td></tr>
-<tr class="lf-code-row" data-line="9"><td class="lf-ln lf-ln-single">9</td><td>{&quot;id&quot;:&quot;d948b503-890a-49d5-a3cf-cb6e604851b8&quot;,&quot;set&quot;:&quot;tdsk&quot;,&quot;layout&quot;:&quot;token&quot;,&quot;name&quot;:&quot;Gremlin&quot;,&quot;type_line&quot;:&quot;Token Creature — Gremlin&quot;,&quot;mana_cost&quot;:&quot;&quot;,&quot;colors&quot;:[&quot;R&quot;],&quot;power&quot;:&quot;1&quot;,&quot;toughness&quot;:&quot;1&quot;,&quot;oracle_text&quot;:&quot;&quot;,&quot;keywords&quot;:[]}</td></tr>
-</tbody></table></div></div>
-  
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    
-    <p><strong>Recommended (record CR 111.3 creator-defined exception in <code>scryfall_exceptions.json</code>):</strong></p>
-    <pre><code data-no-check>"6b76b7a4-f398-4bb4-833e-97ec0d4e581a": {
-  "type_line": {
-    "engine": "Token Land — Plains Island Swamp Mountain Forest",
-    "scryfall": "Token Land",
-    "reason": "CR 111.3 / WotC ruling 2024-09-20: Overlord of the Hauntwoods creates a land token that is every basic land type; printed tdsk #16 lists the five basic land types in oracle text instead of the type line."
-  }
-}</code></pre>
-  
-  </div>
-</div>
-
-
-<h3>3. <code>mh3.static_prison</code> marks already-tested ruling <code data-no-check>d6e868b6fd77</code> as <code>out-of-scope</code></h3>
-
-<div class="lf-before-after">
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">Before</div>
-    
-    <p><strong>Current (<code>mh3.jsonl</code>):</strong></p>
-    <div class="lf-codeblock" data-path="managym/tests/fixtures/oracle_rulings/mh3.jsonl"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/tests/fixtures/oracle_rulings/mh3.jsonl</span><span class="lf-codeblock-range">:268-277</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="268"><td class="lf-ln lf-ln-single">268</td><td>{&quot;card&quot;:&quot;mh3.static_prison&quot;,&quot;published_at&quot;:&quot;2024-06-07&quot;,&quot;ruling_hash&quot;:&quot;34745bec12ee&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;Players may track energy counters with paper or dice.&quot;,&quot;reason&quot;:&quot;informational note (physical tracking)&quot;}</td></tr>
-<tr class="lf-code-row" data-line="269"><td class="lf-ln lf-ln-single">269</td><td>{&quot;card&quot;:&quot;mh3.static_prison&quot;,&quot;published_at&quot;:&quot;2024-06-07&quot;,&quot;ruling_hash&quot;:&quot;82bee8aa1009&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;With every target illegal the spell does not resolve, so no energy can be paid.&quot;,&quot;test&quot;:&quot;cards::mh3::galvanic_discharge_gains_no_energy_when_its_target_is_gone&quot;}</td></tr>
-<tr class="lf-code-row" data-line="270"><td class="lf-ln lf-ln-single">270</td><td>{&quot;card&quot;:&quot;mh3.static_prison&quot;,&quot;published_at&quot;:&quot;2024-06-07&quot;,&quot;ruling_hash&quot;:&quot;9fd713ef9564&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;A &#39;may pay&#39; energy choice is made once, not multiplied.&quot;,&quot;test&quot;:&quot;cards::mh3::galvanic_discharge_offers_every_counter_it_can_pay&quot;}</td></tr>
-<tr class="lf-code-row" data-line="271"><td class="lf-ln lf-ln-single">271</td><td>{&quot;card&quot;:&quot;mh3.static_prison&quot;,&quot;published_at&quot;:&quot;2024-06-07&quot;,&quot;ruling_hash&quot;:&quot;c6fed29ffa80&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;An exiled token ceases to exist and does not return to the battlefield.&quot;,&quot;test&quot;:&quot;cards::avr::restoration_angel_blinks_a_non_angel_into_a_new_object&quot;}</td></tr>
-<tr class="lf-code-row" data-line="272"><td class="lf-ln lf-ln-single">272</td><td>{&quot;card&quot;:&quot;mh3.static_prison&quot;,&quot;published_at&quot;:&quot;2024-06-07&quot;,&quot;ruling_hash&quot;:&quot;c97c9e2d2a9b&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;When you do puts a separate trigger on the stack with targets chosen after payment.&quot;,&quot;test&quot;:&quot;cards::mh3::guide_of_souls_payment_precedes_reflexive_target_and_angel_persists&quot;}</td></tr>
-<tr class="lf-code-row" data-line="273"><td class="lf-ln lf-ln-single">273</td><td>{&quot;card&quot;:&quot;mh3.static_prison&quot;,&quot;published_at&quot;:&quot;2024-06-07&quot;,&quot;ruling_hash&quot;:&quot;d60cf66f5fd4&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;The energy symbol represents one energy counter.&quot;,&quot;reason&quot;:&quot;informational note&quot;}</td></tr>
-<tr class="lf-code-row" data-line="274"><td class="lf-ln lf-ln-single">274</td><td>{&quot;card&quot;:&quot;mh3.static_prison&quot;,&quot;published_at&quot;:&quot;2024-06-07&quot;,&quot;ruling_hash&quot;:&quot;d6e868b6fd77&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;Energy counters are not mana and persist across steps and turns.&quot;,&quot;reason&quot;:&quot;informational note&quot;}</td></tr>
-<tr class="lf-code-row" data-line="275"><td class="lf-ln lf-ln-single">275</td><td>{&quot;card&quot;:&quot;mh3.static_prison&quot;,&quot;published_at&quot;:&quot;2024-06-07&quot;,&quot;ruling_hash&quot;:&quot;e9973c9bc25b&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;An illegal target means the spell does not resolve and gives no energy.&quot;,&quot;test&quot;:&quot;cards::mh3::galvanic_discharge_gains_no_energy_when_its_target_is_gone&quot;}</td></tr>
-<tr class="lf-code-row" data-line="276"><td class="lf-ln lf-ln-single">276</td><td>{&quot;card&quot;:&quot;mh3.static_prison&quot;,&quot;published_at&quot;:&quot;2024-06-07&quot;,&quot;ruling_hash&quot;:&quot;352dc37d257a&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;If Static Prison leaves first, its target is not exiled.&quot;,&quot;test&quot;:&quot;cards::mh3::static_prison_leaving_before_its_trigger_resolves_exiles_nothing&quot;}</td></tr>
-<tr class="lf-code-row" data-line="277"><td class="lf-ln lf-ln-single">277</td><td>{&quot;card&quot;:&quot;mh3.bridgeworks_battle&quot;,&quot;published_at&quot;:&quot;2024-06-07&quot;,&quot;ruling_hash&quot;:&quot;0b47e5666330&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;Current rules allow modal double-faced cards to have transform or convert instructions and do not categorically forbid back-face entry.&quot;,&quot;reason&quot;:&quot;superseded by CR 712.3 and 712.11a&quot;}</td></tr>
-</tbody></table></div></div>
-  
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    
-    <p><strong>Recommended (link existing shared witness, matching <code>kld.attune_with_aether</code> &amp; <code>mh3.wrath_of_the_skies</code>):</strong></p>
-    <pre><code data-no-check>{"card":"mh3.static_prison","published_at":"2024-06-07","ruling_hash":"d6e868b6fd77","status":"tested","test":"cards::kld::attune_with_aether::energy_persists_across_steps_and_turns","summary":"Energy counters are not mana and persist across steps and turns."}</code></pre>
+    <p><strong>Recommended (pin cascade hit, assert no non-priority offer while stack resolves, verify permanent counts):</strong></p>
+    <pre><code>// Pin a cheaper nonland (Gray Ogre) on top of library, cast Gray Ogre #1 and settle,
+// cast Bloodbraid Elf (spell #2), then pass priority strictly while stack is non-empty:
+// assert_eq!(s.action_space().kind, ActionSpaceKind::Priority, "no CastDuringResolution offer");
+// assert_eq!(s.battlefield_permanents_named(0, "Bloodbraid Elf").len(), 1);
+// assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+// Plus: use robber_attacks (eld.rs:2882) to exile opponent's 4-MV card with opponent at 4+ lands
+// and Fires' controller at 3 -&gt; 4 lands to prove Fires counts its controller's lands.</code></pre>
   
   </div>
 </div>
@@ -1291,15 +1182,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <h2>Findings &amp; open questions</h2>
 
 <ul>
-  <li><strong>[This work — tiny, CI blocker]</strong> Add <code>token.everywhere</code> (<code data-no-check>6b76b7a4-f398-4bb4-833e-97ec0d4e581a</code>) <code>type_line</code> exception to <code>managym/tests/fixtures/scryfall_exceptions.json</code> so <code>tests/infra/test_check_scryfall.py</code> passes.</li>
-  <li><strong>[This work — small]</strong> Revert the orphaned, untested <code>PaidCouldProduce</code> engine code across 9 files (<code>state/src/{ability,card,mana,payment}.rs</code>, <code>src/{agent/ability_description,compiler/facts,flow/mana,flow/mana/coupled,flow/statics}.rs</code>) so this PR ships no dead AST variants, no unexercised serialized field on <code>Paid</code>, and no <code>activation.chosen</code> clone on ordinary mana abilities.</li>
-  <li><strong>[This work — tiny]</strong> Update <code>mh3.static_prison</code> ruling <code data-no-check>d6e868b6fd77</code> in <code>mh3.jsonl</code> from <code>out-of-scope</code> to <code>tested</code> via <code>cards::kld::attune_with_aether::energy_persists_across_steps_and_turns</code>.</li>
-  <li><strong>[This work — small]</strong> Close the two remaining witness gaps: XMage <code>FiresOfInventionTest</code> opponent-exiled-card + <code>CastDuringResolution</code> witnesses in <code>eld.rs</code>, and a real hexproof host in <code>mat.rs::calix_copy_of_an_aura_attaches_without_targeting</code>; then rebuild the extension and run full handoff checks + bounded seeded QA on the 17 cards.</li>
-  <li><strong>[Separate outcome — operator-approved follow-up]</strong> Single-card Task for <code>Squandered Resources</code> (<code data-no-check>620d0572-6d22-43e2-83a9-000e605c8a2b</code>) with <code>PaidCouldProduce</code> and the <code>CoupledSearch::visit_board</code> Blood Moon/Calix/Fires hang fix (Auto seed 5 step 131).</li>
-  <li><strong>[Deferred notes]</strong> <code>layers.rs::Eval::predicate_source</code> passes <code>lands_you_control: None</code>; <code>eld.rs</code> X-spell paid-vs-free witness (covered generically by <code>fra::omnipresence_free_cast_fixes_x_at_zero_even_with_mana_available</code>); <code>dsk.rs</code> Overlord attack-trigger witnesses; <code>bng.rs</code> Courser opponent-visibility witness; <code>scripts/card_tests.py</code> (requires <code>cargo-nextest</code>, run in CI).</li>
+  <li><strong>[This work — small]</strong> Replace the vacuous cascade test in <code>managym/cards/tests/cards/eld.rs</code> with a strict no-offer witness and add the opponent-exiled-card land-count witness using <code>eld.rs::robber_attacks</code>.</li>
+  <li><strong>[This work — small]</strong> Rebuild <code>managym/_managym*.so</code> (currently stale from <code>21:19</code> before <code>12faa6fee</code>), run workspace <code>clippy</code>, verify the Python projection suite against the rebuilt extension, and run bounded foreground seeded <code>Auto</code>/<code>Manual</code> QA on the 17 surviving cards.</li>
+  <li><strong>[Separate outcome — operator-approved follow-up]</strong> Single-card Task for <code>Squandered Resources</code> (<code data-no-check>620d0572-6d22-43e2-83a9-000e605c8a2b</code>) + <code>PaidCouldProduce</code> + <code>CoupledSearch::visit_board</code> Blood Moon/Calix/Fires hang (Auto seed 5 step 131).</li>
+  <li><strong>[Deferred notes]</strong> <code>layers.rs::Eval::predicate_source</code> passes <code>lands_you_control: None</code>; <code>eld.rs</code> X-spell paid-vs-free witness; <code>dsk.rs</code> Overlord attack-trigger witnesses; <code>bng.rs</code> Courser opponent-visibility witness; <code>scripts/card_tests.py</code> (requires <code>cargo-nextest</code>, run in CI).</li>
 </ul>
 </main>
-<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/e53ebd-cube-staples-21","work":{"kind":"task","issue":"e53ebd"},"steer":{"kind":"work","work_id":"e53ebd1d-77c5-8a80-98a4-078f6c667700"},"operations":[],"base":"1abbca43a788643532f049d9de74656102932d6a","head":"222ff0163","path":".lf/scratch/concept-review.html","build_id":"3884d261196c7067","controls":[],"protocol":{"revision":38,"min_revision":38}}</script>
+<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/e53ebd-cube-staples-21","work":{"kind":"task","issue":"e53ebd"},"steer":{"kind":"work","work_id":"e53ebd1d-77c5-8a80-98a4-078f6c667700"},"operations":[],"base":"1abbca43a788643532f049d9de74656102932d6a","head":"3dfc6a7a5","path":".lf/scratch/concept-review.html","build_id":"a1ede708efb4cc2d","controls":[],"protocol":{"revision":38,"min_revision":38}}</script>
 <script>
 (function () {
   "use strict";
