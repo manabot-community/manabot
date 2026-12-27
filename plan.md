@@ -243,3 +243,6 @@ Passes 14-16 made no code progress on the Auto seed 5 step 131 hang (`CoupledSea
 
 ## Pass 18 (review targets 1-3 done)
 Done: scryfall token.everywhere exception, PaidCouldProduce engine code reverted (cargo check workspace green), mh3.static_prison ruling now tested. Remaining: target 4 witnesses (Fires opponent-exile/CastDuringResolution in eld.rs; Calix hexproof host in mat.rs), then target 5 handoff (card roots, catalog, observability, extension rebuild, coverage/census scripts, seeded QA).
+
+## Pass 19
+Witnesses added (Fires cascade cap in eld.rs; Calix hexproof host in mat.rs), commit on branch. coverage/rulings_census/judge_qa green. Opponent-exiled-card Fires witness skipped (no helper to exile an opponent's card with play grant). Deferred to CI: extension rebuild, full card roots, seeded Auto/Manual QA.
