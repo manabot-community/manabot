@@ -10474,7 +10474,7 @@ fn survive_with(card: &str, prep: impl FnOnce(&mut Scenario)) -> (Scenario, Perm
     (s, creature)
 }
 
-/// CR 702.xxx Survival: Savior returns a creature card with mana value 3 or
+/// CR 207.2c Survival (an ability word): Savior returns a creature card with mana value 3 or
 /// less, and leaves a bigger one.
 #[test]
 fn savior_of_the_small_returns_only_cheap_creature_cards() {
@@ -10644,6 +10644,20 @@ fn victor_escalates_across_eerie_resolutions_in_a_turn() {
         Some(ZoneType::Battlefield),
         "third reanimates"
     );
+    let (yard, hand_now, stack) = (
+        s.zone_size(1, ZoneType::Graveyard),
+        hand(&s, 1).len(),
+        s.game().state.stack_objects.len(),
+    );
+    enter_and_settle(&mut s, "Phyrexian Arena");
+    settle(&mut s);
+    assert_eq!(
+        (s.zone_size(1, ZoneType::Graveyard), hand(&s, 1).len()),
+        (yard, hand_now),
+        "a fourth resolution does nothing"
+    );
+    assert_eq!(s.game().state.stack_objects.len(), stack);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
 }
 
 fn cycles_for(name: &str, land: &str) {
@@ -10881,6 +10895,31 @@ fn shroudstomper_drains_two_and_draws_on_entering_and_attacking() {
     settle(&mut s);
     assert_eq!((s.life(0), s.life(1)), (me + 2, them - 2));
     assert_eq!(hand(&s, 0).len(), cards + 1);
+    assert_hand_hidden_from_opponent(&s);
+}
+
+/// The attack trigger drains and draws again, without exposing the drawn card.
+#[test]
+fn shroudstomper_drains_two_and_draws_when_attacking() {
+    let mut s = five_color_unfunded_setup(&["Shroudstomper"]);
+    let stomper = s.force_permanent_on_battlefield(0, "Shroudstomper");
+    clear_summoning_sickness(&mut s, stomper);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    let (me, them, cards) = (s.life(0), s.life(1), hand(&s, 0).len());
+    attack_with_group(&mut s, &[stomper]);
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (me + 2, them - 2));
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+    assert_hand_hidden_from_opponent(&s);
+}
+
+/// The opponent sees no card of seat 0's hand.
+fn assert_hand_hidden_from_opponent(s: &Scenario) {
+    let view = Observation::for_player(s.game(), PlayerId(1));
+    assert!(view
+        .opponent_cards
+        .iter()
+        .all(|card| card.zone != ZoneType::Hand));
 }
 
 #[test]
@@ -10996,6 +11035,7 @@ fn wickerfolk_thresher_puts_a_nonland_card_into_hand_unrevealed() {
     choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
     settle(&mut s);
     assert_eq!(zone_of(&s, top), Some(ZoneType::Hand));
+    assert_hand_hidden_from_opponent(&s);
 }
 
 #[test]
@@ -11134,7 +11174,11 @@ fn the_mindskinner_mills_and_deals_damage_when_damage_cant_be_prevented() {
 /// Seat 0 controls The Mindskinner and a Sakashima copy of it; Sakashima's
 /// "legend rule doesn't apply" keeps both on the battlefield.
 fn two_mindskinners(extra: &[&str]) -> Scenario {
-    let mut names = vec!["The Mindskinner", "Sakashima of a Thousand Faces", "Lightning Bolt"];
+    let mut names = vec![
+        "The Mindskinner",
+        "Sakashima of a Thousand Faces",
+        "Lightning Bolt",
+    ];
     names.extend_from_slice(extra);
     let mut s = five_color_setup(&names);
     let skinner = s.force_permanent_on_battlefield(0, "The Mindskinner");
@@ -11151,7 +11195,11 @@ fn two_mindskinners(extra: &[&str]) -> Scenario {
 
 fn replacement_choice_pending(s: &Scenario) -> bool {
     matches!(
-        s.game().state.suspended_decision.as_ref().map(|d| &d.decision),
+        s.game()
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|d| &d.decision),
         Some(managym::flow::decision::Decision::OrderReplacement { .. })
     )
 }
@@ -11476,4 +11524,180 @@ fn zimone_all_questioning_rechecks_primality_when_the_trigger_resolves() {
     let made = primos(&s);
     assert_eq!(made.len(), 1);
     assert_eq!(counters_of(&s, made[0], CounterKind::PlusOnePlusOne), 2);
+}
+
+// --- Part 4 ruling witnesses ---
+
+/// CR 402.2 + CR 514.1: Winter's reduced maximum is enforced only in the
+/// cleanup step of the opponent's own turn.
+#[test]
+fn winter_misanthropic_guide_hand_size_is_checked_only_in_the_opponents_cleanup_step() {
+    let mut s = winter_setup(&WINTER_YARD);
+    s.force_permanent_on_battlefield(0, "Winter, Misanthropic Guide");
+    assert_eq!(seat_one_maximum(&s), Some(3));
+    s.game_mut().draw_cards(PlayerId(1), 6);
+    let held = hand(&s, 1).len();
+    assert!(held > 3);
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    let main_hand = hand(&s, 1).len();
+    assert!(main_hand >= held, "no discard before cleanup");
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    assert_eq!(s.current_step(), StepKind::Cleanup);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(hand(&s, 1).len(), main_hand, "still holding every card");
+}
+
+/// Winter's own upkeep trigger draws two for each player, and it ignores the
+/// opponent's turn.
+#[test]
+fn winter_misanthropic_guide_upkeep_trigger_draws_two_for_each_player() {
+    let mut s = winter_setup(&[]);
+    s.force_permanent_on_battlefield(0, "Winter, Misanthropic Guide");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    let before = (hand(&s, 0).len(), hand(&s, 1).len());
+    settle(&mut s);
+    assert_eq!(
+        (hand(&s, 0).len(), hand(&s, 1).len()),
+        (before.0 + 2, before.1 + 2)
+    );
+}
+
+/// CR 613.11: a later "no maximum" keeps winning while delirium switches on
+/// and off.
+#[test]
+fn winter_misanthropic_guide_delirium_changes_do_not_beat_a_later_unlimited_hand_size() {
+    use managym::state::effect::{Affected, EffectDuration, MaxHandSize};
+    let mut s = winter_setup(&["Gray Ogre", "Lightning Bolt", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Winter, Misanthropic Guide");
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [Affected::Player(PlayerId(1))],
+        Modification::MaxHandSize(MaxHandSize::Unlimited),
+        EffectDuration::Indefinite,
+    );
+    assert_eq!(seat_one_maximum(&s), None);
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    assert_eq!(seat_one_maximum(&s), None, "delirium turning on");
+    move_card(&mut s, ring, ZoneType::Exile);
+    assert_eq!(seat_one_maximum(&s), None, "delirium turning off");
+}
+
+/// CR 702.51a + CR 118.9: the permission from the graveyard changes where
+/// Undead Sprinter is cast from, not its cost or timing.
+#[test]
+fn undead_sprinter_from_the_graveyard_still_needs_its_mana_and_sorcery_timing() {
+    let mut s = five_color_setup(&["Undead Sprinter", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    bolt_at(&mut s, Target::Permanent(ogre));
+    let sprinter = plant_in_graveyard(&mut s, 0, "Undead Sprinter");
+    assert!(sprinter_castable(&mut s, sprinter));
+    s.set_player_mana_pool(0, "B");
+    assert!(!castable(&mut s, sprinter), "{{R}} is still owed");
+    s.set_player_mana_pool(0, "BR");
+    let blocker = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, blocker);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(!castable(&mut s, sprinter), "not with a spell on the stack");
+}
+
+/// CR 602.2b: a creature sacrificing itself as a cost cannot be its own
+/// target, and with no creature card in the graveyard it cannot activate.
+#[test]
+fn valgavoths_faithful_needs_another_creature_card_and_sorcery_timing() {
+    let mut s = five_color_setup(&["Valgavoth's Faithful", "Gray Ogre"]);
+    let faithful = s.force_permanent_on_battlefield(0, "Valgavoth's Faithful");
+    s.set_player_mana_pool(0, "3B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, faithful), "empty graveyard");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "3B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, faithful));
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "3B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, faithful), "opponent's turn");
+}
+
+/// The entrant's power is read only as it enters: growing past two while the
+/// trigger waits on the stack still pumps Vicious Clown when it resolves.
+#[test]
+fn vicious_clown_still_pumps_when_the_entrant_grows_while_the_trigger_is_on_the_stack() {
+    let mut s = five_color_setup(&["Vicious Clown", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let clown = s.force_permanent_on_battlefield(0, "Vicious Clown");
+    let ogre = cast(&mut s, "Gray Ogre");
+    resolve_top(&mut s);
+    let entered = permanent_of(&s, now(&s, ogre)).expect("ogre entered");
+    assert_eq!(s.game().state.stack_objects.len(), 1, "Clown's trigger");
+    set_counters(&mut s, entered, CounterKind::PlusOnePlusOne, 2);
+    assert!(stats(&s, entered).0 > 2);
+    settle(&mut s);
+    assert_eq!(stats(&s, clown), (4, 3));
+}
+
+/// CR 701.17a: with the opponent's only creature an enchantment creature,
+/// the enchantment step takes it and the creature step has nothing left.
+#[test]
+fn vile_mutilator_sacrifices_an_enchantment_creature_once() {
+    let mut s =
+        five_color_unfunded_setup(&["Vile Mutilator", "Gray Ogre", "Dryad of the Ilysian Grove"]);
+    let ram = s.force_permanent_on_battlefield(1, "Dryad of the Ilysian Grove");
+    let spare = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_unsettled(&mut s, "Vile Mutilator");
+    settle(&mut s);
+    assert!(s.game().state.permanents[ram].is_none());
+    assert!(
+        s.game().state.permanents[spare].is_none(),
+        "the creature step takes another nontoken creature"
+    );
+}
+
+/// CR 702.51a: convoke taps only as many creatures as the total cost needs,
+/// and the creatures it tapped gain hexproof from the entered Rescuer.
+#[test]
+fn the_wandering_rescuer_convoke_taps_no_more_creatures_than_its_cost_needs() {
+    let mut s =
+        five_color_unfunded_setup(&["The Wandering Rescuer", "Savannah Lions", "Gray Ogre"]);
+    let lions: Vec<PermanentId> = [
+        "Savannah Lions",
+        "Savannah Lions",
+        "Savannah Lions",
+        "Savannah Lions",
+        "Gray Ogre",
+        "Gray Ogre",
+        "Gray Ogre",
+    ]
+    .into_iter()
+    .map(|name| s.force_permanent_on_battlefield(0, name))
+    .collect();
+    let rescuer = force_new_card_in_hand(&mut s, 0, "The Wandering Rescuer");
+    cast_card(&mut s, rescuer);
+    let mut taps = 0;
+    while s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::WaterbendTap { .. } | Action::ChooseMode { .. }))
+    {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::WaterbendTap { .. }))
+        {
+            choose(&mut s, |a| matches!(a, Action::WaterbendTap { .. }));
+            taps += 1;
+        } else {
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+        }
+        assert!(taps <= 5, "cost is five mana");
+    }
+    settle(&mut s);
+    let tapped_lions = lions.iter().filter(|&&p| tapped(&s, p)).count();
+    assert_eq!(tapped_lions, taps);
+    assert_eq!(taps, 5, "exactly the cost");
+    for &p in &lions {
+        assert_eq!(keywords(&s, p).has(Keyword::Hexproof), tapped(&s, p));
+    }
 }
