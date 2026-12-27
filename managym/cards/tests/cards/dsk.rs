@@ -11386,6 +11386,60 @@ mod richer_rooms {
         assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     }
 
+    /// Wizards rulings a6448b/cf93f8: the doubled damage is still dealt by the
+    /// original source (so Deflecting Palm can name the Bolt), and the damaged
+    /// player orders prevention against the Ride's doubling.
+    #[test]
+    fn the_damaged_player_orders_deflecting_palm_and_the_ride() {
+        use crate::support::game::force_new_card_in_hand;
+        let mut results = Vec::new();
+        for pick in 0..2 {
+            let mut s = five_color_unfunded_setup(&[
+                RIDE,
+                "Lightning Bolt",
+                "Deflecting Palm",
+                "Hill Giant",
+                "Walking Ballista",
+                "Lava Dart",
+                "Forest",
+            ]);
+            for n in ["Hill Giant", "Walking Ballista", "Lava Dart", "Forest"] {
+                plant_in_graveyard(&mut s, 0, n);
+            }
+            s.force_permanent_on_battlefield(0, RIDE);
+            let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+            s.set_player_mana_pool(0, "R");
+            crate::support::play::cast_card(&mut s, bolt);
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            s.advance_until(
+                |s| {
+                    s.action_space().kind == ActionSpaceKind::Priority
+                        && s.action_space().player == Some(PlayerId(1))
+                },
+                "no priority".into(),
+            );
+            let palm = force_new_card_in_hand(&mut s, 1, "Deflecting Palm");
+            s.set_player_mana_pool(1, "RW");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            crate::support::play::cast_card(&mut s, palm);
+            s.advance_until(
+                |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+                "no source choice".into(),
+            );
+            select_card(&mut s, bolt);
+            s.advance_until(
+                |s| s.action_space().kind == ActionSpaceKind::Modal,
+                "no replacement order".into(),
+            );
+            assert_eq!(s.action_space().player, Some(PlayerId(1)));
+            s.step_action(pick);
+            settle(&mut s);
+            results.push((s.life(0), s.life(1)));
+        }
+        results.sort();
+        assert_eq!(results, [(14, 20), (17, 20)]);
+    }
+
     #[test]
     fn meathook_massacre_ii_returns_your_dying_creature_for_three_life() {
         let mut s = five_color_unfunded_setup(&[MASSACRE, "Hill Giant"]);
