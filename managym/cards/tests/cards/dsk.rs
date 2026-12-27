@@ -11428,6 +11428,62 @@ fn reluctant_role_model_copies_minus_one_counters_from_a_dying_creature() {
 }
 
 #[test]
+fn reluctant_role_model_triggers_for_each_creature_dying_at_the_same_time() {
+    let mut s = five_color_unfunded_setup(&[
+        "Reluctant Role Model",
+        "Gray Ogre",
+        "Savannah Lions",
+        "Hill Giant",
+        "Day of Judgment",
+    ]);
+    let model = s.force_permanent_on_battlefield(0, "Reluctant Role Model");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, lions, CounterKind::Flying, 1);
+    set_counters(&mut s, giant, CounterKind::Indestructible, 1);
+    let model_card = card_of(&s, model);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "2WW");
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, model_card), Some(ZoneType::Graveyard));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, giant, CounterKind::Flying), 1);
+}
+
+#[test]
+fn two_reluctant_role_models_both_put_the_dying_creatures_counters_on_their_targets() {
+    let mut s = five_color_unfunded_setup(&[
+        "Reluctant Role Model",
+        "Reluctant Role Model",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Reluctant Role Model");
+    let second = s.force_permanent_on_battlefield(0, "Reluctant Role Model");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, ogre, CounterKind::Flying, 2);
+    bolt(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(second)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::Flying), 2);
+    assert_eq!(counters_of(&s, second, CounterKind::Flying), 2);
+}
+
+#[test]
 fn orphans_of_the_wheat_can_tap_itself_when_it_has_vigilance() {
     let mut s = five_color_unfunded_setup(&["Orphans of the Wheat"]);
     let orphans = s.force_permanent_on_battlefield(0, "Orphans of the Wheat");
