@@ -340,6 +340,7 @@ class PlayerTurnHistoryView(ProtocolModel):
     )
     combat_phases: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     end_steps: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    postcombat_mains: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     life_lost: UInt32 = Field(default=0, exclude_if=lambda value: not value)
 
 

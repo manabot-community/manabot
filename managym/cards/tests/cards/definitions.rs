@@ -3128,6 +3128,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
     (
         4,
         &[
+            "Attack-in-the-Box",
             "Avacyn, Angel of Horror",
             "Avenger of the Fallen",
             "Berserk",

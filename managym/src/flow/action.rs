@@ -39,7 +39,7 @@ use crate::{
             PrintedCharacteristics, SpellProfile, StaticAbility,
         },
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
-        mana::ManaCost,
+        mana::{ManaCost, SpendingContext},
         payment::Toward,
         player::ManaFloats,
         zone::ZoneType,
@@ -658,8 +658,7 @@ impl Game {
                 "Turn {} face up for {}",
                 self.state[*object].retained_base().1.name,
                 self.turn_up_mana_costs(*object)
-                    .iter()
-                    .map(|cost| cost_description(cost))
+                    .map(|cost| cost_description(&cost))
                     .collect::<Vec<_>>()
                     .join(" or ")
             )),
@@ -2115,7 +2114,6 @@ impl Game {
                 .is_some_and(|cost| cost.mana_value > 0),
             Action::TurnFaceUp { object, .. } => self
                 .turn_up_mana_costs(object)
-                .iter()
                 .any(|cost| cost.mana_value > 0),
             Action::Foretell { .. } | Action::TakeCompanion { .. } | Action::Plot { .. } => true,
             Action::Suspend { .. } => true,
@@ -2127,31 +2125,37 @@ impl Game {
     /// rule first: its morph cost (CR 702.37e) and, for a manifested creature
     /// card, its mana cost (CR 701.40b). A manifested morph card has both
     /// (CR 701.40c).
-    pub(crate) fn turn_up_mana_costs(&self, object: ObjectId) -> SmallVec<[&ManaCost; 2]> {
-        let mut costs = SmallVec::new();
+    pub(crate) fn turn_up_mana_costs(
+        &self,
+        object: ObjectId,
+    ) -> impl Iterator<Item = ManaCost> + '_ {
         let card = &self.state[object];
-        if !card.is_face_down() {
-            return costs;
-        }
-        let Some(permanent) = self
+        let permanent = self
             .state
             .permanent_of(object)
             .and_then(|id| self.state.permanents[id].as_ref())
-        else {
-            return costs;
-        };
-        let (_, printing) = card.retained_base();
-        costs.extend(printing.morph());
-        // A permanent that was cast face down was not manifested.
-        if permanent.spell_entry.is_none() && printing.types.is_creature() {
-            costs.extend(printing.mana_cost.as_ref());
-        }
-        costs
+            .filter(|_| card.is_face_down());
+        permanent.into_iter().flat_map(move |permanent| {
+            let (_, printing) = card.retained_base();
+            // A permanent cast face down was not manifested.
+            let manifest = printing
+                .mana_cost
+                .as_ref()
+                .filter(|_| permanent.spell_entry.is_none() && printing.types.is_creature());
+            printing
+                .morph()
+                .into_iter()
+                .chain(manifest)
+                .map(|cost| ManaCost {
+                    purpose: SpendingContext::TurnFaceUp,
+                    ..cost.clone()
+                })
+        })
     }
 
     /// The mana cost of a Room's locked `door` (CR 709.5, 116.2k), read from
     /// the combined card; `None` when the door is not a locked half.
-    pub(crate) fn locked_door_cost(&self, object: ObjectId, door: RoomDoor) -> Option<&ManaCost> {
+    pub(crate) fn locked_door_cost(&self, object: ObjectId, door: RoomDoor) -> Option<ManaCost> {
         let permanent = self.state.permanents[self.state.permanent_of(object)?].as_ref()?;
         if permanent.has_designation(door.designation()) {
             return None;
@@ -2161,7 +2165,10 @@ impl Game {
             RoomDoor::Left => left,
             RoomDoor::Right => right,
         };
-        half.mana_cost.as_ref()
+        Some(ManaCost {
+            purpose: SpendingContext::UnlockDoor,
+            ..half.mana_cost.clone()?
+        })
     }
 
     /// CR 116.2k: offer each affordable locked door of the player's Rooms.
@@ -2174,7 +2181,7 @@ impl Game {
             for door in RoomDoor::ALL {
                 if self
                     .locked_door_cost(object, door)
-                    .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
+                    .is_some_and(|cost| self.can_pay_mana_cost(player, &cost))
                 {
                     actions.push(Action::UnlockDoor {
                         player,
@@ -2189,18 +2196,12 @@ impl Game {
     /// The cost of turning `object` face up, as one payment: a choice when
     /// two rules each allow it.
     pub(crate) fn turn_up_cost(&self, object: ObjectId) -> Option<CostComponent> {
-        let mut parts: Vec<_> = self
-            .turn_up_mana_costs(object)
-            .into_iter()
-            .map(|cost| CostComponent::mana(cost.clone()))
-            .collect();
-        match parts.len() {
-            0 => None,
-            1 => parts.pop(),
-            _ => Some(CostComponent::AnyOf(
-                parts.into_iter().map(|part| vec![part]).collect(),
-            )),
-        }
+        let mut costs = self.turn_up_mana_costs(object).map(CostComponent::mana);
+        let first = costs.next()?;
+        Some(match costs.next() {
+            None => first,
+            Some(second) => CostComponent::AnyOf(vec![vec![first], vec![second]]),
+        })
     }
 
     fn append_priority_activations(
@@ -2241,14 +2242,11 @@ impl Game {
                     permanent_id,
                     crate::state::card::Restriction::CantTurnFaceUp,
                 )
-                && self
-                    .turn_up_mana_costs(permanent.object)
-                    .into_iter()
-                    .any(|cost| {
-                        self.can_pay_mana_cost(player, cost)
-                            || self.offers_life_for_mana(player, cost)
-                                && self.can_pay_with_mana_abilities(player, cost, None)
-                    })
+                && self.turn_up_mana_costs(permanent.object).any(|cost| {
+                    self.can_pay_mana_cost(player, &cost)
+                        || self.offers_life_for_mana(player, &cost)
+                            && self.can_pay_with_mana_abilities(player, &cost, None)
+                })
             {
                 actions.push(Action::TurnFaceUp {
                     player,
@@ -3163,8 +3161,7 @@ impl Game {
                 }
                 let cost = self
                     .locked_door_cost(*object, *door)
-                    .ok_or_else(|| AgentError("that door is not locked".into()))?
-                    .clone();
+                    .ok_or_else(|| AgentError("that door is not locked".into()))?;
                 self.begin_special_action_payment(
                     *player,
                     *object,

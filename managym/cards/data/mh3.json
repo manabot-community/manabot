@@ -2494,7 +2494,7 @@
       },
       {
         "Triggered": {
-          "condition": {"when": "BeginningOf", "step": "SecondMain", "whose": "You"},
+          "condition": {"when": "BeginningOf", "step": "PostcombatMain", "whose": "You"},
           "intervening_if": {
             "if": "Compare",
             "left": {"value": "TurnHistory", "who": "You", "count": "LifeGained"},

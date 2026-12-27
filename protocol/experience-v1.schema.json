@@ -2527,6 +2527,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "postcombat_mains": {
+          "description": "Postcombat main phases begun during this player's turn (CR 500.8,\n500.11, 505.1a): the first is the turn's second main phase and later\nones are additional main phases, which are not \"your second main\nphase\".",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "proliferated": {
           "type": "boolean"
         },

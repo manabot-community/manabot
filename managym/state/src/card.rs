@@ -2452,6 +2452,7 @@ fn mana_ability_follows_cr_605_1a_not_what_the_payment_engine_runs() {
     let library_cost = with(
         vec![PaymentCost::Exile {
             what: ObjectSelector::Zone(ZoneType::Library),
+            linked: false,
         }],
         vec![mana],
     );
@@ -3035,6 +3036,7 @@ impl ActivatedAbilityDefinition {
                         clause,
                         except: None,
                     },
+                ..
             } => Some(clause.as_ref()),
             _ => None,
         })

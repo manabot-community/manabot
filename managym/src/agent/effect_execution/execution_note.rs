@@ -593,7 +593,7 @@ impl ExecutionNote for CostComponent {
                 let branches: Vec<_> = branches.iter().map(|parts| parts.note()).collect();
                 format!("one of {}", branches.join(" or "))
             }
-            Self::Exile { what } => format!("exile {}", object_selector_description(what)),
+            Self::Exile { what, .. } => format!("exile {}", object_selector_description(what)),
             Self::Behold {
                 predicate,
                 remaining,

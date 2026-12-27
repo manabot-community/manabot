@@ -2389,6 +2389,13 @@ impl Game {
             // CR 607.2a, 400.7d: cards exiled to pay the spell's cost stay
             // linked to the permanent it becomes.
             for exiled_object in linked_exiles {
+                // Permanent costs name the battlefield object, behold names
+                // the exile arrival. Only the immediate successor can link.
+                let exiled_object = self
+                    .state
+                    .zones
+                    .successor(exiled_object)
+                    .unwrap_or(exiled_object);
                 if self.state.zones.zone_of(exiled_object) == Some(ZoneType::Exile) {
                     let ability_set = self.linked_to_printed(object_id).set;
                     self.state.link_exile(

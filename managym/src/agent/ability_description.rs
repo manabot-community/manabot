@@ -965,6 +965,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 TurnStep::EndOfCombat => "end of combat step",
                 TurnStep::SecondMain => "second main phase",
                 TurnStep::Cleanup => "cleanup step",
+                TurnStep::PostcombatMain => "postcombat main phase",
             };
             format!("At the beginning of {whose} {step}")
         }
@@ -4139,7 +4140,7 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
         PaymentCost::AddCounters { kind, count } => {
             format!("Put {} on this", counters_description(*count, Some(*kind)))
         }
-        PaymentCost::Exile { what } => {
+        PaymentCost::Exile { what, .. } => {
             format!("Exile {}", one_paid_object(triggering, what))
         }
         PaymentCost::ExileFromGraveyard { predicate, count } => match count {

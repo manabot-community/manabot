@@ -143,7 +143,10 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
         CostComponent::SacrificePower { power } => Ok(PaymentCost::SacrificePower {
             power: (*power).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
         }),
-        CostComponent::Exile { what } => Ok(PaymentCost::Exile { what: what.clone() }),
+        CostComponent::Exile { what, linked } => Ok(PaymentCost::Exile {
+            what: what.clone(),
+            linked: *linked,
+        }),
         CostComponent::ExileFromHand { predicate, .. } => {
             Ok(PaymentCost::ExileFromHand(predicate.clone()))
         }
@@ -994,6 +997,7 @@ impl<'game> Projection<'game> {
                     clause: clause.clone(),
                     except: None,
                 },
+                linked: false,
             });
         }
         let terms = ActivatedAbilityDefinition {
@@ -1059,6 +1063,7 @@ impl<'game> Projection<'game> {
                         clause: clause.clone(),
                         except: None,
                     },
+                    linked: false,
                 },
                 actions,
             );
@@ -2840,9 +2845,8 @@ impl<'game> Projection<'game> {
                     )),
                     Action::TurnFaceUp { object, .. } => {
                         // Where two rules allow it, the first (morph) is shown.
-                        let costs = game.turn_up_mana_costs(*object);
-                        let payment = match costs.first() {
-                            Some(cost) => pips(cost)?,
+                        let payment = match game.turn_up_mana_costs(*object).next() {
+                            Some(cost) => pips(&cost)?,
                             None if game.state.zones.zone_of(*object) == Some(crate::state::zone::ZoneType::Command) => Vec::new(),
                             None => return Err(unsupported(a)),
                         };
@@ -2856,7 +2860,7 @@ impl<'game> Projection<'game> {
                             .locked_door_cost(*object, *door)
                             .ok_or_else(|| unsupported(a))?;
                         let mut program = vec![super::designation_term(door.designation()).word()];
-                        program.extend(pips(cost)?);
+                        program.extend(pips(&cost)?);
                         Ok((
                             literal(Some(TextTerm::UnlockDoor.word()), program),
                             Some(view.card(*object)?),

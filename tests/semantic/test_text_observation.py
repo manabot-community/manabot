@@ -2624,6 +2624,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "equip_abilities_activated": "activated N equip abilities",
         "max_attack_batch_power": "attacked with up to N total power at once",
         "combat_phases": "began N combat phases",
+        "postcombat_mains": "began N postcombat main phases",
         "end_steps": "began N end steps",
         "mana_spent_casting": "spent N mana casting spells",
         "life_gains": "gained life N times",

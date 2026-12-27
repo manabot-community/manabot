@@ -3320,6 +3320,9 @@
           "plus_one_counters_put_on_creatures": {
             "kind": "attribute"
           },
+          "postcombat_mains": {
+            "kind": "attribute"
+          },
           "proliferated": {
             "kind": "attribute"
           },

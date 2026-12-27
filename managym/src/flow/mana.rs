@@ -7771,6 +7771,96 @@ impl Game {
         })
     }
 
+    /// Hold the source and grantor costs before considering which other
+    /// permanents can leave as payment (CR 601.2g-h).
+    fn departure_model<'a>(
+        &'a self,
+        player: PlayerId,
+        payment: &'a Payment,
+    ) -> Option<(PaymentModel<'a>, impl Fn(PermanentId) -> bool)> {
+        let (mut model, reservations, _) =
+            self.announced_model(player, &payment.operation, payment.help_source())?;
+        for reservation in reservations.into_iter().flatten() {
+            model.reserve(reservation);
+        }
+        let competes = model.competing_sacrifices();
+        Some((model, competes))
+    }
+
+    /// CR 601.2g-h. Reserving a departure never consumes a fixed tap.
+    /// A payment using only those taps and the pool works for every exile.
+    fn fixed_mana_covers_exiles(
+        &self,
+        player: PlayerId,
+        payment: &Payment,
+        model: &PaymentModel<'_>,
+    ) -> bool {
+        if !matches!(
+            payment.owed.as_slice(),
+            [CostComponent::Exile { .. }, CostComponent::Mana { .. }]
+        ) {
+            return false;
+        }
+        let obligations = self.announced_obligations(player, payment, model.coupled.is_some(), 0);
+        let [Obligation::Pay {
+            cost,
+            taps: Taps::None,
+        }] = obligations.as_slice()
+        else {
+            return false;
+        };
+        let exact = model.exact_tap_model();
+        let model = exact.as_ref().unwrap_or(model);
+        model.coupled.is_none() && model.fixed_total(&self.pooled_mana(player)).can_pay(cost)
+    }
+
+    /// The permanents a cost may exile that leave the mana payable. A
+    /// permanent chosen for exile may tap for mana first but cannot also be
+    /// sacrificed for it (CR 601.2g-h).
+    pub(super) fn exile_payment_choices(
+        &self,
+        player: PlayerId,
+        payment: &Payment,
+        what: &ObjectSelector,
+        selected: Option<ObjectId>,
+    ) -> Vec<ObjectId> {
+        let source = self.payment_source_object(&payment.operation);
+        let mut candidates = self.select(what, &self.cost_frame(player, source));
+        if let Some(object) = selected {
+            candidates.retain(|&candidate| candidate == object);
+        }
+        // Graveyard exiles never compete for a permanent.
+        let model = LazyCell::new(|| self.departure_model(player, payment));
+        let mut fixed = None;
+        candidates.retain(|&object| {
+            let Some(permanent) = self.state.permanent_of(object) else {
+                return true;
+            };
+            let Some((model, competes)) = model.as_ref() else {
+                return true;
+            };
+            if !competes(permanent) {
+                return true;
+            }
+            let reserved = || {
+                self.announced_cost_payable(
+                    player,
+                    payment,
+                    &model.reserving_sacrifice(permanent),
+                    [None; 2],
+                    None,
+                    0,
+                )
+            };
+            if *fixed.get_or_insert_with(|| self.fixed_mana_covers_exiles(player, payment, model)) {
+                debug_assert!(model.sources.len() > 8 || reserved());
+                return true;
+            }
+            reserved()
+        });
+        candidates
+    }
+
     /// The sacrifices that leave a payable cost. Priority and the payment
     /// decision use the same reservations and mana permissions.
     pub(super) fn sacrifice_payment_choices<'a>(
@@ -7782,15 +7872,7 @@ impl Game {
         toward: Toward,
         selected: Option<PermanentId>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
-        let model = self
-            .announced_model(player, &payment.operation, payment.help_source())
-            .map(|(mut model, reservations, _)| {
-                for reservation in reservations.into_iter().flatten() {
-                    model.reserve(reservation);
-                }
-                let competes = model.competing_sacrifices();
-                (model, competes)
-            });
+        let model = self.departure_model(player, payment);
         // A counted cost still needs all the other eligible permanents to
         // check whether the selection can be completed.
         let candidates = self.sacrifice_payment_candidates(
