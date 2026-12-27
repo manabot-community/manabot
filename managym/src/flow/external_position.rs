@@ -174,11 +174,14 @@ fn valid_modes(rule: Option<&Modes>, announced: &Announced) -> bool {
     if let Some(fixed) = rule.fixed_for(announced.kicked) {
         return announced.modes == fixed;
     }
-    announced.modes.len() >= rule.min
-        && announced.modes.iter().all(|&mode| mode < rule.modes.len())
-        && (rule.allow_repeat
-            || announced.modes.iter().collect::<BTreeSet<_>>().len() == announced.modes.len())
-        && (rule.up_to.is_some() || announced.modes.len() == 1)
+    let modes = &announced.modes;
+    modes.iter().all(|&mode| mode < rule.modes.len())
+        && (rule.allow_repeat || modes.iter().collect::<BTreeSet<_>>().len() == modes.len())
+        && if rule.pawprint_budget.is_some() {
+            rule.remaining_pawprints(modes).is_some()
+        } else {
+            modes.len() >= rule.min && (rule.up_to.is_some() || modes.len() == 1)
+        }
 }
 
 #[derive(Deserialize, Serialize)]

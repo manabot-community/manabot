@@ -4995,6 +4995,13 @@ pub struct Modes {
     /// CR 702.120a: an additional cost for each chosen mode beyond the first.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub escalate: Option<Box<PaymentCost>>,
+    /// CR 700.2i: "choose up to N {P} worth of modes"; the spell's total
+    /// pawprints. Each bullet's own {P} count is in `pawprints`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pawprint_budget: Option<u8>,
+    /// CR 700.2i: the {P} symbols of each bullet, aligned with `modes`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pawprints: Vec<u8>,
 }
 
 /// How a kicked cast changes which bullets a spell chooses.
@@ -5023,6 +5030,15 @@ pub enum WhenKicked {
 }
 
 impl Modes {
+    /// CR 700.2i. No balance for an unweighted spell or an invalid selection.
+    pub fn remaining_pawprints(&self, chosen: &[usize]) -> Option<u8> {
+        chosen
+            .iter()
+            .try_fold(self.pawprint_budget?, |left, &mode| {
+                left.checked_sub(*self.pawprints.get(mode)?)
+            })
+    }
+
     pub fn has_mode_costs(&self) -> bool {
         !self.costs.is_empty() || self.escalate.is_some()
     }
@@ -5040,6 +5056,8 @@ impl Modes {
             when_kicked,
             costs: _,
             escalate: _,
+            pawprint_budget: _,
+            pawprints: _,
         } = self;
         ContextMask::SOURCE_RECORDED_STATE.when(*unchosen || *unchosen_this_turn)
             | ContextMask::SOURCE_CAST_PAYMENT.when(when_kicked.is_some())
@@ -6739,6 +6757,9 @@ pub enum DelayedExpiry {
     UntilYourNextTurn,
     /// No stated expiry; exact-object watchers still retire when that object leaves.
     Never,
+    /// "Until the end of your next turn": becomes `ThisTurn` as the
+    /// controller's next turn begins (CR 603.7b, 514.2).
+    UntilEndOfYourNextTurn,
 }
 
 impl Modification<EffectValue> {

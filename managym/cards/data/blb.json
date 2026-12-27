@@ -1,5 +1,45 @@
 [
   {
+    "key": "blb.agate_assault",
+    "scryfall_id": "7dd9946b-515e-4e0d-9da2-711e126e9fa6",
+    "name": "Agate Assault",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "DealDamage",
+              "amount": 4,
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Target",
+              "modification": {
+                "Replacement": {
+                  "replace": "GraveyardInstead",
+                  "what": "ThisPermanent",
+                  "to": "Exile"
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ],
+          [
+            {
+              "effect": "Move",
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"},
+              "to": "Exile"
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Agate Assault deals 4 damage to target creature. If that creature would die this turn, exile it instead.\n• Exile target artifact."
+  },
+  {
     "key": "blb.agate_blade_assassin",
     "scryfall_id": "39ebb84a-1c52-4b07-9bd0-b360523b3a5b",
     "name": "Agate-Blade Assassin",
@@ -1477,6 +1517,23 @@
     "text_box": "Mill four cards. You may put a permanent card from among the cards milled this way into your hand. If you control a Squirrel or returned a Squirrel card to your hand this way, create a Food token. (To mill four cards, put the top four cards of your library into your graveyard. A Food token is an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")"
   },
   {
+    "key": "blb.calamitous_tide",
+    "scryfall_id": "178bc8b2-ffa0-4549-aead-aacb3db3cf19",
+    "name": "Calamitous Tide",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 2}
+      },
+      {"effect": "Move", "what": {"ClauseTarget": 0}, "to": "Hand"},
+      {"effect": "DrawCards", "count": 2},
+      {"effect": "Discard"}
+    ],
+    "text_box": "Return up to two target creatures to their owners' hands. Draw two cards, then discard a card."
+  },
+  {
     "key": "blb.camellia_the_seedmiser",
     "scryfall_id": "2c16eaec-924c-42f6-9fea-07edd7ed93b9",
     "name": "Camellia, the Seedmiser",
@@ -1814,6 +1871,57 @@
       }
     ],
     "text_box": "Reach\nWhen this creature enters, reveal cards from the top of your library until you reveal a land card. Put that card onto the battlefield tapped and the rest on the bottom of your library in a random order."
+  },
+  {
+    "key": "blb.coiling_rebirth",
+    "scryfall_id": "640725a5-8251-4f7a-b1e3-481519c85b5d",
+    "name": "Coiling Rebirth",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Gift": "Card"}],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Battlefield"},
+          {
+            "effect": "If",
+            "condition": {
+              "AllOf": [
+                "GiftPromised",
+                {
+                  "if": "Compare",
+                  "left": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Matching",
+                      "of": "Moved",
+                      "predicate": {"none_of": [{"supertype": "Legendary"}]},
+                      "in_zone": "Battlefield"
+                    }
+                  },
+                  "op": "Ge",
+                  "right": 1
+                }
+              ]
+            },
+            "then": [
+              {
+                "effect": "CreateTokenCopy",
+                "of": "Moved",
+                "exceptions": [{"SetBasePt": {"power": 1, "toughness": 1}}]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nReturn target creature card from your graveyard to the battlefield. Then if the gift was promised and that creature isn't legendary, create a token that's a copy of that creature, except it's 1/1."
   },
   {
     "key": "blb.conduct_electricity",
@@ -2294,6 +2402,52 @@
       }
     ],
     "text_box": "Counter target spell unless its controller pays {2}. If you control a Bird, counter that spell unless its controller pays {4} instead."
+  },
+  {
+    "key": "blb.dewdrop_cure",
+    "scryfall_id": "666aefc2-44e0-4c27-88d5-7906f245a71f",
+    "name": "Dewdrop Cure",
+    "mana_cost": "{2}{W}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Gift": "Card"}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Creature",
+                  "max_mana_value": 2
+                },
+                "max": 2
+              },
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Battlefield"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Creature",
+                  "max_mana_value": 2
+                },
+                "max": 3
+              },
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Battlefield"}]
+            }
+          ]
+        ],
+        "when_kicked": "Instead"
+      }
+    },
+    "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nReturn up to two target creature cards each with mana value 2 or less from your graveyard to the battlefield. If the gift was promised, instead return up to three target creature cards each with mana value 2 or less from your graveyard to the battlefield."
   },
   {
     "key": "blb.dire_downdraft",
@@ -3392,6 +3546,54 @@
       }
     ],
     "text_box": "Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nValiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, Mice you control get +1/+0 until end of turn."
+  },
+  {
+    "key": "blb.for_the_common_good",
+    "scryfall_id": "3ec72a27-b622-47d7-bdf3-970ccaef0d2a",
+    "name": "For the Common Good",
+    "mana_cost": "{X}{X}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "token": true},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "CreateTokenCopy", "count": "X", "of": "Target"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "token": true
+              }
+            },
+            "modification": {"AddKeywords": ["indestructible"]},
+            "duration": "UntilYourNextTurn"
+          },
+          {
+            "effect": "GainLife",
+            "amount": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "token": true
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Create X tokens that are copies of target token you control. Then tokens you control gain indestructible until your next turn. You gain 1 life for each token you control."
   },
   {
     "key": "blb.fountainport",
@@ -5371,6 +5573,54 @@
     "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nCounter target creature spell. If the gift was promised, instead counter target spell."
   },
   {
+    "key": "blb.longstalk_brawl",
+    "scryfall_id": "c7ef748c-b5e5-4e7d-bf2e-d3e6c08edb42",
+    "name": "Longstalk Brawl",
+    "mana_cost": "{G}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Gift": "TappedFish"}],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "If",
+        "condition": "GiftPromised",
+        "then": [
+          {
+            "effect": "PutCounters",
+            "on": {"ClauseTarget": 0},
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          }
+        ]
+      },
+      {"effect": "Fight", "first": {"ClauseTarget": 0}, "second": {"ClauseTarget": 1}}
+    ],
+    "text_box": "Gift a tapped Fish (You may promise an opponent a gift as you cast this spell. If you do, they create a tapped 1/1 blue Fish creature token before its other effects.)\nChoose target creature you control and target creature you don't control. Put a +1/+1 counter on the creature you control if the gift was promised. Then those creatures fight each other."
+  },
+  {
     "key": "blb.lumra_bellow_of_the_woods",
     "scryfall_id": "ae4f3aaf-3960-48cd-b34b-32e4ae5ae088",
     "name": "Lumra, Bellow of the Woods",
@@ -5809,6 +6059,50 @@
       }
     ],
     "text_box": "Threshold — As long as there are seven or more cards in your graveyard, this creature gets +3/+0.\n{2}{U/B}: Surveil 1."
+  },
+  {
+    "key": "blb.mind_spiral",
+    "scryfall_id": "7e24fe6a-607b-49b8-9fca-cecb1e40de7f",
+    "name": "Mind Spiral",
+    "mana_cost": "{4}{U}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Gift": "TappedFish"}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1}
+            },
+            {"effect": "DrawCards", "who": {"TargetClause": 0}, "count": 3}
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1}
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              }
+            },
+            {"effect": "DrawCards", "who": {"TargetClause": 0}, "count": 3},
+            {"effect": "Tap", "what": {"ClauseTarget": 1}},
+            {"effect": "PutCounters", "on": {"ClauseTarget": 1}, "kind": "stun", "amount": 1}
+          ]
+        ],
+        "when_kicked": "Instead"
+      }
+    },
+    "text_box": "Gift a tapped Fish (You may promise an opponent a gift as you cast this spell. If you do, they create a tapped 1/1 blue Fish creature token before its other effects.)\nTarget player draws three cards. If the gift was promised, tap target creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
   },
   {
     "key": "blb.mindwhisker",
@@ -6345,6 +6639,43 @@
     "text_box": "Deathtouch\n{T}: Until end of turn, you may cast creature spells from your graveyard by foraging in addition to paying their other costs. If you cast a spell this way, that creature enters with a finality counter on it. (To forage, exile three cards from your graveyard or sacrifice a Food. If a creature with a finality counter on it would die, exile it instead.)"
   },
   {
+    "key": "blb.otterball_antics",
+    "scryfall_id": "3ff83ff7-e428-4ccc-8341-f223dab76bd1",
+    "name": "Otterball Antics",
+    "mana_cost": "{1}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "CreateToken", "token": "token.otter_1_1_ur_prowess", "count": 1},
+      {
+        "effect": "If",
+        "condition": {
+          "AllOf": [
+            {"if": "CastFrom"},
+            {"Not": {"if": "CastFrom", "zone": "Hand", "owner": "You"}}
+          ]
+        },
+        "then": [
+          {
+            "effect": "PutCounters",
+            "on": "CreatedThisWay",
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{3}{U}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Create a 1/1 blue and red Otter creature token with prowess. If this spell was cast from anywhere other than your hand, put a +1/+1 counter on that creature. (Whenever you cast a noncreature spell, a creature with prowess gets +1/+1 until end of turn.)\nFlashback {3}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
     "key": "blb.overprotect",
     "scryfall_id": "079e979f-b618-4625-989c-e0ea5b61ed8a",
     "name": "Overprotect",
@@ -6561,6 +6892,38 @@
     "text_box": "Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nTrample\nWhenever a creature you control becomes the target of a spell or ability an opponent controls, put a +1/+1 counter on target creature you control other than that creature."
   },
   {
+    "key": "blb.pearl_of_wisdom",
+    "scryfall_id": "13cb9575-1138-4f99-8e90-0eaf00bdf4a1",
+    "name": "Pearl of Wisdom",
+    "mana_cost": "{2}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "DrawCards", "count": 2}],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtype": "Otter"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "This spell costs {1} less to cast if you control an Otter.\nDraw two cards."
+  },
+  {
     "key": "blb.peerless_recycling",
     "scryfall_id": "5f72466c-505b-4371-9366-0fde525a37e6",
     "name": "Peerless Recycling",
@@ -6738,6 +7101,27 @@
     "text_box": "Flying\nWhen this creature enters, put a +1/+1 counter on target creature you control without flying."
   },
   {
+    "key": "blb.playful_shove",
+    "scryfall_id": "07956edf-34c1-4218-9784-ddbca13e380c",
+    "name": "Playful Shove",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 1,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Playful Shove deals 1 damage to any target.\nDraw a card."
+  },
+  {
     "key": "blb.plumecreed_escort",
     "scryfall_id": "f71320ed-2f30-49ce-bcb0-19aebba3f0e8",
     "name": "Plumecreed Escort",
@@ -6912,6 +7296,98 @@
       }
     ],
     "text_box": "When this creature enters, draw a card."
+  },
+  {
+    "key": "blb.portent_of_calamity",
+    "scryfall_id": "5fb6618b-276b-4ce1-873f-eace471fafde",
+    "name": "Portent of Calamity",
+    "mana_cost": "{X}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "Reveal", "what": {"LibraryTop": "X"}},
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": "X"},
+        "slots": [
+          {"card_type": "Creature"},
+          {"card_type": "Instant"},
+          {"card_type": "Sorcery"},
+          {"card_type": "Planeswalker"},
+          {"card_type": "Land"},
+          {"card_type": "Enchantment"},
+          {"card_type": "Artifact"},
+          {"card_type": "Kindred"},
+          {"card_type": "Battle"}
+        ],
+        "max": 9,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Exile"},
+          {"effect": "Remember", "what": "Moved"},
+          {"effect": "Move", "what": "Unselected", "to": "Graveyard"},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Objects", "of": "Remembered", "in_zone": "Exile"},
+              "op": "Ge",
+              "right": 4
+            },
+            "then": [
+              {
+                "effect": "MayCast",
+                "from": {"Objects": "Remembered"},
+                "cost": "WithoutPayingManaCost",
+                "max_casts": 1
+              }
+            ]
+          },
+          {
+            "effect": "Move",
+            "what": {"select": "Matching", "of": "Remembered", "in_zone": "Exile"},
+            "to": "Hand"
+          }
+        ],
+        "if_declined": [{"effect": "Move", "what": "Unselected", "to": "Graveyard"}]
+      }
+    ],
+    "text_box": "Reveal the top X cards of your library. For each card type, you may exile a card of that type from among them. Put the rest into your graveyard. You may cast a spell from among the exiled cards without paying its mana cost if you exiled four or more cards this way. Then put the rest of the exiled cards into your hand."
+  },
+  {
+    "key": "blb.psychic_whorl",
+    "scryfall_id": "df900308-8432-4a0a-be21-17482026012b",
+    "name": "Psychic Whorl",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+        "effects": [
+          {"effect": "Discard", "who": "Target", "count": 2},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Rat"
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [{"effect": "Surveil", "count": 2}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Target opponent discards two cards. Then if you control a Rat, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
   },
   {
     "key": "blb.quaketusk_boar",
@@ -7542,6 +8018,49 @@
     "text_box": "Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nThis creature can't be blocked by creatures with power 2 or less."
   },
   {
+    "key": "blb.ruthless_negotiation",
+    "scryfall_id": "c7f4360c-8d68-4058-b9ec-da9948cb060d",
+    "name": "Ruthless Negotiation",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+        "effects": [
+          {
+            "effect": "ForPlayer",
+            "player": "Target",
+            "effects": [
+              {
+                "effect": "SelectCards",
+                "from": {"Zone": "Hand"},
+                "min": 1,
+                "max": 1,
+                "effects": [{"effect": "Move", "what": "Selected", "to": "Exile"}]
+              }
+            ]
+          },
+          {
+            "effect": "If",
+            "condition": {"if": "CastFrom", "zone": "Graveyard"},
+            "then": [{"effect": "DrawCards", "count": 1}]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{4}{B}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Target opponent exiles a card from their hand. If this spell was cast from a graveyard, draw a card.\nFlashback {4}{B} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
     "key": "blb.salvation_swan",
     "scryfall_id": "b2656160-d319-4530-a6e5-c418596c3f12",
     "name": "Salvation Swan",
@@ -7881,6 +8400,303 @@
       }
     ],
     "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, when it enters, they draw a card.)\nReach\nWhen this creature enters, if the gift was promised, destroy target artifact or enchantment an opponent controls."
+  },
+  {
+    "key": "blb.season_of_gathering",
+    "scryfall_id": "6e99fa55-2594-434b-9396-95b8f661bd0d",
+    "name": "Season of Gathering",
+    "mana_cost": "{4}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "SelectCards",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": "Selected",
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Selected",
+                  "modification": {"AddKeywords": ["vigilance", "trample"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [
+                  {
+                    "effect": "Destroy",
+                    "what": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "card_type": "Artifact"}
+                    }
+                  }
+                ],
+                [
+                  {
+                    "effect": "Destroy",
+                    "what": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "card_type": "Enchantment"}
+                    }
+                  }
+                ]
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "DrawCards",
+              "count": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                },
+                "property": "Power",
+                "aggregate": "Max"
+              }
+            }
+          ]
+        ],
+        "allow_repeat": true,
+        "pawprint_budget": 5,
+        "pawprints": [1, 2, 3]
+      }
+    },
+    "text_box": "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n{P} — Put a +1/+1 counter on a creature you control. It gains vigilance and trample until end of turn.\n{P}{P} — Choose artifact or enchantment. Destroy all permanents of the chosen type.\n{P}{P}{P} — Draw cards equal to the greatest power among creatures you control."
+  },
+  {
+    "key": "blb.season_of_loss",
+    "scryfall_id": "2a428d58-b376-489e-8224-17a41ef6e81b",
+    "name": "Season of Loss",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+              },
+              "own": true,
+              "chooser": "EachPlayer",
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Selected"}]
+            }
+          ],
+          [
+            {
+              "effect": "DrawCards",
+              "count": {"value": "TurnHistory", "who": "You", "count": "CreaturesDied"}
+            }
+          ],
+          [
+            {
+              "effect": "LoseLife",
+              "player": "EachOpponent",
+              "amount": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            }
+          ]
+        ],
+        "allow_repeat": true,
+        "pawprint_budget": 5,
+        "pawprints": [1, 2, 3]
+      }
+    },
+    "text_box": "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n{P} — Each player sacrifices a creature of their choice.\n{P}{P} — Draw a card for each creature that died under your control this turn.\n{P}{P}{P} — Each opponent loses X life, where X is the number of creature cards in your graveyard."
+  },
+  {
+    "key": "blb.season_of_the_bold",
+    "scryfall_id": "84352565-558b-4f9b-a411-532147806a78",
+    "name": "Season of the Bold",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [{"effect": "CreateToken", "token": "token.treasure", "count": 1, "tapped": true}],
+          [
+            {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThroughYourNextTurn",
+              "terms": {"play_lands": true}
+            }
+          ],
+          [
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "Casts", "who": "You"}},
+              "frequency": "EachMatch",
+              "expiry": "UntilEndOfYourNextTurn",
+              "program": [
+                {
+                  "effect": "TargetClause",
+                  "requirement": {
+                    "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "max": 1
+                  },
+                  "effects": [{"effect": "DealDamage", "amount": 2, "what": "Target"}]
+                }
+              ]
+            }
+          ]
+        ],
+        "allow_repeat": true,
+        "pawprint_budget": 5,
+        "pawprints": [1, 2, 3]
+      }
+    },
+    "text_box": "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n{P} — Create a tapped Treasure token.\n{P}{P} — Exile the top two cards of your library. Until the end of your next turn, you may play them.\n{P}{P}{P} — Until the end of your next turn, whenever you cast a spell, Season of the Bold deals 2 damage to up to one target creature."
+  },
+  {
+    "key": "blb.season_of_the_burrow",
+    "scryfall_id": "33bf9c60-4e58-48a4-8e53-abef7ab3b671",
+    "name": "Season of the Burrow",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [{"effect": "CreateToken", "token": "token.rabbit", "count": 1}],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile"},
+                {"effect": "DrawCards", "who": "TargetController", "count": 1}
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": [
+                    "Artifact",
+                    "Creature",
+                    "Enchantment",
+                    "Land",
+                    "Planeswalker",
+                    "Battle"
+                  ],
+                  "max_mana_value": 3
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": "Target",
+                  "to": "Battlefield",
+                  "with_counters": [{"kind": "indestructible"}]
+                }
+              ]
+            }
+          ]
+        ],
+        "allow_repeat": true,
+        "pawprint_budget": 5,
+        "pawprints": [1, 2, 3]
+      }
+    },
+    "text_box": "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n{P} — Create a 1/1 white Rabbit creature token.\n{P}{P} — Exile target nonland permanent. Its controller draws a card.\n{P}{P}{P} — Return target permanent card with mana value 3 or less from your graveyard to the battlefield with an indestructible counter on it."
+  },
+  {
+    "key": "blb.season_of_weaving",
+    "scryfall_id": "61da9522-3844-4753-8122-d11ae2780a4c",
+    "name": "Season of Weaving",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [{"effect": "DrawCards", "count": 1}],
+          [
+            {
+              "effect": "SelectCards",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_types_any": ["Artifact", "Creature"]
+                }
+              },
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "CreateTokenCopy", "of": "Selected"}]
+            }
+          ],
+          [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"card_type": "Land"}, {"token": true}]
+                }
+              },
+              "to": "Hand"
+            }
+          ]
+        ],
+        "allow_repeat": true,
+        "pawprint_budget": 5,
+        "pawprints": [1, 2, 3]
+      }
+    },
+    "text_box": "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n{P} — Draw a card.\n{P}{P} — Choose an artifact or creature you control. Create a token that's a copy of it.\n{P}{P}{P} — Return each nonland, nontoken permanent to its owner's hand."
   },
   {
     "key": "blb.seasoned_warrenguard",
@@ -8273,6 +9089,50 @@
     "text_box": "Offspring {1}{U} (You may pay an additional {1}{U} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nWhen this creature enters, tap up to one target creature and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
   },
   {
+    "key": "blb.splash_portal",
+    "scryfall_id": "adbaa356-28ba-487f-930a-a957d9960ab0",
+    "name": "Splash Portal",
+    "mana_cost": "{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Exile"},
+          {"effect": "Move", "what": "Moved", "to": "Battlefield", "under": "Owner"},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Matching",
+                  "of": "Moved",
+                  "predicate": {"subtypes_any": ["Bird", "Frog", "Otter", "Rat"]},
+                  "in_zone": "Battlefield"
+                }
+              },
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [{"effect": "DrawCards", "count": 1}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Exile target creature you control, then return it to the battlefield under its owner's control. If that creature is a Bird, Frog, Otter, or Rat, draw a card."
+  },
+  {
     "key": "blb.star_charter",
     "scryfall_id": "0e209237-00f7-4bf0-8287-ccde02ce8e8d",
     "name": "Star Charter",
@@ -8332,6 +9192,40 @@
       }
     ],
     "text_box": "Flying\nAt the beginning of your end step, if you gained or lost life this turn, look at the top four cards of your library. You may reveal a creature card with power 3 or less from among them and put it into your hand. Put the rest on the bottom of your library in a random order."
+  },
+  {
+    "key": "blb.starfall_invocation",
+    "scryfall_id": "29fe9b09-383a-4cf6-9e2c-bd00499e5eb0",
+    "name": "Starfall Invocation",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Gift": "Card"}],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}
+      },
+      {
+        "effect": "If",
+        "condition": "GiftPromised",
+        "then": [
+          {
+            "effect": "SelectCards",
+            "from": {
+              "select": "Matching",
+              "of": "Moved",
+              "predicate": {"none_of": [{"token": true}], "card_type": "Creature"},
+              "in_zone": "Graveyard",
+              "owned_by": "You"
+            },
+            "min": 1,
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nDestroy all creatures. If the gift was promised, return a creature card put into your graveyard this way to the battlefield under your control."
   },
   {
     "key": "blb.starforged_sword",
@@ -9779,6 +10673,72 @@
     "text_box": "Whenever one or more other Rabbits, Bats, Birds, and/or Mice you control enter, scry 1.\nOther Rabbits, Bats, Birds, and Mice you control get +1/+1."
   },
   {
+    "key": "blb.valley_rally",
+    "scryfall_id": "b6178258-1ad6-4122-a56f-6eb7d0611e84",
+    "name": "Valley Rally",
+    "mana_cost": "{2}{R}",
+    "types": ["Instant"],
+    "additional_costs": [{"Gift": "Food"}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+              "duration": "EndOfTurn"
+            }
+          ],
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["first_strike"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        ],
+        "when_kicked": "Instead"
+      }
+    },
+    "text_box": "Gift a Food (You may promise an opponent a gift as you cast this spell. If you do, they create a Food token before its other effects. It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nCreatures you control get +2/+0 until end of turn. If the gift was promised, target creature you control gains first strike until end of turn."
+  },
+  {
     "key": "blb.valley_rotcaller",
     "scryfall_id": "4278a127-5f3c-4948-88bd-2af4f6834a03",
     "name": "Valley Rotcaller",
@@ -10202,6 +11162,44 @@
     "text_box": "Flying, vigilance\nWhenever you gain or lose life during your turn, this creature gets +1/+0 until end of turn."
   },
   {
+    "key": "blb.wear_down",
+    "scryfall_id": "fded2b83-3b7d-4c8c-83c4-0624a1069628",
+    "name": "Wear Down",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Gift": "Card"}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]},
+                "min": 2,
+                "max": 2
+              },
+              "effects": [{"effect": "Destroy", "what": "Targets"}]
+            }
+          ]
+        ],
+        "when_kicked": "Instead"
+      }
+    },
+    "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nDestroy target artifact or enchantment. If the gift was promised, instead destroy two target artifacts and/or enchantments."
+  },
+  {
     "key": "blb.whiskerquill_scribe",
     "scryfall_id": "da653996-9bd4-40bd-afb4-48c7e070a269",
     "name": "Whiskerquill Scribe",
@@ -10463,6 +11461,57 @@
       }
     ],
     "text_box": "When this creature enters, mill three cards. When you do, target creature an opponent controls gets -X/-X until end of turn, where X is the greatest mana value among cards in your graveyard."
+  },
+  {
+    "key": "blb.wildfire_howl",
+    "scryfall_id": "7392d397-9836-4df2-944d-c930c9566811",
+    "name": "Wildfire Howl",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Gift": "Card"}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "DealDamage",
+              "amount": 2,
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+              }
+            }
+          ],
+          [
+            {
+              "effect": "Simultaneously",
+              "effects": [
+                {
+                  "effect": "DealDamage",
+                  "amount": 1,
+                  "what": {
+                    "select": "Target",
+                    "players": "AnyPlayer",
+                    "zones": ["Battlefield"],
+                    "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                  }
+                },
+                {
+                  "effect": "DealDamage",
+                  "amount": 2,
+                  "what": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+                  }
+                }
+              ]
+            }
+          ]
+        ],
+        "when_kicked": "Instead"
+      }
+    },
+    "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nWildfire Howl deals 2 damage to each creature. If the gift was promised, instead Wildfire Howl deals 1 damage to any target and 2 damage to each creature."
   },
   {
     "key": "blb.wishing_well",

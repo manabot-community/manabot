@@ -14645,3 +14645,62 @@ fn revealed_cost_card_stays_public_and_pinned_while_the_spell_is_on_the_stack() 
         game.state[giant].definition_id
     );
 }
+
+#[test]
+fn pawprint_modes_project_remaining_budget_and_weights_in_both_layouts() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Season of Weaving"]);
+    let spell = hand_card(&mut game, player, "Season of Weaving");
+    *game.state.mana_pool_mut(player) = Mana::parse("4UU").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
+    );
+    assert_eq!(
+        game.action_space().unwrap().kind,
+        crate::agent::action::ActionSpaceKind::Modal
+    );
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        assert_eq!(input.ask.remaining, Some(5), "frames={frames}");
+    }
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 0, .. })
+    });
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        assert_eq!(input.ask.remaining, Some(4), "frames={frames}");
+        assert_eq!(
+            offers(&input).count(),
+            game.action_space().unwrap().actions.len()
+        );
+        // CR 700.2i: the announced spell carries the mode already chosen.
+        let chosen: Vec<_> = input.nodes[input.ask.holder]
+            .programs
+            .iter()
+            .filter(|p| p[0] == TextTerm::ChosenMode.word())
+            .collect();
+        assert_eq!(
+            chosen,
+            vec![&vec![
+                TextTerm::ChosenMode.word(),
+                (TokenKind::Integer as u16, 0)
+            ]],
+            "frames={frames}"
+        );
+        // Every mode bullet leads with its {P} weight.
+        let weights: Vec<_> = offers(&input).take(3).map(|edge| edge.literal[0]).collect();
+        assert_eq!(
+            weights,
+            [1, 2, 3].map(|n| (TokenKind::Integer as u16, n)),
+            "frames={frames}"
+        );
+    }
+    // The fork replays the same remaining budget from the same commitments.
+    let fork = game.fork_unobserved();
+    assert_eq!(
+        admitted_input(&fork, true).ask.remaining,
+        admitted_input(&game, true).ask.remaining
+    );
+}

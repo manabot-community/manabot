@@ -24,7 +24,7 @@ use crate::{
         turn::NextTurn,
     },
     state::{
-        ability::DamageKind,
+        ability::{DamageKind, DelayedExpiry},
         card::{
             BlockRestriction, CardDefId, GraveyardMover, Keyword, Keywords, ReplacementEffect,
             ReplacementZone, Restriction, Skipped, StaticAbility,
@@ -1209,13 +1209,23 @@ impl Game {
         if self.state.effects.has_end_of_your_next_turn(player) {
             self.state.effects.begin_end_of_your_next_turn(player);
         }
-        if self.state.delayed_triggers.iter().any(|trigger| {
-            trigger.expiry == crate::state::ability::DelayedExpiry::UntilYourNextTurn
-                && trigger.controller == player
-        }) {
-            self.state.delayed_triggers_mut().retain(|trigger| {
-                !(trigger.expiry == crate::state::ability::DelayedExpiry::UntilYourNextTurn
-                    && trigger.controller == player)
+        let due = |trigger: &crate::flow::trigger::DelayedTrigger| {
+            trigger.controller == player
+                && matches!(
+                    trigger.expiry,
+                    DelayedExpiry::UntilYourNextTurn | DelayedExpiry::UntilEndOfYourNextTurn
+                )
+        };
+        if self.state.delayed_triggers.iter().any(due) {
+            self.state.delayed_triggers_mut().retain_mut(|trigger| {
+                if !due(trigger) {
+                    return true;
+                }
+                if trigger.expiry == DelayedExpiry::UntilYourNextTurn {
+                    return false;
+                }
+                trigger.expiry = DelayedExpiry::ThisTurn;
+                true
             });
         }
     }

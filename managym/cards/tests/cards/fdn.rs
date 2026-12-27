@@ -2984,6 +2984,8 @@ fn modal_trigger_rechecks_its_intervening_if_on_resolution() {
                 when_kicked: None,
                 costs: Vec::new(),
                 escalate: None,
+                pawprint_budget: None,
+                pawprints: Vec::new(),
             }),
         },
     );
@@ -8497,6 +8499,8 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
             when_kicked: None,
             costs: Vec::new(),
             escalate: None,
+            pawprint_budget: None,
+            pawprints: Vec::new(),
         }),
     }];
     let ogre = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);

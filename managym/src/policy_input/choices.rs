@@ -1259,6 +1259,7 @@ impl<'game> Projection<'game> {
         modes: &[Vec<Effect>],
         prices: &[ManaCost],
         escalate: Option<&PaymentCost>,
+        pawprints: &[u8],
     ) -> Result<(), PolicyInputError> {
         self.ask_term = Some(AskTerm::Modal);
         self.offers(actions, |_, action| {
@@ -1269,6 +1270,9 @@ impl<'game> Projection<'game> {
                             Some(price) => pips(price)?,
                             None => Program::new(),
                         };
+                        if let Some(weight) = pawprints.get(*mode) {
+                            text.push((TokenKind::Integer as u16, i32::from(*weight)));
+                        }
                         if let Some(cost) = escalate {
                             append_term(&mut text, program(cost)?);
                         }
@@ -1551,7 +1555,7 @@ impl<'game> Projection<'game> {
                 let modes = rule
                     .modes()
                     .ok_or_else(|| PolicyInputError::projection("missing trigger modes"))?;
-                return self.modes(actions, &modes.modes, &[], None);
+                return self.modes(actions, &modes.modes, &[], None, &[]);
             }
             let text = Instructions::bound(&trigger.bound);
             self.bind(
@@ -1638,7 +1642,7 @@ impl<'game> Projection<'game> {
             match &suspended.decision {
                 Decision::ChooseOption { options, .. } => {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                    self.modes(actions, options, &[], None)?;
+                    self.modes(actions, options, &[], None, &[])?;
                     self.ask_term = Some(AskTerm::ChooseOne);
                     return Ok(());
                 }
@@ -2720,7 +2724,7 @@ impl<'game> Projection<'game> {
                     ]);
                 }
                 let rule = t.ability.effects.modes().expect("announced modes");
-                self.modes(actions, &rule.modes, &rule.costs, None)
+                self.modes(actions, &rule.modes, &rule.costs, None, &[])
             }
             (
                 Some(PendingChoice::SpellMode {
@@ -2732,8 +2736,15 @@ impl<'game> Projection<'game> {
                 _,
             ) => {
                 let face = cast.spell(&game.state[*object]);
-                self.announce(*object)?;
+                let node = self.announce(*object)?;
+                for &mode in chosen_modes {
+                    self.nodes[node].programs.push(vec![
+                        TextTerm::ChosenMode.word(),
+                        (TokenKind::Integer as u16, mode as i32),
+                    ]);
+                }
                 let rule = face.spell_modes().expect("announced modes");
+                self.remaining = rule.remaining_pawprints(chosen_modes).map(i32::from);
                 self.modes(
                     actions,
                     &rule.modes,
@@ -2741,6 +2752,7 @@ impl<'game> Projection<'game> {
                     rule.escalate
                         .as_deref()
                         .filter(|_| !chosen_modes.is_empty()),
+                    &rule.pawprints,
                 )
             }
             (Some(PendingChoice::ChooseTargets { targeting: t, .. }), _) => {

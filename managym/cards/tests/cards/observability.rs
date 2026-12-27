@@ -5772,6 +5772,7 @@ fn a_waiting_delayed_trigger_is_observed_until_it_fires_or_expires() {
         assert_eq!((frame.controller, frame.decision), (0, 1));
         assert!(frame.this_turn);
         assert!(!frame.until_next_turn);
+        assert!(!frame.until_end_of_next_turn);
         let watched = s.game().state.permanents[ogre].as_ref().unwrap().id.0 as i32;
         assert_eq!(frame.context.unwrap().object, Some(watched));
         assert!(frame
@@ -7161,6 +7162,7 @@ fn delayed_lifetime_reaches_tokens_independently() {
         for expiry in [
             DelayedExpiry::ThisTurn,
             DelayedExpiry::UntilYourNextTurn,
+            DelayedExpiry::UntilEndOfYourNextTurn,
             DelayedExpiry::Never,
         ] {
             let tokens = tokens_of(&spell(vec![Effect::CreateDelayedTrigger {
@@ -7187,6 +7189,8 @@ fn delayed_lifetime_reaches_tokens_independently() {
                 name_value(match expiry {
                     DelayedExpiry::ThisTurn => "DelayedExpiry::ThisTurn",
                     DelayedExpiry::UntilYourNextTurn => "DelayedExpiry::UntilYourNextTurn",
+                    DelayedExpiry::UntilEndOfYourNextTurn =>
+                        "DelayedExpiry::UntilEndOfYourNextTurn",
                     DelayedExpiry::Never => "DelayedExpiry::Never",
                 })
             )));
@@ -8163,4 +8167,60 @@ fn woe_selector_target_and_attack_shapes_reach_the_learning_tokens() {
     assert!(!rules_tokens(&you, default_content_pack())
         .unwrap()
         .contains(&(TokenKind::Field as u16, name_value("who"))));
+}
+
+/// CR 700.2i: while a pawprint spell is still choosing modes, the announced
+/// spell binds nothing yet, so the live chosen modes and remaining {P} must
+/// reach every consumer or two different histories look identical.
+#[test]
+fn pawprint_choice_in_progress_shows_chosen_modes_and_remaining_budget() {
+    let seen = |modes: usize| {
+        let mut s = five_color_setup(&["Season of the Burrow"]);
+        cast(&mut s, "Season of the Burrow");
+        for _ in 0..modes {
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        }
+        let observation = Observation::for_player(s.game(), PlayerId(0));
+        let context = s.game().decision_context(PlayerId(0)).expect("context");
+        (observation.continuation, context.pending)
+    };
+    let (one_frames, one_pending) = seen(1);
+    let (two_frames, two_pending) = seen(2);
+    assert_ne!(one_frames, two_frames, "continuation must differ");
+    assert!(one_pending.iter().any(|p| p == "4 {P} remaining"));
+    assert!(two_pending.iter().any(|p| p == "3 {P} remaining"));
+}
+
+/// CR 603.7b + 514.2: Season of the Bold's waiting trigger is observed as
+/// "until the end of your next turn" through the opponent's turn, and becomes
+/// an ordinary "this turn" frame once its controller's next turn begins.
+#[test]
+fn season_of_the_bold_waiting_trigger_frame_moves_from_next_turn_to_this_turn() {
+    let waiting = |s: &Scenario, viewer: usize| {
+        observe(s, viewer)
+            .continuation
+            .into_iter()
+            .find(|frame| frame.kind == 10)
+            .expect("waiting trigger visible")
+    };
+    let mut s = five_color_setup(&["Season of the Bold"]);
+    cast(&mut s, "Season of the Bold");
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    for viewer in [0, 1] {
+        let frame = waiting(&s, viewer);
+        assert!(frame.until_end_of_next_turn);
+        assert!(!frame.this_turn);
+        assert!(!frame.until_next_turn);
+    }
+    crate::support::play::next_precombat_main_of(&mut s, 1);
+    assert!(waiting(&s, 1).until_end_of_next_turn, "opponent's turn");
+    crate::support::play::next_precombat_main_of(&mut s, 0);
+    for viewer in [0, 1] {
+        let frame = waiting(&s, viewer);
+        assert!(frame.this_turn);
+        assert!(!frame.until_end_of_next_turn);
+    }
 }

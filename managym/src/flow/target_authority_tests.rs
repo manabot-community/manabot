@@ -856,6 +856,8 @@ fn modal_trigger_excludes_impossible_mode_and_drops_impossible_announcement_in_a
             when_kicked: None,
             costs: Vec::new(),
             escalate: None,
+            pawprint_budget: None,
+            pawprints: Vec::new(),
         }),
         0,
     );
@@ -2295,6 +2297,8 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         when_kicked: None,
         costs: Vec::new(),
         escalate: None,
+        pawprint_budget: None,
+        pawprints: Vec::new(),
     });
     game.state[object].abilities = vec![TriggeredAbility {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
@@ -4696,6 +4700,8 @@ fn scoped_mode_history_follows_the_grant_and_slot_until_its_expiry() {
                 when_kicked: None,
                 costs: Vec::new(),
                 escalate: None,
+                pawprint_budget: None,
+                pawprints: Vec::new(),
             }),
         )));
         game.state.pending_triggers.push(pending);

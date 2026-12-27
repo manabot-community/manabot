@@ -335,6 +335,8 @@ fn modes_description(triggering: TriggerText, rule: &Modes, condition: Option<&s
         when_kicked,
         costs,
         escalate,
+        pawprint_budget,
+        pawprints,
     } = rule;
     let unchosen = *unchosen || *unchosen_this_turn;
     let kicked_rider = if let Some(change) = when_kicked {
@@ -366,28 +368,31 @@ fn modes_description(triggering: TriggerText, rule: &Modes, condition: Option<&s
     });
     format!(
         "{escalate}Choose {}{repeat} — {}{kicked_rider}",
-        match (min, up_to, &unchosen) {
-            (min, Some(EffectValue::Fixed(max)), _) if *min > 0 && *min == *max as usize => {
+        match (min, up_to, &unchosen, pawprint_budget) {
+            (_, _, _, Some(budget)) => format!("up to {budget} {{P}} worth of modes"),
+            (min, Some(EffectValue::Fixed(max)), _, _) if *min > 0 && *min == *max as usize => {
                 format!("{min}")
             }
-            (min, Some(value), _) if *min > 0 =>
+            (min, Some(value), _, _) if *min > 0 =>
                 format!("{min} to {}", value_description(triggering, value)),
-            (_, Some(value), _) => format!("up to {}", value_description(triggering, value)),
-            (_, None, true) if *unchosen_this_turn =>
+            (_, Some(value), _, _) => format!("up to {}", value_description(triggering, value)),
+            (_, None, true, _) if *unchosen_this_turn =>
                 "one that hasn't been chosen this turn".into(),
-            (_, None, true) => "one that hasn't been chosen".into(),
-            (_, None, false) => "one".into(),
+            (_, None, true, _) => "one that hasn't been chosen".into(),
+            (_, None, false, _) => "one".into(),
         },
         modes
             .iter()
             .enumerate()
-            .map(|(index, mode)| match costs.get(index) {
-                Some(cost) => format!(
-                    "{} — {}",
-                    cost_description(cost),
-                    effects_description_in(triggering, mode)
-                ),
-                None => effects_description_in(triggering, mode),
+            .map(|(index, mode)| {
+                let effect = effects_description_in(triggering, mode);
+                match (pawprints.get(index), costs.get(index)) {
+                    (Some(&weight), _) => {
+                        format!("{} — {effect}", "{P}".repeat(usize::from(weight)))
+                    }
+                    (_, Some(cost)) => format!("{} — {effect}", cost_description(cost)),
+                    _ => effect,
+                }
             })
             .collect::<Vec<_>>()
             .join("; or ")
@@ -5139,6 +5144,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             match expiry {
                 DelayedExpiry::ThisTurn => " this turn",
                 DelayedExpiry::UntilYourNextTurn => " until your next turn",
+                DelayedExpiry::UntilEndOfYourNextTurn => " until the end of your next turn",
                 DelayedExpiry::Never => "",
             },
             match (frequency, event) {
