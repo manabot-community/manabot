@@ -15511,7 +15511,7 @@ mod review_gaps {
     use super::*;
     use crate::support::{
         game::{clear_hand, plant_in_graveyard},
-        inspect::{hand, now},
+        inspect::{card_of, hand, now},
         play::choose,
     };
 
@@ -15803,5 +15803,23 @@ mod review_gaps {
         settle(&mut s);
         assert_eq!(zone_of(&s, now(&s, old)), Some(ZoneType::Graveyard));
         assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    }
+
+    #[test]
+    fn calamitous_tide_with_one_of_two_targets_illegal_still_bounces_the_other_and_loots() {
+        let mut s = five_color_setup(&["Calamitous Tide", "Hill Giant", "Gray Ogre"]);
+        clear_hand(&mut s, 0);
+        let a = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let b = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ob = card_of(&s, b);
+        cast(&mut s, "Calamitous Tide");
+        assert!(s.choose_target(Target::Permanent(a)));
+        assert!(s.choose_target(Target::Permanent(b)));
+        spend_colorless(&mut s);
+        let oa = card_of(&s, a);
+        move_card(&mut s, oa, ZoneType::Exile);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ob), Some(ZoneType::Hand));
+        assert_eq!(hand(&s, 0).len(), 1, "drew two, discarded one");
     }
 }
