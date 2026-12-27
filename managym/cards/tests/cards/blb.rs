@@ -13198,6 +13198,65 @@ mod creatures_part_four_interactions {
         }
     }
 
+    /// Valley Flamecaller [2024-07-26]: the bonus applies to damage dealt by
+    /// another Lizard, Mouse, Otter or Raccoon (it modifies that source's
+    /// damage), and divided damage is split before the 1 is added. A trampling
+    /// lifelinking Otter assigns 2 to a 2/2 blocker and 1 to the player; the
+    /// hits are 3 and 2, and the Otter's controller gains all 5.
+    #[test]
+    fn valley_flamecaller_adds_one_to_each_recipient_of_another_creatures_divided_damage() {
+        use crate::support::play::{activate, spend_colorless};
+        let mut s = five_color_setup(&[
+            "Valley Flamecaller",
+            "Thieving Otter",
+            "Shadowspear",
+            "Bear Cub",
+        ]);
+        s.force_permanent_on_battlefield(0, "Valley Flamecaller");
+        let otter = s.force_permanent_on_battlefield(0, "Thieving Otter");
+        clear_summoning_sickness(&mut s, otter);
+        let spear = s.force_permanent_on_battlefield(0, "Shadowspear");
+        let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let cub_card = s.game().permanent_object(cub).unwrap();
+        s.set_player_mana_pool(0, "8");
+        activate(&mut s, spear, 1);
+        assert!(s.choose_target(Target::Permanent(otter)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, otter);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        s.declare_block();
+        while s.action_space().kind != ActionSpaceKind::Modal {
+            s.pass_priority();
+        }
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, cub_card),
+            Some(ZoneType::Graveyard)
+        );
+        s.assert_life(1, 18);
+        s.assert_life(0, 25);
+    }
+
+    /// Valley Flamecaller [2024-07-26]: if all of the damage is prevented, its
+    /// effect no longer applies.
+    #[test]
+    fn valley_flamecaller_adds_nothing_when_all_the_damage_is_prevented() {
+        let mut s = five_color_setup(&["Valley Flamecaller", "Gray Ogre", "Darkness"]);
+        s.force_permanent_on_battlefield(0, "Valley Flamecaller");
+        let flamecaller = s.battlefield_permanents_named(0, "Valley Flamecaller")[0];
+        clear_summoning_sickness(&mut s, flamecaller);
+        s.set_player_mana_pool(0, "B");
+        cast(&mut s, "Darkness");
+        settle(&mut s);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, flamecaller);
+        s.advance_to_step(StepKind::EndOfCombat);
+        s.assert_life(1, 20);
+    }
+
     #[test]
     fn thornplate_intimidator_drains_an_opponent_with_nothing_to_give() {
         let mut s = auto(&["Thornplate Intimidator"]);
