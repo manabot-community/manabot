@@ -2544,7 +2544,7 @@ fn reserving_delve_cannot_unlock_a_convoke_color() {
     let forest = put_in_graveyard(&mut game, "Forest");
     let ogre = put(&mut game, "Gray Ogre");
     let ogre = game.move_object(game.permanent_object(ogre).unwrap(), ZoneType::Graveyard);
-    assert_eq!(game.graveyard_payers(PAYER, spell), [forest, ogre]);
+    assert!(game.graveyard_payers(PAYER, spell).eq([forest, ogre]));
     game.state[spell].mana_cost = Some(ManaCost::parse("1R"));
     game.state[spell].mana_assists =
         ManaPaymentAssists::new([ManaPaymentAssist::Delve, ManaPaymentAssist::Convoke]);

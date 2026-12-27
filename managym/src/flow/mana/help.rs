@@ -171,7 +171,7 @@ impl Game {
         let Some(spell) = help.delve else {
             return Cow::Borrowed(cost);
         };
-        let cards = self.graveyard_payers_count(player, spell);
+        let cards = self.graveyard_payers(player, spell).count();
         Cow::Owned(cost.reduced_generic(cards.min(usize::from(u8::MAX)) as u8))
     }
 
@@ -332,10 +332,10 @@ impl Game {
         else {
             return Vec::new();
         };
-        let mut candidates = self.graveyard_payers(player, spell);
-        if let Some(selected) = selected {
-            candidates.retain(|&object| object == selected);
-        }
+        let mut candidates: Vec<_> = self
+            .graveyard_payers(player, spell)
+            .filter(|&object| selected.is_none_or(|id| id == object))
+            .collect();
         let arrivals = self.graveyard_arrivals(player, payment);
         let has_arrivals = !arrivals.is_empty();
         let arriving = self.chosen_graveyard_arrivals(player, payment, cost, arrivals);

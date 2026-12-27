@@ -11812,6 +11812,31 @@ mod osteomancer_adept {
         assert_eq!(counters_of(&s, arbiter, CounterKind::Finality), 1);
     }
 
+    #[test]
+    fn either_food_creature_can_be_sacrificed_when_the_other_pays_for_forage() {
+        let mut s = adept_board(&["Arbiter of Woe"]);
+        let arbiter = plant_in_graveyard(&mut s, 0, "Arbiter of Woe");
+        let [first, second] = [false, true].map(|tapped| {
+            let id = s
+                .game_mut()
+                .create_token("token.gingerbrute", PlayerId(0))
+                .unwrap();
+            let brute = s.game_mut().state.permanents[id].as_mut().unwrap();
+            brute.tapped = tapped;
+            brute.object
+        });
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s);
+        cast_card(&mut s, arbiter);
+        let offered = crate::support::inspect::offered_cards(&s);
+        assert!(offered.contains(&first) && offered.contains(&second));
+        select_card(&mut s, first);
+        select_card(&mut s, second);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(permanent_of(&s, now(&s, arbiter)).is_some());
+    }
+
     /// CR 601.2h: sacrificing the only Food creature to the spell's own cost
     /// would leave nothing to forage, so it is never offered.
     #[test]

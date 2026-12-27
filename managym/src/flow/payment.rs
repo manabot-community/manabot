@@ -3342,7 +3342,11 @@ impl Game {
     /// A priority probe excludes the spell itself before it moves to the stack
     /// (CR 601.2a). A pending payment also excludes cards already reserved for
     /// exile (CR 601.2h).
-    pub(crate) fn graveyard_payers(&self, player: PlayerId, spell: ObjectId) -> Vec<ObjectId> {
+    pub(crate) fn graveyard_payers(
+        &self,
+        player: PlayerId,
+        spell: ObjectId,
+    ) -> impl Iterator<Item = ObjectId> + '_ {
         let reserved = self
             .paying()
             .filter(|(_, payment, _)| payment.operation.spell() == Some(spell))
@@ -3350,30 +3354,12 @@ impl Game {
         self.state
             .zone_cards(ZoneType::Graveyard, player)
             .map(|card| self.state.object_of(card))
-            .filter(|object| {
+            .filter(move |object| {
                 *object != spell
                     && !reserved.is_some_and(|receipt| {
                         reserved_graveyard_exiles(receipt).any(|paid| paid == *object)
                     })
             })
-            .collect()
-    }
-
-    pub(crate) fn graveyard_payers_count(&self, player: PlayerId, spell: ObjectId) -> usize {
-        let reserved = self
-            .paying()
-            .filter(|(_, payment, _)| payment.operation.spell() == Some(spell))
-            .map(|(_, payment, _)| &payment.receipt);
-        self.state
-            .zone_cards(ZoneType::Graveyard, player)
-            .map(|card| self.state.object_of(card))
-            .filter(|object| {
-                *object != spell
-                    && !reserved.is_some_and(|receipt| {
-                        reserved_graveyard_exiles(receipt).any(|paid| paid == *object)
-                    })
-            })
-            .count()
     }
 
     pub(crate) fn graveyard_payers_excluding<'a>(

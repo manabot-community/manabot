@@ -2913,18 +2913,20 @@ impl Game {
         uses_graveyard: bool,
         payable: impl FnOnce(&Game, usize) -> bool,
     ) -> bool {
-        let graveyard = self.graveyard_payers(player, spell);
         let needed = usize::from(FORAGE_CARDS);
-        if graveyard.len() + discarded < needed {
+        let from_graveyard = needed.saturating_sub(discarded);
+        let payers = self.graveyard_payers(player, spell).take(from_graveyard);
+        if from_graveyard == 0 || !uses_graveyard {
+            return payers.count() == from_graveyard
+                && payable(self, discarded.saturating_sub(needed));
+        }
+        let cards: smallvec::SmallVec<[_; FORAGE_CARDS as usize]> = payers.collect();
+        if cards.len() < from_graveyard {
             return false;
         }
-        let from_graveyard = needed.saturating_sub(discarded);
-        if from_graveyard == 0 || !uses_graveyard {
-            return payable(self, discarded.saturating_sub(needed));
-        }
         let mut fork = self.clone();
-        for card in &graveyard[..from_graveyard] {
-            if let Some(appearance) = fork.latest_appearance(*card) {
+        for card in cards {
+            if let Some(appearance) = fork.latest_appearance(card) {
                 let _ = fork.move_appearance(appearance, ZoneType::Exile);
             }
         }
