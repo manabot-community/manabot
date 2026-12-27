@@ -1101,8 +1101,8 @@
                 "spec": {
                   "zones": ["Graveyard"],
                   "whose": {"owned_by": "You"},
-                  "card_types_any": ["Artifact", "Battle", "Enchantment", "Planeswalker"],
-                  "none_of": [{"card_type": "Creature"}, {"card_type": "Land"}]
+                  "none_of": [{"card_type": "Creature"}, {"card_type": "Land"}],
+                  "card_types_any": ["Artifact", "Battle", "Enchantment", "Planeswalker"]
                 },
                 "min": 1,
                 "max": 1
