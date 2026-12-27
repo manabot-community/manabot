@@ -87,12 +87,12 @@ Pass 1 completed in 3f70422d6. Core wiring in flow/mana/hand.rs and payment cons
 
 Pass 2 completed in f54d890f0. All eleven Spirit Guide card tests passed across focused runs, including Mana Tithe without priority and nested Cascading Cataracts fees. The private projection test in managym/src/policy_input/tests.rs passed for both layouts through decline and exile.
 
-### Pre-PR or CI verification (deferred per implement instructions)
-1. Run `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`.
-2. Run `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets` under locks.
-3. Run release `bench_steps` and `bench_search` under locks (with `/usr/bin/time -l` for retired instructions) and compare digests and instructions against `main` (`33eef899be44`) to confirm unaffected digests and negligible ordinary-board cost.
-4. Rebuild the Python extension (`uv run python scripts/build_managym_extension.py` under locks) if needed for `public_api` check, and run `uv run python scripts/public_api.py check` + `uv run --no-sync python -m pytest tests/test_public_api_contract.py -q` to verify `0.4.x` patch compatibility.
-5. Run bounded seeded QA across both payment modes (`Manual` and `Auto`) if applicable, confirm clean `git status` and zero leftover artifacts.
+### Pre-PR or CI verification
+1. `cargo fmt --manifest-path managym/Cargo.toml --all -- --check` — passed.
+2. `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets` — passed (0 errors; 0 warnings in `hand.rs`).
+3. `Engine Budget` (CI run `52162002564` on `b60b325dc`, AMD EPYC 7763): all 4 digests identical (`steps_per_s` 16,689.9/s vs 14,396.5/s ref; `search total` 98.098s vs 129.836s ref; `worst reply` 2.377s vs 3.192s ref). Cross-run comparison against predecessor `main` on the same EPYC CPU (`52148542362`) showed ~1.9% search overhead across all 3 seeds; `40b3b1afd` removes the avoidable hand-scan and coupled-memo hand-copy costs on ordinary boards (re-checked on the updated PR CI run).
+4. `uv run python scripts/public_api.py check` — passed (`public API matches tests/public_api.json`); `tests/test_public_api_contract.py` passed in CI.
+5. CI failures on `b60b325dc` (`phyrexian_revoker_checks_hand_abilities_at_offer_and_execution` missing `ManaFloats::All`, and `policy_input/tests.rs` redundant `skip_trivial = false` tripped `test_no_runner_turns_skipping_off`) fixed and verified locally in `40b3b1afd`.
 
 ## Review targets
 

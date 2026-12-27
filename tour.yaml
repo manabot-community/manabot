@@ -1,12 +1,32 @@
-at: b60b325dc1074f205c766154ebec53d0ee563772
+at: 40b3b1afd2dcc453380008523cf29100282e9fc7
 first:
   - path: docs/engine.md
-    why: Documents the payment-window behavior
+    why: Payment-window behavior, self-exclusion, and privacy contract
+  - path: managym/README.md
+  - path: docs/academy.md
+  - path: managym/state/src/card.rs
+    why: Aligns pays_inline() with hand_exile_mana()
   - path: managym/src/flow/mana/hand.rs
-    why: New hand-exile mana payment logic
+    why: HandMana sources, competing hand slots, and payment-window executor
   - path: managym/src/flow/mana/coupled.rs
-    why: Coupled search gains hand sources
+    why: Coupled search branches on hand exiles and checks slots
+  - path: managym/src/flow/mana/coupled/memo.rs
+    why: Tracks hand zone in memo keys only when hand mana exists
   - path: managym/src/flow/mana.rs
+    why: Wires PaymentStep::ActivateCard, offers, and Auto ordering
+  - path: managym/src/flow/mana/help.rs
   - path: managym/src/flow/payment.rs
+    why: Filters discard and pitch choices to keep mana payable
+  - path: managym/src/flow/play.rs
+    why: Cast self-exclusion and priority mana_floats gate
+  - path: managym/src/flow/action.rs
+  - path: managym/src/flow/decision.rs
+    why: Keeps optional taxes explicit when holding a hand source
+  - path: managym/src/policy_input/choices.rs
+    why: Shared mana_ability_offer projects card and permanent activations
+  - path: managym/cards/tests/cards/definitions.rs
+    why: Drops hand_exile_mana carve-out from catalog invariant
   - path: managym/cards/tests/cards/plc.rs
-    why: Spirit Guide payment tests
+    why: Eleven Spirit Guide payment, self-exclusion, and lock tests
+  - path: managym/src/policy_input/tests.rs
+    why: Waiting-seat privacy through decline and face-up exile
