@@ -10764,7 +10764,10 @@ fn overgrown_zealot_restricted_mana_cannot_cast_a_spell() {
     choose_mode(&mut s, 2);
     settle(&mut s);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
-    assert!(!can_cast(&s, ogre), "turn-face-up mana never pays for a spell");
+    assert!(
+        !can_cast(&s, ogre),
+        "turn-face-up mana never pays for a spell"
+    );
 }
 
 #[test]
