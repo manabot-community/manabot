@@ -3351,21 +3351,12 @@ impl Game {
         object: ObjectId,
         cast: &crate::flow::game::CastChoices,
     ) -> bool {
-        self.has_instant_timing_with_rules(player, object, cast, None)
-    }
-
-    pub(super) fn has_instant_timing_with_rules(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        cast: &crate::flow::game::CastChoices,
-        rules: Option<&PlayerPlayRules>,
-    ) -> bool {
-        let granted_flash = cast.route.is_some()
-            && self
-                .cast_play_permission(object, cast)
-                .is_some_and(|permission| permission.terms().flash);
-        self.has_instant_timing_with_flash(player, object, cast, granted_flash, rules)
+        let granted_flash = self.granted_flash(
+            object,
+            cast,
+            self.cast_play_permission(object, cast).as_ref(),
+        );
+        self.has_instant_timing_with_flash(player, object, cast, granted_flash, None)
     }
 
     pub(super) fn has_instant_timing_with_flash(
@@ -3396,10 +3387,6 @@ impl Game {
         };
         let instant = cast.announced_costs.has_flash_surcharge()
             || granted_flash
-            || ((cast.route.is_some()
-                || cast.alternative.is_some()
-                || cast.window_keyword.is_some())
-                && self.cast_sneaks(object, cast))
             || spell.is_instant_speed()
             || (!spell.types.is_land()
                 && rules.map_or_else(
@@ -6853,9 +6840,10 @@ mod cache_tests {
             crate::state::card::SpellProfile::Front,
             &board.play_rules[player.0],
             game.cant_play_from_hand_on(&board, player),
+            game.issued_grants(object),
         );
         assert!(matches!(
-            casts.next().and_then(|cast| cast.route),
+            casts.next().and_then(|(cast, _)| cast.route),
             Some(PlayRoute::Grant(_))
         ));
     }

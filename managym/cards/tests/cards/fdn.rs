@@ -5990,7 +5990,8 @@ fn overlapping_grants_price_each_cast_in_both_orders() {
             terms: PlayTerms {
                 cost: PlayCost::Mana(ManaCost::default()),
                 ..PlayTerms::default()
-            },
+            }
+            .into(),
             ..grant.clone()
         };
         for terms in if free_first {

@@ -171,6 +171,71 @@
     "text_box": "Flash\n{3}, {T}, Sacrifice this artifact: It deals 3 damage to target creature."
   },
   {
+    "key": "dsk.beastie_beatdown",
+    "scryfall_id": "5f889c95-46af-4fd9-aff2-573d5384fd58",
+    "name": "Beastie Beatdown",
+    "mana_cost": "{R}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+            },
+            "property": "CardTypes",
+            "aggregate": "Distinct"
+          },
+          "op": "Ge",
+          "right": 4
+        },
+        "then": [
+          {
+            "effect": "PutCounters",
+            "on": {"ClauseTarget": 0},
+            "kind": "plus_one_plus_one",
+            "amount": 2
+          }
+        ]
+      },
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "Property", "of": {"ClauseTarget": 0}, "property": "Power"},
+        "what": {"ClauseTarget": 1},
+        "by": {"ClauseTarget": 0}
+      }
+    ],
+    "text_box": "Choose target creature you control and target creature an opponent controls.\nDelirium — If there are four or more card types among cards in your graveyard, put two +1/+1 counters on the creature you control.\nThe creature you control deals damage equal to its power to the creature an opponent controls."
+  },
+  {
     "key": "dsk.betrayers_bargain",
     "scryfall_id": "7956ae00-8f0c-48f0-8110-19ff53863876",
     "name": "Betrayer's Bargain",
@@ -299,6 +364,66 @@
         }
       }
     }
+  },
+  {
+    "key": "dsk.break_down_the_door",
+    "scryfall_id": "209e9bbc-a15d-47fc-b149-6b0c57dd09ea",
+    "name": "Break Down the Door",
+    "mana_cost": "{2}{G}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Move",
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"},
+              "to": "Exile"
+            }
+          ],
+          [
+            {
+              "effect": "Move",
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Enchantment"},
+              "to": "Exile"
+            }
+          ],
+          ["ManifestDread"]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Exile target artifact.\n• Exile target enchantment.\n• Manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
+    "key": "dsk.cathartic_parting",
+    "scryfall_id": "6afc250a-854d-4555-ba78-db9283fa7c22",
+    "name": "Cathartic Parting",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_types_any": ["Artifact", "Enchantment"]
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}, "max": 4}
+      },
+      {"effect": "ShuffleIntoLibrary", "player": "TargetOwner", "what": {"ClauseTarget": 0}},
+      {
+        "effect": "May",
+        "effects": [{"effect": "ShuffleIntoLibrary", "player": "You", "what": {"ClauseTarget": 1}}]
+      }
+    ],
+    "text_box": "The owner of target artifact or enchantment an opponent controls shuffles it into their library. You may shuffle up to four target cards from your graveyard into your library."
   },
   {
     "key": "dsk.central_elevator",
@@ -516,6 +641,65 @@
     "text_box": "Haste\nWhen this creature dies, exile the top card of your library. You may play it until the end of your next turn."
   },
   {
+    "key": "dsk.come_back_wrong",
+    "scryfall_id": "72ee3b45-aa4e-4c5b-a9e6-608bfbd93f8b",
+    "name": "Come Back Wrong",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Matching",
+          "of": "Moved",
+          "predicate": {"none_of": [{"token": true}], "card_type": "Creature"},
+          "in_zone": "Graveyard"
+        },
+        "to": "Battlefield"
+      },
+      {
+        "effect": "If",
+        "condition": "Moved",
+        "then": [
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End", "whose": "You"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Destroy target creature. If a creature card is put into a graveyard this way, return it to the battlefield under your control. Sacrifice it at the beginning of your next end step."
+  },
+  {
+    "key": "dsk.commune_with_evil",
+    "scryfall_id": "9ab94ebe-b51b-4c6f-af43-0ed80e2808a3",
+    "name": "Commune with Evil",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 4},
+        "min": 1,
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+          {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+        ]
+      },
+      {"effect": "GainLife", "amount": 3}
+    ],
+    "text_box": "Look at the top four cards of your library. Put one of them into your hand and the rest into your graveyard. You gain 3 life."
+  },
+  {
     "key": "dsk.conductive_machete",
     "scryfall_id": "1cf37c1a-096b-4306-97cf-bc4d4c47d4a1",
     "name": "Conductive Machete",
@@ -557,6 +741,50 @@
       }
     ],
     "text_box": "When this Equipment enters, manifest dread, then attach this Equipment to that creature.\nEquipped creature gets +2/+1.\nEquip {4}"
+  },
+  {
+    "key": "dsk.coordinated_clobbering",
+    "scryfall_id": "d498cd5d-5807-4297-bc8a-c0941f2f5ce2",
+    "name": "Coordinated Clobbering",
+    "mana_cost": "{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "untapped": true,
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 2
+        },
+        "effects": [{"effect": "Tap", "what": "Targets"}]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": {"value": "Property", "of": "Affected", "property": "Power"},
+            "what": {"ClauseTarget": 1},
+            "by": {"ClauseTarget": 0}
+          }
+        ]
+      }
+    ],
+    "text_box": "Tap one or two target untapped creatures you control. They each deal damage equal to their power to target creature an opponent controls."
   },
   {
     "key": "dsk.cracked_skull",
@@ -705,6 +933,60 @@
     "text_box": "When this Equipment enters, manifest dread, then attach this Equipment to that creature.\nEquipped creature has flying.\nEquip {3}"
   },
   {
+    "key": "dsk.demonic_counsel",
+    "scryfall_id": "ff79c845-4115-4fbf-b20f-37470f2bf7fb",
+    "name": "Demonic Counsel",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+            },
+            "property": "CardTypes",
+            "aggregate": "Distinct"
+          },
+          "op": "Ge",
+          "right": 4
+        },
+        "then": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ],
+        "otherwise": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtype": "Demon"},
+            "max": 1,
+            "effects": [
+              {"effect": "Reveal", "what": "Selected"},
+              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "Search your library for a Demon card, reveal it, put it into your hand, then shuffle.\nDelirium — If there are four or more card types among cards in your graveyard, instead search your library for any card, put it into your hand, then shuffle."
+  },
+  {
     "key": "dsk.dissection_tools",
     "scryfall_id": "048bb2c6-91bd-4d6a-a070-c73d8277c264",
     "name": "Dissection Tools",
@@ -789,6 +1071,57 @@
     "text_box": "When this enchantment enters, you may sacrifice another enchantment or creature. If you do, draw two cards.\nWhen you sacrifice this enchantment, manifest dread."
   },
   {
+    "key": "dsk.dont_make_a_sound",
+    "scryfall_id": "b5f42e59-7315-41cb-9c41-346e44f0c5fb",
+    "name": "Don't Make a Sound",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CounterUnlessPays",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "cost": {"Mana": "{2}"},
+        "if_paid": [{"effect": "Surveil", "count": 2}]
+      }
+    ],
+    "text_box": "Counter target spell unless its controller pays {2}. If they do, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
+  },
+  {
+    "key": "dsk.drag_to_the_roots",
+    "scryfall_id": "46f46095-6479-46b0-9e59-194d83f86a46",
+    "name": "Drag to the Roots",
+    "mana_cost": "{2}{B}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]}
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+            },
+            "property": "CardTypes",
+            "aggregate": "Distinct"
+          },
+          "op": "Ge",
+          "right": 4
+        },
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "Delirium — This spell costs {2} less to cast as long as there are four or more card types among cards in your graveyard.\nDestroy target nonland permanent."
+  },
+  {
     "key": "dsk.duskmourns_domination",
     "scryfall_id": "1d96dbc9-c2fd-42c1-9d55-5c14fa1c1c6f",
     "name": "Duskmourn's Domination",
@@ -814,6 +1147,27 @@
       }
     ],
     "text_box": "Enchant creature\nYou control enchanted creature.\nEnchanted creature gets -3/-0 and loses all abilities."
+  },
+  {
+    "key": "dsk.emerge_from_the_cocoon",
+    "scryfall_id": "3ba16fbf-2d44-4337-87cb-6ff6b84a258a",
+    "name": "Emerge from the Cocoon",
+    "mana_cost": "{4}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_type": "Creature"
+        },
+        "to": "Battlefield"
+      },
+      {"effect": "GainLife", "amount": 3}
+    ],
+    "text_box": "Return target creature card from your graveyard to the battlefield. You gain 3 life."
   },
   {
     "key": "dsk.enduring_curiosity",
@@ -1006,6 +1360,23 @@
     "text_box": "Vigilance\nCreatures you control have \"{T}: Add one mana of any color.\"\nWhen Enduring Vitality dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment. (It's not a creature.)"
   },
   {
+    "key": "dsk.enter_the_enigma",
+    "scryfall_id": "cf5479c7-9e46-4a57-abe7-8cc670de89e4",
+    "name": "Enter the Enigma",
+    "mana_cost": "{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"Restriction": "CantBeBlocked"},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Target creature can't be blocked this turn.\nDraw a card."
+  },
+  {
     "key": "dsk.entity_tracker",
     "scryfall_id": "ae54d697-6d06-4af1-a617-8a47a6ab9c01",
     "name": "Entity Tracker",
@@ -1111,6 +1482,24 @@
       }
     ],
     "text_box": "When this creature enters, discard a card, then draw a card.\nDelirium — Whenever this creature attacks for the first time each turn, if there are four or more card types among cards in your graveyard, untap target creature. After this phase, there is an additional combat phase."
+  },
+  {
+    "key": "dsk.final_vengeance",
+    "scryfall_id": "648da934-71f6-4945-a08f-09698414417b",
+    "name": "Final Vengeance",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [
+      {"Pay": {"cost": "Sacrifice", "predicate": {"card_types_any": ["Creature", "Enchantment"]}}}
+    ],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "to": "Exile"
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice a creature or enchantment.\nExile target creature."
   },
   {
     "key": "dsk.floodfarm_verge",
@@ -1403,6 +1792,40 @@
     "text_box": "Flying\nWhen this creature enters, return an enchantment card from your graveyard to your hand or unlock a locked door of a Room you control.\nEerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, create a 3/1 white Spirit creature token with flying."
   },
   {
+    "key": "dsk.give_in_to_violence",
+    "scryfall_id": "00ac1759-d4cc-41d5-a9b7-a89b80d2190c",
+    "name": "Give In to Violence",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["lifelink"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Target creature gets +2/+2 and gains lifelink until end of turn."
+  },
+  {
+    "key": "dsk.glimmerburst",
+    "scryfall_id": "fe1ab8db-3994-4b6d-9eaf-75243a78b715",
+    "name": "Glimmerburst",
+    "mana_cost": "{3}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 2},
+      {"effect": "CreateToken", "token": "token.glimmer", "count": 1}
+    ],
+    "text_box": "Draw two cards. Create a 1/1 white Glimmer enchantment creature token."
+  },
+  {
     "key": "dsk.glimmerlight",
     "scryfall_id": "1071691c-5c65-42d4-ac96-d302185ca678",
     "name": "Glimmerlight",
@@ -1481,6 +1904,35 @@
       }
     ],
     "text_box": "{T}: Add {U}.\n{T}: Add {B}. Activate only if you control an Island or a Swamp."
+  },
+  {
+    "key": "dsk.grab_the_prize",
+    "scryfall_id": "50895202-f1a1-4840-a11a-55b78b8b5929",
+    "name": "Grab the Prize",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Pay": "Discard"}],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 2},
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Matching",
+              "of": {"Paid": "Discarded"},
+              "predicate": {"none_of": [{"card_type": "Land"}]}
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "then": [{"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}}]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, discard a card.\nDraw two cards. If the discarded card wasn't a land card, Grab the Prize deals 2 damage to each opponent."
   },
   {
     "key": "dsk.grievous_wound",
@@ -1665,6 +2117,22 @@
     "text_box": "Whenever this Vehicle attacks, you may mill two cards.\nWhenever one or more land cards are put into your graveyard from your library, put them onto the battlefield tapped.\nCrew 1"
   },
   {
+    "key": "dsk.horrid_vigor",
+    "scryfall_id": "c175c998-7b80-4187-bdbc-5b6e0d7eac91",
+    "name": "Horrid Vigor",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"AddKeywords": ["deathtouch", "indestructible"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Target creature gains deathtouch and indestructible until end of turn."
+  },
+  {
     "key": "dsk.hushwood_verge",
     "scryfall_id": "ec288d76-c1f5-471b-8a53-504f88469c1b",
     "name": "Hushwood Verge",
@@ -1700,6 +2168,81 @@
       }
     ],
     "text_box": "{T}: Add {G}.\n{T}: Add {W}. Activate only if you control a Forest or a Plains."
+  },
+  {
+    "key": "dsk.impossible_inferno",
+    "scryfall_id": "a35248f9-9a4e-4758-a4c1-0e0c83e3fd75",
+    "name": "Impossible Inferno",
+    "mana_cost": "{4}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 6,
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+            },
+            "property": "CardTypes",
+            "aggregate": "Distinct"
+          },
+          "op": "Ge",
+          "right": 4
+        },
+        "then": [
+          {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+          {
+            "effect": "GrantPlay",
+            "what": "Moved",
+            "until": "ThroughYourNextTurn",
+            "terms": {"play_lands": true}
+          }
+        ]
+      }
+    ],
+    "text_box": "Impossible Inferno deals 6 damage to target creature.\nDelirium — If there are four or more card types among cards in your graveyard, exile the top card of your library. You may play it until the end of your next turn."
+  },
+  {
+    "key": "dsk.jump_scare",
+    "scryfall_id": "a2dd8903-31ca-470d-b2ff-280f6d40c794",
+    "name": "Jump Scare",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["flying"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddTypes": ["Enchantment", "Creature"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddSubtypes": ["Horror"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Until end of turn, target creature gets +2/+2, gains flying, and becomes a Horror enchantment creature in addition to its other types."
   },
   {
     "key": "dsk.kaito_bane_of_nightmares",
@@ -1875,6 +2418,70 @@
     "text_box": "When this Equipment enters, manifest dread, then attach this Equipment to that creature.\nEquipped creature has menace.\nEquip {2}"
   },
   {
+    "key": "dsk.lets_play_a_game",
+    "scryfall_id": "645911b4-7728-4380-9097-e4139b986423",
+    "name": "Let's Play a Game",
+    "mana_cost": "{3}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": -1, "toughness": -1}},
+              "duration": "EndOfTurn"
+            }
+          ],
+          [{"effect": "Discard", "who": "EachOpponent", "count": 2}],
+          [
+            {"effect": "LoseLife", "player": "EachOpponent", "amount": 3},
+            {"effect": "GainLife", "amount": 3}
+          ]
+        ],
+        "min": 1,
+        "up_to": {
+          "value": "Arithmetic",
+          "op": "Add",
+          "left": 1,
+          "right": {
+            "value": "Arithmetic",
+            "op": "Mul",
+            "left": 2,
+            "right": {
+              "value": "Arithmetic",
+              "op": "Min",
+              "left": 1,
+              "right": {
+                "value": "Arithmetic",
+                "op": "DivDown",
+                "left": {
+                  "value": "Property",
+                  "of": {
+                    "select": "Each",
+                    "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+                  },
+                  "property": "CardTypes",
+                  "aggregate": "Distinct"
+                },
+                "right": 4
+              }
+            }
+          }
+        }
+      }
+    },
+    "text_box": "Delirium — Choose one. If there are four or more card types among cards in your graveyard, choose one or more instead.\n• Creatures your opponents control get -1/-1 until end of turn.\n• Each opponent discards two cards.\n• Each opponent loses 3 life and you gain 3 life."
+  },
+  {
     "key": "dsk.leyline_of_hope",
     "scryfall_id": "40960e47-3065-485e-aede-29a62411034e",
     "name": "Leyline of Hope",
@@ -1966,6 +2573,38 @@
     "text_box": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nAs this enchantment enters, choose a creature type.\nCreatures you control are the chosen type in addition to their other types. The same is true for creature spells you control and creature cards you own that aren't on the battlefield."
   },
   {
+    "key": "dsk.live_or_die",
+    "scryfall_id": "cd81e438-e38f-42a1-b677-202dbcb3837c",
+    "name": "Live or Die",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Creature"
+              },
+              "to": "Battlefield"
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Return target creature card from your graveyard to the battlefield.\n• Destroy target creature."
+  },
+  {
     "key": "dsk.manifest_dread",
     "scryfall_id": "a649265b-6c32-49e7-b6cb-6086c40d26e8",
     "name": "Manifest Dread",
@@ -1973,6 +2612,64 @@
     "types": ["Sorcery"],
     "spell_effects": ["ManifestDread"],
     "text_box": "Manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
+    "key": "dsk.midnight_mayhem",
+    "scryfall_id": "4fc0b94f-08b3-4fb6-9b09-2f3a215203ca",
+    "name": "Midnight Mayhem",
+    "mana_cost": "{2}{W}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "CreateToken", "token": "token.gremlin", "count": 3},
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "subtype": "Gremlin"
+          }
+        },
+        "modification": {"AddKeywords": ["haste", "lifelink", "menace"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Create three 1/1 red Gremlin creature tokens. Gremlins you control gain menace, lifelink, and haste until end of turn. (A creature with menace can't be blocked except by two or more creatures.)"
+  },
+  {
+    "key": "dsk.monstrous_emergence",
+    "scryfall_id": "b999eb47-b842-47f1-be91-c79fc46e1896",
+    "name": "Monstrous Emergence",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "additional_costs": [
+      {
+        "Pay": {
+          "AnyOf": [
+            {
+              "cost": "Choose",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            },
+            {"cost": "Reveal", "card_type": "Creature"}
+          ]
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": {
+          "value": "Property",
+          "of": {"Union": [{"Paid": "Chosen"}, {"Paid": "Revealed"}]},
+          "property": "Power"
+        },
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, choose a creature you control or reveal a creature card from your hand.\nMonstrous Emergence deals damage equal to the power of the creature you chose or the card you revealed to target creature."
   },
   {
     "key": "dsk.nowhere_to_run",
@@ -2372,6 +3069,29 @@
     "text_box": "Delirium — This creature can't attack or block unless there are four or more card types among cards in your graveyard.\nAt the beginning of your upkeep, you may mill a card. (You may put the top card of your library into your graveyard.)"
   },
   {
+    "key": "dsk.peer_past_the_veil",
+    "scryfall_id": "874eadb6-602e-47dc-8094-82e37ac89c94",
+    "name": "Peer Past the Veil",
+    "mana_cost": "{2}{R}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "DiscardHand", "who": "You"},
+      {
+        "effect": "DrawCards",
+        "count": {
+          "value": "Property",
+          "of": {
+            "select": "Each",
+            "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+          },
+          "property": "CardTypes",
+          "aggregate": "Distinct"
+        }
+      }
+    ],
+    "text_box": "Discard your hand. Then draw X cards, where X is the number of card types among cards in your graveyard."
+  },
+  {
     "key": "dsk.razorkin_needlehead",
     "scryfall_id": "bc73b963-23c0-46d2-853a-34a8b463994e",
     "name": "Razorkin Needlehead",
@@ -2399,6 +3119,36 @@
       }
     ],
     "text_box": "This creature has first strike during your turn.\nWhenever an opponent draws a card, this creature deals 1 damage to them."
+  },
+  {
+    "key": "dsk.rite_of_the_moth",
+    "scryfall_id": "0e79123f-accd-4193-8c72-b750e0d6f3fa",
+    "name": "Rite of the Moth",
+    "mana_cost": "{1}{W}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_type": "Creature"
+        },
+        "to": "Battlefield",
+        "with_counters": [{"kind": "finality"}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{3}{W}{W}{B}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Return target creature card from your graveyard to the battlefield with a finality counter on it. (If a creature with a finality counter on it would die, exile it instead.)\nFlashback {3}{W}{W}{B} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
   },
   {
     "key": "dsk.roaring_furnace",
@@ -2516,6 +3266,64 @@
     "text_box": "Equipped creature gets +2/+0.\nWhenever equipped creature attacks, you may sacrifice a permanent other than that creature or this Equipment. If you do, draw a card.\nEquip {2}"
   },
   {
+    "key": "dsk.say_its_name",
+    "scryfall_id": "94c58683-b5f2-4863-9562-6f6be1ec21fe",
+    "name": "Say Its Name",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "MillCards", "count": 3},
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Graveyard"},
+        "predicate": {"any_of": [{"card_type": "Creature"}, {"card_type": "Land"}]},
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Exiled"},
+          {"cost": "ExileFromGraveyard", "predicate": {"named": "Say Its Name"}, "count": 2}
+        ],
+        "zone": "Graveyard",
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Union": [{"Zone": "Graveyard"}, {"Zone": "Hand"}]},
+                  "predicate": {"named": "Altanak, the Thrice-Called"},
+                  "max": 1,
+                  "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+                }
+              ],
+              [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Union": [{"Zone": "Graveyard"}, {"Zone": "Hand"}, {"Zone": "Library"}]},
+                  "predicate": {"named": "Altanak, the Thrice-Called"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Mill three cards. Then you may return a creature or land card from your graveyard to your hand.\nExile this card and two other cards named Say Its Name from your graveyard: Search your graveyard, hand, and/or library for a card named Altanak, the Thrice-Called and put it onto the battlefield. If you search your library this way, shuffle. Activate only as a sorcery."
+  },
+  {
     "key": "dsk.screaming_nemesis",
     "scryfall_id": "ad3f4c72-ff6e-4d7f-8eb8-45a0a9605fc0",
     "name": "Screaming Nemesis",
@@ -2557,6 +3365,28 @@
       }
     ],
     "text_box": "Haste\nWhenever this creature is dealt damage, it deals that much damage to any other target. If a player is dealt damage this way, they can't gain life for the rest of the game."
+  },
+  {
+    "key": "dsk.seized_from_slumber",
+    "scryfall_id": "24456083-0c76-46c5-9b18-8d468702df69",
+    "name": "Seized from Slumber",
+    "mana_cost": "{4}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "target": {"Matching": {"predicate": {"tapped": true}}},
+        "change": {"Reduce": {"amount": {"Generic": 3}}}
+      }
+    ],
+    "text_box": "This spell costs {3} less to cast if it targets a tapped creature.\nDestroy target creature."
   },
   {
     "key": "dsk.shardmages_rescue",
@@ -3080,6 +3910,46 @@
     "text_box": "Ward {2} (Whenever this enchantment becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nWhen this enchantment enters, exile target artifact, creature, or enchantment an opponent controls until this enchantment leaves the battlefield."
   },
   {
+    "key": "dsk.trial_of_agony",
+    "scryfall_id": "fa62f67a-d20f-4d99-b0a2-327634299c9f",
+    "name": "Trial of Agony",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          },
+          "min": 2,
+          "max": 2
+        },
+        "effects": [
+          {
+            "effect": "EachPlayerChooses",
+            "from": "Targets",
+            "chooser": "TargetController",
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {"effect": "DealDamage", "amount": 5, "what": "Selected"},
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Unselected",
+                "modification": {"Restriction": "CantBlock"},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Choose two target creatures controlled by the same opponent. That player chooses one of those creatures. Trial of Agony deals 5 damage to that creature, and the other can't block this turn."
+  },
+  {
     "key": "dsk.turn_inside_out",
     "scryfall_id": "57e2a92c-06d3-4cb5-883d-cba428a7e98e",
     "name": "Turn Inside Out",
@@ -3112,6 +3982,22 @@
       }
     ],
     "text_box": "Target creature gets +3/+0 until end of turn. When it dies this turn, manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
+    "key": "dsk.twist_reality",
+    "scryfall_id": "644714dd-7a0b-4d4b-9a61-8f6e505b1d22",
+    "name": "Twist Reality",
+    "mana_cost": "{1}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [{"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}}],
+          ["ManifestDread"]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Counter target spell.\n• Manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
   },
   {
     "key": "dsk.twitching_doll",
@@ -3494,6 +4380,70 @@
     "text_box": "Deathtouch\nWhenever this creature deals combat damage to a player, they lose half their life, rounded up.\nWhen this creature dies, if it had no counters on it, return it to the battlefield tapped under its owner's control with two stun counters on it."
   },
   {
+    "key": "dsk.untimely_malfunction",
+    "scryfall_id": "857bfb0e-17dc-4dda-bc37-3df927a9eae6",
+    "name": "Untimely Malfunction",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Destroy",
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"}
+            }
+          ],
+          [
+            {
+              "effect": "ChangeTarget",
+              "what": {
+                "select": "Target",
+                "zones": ["Stack"],
+                "abilities": {},
+                "single_target": true
+              }
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 2
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Targets",
+                  "modification": {"Restriction": "CantBlock"},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Destroy target artifact.\n• Change the target of target spell or ability with a single target.\n• One or two target creatures can't block this turn."
+  },
+  {
+    "key": "dsk.unwanted_remake",
+    "scryfall_id": "7b54447f-1daf-4352-b5c3-3c0ec8b8f4d0",
+    "name": "Unwanted Remake",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {"effect": "ForPlayer", "player": "TargetController", "effects": ["ManifestDread"]}
+    ],
+    "text_box": "Destroy target creature. Its controller manifests dread. (That player looks at the top two cards of their library, then puts one onto the battlefield face down as a 2/2 creature and the other into their graveyard. If it's a creature card, it can be turned face up any time for its mana cost.)"
+  },
+  {
     "key": "dsk.valgavoth_terror_eater",
     "scryfall_id": "7740ff55-67bb-409e-90f7-2c2c8b8c770a",
     "name": "Valgavoth, Terror Eater",
@@ -3566,6 +4516,56 @@
       {"effect": "PutCounters", "on": "Remembered", "kind": "plus_one_plus_one", "amount": "X"}
     ],
     "text_box": "Manifest dread X times, then put X +1/+1 counters on each of those creatures. (To manifest dread, look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
+    "key": "dsk.vanish_from_sight",
+    "scryfall_id": "5254988b-3113-42f7-b751-517ffb3b40f0",
+    "name": "Vanish from Sight",
+    "mana_cost": "{3}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "OwnerPutsIntoLibrary",
+        "target": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+        "top": true
+      },
+      {"effect": "Surveil", "count": 1}
+    ],
+    "text_box": "Target nonland permanent's owner puts it on their choice of the top or bottom of their library. Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "dsk.vengeful_possession",
+    "scryfall_id": "d6918d50-a4c3-40d8-9480-343f14773a69",
+    "name": "Vengeful Possession",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "GainControl",
+        "player": "You",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "Untap", "what": "Target"},
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["haste"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "May",
+        "effects": [
+          {"effect": "Discard"},
+          {
+            "effect": "If",
+            "condition": {"if": "CardsThisWayMatch"},
+            "then": [{"effect": "DrawCards", "count": 1}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Gain control of target creature until end of turn. Untap it. It gains haste until end of turn. You may discard a card. If you do, draw a card."
   },
   {
     "key": "dsk.violent_urge",
@@ -3679,5 +4679,97 @@
         }
       }
     }
+  },
+  {
+    "key": "dsk.waltz_of_rage",
+    "scryfall_id": "abf17d8b-12bc-4122-865d-50cf91f04f67",
+    "name": "Waltz of Rage",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "Property", "of": {"ClauseTarget": 0}, "property": "Power"},
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "except": "Target"
+        },
+        "by": {"ClauseTarget": 0}
+      },
+      {
+        "effect": "CreateDelayedTrigger",
+        "event": {
+          "Whenever": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          }
+        },
+        "frequency": "EachMatch",
+        "expiry": "ThisTurn",
+        "program": [
+          {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+          {
+            "effect": "GrantPlay",
+            "what": "Moved",
+            "until": "ThroughYourNextTurn",
+            "terms": {"play_lands": true}
+          }
+        ]
+      }
+    ],
+    "text_box": "Target creature you control deals damage equal to its power to each other creature. Until end of turn, whenever a creature you control dies, exile the top card of your library. You may play it until the end of your next turn."
+  },
+  {
+    "key": "dsk.winters_intervention",
+    "scryfall_id": "b33d38fa-bbcf-4bcc-93a8-adbfd9c93faa",
+    "name": "Winter's Intervention",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 2,
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {"effect": "GainLife", "amount": 2}
+    ],
+    "text_box": "Winter's Intervention deals 2 damage to target creature. You gain 2 life."
+  },
+  {
+    "key": "dsk.withering_torment",
+    "scryfall_id": "38048d14-3463-4157-951f-1d68ec78a64e",
+    "name": "Withering Torment",
+    "mana_cost": "{2}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Enchantment"]
+        }
+      },
+      {"effect": "LoseLife", "player": "You", "amount": 2}
+    ],
+    "text_box": "Destroy target creature or enchantment. You lose 2 life."
   }
 ]

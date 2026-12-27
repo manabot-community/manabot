@@ -1328,6 +1328,7 @@ impl Projection<'_> {
                 ) => answer(AnswerLabel::Tapped),
                 (How::Discarded, _) => answer(AnswerLabel::Discarded),
                 (How::Beheld, _) => answer(AnswerLabel::Beheld),
+                (How::Revealed, _) => answer(AnswerLabel::Revealed),
                 (How::Blighted, _) => answer(AnswerLabel::Blighted),
                 (How::Chosen, _) => answer(AnswerLabel::Chosen),
                 (How::CounterRemoved(_), _) => answer(AnswerLabel::CounterRemoved),

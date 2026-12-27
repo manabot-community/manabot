@@ -3113,7 +3113,7 @@ fn solstice_revelations_free_counterspell(origin: ZoneType, destination: ZoneTyp
             solstice,
             PlayerId(0),
             PlayDuration::ThisTurn,
-            Default::default(),
+            managym::state::permission::PlayTerms::default(),
         ));
     }
     s.set_player_mana_pool(

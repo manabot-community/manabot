@@ -1265,7 +1265,7 @@ mod approach_of_the_second_sun {
                         grave,
                         PlayerId(0),
                         PlayDuration::ThisTurn,
-                        Default::default(),
+                        managym::state::permission::PlayTerms::default(),
                     ));
                     s.set_player_mana_pool(0, "6W");
                     cast_card(&mut s, grave);
