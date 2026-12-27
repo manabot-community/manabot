@@ -381,3 +381,4 @@ For `ship-review` / separate follow-ups (do not block `c793e9`):
 - Not covered: Yenna non-enchantment same name, CR 608.2b fizzle, Aura token with no legal host (no card in pool makes these cheap to stage); Will stacking by value.
 - Gates: woe:: 594 pass, cargo fmt --check clean, coverage report 26/26 ready, no problems.
 - rules_tests (needs --features managym-test-support/fixtures with -p managym -p managym-test-support): 554 pass.
+- Pass 8: fixed CR 201.2b split-name matching (other_named); added Room, non-enchantment, fizzle, no-host, Will stacking, Talion CDA tests. Gates green.
