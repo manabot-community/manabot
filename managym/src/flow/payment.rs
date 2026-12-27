@@ -4374,6 +4374,9 @@ impl Game {
                         .next()
                         .is_some()
                     }),
+                    CostComponent::Exile { what, .. } => !self
+                        .exile_payment_choices(player, &payment, what, Some(object))
+                        .is_empty(),
                     _ => self
                         .announced_cost_objects(player, &payment, &component)
                         .contains(&object),
@@ -5414,20 +5417,19 @@ impl Game {
                 .filter_map(|permanent| self.permanent_object(permanent))
                 .collect();
         }
+        if let CostComponent::Exile { what, .. } = component {
+            return self.exile_payment_choices(player, payment, what, None);
+        }
         let source = self.payment_source_object(&payment.operation);
         let frame = self.cost_frame(player, source);
-        let objects = self.cost_objects(
+        self.cost_objects(
             player,
             source,
             &frame,
             component,
             &payment.receipt,
             &payment.owed,
-        );
-        if matches!(component, CostComponent::Exile { .. }) {
-            return self.exile_payment_choices(player, payment, objects);
-        }
-        objects
+        )
     }
 
     pub(crate) fn payment_source_object<A>(&self, operation: &Operation<A>) -> Option<ObjectId> {

@@ -7792,8 +7792,14 @@ impl Game {
         &self,
         player: PlayerId,
         payment: &Payment,
-        mut candidates: Vec<ObjectId>,
+        what: &ObjectSelector,
+        selected: Option<ObjectId>,
     ) -> Vec<ObjectId> {
+        let source = self.payment_source_object(&payment.operation);
+        let mut candidates = self.select(what, &self.cost_frame(player, source));
+        if let Some(object) = selected {
+            candidates.retain(|&candidate| candidate == object);
+        }
         // Graveyard exiles never compete for a permanent.
         let model = LazyCell::new(|| self.departure_model(player, payment));
         candidates.retain(|&object| {
