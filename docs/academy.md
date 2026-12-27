@@ -1305,10 +1305,11 @@ any of the three Plains on the board taps a Plains and finishes the payment.
 Selecting a choice-of-color source asks you to pick a color only when its colors lead to
 different remaining options, spent colors or floating mana; if every color
 finishes the same way, the color prompt is skipped. Non-simple mana abilities (sacrificing a
-Treasure, paying life, or paying a filter fee) keep `Activate ability: <Name>`
-and always stop.
+Treasure, exiling a card from hand such as Simian Spirit Guide, paying life, or
+paying a filter fee) always stop under **Manual** payment (permanent abilities
+keep `Activate ability: <Name>`, while hand-exile sources show `Activate <Name>`).
 
-**Mana payment** defaults to **Manual**. Choose **Automatic** to have the engine select sources, colors and spending after you accept a cost. You still choose whether to pay optional costs, which spells to cast, and which abilities to activate.
+**Mana payment** defaults to **Manual**. Choose **Automatic** to have the engine select sources, colors and spending after you accept a cost (preferring permanent sources over exiling a card from hand on mandatory costs). You still choose whether to pay optional costs — including optional taxes when a hand-exile mana card is in hand — which spells to cast, and which abilities to activate.
 
 When you tap a Mountain toward a spell that costs {1}{R}, the payment prompt
 reads “{1} left · {R} floating”. The red mana stays in your pool until you

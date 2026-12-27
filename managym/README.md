@@ -2367,7 +2367,8 @@ of a producer share an offer.
 - **When a manual payment skips.** A pending mana payment completes
   automatically when no non-simple mana ability, help action (convoke,
   improvise, delve, waterbend), life-payment offer (Phyrexian pip or
-  `PayLifeForMana`), life-to-mana action (Channel) or extra float tap is available,
+  `PayLifeForMana`), life-to-mana action (Channel), hand-exile mana ability
+  (such as Simian Spirit Guide) or extra float tap is available,
   automatic payment can fund the cost, no choice source floats unspent mana, spent-color
   counts cannot differ (converge spells keep the prompt when a source can
   contribute more than one color), useful modes on each source share one spend
@@ -2387,13 +2388,34 @@ of a producer share an offer.
   `power_up` abilities stay distinct when summoning sickness or turn of entry
   differs.
 - **What always stops.** Non-simple mana abilities (sacrifices such as
-  Treasure, life payments such as pain lands, mana fees such as filter lands,
-  counted taps, once-per-turn limits, non-mana side effects, or triggered mana
-  bonuses that open a color choice on either a choice ability or a fixed-output
-  tap), extra taps under
+  Treasure, hand-exile mana such as Simian Spirit Guide, life payments such as
+  pain lands, mana fees such as filter lands, counted taps, once-per-turn
+  limits, non-mana side effects, or triggered mana bonuses that open a color
+  choice on either a choice ability or a fixed-output tap), extra taps under
   `mana_floats="usable"` or `"all"`, costs needing help taps, and
   life-for-mana payment choices (Phyrexian pips and `PayLifeForMana`) keep the
-  payment open. Life-for-mana choices stop under `mana_payment="auto"` as well:
+  payment open.
+
+  Casting Lightning Bolt (`{R}`) with an untapped Mountain and Simian Spirit
+  Guide in hand under `mana_payment="manual"` stops and offers:
+
+  ```text
+  0  ActivateCardAbility  Activate Simian Spirit Guide
+  1  TapForMana           Tap Mountain for {R}
+  2  PayCost              Pay the cost
+  ```
+
+  Picking action 0 exiles Simian Spirit Guide for `{R}` and finishes the cast
+  while leaving Mountain untapped. With no lands and only Simian Spirit Guide
+  in hand, `ActivateCardAbility` is the lone legal action and `skip_trivial`
+  completes the exile and cast directly. Under `mana_payment="auto"`, mandatory
+  costs try permanent sources before exiling a card from hand (tapping Mountain
+  when available and exiling Simian Spirit Guide only when permanents fall
+  short); optional resolution payments such as Mana Tithe or ward stay explicit
+  beside `Decline` so automatic payment never silently exiles a hand card for
+  an optional tax.
+
+  Life-for-mana choices stop under `mana_payment="auto"` as well:
   casting K'rrik, Son of Yawgmoth (`{4}{B/P}{B/P}{B/P}`) with four Plains,
   three Swamps and 20 life under automatic payment offers:
 
@@ -2595,6 +2617,10 @@ or phase, as any floating mana does. There is no undo.
 [Priority-only mana abilities](../docs/engine.md#priority-only-mana-abilities)
 appear after `PassPriority` even with floats off. You cannot activate them
 while paying for a spell, an ability or a resolving effect.
+[Hand-exile mana abilities](../docs/engine.md#hand-exile-mana-abilities) such
+as Simian Spirit Guide follow `mana_floats` at priority (omitted under `"off"`,
+offered under `"usable"` or `"all"`), and remain available inline during
+payment windows under every float setting.
 
 Suppose you have only Lion's Eye Diamond on the battlefield, no mana and
 Think Twice in hand. Activating the Diamond discards your hand and sacrifices
@@ -2621,9 +2647,11 @@ for its `{2}{U}` flashback cost in the same step.
   from the start never opens its mana step.
 - **Automatic payments.** Once the player accepts a cost, the engine selects
   the sources, their outputs (including `X` and colors on inline `{X}` mana
-  abilities), any waterbend contributions and the units to spend. The player
-  still chooses X for spells, non-mana abilities and deliberate priority
-  activations, as well as optional costs and spell targets.
+  abilities), any waterbend contributions and the units to spend, trying
+  permanent sources before exiling a hand-exile mana card on mandatory costs.
+  The player still chooses X for spells, non-mana abilities and deliberate
+  priority activations, as well as optional costs (including optional resolution
+  taxes when a hand-exile mana source is in hand) and spell targets.
 - **Skipped decisions.** A priority window offering only a pass is skipped.
   With usable floats, a sacrifice or tap trigger can open the window even
   without a listed spend. `Env.skip_trivial_count()` includes forced passes,
