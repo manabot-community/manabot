@@ -231,3 +231,8 @@ Boards from this batch that can grow offers, solver work, or layer/history scans
 - NOT yet done: `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog` (files currently unformatted by the writer, so diffs are large), Rust tests for the 14 cards (blb.rs/eld.rs/iko.rs/m11.rs), printings refresh.
 - Unverified guesses to check in tests: `Sacrificed` trigger `subject:This, per:Object` (Carrot Cake/Heaped Harvest); War Squeak `ApplyContinuous` `{"Restriction":"CantBlock"}`; Hidden Grotto any-color `ChooseOne` of 5 AddMana; Hoarder's Overflow LKI stash count via `Property{Counters:stash}`; Tangle Tumbler `Tap:[{predicate:{token:true},count:2},"Printed"]`.
 - Test helpers: `tests/support/{play,game,inspect}.rs` (`cast`, `activate`, `choose_target`, `spend_colorless`, `settle`, `five_color_setup`).
+
+## Pass 2 result (slice-1 done)
+- Slice-1 committed: all 14 cards have tests (blb.rs `artifacts_and_auras_part_1`, eld/iko/m11); catalog passes, data formatted. Pass-1 data had omitted every `abilities` (Triggered) entry; now restored for Sharepot, Carrot Cake, Bell, Heaped Harvest, Grotto, Hoarder's Overflow, Monolith, Feather, War Squeak, Charmed Sleep, Colossification. CHECK slice-2 data for the same omission before testing.
+- Not yet covered: ruling witnesses for slice-1 (Hoarder's expend/LKI zero, Carrot Cake external sac, Tumbler ruling), printings refresh, rulings ledger. Local helper `settle_taking` in blb.rs mod handles May/LookAndSelect/Scry; tokens cannot be in decklists, create them by casting token makers.
+- Next: slice-2 (13 cards + 2 tokens).
