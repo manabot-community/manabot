@@ -9514,6 +9514,42 @@ fn yenna_redtooth_regent_aura_copy_attaches_untaps_yenna_and_scries() {
     );
 }
 
+/// CR 303.4f: the Aura token's host is chosen as it enters, not targeted, so a
+/// shrouded creature can still be enchanted.
+#[test]
+fn yenna_redtooth_regent_aura_copy_may_enchant_a_shroud_host() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{card::Keywords, effect::Modification};
+
+    let (mut s, yenna) = yenna_with(&["Pacifism"], &[]);
+    until_end_of_turn(
+        &mut s,
+        yenna,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Shroud])),
+    );
+    let pacifism = s.battlefield_permanents_named(0, "Pacifism")[0];
+    let host = s.game().state.permanents[yenna].as_ref().unwrap().object;
+    s.game_mut().state.permanents[pacifism]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+        host,
+    ));
+    yenna_copy(&mut s, yenna, "Pacifism");
+    let pacifisms = s.battlefield_permanents_named(0, "Pacifism");
+    assert_eq!(pacifisms.len(), 2);
+    for aura in pacifisms {
+        assert!(
+            s.game().state.permanents[aura]
+                .as_ref()
+                .unwrap()
+                .attached_to
+                .is_some(),
+            "both Auras are attached"
+        );
+    }
+}
+
 #[test]
 fn tangled_colony_leaves_a_rat_for_each_damage_dealt_to_it() {
     use crate::support::game::five_color_setup;
@@ -9662,6 +9698,57 @@ fn tangled_colony_total_is_visible_then_forgotten_at_cleanup() {
     assert_eq!(observed(&s, colony).damage_received_this_turn, 3);
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert_eq!(observed(&s, colony).damage_received_this_turn, 0);
+}
+
+/// CR 702.80a: wither damage is still damage dealt, so the Colony that dies to
+/// the -1/-1 counters it caused still counts every point.
+#[test]
+fn tangled_colony_counts_wither_damage_that_dies_as_counters() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{card::Keywords, effect::Modification};
+
+    let mut s = five_color_setup(&["Bite Down", "Gray Ogre", "Tangled Colony"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Wither])),
+    );
+    s.force_permanent_on_battlefield(1, "Tangled Colony");
+    let bite = force_new_card_in_hand(&mut s, 0, "Bite Down");
+    cast_card(&mut s, bite);
+    s.choose_target_named("Gray Ogre");
+    s.choose_target_named("Tangled Colony");
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Tangled Colony")
+        .is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Rat Token").len(),
+        2,
+        "Gray Ogre deals 2"
+    );
+}
+
+/// -1/-1 counters placed by an effect are not damage: the Colony dies to them
+/// and leaves no Rats.
+#[test]
+fn tangled_colony_ignores_minus_counters_that_are_not_damage() {
+    use crate::support::game::set_counters;
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Tangled Colony", "Lightning Bolt"]);
+    let colony = s.force_permanent_on_battlefield(0, "Tangled Colony");
+    set_counters(&mut s, colony, CounterKind::MinusOneMinusOne, 9);
+    // Any resolution runs state-based actions.
+    crate::support::play::cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pay_and_settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Tangled Colony")
+        .is_empty());
+    assert!(s.battlefield_permanents_named(0, "Rat Token").is_empty());
 }
 
 /// Life lost earlier in the turn does not reduce what Will counts as gained.
