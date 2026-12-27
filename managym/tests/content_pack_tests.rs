@@ -118,7 +118,7 @@ fn printed_names_reuse_early_symbols_and_match_only_the_selected_halves() {
     let named = |face: &PrintedCharacteristics, name| {
         CardPredicate::default()
             .with(|fields| fields.named = Some(name))
-            .matches_printed_spell(None, face, ObjectKind::Card, None, 0)
+            .matches_printed_spell(None, face, ObjectKind::Card, None, 0, &[])
     };
     assert!(named(&room.printed, left) && named(&room.printed, right));
     assert!(!named(&room.printed, room.name));

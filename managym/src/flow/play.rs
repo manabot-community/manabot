@@ -364,6 +364,7 @@ impl CastChoices {
                 card.kind(),
                 source.as_ref(),
                 game.global_added_colors(),
+                &game.spell_creature_types(object, None),
             )
         })
     }
@@ -404,6 +405,8 @@ impl CastChoices {
                             candidate: Some(object),
                             mana_value,
                             added_colors: game.global_added_colors(),
+                            added_subtypes: &game
+                                .spell_creature_types(object, Some(prohibition.player)),
                             ..crate::state::predicate::PrintedTarget::new(face, card.kind())
                         },
                         source.as_ref(),
@@ -1683,16 +1686,42 @@ impl Game {
     /// The mana obligation before hybrid choices that affect the total cost.
     pub(crate) fn unpriced_spell_cost(
         &self,
+        caster: PlayerId,
         object: ObjectId,
         cast: &CastChoices,
     ) -> Option<ManaCost> {
-        self.unpriced_spell_cost_with(object, cast, &self.spell_extra_costs(object, cast))
+        self.unpriced_spell_cost_with(caster, object, cast, &self.spell_extra_costs(object, cast))
+    }
+
+    /// The spell as announced (CR 601.2), with the creature types a global
+    /// addition gives it (CR 613.1d; Leyline of Transformation).
+    fn announced_spell_snapshot(
+        &self,
+        caster: PlayerId,
+        object: ObjectId,
+        card: &Arc<PrintedCharacteristics>,
+    ) -> SpellSnapshot {
+        if !card.types.is_creature() {
+            return SpellSnapshot(Arc::clone(card));
+        }
+        let added: Vec<_> = self
+            .spell_creature_types(object, Some(caster))
+            .into_iter()
+            .filter(|t| !card.has_subtype(t.as_str()))
+            .collect();
+        if added.is_empty() {
+            return SpellSnapshot(Arc::clone(card));
+        }
+        let mut printed = (**card).clone();
+        printed.subtypes.extend(added);
+        SpellSnapshot(Arc::new(printed))
     }
 
     /// [`Game::unpriced_spell_cost`] with `extra`, the selected branch of
     /// [`Game::spell_cost_branches`], already computed by the caller.
     fn unpriced_spell_cost_with(
         &self,
+        caster: PlayerId,
         object: ObjectId,
         cast: &CastChoices,
         extra: &[CostComponent],
@@ -1701,7 +1730,7 @@ impl Game {
         let mut cost = self.casting_mana_cost(object, cast)?;
         cost.announce_x(cast.x);
         cost.purpose = SpendingContext::Cast {
-            spell: SpellSnapshot(Arc::clone(card_ref)),
+            spell: self.announced_spell_snapshot(caster, object, card_ref),
             from: self.casting_zone(object),
             x: cast.x,
             added_colors: self.global_added_colors(),
@@ -2554,7 +2583,7 @@ impl Game {
                 _ => 0,
             })
             .sum();
-        let cost = self.unpriced_spell_cost_with(object, cast, extra)?;
+        let cost = self.unpriced_spell_cost_with(player, object, cast, extra)?;
         // CR 702.194a: the creatures tapped for teamwork no longer make
         // mana, so the mana is checked on every board a teamwork payment can
         // leave.
@@ -3974,34 +4003,98 @@ impl Game {
         object: ObjectId,
         cast: &CastChoices,
     ) -> Vec<AlternativeCost> {
-        let mut costs = Vec::new();
-        let mut visit = |cost: &AlternativeCost| {
-            if cost.text_swap().is_none() && !costs.contains(cost) {
-                costs.push(cost.clone());
-            }
-        };
-        cast.spell(&self.state[object])
-            .alternative_costs
+        self.with_layer_board(|board| {
+            self.distinct_alternatives(board, object, cast)
+                .cloned()
+                .collect()
+        })
+    }
+
+    fn distinct_alternatives<'a>(
+        &'a self,
+        board: &'a super::statics::LayerBoard,
+        object: ObjectId,
+        cast: &'a CastChoices,
+    ) -> impl Iterator<Item = &'a AlternativeCost> {
+        let printed = &cast.spell(&self.state[object]).alternative_costs;
+        let mut seen = smallvec::SmallVec::<[&AlternativeCost; 4]>::new();
+        printed
             .iter()
-            .for_each(&mut visit);
-        if self.with_layer_board(|board| board.has_feature(BoardFeature::SpellsHaveAlternative)) {
-            let caster = self.caster_of(object, cast);
-            self.for_each_functioning_static(None, |source, ability| {
-                if let StaticAbility::SpellsHaveAlternative {
-                    who,
-                    predicate,
-                    cost,
-                } = ability
-                {
-                    if who.includes(source.controller, caster)
-                        && cast.matches_spell(self, object, predicate, Asker::Source(source.object))
-                    {
-                        visit(cost);
-                    }
+            .chain(
+                self.available_alternative_grants(board, object, cast)
+                    .map(|(cost, _)| cost),
+            )
+            .filter(move |cost| {
+                if cost.text_swap().is_some() || seen.contains(cost) {
+                    return false;
                 }
-            });
+                seen.push(*cost);
+                true
+            })
+    }
+
+    fn available_alternative_grants<'a>(
+        &'a self,
+        board: &'a super::statics::LayerBoard,
+        object: ObjectId,
+        cast: &'a CastChoices,
+    ) -> impl Iterator<Item = (&'a AlternativeCost, Option<AbilityKey>)> {
+        let grants = if board.has_feature(BoardFeature::SpellsHaveAlternative) {
+            &board.play_rules[self.caster_of(object, cast).0].alternatives[..]
+        } else {
+            &[]
+        };
+        grants.iter().filter_map(move |grant| {
+            if !grant.origin.matches(self.casting_zone(object)) {
+                return None;
+            }
+            let spend = if grant.unlimited {
+                None
+            } else {
+                Some(
+                    grant
+                        .once_keys
+                        .iter()
+                        .copied()
+                        .find(|key| !self.once_each_turn_spent(*key))?,
+                )
+            };
+            grant
+                .predicate
+                .as_deref()
+                .is_none_or(|predicate| {
+                    cast.matches_spell(self, object, predicate, Asker::Source(grant.source))
+                })
+                .then_some((&grant.cost, spend))
+        })
+    }
+
+    /// The once-each-turn grant the cast's chosen alternative cost spends
+    /// (CR 118.9): none when a printed alternative or an unlimited grant
+    /// offers the same cost, else the first source not yet spent.
+    fn once_each_turn_alternative_key(
+        &self,
+        object: ObjectId,
+        cast: &CastChoices,
+    ) -> Option<AbilityKey> {
+        let chosen = self.chosen_alternative(object, cast)?;
+        if cast
+            .spell(&self.state[object])
+            .alternative_costs
+            .contains(&chosen)
+        {
+            return None;
         }
-        costs
+        self.with_layer_board(|board| {
+            let mut spend = None;
+            for (cost, key) in self.available_alternative_grants(board, object, cast) {
+                if *cost == chosen {
+                    let key = key?;
+                    spend.get_or_insert(key);
+                }
+            }
+            spend
+        })
     }
 
     /// The alternative cost `cast` took from the list, if it took one.
@@ -4015,9 +4108,11 @@ impl Game {
                 .spell(&self.state[object])
                 .text_swap_alternative(keyword)
                 .cloned(),
-            CastAlternative::Cost(index) => {
-                self.alternative_costs(object, cast).into_iter().nth(index)
-            }
+            CastAlternative::Cost(index) => self.with_layer_board(|board| {
+                self.distinct_alternatives(board, object, cast)
+                    .nth(index)
+                    .cloned()
+            }),
             _ => None,
         }
     }
@@ -4643,7 +4738,7 @@ impl Game {
         object: ObjectId,
         cast: &CastChoices,
     ) -> Option<[(Color, u8); 2]> {
-        let cost = self.unpriced_spell_cost(object, cast)?;
+        let cost = self.unpriced_spell_cost(player, object, cast)?;
         let announce_pairs = self.price_depends_on_hybrid_colors(player, object, cast, &cost);
         cost.hybrid_options(cast.hybrid.unwrap_or_default().count(), announce_pairs)
     }
@@ -4654,7 +4749,7 @@ impl Game {
         object: ObjectId,
         cast: &CastChoices,
     ) -> Option<(ManaCost, bool)> {
-        let cost = self.unpriced_spell_cost(object, cast)?;
+        let cost = self.unpriced_spell_cost(player, object, cast)?;
         let prefix = cast.hybrid.unwrap_or_default();
         let announce_pairs = self.price_depends_on_hybrid_colors(player, object, cast, &cost);
         let complete = cost
@@ -5295,6 +5390,9 @@ impl Game {
         }
         let warped = cast.alternative == Some(CastAlternative::Warp);
         let keyword = self.cast_keyword(object, &cast);
+        if let Some(key) = self.once_each_turn_alternative_key(object, &cast) {
+            self.spend_once_each_turn(key);
+        }
         if let Some(kind) = enters_with {
             self.push_object_effect(
                 object,

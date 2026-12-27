@@ -492,6 +492,7 @@ mod tests {
                 ObjectKind::Card,
                 None,
                 0,
+                &[],
             )
         };
         assert!(matches(&original, "Legendary"));

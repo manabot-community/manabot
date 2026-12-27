@@ -908,6 +908,7 @@ fn cr_603_10a_doubler_condition_is_read_before_the_batch() {
         Some(Condition::ControlsDistinctNamesAtLeast {
             count: 1,
             predicate: CardPredicate::creature(),
+            split_names: false,
         }),
     );
     s.force_permanent_on_battlefield(0, "Gray Ogre");

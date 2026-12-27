@@ -1181,6 +1181,7 @@ fn observed_predicate_atoms(
                     Entered => p.entered_this_turn,
                     Tapped => p.tapped,
                     Untapped => !p.tapped,
+                    FaceDown => p.face_down,
                     Attacking => p.attacking,
                     Attacked => p.attacked_this_turn,
                     WasDealtDamageThisTurn => p.dealt_damage_this_turn,

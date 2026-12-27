@@ -544,6 +544,9 @@ impl StateReads {
             }
             StaticScope::AttackingEnchantedPlayer => self.facts.include(FactMask::COMBAT),
             StaticScope::SpellsYouControl(p) => self.predicate(p),
+            StaticScope::YourCreaturesAndCreatureCards => {
+                self.predicate(&CardPredicate::creature())
+            }
             StaticScope::This | StaticScope::Attached | StaticScope::AllObjects => {}
         }
     }

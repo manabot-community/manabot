@@ -503,6 +503,7 @@ enum SpecialChoiceKind {
     PassPriority,
     TurnFaceUp,
     UnlockDoor,
+    LockDoor,
     TakeCompanion,
     Foretell,
 }
@@ -512,6 +513,7 @@ fn public_choice_kind(action: &Action) -> &'static str {
         Action::PassPriority { .. } => SpecialChoiceKind::PassPriority.into(),
         Action::TurnFaceUp { .. } => SpecialChoiceKind::TurnFaceUp.into(),
         Action::UnlockDoor { .. } => SpecialChoiceKind::UnlockDoor.into(),
+        Action::LockDoor { .. } => SpecialChoiceKind::LockDoor.into(),
         Action::TakeCompanion { .. } => SpecialChoiceKind::TakeCompanion.into(),
         Action::Foretell { .. } => SpecialChoiceKind::Foretell.into(),
         _ => action.action_type().into(),
@@ -858,7 +860,7 @@ pub(crate) fn capture(
                 .push(reference(game, *object, viewer, true));
             true
         }
-        Action::TurnFaceUp { object, .. } | Action::UnlockDoor { object, .. } | Action::TakeCompanion { object, .. } => {
+        Action::TurnFaceUp { object, .. } | Action::UnlockDoor { object, .. } | Action::LockDoor { object, .. } | Action::TakeCompanion { object, .. } => {
             choice
                 .references
                 .push(reference(game, *object, viewer, false));

@@ -9,7 +9,7 @@ use super::effect::{CopyException, EffectDuration, Modification};
 use super::game_object::{ObjectId, PermanentId, PlayerId, Timestamp};
 use super::mana::{Color, Colors, Mana, ManaCost, ManaRestriction, ManaSpending};
 use super::payment::{How, Toward};
-use super::permanent::CounterKind;
+use super::permanent::{CounterKind, RoomDoorMode};
 use super::predicate::CardPredicate;
 use super::zone::{ZoneSet, ZoneType};
 use crate::card::GiftKind;
@@ -1359,6 +1359,11 @@ pub enum Condition {
     ControlsDistinctNamesAtLeast {
         count: usize,
         predicate: CardPredicate,
+        /// Count each name of a multi-name permanent: a Room with both doors
+        /// unlocked has two names, one with none has none (CR 201.2b, 709.5c).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        split_names: bool,
     },
     /// "as long as you have `count` or more unspent mana" (both pools).
     UnspentManaAtLeast {
@@ -5392,6 +5397,10 @@ pub enum Effect {
     /// stays so.
     UnlockDoor {
         what: ObjectSelector,
+        /// CR 709.5e: `Lock` and `LockOrUnlock` change unlocked doors too.
+        #[author(default = RoomDoorMode::Unlock)]
+        #[serde(default, skip_serializing_if = "RoomDoorMode::is_unlock")]
+        mode: RoomDoorMode,
     },
     /// Suspect each permanent `what` names (CR 701.60a): it gains menace and
     /// can't block; one already suspected stays so.
@@ -10694,12 +10703,14 @@ pub enum AbilitySet {
 pub enum AbilitySlot {
     Triggered(usize),
     Activated(usize),
+    /// A static ability's once-each-turn option (CR 118.9).
+    Static(usize),
 }
 
 impl AbilitySlot {
     pub fn index(self) -> usize {
         match self {
-            Self::Triggered(index) | Self::Activated(index) => index,
+            Self::Triggered(index) | Self::Activated(index) | Self::Static(index) => index,
         }
     }
 }
@@ -10778,6 +10789,12 @@ impl serde::Serialize for AbilityKey {
             }
             (AbilitySet::Acquired(grant), AbilitySlot::Activated(index)) => {
                 (source, grant, index, "activated").serialize(serializer)
+            }
+            (AbilitySet::Printed(face), AbilitySlot::Static(index)) => {
+                (source, face, index, "static").serialize(serializer)
+            }
+            (AbilitySet::Acquired(grant), AbilitySlot::Static(index)) => {
+                (source, grant, index, "static").serialize(serializer)
             }
         }
     }

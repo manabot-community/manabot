@@ -2699,9 +2699,14 @@ impl Game {
                     if fired.peek().is_none() {
                         return;
                     }
-                    if matches!(condition, TriggerCondition::EntersTheBattlefield { .. }) {
+                    if matches!(
+                        condition,
+                        TriggerCondition::EntersTheBattlefield { .. }
+                            | TriggerCondition::PutIntoGraveyard { .. }
+                    ) {
                         let cause = self.presentation_simultaneous_cause(fired.clone());
-                        // "One or more ... enter": bind the ones that did.
+                        // "One or more ... enter" or "are put into a graveyard":
+                        // bind the ones that did.
                         let entered = fired
                             .filter_map(|inner| match inner {
                                 GameEvent::CardMoved { object_id, .. } => Some(*object_id),

@@ -5628,6 +5628,8 @@ fn input_prices_each_web_slinging_answer() {
                 .map(|price| StaticAbility::SpellsHaveAlternative {
                     who: crate::state::ability::Actor::You,
                     predicate: CardPredicate::default(),
+                    origin: crate::state::cost_modification::CastOrigin::Any,
+                    once_each_turn: false,
                     cost: Box::new(AlternativeCost::WebSlinging(ManaCost::parse(price))),
                 })
                 .into();
@@ -14306,6 +14308,253 @@ fn a_food_gift_projects_to_every_consumer_and_the_food_activates() {
         });
     }
     assert_eq!(game.state.players[opponent.0].life, life + 3);
+}
+
+/// CR 601.2a, 613.1d: a creature spell is typed by whoever casts it, so a card
+/// the opponent owns, cast by Leyline's controller, gains the chosen type.
+#[test]
+fn leyline_of_transformation_types_a_foreign_cast_by_its_caster() {
+    use crate::state::permanent::ValueChoice;
+    let mut game = priority_fixture(&["Leyline of Transformation", "Gray Ogre"]);
+    let enemy_ogre = hand_card(&mut game, PlayerId(1), "Gray Ogre");
+    hand_card(&mut game, PlayerId(0), "Leyline of Transformation");
+    let leyline = game
+        .scenario_force_battlefield(PlayerId(0), "Leyline of Transformation", true)
+        .unwrap();
+    game.state.permanents[leyline].as_mut().unwrap().chosen =
+        Some(ValueChoice::CreatureType("Ally".into()).into());
+    game.scenario_refresh_priority().unwrap();
+    assert!(game.spell_creature_types(enemy_ogre, None).is_empty());
+    assert_eq!(
+        game.spell_creature_types(enemy_ogre, Some(PlayerId(0))),
+        ["Ally"]
+    );
+    assert!(game
+        .spell_creature_types(enemy_ogre, Some(PlayerId(1)))
+        .is_empty());
+}
+
+/// CR 613.1d: a disclosed creature card in hand carries the type Leyline of
+/// Transformation adds, in both card-frame layouts, and the opponent's does not.
+#[test]
+fn leyline_of_transformation_types_a_hand_creature_in_policy_input() {
+    use crate::state::permanent::ValueChoice;
+    let mut game = priority_fixture(&["Leyline of Transformation", "Gray Ogre"]);
+    let ogre = hand_card(&mut game, PlayerId(0), "Gray Ogre");
+    let enemy_ogre = hand_card(&mut game, PlayerId(1), "Gray Ogre");
+    let leyline = game
+        .scenario_force_battlefield(PlayerId(0), "Leyline of Transformation", true)
+        .or_else(|_| {
+            hand_card(&mut game, PlayerId(0), "Leyline of Transformation");
+            game.scenario_force_battlefield(PlayerId(0), "Leyline of Transformation", true)
+        })
+        .unwrap();
+    game.state.permanents[leyline].as_mut().unwrap().chosen =
+        Some(ValueChoice::CreatureType("Ally".into()).into());
+    game.scenario_refresh_priority().unwrap();
+    let ally = fact(
+        TextTerm::EffectiveSubtypes,
+        program(&["Ogre", "Ally"]).unwrap(),
+    );
+    let ogre_only = fact(TextTerm::EffectiveSubtypes, program(&["Ogre"]).unwrap());
+    assert!(game.effective_off_battlefield_subtypes(ogre).is_some());
+    assert!(game
+        .effective_off_battlefield_subtypes(enemy_ogre)
+        .is_none());
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        let typed = input
+            .nodes
+            .iter()
+            .filter(|node| node.programs.contains(&ally))
+            .count();
+        assert!(
+            typed >= 1,
+            "card_frames={card_frames}: hand Ogre is an Ally"
+        );
+        assert!(
+            !input
+                .nodes
+                .iter()
+                .any(|node| node.programs.contains(&ogre_only)),
+            "card_frames={card_frames}: no creature card is typed without the Ally"
+        );
+    }
+}
+
+#[test]
+fn spending_a_grant_reorders_distinct_alternative_costs() {
+    use crate::{
+        flow::game::{CastAlternative, CastChoices},
+        state::{
+            ability::{AbilityKey, AbilitySet, AbilitySlot, Actor},
+            card::AlternativeCost,
+            cost_modification::CastOrigin,
+        },
+    };
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Gray Ogre"]);
+    let ogre = hand_card(&mut game, player, "Gray Ogre");
+    let id = game
+        .scenario_force_battlefield(player, "Island", true)
+        .unwrap();
+    let source = game.permanent_object(id).unwrap();
+    let cost = |price| AlternativeCost::WebSlinging(ManaCost::parse(price));
+    game.state[source].statics = ["{R}", "{G}", "{R}", "{R}"]
+        .map(|price| StaticAbility::SpellsHaveAlternative {
+            who: Actor::You,
+            predicate: Default::default(),
+            origin: CastOrigin::Any,
+            once_each_turn: true,
+            cost: Box::new(cost(price)),
+        })
+        .into();
+    let cast = CastChoices::default();
+    let at = |game: &Game, index| {
+        game.chosen_alternative(
+            ogre,
+            &cast
+                .clone()
+                .choose_alternative(CastAlternative::Cost(index))
+                .unwrap(),
+        )
+    };
+    assert_eq!(
+        game.alternative_costs(ogre, &cast),
+        [cost("{R}"), cost("{G}")]
+    );
+    let key = |slot| AbilityKey {
+        source,
+        set: AbilitySet::Printed(game.state[source].definition_id),
+        slot: AbilitySlot::Static(slot),
+    };
+    let keys = [0, 2, 3].map(key);
+    for key in keys {
+        game.state.turn.ability_uses_this_turn.insert(key, 1);
+        assert_eq!(at(&game, 0), Some(cost("{G}")));
+        assert_eq!(at(&game, 1), (key != keys[2]).then(|| cost("{R}")));
+        assert_eq!(at(&game, 2), None);
+    }
+}
+
+/// CR 118.9: a spent once-each-turn static (Warped Space) projects as
+/// `AbilityTriggered` on its own Room only, in both card-frame layouts.
+#[test]
+fn spent_warped_space_projects_on_its_own_room_in_policy_input() {
+    use crate::state::ability::{AbilityKey, AbilitySet, AbilitySlot};
+    use crate::state::permanent::Designation;
+    const FOYER: &str = "Charred Foyer // Warped Space";
+    let mut game = priority_fixture(&[FOYER]);
+    let mut rooms = Vec::new();
+    for seat in [PlayerId(0), PlayerId(1)] {
+        hand_card(&mut game, seat, FOYER);
+        let id = game.scenario_force_battlefield(seat, FOYER, true).unwrap();
+        game.state.permanents[id]
+            .as_mut()
+            .unwrap()
+            .set_designation(Designation::RightDoorUnlocked, true);
+        rooms.push(id);
+    }
+    let key_of = |game: &Game, id: crate::state::game_object::PermanentId| {
+        let object = game.state.permanents[id].as_ref().unwrap().object;
+        let index = game
+            .characteristics(id)
+            .static_abilities
+            .iter()
+            .position(|ability| {
+                matches!(
+                    ability,
+                    StaticAbility::SpellsHaveAlternative {
+                        once_each_turn: true,
+                        ..
+                    }
+                )
+            })
+            .expect("Warped Space is a functioning static");
+        AbilityKey {
+            source: object,
+            set: AbilitySet::Printed(game.state[object].definition_id),
+            slot: AbilitySlot::Static(index),
+        }
+    };
+    let spent = |input: &PolicyInput| {
+        input
+            .nodes
+            .iter()
+            .filter(|node| {
+                node.programs
+                    .iter()
+                    .any(|entry| entry.first() == Some(&TextTerm::AbilityTriggered.word()))
+            })
+            .count()
+    };
+    game.scenario_refresh_priority().unwrap();
+    for card_frames in [false, true] {
+        assert_eq!(spent(&admitted_input(&game, card_frames)), 0);
+    }
+    let first = key_of(&game, rooms[0]);
+    game.state.turn.ability_uses_this_turn.insert(first, 1);
+    game.scenario_refresh_priority().unwrap();
+    for card_frames in [false, true] {
+        assert_eq!(
+            spent(&admitted_input(&game, card_frames)),
+            1,
+            "{card_frames}"
+        );
+    }
+    let second = key_of(&game, rooms[1]);
+    game.state.turn.ability_uses_this_turn.insert(second, 1);
+    game.scenario_refresh_priority().unwrap();
+    for card_frames in [false, true] {
+        assert_eq!(
+            spent(&admitted_input(&game, card_frames)),
+            2,
+            "{card_frames}"
+        );
+    }
+}
+
+/// CR 708.5: Found Footage's controller sees the opponent's face-down
+/// creature's definition in both card-frame layouts; the permission is not
+/// symmetric and ends when the artifact leaves. (With two seats a turn
+/// controller's shared view, CR 724.4, adds no viewer: the controlled seat is
+/// either the Footage owner, who already sees it, or the manifest's owner.)
+#[test]
+fn found_footage_exposes_the_opponents_face_down_creature_to_its_controller() {
+    let mut game = priority_fixture(&["Found Footage", "Gray Ogre"]);
+    let footage_owner = PlayerId(0);
+    let hidden_owner = PlayerId(1);
+    let ogre = hand_card(&mut game, hidden_owner, "Gray Ogre");
+    let ogre_definition = game.state[ogre].definition_id.0 as u32;
+    hand_card(&mut game, footage_owner, "Found Footage");
+    let footage = game
+        .scenario_force_battlefield(footage_owner, "Found Footage", true)
+        .unwrap();
+    game.manifest(ogre, hidden_owner);
+    game.scenario_refresh_priority().unwrap();
+    let seen = |game: &Game, viewer: PlayerId, card_frames: bool| {
+        let input = project_for_player(game, viewer, usize::MAX, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap();
+        let faces: Vec<_> = input
+            .nodes
+            .iter()
+            .filter(|node| matches!(&node.data, NodeData::Object(data) if data.face_down == 1))
+            .map(|node| node.definition)
+            .collect();
+        assert_eq!(faces.len(), 1, "one face-down creature");
+        faces[0]
+    };
+    let mut gone = game.clone();
+    let object = gone.state.permanents[footage].as_ref().unwrap().object;
+    gone.move_object(object, ZoneType::Graveyard);
+    gone.scenario_refresh_priority().unwrap();
+    for card_frames in [false, true] {
+        let with = seen(&game, footage_owner, card_frames);
+        assert_eq!(with, Some(ogre_definition), "frames={card_frames}");
+        assert_eq!(seen(&gone, footage_owner, card_frames), None);
+    }
 }
 
 /// CR 701.20a: a creature card revealed to pay Monstrous Emergence stays

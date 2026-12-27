@@ -1102,6 +1102,7 @@ fn nissa_ascended_animist_permission_to_pay_life_for_green_does_not_add_to_compl
                 who: Actor::You,
                 modification: Box::new(Modification::PayLifeForMana(Color::Green)),
                 condition: None,
+                enchanted: false,
             }],
             ..Default::default()
         },

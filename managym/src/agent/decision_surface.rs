@@ -711,6 +711,7 @@ fn search_offer_verb(action: &Action) -> DecisionVerb {
         | Action::ActivateCardAbility { .. }
         | Action::TurnFaceUp { .. }
         | Action::UnlockDoor { .. }
+        | Action::LockDoor { .. }
         | Action::TakeCompanion { .. }
         | Action::Foretell { .. }
         | Action::Plot { .. }

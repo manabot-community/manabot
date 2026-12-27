@@ -199,7 +199,11 @@ impl Game {
         descriptions: &mut TriggerDescriptions<'a>,
         taps: Option<&super::payment::HelpTapChoices<'_>>,
     ) -> Option<String> {
-        if let Some(opening) = self.state.opening() {
+        if let Some(opening) = self
+            .state
+            .opening()
+            .filter(|_| self.state.suspended_decision.is_none())
+        {
             return opening.action_description(self, action);
         }
         match action {
@@ -674,6 +678,11 @@ impl Game {
                     half.name,
                     cost_description(half.mana_cost.as_ref()?)
                 ))
+            }
+            Action::LockDoor { object, door, .. } => {
+                let (left, right) = self.state[*object].copiable_face().split_halves()?;
+                let half = if *door == RoomDoor::Left { left } else { right };
+                Some(format!("Lock {}", half.name))
             }
             Action::TakeCompanion { object, .. } => {
                 Some(format!("Put {} into your hand for {{3}}", self.state[*object].name))
@@ -3027,7 +3036,7 @@ impl Game {
         // What came before this action is a whole state (turn-based
         // actions, the last resolution); so is what the action leaves.
         self.presentation_cut();
-        if self.state.opening().is_some() {
+        if self.state.opening().is_some() && self.state.suspended_decision.is_none() {
             self.choose_opening(action)?;
             self.presentation_cut();
             return Ok(());
@@ -3128,8 +3137,13 @@ impl Game {
                     FrameCompletion::TurnFaceUp(*object),
                 )
             }
-            Action::UnlockDoor { .. } if self.state.suspended_decision.is_some() => {
+            Action::UnlockDoor { .. } | Action::LockDoor { .. }
+                if self.state.suspended_decision.is_some() =>
+            {
                 self.execute_decision_action(action)
+            }
+            Action::LockDoor { .. } => {
+                Err(AgentError("locking a door is not a special action".into()))
             }
             Action::UnlockDoor {
                 player,

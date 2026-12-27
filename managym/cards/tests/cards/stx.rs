@@ -2391,6 +2391,8 @@ mod baleful_mastery {
                         cost: PaymentCost::Mana(ManaCost::parse(price)).into(),
                         condition: None,
                     }),
+                    origin: managym::state::cost_modification::CastOrigin::Any,
+                    once_each_turn: false,
                 });
             s.set_player_mana_pool(0, pool);
             cast(&mut s, SPELL);

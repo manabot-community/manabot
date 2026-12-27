@@ -149,6 +149,10 @@ pub enum SourceRelation {
     /// Same name as a token the asking source's controller controls
     /// (CR 201.2, 111.1). An empty name names nothing (CR 201.2a).
     NamesakeOfTokenYouControl,
+    /// Shares a name with a Room the asking source's controller controls
+    /// (CR 201.2b, 709.5c). Either half of a split name matches either name
+    /// of the Room; a Room with no unlocked door names nothing.
+    NamesakeOfRoomYouControl,
     /// Mana value of the parity the source chose (CR 107.1b, 202.3e: zero is
     /// even, and a spell's X counts on the stack).
     ChosenParity,
@@ -190,6 +194,10 @@ pub enum SourceRelation {
     /// shares a color with the spell", Dream Halls). Colorless objects share
     /// none. Read from `PredicateSource::colors`.
     SharesColorWithSource,
+    /// The permanent the asking Aura or Equipment is attached to (CR 301.5,
+    /// 303.4: "enchanted creature", "equipped creature"); an unattached
+    /// source matches nothing. Read from `PredicateSource::attached`.
+    Attached,
 }
 
 #[derive(Clone, Copy)]
@@ -206,6 +214,9 @@ pub struct PredicateSource<'a> {
     /// Whether the asking source's controller controls a token with the
     /// given name, as its characteristics are now.
     pub token_name_you_control: Option<&'a dyn Fn(NameId) -> bool>,
+    /// Whether a Room the source's controller controls shares an unlocked
+    /// door's name with the candidate (CR 201.2b, 709.5c).
+    pub room_name_you_control: Option<&'a dyn Fn(NameId) -> bool>,
     /// The asking source's current power, when it is on the battlefield.
     pub power: Option<i32>,
     /// The asking source's controller ("you"), when it has one.
@@ -217,6 +228,9 @@ pub struct PredicateSource<'a> {
     /// The asking source's color bits (CR 105.2), read by
     /// `SourceRelation::SharesColorWithSource`.
     pub colors: u8,
+    /// The object the asking source is attached to, as it last was when the
+    /// source has left (CR 608.2h), read by `SourceRelation::Attached`.
+    pub attached: Option<ObjectId>,
 }
 
 /// Turn history belongs to the candidate's current graveyard appearance.
@@ -347,7 +361,9 @@ domains!(
     MANA_SPENT,
     OTHER,
     BRANCH,
-    BASE_POWER
+    BASE_POWER,
+    ATTACHMENT,
+    ROOM_NAMES
 );
 
 impl std::ops::BitOr for PredicateDomain {
@@ -396,6 +412,7 @@ flags! {
     AttackingYou => attacking_you: SOURCE,
     Tapped => tapped: TAPPED,
     Untapped => untapped: OTHER,
+    FaceDown => face_down: OTHER,
     Entered => entered_this_turn: ENTRY,
     FromBattlefield => from_battlefield_this_turn: FROM_GRAVEYARD_MOVE,
     Graveyard => put_into_graveyard_this_turn: FROM_GRAVEYARD_MOVE,
@@ -528,7 +545,8 @@ macro_rules! relations {
 relations! {
     Namesake, ChosenColor, ChosenSubtype, ChosenCardType, ChosenName, ExiledWithSourceName,
     SharesCardTypeWithExiledWithSource, SharesNoLandTypeWithYourLands,
-    NamesakeOfLegendaryYouControl, NamesakeOfTokenYouControl, Other, This, SharesColorWithSource;
+    NamesakeOfLegendaryYouControl, NamesakeOfTokenYouControl, NamesakeOfRoomYouControl,
+    Other, This, Attached, SharesColorWithSource;
     ChosenParity => (ManaValue, Eq, ChosenParity),
     ManaValueAtMostSourcePower => (ManaValue, Le, SourcePower),
     ManaValueAtMostManaSpentToCast => (ManaValue, Le, ManaSpent),
@@ -563,12 +581,14 @@ impl PredicateNode {
                     | match relation {
                         Namesake | ChosenName | NamesakeOfTokenYouControl => D::NAME,
                         NamesakeOfLegendaryYouControl => D::NAME | D::SUPERTYPES,
+                        NamesakeOfRoomYouControl => D::NAME | D::ROOM_NAMES,
                         ExiledWithSourceName => D::NAME | D::EXILED,
                         SharesCardTypeWithExiledWithSource => D::TYPES | D::EXILED,
                         ChosenCardType => D::TYPES,
                         ChosenSubtype | SharesNoLandTypeWithYourLands => D::SUBTYPES,
                         ChosenColor | SharesColorWithSource => D::COLORS,
                         Other | This => D::default(),
+                        Attached => D::ATTACHMENT,
                     }
             }
             Has(Symbol::Name(_)) => D::NAME,
@@ -876,8 +896,11 @@ impl CardPredicate {
     }
 
     pub fn matches_subtypes(&self, subtypes: &[SubtypeId], all: bool) -> bool {
-        let has = |s: SubtypeId| subtypes.contains(&s) || (all && s.is_creature_type());
-        self.fast.subtype.is_none_or(has)
+        self.matches_subtype_filter(|s| subtypes.contains(&s) || (all && s.is_creature_type()))
+    }
+
+    fn matches_subtype_filter(&self, has: impl Fn(SubtypeId) -> bool) -> bool {
+        self.fast.subtype.is_none_or(&has)
             && (self.subtypes_any().is_empty() || self.subtypes_any().iter().copied().any(has))
     }
 
@@ -1049,6 +1072,29 @@ impl CardPredicate {
         self.with(|w| w.source_relation = Some(relation))
     }
 
+    /// Capture the names the controller's Rooms have now (CR 201.2b, 709.5c).
+    pub fn bind_room_names(&self, names: &[NameId]) -> Self {
+        self.with(|w| {
+            let relation = Some(SourceRelation::NamesakeOfRoomYouControl);
+            if names.is_empty() {
+                w.none_of
+                    .retain(|child| child.source_relation() != relation);
+            }
+            for child in w.any_of.iter_mut().chain(&mut w.none_of) {
+                if child.reads(PredicateDomain::ROOM_NAMES) {
+                    *child = child.bind_room_names(names);
+                }
+            }
+            if w.source_relation == relation && !names.is_empty() && w.any_of.is_empty() {
+                w.source_relation = None;
+                w.any_of = names
+                    .iter()
+                    .map(|&name| Self::default().with(|fields| fields.named = Some(name)))
+                    .collect();
+            }
+        })
+    }
+
     pub fn namesake() -> Self {
         Self::default().with_source(SourceRelation::Namesake)
     }
@@ -1057,7 +1103,7 @@ impl CardPredicate {
 /// Facts supplied by an appearance. Expensive layer reads stay lazy.
 pub trait PredicateTarget {
     fn types(&self) -> CardTypeSet;
-    fn subtypes(&self) -> (&[SubtypeId], bool);
+    fn has_subtype(&self, subtype: SubtypeId) -> bool;
     fn colors(&self) -> u8;
     fn name(&self) -> NameId;
     fn object(&self) -> Option<ObjectId>;
@@ -1075,6 +1121,7 @@ pub struct PrintedTarget<'a> {
     pub mana_value: u8,
     pub pt: (i32, i32),
     pub added_colors: u8,
+    pub added_subtypes: &'a [SubtypeId],
     pub arrival: Option<GraveyardArrival>,
     pub warped: bool,
     pub has_counter: &'a dyn Fn(CounterKind) -> bool,
@@ -1088,6 +1135,7 @@ impl<'a> PrintedTarget<'a> {
             mana_value: face.mana_cost.as_ref().map_or(0, |c| c.mana_value),
             pt: (face.power.unwrap_or(0), face.toughness.unwrap_or(0)),
             added_colors: 0,
+            added_subtypes: &[],
             arrival: None,
             warped: false,
             has_counter: &|_| false,
@@ -1098,8 +1146,10 @@ impl PredicateTarget for PrintedTarget<'_> {
     fn types(&self) -> CardTypeSet {
         self.face.types.types
     }
-    fn subtypes(&self) -> (&[SubtypeId], bool) {
-        (&self.face.subtypes, self.face.has_all_creature_types())
+    fn has_subtype(&self, subtype: SubtypeId) -> bool {
+        self.face.subtypes.contains(&subtype)
+            || (subtype.is_creature_type() && self.face.has_all_creature_types())
+            || (self.face.types.is_creature() && self.added_subtypes.contains(&subtype))
     }
     fn colors(&self) -> u8 {
         self.face.color_bits() | self.added_colors
@@ -1155,14 +1205,13 @@ impl RelKind {
         match self {
             Self::Other => source.object.is_none_or(|own| t.object() != Some(own)),
             Self::This => t.object().is_some() && t.object() == source.object,
+            Self::Attached => t.object().is_some() && t.object() == source.attached,
             Self::Namesake => !name.is_empty() && name == source.name,
             Self::ChosenColor => {
                 matches!(source.chosen, Some(ValueChoice::Color(c)) if t.colors() & c.bit() != 0)
             }
-            Self::ChosenSubtype => matches!(source.chosen, Some(ValueChoice::CreatureType(s)) if {
-                let (subtypes, all) = t.subtypes();
-                subtypes.iter().any(|id| id == s) || (all && crate::subtype::is_creature_type(s))
-            }),
+            Self::ChosenSubtype => matches!(source.chosen, Some(ValueChoice::CreatureType(s)) if
+                t.has_subtype(s.as_str().into())),
             Self::ChosenCardType => {
                 matches!(source.chosen, Some(ValueChoice::CardType(ty)) if t.types().contains(ty))
             }
@@ -1188,6 +1237,9 @@ impl RelKind {
             }
             Self::NamesakeOfTokenYouControl => {
                 !name.is_empty() && source.token_name_you_control.is_some_and(|f| f(name))
+            }
+            Self::NamesakeOfRoomYouControl => {
+                !name.is_empty() && source.room_name_you_control.is_some_and(|f| f(name))
             }
             Self::SharesColorWithSource => source.colors & t.colors() & 0b11111 != 0,
         }
@@ -1247,11 +1299,13 @@ impl CardPredicate {
         kind: ObjectKind,
         source: Option<&PredicateSource<'_>>,
         added_colors: u8,
+        added_subtypes: &[SubtypeId],
     ) -> bool {
         self.matches(
             &PrintedTarget {
                 candidate,
                 added_colors,
+                added_subtypes,
                 ..PrintedTarget::new(face, kind)
             },
             source,
@@ -1267,7 +1321,7 @@ impl CardPredicate {
         available
             && self.matches_node(&|p| {
                 let f = &p.fast;
-                p.matches_types(t.types(), || t.subtypes(), || t.colors())
+                p.matches_types(t.types(), |subtype| t.has_subtype(subtype), || t.colors())
                     && f.symbols().all(|symbol| t.has(symbol, source))
                     && f.flags().all(|flag| match flag {
                         FastFlag::EvenManaValue => t.mana_value().is_multiple_of(2),
@@ -1290,19 +1344,16 @@ impl CardPredicate {
                     && !e.none_of.iter().any(matches)
             })
     }
-    fn matches_types<'a>(
+    fn matches_types(
         &self,
         types: CardTypeSet,
-        subtypes: impl FnOnce() -> (&'a [SubtypeId], bool),
+        has_subtype: impl Fn(SubtypeId) -> bool,
         colors: impl FnOnce() -> u8,
     ) -> bool {
         let f = &self.fast;
         self.matches_card_types(types)
             && (f.colors == 0 || f.colors & colors() != 0)
-            && ((f.subtype.is_none() && self.subtypes_any().is_empty()) || {
-                let (ids, all) = subtypes();
-                self.matches_subtypes(ids, all)
-            })
+            && self.matches_subtype_filter(has_subtype)
     }
     pub(crate) fn matches_spending(
         &self,
@@ -1313,7 +1364,14 @@ impl CardPredicate {
     ) -> bool {
         let valid = self.only_types_subtypes_and_colors();
         debug_assert!(valid);
-        valid && self.matches_node(&|p| p.matches_types(types, || (subtypes, all), || colors))
+        valid
+            && self.matches_node(&|p| {
+                p.matches_types(
+                    types,
+                    |s| subtypes.contains(&s) || (all && s.is_creature_type()),
+                    || colors,
+                )
+            })
     }
 }
 
@@ -1334,7 +1392,7 @@ mod tests {
             },
             ..Default::default()
         };
-        predicate.matches_printed_spell(None, &creature, kind, None, 0)
+        predicate.matches_printed_spell(None, &creature, kind, None, 0, &[])
     }
 
     #[test]
@@ -1381,7 +1439,7 @@ mod tests {
                 ..Default::default()
             };
             assert_eq!(
-                predicate.matches_printed_spell(None, &face, ObjectKind::Card, None, 0),
+                predicate.matches_printed_spell(None, &face, ObjectKind::Card, None, 0, &[]),
                 expected
             );
         }
@@ -1404,11 +1462,13 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             token_name_you_control: None,
+            room_name_you_control: None,
             power: Some(4),
             controller: None,
             object: None,
             mana_spent: Some(3),
             colors: 0,
+            attached: None,
         };
         for (relation, expected) in [
             (R::PowerGreaterThanSource, false),
@@ -1455,11 +1515,13 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             token_name_you_control: None,
+            room_name_you_control: None,
             power: None,
             controller: None,
             object: None,
             mana_spent: None,
             colors: 0,
+            attached: None,
         };
         let predicate = CardPredicate::default()
             .with_source(SourceRelation::ChosenColor)
@@ -1468,7 +1530,14 @@ mod tests {
                 fields.min_colors = Some(2);
             });
         let matches = |added| {
-            predicate.matches_printed_spell(None, &printing, ObjectKind::Card, Some(&source), added)
+            predicate.matches_printed_spell(
+                None,
+                &printing,
+                ObjectKind::Card,
+                Some(&source),
+                added,
+                &[],
+            )
         };
         assert!(matches(Color::Red.bit()));
         assert!(!matches(Color::Blue.bit()));
@@ -1498,7 +1567,7 @@ mod tests {
                     ..Default::default()
                 };
                 assert_eq!(
-                    decoded.matches_printed_spell(None, &card, ObjectKind::Card, None, 0),
+                    decoded.matches_printed_spell(None, &card, ObjectKind::Card, None, 0, &[]),
                     candidate == Some(text),
                     "{text} vs {candidate:?}"
                 );
@@ -1576,7 +1645,7 @@ mod tests {
                 .map_or(0, |cost| cost.symbols_of(&[Color::Blue].into()));
             assert_eq!(blue_symbols > 0, expected, "{mana_cost:?}");
             assert_eq!(
-                predicate.matches_printed_spell(None, &printing, ObjectKind::Card, None, 0),
+                predicate.matches_printed_spell(None, &printing, ObjectKind::Card, None, 0, &[]),
                 expected,
                 "{mana_cost:?}"
             );
@@ -1607,15 +1676,17 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             token_name_you_control: None,
+            room_name_you_control: None,
             power: None,
             controller: None,
             object: None,
             mana_spent: None,
             colors: 0,
+            attached: None,
         });
         let printing = PrintedCharacteristics::default();
         let matches = |p: CardPredicate| {
-            p.matches_printed_spell(None, &printing, ObjectKind::Card, source.as_ref(), 0)
+            p.matches_printed_spell(None, &printing, ObjectKind::Card, source.as_ref(), 0, &[])
         };
         assert!(!matches(CardPredicate::namesake()));
         let chosen = CardPredicate::default().with_source(SourceRelation::ChosenSubtype);
@@ -1720,15 +1791,17 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             token_name_you_control: None,
+            room_name_you_control: None,
             power: None,
             controller: None,
             object: None,
             mana_spent: None,
             colors: 0,
+            attached: None,
         };
         CardPredicate::default()
             .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
-            .matches_printed_spell(None, &land, ObjectKind::Card, Some(&source), 0);
+            .matches_printed_spell(None, &land, ObjectKind::Card, Some(&source), 0, &[]);
     }
 
     #[test]
@@ -1743,11 +1816,13 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             token_name_you_control: None,
+            room_name_you_control: None,
             power: None,
             controller: None,
             object: Some(source_id),
             mana_spent: None,
             colors: 0,
+            attached: None,
         };
         let this = CardPredicate::default().with_source(SourceRelation::This);
         let other = CardPredicate::default().with_source(SourceRelation::Other);
@@ -1756,29 +1831,40 @@ mod tests {
             &printing,
             ObjectKind::Card,
             Some(&source),
-            0
+            0,
+            &[]
         ));
         assert!(!this.matches_printed_spell(
             Some(other_id),
             &printing,
             ObjectKind::Card,
             Some(&source),
-            0
+            0,
+            &[]
         ));
-        assert!(!this.matches_printed_spell(None, &printing, ObjectKind::Card, Some(&source), 0));
+        assert!(!this.matches_printed_spell(
+            None,
+            &printing,
+            ObjectKind::Card,
+            Some(&source),
+            0,
+            &[]
+        ));
         assert!(!other.matches_printed_spell(
             Some(source_id),
             &printing,
             ObjectKind::Card,
             Some(&source),
-            0
+            0,
+            &[]
         ));
         assert!(other.matches_printed_spell(
             Some(other_id),
             &printing,
             ObjectKind::Card,
             Some(&source),
-            0
+            0,
+            &[]
         ));
     }
 
@@ -1794,14 +1880,50 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             token_name_you_control: None,
+            room_name_you_control: None,
             power: None,
             controller: None,
             object: None,
             mana_spent: None,
             colors: 0,
+            attached: None,
         })));
         if !cfg!(debug_assertions) {
             assert!(!matches(&predicate, ObjectKind::Card, false));
         }
+    }
+    #[test]
+    fn root_room_name_relation_binds_in_place() {
+        let predicate =
+            CardPredicate::default().with_source(SourceRelation::NamesakeOfRoomYouControl);
+        let bound = predicate.bind_room_names(&["Central Elevator".into()]);
+        assert!(!bound.reads(PredicateDomain::ROOM_NAMES));
+        assert_eq!(
+            bound.any_of()[0].fast().named.map(|name| name.as_str()),
+            Some("Central Elevator")
+        );
+    }
+
+    /// CR 709.5c: a board of Rooms with no unlocked door names nothing, so the
+    /// excluded relation drops out; named Rooms exclude their names.
+    #[test]
+    fn room_names_bind_as_exclusions() {
+        let predicate = CardPredicate::subtype("Room").with(|w| {
+            w.none_of =
+                vec![CardPredicate::default().with_source(SourceRelation::NamesakeOfRoomYouControl)]
+        });
+        let reads = |p: &CardPredicate| p.reads(PredicateDomain::ROOM_NAMES);
+        assert!(reads(&predicate));
+        let unnamed = predicate.bind_room_names(&[]);
+        assert!(unnamed.none_of().is_empty() && !reads(&unnamed));
+        let named = predicate.bind_room_names(&["Central Elevator".into()]);
+        assert!(!reads(&named));
+        assert_eq!(
+            named.none_of()[0].any_of()[0]
+                .fast()
+                .named
+                .map(|name| name.as_str()),
+            Some("Central Elevator")
+        );
     }
 }

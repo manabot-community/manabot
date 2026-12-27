@@ -629,6 +629,7 @@ fn painters_servant_colors_cards_in_hand_for_cast_prohibitions() {
                 .with(|fields| fields.colors_any = [Color::Blue].into_iter().collect()),
         ))),
         condition: None,
+        enchanted: false,
     }];
     let thunder = move_to_hand(&mut s, "Rolling Thunder");
     assert!(castable_with_pool(&mut s, "1RR", thunder));
