@@ -281,34 +281,24 @@ impl Game {
                 self.observed_object_name(self.permanent_object(*permanent)?),
             )),
             Action::CastSpell { object, .. } | Action::SelectCard { object, .. }
-                if let Some(Decision::CastDuringResolution {
-                    offer: offer @ super::decision::CastOffer {
-                        cost: PlayCost::PayCountersManaValue(kind), ..
-                    }, ..
-                }) = self.state.suspended_decision.as_ref().map(|s| &s.decision) =>
+                if let Some(Decision::CastDuringResolution { offer, .. }) =
+                    self.state.suspended_decision.as_ref().map(|s| &s.decision)
+                    && matches!(offer.cost, PlayCost::PayCountersManaValue(_) | PlayCost::Discard) =>
             {
                 let card = &self.state[*object];
                 let profile = action.spell_profile();
                 let cast = offer.cast_choices(card, profile)?;
                 let face = cast.spell(card);
-                let price = crate::agent::ability_description::counters_description(
-                    cast.mana_value(card, face).into(), Some(*kind),
-                );
+                let price = if let PlayCost::PayCountersManaValue(kind) = offer.cost {
+                    let counters = crate::agent::ability_description::counters_description(
+                        cast.mana_value(card, face).into(), Some(kind),
+                    );
+                    format!("paying {counters}")
+                } else {
+                    "discarding a card".into()
+                };
                 Some(format!(
-                    "Cast {}{} by paying {price}", face.name, spell_profile_label(profile, face)
-                ))
-            }
-            Action::CastSpell { object, .. } | Action::SelectCard { object, .. }
-                if let Some(Decision::CastDuringResolution {
-                    offer: offer @ super::decision::CastOffer { cost: PlayCost::Discard, .. }, ..
-                }) = self.state.suspended_decision.as_ref().map(|s| &s.decision) =>
-            {
-                let card = &self.state[*object];
-                let profile = action.spell_profile();
-                let cast = offer.cast_choices(card, profile)?;
-                let face = cast.spell(card);
-                Some(format!(
-                    "Cast {}{} by discarding a card", face.name, spell_profile_label(profile, face)
+                    "Cast {}{} by {price}", face.name, spell_profile_label(profile, face)
                 ))
             }
             Action::CastSpell {

@@ -1410,6 +1410,12 @@ fn turn_history_at_least_text(
             format!("{n} or more {many}")
         }
     };
+    let possessive = match who {
+        PlayerSelector::You => "your",
+        PlayerSelector::EachPlayer => "a player's",
+        PlayerSelector::EachOpponent => "an opponent's",
+        _ => "that player's",
+    };
     let clause = match count {
         TurnCount::SpellsCast => return None,
         TurnCount::LifeGained => format!("{subject} gained {}", amount("life", "life")),
@@ -1462,42 +1468,22 @@ fn turn_history_at_least_text(
         TurnCount::CreaturesLeft => format!(
             "{} left the battlefield under {} control",
             amount("a creature", "creatures"),
-            match who {
-                PlayerSelector::You => "your",
-                PlayerSelector::EachPlayer => "a player's",
-                PlayerSelector::EachOpponent => "an opponent's",
-                _ => "that player's",
-            }
+            possessive
         ),
         TurnCount::CreaturesExiled => format!(
-            "{} was exiled from the battlefield under {} control",
-            amount("a creature", "creatures"),
-            match who {
-                PlayerSelector::You => "your",
-                PlayerSelector::EachPlayer => "a player's",
-                PlayerSelector::EachOpponent => "an opponent's",
-                _ => "that player's",
-            }
+            "{} exiled from the battlefield under {} control",
+            amount("a creature was", "creatures were"),
+            possessive
         ),
         TurnCount::Descended => format!(
             "{} put into {} graveyard from anywhere",
             amount("a permanent card was", "permanent cards were"),
-            match who {
-                PlayerSelector::You => "your",
-                PlayerSelector::EachPlayer => "a player's",
-                PlayerSelector::EachOpponent => "an opponent's",
-                _ => "that player's",
-            }
+            possessive
         ),
         TurnCount::PermanentsReturnedToHand => format!(
             "{} returned to {} hand from the battlefield",
             amount("a permanent was", "permanents were"),
-            match who {
-                PlayerSelector::You => "your",
-                PlayerSelector::EachPlayer => "a player's",
-                PlayerSelector::EachOpponent => "an opponent's",
-                _ => "that player's",
-            }
+            possessive
         ),
         TurnCount::EquipActivations => format!(
             "{subject} activated {}",
@@ -7683,6 +7669,12 @@ mod tests {
                 TurnCount::CardsFromLibraryToGraveyard,
                 2,
                 "2 or more cards were put into your graveyard from your library this turn",
+            ),
+            (
+                PlayerSelector::EachOpponent,
+                TurnCount::CreaturesExiled,
+                2,
+                "2 or more creatures were exiled from the battlefield under an opponent's control this turn",
             ),
             (
                 PlayerSelector::EachPlayer,

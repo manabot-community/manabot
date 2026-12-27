@@ -743,7 +743,7 @@ fn expend_counts_final_payment_instead_of_mana_value() {
                 card
             }
             "Savor" => {
-                s.force_permanent_on_battlefield(0, "Thalia, Guardian of Thraben");
+                s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
                 let card = cast(&mut s, spell);
                 assert!(s.choose_target(Target::Permanent(victim)));
                 card
@@ -10828,7 +10828,7 @@ mod eluge_the_shoreless_sea {
     fn cost_increases_apply_before_the_reduction() {
         // Thalia taxes Consider to {1}{U}; three reductions leave nothing, not {1}.
         let mut s = eluge(3);
-        s.force_permanent_on_battlefield(0, "Thalia, Guardian of Thraben");
+        s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
         s.set_player_mana_pool(0, "U");
         cast(&mut s, "Consider");
         assert_eq!(top_spell(&s).spent.total(), 0);
@@ -12534,27 +12534,13 @@ mod ruling_witnesses {
 }
 
 mod creatures_part_four {
+    use super::{board, power_toughness};
     use crate::support::{
-        game::{five_color_setup, plant_in_graveyard, Scenario},
+        game::{plant_in_graveyard, Scenario},
         inspect::{can_activate, counters, library, permanent_named, zone_of},
         play::{activate_first, cast, enter_and_settle, settle, spend_colorless},
     };
-    use managym::state::{
-        game_object::{PermanentId, Target},
-        player::ManaPayment,
-        zone::ZoneType,
-    };
-
-    fn auto(names: &[&str]) -> Scenario {
-        let mut s = five_color_setup(names);
-        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
-        s
-    }
-
-    fn power_toughness(s: &Scenario, id: PermanentId) -> (i32, i32) {
-        let c = s.game().characteristics(id);
-        (c.power, c.toughness)
-    }
+    use managym::state::{game_object::Target, zone::ZoneType};
 
     fn graveyard_filler(s: &mut Scenario, count: usize) {
         for i in 0..count {
@@ -12565,7 +12551,7 @@ mod creatures_part_four {
     #[test]
     fn sunshower_druid_counters_and_gains_life_or_fizzles_whole() {
         for fizzle in [false, true] {
-            let mut s = auto(&["Sunshower Druid", "Gray Ogre", "Stab"]);
+            let mut s = board(&["Sunshower Druid", "Gray Ogre", "Stab"]);
             let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
             cast(&mut s, "Sunshower Druid");
             settle_until_target(&mut s);
@@ -12589,7 +12575,7 @@ mod creatures_part_four {
 
     #[test]
     fn teapot_slinger_deals_two_when_the_fourth_mana_is_spent() {
-        let mut s = auto(&["Teapot Slinger", "Hill Giant", "Gray Ogre"]);
+        let mut s = board(&["Teapot Slinger", "Hill Giant", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, "Teapot Slinger");
         cast(&mut s, "Gray Ogre");
         settle(&mut s);
@@ -12601,7 +12587,7 @@ mod creatures_part_four {
 
     #[test]
     fn wandertale_mentor_grows_on_expend_four() {
-        let mut s = auto(&["Wandertale Mentor", "Hill Giant", "Gray Ogre"]);
+        let mut s = board(&["Wandertale Mentor", "Hill Giant", "Gray Ogre"]);
         let mentor = s.force_permanent_on_battlefield(0, "Wandertale Mentor");
         cast(&mut s, "Gray Ogre");
         settle(&mut s);
@@ -12614,7 +12600,7 @@ mod creatures_part_four {
 
     #[test]
     fn tempest_angler_counts_only_noncreature_spells() {
-        let mut s = auto(&["Tempest Angler", "Gray Ogre", "Consider"]);
+        let mut s = board(&["Tempest Angler", "Gray Ogre", "Consider"]);
         let angler = s.force_permanent_on_battlefield(0, "Tempest Angler");
         cast(&mut s, "Gray Ogre");
         settle(&mut s);
@@ -12626,7 +12612,7 @@ mod creatures_part_four {
 
     #[test]
     fn thought_shucker_threshold_works_once_per_permanent() {
-        let mut s = auto(&["Thought Shucker", "Consider", "Opt"]);
+        let mut s = board(&["Thought Shucker", "Consider", "Opt"]);
         let shucker = s.force_permanent_on_battlefield(0, "Thought Shucker");
         graveyard_filler(&mut s, 6);
         s.game_mut().scenario_refresh_priority().unwrap();
@@ -12646,7 +12632,7 @@ mod creatures_part_four {
     #[test]
     fn tidecaller_mentor_bounces_only_with_threshold() {
         for filler in [6, 7] {
-            let mut s = auto(&["Tidecaller Mentor", "Gray Ogre", "Consider", "Opt"]);
+            let mut s = board(&["Tidecaller Mentor", "Gray Ogre", "Consider", "Opt"]);
             let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
             graveyard_filler(&mut s, filler);
             let ogre_card = crate::support::inspect::card_of(&s, ogre);
@@ -12663,7 +12649,7 @@ mod creatures_part_four {
 
     #[test]
     fn tidecaller_mentor_trigger_does_nothing_when_a_card_leaves_the_graveyard_in_response() {
-        let mut s = auto(&["Tidecaller Mentor", "Gray Ogre", "Consider", "Opt"]);
+        let mut s = board(&["Tidecaller Mentor", "Gray Ogre", "Consider", "Opt"]);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
         graveyard_filler(&mut s, 6);
         let card = plant_in_graveyard(&mut s, 0, "Consider");
@@ -12678,7 +12664,7 @@ mod creatures_part_four {
 
     #[test]
     fn treeguard_duo_counts_creatures_including_itself() {
-        let mut s = auto(&["Treeguard Duo", "Gray Ogre"]);
+        let mut s = board(&["Treeguard Duo", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         cast(&mut s, "Treeguard Duo");
         settle_until_target(&mut s);
@@ -12689,7 +12675,7 @@ mod creatures_part_four {
 
     #[test]
     fn vinereap_mentor_makes_food_entering_and_dying() {
-        let mut s = auto(&["Vinereap Mentor"]);
+        let mut s = board(&["Vinereap Mentor"]);
         let id = enter_and_settle(&mut s, "Vinereap Mentor");
         assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
         crate::support::play::move_and_settle(&mut s, id, ZoneType::Graveyard);
@@ -12699,7 +12685,7 @@ mod creatures_part_four {
 
     #[test]
     fn warren_elder_pumps_creatures_you_control() {
-        let mut s = auto(&["Warren Elder", "Gray Ogre"]);
+        let mut s = board(&["Warren Elder", "Gray Ogre"]);
         let elder = s.force_permanent_on_battlefield(0, "Warren Elder");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -12713,10 +12699,11 @@ mod creatures_part_four {
 }
 
 mod creatures_part_four_valiant_and_attacks {
+    use super::board;
     use crate::support::{
         game::{
-            clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
-            force_new_card_in_hand, pin_top, Scenario,
+            clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand, pin_top,
+            Scenario,
         },
         inspect::{keywords, now, zone_of},
         play::{
@@ -12735,12 +12722,6 @@ mod creatures_part_four_valiant_and_attacks {
         },
     };
 
-    fn auto(names: &[&str]) -> Scenario {
-        let mut s = five_color_setup(names);
-        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
-        s
-    }
-
     fn growth_on(s: &mut Scenario, target: PermanentId) {
         cast(s, "Giant Growth");
         assert!(s.choose_target(Target::Permanent(target)));
@@ -12748,7 +12729,7 @@ mod creatures_part_four_valiant_and_attacks {
 
     #[test]
     fn veteran_guardmouse_valiant_gives_first_strike_once_per_turn() {
-        let mut s = auto(&["Veteran Guardmouse", "Giant Growth"]);
+        let mut s = board(&["Veteran Guardmouse", "Giant Growth"]);
         let mouse = s.force_permanent_on_battlefield(0, "Veteran Guardmouse");
         growth_on(&mut s, mouse);
         settle(&mut s);
@@ -12763,7 +12744,7 @@ mod creatures_part_four_valiant_and_attacks {
     #[test]
     fn whiskerquill_scribe_valiant_loots_only_when_discarding() {
         for accept in [true, false] {
-            let mut s = auto(&["Whiskerquill Scribe", "Giant Growth", "Gray Ogre"]);
+            let mut s = board(&["Whiskerquill Scribe", "Giant Growth", "Gray Ogre"]);
             let scribe = s.force_permanent_on_battlefield(0, "Whiskerquill Scribe");
             let spare = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
             growth_on(&mut s, scribe);
@@ -12801,7 +12782,7 @@ mod creatures_part_four_valiant_and_attacks {
 
     #[test]
     fn thistledown_players_untap_target_nonland_permanent() {
-        let mut s = auto(&["Thistledown Players", "Gray Ogre"]);
+        let mut s = board(&["Thistledown Players", "Gray Ogre"]);
         let players = s.force_permanent_on_battlefield(0, "Thistledown Players");
         clear_summoning_sickness(&mut s, players);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -12822,7 +12803,7 @@ mod creatures_part_four_valiant_and_attacks {
     #[test]
     fn waterspout_warden_flies_only_if_another_creature_entered() {
         for entered in [false, true] {
-            let mut s = auto(&["Waterspout Warden", "Gray Ogre"]);
+            let mut s = board(&["Waterspout Warden", "Gray Ogre"]);
             let warden = s.force_permanent_on_battlefield(0, "Waterspout Warden");
             clear_summoning_sickness(&mut s, warden);
             s.advance_to_active_step(0, StepKind::Main);
@@ -12838,7 +12819,7 @@ mod creatures_part_four_valiant_and_attacks {
 
     #[test]
     fn waterspout_warden_still_flies_when_the_other_creature_died_before_combat() {
-        let mut s = auto(&["Waterspout Warden", "Gray Ogre"]);
+        let mut s = board(&["Waterspout Warden", "Gray Ogre"]);
         let warden = s.force_permanent_on_battlefield(0, "Waterspout Warden");
         clear_summoning_sickness(&mut s, warden);
         s.advance_to_active_step(0, StepKind::Main);
@@ -12852,7 +12833,7 @@ mod creatures_part_four_valiant_and_attacks {
 
     #[test]
     fn treeguard_duo_bonus_stays_locked_after_a_later_creature_enters() {
-        let mut s = auto(&["Treeguard Duo", "Gray Ogre"]);
+        let mut s = board(&["Treeguard Duo", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         cast(&mut s, "Treeguard Duo");
         crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
@@ -12866,7 +12847,7 @@ mod creatures_part_four_valiant_and_attacks {
     #[test]
     fn whiskervale_forerunner_valiant_puts_a_cheap_creature_onto_battlefield_or_hand() {
         for (accept, expected) in [(true, ZoneType::Battlefield), (false, ZoneType::Hand)] {
-            let mut s = auto(&[
+            let mut s = board(&[
                 "Whiskervale Forerunner",
                 "Gray Ogre",
                 "Hill Giant",
@@ -12900,7 +12881,7 @@ mod creatures_part_four_valiant_and_attacks {
         use managym::{
             agent::observation::Observation, flow::event::GameEvent, state::game_object::PlayerId,
         };
-        let mut s = auto(&[
+        let mut s = board(&[
             "Whiskervale Forerunner",
             "Gray Ogre",
             "Hill Giant",
@@ -12949,7 +12930,7 @@ mod creatures_part_four_valiant_and_attacks {
 
     #[test]
     fn whiskervale_forerunner_finds_nothing_among_creatures_of_mana_value_four_or_more() {
-        let mut s = auto(&["Whiskervale Forerunner", "Hill Giant", "Giant Growth"]);
+        let mut s = board(&["Whiskervale Forerunner", "Hill Giant", "Giant Growth"]);
         let forerunner = s.force_permanent_on_battlefield(0, "Whiskervale Forerunner");
         pin_top(
             &mut s,
@@ -12972,7 +12953,7 @@ mod creatures_part_four_valiant_and_attacks {
     #[test]
     fn veteran_guardmouse_leaving_before_its_trigger_resolves_still_scries() {
         use managym::agent::action::Action;
-        let mut s = auto(&["Veteran Guardmouse", "Giant Growth", "Forest", "Island"]);
+        let mut s = board(&["Veteran Guardmouse", "Giant Growth", "Forest", "Island"]);
         let mouse = s.force_permanent_on_battlefield(0, "Veteran Guardmouse");
         let card = crate::support::inspect::card_of(&s, mouse);
         pin_top(&mut s, &["Forest", "Island"]);
@@ -13004,8 +12985,8 @@ mod creatures_part_four_valiant_and_attacks {
     }
 }
 
-#[cfg(test)]
 mod creatures_part_four_interactions {
+    use super::{board, power_toughness as pt};
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand, Scenario},
         inspect::{counters, keywords},
@@ -13017,27 +12998,12 @@ mod creatures_part_four_interactions {
     use managym::{
         agent::action::{Action, ActionSpaceKind},
         flow::turn::StepKind,
-        state::{
-            game_object::{PermanentId, Target},
-            player::ManaPayment,
-            zone::ZoneType,
-        },
+        state::{game_object::Target, zone::ZoneType},
     };
-
-    fn auto(names: &[&str]) -> Scenario {
-        let mut s = five_color_setup(names);
-        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
-        s
-    }
-
-    fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
-        let c = s.game().characteristics(id);
-        (c.power, c.toughness)
-    }
 
     #[test]
     fn valley_mightcaller_grows_for_each_other_frog_rabbit_raccoon_or_squirrel() {
-        let mut s = auto(&[
+        let mut s = board(&[
             "Valley Mightcaller",
             "Gray Ogre",
             "Bakersbane Duo",
@@ -13055,7 +13021,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn valley_rotcaller_drains_for_other_squirrels_bats_lizards_and_rats_only() {
-        let mut s = auto(&[
+        let mut s = board(&[
             "Valley Rotcaller",
             "Bakersbane Duo",
             "Valley Flamecaller",
@@ -13075,7 +13041,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn valley_rotcaller_alone_drains_nothing() {
-        let mut s = auto(&["Valley Rotcaller"]);
+        let mut s = board(&["Valley Rotcaller"]);
         let caller = s.force_permanent_on_battlefield(0, "Valley Rotcaller");
         clear_summoning_sickness(&mut s, caller);
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -13087,7 +13053,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn wax_wane_witness_gets_power_when_you_gain_life_on_your_turn() {
-        let mut s = auto(&["Wax-Wane Witness", "Sunshower Druid", "Gray Ogre"]);
+        let mut s = board(&["Wax-Wane Witness", "Sunshower Druid", "Gray Ogre"]);
         let witness = s.force_permanent_on_battlefield(0, "Wax-Wane Witness");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         cast(&mut s, "Sunshower Druid");
@@ -13099,7 +13065,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn wax_wane_witness_ignores_life_lost_on_the_opponents_turn() {
-        let mut s = auto(&["Wax-Wane Witness", "Gray Ogre"]);
+        let mut s = board(&["Wax-Wane Witness", "Gray Ogre"]);
         let witness = s.force_permanent_on_battlefield(1, "Wax-Wane Witness");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         clear_summoning_sickness(&mut s, ogre);
@@ -13112,7 +13078,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn thornplate_intimidator_offspring_token_copy_is_a_one_one_that_also_drains() {
-        let mut s = auto(&["Thornplate Intimidator"]);
+        let mut s = board(&["Thornplate Intimidator"]);
         cast(&mut s, "Thornplate Intimidator");
         choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
         settle(&mut s);
@@ -13125,7 +13091,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn tender_wildguide_offspring_token_has_both_tap_abilities() {
-        let mut s = auto(&["Tender Wildguide"]);
+        let mut s = board(&["Tender Wildguide"]);
         cast(&mut s, "Tender Wildguide");
         choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
         settle(&mut s);
@@ -13149,7 +13115,7 @@ mod creatures_part_four_interactions {
             (ZoneType::Exile, 1),
             (ZoneType::Graveyard, 0),
         ] {
-            let mut s = auto(&["Three Tree Scribe", "Gray Ogre"]);
+            let mut s = board(&["Three Tree Scribe", "Gray Ogre"]);
             let scribe = s.force_permanent_on_battlefield(0, "Three Tree Scribe");
             let ogre = enter_and_settle(&mut s, "Gray Ogre");
             move_and_settle(&mut s, ogre, to);
@@ -13159,7 +13125,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn three_tree_scribe_triggers_for_itself_leaving() {
-        let mut s = auto(&["Three Tree Scribe", "Gray Ogre"]);
+        let mut s = board(&["Three Tree Scribe", "Gray Ogre"]);
         let scribe = enter_and_settle(&mut s, "Three Tree Scribe");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         move_and_settle(&mut s, scribe, ZoneType::Hand);
@@ -13168,7 +13134,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn valley_floodcaller_pumps_and_untaps_its_tribes_on_noncreature_casts() {
-        let mut s = auto(&["Valley Floodcaller", "Giant Growth", "Gray Ogre"]);
+        let mut s = board(&["Valley Floodcaller", "Giant Growth", "Gray Ogre"]);
         let caller = s.force_permanent_on_battlefield(0, "Valley Floodcaller");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         crate::support::play::tap(&mut s, caller);
@@ -13183,7 +13149,7 @@ mod creatures_part_four_interactions {
     #[test]
     fn valley_flamecaller_adds_one_damage_for_its_tribes_only() {
         for (name, expected) in [("Valley Flamecaller", 16), ("Gray Ogre", 18)] {
-            let mut s = auto(&["Valley Flamecaller", "Gray Ogre"]);
+            let mut s = board(&["Valley Flamecaller", "Gray Ogre"]);
             s.force_permanent_on_battlefield(0, "Valley Flamecaller");
             let attacker = if name == "Gray Ogre" {
                 s.force_permanent_on_battlefield(0, name)
@@ -13259,7 +13225,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn thornplate_intimidator_drains_an_opponent_with_nothing_to_give() {
-        let mut s = auto(&["Thornplate Intimidator"]);
+        let mut s = board(&["Thornplate Intimidator"]);
         enter_and_settle(&mut s, "Thornplate Intimidator");
         s.assert_life(1, 17);
         s.assert_life(0, 20);
@@ -13267,7 +13233,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn thornplate_intimidator_cannot_be_paid_with_a_land() {
-        let mut s = auto(&["Thornplate Intimidator"]);
+        let mut s = board(&["Thornplate Intimidator"]);
         s.force_permanent_on_battlefield(1, "Forest");
         enter_and_settle(&mut s, "Thornplate Intimidator");
         s.assert_life(1, 17);
@@ -13290,7 +13256,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn wicks_patrol_mills_three_then_shrinks_by_the_greatest_graveyard_mana_value() {
-        let mut s = auto(&["Wick's Patrol", "Gray Ogre", "Craw Wurm"]);
+        let mut s = board(&["Wick's Patrol", "Gray Ogre", "Craw Wurm"]);
         let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
         s.force_permanent_on_battlefield(1, "Gray Ogre");
         keep_only_in_library(&mut s, 0, "Gray Ogre", 4);
@@ -13303,7 +13269,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn wicks_patrol_with_a_short_library_mills_what_remains_and_has_no_reflexive_trigger() {
-        let mut s = auto(&["Wick's Patrol", "Gray Ogre", "Craw Wurm"]);
+        let mut s = board(&["Wick's Patrol", "Gray Ogre", "Craw Wurm"]);
         let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
         keep_only_in_library(&mut s, 0, "Gray Ogre", 2);
         enter_and_settle(&mut s, "Wick's Patrol");
@@ -13314,7 +13280,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn wick_makes_one_snail_then_grows_it_for_each_other_rat() {
-        let mut s = auto(&["Wick, the Whorled Mind", "Wick's Patrol"]);
+        let mut s = board(&["Wick, the Whorled Mind", "Wick's Patrol"]);
         enter_and_settle(&mut s, "Wick, the Whorled Mind");
         settle(&mut s);
         let snails = s.battlefield_permanents_named(0, "Snail Token");
@@ -13333,7 +13299,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn wick_sacrifices_a_snail_to_deal_and_draw_its_power() {
-        let mut s = auto(&["Wick, the Whorled Mind", "Wick's Patrol"]);
+        let mut s = board(&["Wick, the Whorled Mind", "Wick's Patrol"]);
         let wick = s.force_permanent_on_battlefield(0, "Wick, the Whorled Mind");
         clear_summoning_sickness(&mut s, wick);
         s.game_mut()
@@ -13385,7 +13351,7 @@ mod creatures_part_four_interactions {
     }
 
     fn zoraline_setup(life: i32) -> (Scenario, managym::state::game_object::ObjectId) {
-        let mut s = auto(&["Zoraline, Cosmos Caller", "Gray Ogre", "Plains"]);
+        let mut s = board(&["Zoraline, Cosmos Caller", "Gray Ogre", "Plains"]);
         let ogre =
             crate::support::game::move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
         s.game_mut()
@@ -13421,7 +13387,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn zoraline_cannot_target_an_artifact_land_in_the_graveyard() {
-        let mut s = auto(&["Zoraline, Cosmos Caller", "Gray Ogre", "Treasure Vault"]);
+        let mut s = board(&["Zoraline, Cosmos Caller", "Gray Ogre", "Treasure Vault"]);
         let ogre =
             crate::support::game::move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
         crate::support::game::move_from_library(&mut s, 0, "Treasure Vault", ZoneType::Graveyard);
@@ -13489,7 +13455,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn ygra_makes_other_creatures_foods_and_grows_when_one_dies() {
-        let mut s = auto(&["Ygra, Eater of All", "Gray Ogre", "Craw Wurm"]);
+        let mut s = board(&["Ygra, Eater of All", "Gray Ogre", "Craw Wurm"]);
         let ygra = s.force_permanent_on_battlefield(0, "Ygra, Eater of All");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
@@ -13507,7 +13473,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn ygra_creature_food_gains_three_life_for_two_and_a_sacrifice() {
-        let mut s = auto(&["Ygra, Eater of All", "Gray Ogre"]);
+        let mut s = board(&["Ygra, Eater of All", "Gray Ogre"]);
         let ygra = s.force_permanent_on_battlefield(0, "Ygra, Eater of All");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         clear_summoning_sickness(&mut s, ogre);
@@ -13528,7 +13494,7 @@ mod creatures_part_four_interactions {
     /// the opponent's creatures Foods.
     #[test]
     fn ygra_ward_counters_unless_the_caster_sacrifices_a_food() {
-        let mut s = auto(&["Ygra, Eater of All", "Gray Ogre", "Lightning Bolt"]);
+        let mut s = board(&["Ygra, Eater of All", "Gray Ogre", "Lightning Bolt"]);
         s.game_mut().skip_trivial = false;
         let ygra = s.force_permanent_on_battlefield(1, "Ygra, Eater of All");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -13549,13 +13515,16 @@ mod creatures_part_four_interactions {
         );
         choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
         settle(&mut s);
-        assert_eq!(crate::support::inspect::zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, ogre_card),
+            Some(ZoneType::Graveyard)
+        );
         assert_eq!(damage(&s), 3, "the Bolt resolved after the Food was paid");
     }
 
     #[test]
     fn stormsplitter_copies_itself_per_spell_and_exiles_the_tokens_at_end_step() {
-        let mut s = auto(&["Stormsplitter", "Opt", "Shock"]);
+        let mut s = board(&["Stormsplitter", "Opt", "Shock"]);
         let first = s.force_permanent_on_battlefield(0, "Stormsplitter");
         clear_summoning_sickness(&mut s, first);
         s.set_player_mana_pool(0, "UR");
@@ -13594,7 +13563,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn stormsplitter_token_still_copies_it_after_it_leaves_before_the_trigger_resolves() {
-        let mut s = auto(&["Stormsplitter", "Opt", "Doom Blade"]);
+        let mut s = board(&["Stormsplitter", "Opt", "Doom Blade"]);
         let first = s.force_permanent_on_battlefield(0, "Stormsplitter");
         clear_summoning_sickness(&mut s, first);
         s.set_player_mana_pool(0, "UBB");
@@ -13617,7 +13586,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn stormsplitter_token_copies_what_it_became_while_its_trigger_was_on_the_stack() {
-        let mut s = auto(&["Stormsplitter", "Opt", "Mirrorform", "Gray Ogre"]);
+        let mut s = board(&["Stormsplitter", "Opt", "Mirrorform", "Gray Ogre"]);
         let original = s.force_permanent_on_battlefield(0, "Stormsplitter");
         clear_summoning_sickness(&mut s, original);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -13641,7 +13610,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn ygra_makes_a_creature_an_artifact_before_root_maze_taps_it_on_entry() {
-        let mut s = auto(&["Ygra, Eater of All", "Root Maze", "Gray Ogre"]);
+        let mut s = board(&["Ygra, Eater of All", "Root Maze", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, "Root Maze");
         enter_and_settle(&mut s, "Gray Ogre");
         let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
@@ -13661,7 +13630,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn valley_mightcaller_counts_each_qualifying_creature_that_enters_with_it() {
-        let mut s = auto(&[
+        let mut s = board(&[
             "Living Death",
             "Valley Mightcaller",
             "Bakersbane Duo",
@@ -13685,7 +13654,7 @@ mod creatures_part_four_interactions {
     #[test]
     fn valley_flamecaller_and_twinflame_tyrant_are_ordered_by_the_damaged_player() {
         use crate::support::play::choose_mode;
-        let mut s = auto(&["Valley Flamecaller", "Twinflame Tyrant"]);
+        let mut s = board(&["Valley Flamecaller", "Twinflame Tyrant"]);
         let attacker = s.force_permanent_on_battlefield(0, "Valley Flamecaller");
         s.force_permanent_on_battlefield(0, "Twinflame Tyrant");
         clear_summoning_sickness(&mut s, attacker);
@@ -13712,7 +13681,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn vren_exiles_dying_opposing_creatures_and_makes_a_rat_for_each_at_end_step() {
-        let mut s = auto(&["Vren, the Relentless", "Gray Ogre"]);
+        let mut s = board(&["Vren, the Relentless", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, "Vren, the Relentless");
         let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -13736,7 +13705,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn vren_rats_scale_with_each_other_rat() {
-        let mut s = auto(&["Vren, the Relentless", "Gray Ogre"]);
+        let mut s = board(&["Vren, the Relentless", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, "Vren, the Relentless");
         for _ in 0..3 {
             let t = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -13760,7 +13729,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn valley_rotcaller_counts_other_creatures_only_as_its_trigger_resolves() {
-        let mut s = auto(&["Valley Rotcaller", "Bakersbane Duo"]);
+        let mut s = board(&["Valley Rotcaller", "Bakersbane Duo"]);
         let caller = s.force_permanent_on_battlefield(0, "Valley Rotcaller");
         clear_summoning_sickness(&mut s, caller);
         let duo = s.force_permanent_on_battlefield(0, "Bakersbane Duo");
@@ -13775,7 +13744,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn vren_counts_exiled_creature_tokens_for_its_end_step_rats() {
-        let mut s = auto(&["Vren, the Relentless", "Gray Ogre"]);
+        let mut s = board(&["Vren, the Relentless", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, "Vren, the Relentless");
         let token = s
             .game_mut()
@@ -13790,12 +13759,9 @@ mod creatures_part_four_interactions {
         assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
     }
 
-    /// Only creatures Vren exiled in place of dying count: a discarded, milled
-    /// or otherwise exiled-from-hand card is not one.
     #[test]
     fn vren_makes_no_rat_for_cards_discarded_milled_or_exiled_elsewhere() {
-        use crate::support::game::force_new_card_in_hand;
-        let mut s = auto(&["Vren, the Relentless", "Gray Ogre"]);
+        let mut s = board(&["Vren, the Relentless", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, "Vren, the Relentless");
         let discarded = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
         let exiled = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
@@ -13816,7 +13782,7 @@ mod creatures_part_four_interactions {
     /// not only those Vren exiled in place of dying.
     #[test]
     fn vren_makes_a_rat_for_an_opposing_creature_exiled_without_dying() {
-        let mut s = auto(&["Vren, the Relentless", "Gray Ogre", "Swords to Plowshares"]);
+        let mut s = board(&["Vren, the Relentless", "Gray Ogre", "Swords to Plowshares"]);
         s.force_permanent_on_battlefield(0, "Vren, the Relentless");
         let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
         s.set_player_mana_pool(0, "W");
@@ -13835,7 +13801,7 @@ mod creatures_part_four_interactions {
     /// makes its Rat at that end step only.
     #[test]
     fn vren_exiled_count_resets_on_the_next_turn() {
-        let mut s = auto(&["Vren, the Relentless", "Gray Ogre"]);
+        let mut s = board(&["Vren, the Relentless", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, "Vren, the Relentless");
         let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
         let object = s.game().permanent_object(theirs).unwrap();
@@ -13856,7 +13822,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn wax_wane_witness_triggers_once_for_life_gained_for_each_of_something() {
-        let mut s = auto(&[
+        let mut s = board(&[
             "Valley Rotcaller",
             "Wax-Wane Witness",
             "Bakersbane Duo",
@@ -13878,7 +13844,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn wax_wane_witness_triggers_once_per_lifelink_source_dealing_combat_damage() {
-        let mut s = auto(&["Wax-Wane Witness", "Felidar Savior", "Guarded Heir"]);
+        let mut s = board(&["Wax-Wane Witness", "Felidar Savior", "Guarded Heir"]);
         let witness = s.force_permanent_on_battlefield(0, "Wax-Wane Witness");
         let savior = s.force_permanent_on_battlefield(0, "Felidar Savior");
         let heir = s.force_permanent_on_battlefield(0, "Guarded Heir");
@@ -13899,7 +13865,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn wax_wane_witness_triggers_once_per_life_gain_event_whatever_the_amount() {
-        let mut s = auto(&["Ygra, Eater of All", "Wax-Wane Witness", "Gray Ogre"]);
+        let mut s = board(&["Ygra, Eater of All", "Wax-Wane Witness", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, "Ygra, Eater of All");
         let witness = s.force_permanent_on_battlefield(0, "Wax-Wane Witness");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -13918,7 +13884,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn ygra_leaves_the_affected_creatures_their_other_types_and_abilities() {
-        let mut s = auto(&["Ygra, Eater of All", "Gray Ogre"]);
+        let mut s = board(&["Ygra, Eater of All", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, "Ygra, Eater of All");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let view = s.game().characteristics(ogre);
@@ -13929,7 +13895,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn wicks_patrol_counts_a_graveyard_card_that_was_there_before_the_mill() {
-        let mut s = auto(&["Wick's Patrol", "Gray Ogre", "Craw Wurm"]);
+        let mut s = board(&["Wick's Patrol", "Gray Ogre", "Craw Wurm"]);
         let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
         let old = s.force_permanent_on_battlefield(0, "Craw Wurm");
         let old = s.game().permanent_object(old).unwrap();
@@ -13948,7 +13914,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn stormsplitter_token_copies_only_copiable_values() {
-        let mut s = auto(&["Stormsplitter", "Giant Growth"]);
+        let mut s = board(&["Stormsplitter", "Giant Growth"]);
         let first = s.force_permanent_on_battlefield(0, "Stormsplitter");
         clear_summoning_sickness(&mut s, first);
         let base = pt(&s, first);
@@ -13967,22 +13933,27 @@ mod creatures_part_four_interactions {
         assert!(!crate::support::inspect::tapped(&s, tokens[0]));
     }
 
-    /// Cruelclaw connects over a library of `Forest`, `Gray Ogre`, with
-    /// `hand` Shocks in hand; the cast window (if any) is left open.
-    fn cruelclaw_hit(hand: usize) -> Scenario {
-        use crate::support::game::{force_new_card_in_hand, pin_top};
-        let mut s = auto(&["The Infamous Cruelclaw", "Gray Ogre", "Forest", "Shock"]);
+    /// Deal combat damage and stop at the cast window, if offered.
+    fn cruelclaw_over(spell: &str, hand: &[&str], permanents: &[(usize, &str)]) -> Scenario {
+        use crate::support::game::pin_top;
+        let mut names = vec!["The Infamous Cruelclaw", "Forest", spell];
+        names.extend_from_slice(hand);
+        names.extend(permanents.iter().map(|&(_, name)| name));
+        let mut s = board(&names);
         let claw = s.force_permanent_on_battlefield(0, "The Infamous Cruelclaw");
         clear_summoning_sickness(&mut s, claw);
-        for _ in 0..hand {
-            force_new_card_in_hand(&mut s, 0, "Shock");
+        for card in hand {
+            force_new_card_in_hand(&mut s, 0, card);
         }
-        pin_top(&mut s, &["Forest", "Gray Ogre"]);
+        for &(player, name) in permanents {
+            s.force_permanent_on_battlefield(player, name);
+        }
+        pin_top(&mut s, &["Forest", spell]);
         s.advance_to_step(StepKind::DeclareAttackers);
         attack_with(&mut s, claw);
         s.advance_to_step(StepKind::CombatDamage);
         for _ in 0..10 {
-            if ogre_window(&s) || s.game().state.stack_objects.is_empty() {
+            if cast_window_open(&s) || s.game().state.stack_objects.is_empty() {
                 break;
             }
             s.pass_priority();
@@ -13990,7 +13961,7 @@ mod creatures_part_four_interactions {
         s
     }
 
-    fn ogre_window(s: &Scenario) -> bool {
+    fn cast_window_open(s: &Scenario) -> bool {
         use managym::flow::decision::Decision;
         matches!(
             s.game()
@@ -14004,8 +13975,8 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn cruelclaw_casts_the_exiled_nonland_by_discarding_a_card() {
-        let mut s = cruelclaw_hit(1);
-        assert!(ogre_window(&s), "{:?}", s.action_space());
+        let mut s = cruelclaw_over("Gray Ogre", &["Shock"], &[]);
+        assert!(cast_window_open(&s), "{:?}", s.action_space());
         choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
         choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
         assert_eq!(s.zone_size(0, ZoneType::Hand), 0, "Shock discarded");
@@ -14021,13 +13992,20 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn cruelclaw_window_describes_the_discard_price() {
-        let s = cruelclaw_hit(1);
-        assert!(ogre_window(&s));
+        let s = cruelclaw_over("Gray Ogre", &["Shock"], &[]);
+        assert!(cast_window_open(&s));
         let prompt = s
             .game()
             .decision_context(managym::state::game_object::PlayerId(0))
             .unwrap();
         assert_eq!(prompt.stage, "resolution_cast");
+        let labels = crate::support::inspect::offer_labels(&s);
+        assert!(
+            labels
+                .iter()
+                .any(|label| label == "Cast Gray Ogre by discarding a card"),
+            "{labels:?}"
+        );
         assert!(
             prompt.instruction.contains("by discarding a card"),
             "{}",
@@ -14037,8 +14015,8 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn cruelclaw_declined_cast_leaves_the_card_exiled_and_the_hand_alone() {
-        let mut s = cruelclaw_hit(1);
-        assert!(ogre_window(&s));
+        let mut s = cruelclaw_over("Gray Ogre", &["Shock"], &[]);
+        assert!(cast_window_open(&s));
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         settle(&mut s);
         assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
@@ -14052,50 +14030,16 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn cruelclaw_with_an_empty_hand_cannot_cast() {
-        let s = cruelclaw_hit(0);
-        assert!(!ogre_window(&s));
+        let s = cruelclaw_over("Gray Ogre", &[], &[]);
+        assert!(!cast_window_open(&s));
         assert_eq!(s.zone_size(0, ZoneType::Exile), 2);
-    }
-
-    /// Cruelclaw connects over `Forest`, `spell` with a Shock to discard;
-    /// `prepare` runs before combat. The cast window (if any) is left open.
-    fn cruelclaw_over(
-        spell: &str,
-        extra: &[&str],
-        prepare: impl FnOnce(&mut Scenario),
-    ) -> Scenario {
-        use crate::support::game::{force_new_card_in_hand, pin_top};
-        let mut names = vec![
-            "The Infamous Cruelclaw",
-            "Gray Ogre",
-            "Forest",
-            "Shock",
-            spell,
-        ];
-        names.extend_from_slice(extra);
-        let mut s = auto(&names);
-        let claw = s.force_permanent_on_battlefield(0, "The Infamous Cruelclaw");
-        clear_summoning_sickness(&mut s, claw);
-        force_new_card_in_hand(&mut s, 0, "Shock");
-        prepare(&mut s);
-        pin_top(&mut s, &["Forest", spell]);
-        s.advance_to_step(StepKind::DeclareAttackers);
-        attack_with(&mut s, claw);
-        s.advance_to_step(StepKind::CombatDamage);
-        for _ in 0..10 {
-            if ogre_window(&s) || s.game().state.stack_objects.is_empty() {
-                break;
-            }
-            s.pass_priority();
-        }
-        s
     }
 
     /// Takes the window, discards, and plays the cast out choosing first
     /// targets, failing if an X announcement or alternative cost is offered.
     fn cruelclaw_cast_without_x_or_alternative(s: &mut Scenario) {
         use crate::support::inspect::offer_labels;
-        assert!(ogre_window(s), "{:?}", s.action_space());
+        assert!(cast_window_open(s), "{:?}", s.action_space());
         choose(s, |a| matches!(a, Action::SelectCard { .. }));
         for _ in 0..40 {
             let labels = offer_labels(s);
@@ -14106,7 +14050,6 @@ mod creatures_part_four_interactions {
                 "{labels:?}"
             );
             match s.action_space().kind {
-                ActionSpaceKind::ChooseTarget | ActionSpaceKind::OrderTriggers => s.step_action(0),
                 ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => return,
                 ActionSpaceKind::Priority => s.pass_priority(),
                 _ => s.step_action(0),
@@ -14117,9 +14060,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn cruelclaw_free_cast_fixes_x_to_zero() {
-        let mut s = cruelclaw_over("Goblin Negotiation", &[], |s| {
-            s.force_permanent_on_battlefield(1, "Gray Ogre");
-        });
+        let mut s = cruelclaw_over("Goblin Negotiation", &["Shock"], &[(1, "Gray Ogre")]);
         cruelclaw_cast_without_x_or_alternative(&mut s);
         assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
         assert_eq!(
@@ -14131,10 +14072,11 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn cruelclaw_free_cast_still_pays_a_cost_increase() {
-        let mut s = cruelclaw_over("Shock", &["Thalia, Guardian of Thraben", "Mountain"], |s| {
-            s.force_permanent_on_battlefield(0, "Thalia, Guardian of Thraben");
-            s.force_permanent_on_battlefield(0, "Mountain");
-        });
+        let mut s = cruelclaw_over(
+            "Shock",
+            &["Shock"],
+            &[(0, "Thalia, Guardian of Thraben"), (0, "Mountain")],
+        );
         assert_eq!(s.untapped_permanents_named(0, "Mountain"), 1);
         cruelclaw_cast_without_x_or_alternative(&mut s);
         assert_eq!(
@@ -14151,10 +14093,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn cruelclaw_free_cast_bars_alternative_costs() {
-        let mut s = cruelclaw_over("Fireblast", &["Mountain"], |s| {
-            s.force_permanent_on_battlefield(0, "Mountain");
-            s.force_permanent_on_battlefield(0, "Mountain");
-        });
+        let mut s = cruelclaw_over("Fireblast", &["Shock"], &[(0, "Mountain"), (0, "Mountain")]);
         cruelclaw_cast_without_x_or_alternative(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), 2);
         assert_eq!(
@@ -14164,20 +14103,9 @@ mod creatures_part_four_interactions {
         );
     }
 
-    fn drain_choosing_first_target(s: &mut Scenario) {
-        for _ in 0..40 {
-            match s.action_space().kind {
-                ActionSpaceKind::ChooseTarget | ActionSpaceKind::OrderTriggers => s.step_action(0),
-                ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => return,
-                _ => s.pass_priority(),
-            }
-        }
-        panic!("did not settle");
-    }
-
     #[test]
     fn thornplate_intimidator_opponent_may_lose_life_despite_cards_and_permanents() {
-        let mut s = auto(&["Thornplate Intimidator", "Gray Ogre"]);
+        let mut s = board(&["Thornplate Intimidator", "Gray Ogre"]);
         s.force_permanent_on_battlefield(1, "Gray Ogre");
         force_new_card_in_hand(&mut s, 1, "Gray Ogre");
         let hand_before = s.zone_size(1, ZoneType::Hand);
@@ -14212,13 +14140,13 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn three_tree_scribe_triggers_once_per_creature_leaving_together_including_itself() {
-        let mut s = auto(&["Three Tree Scribe", "Gray Ogre", "Sunderflock"]);
+        let mut s = board(&["Three Tree Scribe", "Gray Ogre", "Sunderflock"]);
         s.force_permanent_on_battlefield(0, "Three Tree Scribe");
         s.force_permanent_on_battlefield(0, "Gray Ogre");
         s.set_player_mana_pool(0, "UUUUUUUUU");
         s.game_mut().scenario_refresh_priority().unwrap();
         cast(&mut s, "Sunderflock");
-        drain_choosing_first_target(&mut s);
+        settle(&mut s);
         let flock = s.battlefield_permanents_named(0, "Sunderflock")[0];
         assert_eq!(s.zone_size(0, ZoneType::Hand), 2);
         assert_eq!(
@@ -14230,13 +14158,13 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn vren_still_exiles_opposing_creatures_dying_as_it_leaves() {
-        let mut s = auto(&["Vren, the Relentless", "Gray Ogre", "Wrath of God"]);
+        let mut s = board(&["Vren, the Relentless", "Gray Ogre", "Wrath of God"]);
         s.force_permanent_on_battlefield(0, "Vren, the Relentless");
         s.force_permanent_on_battlefield(1, "Gray Ogre");
         s.set_player_mana_pool(0, "2WW");
         s.game_mut().scenario_refresh_priority().unwrap();
         cast(&mut s, "Wrath of God");
-        drain_choosing_first_target(&mut s);
+        settle(&mut s);
         assert!(s
             .battlefield_permanents_named(0, "Vren, the Relentless")
             .is_empty());
@@ -14247,7 +14175,7 @@ mod creatures_part_four_interactions {
     #[test]
     fn valley_floodcaller_lets_a_flashback_sorcery_be_cast_at_instant_speed() {
         for (caller, expected) in [(true, true), (false, false)] {
-            let mut s = auto(&["Valley Floodcaller", "Faithless Looting"]);
+            let mut s = board(&["Valley Floodcaller", "Faithless Looting"]);
             if caller {
                 s.force_permanent_on_battlefield(0, "Valley Floodcaller");
             }
@@ -14274,7 +14202,7 @@ mod creatures_part_four_interactions {
 
     #[test]
     fn valley_floodcaller_does_not_open_sorcery_speed_abilities() {
-        let mut s = auto(&["Valley Floodcaller", "Bonesplitter", "Gray Ogre"]);
+        let mut s = board(&["Valley Floodcaller", "Bonesplitter", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, "Valley Floodcaller");
         let splitter = s.force_permanent_on_battlefield(0, "Bonesplitter");
         s.force_permanent_on_battlefield(0, "Gray Ogre");
