@@ -15855,4 +15855,21 @@ mod review_gaps {
         assert_eq!(otters.len(), before + 2);
         assert_eq!(s.life(0), life + otters.len() as i32);
     }
+
+    #[test]
+    fn starfall_invocation_gift_returns_a_creature_card_but_never_a_token() {
+        let mut s = five_color_setup(&["Starfall Invocation", "Gray Ogre"]);
+        s.game_mut()
+            .create_token("token.rat", managym::state::game_object::PlayerId(0))
+            .unwrap();
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast(&mut s, "Starfall Invocation");
+        pay_or_decline(&mut s, true);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Rat Token").is_empty());
+    }
 }
