@@ -11131,6 +11131,46 @@ mod richer_rooms {
         assert_eq!(s.battlefield_permanents_named(0, "Toy Token").len(), 1);
     }
 
+    /// Wizards ruling: the ability triggers once for each player attacked with
+    /// non-Toy creatures, not once per attacker.
+    #[test]
+    fn dollmakers_shop_triggers_once_for_two_non_toy_attackers_of_one_player() {
+        let mut s = five_color_setup(&[SHOP, "Hill Giant"]);
+        let a = ready(&mut s, "Hill Giant");
+        let b = ready(&mut s, "Hill Giant");
+        cast(&mut s, SHOP, SpellProfile::SplitLeft);
+        settle(&mut s);
+        attack(&mut s, &[a, b]);
+        assert_eq!(s.battlefield_permanents_named(0, "Toy Token").len(), 1);
+    }
+
+    /// Wizards ruling: a creature that enters attacking is never declared as
+    /// an attacker, so it does not trigger Dollmaker's Shop (here Kaito
+    /// ninjutsus in for an attacking Toy, which also never triggers it).
+    #[test]
+    fn dollmakers_shop_ignores_toy_attackers_and_creatures_entering_attacking() {
+        use crate::support::{game::force_new_card_in_hand, play::activate_card};
+        let mut s = five_color_setup(&[SHOP, KAITO]);
+        s.game_mut()
+            .create_token("token.toy_1_1_w_artifact", PlayerId(0))
+            .unwrap();
+        let toy = s.battlefield_permanents_named(0, "Toy Token")[0];
+        clear_summoning_sickness(&mut s, toy);
+        cast(&mut s, SHOP, SpellProfile::SplitLeft);
+        settle(&mut s);
+        attack(&mut s, &[toy]);
+        assert_eq!(s.battlefield_permanents_named(0, "Toy Token").len(), 1);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        let kaito = force_new_card_in_hand(&mut s, 0, KAITO);
+        s.set_player_mana_pool(0, "1UB");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate_card(&mut s, kaito, 0);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, KAITO).len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Toy Token").is_empty());
+    }
+
     #[test]
     fn porcelain_gallery_sets_base_power_and_toughness_to_the_creature_count() {
         let mut s = five_color_setup(&[SHOP, "Hill Giant", "Gray Ogre"]);
