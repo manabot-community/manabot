@@ -14675,6 +14675,31 @@ fn pawprint_modes_project_remaining_budget_and_weights_in_both_layouts() {
             offers(&input).count(),
             game.action_space().unwrap().actions.len()
         );
+        // CR 700.2i: the announced spell carries the mode already chosen.
+        let chosen: Vec<_> = input.nodes[input.ask.holder]
+            .programs
+            .iter()
+            .filter(|p| p[0] == TextTerm::ChosenMode.word())
+            .collect();
+        assert_eq!(
+            chosen,
+            vec![&vec![TextTerm::ChosenMode.word(), (TokenKind::Integer as u16, 0)]],
+            "frames={frames}"
+        );
+        // Every mode bullet leads with its {P} weight.
+        let weighted = offers(&input)
+            .filter(|edge| {
+                edge.literal
+                    .iter()
+                    .any(|&(kind, _)| kind == TokenKind::Integer as u16)
+                    || edge.span.is_some_and(|span| {
+                        input.nodes[edge.source].programs[span.text][span.start..span.end]
+                            .iter()
+                            .any(|&(kind, _)| kind == TokenKind::Integer as u16)
+                    })
+            })
+            .count();
+        assert!(weighted > 0, "frames={frames}");
     }
     // The fork replays the same remaining budget from the same commitments.
     let fork = game.fork_unobserved();
