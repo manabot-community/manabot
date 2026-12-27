@@ -1,0 +1,19 @@
+at: c0ab48cb77a662a66c9ec6c32fa69538f14a4d7f
+first:
+  - path: managym/state/src/permanent.rs
+    why: Supply counter kind
+  - path: managym/src/flow/
+    why: Entry-characteristics snapshot and engine plumbing
+  - path: managym/cards/data/blb.json
+    why: 27 BLB card definitions
+  - path: managym/cards/data/
+    why: ELD, IKO, M11 cards and tokens
+  - path: managym/cards/tests/cards/
+    why: Card behavior tests
+  - path: managym/examples/bench_states/
+    why: Permanent-entry benchmark
+hide:
+  - path: managym/tests/fixtures/
+    why: Scryfall and ruling fixtures
+  - path: managym/cards/src/printings/
+    why: Printing tables
