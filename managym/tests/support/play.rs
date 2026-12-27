@@ -425,6 +425,38 @@ pub fn settle_answering_may(s: &mut Scenario, accept: bool) {
     panic!("stack did not settle");
 }
 
+/// Resolve the stack, answering "you may" with `accept`, taking the first
+/// offered library card and keeping scried or surveilled cards on top.
+pub fn settle_taking(s: &mut Scenario, accept: bool) {
+    for _ in 0..60 {
+        match s.action_space().kind {
+            ActionSpaceKind::Priority
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+            {
+                return
+            }
+            ActionSpaceKind::Modal => choose_mode(s, usize::from(!accept)),
+            ActionSpaceKind::LookAndSelect => {
+                let pick = s
+                    .action_space()
+                    .actions
+                    .iter()
+                    .position(|a| matches!(a, Action::SelectCard { .. }));
+                match (accept, pick) {
+                    (true, Some(i)) => s.step_action(i),
+                    _ => choose(s, |a| matches!(a, Action::Decline { .. })),
+                }
+            }
+            ActionSpaceKind::Scry
+            | ActionSpaceKind::OrderTriggers
+            | ActionSpaceKind::ChooseTarget => s.step_action(0),
+            _ => s.pass_priority(),
+        }
+    }
+    panic!("stack did not settle");
+}
+
 /// Use fixed sources for an already committed manual resolution payment.
 /// Scenarios with trivial skipping off expose even a lone PayCost.
 pub fn pay_committed(s: &mut Scenario) {

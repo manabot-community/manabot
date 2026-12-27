@@ -12467,7 +12467,7 @@ mod artifacts_and_auras_part_1 {
     use crate::support::{
         inspect::library,
         inspect::{keywords, permanent_named, tapped},
-        play::{activate, cast, settle, settle_answering_may, spend_colorless},
+        play::{activate, cast, settle, settle_answering_may, settle_taking, spend_colorless},
     };
     use managym::state::{card::Keyword, game_object::Target, zone::ZoneType};
 
@@ -12548,43 +12548,6 @@ mod artifacts_and_auras_part_1 {
         };
         assert!(!offered(theirs));
         assert!(offered(other));
-    }
-
-    /// Resolve the stack, answering "you may" with `accept`, taking the first
-    /// offered library card and keeping scried or surveilled cards on top.
-    fn settle_taking(s: &mut crate::support::game::Scenario, accept: bool) {
-        use managym::agent::action::{Action, ActionSpaceKind};
-        for _ in 0..60 {
-            match s.action_space().kind {
-                ActionSpaceKind::Priority
-                    if s.game().state.stack_objects.is_empty()
-                        && s.game().state.pending_triggers.is_empty() =>
-                {
-                    return
-                }
-                ActionSpaceKind::Modal => {
-                    crate::support::play::choose_mode(s, usize::from(!accept))
-                }
-                ActionSpaceKind::LookAndSelect => {
-                    let pick = s
-                        .action_space()
-                        .actions
-                        .iter()
-                        .position(|a| matches!(a, Action::SelectCard { .. }));
-                    match (accept, pick) {
-                        (true, Some(i)) => s.step_action(i),
-                        _ => {
-                            crate::support::play::choose(s, |a| matches!(a, Action::Decline { .. }))
-                        }
-                    }
-                }
-                ActionSpaceKind::Scry
-                | ActionSpaceKind::OrderTriggers
-                | ActionSpaceKind::ChooseTarget => s.step_action(0),
-                _ => s.pass_priority(),
-            }
-        }
-        panic!("stack did not settle");
     }
 
     fn sacrifice_food(
@@ -12747,5 +12710,191 @@ mod artifacts_and_auras_part_1 {
         assert!(s.game().characteristics(tumbler).types.is_creature());
         assert_eq!(power_toughness(&s, tumbler), (6, 6));
         assert!(tapped(&s, food));
+    }
+}
+
+/// Bloomburrow artifacts, auras and lands, part 2: Villages, Banners, Kitnap.
+mod artifacts_and_auras_part_2 {
+    use super::{board, power_toughness};
+    use crate::support::{
+        game::{force_new_card_in_hand, plant_in_graveyard},
+        inspect::{counters, counters_of, hand, library, permanent_named, tapped, zone_of},
+        play::{
+            activate, cast, cast_card, castable, choose, choose_entry_value, enter_and_settle,
+            resolve_top, settle, settle_taking, spend_colorless,
+        },
+    };
+    use managym::agent::action::Action;
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    /// Lupinflower Village: the restricted {W} pays creature spells only, and
+    /// the sacrifice digs six cards for a Bat, Bird, Mouse or Rabbit.
+    #[test]
+    fn lupinflower_village_digs_six_for_a_bat_bird_mouse_or_rabbit() {
+        let mut s = board(&["Lupinflower Village", "Brave-Kin Duo", "Gray Ogre"]);
+        let village = s.force_permanent_on_battlefield(0, "Lupinflower Village");
+        let pinned = crate::support::game::pin_top(
+            &mut s,
+            &["Gray Ogre", "Gray Ogre", "Brave-Kin Duo", "Gray Ogre"],
+        );
+        s.set_player_mana_pool(0, "1W");
+        let before = hand(&s, 0).len();
+        activate(&mut s, village, 1);
+        spend_colorless(&mut s);
+        settle_taking(&mut s, true);
+        assert!(s
+            .battlefield_permanents_named(0, "Lupinflower Village")
+            .is_empty());
+        assert_eq!(hand(&s, 0).len(), before + 1);
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|id| s.game().state[*id].name == "Brave-Kin Duo"));
+        let bottom: Vec<_> = library(&s, 0)
+            .iter()
+            .take(3)
+            .map(|id| s.game().state[*id].name.clone())
+            .collect();
+        assert_eq!(bottom, ["Gray Ogre"; 3], "the rest go to the bottom");
+        let _ = pinned;
+    }
+
+    #[test]
+    fn lupinflower_village_restricted_white_casts_creatures_but_not_the_sacrifice() {
+        use crate::support::game::five_color_unfunded_setup;
+        let mut s =
+            five_color_unfunded_setup(&["Lupinflower Village", "Brave-Kin Duo", "Parting Gust"]);
+        s.force_permanent_on_battlefield(0, "Lupinflower Village");
+        let duo = force_new_card_in_hand(&mut s, 0, "Brave-Kin Duo");
+        let verdict = force_new_card_in_hand(&mut s, 0, "Parting Gust");
+        assert!(castable(&mut s, duo), "restricted W casts a creature");
+        assert!(!castable(&mut s, verdict), "but not an instant");
+    }
+
+    /// Mudflat Village returns a Bat, Lizard, Rat or Squirrel card only.
+    #[test]
+    fn mudflat_village_returns_only_its_four_creature_types() {
+        let mut s = board(&["Mudflat Village", "Ravine Raider", "Gray Ogre"]);
+        let village = s.force_permanent_on_battlefield(0, "Mudflat Village");
+        let lizard = plant_in_graveyard(&mut s, 0, "Ravine Raider");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        s.set_player_mana_pool(0, "1B");
+        activate(&mut s, village, 1);
+        let targets = crate::support::inspect::offered_targets(&s);
+        assert!(!targets.contains(&Target::GraveyardCard(ogre)));
+        assert!(targets.contains(&Target::GraveyardCard(lizard)));
+        assert!(s.choose_target(Target::GraveyardCard(lizard)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|id| s.game().state[*id].name == "Ravine Raider"));
+        assert!(s
+            .battlefield_permanents_named(0, "Mudflat Village")
+            .is_empty());
+    }
+
+    /// Oakhollow Village: each Frog, Rabbit, Raccoon or Squirrel that entered
+    /// this turn gets a counter; older ones and other types do not.
+    #[test]
+    fn oakhollow_village_counters_only_new_frogs_rabbits_raccoons_and_squirrels() {
+        let mut s = board(&["Oakhollow Village", "Brave-Kin Duo", "Gray Ogre"]);
+        let village = s.force_permanent_on_battlefield(0, "Oakhollow Village");
+        let old = s.force_permanent_on_battlefield(0, "Brave-Kin Duo");
+        crate::support::game::clear_summoning_sickness(&mut s, old);
+        enter_and_settle(&mut s, "Brave-Kin Duo");
+        enter_and_settle(&mut s, "Gray Ogre");
+        s.set_player_mana_pool(0, "G");
+        activate(&mut s, village, 1);
+        settle(&mut s);
+        let duos = s.battlefield_permanents_named(0, "Brave-Kin Duo");
+        let new = duos.iter().copied().find(|d| *d != old).unwrap();
+        assert_eq!(counters(&s, new), 1);
+        assert_eq!(counters(&s, permanent_named(&s, "Gray Ogre")), 0);
+        let _ = (tapped(&s, village), power_toughness(&s, new));
+    }
+
+    /// Patchwork Banner: the chosen type gets +1/+1 for its controller only.
+    #[test]
+    fn patchwork_banner_buffs_only_my_chosen_type() {
+        let mut s = board(&["Patchwork Banner", "Brave-Kin Duo", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Brave-Kin Duo");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Brave-Kin Duo");
+        cast(&mut s, "Patchwork Banner");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose_entry_value(&mut s, "Rabbit");
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, mine), (2, 2));
+        assert_eq!(power_toughness(&s, ogre), (2, 2));
+        assert_eq!(power_toughness(&s, theirs), (1, 1));
+    }
+
+    #[test]
+    fn patchwork_banner_taps_for_any_color() {
+        use crate::support::game::five_color_unfunded_setup;
+        let mut s = five_color_unfunded_setup(&["Patchwork Banner", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Patchwork Banner");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        assert!(castable(&mut s, bolt), "the Banner makes R");
+    }
+
+    /// Three Tree City: {2}, {T} adds one mana per chosen-type creature, so two
+    /// Mountains plus the City cast a {3}{R} spell only with four Rabbits.
+    #[test]
+    fn three_tree_city_adds_mana_for_each_chosen_type_creature() {
+        use crate::support::game::five_color_unfunded_setup;
+        for (rabbits, castable_now) in [(0, false), (3, false), (4, true)] {
+            let mut s = five_color_unfunded_setup(&[
+                "Three Tree City",
+                "Brave-Kin Duo",
+                "Mountain",
+                "Hill Giant",
+            ]);
+            for _ in 0..rabbits {
+                s.force_permanent_on_battlefield(0, "Brave-Kin Duo");
+            }
+            s.force_permanent_on_battlefield(0, "Mountain");
+            s.force_permanent_on_battlefield(0, "Mountain");
+            crate::support::game::move_to_hand(&mut s, "Three Tree City");
+            choose(&mut s, |a| matches!(a, Action::PlayLand { .. }));
+            choose_entry_value(&mut s, "Rabbit");
+            settle(&mut s);
+            let ogre = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+            assert_eq!(castable(&mut s, ogre), castable_now, "{rabbits} rabbits");
+        }
+    }
+
+    /// Kitnap: tap and take the creature; without the gift it also gets three
+    /// stun counters, with it the opponent draws and the creature is free.
+    #[test]
+    fn kitnap_steals_taps_and_stuns_unless_the_gift_is_promised() {
+        for promise in [false, true] {
+            let mut s = board(&["Kitnap", "Hill Giant"]);
+            let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+            let kitnap = force_new_card_in_hand(&mut s, 0, "Kitnap");
+            let theirs = hand(&s, 1).len();
+            cast_card(&mut s, kitnap);
+            choose(&mut s, |a| {
+                if promise {
+                    matches!(a, Action::PayCost { .. })
+                } else {
+                    matches!(a, Action::Decline { .. })
+                }
+            });
+            assert!(s.choose_target(Target::Permanent(giant)));
+            spend_colorless(&mut s);
+            settle_taking(&mut s, true);
+            assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+            assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+            let giant = permanent_named(&s, "Hill Giant");
+            assert!(tapped(&s, giant));
+            assert_eq!(
+                counters_of(&s, giant, CounterKind::Stun),
+                if promise { 0 } else { 3 }
+            );
+            assert_eq!(hand(&s, 1).len(), theirs + usize::from(promise));
+            let _ = (library(&s, 0), counters(&s, giant));
+        }
     }
 }
