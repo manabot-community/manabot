@@ -1079,6 +1079,7 @@ def test_card_root_edits_check_the_whole_owning_binary(
         NEXTEST_CONFIG,
         SHARED_CARD_SOURCE,
         "managym/cards/build.rs",
+        "managym/cards/data/dungeons.json",
         "managym/cards/data/tokens.json",
         "managym/cards/data/emblems.json",
         "managym/cards/data/meld_results.json",

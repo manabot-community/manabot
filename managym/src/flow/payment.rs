@@ -65,7 +65,7 @@ impl SacrificeCandidate {
         let mut names = BTreeMap::new();
         ids.filter_map(move |id| {
             let name = if let Some(board) = board {
-                let name = board.view(id).name.as_str();
+                let name = board.view(id).name;
                 if name.is_empty() {
                     return None;
                 }
@@ -468,7 +468,7 @@ impl CostComponent {
     /// Whether this return requires a tapped permanent, so mana abilities may
     /// tap one before it is chosen (CR 601.2g-h, 702.188a).
     pub(crate) fn is_tapped_return(&self) -> bool {
-        matches!(self, Self::ReturnToHand(cost, _) if cost.predicate.tapped)
+        matches!(self, Self::ReturnToHand(cost, _) if cost.predicate.requires_tapped())
     }
 
     /// Every way to pay `components`, choosing one branch of each `AnyOf`,
@@ -659,7 +659,7 @@ impl CostComponent {
             // creature sacrificed.
             PaymentCost::SacrificePowerX(cost) if let Some(x) = cast_x => {
                 let mut cost = cost.clone();
-                cost.predicate.min_power = Some(i32::from(x));
+                cost.predicate.update(|w| w.min_power = Some(i32::from(x)));
                 vec![Self::Sacrifice(cost, Toward::Casualty)]
             }
             // Fixed to a count once X is announced (`with_announced_x`).
@@ -1474,7 +1474,7 @@ impl TappedReturn {
         components: &[CostComponent],
     ) -> impl Iterator<Item = (&SacrificeCost, Toward)> {
         components.iter().filter_map(|component| match component {
-            CostComponent::ReturnToHand(cost, toward) if cost.predicate.tapped => {
+            CostComponent::ReturnToHand(cost, toward) if cost.predicate.requires_tapped() => {
                 Some((cost, *toward))
             }
             _ => None,
@@ -1788,10 +1788,9 @@ impl Game {
             BeholdTypeOption::Group(group, _) => *scope = Some(group),
             BeholdTypeOption::Type(name) => {
                 payment.owed[0] = CostComponent::Behold {
-                    predicate: Box::new(CardPredicate {
-                        subtype: Some(name.into()),
-                        ..(**predicate).clone()
-                    }),
+                    predicate: Box::new(
+                        (**predicate).with(|fields| fields.subtype = Some(name.into())),
+                    ),
                     remaining: *count,
                     exile: false,
                     creature_type: Some(name.to_owned()),
@@ -2352,7 +2351,7 @@ impl Game {
                 candidates
                     .iter()
                     .filter_map(|&object| self.state.permanent_of(object))
-                    .map(|id| board.view(id).name.as_str()),
+                    .map(|id| board.view(id).name),
                 limit,
             )
         })
@@ -5724,10 +5723,7 @@ fn reserved_graveyard_exiles(receipt: &PaymentReceipt) -> impl Iterator<Item = O
 pub(super) fn forage_food_cost() -> SacrificeCost {
     SacrificeCost {
         count: 1,
-        predicate: CardPredicate {
-            subtype: Some("Food".into()),
-            ..Default::default()
-        },
+        predicate: CardPredicate::subtype("Food"),
         another: false,
         attached_to_source: false,
         distinct_names: false,

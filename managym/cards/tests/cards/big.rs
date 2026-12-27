@@ -465,7 +465,7 @@ mod bristlebud_farmer {
             .actions
             .iter()
             .filter_map(|a| match a {
-                Action::SelectCard { object, .. } => Some(s.game().state[*object].name.clone()),
+                Action::SelectCard { object, .. } => Some(s.game().state[*object].name.to_string()),
                 _ => None,
             })
             .collect();

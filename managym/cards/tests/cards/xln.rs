@@ -173,7 +173,7 @@ fn check_cutlass_entry(source: &str, filter: NameFilter) {
         .game_mut()
         .create_token("token.ballistic_boulder", PlayerId(0))
         .unwrap();
-    let token_name = s.game().characteristics(boulder).name.clone();
+    let token_name = s.game().characteristics(boulder).name.to_string();
     cast(&mut s, source);
     spend_colorless(&mut s);
     resolve_top(&mut s);

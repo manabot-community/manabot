@@ -500,10 +500,9 @@ mod tests {
         game.move_object(bounced, ZoneType::Hand);
         game.run_frame(EffectFrame::new(
             PlayerId(1),
-            vec![Effect::destroy(ObjectSelector::chosen(CardPredicate {
-                card_type: Some(CardType::Creature),
-                ..Default::default()
-            }))],
+            vec![Effect::destroy(ObjectSelector::chosen(
+                CardPredicate::card_type(CardType::Creature),
+            ))],
         ));
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         let viewer = PlayerId(1);
@@ -655,10 +654,9 @@ mod tests {
         game.run_frame(sacrifice);
         game.run_frame(EffectFrame::new(
             PlayerId(1),
-            vec![Effect::destroy(ObjectSelector::chosen(CardPredicate {
-                card_type: Some(CardType::Creature),
-                ..Default::default()
-            }))],
+            vec![Effect::destroy(ObjectSelector::chosen(
+                CardPredicate::card_type(CardType::Creature),
+            ))],
         ));
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         let facts = game.decision_context(PlayerId(1)).unwrap().recent_facts;

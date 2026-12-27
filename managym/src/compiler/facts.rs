@@ -15,7 +15,7 @@ use crate::{
         card::{ActivatedAbilityDefinition, StaticScope},
         cost_modification::{CostModification, CostTarget},
         effect::Modification,
-        predicate::{CardPredicate, SourceRelation},
+        predicate::{CardPredicate, PredicateDomain as D},
         zone::ZoneType,
     },
 };
@@ -140,110 +140,41 @@ impl StateReads {
     }
 
     fn selector_predicate(&mut self, p: &CardPredicate, changes_on_delve: bool) {
-        let mut fields = match p.source_relation {
-            Some(
-                SourceRelation::Namesake
-                | SourceRelation::ChosenName
-                | SourceRelation::ExiledWithSourceName,
-            ) => NAME,
-            Some(SourceRelation::ChosenSubtype | SourceRelation::SharesNoLandTypeWithYourLands) => {
-                SUBTYPES
+        let mut fields = 0;
+        for (read, field) in [
+            (D::NAME, NAME),
+            (D::TYPES, CARD_TYPES),
+            // Attachments contribute Equipment and Aura subtypes.
+            (
+                D::SUBTYPES | D::EQUIPPED | D::ENCHANTED | D::MODIFIED,
+                SUBTYPES,
+            ),
+            (D::SUPERTYPES, SUPERTYPES),
+            (D::COLORS, COLORS),
+            (D::KEYWORDS, KEYWORDS),
+            (D::PT | D::BASE_POWER, POWER),
+            (D::ABILITIES, ABILITIES),
+            (D::CONTROL, CONTROL),
+        ] {
+            if p.reads(read) {
+                fields |= field;
             }
-            Some(SourceRelation::ChosenCardType) => CARD_TYPES,
-            Some(SourceRelation::ChosenColor | SourceRelation::SharesColorWithSource) => COLORS,
-            Some(SourceRelation::SharesCardTypeWithExiledWithSource) => CARD_TYPES,
-            // Mana value is not a layered field; `reads_mana_value` covers it.
-            Some(
-                SourceRelation::ChosenParity
-                | SourceRelation::ManaValueEqualsChosenNumber
-                | SourceRelation::ManaValueAtMostSourcePower
-                | SourceRelation::ManaValueAtMostManaSpentToCast
-                | SourceRelation::ManaValueEqualsSourcePower,
-            )
-            | None => 0,
-            // Candidate power is read below; the source's is not layered here.
-            Some(
-                SourceRelation::PowerGreaterThanSource
-                | SourceRelation::PowerLessThanSource
-                | SourceRelation::PowerAtMostSource,
-            ) => POWER,
-            Some(SourceRelation::NamesakeOfLegendaryYouControl) => NAME | SUPERTYPES,
-            Some(
-                SourceRelation::NamesakeOfTokenYouControl
-                | SourceRelation::NamesakeOfRoomYouControl,
-            ) => NAME,
-            Some(SourceRelation::Other | SourceRelation::This | SourceRelation::Attached) => 0,
-        };
-        if p.named.is_some() {
-            fields |= NAME;
-        }
-        if p.card_type.is_some() || !p.card_types_any.is_empty() {
-            fields |= CARD_TYPES;
-        }
-        if p.subtype.is_some() || !p.subtypes_any.is_empty() {
-            fields |= SUBTYPES;
-        }
-        if p.supertype.is_some() {
-            fields |= SUPERTYPES;
-        }
-        // "Equipped" reads the Equipment subtype of each attachment.
-        if p.equipped || p.enchanted || p.enchanted_by_you || p.modified {
-            fields |= SUBTYPES;
-        }
-        // "Modified" counts only Auras its controller controls (CR 700.9).
-        if p.modified || p.enchanted_by_you {
-            fields |= CONTROL;
-        }
-        if !p.colors_any.is_empty() || p.min_colors.is_some() {
-            fields |= COLORS;
-        }
-        if p.no_abilities {
-            fields |= ABILITIES | KEYWORDS;
-        }
-        if p.keyword.is_some() {
-            fields |= KEYWORDS;
-        }
-        if p.min_power.is_some()
-            || p.max_power.is_some()
-            || p.min_toughness.is_some()
-            || p.max_toughness.is_some()
-            || p.toughness_greater_than_power
-            || p.power_greater_than_base_power
-            || p.max_power_plus_toughness.is_some()
-        {
-            fields |= POWER;
         }
         self.facts.include_fields(fields);
-        self.facts.include_if(FactMask::TAPPED, p.tapped);
-        self.facts.include_if(
-            FactMask::COMBAT,
-            p.in_combat || p.attacking || p.attacking_alone || p.blocking || p.blocked,
-        );
-        self.facts.include_if(
-            FactMask::COUNTERS,
-            !p.counters.is_unconstrained() || p.with_counter.is_some() || p.modified,
-        );
+        self.facts.include_if(FactMask::TAPPED, p.reads(D::TAPPED));
+        self.facts.include_if(FactMask::COMBAT, p.reads(D::COMBAT));
+        self.facts
+            .include_if(FactMask::COUNTERS, p.reads(D::COUNTERS));
         super::deps::predicate_history(&mut self.history, p);
-        self.facts.include_if(
-            FactMask::GRAVEYARD,
-            matches!(
-                p.source_relation,
-                Some(
-                    SourceRelation::ExiledWithSourceName
-                        | SourceRelation::SharesCardTypeWithExiledWithSource
-                )
-            ),
-        );
+        self.facts
+            .include_if(FactMask::GRAVEYARD, p.reads(D::EXILED));
         if changes_on_delve {
             self.facts
-                .include_if(FactMask::GRAVEYARD, p.reads_mana_cost() || p.has_adventure);
+                .include_if(FactMask::GRAVEYARD, p.reads(D::MANA_COST | D::ADVENTURE));
             self.facts.delve(fields);
-            if p.token {
+            if p.reads(D::TOKEN) {
                 self.facts.delve(OBJECT_KIND);
             }
-        }
-        for child in p.any_of.iter().chain(&p.none_of) {
-            self.selector_predicate(child, changes_on_delve);
         }
     }
 
@@ -752,12 +683,13 @@ fn granting_an_ability_tracks_its_state_without_ordering_on_its_predicate() {
         effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
         ..Default::default()
     };
-    ability.restrictions.condition = Some(Box::new(Condition::SourceMatches(CardPredicate {
-        keyword: Some(Keyword::Flying),
-        tapped: true,
-        attacked_this_turn: true,
-        ..Default::default()
-    })));
+    ability.restrictions.condition = Some(Box::new(Condition::SourceMatches(
+        CardPredicate::default().with(|fields| {
+            fields.keyword = Some(Keyword::Flying);
+            fields.tapped = true;
+            fields.attacked_this_turn = true;
+        }),
+    )));
     assert!(mana_ability_reads(&ability).unwrap().reads_keywords());
     let mut grant = StateReads::default();
     grant.modification(&Modification::AddSubtypes(vec!["Forest".into()]));

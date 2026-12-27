@@ -108,10 +108,8 @@ impl CasualtyInstance {
     pub(crate) fn cost(self) -> crate::state::card::SacrificeCost {
         crate::state::card::SacrificeCost {
             count: 1,
-            predicate: CardPredicate {
-                min_power: Some(i32::from(self.power)),
-                ..CardPredicate::card_type(CardType::Creature)
-            },
+            predicate: CardPredicate::card_type(CardType::Creature)
+                .with(|fields| fields.min_power = Some(i32::from(self.power))),
             another: false,
             attached_to_source: false,
             distinct_names: false,
@@ -402,18 +400,16 @@ impl CastChoices {
                 prohibition.source.map_or(Asker::Rules, Asker::Source),
                 &prohibition.spells,
                 |source| {
-                    prohibition.spells.matches_printing_with_source(
-                        Some(object),
-                        |_| false,
-                        face,
-                        card.kind(),
-                        mana_value,
-                        (face.power.unwrap_or(0), face.toughness.unwrap_or(0)),
-                        None,
-                        false,
+                    prohibition.spells.matches(
+                        &crate::state::predicate::PrintedTarget {
+                            candidate: Some(object),
+                            mana_value,
+                            added_colors: game.global_added_colors(),
+                            added_subtypes: &game
+                                .spell_creature_types(object, Some(prohibition.player)),
+                            ..crate::state::predicate::PrintedTarget::new(face, card.kind())
+                        },
                         source.as_ref(),
-                        game.global_added_colors(),
-                        &game.spell_creature_types(object, Some(prohibition.player)),
                     )
                 },
             )
@@ -1112,10 +1108,10 @@ impl Game {
         // CR 202.3e, 601.2b: an announced X may meet a mana value floor.
         // Leave that bound to `legal_x_values`.
         let mut predicate = Cow::Borrowed(&terms.predicate);
-        if predicate.min_mana_value.is_some()
+        if predicate.min_mana_value().is_some()
             && face.mana_cost.as_ref().is_some_and(|cost| cost.x > 0)
         {
-            predicate.to_mut().min_mana_value = None;
+            predicate = Cow::Owned(predicate.with(|w| w.min_mana_value = None));
             if predicate.is_default() {
                 return true;
             }
@@ -1618,13 +1614,12 @@ impl Game {
     ) -> crate::state::card::TapCost {
         let colors = spell.color_bits() | added_colors;
         crate::state::card::TapCost {
-            predicate: CardPredicate {
-                colors_any: Color::COLORS
+            predicate: CardPredicate::creature().with(|fields| {
+                fields.colors_any = Color::COLORS
                     .into_iter()
                     .filter(|color| colors & color.bit() != 0)
-                    .collect(),
-                ..CardPredicate::creature()
-            },
+                    .collect()
+            }),
             count: 2 * instances,
             another: false,
         }
@@ -1712,7 +1707,7 @@ impl Game {
         let added: Vec<_> = self
             .spell_creature_types(object, Some(caster))
             .into_iter()
-            .filter(|t| !card.has_subtype(t))
+            .filter(|t| !card.has_subtype(t.as_str()))
             .collect();
         if added.is_empty() {
             return SpellSnapshot(Arc::clone(card));
@@ -2853,7 +2848,7 @@ impl Game {
         };
         let sacrifice = extra.iter().find_map(|part| match part {
             CostComponent::Sacrifice(cost, toward) => Some((How::Sacrificed, cost, *toward)),
-            CostComponent::ReturnToHand(cost, toward) if !cost.predicate.tapped => {
+            CostComponent::ReturnToHand(cost, toward) if !cost.predicate.requires_tapped() => {
                 Some((How::Returned, cost, *toward))
             }
             _ => None,
@@ -3084,7 +3079,7 @@ impl Game {
         let permission = self.cast_play_permission(object, cast);
         let floor = permission
             .as_ref()
-            .and_then(|p| p.terms().predicate.min_mana_value);
+            .and_then(|p| p.terms().predicate.min_mana_value());
         let ceiling = permission.as_ref().and_then(|permission| {
             let limit = permission.terms().max_mana_value.as_ref()?;
             let controller = match permission {
@@ -3671,7 +3666,7 @@ impl Game {
         // CR 601.2b: the announced X must reach a permission's minimum.
         if let Some(floor) = self
             .cast_play_permission(object, cast)
-            .and_then(|permission| permission.terms().predicate.min_mana_value)
+            .and_then(|permission| permission.terms().predicate.min_mana_value())
         {
             let spell = cast.spell(&self.state[object]);
             if cast.mana_value(&self.state[object], spell) < floor {
@@ -3946,7 +3941,7 @@ impl Game {
         self.restricted_spend_mana_value(player) > 0
             || self
                 .cast_play_permission(object, cast)
-                .is_some_and(|permission| permission.terms().predicate.min_mana_value.is_some())
+                .is_some_and(|permission| permission.terms().predicate.min_mana_value().is_some())
             || (cast
                 .spell(&self.state[object])
                 .mana_cost
@@ -6247,7 +6242,7 @@ impl Game {
         cost.purpose = SpendingContext::Activate {
             zone: ability.zone.zone(),
             source: SpendingObject::new(
-                definition.subtypes.iter().map(String::as_str),
+                definition.subtypes.iter().copied(),
                 definition.has_all_creature_types(),
                 &definition.types,
                 definition.color_bits() | self.global_added_colors(),

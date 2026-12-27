@@ -223,23 +223,18 @@ fn modification<N>(change: &Modification<N>) -> HistoryMask {
 }
 
 pub(super) fn predicate_history(reads: &mut HistoryMask, p: &CardPredicate) {
+    use crate::state::predicate::PredicateDomain as D;
     for (read, fact) in [
-        (p.dealt_damage_this_turn, HistoryMask::DAMAGE_TAKEN),
-        (p.has_dealt_damage_this_turn, HistoryMask::DAMAGE_DEALT),
-        (
-            p.counter_put_by_you_this_turn.is_some(),
-            HistoryMask::COUNTERS_PUT,
-        ),
-        (p.crewed_source_this_turn, HistoryMask::CREWED),
-        (p.attacked_this_turn, HistoryMask::ATTACKS),
-        (p.entered_this_turn, HistoryMask::ENTRY),
-        (
-            p.from_battlefield_this_turn || p.put_into_graveyard_this_turn,
-            HistoryMask::GRAVEYARD_ARRIVAL,
-        ),
-        (p.discarded_this_turn, HistoryMask::DISCARDED),
+        (D::DAMAGE_TAKEN, HistoryMask::DAMAGE_TAKEN),
+        (D::DAMAGE_DEALT, HistoryMask::DAMAGE_DEALT),
+        (D::COUNTERS_PUT, HistoryMask::COUNTERS_PUT),
+        (D::CREWED, HistoryMask::CREWED),
+        (D::ATTACKS, HistoryMask::ATTACKS),
+        (D::ENTRY, HistoryMask::ENTRY),
+        (D::FROM_GRAVEYARD_MOVE, HistoryMask::GRAVEYARD_ARRIVAL),
+        (D::DISCARDED, HistoryMask::DISCARDED),
     ] {
-        if read {
+        if p.reads(read) {
             reads.include(fact);
         }
     }
@@ -381,7 +376,7 @@ impl Visitor for Analysis<'_> {
                 Condition::SpellManaFrom(p) | Condition::TriggeringSpellManaFrom(p) => {
                     self.spent.get_or_insert_default().sources = true;
                     let spell = matches!(condition, Condition::SpellManaFrom(_));
-                    if spell || p.source_relation != Some(SourceRelation::This) {
+                    if spell || p.source_relation() != Some(SourceRelation::This) {
                         if let Some(catalog) = &mut self.catalog {
                             include(&mut catalog.mana_sources, p);
                         }

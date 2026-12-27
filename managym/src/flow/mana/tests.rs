@@ -2678,7 +2678,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
         }
         for ability in abilities {
             if !ability.mana_suffix().is_empty() {
-                suffixes.push(definition.name.clone());
+                suffixes.push(definition.name.to_string());
             }
         }
     }
@@ -2724,10 +2724,8 @@ fn purpose_projected_groups_collapse_identically_usable_restrictions_and_preserv
         "Spirit", "Zombie", "Beast", "Bird", "Warrior", "Knight",
     ];
     let courtyard = |index: usize, subtype: &str| -> ManaSource {
-        let creature = CardPredicate {
-            card_type: Some(CardType::Creature),
-            ..CardPredicate::subtype(subtype)
-        };
+        let creature = CardPredicate::subtype(subtype)
+            .with(|fields| fields.card_type = Some(CardType::Creature));
         let restriction = ManaRestriction::only_predicates(BTreeSet::from([
             SpendPredicate::Spell(creature.clone()),
             SpendPredicate::activated(creature),

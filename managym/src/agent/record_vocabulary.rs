@@ -595,10 +595,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(
         out,
         &AdditionalCombat {
-            attackers: Some(CardPredicate {
-                face_down: true,
-                ..creature()
-            }),
+            attackers: Some(creature().with(|fields| fields.face_down = true)),
             followed_by_main: true,
             after_main: true,
         },

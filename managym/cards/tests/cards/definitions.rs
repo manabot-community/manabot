@@ -3357,7 +3357,7 @@ fn migrated_delayed_triggers_keep_their_v11_codes() {
             by_code
                 .entry(code)
                 .or_default()
-                .push(definition.name.clone());
+                .push(definition.name.to_string());
         }
     }
     for names in by_code.values_mut() {

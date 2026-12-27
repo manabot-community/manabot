@@ -560,7 +560,7 @@ pub fn assert_sets_juggernaut_characteristics(
         vec![CardType::Creature],
         "{aura}: no longer an artifact"
     );
-    assert_eq!(set.subtypes, vec![subtype.to_string()], "{aura}");
+    assert_eq!(set.subtypes.as_slice(), [subtype], "{aura}");
     assert_eq!(set.colors, colors.iter().copied().collect(), "{aura}");
     assert_eq!(set.pt(), (1, 1), "{aura}");
     assert!(
@@ -633,7 +633,10 @@ pub fn assert_vehicle_subtype_replaced(aura: &str, subtype: &str) {
     cast(&mut s, aura);
     assert!(s.choose_target(Target::Permanent(vehicle)));
     settle(&mut s);
-    assert_eq!(s.game().characteristics(vehicle).subtypes, [subtype]);
+    assert_eq!(
+        s.game().characteristics(vehicle).subtypes.as_slice(),
+        [subtype]
+    );
 }
 
 pub fn assert_optional_revealed_search(name: &str, eligible: &[&str], excluded: &[&str]) {

@@ -516,10 +516,9 @@ fn charring_bite_uses_the_selected_profiles_alternative_cost() {
         .alternative_costs
         .push(AlternativeCost::Pay {
             cast_with: None,
-            cost: PaymentCost::ExileFromHand(Box::new(CardPredicate {
-                colors_any: vec![Color::Red],
-                ..Default::default()
-            }))
+            cost: PaymentCost::ExileFromHand(Box::new(
+                CardPredicate::default().with(|fields| fields.colors_any = vec![Color::Red]),
+            ))
             .into(),
             condition: None,
         });

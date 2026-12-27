@@ -2,6 +2,7 @@ use crate::ability::{Modes, ObjectClause, Program};
 use crate::cost_modification::{ActivatedKind, CostModification};
 use crate::payment::Toward;
 use crate::permanent::RoomDoor;
+use crate::symbol::{NameId, SubtypeId, Supertypes};
 use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
 use strum::VariantArray;
 
@@ -182,6 +183,10 @@ impl CardTypeSet {
     #[inline]
     pub fn iter(&self) -> CardTypeIter {
         CardTypeIter(self.0)
+    }
+
+    pub fn intersects(self, other: Self) -> bool {
+        self.0 & other.0 != 0
     }
 
     /// The types in both sets, in `CardType` order.
@@ -888,7 +893,7 @@ pub struct StaticTypeGrant {
     /// Subtypes added with them ("is an Avatar in addition to its other
     /// types").
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub subtypes: Vec<String>,
+    pub subtypes: Vec<SubtypeId>,
     /// "as long as ...", asked of the source's controller with the source as
     /// its permanent; absent for an unconditional grant.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -920,8 +925,8 @@ impl StaticTypeGrant {
 pub struct SetCharacteristics {
     /// The name it sets: a rules value, unlike a definition's own `name`, so
     /// it reaches the learning tokens.
-    pub named: String,
-    pub creature_types: Vec<String>,
+    pub named: NameId,
+    pub creature_types: Vec<SubtypeId>,
     pub power: i32,
     pub toughness: i32,
 }
@@ -961,7 +966,7 @@ pub struct StaticKeywordGrant {
 )]
 pub struct StaticLandType {
     pub predicate: CardPredicate,
-    pub subtype: String,
+    pub subtype: SubtypeId,
     /// A source question (counters): asked with the source as its permanent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub condition: Option<Condition>,
@@ -2906,8 +2911,10 @@ impl ActivatedAbilityDefinition {
                 }
                 PaymentCost::SacrificeManaValueX(sacrifice) => {
                     let mut sacrifice = sacrifice.clone();
-                    sacrifice.predicate.min_mana_value = Some(count);
-                    sacrifice.predicate.max_mana_value = Some(count);
+                    sacrifice.predicate = sacrifice.predicate.with(|w| {
+                        w.min_mana_value = Some(count);
+                        w.max_mana_value = Some(count);
+                    });
                     *cost = PaymentCost::Sacrifice(sacrifice);
                 }
                 PaymentCost::TapX(tap) => {
@@ -2968,10 +2975,9 @@ impl ActivatedAbilityDefinition {
 
     /// Equip {cost}: the equip target must also match `predicate` (CR 702.6a).
     pub fn equip_matching(mana_cost: ManaCost, predicate: CardPredicate) -> Self {
-        let target = TargetSpec::permanent_you_control(CardPredicate {
-            card_type: Some(CardType::Creature),
-            ..predicate
-        });
+        let target = TargetSpec::permanent_you_control(
+            predicate.with(|fields| fields.card_type = Some(CardType::Creature)),
+        );
         Self {
             equip: true,
             restrictions: ActivationRestrictions::sorcery(),
@@ -4427,7 +4433,7 @@ pub enum StaticAbility {
     /// face never already holds them.
     OffBattlefieldCharacteristics {
         types: Vec<CardType>,
-        subtypes: Vec<String>,
+        subtypes: Vec<SubtypeId>,
         power: i32,
         toughness: i32,
     },
@@ -5299,11 +5305,10 @@ impl AlternativeCost {
         match self {
             Self::WebSlinging(_) => Some(PaymentCost::ReturnToHand(SacrificeCost {
                 count: 1,
-                predicate: crate::predicate::CardPredicate {
-                    card_types_any: vec![CardType::Creature],
-                    tapped: true,
-                    ..Default::default()
-                },
+                predicate: crate::predicate::CardPredicate::default().with(|fields| {
+                    fields.card_types_any = vec![CardType::Creature];
+                    fields.tapped = true;
+                }),
                 another: false,
                 attached_to_source: false,
                 distinct_names: false,
@@ -5627,7 +5632,7 @@ impl PrintedCharacteristics {
                 }
                 for subtype in subtypes {
                     if !face.subtypes.contains(subtype) {
-                        face.subtypes.insert(0, subtype.clone());
+                        face.subtypes.insert(0, *subtype);
                     }
                 }
                 face.power = Some(*power);
@@ -5655,14 +5660,14 @@ impl PrintedCharacteristics {
     crate::walk::Walk,
 )]
 pub struct PrintedCharacteristics {
-    pub name: String,
+    pub name: NameId,
     pub mana_cost: Option<ManaCost>,
     /// Explicit colors of an object without a mana cost: a token's, or a
     /// card's color indicator (CR 204).
     pub color_override: Option<Colors>,
-    pub supertypes: Vec<String>,
+    pub supertypes: Supertypes,
     pub types: CardTypes,
-    pub subtypes: Vec<String>,
+    pub subtypes: Vec<SubtypeId>,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
     /// Printed starting loyalty (CR 306.5b), including zero.
@@ -5746,7 +5751,7 @@ pub struct TokenDefinition {
 /// followed by "Token" (CR 111.4), such as "Dwarf Berserker Token", or just
 /// "Token" when it has no subtypes. A token the effect names, or one copying
 /// an object (CR 707.2), keeps that name instead.
-pub fn default_token_name(subtypes: &[String]) -> String {
+pub fn default_token_name(subtypes: &[SubtypeId]) -> String {
     if subtypes.is_empty() {
         "Token".into()
     } else {
@@ -5786,6 +5791,7 @@ pub struct CardSets {
     pub emblems: fn() -> &'static [EmblemDefinition],
     /// The combined back-face definitions of meld pairs (CR 713.5c).
     pub meld_results: fn() -> Vec<MeldResultDefinition>,
+    pub dungeons: fn() -> Vec<crate::dungeon::DungeonDefinition>,
     pub oracle_id_by_key: fn(&str) -> Option<&'static str>,
     pub key_by_oracle_id: fn(&str) -> Option<&'static str>,
     pub cards_printed_in: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
@@ -5825,7 +5831,7 @@ impl ObjectDefinition {
             scryfall_id: (!card.scryfall_id.is_empty()).then_some(card.scryfall_id),
             printed: Arc::new(card.printed.clone()),
             kind: crate::game_object::ObjectKind::Card,
-            back_face: card.back_face.as_ref().map(|face| face.name.clone()),
+            back_face: card.back_face.as_ref().map(|face| face.name.to_string()),
         }
     }
 
@@ -5848,7 +5854,7 @@ impl ObjectDefinition {
             scryfall_id: token.scryfall_id,
             printed: Arc::new(token.printed.clone()),
             kind: crate::game_object::ObjectKind::Token,
-            back_face: token.back_face.as_ref().map(|face| face.name.clone()),
+            back_face: token.back_face.as_ref().map(|face| face.name.to_string()),
         }
     }
 
@@ -5886,11 +5892,11 @@ struct DefinitionWire<'a, Back> {
     split_right: Option<&'a PrintedCharacteristics>,
     #[serde(skip_serializing_if = "Option::is_none")]
     prototype: Option<&'a PrintedCharacteristics>,
-    name: &'a String,
+    name: &'a NameId,
     mana_cost: &'a Option<ManaCost>,
     types: &'a CardTypes,
-    supertypes: &'a Vec<String>,
-    subtypes: &'a Vec<String>,
+    supertypes: &'a Supertypes,
+    subtypes: &'a Vec<SubtypeId>,
     abilities: &'a Vec<TriggeredAbility>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     statics: &'a Vec<StaticAbility>,
@@ -6045,10 +6051,10 @@ impl PrintedCharacteristics {
 
     /// Whether either printed name matches (CR 201.2, 709.4a). A selected
     /// split spell has only its selected half's name (CR 709.3b).
-    pub fn matches_name(&self, mut accepts: impl FnMut(&str) -> bool) -> bool {
+    pub fn matches_name(&self, mut accepts: impl FnMut(NameId) -> bool) -> bool {
         match self.split_halves() {
-            Some((left, right)) => accepts(&left.name) || accepts(&right.name),
-            None => accepts(&self.name),
+            Some((left, right)) => accepts(left.name) || accepts(right.name),
+            None => accepts(self.name),
         }
     }
 
@@ -6078,7 +6084,7 @@ impl PrintedCharacteristics {
         };
         let left = Arc::clone(left);
         let right = Arc::clone(right);
-        self.name = format!("{} // {}", left.name, right.name);
+        self.name = format!("{} // {}", left.name, right.name).into();
         self.mana_cost = match (&left.mana_cost, &right.mana_cost) {
             (Some(left), Some(right)) => Some(left.combine_printed(right)),
             (left, right) => left.as_ref().or(right.as_ref()).cloned(),
@@ -6093,20 +6099,13 @@ impl PrintedCharacteristics {
         );
         self.keywords = left.keywords.union(right.keywords);
         self.text_box = format!("{} // {}", left.text_box, right.text_box).into();
-        self.supertypes = left
-            .supertypes
-            .iter()
-            .chain(&right.supertypes)
-            .cloned()
-            .collect();
+        self.supertypes = left.supertypes.union(&right.supertypes);
         self.subtypes = left
             .subtypes
             .iter()
             .chain(&right.subtypes)
             .cloned()
             .collect();
-        self.supertypes.sort_unstable();
-        self.supertypes.dedup();
         self.subtypes.sort_unstable();
         self.subtypes.dedup();
         self.statics = left.statics.iter().chain(&right.statics).cloned().collect();
@@ -6784,10 +6783,10 @@ impl PrintedCharacteristics {
 
 pub fn basic_land(name: &str, color: Color) -> PrintedCharacteristics {
     PrintedCharacteristics {
-        name: name.to_string(),
+        name: name.into(),
         types: CardTypes::new([CardType::Land]),
-        supertypes: vec!["basic".to_string()],
-        subtypes: vec![name.to_string()],
+        supertypes: ["basic".into()].into_iter().collect(),
+        subtypes: vec![name.into()],
         abilities: vec![],
         mana_abilities: vec![ManaAbility {
             mana: Mana::single(color),

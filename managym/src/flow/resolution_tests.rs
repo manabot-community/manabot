@@ -57,6 +57,53 @@ enum Entry {
 const ENTRIES: [Entry; 3] = [Entry::Spell, Entry::Activated, Entry::Triggered];
 
 #[test]
+fn created_card_ids_keep_token_gaps_in_saved_rosters() {
+    use crate::state::player::{GameSetup, SealedPacks};
+    let configs: Vec<_> = ["a", "b"]
+        .into_iter()
+        .map(|name| PlayerConfig::new(name, BTreeMap::from([("Mountain".into(), 20)])))
+        .collect();
+    let setup = GameSetup::from(configs).with_sealed_packs(SealedPacks::Cube {
+        pool: vec!["Forest".into(), "Island".into()],
+    });
+    let mut game = Game::new(setup, 17, false);
+    let player = PlayerId(0);
+    let first = game.state.cards.initial_len();
+    game.create_token("token.treasure", player).unwrap();
+    game.conjure_into(player, &["Black Lotus".into()], ZoneType::Hand);
+    let conjured = game
+        .state
+        .zone_cards(ZoneType::Hand, player)
+        .last()
+        .unwrap();
+    assert_eq!(serde_json::to_value(conjured).unwrap(), first + 1);
+    assert_eq!(game.state.object_of(conjured).slot(), first + 1);
+
+    let mut fork = game.state.cards.clone();
+    game.create_token("token.treasure", player).unwrap();
+    assert!(game.open_sealed_pack(player).is_some());
+    let pack = &game.state.sealed_packs().unwrap().open;
+    assert_eq!(
+        serde_json::to_value(pack).unwrap(),
+        serde_json::json!([first + 3, first + 4])
+    );
+    for (index, &card) in pack.iter().enumerate() {
+        let object = game.state.object_of(card);
+        assert_eq!(object.slot(), first + 3 + index);
+        assert_eq!(
+            game.state.cards[card].definition,
+            game.state[object].definition_id
+        );
+    }
+    assert_eq!(fork.len(), first + 1);
+    fork.assign_printing(conjured, game.state.cards[pack[0]].definition);
+    assert_ne!(
+        fork[conjured].definition,
+        game.state.cards[conjured].definition
+    );
+}
+
+#[test]
 fn conjured_cards_have_deck_origin_on_their_first_move() {
     let configs: Vec<_> = ["a", "b"]
         .into_iter()
@@ -371,7 +418,7 @@ fn distinct_names_checks_the_retained_slots_and_ignores_missing_names() {
     let object = game.permanent_object(first).unwrap();
     let graveyard = game.move_object(object, ZoneType::Graveyard);
     let exile = game.move_object(graveyard, ZoneType::Exile);
-    game.state[exile].name.clear();
+    game.state[exile].name = Default::default();
     let departed = Target::Permanent(first);
     let live = Target::Permanent(second);
     let nameless = Target::ExiledCard(exile);
@@ -3172,10 +3219,7 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
             game.state[source]
                 .replacement_effects
                 .push(ReplacementEffect::GraveyardInstead {
-                    what: GraveyardMover::all_cards(CardPredicate {
-                        card_type: Some(CardType::Instant),
-                        ..Default::default()
-                    }),
+                    what: GraveyardMover::all_cards(CardPredicate::card_type(CardType::Instant)),
                     to: ReplacementZone::Exile,
                     counter: None,
                     linked: false,
@@ -3970,10 +4014,7 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
             source.state[object]
                 .replacement_effects
                 .push(ReplacementEffect::GraveyardInstead {
-                    what: GraveyardMover::all_cards(CardPredicate {
-                        card_type: Some(CardType::Land),
-                        ..Default::default()
-                    }),
+                    what: GraveyardMover::all_cards(CardPredicate::card_type(CardType::Land)),
                     to,
                     counter: None,
                     linked: false,
@@ -4068,7 +4109,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
             .iter()
             .fold(BTreeMap::new(), |mut counts, &card| {
                 *counts
-                    .entry(source.state[source.state.object_of(card)].name.clone())
+                    .entry(source.state[source.state.object_of(card)].name.to_string())
                     .or_default() += 1;
                 counts
             }),
@@ -4284,10 +4325,7 @@ fn hypothesize_decklist_matching_detects_a_foretold_and_selected_copy_conflict()
     source.run_frame(EffectFrame::new(
         owner,
         vec![Effect::search_library(
-            CardPredicate {
-                named: Some("Sozin's Comet".into()),
-                ..Default::default()
-            },
+            CardPredicate::default().with(|fields| fields.named = Some("Sozin's Comet".into())),
             2.into(),
             vec![Effect::return_to_hand(ObjectSelector::Selected)],
         )],
@@ -6452,10 +6490,7 @@ fn combined_search_shares_the_quota_and_orders_both_zones() {
             ObjectSelector::Zone(ZoneType::Library),
             ObjectSelector::Zone(ZoneType::Graveyard),
         ]),
-        CardPredicate {
-            card_type: Some(CardType::Instant),
-            ..Default::default()
-        },
+        CardPredicate::card_type(CardType::Instant),
         3,
         3.into(),
         vec![Effect::put_in_library(
@@ -6543,10 +6578,7 @@ fn hidden_selection_library_commitments_survive_sampling_without_revealing_order
         player,
         vec![
             Effect::search_library(
-                CardPredicate {
-                    card_type: Some(CardType::Instant),
-                    ..Default::default()
-                },
+                CardPredicate::card_type(CardType::Instant),
                 2.into(),
                 vec![Effect::return_to_hand(ObjectSelector::Selected)],
             ),
@@ -6931,10 +6963,7 @@ fn hidden_selection_foretold_measure_preserves_every_committed_slot() {
     root.run_frame(EffectFrame::new(
         player,
         vec![Effect::search_library(
-            CardPredicate {
-                card_type: Some(CardType::Instant),
-                ..Default::default()
-            },
+            CardPredicate::card_type(CardType::Instant),
             3.into(),
             vec![Effect::return_to_hand(ObjectSelector::Selected)],
         )],
@@ -8517,10 +8546,7 @@ fn snapshot_constrained_determinize_retry_preserves_live_capture() {
             slots: Vec::new(),
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Hand),
-            predicate: Box::new(CardPredicate {
-                card_type: Some(CardType::Instant),
-                ..Default::default()
-            }),
+            predicate: Box::new(CardPredicate::card_type(CardType::Instant)),
             min: 1,
             max: 1.into(),
             effects: Vec::new(),
@@ -8679,7 +8705,7 @@ fn departed_copy_source_keeps_catalog_faces_only_on_a_transforming_card() {
         let token = game.state.permanent_of(game.state.now(token)).unwrap();
         assert_eq!(game.characteristics(token).name, "Cecil, Dark Knight");
         game.transform_permanent(token, crate::flow::zones::TransformCause::Instruction);
-        game.characteristics(token).name.clone()
+        game.characteristics(token).name.to_string()
     };
     assert_eq!(token_after(false), "Cecil, Redeemed Paladin");
     assert_eq!(token_after(true), "Cecil, Dark Knight");
@@ -8724,7 +8750,7 @@ fn manifest_printing(game: &Game, owner: PlayerId) -> String {
         .filter_map(|permanent| {
             let object = &game.state[permanent.object];
             (object.is_face_down() && object.owner == owner)
-                .then(|| object.retained_base().1.name.clone())
+                .then(|| object.retained_base().1.name.to_string())
         });
     let printing = printings.next().expect("one manifest");
     assert!(printings.next().is_none());
@@ -8763,10 +8789,7 @@ fn hidden_selection_manifest_fill_leaves_the_committed_library_cards() {
             slots: Vec::new(),
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Library),
-            predicate: Box::new(CardPredicate {
-                card_type: Some(CardType::Creature),
-                ..Default::default()
-            }),
+            predicate: Box::new(CardPredicate::card_type(CardType::Creature)),
             min: 2,
             max: EffectValue::Fixed(2),
             effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
@@ -8867,10 +8890,7 @@ fn sole_forest_manifest_selecting(card_type: CardType, library: &[&str], picked:
             slots: Vec::new(),
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Library),
-            predicate: Box::new(CardPredicate {
-                card_type: Some(card_type),
-                ..Default::default()
-            }),
+            predicate: Box::new(CardPredicate::card_type(card_type)),
             min: 2,
             max: EffectValue::Fixed(2),
             effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
@@ -9790,10 +9810,9 @@ fn effect_value_keeps_target_lki_and_filters_aggregates_by_source_name() {
         },
         EffectDuration::EndOfTurn,
     );
-    let namesakes = ObjectSelector::each_other_you_control(CardPredicate {
-        source_relation: Some(SourceRelation::Namesake),
-        ..CardPredicate::default()
-    });
+    let namesakes = ObjectSelector::each_other_you_control(
+        CardPredicate::default().with_source(SourceRelation::Namesake),
+    );
     assert_eq!(
         game.effect_value(
             &namesakes.property(ObjectProperty::Toughness, Aggregate::Max),
@@ -9871,10 +9890,8 @@ fn mana_symbol_predicate_agrees_with_the_permanent_property_before_and_after_dep
         .scenario_force_battlefield(player, "Wind Drake", true)
         .unwrap();
     let object = game.permanent_object(drake).unwrap();
-    let predicate = CardPredicate {
-        has_mana_symbol: Some(Color::Blue),
-        ..Default::default()
-    };
+    let predicate =
+        CardPredicate::default().with(|fields| fields.has_mana_symbol = Some(Color::Blue));
     let symbols = ObjectSelector::target(TargetSpec::creature())
         .property(ObjectProperty::ManaSymbols(Color::Blue), Aggregate::Sum);
     let mut frame = EffectFrame::new(player, vec![]);
@@ -10114,7 +10131,7 @@ fn prepared_seed_sutures_survive_priority_and_counter_independently() {
             .description
             .as_ref()
             .unwrap()
-            .contains(&game.state[source].name));
+            .contains(game.state[source].name.as_str()));
         crate::policy_input::tests::offers(&input)
             .find(|edge| edge.offered == Some(index))
             .unwrap()
@@ -10204,17 +10221,16 @@ fn departed_copy_with_exception_keeps_its_face_predicates_and_hash() {
     let lki = game.object_lki(clone).unwrap();
     assert_eq!(lki.battlefield.name, "Gray Ogre");
     assert_eq!(lki.copiable.as_ref().unwrap().definition.name, "Gray Ogre");
-    let mana_value = |min: u8, max: u8| CardPredicate {
-        min_mana_value: Some(min),
-        max_mana_value: Some(max),
-        ..CardPredicate::creature()
+    let mana_value = |min: u8, max: u8| {
+        CardPredicate::creature().with(|fields| {
+            fields.min_mana_value = Some(min);
+            fields.max_mana_value = Some(max);
+        })
     };
     assert!(game.lki_matches_predicate(lki, &mana_value(3, 3), Asker::Source(clone)));
     assert!(!game.lki_matches_predicate(lki, &mana_value(4, 4), Asker::Source(clone)));
-    let wizard = CardPredicate {
-        subtypes_any: Box::new(["Wizard".into()]),
-        ..CardPredicate::default()
-    };
+    let wizard =
+        CardPredicate::default().with(|fields| fields.subtypes_any = Box::new(["Wizard".into()]));
     assert!(game.lki_matches_predicate(lki, &wizard, Asker::Rules));
     assert!(!plain.recorded_object_matches_predicate(clone, &wizard, Asker::Rules));
     assert_eq!(
@@ -12281,10 +12297,9 @@ fn reflexive_trigger_counts_committed_matching_tokens_and_rechecks_its_condition
             object
         });
         let intervening_if = Condition::at_least(
-            ObjectSelector::each_other_you_control(CardPredicate {
-                colors_any: vec![Color::Red],
-                ..Default::default()
-            })
+            ObjectSelector::each_other_you_control(
+                CardPredicate::default().with(|fields| fields.colors_any = vec![Color::Red]),
+            )
             .count(),
             1,
         );
@@ -12606,13 +12621,12 @@ fn choose_one_per_card_type_keeps_overlap_and_sacrifices_the_rest_together() {
         Entry::Activated,
         player,
         vec![Effect::EachPlayerChooses {
-            from: ObjectSelector::each(ObjectClause::permanent(CardPredicate {
-                none_of: vec![CardPredicate {
-                    card_types_any: vec![CardType::Land],
-                    ..Default::default()
-                }],
-                ..Default::default()
-            })),
+            from: ObjectSelector::each(ObjectClause::permanent(CardPredicate::default().with(
+                |fields| {
+                    fields.none_of = vec![CardPredicate::default()
+                        .with(|fields| fields.card_types_any = vec![CardType::Land])]
+                },
+            ))),
             own: true,
             starting_with_you: false,
             chooser: PlayerSelector::EachOpponent,
@@ -12697,10 +12711,7 @@ fn pitch_evoke_uses_another_card_and_keeps_the_printed_mana_value() {
     let spell = fixture_card(&game, player, "Catharsis");
     let pitch = fixture_card(&game, player, "Hill Giant");
     game.state[spell].alternative_costs = vec![AlternativeCost::Evoke(PaymentCost::ExileFromHand(
-        Box::new(CardPredicate {
-            colors_any: vec![Color::Red],
-            ..Default::default()
-        }),
+        Box::new(CardPredicate::default().with(|fields| fields.colors_any = vec![Color::Red])),
     ))];
 
     let mut without_pitch = game.clone();
@@ -13548,10 +13559,9 @@ fn pitch_evoke_reserves_distinct_hand_cards_until_the_cost_batch() {
         }
     }
     let [spell, first, second] = names.map(|name| fixture_card(&game, player, name));
-    let exile = PaymentCost::ExileFromHand(Box::new(CardPredicate {
-        colors_any: vec![Color::Red],
-        ..Default::default()
-    }));
+    let exile = PaymentCost::ExileFromHand(Box::new(
+        CardPredicate::default().with(|fields| fields.colors_any = vec![Color::Red]),
+    ));
     game.state[spell].alternative_costs =
         vec![AlternativeCost::Evoke(PaymentCost::All(vec![exile; 2]))];
     let mut short = game.clone();
@@ -13584,10 +13594,7 @@ fn pitch_evoke_single_card_preserves_the_pending_cost_wire_shape() {
         flow::payment::CostComponent,
         state::{mana::Color, payment::Toward},
     };
-    let predicate = CardPredicate {
-        colors_any: vec![Color::Red],
-        ..Default::default()
-    };
+    let predicate = CardPredicate::default().with(|fields| fields.colors_any = vec![Color::Red]);
     let parts = CostComponent::resolving_toward(
         &PaymentCost::ExileFromHand(Box::new(predicate.clone())),
         Toward::Alternative,

@@ -833,7 +833,7 @@ impl CopyData {
                 |name| ContinuousEffectData::record(name, "Indefinite".into(), source, timestamp);
             let row = match exception {
                 CopyException::AddSubtypes(types) => ContinuousEffectData {
-                    subtypes: types.clone(),
+                    subtypes: types.iter().map(ToString::to_string).collect(),
                     ..record("AddSubtypes")
                 },
                 CopyException::GrantTriggered(ability) => {
@@ -871,7 +871,7 @@ impl CopyData {
             registry_key: copy.of.0 as i32,
             name: default_content_pack()
                 .definition(copy.of)
-                .map(|definition| definition.name.clone())
+                .map(|definition| definition.name.to_string())
                 .unwrap_or_default(),
             exceptions,
         }
@@ -1086,7 +1086,7 @@ impl ContinuousEffectData {
             source_registry_key: source.map(|id| id.0 as i32),
             source_name: source
                 .and_then(|id| default_content_pack().definition(id))
-                .map(|definition| definition.name.clone()),
+                .map(|definition| definition.name.to_string()),
             timestamp,
             ..Default::default()
         }
@@ -1114,7 +1114,7 @@ impl ContinuousEffectData {
                     .expect("SBA token program");
             }
             Modification::SetCreatureTypes(subtypes) | Modification::AddSubtypes(subtypes) => {
-                data.subtypes = subtypes.clone();
+                data.subtypes = subtypes.iter().map(ToString::to_string).collect();
             }
             Modification::LoyaltyAtInstantSpeed(_)
             | Modification::CantCast(_)
@@ -1894,7 +1894,7 @@ impl Observation {
                     candidate_id: card.public_id.0 as i32,
                     owner_id: game.state.players[card.owner.0].id.0 as i32,
                     registry_key: card.definition.0 as i32,
-                    name: face.name.clone(),
+                    name: face.name.to_string(),
                     text_box: Arc::clone(&face.text_box),
                 }
             })
@@ -2303,7 +2303,7 @@ impl Observation {
         SpellData {
             object_id: game.observed_object_id(spell.object).0 as i32,
             owner_id: game.state.players[object.owner.0].id.0 as i32,
-            registry_key: looked_at.map_or(object.registry_key.0, |id| id.0) as i32,
+            registry_key: looked_at.map_or(object.registry_key().0, |id| id.0) as i32,
             is_copy: !object.is_card(),
             has_announced_x: has_x,
             cast_from_graveyard: spell.cast_from == Some(ZoneType::Graveyard),
@@ -2635,7 +2635,11 @@ impl Observation {
             },
             granted_firebending: i32::from(characteristics.firebending),
             toxic: characteristics.toxic_value() as u32,
-            temp_subtypes: characteristics.added_subtypes.clone(),
+            temp_subtypes: characteristics
+                .added_subtypes
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
             cant_be_blocked_this_turn,
             is_animated: characteristics.is_animated,
             has_exile_link: game.state.exile_links.iter().any(|link| {
@@ -2683,9 +2687,14 @@ impl Observation {
                 .name_set
                 .then(|| characteristics.name.to_string()),
             // All creature types is projected by its shared-effect row.
-            creature_types: characteristics
-                .creature_types_set
-                .then(|| characteristics.creature_types.listed().to_vec()),
+            creature_types: characteristics.creature_types_set.then(|| {
+                characteristics
+                    .creature_types
+                    .listed()
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect()
+            }),
             is_granted_land: characteristics.is_land() && !object.types.is_land(),
             attacked_permanent: combat.attacked_permanent,
             blocking: if permanent.attacking {
@@ -2777,7 +2786,7 @@ impl Observation {
             owner_id: game.state.players[live.owner.0].id.0 as i32,
             is_token: !live.is_card(),
             characteristics: permanent::CharacteristicsData {
-                name: characteristics.name.clone(),
+                name: characteristics.name.to_string(),
                 text_box: Arc::clone(&object.text_box),
                 power: characteristics.power,
                 toughness: characteristics.toughness,
@@ -2895,7 +2904,7 @@ impl Observation {
         is_lesson: bool,
     ) -> CharacteristicsData {
         CharacteristicsData {
-            name: object.name.clone(),
+            name: object.name.to_string(),
             text_box: Arc::clone(&object.text_box),
             power: object.power.unwrap_or(0),
             toughness: object.toughness.unwrap_or(0),
@@ -3096,7 +3105,7 @@ impl Observation {
                     .announced_costs
                     .spliced()
                     .filter_map(|(id, _)| default_content_pack().definition(id))
-                    .map(|definition| definition.printed.name.clone())
+                    .map(|definition| definition.printed.name.to_string())
                     .collect(),
                 _ => Vec::new(),
             },
@@ -4798,7 +4807,7 @@ impl VisibleCard {
             is_lesson: object.has_subtype("Lesson"),
             power_toughness: game.object_pt(object_id),
             id: object.id.0 as i32,
-            registry_key: object.registry_key.0 as i32,
+            registry_key: object.registry_key().0 as i32,
             is_token: matches!(
                 object.kind(),
                 crate::state::game_object::ObjectKind::Token

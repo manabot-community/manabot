@@ -617,7 +617,7 @@ fn both_samplers_deal_the_hidden_manifest_under_a_pending_bolt() {
             let mut pair = [row.name.as_str(), other.name.as_str()];
             pair.sort();
             assert_eq!(pair, ["Forest", "Gray Ogre"]);
-            row.name.clone()
+            row.name
         };
         let constraints = HiddenHandConstraints::for_viewer(s.game(), opponent);
         let space = PossibleWorldSpace::for_viewer(s.game(), opponent);
@@ -3177,7 +3177,7 @@ mod rooms {
     fn shown(s: &Scenario, room: PermanentId) -> (String, u8) {
         let object = s.game().state.permanents[room].as_ref().unwrap().object;
         let card = &s.game().state[object];
-        (card.name.clone(), card.mana_value_with_x(0))
+        (card.name.to_string(), card.mana_value_with_x(0))
     }
 
     fn demons(s: &Scenario) -> usize {
