@@ -335,6 +335,8 @@ fn modes_description(triggering: TriggerText, rule: &Modes, condition: Option<&s
         when_kicked,
         costs,
         escalate,
+        pawprint_budget,
+        pawprints,
     } = rule;
     let unchosen = *unchosen || *unchosen_this_turn;
     let kicked_rider = if let Some(change) = when_kicked {
@@ -367,6 +369,9 @@ fn modes_description(triggering: TriggerText, rule: &Modes, condition: Option<&s
     format!(
         "{escalate}Choose {}{repeat} — {}{kicked_rider}",
         match (min, up_to, &unchosen) {
+            _ if pawprint_budget.is_some() => {
+                format!("up to {} {{P}} worth of modes", pawprint_budget.unwrap_or(0))
+            }
             (min, Some(EffectValue::Fixed(max)), _) if *min > 0 && *min == *max as usize => {
                 format!("{min}")
             }
@@ -382,6 +387,11 @@ fn modes_description(triggering: TriggerText, rule: &Modes, condition: Option<&s
             .iter()
             .enumerate()
             .map(|(index, mode)| match costs.get(index) {
+                _ if pawprints.get(index).is_some() => format!(
+                    "{} — {}",
+                    "{P}".repeat(usize::from(pawprints[index])),
+                    effects_description_in(triggering, mode)
+                ),
                 Some(cost) => format!(
                     "{} — {}",
                     cost_description(cost),
@@ -5141,6 +5151,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             match expiry {
                 DelayedExpiry::ThisTurn => " this turn",
                 DelayedExpiry::UntilYourNextTurn => " until your next turn",
+                DelayedExpiry::UntilEndOfYourNextTurn => " until the end of your next turn",
                 DelayedExpiry::Never => "",
             },
             match (frequency, event) {

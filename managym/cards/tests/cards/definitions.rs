@@ -3240,6 +3240,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Rimefire Torque",
             "Sea Gate Stormcaller",
             "Sea Gate Stormcaller",
+            "Season of the Bold",
             "Showdown of the Skalds",
             "Showdown of the Skalds",
             "Summon: Brynhildr",

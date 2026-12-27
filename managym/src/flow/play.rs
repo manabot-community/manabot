@@ -73,7 +73,10 @@ use crate::{
 };
 
 fn single_mode_pending(rule: &Modes, chosen: &[usize]) -> bool {
-    chosen.is_empty() && rule.up_to.is_none() && rule.when_kicked.is_none()
+    chosen.is_empty()
+        && rule.up_to.is_none()
+        && rule.when_kicked.is_none()
+        && rule.pawprint_budget.is_none()
 }
 
 /// A mode's place in [`CastChoices::priced_modes`].

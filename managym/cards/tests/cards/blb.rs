@@ -12552,7 +12552,6 @@ mod sorceries_part_two {
         settle(&mut s);
         let otter = s.battlefield_permanents_named(0, "Otter Token")[0];
         assert_eq!(counters(&s, otter), 0);
-        let _ = plant_in_graveyard;
     }
 
     #[test]
@@ -12863,5 +12862,185 @@ mod gift_spells {
             s.battlefield_permanents_named(1, "Hill Giant").is_empty(),
             "3 damage from the ping and the sweep together"
         );
+    }
+}
+
+/// Pawprint modal sorceries (CR 700.2i): up to five {P} worth of bullets, the
+/// same bullet more than once (CR 700.2d), resolved in printed order.
+mod seasons {
+    use super::*;
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{hand, tapped},
+        play::choose,
+    };
+
+    /// Choose `modes` (nondecreasing, as the engine offers them), then stop.
+    fn choose_modes(s: &mut Scenario, modes: &[usize]) {
+        for &wanted in modes {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+            choose(s, |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == wanted));
+        }
+        if s.action_space().kind == ActionSpaceKind::Modal
+            && s.action_space().actions.iter().any(|a| matches!(a, Action::Decline { .. }))
+        {
+            choose(s, |a| matches!(a, Action::Decline { .. }));
+        }
+    }
+
+    fn season(s: &mut Scenario, name: &str, modes: &[usize]) {
+        cast(s, name);
+        choose_modes(s, modes);
+        spend_colorless(s);
+        resolve_top(s);
+        settle(s);
+    }
+
+    fn offered_modes(s: &Scenario) -> Vec<usize> {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ChooseMode { mode, .. } => Some(*mode),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_budget_filters_offers_and_ends_the_choice_when_nothing_fits() {
+        let mut s = five_color_setup(&["Season of the Burrow"]);
+        cast(&mut s, "Season of the Burrow");
+        assert_eq!(offered_modes(&s), vec![0], "no target for bullets 1 and 2");
+        let mut s = five_color_setup(&["Season of the Burrow", "Gray Ogre"]);
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        cast(&mut s, "Season of the Burrow");
+        assert_eq!(offered_modes(&s), vec![0, 2]);
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
+        // Three of five spent and mode 2 is the last allowed index: bullet 2 (3) no longer fits.
+        assert!(offered_modes(&s).is_empty());
+
+        let mut s = five_color_setup(&["Season of the Burrow"]);
+        cast(&mut s, "Season of the Burrow");
+        for _ in 0..5 {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        }
+        assert!(
+            !s.action_space().actions.iter().any(|a| matches!(a, Action::Decline { .. })),
+            "exactly five {{P}} spent"
+        );
+    }
+
+    #[test]
+    fn season_of_the_burrow_makes_a_rabbit_for_each_pawprint_and_may_choose_nothing() {
+        let mut s = five_color_setup(&["Season of the Burrow"]);
+        season(&mut s, "Season of the Burrow", &[0, 0, 0]);
+        assert_eq!(s.battlefield_permanents_named(0, "Rabbit Token").len(), 3);
+
+        let mut s = five_color_setup(&["Season of the Burrow"]);
+        cast(&mut s, "Season of the Burrow");
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Rabbit Token").is_empty());
+    }
+
+    #[test]
+    fn season_of_the_burrow_exiles_a_permanent_and_its_controller_draws() {
+        let mut s = five_color_setup(&["Season of the Burrow", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let drawn = hand(&s, 1).len();
+        cast(&mut s, "Season of the Burrow");
+        choose_modes(&mut s, &[0, 1]);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Rabbit Token").len(), 1);
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+        assert_eq!(hand(&s, 1).len(), drawn + 1, "its controller draws");
+    }
+
+    #[test]
+    fn season_of_weaving_copies_before_it_bounces_so_the_token_stays() {
+        let mut s = five_color_setup(&["Season of Weaving", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let held = hand(&s, 0).len();
+        season(&mut s, "Season of Weaving", &[1, 2]);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1, "only the token");
+        assert_eq!(hand(&s, 0).len(), held + 1, "the Ogre returns");
+    }
+
+    #[test]
+    fn season_of_weaving_draws_for_each_pawprint() {
+        let mut s = five_color_setup(&["Season of Weaving"]);
+        let held = hand(&s, 0).len();
+        season(&mut s, "Season of Weaving", &[0, 0, 0, 0, 0]);
+        assert_eq!(hand(&s, 0).len(), held + 5);
+    }
+
+    #[test]
+    fn season_of_gathering_counts_the_counters_it_just_placed() {
+        let mut s = five_color_setup(&["Season of Gathering", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let held = hand(&s, 0).len();
+        season(&mut s, "Season of Gathering", &[0, 0, 2]);
+        // 2/2 with two counters: power 4 cards.
+        assert_eq!(hand(&s, 0).len(), held + 4);
+    }
+
+    #[test]
+    fn season_of_loss_makes_each_player_sacrifice_and_counts_what_died() {
+        let mut s = five_color_setup(&["Season of Loss", "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        let held = hand(&s, 0).len();
+        let life = s.life(1);
+        season(&mut s, "Season of Loss", &[0, 1]);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+        assert_eq!(hand(&s, 0).len(), held + 1, "one creature died under you");
+        assert_eq!(s.life(1), life);
+
+        let mut s = five_color_setup(&["Season of Loss", "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        let life = s.life(1);
+        season(&mut s, "Season of Loss", &[0, 2]);
+        assert_eq!(s.life(1), life - 1, "the sacrificed creature is one creature card in your graveyard");
+    }
+
+    #[test]
+    fn season_of_the_bold_makes_a_tapped_treasure() {
+        let mut s = five_color_setup(&["Season of the Bold"]);
+        season(&mut s, "Season of the Bold", &[0]);
+        let treasures = s.battlefield_permanents_named(0, "Treasure Token");
+        assert_eq!(treasures.len(), 1);
+        assert!(tapped(&s, treasures[0]));
+    }
+
+    #[test]
+    fn season_of_the_bold_exiles_two_cards_you_may_play() {
+        let mut s = five_color_setup(&["Season of the Bold"]);
+        let before = library(&s, 0).len();
+        season(&mut s, "Season of the Bold", &[1]);
+        assert_eq!(library(&s, 0).len(), before - 2 - 1);
+    }
+
+    #[test]
+    fn season_of_the_bold_trigger_lasts_through_your_next_turn_only() {
+        use managym::state::ability::DelayedExpiry;
+        let mut s = five_color_setup(&["Season of the Bold"]);
+        season(&mut s, "Season of the Bold", &[2]);
+        let expiry = |s: &Scenario| {
+            s.game().state.delayed_triggers.iter().map(|t| t.expiry).collect::<Vec<_>>()
+        };
+        assert_eq!(expiry(&s), vec![DelayedExpiry::UntilEndOfYourNextTurn]);
+        crate::support::play::next_precombat_main_of(&mut s, 1);
+        assert_eq!(expiry(&s), vec![DelayedExpiry::UntilEndOfYourNextTurn], "opponent's turn");
+        crate::support::play::next_precombat_main_of(&mut s, 0);
+        assert!(expiry(&s).iter().all(|e| *e == DelayedExpiry::ThisTurn));
     }
 }

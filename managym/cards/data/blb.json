@@ -7523,6 +7523,303 @@
     "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, when it enters, they draw a card.)\nReach\nWhen this creature enters, if the gift was promised, destroy target artifact or enchantment an opponent controls."
   },
   {
+    "key": "blb.season_of_gathering",
+    "scryfall_id": "6e99fa55-2594-434b-9396-95b8f661bd0d",
+    "name": "Season of Gathering",
+    "mana_cost": "{4}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "SelectCards",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": "Selected",
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Selected",
+                  "modification": {"AddKeywords": ["vigilance", "trample"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [
+                  {
+                    "effect": "Destroy",
+                    "what": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "card_type": "Artifact"}
+                    }
+                  }
+                ],
+                [
+                  {
+                    "effect": "Destroy",
+                    "what": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "card_type": "Enchantment"}
+                    }
+                  }
+                ]
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "DrawCards",
+              "count": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                },
+                "property": "Power",
+                "aggregate": "Max"
+              }
+            }
+          ]
+        ],
+        "allow_repeat": true,
+        "pawprint_budget": 5,
+        "pawprints": [1, 2, 3]
+      }
+    },
+    "text_box": "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n{P} — Put a +1/+1 counter on a creature you control. It gains vigilance and trample until end of turn.\n{P}{P} — Choose artifact or enchantment. Destroy all permanents of the chosen type.\n{P}{P}{P} — Draw cards equal to the greatest power among creatures you control."
+  },
+  {
+    "key": "blb.season_of_loss",
+    "scryfall_id": "2a428d58-b376-489e-8224-17a41ef6e81b",
+    "name": "Season of Loss",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+              },
+              "own": true,
+              "chooser": "EachPlayer",
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Selected"}]
+            }
+          ],
+          [
+            {
+              "effect": "DrawCards",
+              "count": {"value": "TurnHistory", "who": "You", "count": "CreaturesDied"}
+            }
+          ],
+          [
+            {
+              "effect": "LoseLife",
+              "player": "EachOpponent",
+              "amount": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            }
+          ]
+        ],
+        "allow_repeat": true,
+        "pawprint_budget": 5,
+        "pawprints": [1, 2, 3]
+      }
+    },
+    "text_box": "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n{P} — Each player sacrifices a creature of their choice.\n{P}{P} — Draw a card for each creature that died under your control this turn.\n{P}{P}{P} — Each opponent loses X life, where X is the number of creature cards in your graveyard."
+  },
+  {
+    "key": "blb.season_of_the_bold",
+    "scryfall_id": "84352565-558b-4f9b-a411-532147806a78",
+    "name": "Season of the Bold",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [{"effect": "CreateToken", "token": "token.treasure", "count": 1, "tapped": true}],
+          [
+            {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThroughYourNextTurn",
+              "terms": {"play_lands": true}
+            }
+          ],
+          [
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "Casts", "who": "You"}},
+              "frequency": "EachMatch",
+              "expiry": "UntilEndOfYourNextTurn",
+              "program": [
+                {
+                  "effect": "TargetClause",
+                  "requirement": {
+                    "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "max": 1
+                  },
+                  "effects": [{"effect": "DealDamage", "amount": 2, "what": "Target"}]
+                }
+              ]
+            }
+          ]
+        ],
+        "allow_repeat": true,
+        "pawprint_budget": 5,
+        "pawprints": [1, 2, 3]
+      }
+    },
+    "text_box": "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n{P} — Create a tapped Treasure token.\n{P}{P} — Exile the top two cards of your library. Until the end of your next turn, you may play them.\n{P}{P}{P} — Until the end of your next turn, whenever you cast a spell, Season of the Bold deals 2 damage to up to one target creature."
+  },
+  {
+    "key": "blb.season_of_the_burrow",
+    "scryfall_id": "33bf9c60-4e58-48a4-8e53-abef7ab3b671",
+    "name": "Season of the Burrow",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [{"effect": "CreateToken", "token": "token.rabbit", "count": 1}],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile"},
+                {"effect": "DrawCards", "who": "TargetController", "count": 1}
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": [
+                    "Artifact",
+                    "Creature",
+                    "Enchantment",
+                    "Land",
+                    "Planeswalker",
+                    "Battle"
+                  ],
+                  "max_mana_value": 3
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": "Target",
+                  "to": "Battlefield",
+                  "with_counters": [{"kind": "indestructible"}]
+                }
+              ]
+            }
+          ]
+        ],
+        "allow_repeat": true,
+        "pawprint_budget": 5,
+        "pawprints": [1, 2, 3]
+      }
+    },
+    "text_box": "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n{P} — Create a 1/1 white Rabbit creature token.\n{P}{P} — Exile target nonland permanent. Its controller draws a card.\n{P}{P}{P} — Return target permanent card with mana value 3 or less from your graveyard to the battlefield with an indestructible counter on it."
+  },
+  {
+    "key": "blb.season_of_weaving",
+    "scryfall_id": "61da9522-3844-4753-8122-d11ae2780a4c",
+    "name": "Season of Weaving",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [{"effect": "DrawCards", "count": 1}],
+          [
+            {
+              "effect": "SelectCards",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_types_any": ["Artifact", "Creature"]
+                }
+              },
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "CreateTokenCopy", "of": "Selected"}]
+            }
+          ],
+          [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"card_type": "Land"}, {"token": true}]
+                }
+              },
+              "to": "Hand"
+            }
+          ]
+        ],
+        "allow_repeat": true,
+        "pawprint_budget": 5,
+        "pawprints": [1, 2, 3]
+      }
+    },
+    "text_box": "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n{P} — Draw a card.\n{P}{P} — Choose an artifact or creature you control. Create a token that's a copy of it.\n{P}{P}{P} — Return each nonland, nontoken permanent to its owner's hand."
+  },
+  {
     "key": "blb.seasoned_warrenguard",
     "scryfall_id": "90873995-876f-4e89-8bc7-41a74f4d931f",
     "name": "Seasoned Warrenguard",
