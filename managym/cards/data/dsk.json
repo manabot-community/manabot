@@ -21,6 +21,29 @@
     "text_box": "As an additional cost to cast this spell, exile six cards from your graveyard.\nFlying\nAt the beginning of each opponent's upkeep, manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
   },
   {
+    "key": "dsk.acrobatic_cheerleader",
+    "scryfall_id": "6f1a7590-3eee-4803-b192-d4fb771e6a86",
+    "name": "Acrobatic Cheerleader",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Survivor"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Once",
+            "condition": {"when": "BeginningOf", "step": "SecondMain", "whose": "You"}
+          },
+          "intervening_if": "SourceTapped",
+          "program": [{"effect": "PutCounters", "on": "This", "kind": "flying", "amount": 1}]
+        }
+      }
+    ],
+    "text_box": "Survival — At the beginning of your second main phase, if this creature is tapped, put a flying counter on it. This ability triggers only once."
+  },
+  {
     "key": "dsk.altanak_the_thrice_called",
     "scryfall_id": "807b0674-8eba-4204-b6b6-fa2b785a79e9",
     "name": "Altanak, the Thrice-Called",
@@ -653,6 +676,26 @@
     "text_box": "The owner of target artifact or enchantment an opponent controls shuffles it into their library. You may shuffle up to four target cards from your graveyard into your library."
   },
   {
+    "key": "dsk.cautious_survivor",
+    "scryfall_id": "ee2b4c1a-e058-4e06-bc46-e250fd9c9b54",
+    "name": "Cautious Survivor",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Survivor"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "SecondMain", "whose": "You"},
+          "intervening_if": "SourceTapped",
+          "program": [{"effect": "GainLife", "amount": 2}]
+        }
+      }
+    ],
+    "text_box": "Survival — At the beginning of your second main phase, if this creature is tapped, you gain 2 life."
+  },
+  {
     "key": "dsk.chainsaw",
     "scryfall_id": "54e0c2cd-fa5f-427d-8e15-6066f002a8e3",
     "name": "Chainsaw",
@@ -933,6 +976,43 @@
     "text_box": "Eerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, this creature gains lifelink until end of turn."
   },
   {
+    "key": "dsk.cynical_loner",
+    "scryfall_id": "cc93bcb8-778d-491e-877b-e6ad432764cb",
+    "name": "Cynical Loner",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Survivor"],
+    "power": 3,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "SecondMain", "whose": "You"},
+          "intervening_if": "SourceTapped",
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Graveyard"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"BlockRestriction": {"CantBeBlockedBy": {"subtype": "Glimmer"}}}],
+    "text_box": "This creature can't be blocked by Glimmers.\nSurvival — At the beginning of your second main phase, if this creature is tapped, you may search your library for a card, put it into your graveyard, then shuffle."
+  },
+  {
     "key": "dsk.daggermaw_megalodon",
     "scryfall_id": "e72a38b9-29aa-4804-ab27-4c40321f0bc3",
     "name": "Daggermaw Megalodon",
@@ -1006,6 +1086,26 @@
       }
     ],
     "text_box": "Eerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, this creature gets +2/+0 and gains lifelink until end of turn."
+  },
+  {
+    "key": "dsk.defiant_survivor",
+    "scryfall_id": "327772f3-5a87-47af-9308-c1119ad2711d",
+    "name": "Defiant Survivor",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Survivor"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "SecondMain", "whose": "You"},
+          "intervening_if": "SourceTapped",
+          "program": ["ManifestDread"]
+        }
+      }
+    ],
+    "text_box": "Survival — At the beginning of your second main phase, if this creature is tapped, manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
   },
   {
     "key": "dsk.demonic_counsel",

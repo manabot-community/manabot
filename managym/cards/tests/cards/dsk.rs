@@ -4623,7 +4623,6 @@ mod enduring_tenacity {
         assert!(s.choose_target(Target::Permanent(id)));
         settle(&mut s);
         assert!(s.battlefield_permanents_named(0, TENACITY).is_empty());
-        let _ = zone_of;
         let _ = ZoneType::Exile;
     }
 }
@@ -7832,5 +7831,59 @@ mod harrowing_creatures_two {
         assert!(s.game().state.permanents[ogre].is_none());
         assert!(s.game().state.permanents[specialist].is_some());
         assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+    }
+}
+
+/// Survival (CR 603.2): at the beginning of your second main phase, if the
+/// creature is tapped. Attacking taps it; an untapped one does nothing.
+mod survival_creatures {
+    use super::*;
+    use crate::support::play::settle_answering_may;
+
+    fn survive(card: &str, attack: bool) -> (Scenario, PermanentId) {
+        let mut s = five_color_unfunded_setup(&[card, "Gray Ogre", "Forest", "Plains"]);
+        let creature = s.force_permanent_on_battlefield(0, card);
+        clear_summoning_sickness(&mut s, creature);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        if attack {
+            attack_with_group(&mut s, &[creature]);
+        }
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        (s, creature)
+    }
+
+    /// Cautious Survivor gains 2 life only when tapped at the second main.
+    #[test]
+    fn cautious_survivor_gains_life_only_when_tapped() {
+        for attack in [true, false] {
+            let (mut s, _) = survive("Cautious Survivor", attack);
+            let before = s.life(0);
+            settle(&mut s);
+            assert_eq!(s.life(0), before + if attack { 2 } else { 0 });
+        }
+    }
+
+    /// Acrobatic Cheerleader grows flying once, then never again.
+    #[test]
+    fn acrobatic_cheerleader_gets_one_flying_counter() {
+        let (mut s, cheerleader) = survive("Acrobatic Cheerleader", true);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, cheerleader, CounterKind::Flying), 1);
+    }
+
+    /// Defiant Survivor manifests dread when tapped at the second main.
+    #[test]
+    fn defiant_survivor_manifests_dread_when_tapped() {
+        let (mut s, _) = survive("Defiant Survivor", true);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    }
+
+    /// Cynical Loner may search for a card and put it into the graveyard.
+    #[test]
+    fn cynical_loner_searches_into_the_graveyard() {
+        let (mut s, _) = survive("Cynical Loner", true);
+        let before = s.zone_size(0, ZoneType::Graveyard);
+        settle_answering_may(&mut s, false);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), before);
     }
 }

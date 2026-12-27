@@ -602,6 +602,7 @@ impl<'a> ReferenceCensus<'a> {
             combat_attackers: _,
             combat_followed_by_main: _,
             extra_main_resume: _,
+            postcombat_mains_begun: _,
             day_night: _,
             current_phase: _,
             current_step: _,

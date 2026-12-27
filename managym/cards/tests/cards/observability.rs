@@ -719,6 +719,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         additional_combats: _,
         combat_followed_by_main: _,
         extra_main_resume: _,
+        postcombat_mains_begun: _,
         additional_upkeep_steps: _,
         additional_end_steps: _,
         in_additional_upkeep: _,

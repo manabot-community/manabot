@@ -5560,6 +5560,7 @@ impl Game {
                 GameEvent::StepStarted { step: started },
             ) => {
                 turn_step(*started) == Some(*step)
+                    && (*step != TurnStep::SecondMain || self.state.turn.in_second_main_phase())
                     && if *chosen_player {
                         self.source_chosen_player(source_object) == Some(self.active_player())
                     } else if *attached_controller {

@@ -864,6 +864,11 @@ pub struct TurnState {
     /// position the turn returns to when it ends.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extra_main_resume: Option<(u8, u8)>,
+    /// Postcombat main phases begun this turn. The first is the turn's second
+    /// main phase; later ones are additional main phases, which are not
+    /// "your second main phase" (CR 505.1, 500.8).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub postcombat_mains_begun: u8,
     /// Day, night, or neither (CR 732.1). Unlike the rest of the turn state
     /// it persists across turns.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1168,6 +1173,7 @@ impl TurnState {
             additional_combats: EcoVec::new(),
             combat_followed_by_main: false,
             extra_main_resume: None,
+            postcombat_mains_begun: 0,
             additional_upkeep_steps: 0,
             additional_end_steps: 0,
             in_additional_upkeep: false,
@@ -1343,6 +1349,12 @@ impl TurnState {
         }
     }
 
+    /// Whether the postcombat main phase now beginning is the turn's second
+    /// main phase rather than an additional one.
+    pub(crate) fn in_second_main_phase(&self) -> bool {
+        self.postcombat_mains_begun == 1
+    }
+
     /// CR 725.1d and 514.3a both start a new cleanup step of this turn.
     /// A turn-long control interval ends only when the turn actually advances.
     pub(crate) fn start_cleanup(&mut self) {
@@ -1515,6 +1527,9 @@ impl TurnState {
         ) {
             self.phase_segments_completed[self.active_player.0] += 1;
         }
+        if started == StepKind::PostcombatMain {
+            self.postcombat_mains_begun = self.postcombat_mains_begun.saturating_add(1);
+        }
         if started != StepKind::Untap {
             return;
         }
@@ -1524,6 +1539,7 @@ impl TurnState {
         }
         // CR 305.2 — The land-play allowance resets each new turn.
         self.lands_played = 0;
+        self.postcombat_mains_begun = 0;
         // Turn-scoped counters reset with the turn.
 
         self.damage_pairs.0.clear();
@@ -2055,6 +2071,36 @@ mod schedule_tests {
         }
         assert_eq!(seen.iter().filter(|k| **k == PostcombatMain).count(), 3);
         assert_eq!(seen.iter().filter(|k| **k == BeginningOfCombat).count(), 3);
+    }
+
+    /// "Your second main phase" is the first postcombat main of the turn;
+    /// additional main phases are not it, and a new turn starts over.
+    #[test]
+    fn only_the_first_postcombat_main_is_the_second_main_phase() {
+        use StepKind::*;
+        let mut turn = TurnState::new(PlayerId(0));
+        while turn.current_step_kind() != Main {
+            turn.advance_step();
+        }
+        for _ in 0..2 {
+            turn.additional_combats.push(AdditionalCombat {
+                attackers: None,
+                followed_by_main: true,
+                after_main: false,
+            });
+        }
+        let mut second_main = vec![];
+        while turn.current_step_kind() != End {
+            turn.advance_step();
+            if turn.current_step_kind() == PostcombatMain {
+                second_main.push(turn.in_second_main_phase());
+            }
+        }
+        assert_eq!(second_main, [true, false, false]);
+        while turn.current_step_kind() != Untap {
+            turn.advance_step();
+        }
+        assert!(!turn.in_second_main_phase());
     }
 
     #[test]
