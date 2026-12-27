@@ -1,0 +1,141 @@
+<h1>Concept review: hand-exile mana in payment windows</h1>
+
+<p><strong>Area:</strong> <code>managym</code> mana payment (<code>flow/mana.rs</code>, <code>mana/coupled.rs</code>, <code>payment.rs</code>, <code>play.rs</code>, <code>action.rs</code>, <code>decision.rs</code>, <code>policy_input/choices.rs</code>) as one seat holding Simian Spirit Guide uses it: at priority, while casting, and while answering a ward or "unless pays" tax, under <code>ManaPayment::Manual</code> and <code>Auto</code>. <strong>Stage:</strong> plan review, no code on the branch yet (<code>HEAD</code> is the checkout base). <code>plan.md</code> has no <code>## Review targets</code> section, so there is nothing to mark met or unmet.</p>
+
+<p><strong>Verdict:</strong> the plan's core mapping holds. Four edits went into <code>plan.md</code>: one collapse of the hand-side nouns, one rule finished at priority, one duplicated guard unified, one privacy check added. One tension about what <code>Auto</code> may spend stays open as a reversible note.</p>
+
+<section data-region="alignment">
+<h2>Domain vs code concepts</h2>
+<table>
+<thead><tr><th>Domain concept</th><th>Code today</th><th>Plan</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr>
+<td>Mana ability (CR 605.1a) the engine runs without the stack (CR 605.3b)</td>
+<td><code>is_mana_ability()</code> vs <code>pays_inline()</code>; they disagree only for Spirit Guide, hidden by the test carve-out</td>
+<td><code>pays_inline()</code> = <code>mana_parts()</code> or <code>hand_exile_mana()</code>; carve-out deleted</td>
+<td><strong>Aligned.</strong> The two recognizers are disjoint by zone. I walked all eight <code>pays_inline()</code> callers: only <code>mana.rs:5631</code> and <code>coupled.rs:464</code> iterate a permanent's abilities without a zone gate, and the plan already switches both to <code>mana_parts()</code>.</td>
+</tr>
+<tr>
+<td>Who activates: a permanent or a card (CR 113.6)</td>
+<td><code>ActivationSource::{Permanent, Card}</code>, <code>Action::ActivateAbility</code> / <code>ActivateCardAbility</code></td>
+<td><code>PaymentStep::ActivateCard</code>, <code>PaymentCandidate::ActivateCard</code> beside the permanent forms</td>
+<td><strong>Aligned.</strong> The new variants repeat a split the domain and the wire already have, and map one to one onto the existing action. No new <code>Action</code> is the right call for <code>0.4.x</code>.</td>
+</tr>
+<tr>
+<td>One object pays one cost (CR 601.2h)</td>
+<td>Graveyard side: one field, <code>CoupledPayment.graveyard: Option&lt;GraveyardExile&gt;</code>, checked by <code>graveyard_holds</code></td>
+<td>Hand side: two fields (<code>excluded_hand</code>, <code>hand_costs</code>) plus a separate <code>has_hand_exile_mana</code> scan</td>
+<td><strong>Mismatch 1</strong>, below.</td>
+</tr>
+<tr>
+<td>Mana ability activated at priority with nothing to pay ("float")</td>
+<td>Permanents: offered only when <code>ManaFloats</code> is on. Spirit Guide: always offered</td>
+<td>Keeps Spirit Guide outside <code>ManaFloats</code> "to keep existing tests intact"</td>
+<td><strong>Mismatch 2.</strong> The exemption existed because priority was the only place the ability worked. This Task removes that reason.</td>
+</tr>
+<tr>
+<td>A payment that spends more than mana needs the payer's say on an optional cost</td>
+<td>Four-clause guard written twice in <code>decision.rs</code> (life for mana)</td>
+<td>Adds a fifth clause to both copies</td>
+<td><strong>Mismatch 3.</strong> One predicate, two callers.</td>
+</tr>
+</tbody>
+</table>
+</section>
+
+<section data-region="biggest">
+<h2>Biggest mismatch: the hand side gets three nouns where the graveyard side has one</h2>
+
+<p>The engine already models "the cost needs cards from a zone that mana abilities also change". It is one optional field, one need type, and one check at the end of the search:</p>
+
+<lf-file path="managym/src/flow/mana/coupled.rs" lines="12-23"></lf-file>
+<lf-file path="managym/src/flow/payment.rs" lines="1410-1417"></lf-file>
+
+<p>The plan adds the hand twin as two loose fields and a free-standing scan. They answer one question (which hand cards may make mana for this payment, and which must be left for its other costs), and they are only ever needed together.</p>
+
+<lf-component name="before-after">
+<div slot="before">
+<p><em>Plan as written (proposed, not code)</em></p>
+<pre><code>pub(super) struct CoupledPayment&lt;'a&gt; {
+    // ...
+    pub(super) graveyard: Option&lt;GraveyardExile&gt;,
+    tapped_return: Option&lt;TappedReturn&gt;,
+    excluded_hand: SmallVec&lt;[ObjectId; 2]&gt;,
+    hand_costs: Option&lt;Vec&lt;Vec&lt;ObjectId&gt;&gt;&gt;,
+}
+// plus Game::has_hand_exile_mana(player)
+// and  Game::has_hand_exile_mana_excluding(player, excluded)
+// each caller threads `excluded` and `hand_costs` separately</code></pre>
+</div>
+<div slot="after">
+<p><em>Recommended (proposed, not code)</em></p>
+<pre><code>/// Hand cards that may be exiled for mana in this payment, and the
+/// hand cards its other costs still need (CR 601.2g-h).
+pub(crate) struct HandMana {
+    pub sources: SmallVec&lt;[(ObjectId, usize); 2]&gt;,
+    pub slots: Vec&lt;Vec&lt;ObjectId&gt;&gt;,
+}
+
+pub(super) struct CoupledPayment&lt;'a&gt; {
+    // ...
+    pub(super) graveyard: Option&lt;GraveyardExile&gt;,
+    tapped_return: Option&lt;TappedReturn&gt;,
+    pub(super) hand: Option&lt;HandMana&gt;,
+}
+// built by one Game::hand_mana(player, committed, slots) -&gt; Option&lt;HandMana&gt;
+// checked by one CoupledSearch::hand_holds, beside graveyard_holds</code></pre>
+</div>
+</lf-component>
+
+<p>What this buys in real use:</p>
+<ul>
+<li><strong>The exclusion list stops being stored state.</strong> The spell being cast, the leaving source, and receipt-reserved cards are arguments to the one constructor, which filters them out of <code>sources</code>. A card that is not in <code>sources</code> cannot be offered, searched, or accepted, so the three surfaces (menu, witness, validator) cannot drift.</li>
+<li><strong><code>None</code> is the ordinary game.</strong> <code>hand_mana</code> returns <code>None</code> when no eligible card is in hand, and the existing <code>fixed_mana_payable</code> fast path in <code>payable_with_help_and_life</code> stays guarded by <code>hand.is_none()</code>, the same shape as its <code>graveyard.is_none()</code> test. <code>has_hand_exile_mana</code> and <code>has_hand_exile_mana_excluding</code> are not needed as separate functions.</li>
+<li><strong><code>committed</code> is a required argument.</strong> A probe that forgets self-exclusion offers a cast that dead-ends with "committed cost has no payment witness". Making every caller state the committed card, with no default, puts that mistake at compile time.</li>
+</ul>
+
+<p>Why the slots are only a probe concern: <code>Discard</code>, <code>DiscardMatching</code> and <code>ExileFromHand</code> are not <code>chosen_after_mana</code>, so they are picked before the mana step and sit on the receipt when the window opens.</p>
+<lf-file path="managym/src/flow/payment.rs" lines="379-387"></lf-file>
+<p>Inside a live window the receipt cards are simply filtered out of <code>sources</code>, and <code>slots</code> is empty. <code>slots</code> carries weight in <code>can_pay_priced_spell</code> and in the candidate filters, before anything is chosen. The search must still read the fork's live hand, since an inline "discard your hand" mana ability can remove a source mid-search; the plan's memo key on <code>Hand</code> already covers that.</p>
+</section>
+
+<section data-region="findings">
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. Collapse excluded_hand, hand_costs and the has_hand_exile_mana scans into Option&lt;HandMana&gt;" recommendation="Fix here">
+<p><em>This work.</em> Applied to <code>plan.md</code>: noun inventory, affected surfaces, and Pass 1. Cost is neutral, since the same data is built either way. Reversible.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Offer Spirit Guide at priority under ManaFloats, like every other mana ability" recommendation="Fix here">
+<p><em>This work. Reverses kickoff assumption 2.</em> With <code>ManaFloats::Off</code>, the default, a land tap at priority is not offered but the Spirit Guide exile is, on every priority decision while the card is in hand:</p>
+<lf-file path="managym/src/flow/action.rs" lines="2310-2322"></lf-file>
+<p>That exemption was the workaround for having no payment window. Once the window exists, an ungated priority exile is a second meaning for "mana ability at priority" and a junk action in default training action spaces. Cost: one branch where card abilities are enumerated in <code>action.rs</code>, and the three existing <code>plc.rs</code> tests that activate at priority set <code>ManaFloats</code> on. Not a wire change. Reversible; if this turns out to break a caller that relies on the ungated offer, the old branch is one line.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. One predicate for 'optional payment stays explicit under Auto'" recommendation="Fix here">
+<p><em>This work.</em> The same condition is written twice, and the plan adds a clause to each copy:</p>
+<lf-file path="managym/src/flow/decision.rs" lines="4281-4285"></lf-file>
+<lf-file path="managym/src/flow/decision.rs" lines="5683-5687"></lf-file>
+<p>Plan now names one <code>Game</code> predicate that both sites call. The plan's parenthetical "<code>PayCost</code> uses fixed taps only" contradicted its own demo 3 and is removed: with a Spirit Guide in hand the window opens and offers the exile.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Declining must look the same to the waiting seat with or without a Spirit Guide" recommendation="Fix here">
+<p><em>This work, one test.</em> Today a tapped-out payer is never asked about Mana Leak. After this change they are asked only when they hold a Spirit Guide. The plan's privacy test covers the open window; it now also compares the waiting seat's <code>Observation</code> and <code>PolicyInput</code> after a decline against the same game with no Spirit Guide.</p>
+<p><em>Note, not a fix:</em> the pause itself is visible to a human watching Academy. Hiding it would mean prompting every tapped-out payer, which costs a step in every game for a card almost no deck holds.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. What may Auto spend without asking?" recommendation="Drop">
+<p><em>Open tension, reversible, no change to the plan's behaviour.</em> The stated doctrine for the automatic payer:</p>
+<lf-file path="managym/src/flow/mana.rs" lines="6454-6461"></lf-file>
+<p>"Never picks an object … cards are not" interchangeable argues that exiling a hand card is the player's pick, like a delve exile. Against that, a Spirit Guide exile is a mana ability, and <code>Auto</code> already follows witness steps that sacrifice a permanent or pay life for mana on a mandatory cost. The plan follows the second reading (mandatory: follow the witness; optional: ask), which matches the nearest precedent, <code>PayLifeToAddMana</code>. Plan now requires hand sources to rank last in the witness and the doc comment to say so. Recorded in <code>questions.md</code>; flipping it later changes only games where a seat holds a Spirit Guide.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="6. permanent_ability_offer will project a card ability" recommendation="Drop">
+<p><em>Deferred nit.</em> Private function in <code>policy_input/choices.rs</code>; rename when the arm moves (for example <code>mana_ability_offer</code>). Listed under deferred findings.</p>
+</lf-component>
+</section>
+
+<section data-region="irreversible">
+<h2>Irreversible choices</h2>
+<p>None. No <code>Action</code>, observation, token, serialized, or catalog shape changes. Only <code>managym/cards/tests/cards/plc.rs</code>, <code>data/plc.json</code> and the <code>plc.jsonl</code> ruling fixture mention Spirit Guide, so no recorded replay or Academy fixture holds one.</p>
+</section>
