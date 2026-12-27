@@ -44,10 +44,26 @@ use super::{
     serde::Serialize,
     crate::walk::Walk,
 )]
-pub enum MaxHandSize {
+pub enum MaxHandSize<N = i32> {
     Set(u8),
     Adjust(i32),
     Unlimited,
+    /// "Each opponent's maximum hand size is seven minus ..." The amount is
+    /// read while the static functions (CR 604.2) and applies in the
+    /// source's timestamp order (CR 613.11); a negative result counts as 0
+    /// (CR 107.1b).
+    SetTo(N),
+}
+
+impl<N> MaxHandSize<N> {
+    pub fn map_amount<M>(&self, amount: impl FnOnce(&N) -> M) -> MaxHandSize<M> {
+        match self {
+            Self::Set(size) => MaxHandSize::Set(*size),
+            Self::Adjust(delta) => MaxHandSize::Adjust(*delta),
+            Self::Unlimited => MaxHandSize::Unlimited,
+            Self::SetTo(value) => MaxHandSize::SetTo(amount(value)),
+        }
+    }
 }
 
 /// An enchant ability limited to a specific creature incarnation (CR 702.5a).
@@ -219,7 +235,7 @@ pub enum Modification<N = i32> {
     /// and phases end (CR 106.4).
     KeepUnspentMana(Color),
     /// Rules effect on a player, applied in timestamp order (CR 613.11).
-    MaxHandSize(MaxHandSize),
+    MaxHandSize(MaxHandSize<N>),
     /// Rules effect on the game, recorded on the player who created it:
     /// damage can't be prevented (CR 615.12). Prevention effects and
     /// protection's damage prevention don't apply while it lasts; other
@@ -736,7 +752,7 @@ impl<N> Modification<N> {
             Self::LoyaltyAtInstantSpeed(p) => Modification::LoyaltyAtInstantSpeed(p.clone()),
             Self::AdditionalLandPlay => Modification::AdditionalLandPlay,
             Self::UnlimitedLandPlays => Modification::UnlimitedLandPlays,
-            Self::MaxHandSize(change) => Modification::MaxHandSize(*change),
+            Self::MaxHandSize(change) => Modification::MaxHandSize(change.map_amount(&mut amount)),
             Self::DamageCantBePrevented(kind) => Modification::DamageCantBePrevented(*kind),
             Self::SourcesDamageCantBePrevented { kind, sources } => {
                 Modification::SourcesDamageCantBePrevented {

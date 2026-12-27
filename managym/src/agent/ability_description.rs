@@ -6321,6 +6321,10 @@ fn modification_sentence(
                         delta.unsigned_abs()
                     )
                 }
+                MaxHandSize::SetTo(value) => format!(
+                    "{whose} maximum hand size is {}{until}",
+                    describe_value(value)
+                ),
                 MaxHandSize::Unlimited => match affected {
                     ObjectSelector::Players(PlayerSelector::You) => format!("You have no maximum hand size{until}"),
                     ObjectSelector::This => format!("no maximum hand size{until}"),

@@ -11196,3 +11196,79 @@ fn undead_sprinter_permission_ends_with_the_turn() {
     assert!(s.game().state.turn.turn_number > turn);
     assert!(!sprinter_castable(&mut s, sprinter));
 }
+
+const WINTER_YARD: [&str; 5] = [
+    "Gray Ogre",
+    "Lightning Bolt",
+    "Forest",
+    "Sol Ring",
+    "Giant Growth",
+];
+
+fn winter_setup(yard: &[&str]) -> Scenario {
+    let mut s = five_color_setup(&[
+        "Winter, Misanthropic Guide",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Forest",
+        "Sol Ring",
+        "Giant Growth",
+    ]);
+    for name in yard {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    s
+}
+
+fn seat_one_maximum(s: &Scenario) -> Option<usize> {
+    s.game().maximum_hand_size(PlayerId(1))
+}
+
+#[test]
+fn winter_misanthropic_guide_sets_opponent_hand_size_to_seven_minus_card_types() {
+    let mut s = winter_setup(&["Gray Ogre", "Lightning Bolt", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Winter, Misanthropic Guide");
+    // Three types: no delirium.
+    assert_eq!(seat_one_maximum(&s), Some(7));
+    plant_in_graveyard(&mut s, 0, "Sol Ring");
+    assert_eq!(seat_one_maximum(&s), Some(3));
+    plant_in_graveyard(&mut s, 0, "Giant Growth");
+    // Giant Growth is another instant: still four types.
+    assert_eq!(seat_one_maximum(&s), Some(3));
+    assert_eq!(s.game().maximum_hand_size(PlayerId(0)), Some(7));
+}
+
+#[test]
+fn winter_misanthropic_guide_counts_only_its_controllers_graveyard() {
+    let mut s = winter_setup(&[]);
+    s.force_permanent_on_battlefield(0, "Winter, Misanthropic Guide");
+    for name in WINTER_YARD {
+        plant_in_graveyard(&mut s, 1, name);
+    }
+    assert_eq!(seat_one_maximum(&s), Some(7));
+}
+
+#[test]
+fn winter_misanthropic_guide_timestamp_order_with_an_unlimited_hand_size() {
+    use managym::state::effect::{Affected, EffectDuration, MaxHandSize};
+    let unlimited = |s: &mut Scenario| {
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(1),
+            [Affected::Player(PlayerId(1))],
+            Modification::MaxHandSize(MaxHandSize::Unlimited),
+            EffectDuration::Indefinite,
+        );
+    };
+    // Winter first, then the opponent's later "no maximum" wins (CR 613.11).
+    let mut s = winter_setup(&WINTER_YARD);
+    s.force_permanent_on_battlefield(0, "Winter, Misanthropic Guide");
+    assert_eq!(seat_one_maximum(&s), Some(3));
+    unlimited(&mut s);
+    assert_eq!(seat_one_maximum(&s), None);
+    // The unlimited effect first, then Winter's newer setting replaces it.
+    let mut s = winter_setup(&WINTER_YARD);
+    unlimited(&mut s);
+    s.force_permanent_on_battlefield(0, "Winter, Misanthropic Guide");
+    assert_eq!(seat_one_maximum(&s), Some(3));
+}

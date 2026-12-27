@@ -6981,6 +6981,65 @@
     "text_box": "Haste\nDelirium — This creature gets +1/+1 and has trample as long as there are four or more card types among cards in your graveyard."
   },
   {
+    "key": "dsk.winter_misanthropic_guide",
+    "scryfall_id": "00000000-0000-0000-0000-000000000000",
+    "name": "Winter, Misanthropic Guide",
+    "mana_cost": "{3}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warlock"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [{"effect": "DrawCards", "who": "EachPlayer", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {"Ward": {"Mana": "{2}"}},
+      {
+        "static": "PlayerHas",
+        "who": "Opponent",
+        "modification": {
+          "MaxHandSize": {
+            "SetTo": {
+              "value": "Arithmetic",
+              "op": "Sub",
+              "left": 7,
+              "right": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+                },
+                "property": "CardTypes",
+                "aggregate": "Distinct"
+              }
+            }
+          }
+        },
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+            },
+            "property": "CardTypes",
+            "aggregate": "Distinct"
+          },
+          "op": "Ge",
+          "right": 4
+        }
+      }
+    ],
+    "text_box": "Ward {2}\nAt the beginning of your upkeep, each player draws a card.\nDelirium — As long as there are four or more card types among cards in your graveyard, each opponent's maximum hand size is equal to seven minus the number of those card types."
+  },
+  {
     "key": "dsk.winters_intervention",
     "scryfall_id": "b33d38fa-bbcf-4bcc-93a8-adbfd9c93faa",
     "name": "Winter's Intervention",

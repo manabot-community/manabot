@@ -20,7 +20,8 @@ use crate::{
     flow::{
         game::Game,
         proposed_event::{EventBinding, ZoneEntry},
-        resolution::TargetingSource,
+        resolution::{GameValueEnv, TargetingSource},
+        value::evaluate_value,
         turn::NextTurn,
     },
     state::{
@@ -569,7 +570,7 @@ impl Game {
             else {
                 return;
             };
-            let Modification::MaxHandSize(change) = **modification else {
+            let Modification::MaxHandSize(change) = &**modification else {
                 return;
             };
             let applies = if *enchanted {
@@ -591,6 +592,12 @@ impl Game {
                     || Timestamp::entered_at(self.state[source.object].id),
                     |permanent| permanent.timestamp,
                 );
+            let change = change.map_amount(|value| {
+                evaluate_value(
+                    &GameValueEnv::bound(self, source.controller, Some(source.object), None),
+                    value,
+                )
+            });
             changes.push((timestamp, change));
         });
         changes.extend(self.player_effects(player).filter_map(|effect| {
@@ -610,6 +617,7 @@ impl Game {
             .fold(Some(i64::from(base)), |maximum, (_, change)| match change {
                 MaxHandSize::Set(size) => Some(i64::from(size)),
                 MaxHandSize::Adjust(delta) => maximum.map(|size| size + i64::from(delta)),
+                MaxHandSize::SetTo(size) => Some(i64::from(size)),
                 MaxHandSize::Unlimited => None,
             });
         maximum.map(|size| size.max(0) as usize)

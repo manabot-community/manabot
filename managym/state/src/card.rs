@@ -4329,7 +4329,7 @@ pub enum StaticAbility {
         #[author(default = Actor::You)]
         #[serde(skip_serializing_if = "Actor::is_you")]
         who: Actor,
-        modification: Box<crate::effect::Modification>,
+        modification: Box<crate::effect::Modification<crate::ability::EffectValue>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
         /// CR 303.4: an Aura attached to a player gives the rule to the
@@ -4841,7 +4841,7 @@ impl StaticAbility {
     }
 
     /// "You have [modification]", unconditionally.
-    pub fn controller_has(modification: crate::effect::Modification) -> Self {
+    pub fn controller_has(modification: crate::effect::Modification<crate::ability::EffectValue>) -> Self {
         Self::PlayerHas {
             who: Actor::You,
             modification: Box::new(modification),

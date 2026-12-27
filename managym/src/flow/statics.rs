@@ -1141,8 +1141,14 @@ impl Game {
                                             .map(|condition| (condition, controller)),
                                     });
                                 }
+                                // `maximum_hand_size` reads its own amount in
+                                // timestamp order (CR 613.11).
+                                None if matches!(**modification, Modification::MaxHandSize(_)) => {}
                                 None => player_modifications[seat].push(PlayerRule {
-                                    modification: modification.as_ref().clone(),
+                                    modification: modification.map_amount(|value| match value {
+                                        crate::state::ability::EffectValue::Fixed(amount) => *amount,
+                                        _ => 0,
+                                    }),
                                     source: object_id,
                                     slot,
                                     controller,
