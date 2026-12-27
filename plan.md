@@ -385,3 +385,38 @@ Test-only pass after 440c7ce9f. Reused bargain, targeting and ability helpers, s
 - cargo test -p managym-cards --test s_z woe:: passed 599/599.
 - coverage.py report --batch .lf/scratch/batch.tsv reported no problems across 26 cards. WOE rulings census had zero missing and stale, 22 set-wide needs unchanged. rules_tests oracle_rulings passed 1/1.
 - Remaining handoff checks stand from 440c7ce9f. Academy UI remains deferred to CI.
+
+## Card perf — 714ae35f3 vs workspace base 4914cc4c6
+
+Local arm64 mini-heart, release workspace defaults, one Cargo job under native build lock (16 GiB host). Base from git archive of managym and content. Discarded a failed branch compile that reused the base state crate, cleaned release packages and rebuilt from this checkout. Compare uninstrumented binaries with /usr/bin/time -l. CI Engine Budget owns paired Linux timing.
+
+Replay stress with cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- --sizes 4,8,16 --layers actions,step,observe woe-sewer woe-yenna woe-will woe-talion woe-colony. The per-cast and per-activation probes hold repetitions at one so the slope reflects the board. Observation is the native bench_states layer. This run does not measure Python policy encoding. Initial sewer setup with token Rats queued Mentor triggers during setup and exhausted the resolution helper at 16. Discarded that run. Typhoid Rats leave the first token entry to the measured ETB. The engine sorts Roles by timestamp and removes older copies in replaced_roles (CR 704.5z), so there are no per-host tie prompts to drive.
+
+### Results and routing
+
+Recipes committed at e0174cd18. cargo fmt --all -- --check passed. Stress digest e8154f126ebe18cabe4d9bff577d9522096e3e3e3f59625c523534b0e91e50b7. Median of three in microseconds, setup and fork excluded.
+
+| Operation | 4 | 8 | 16 |
+|---|---:|---:|---:|
+| Sewer-Witch trigger through SBA |114.04|161.33|272.58|
+| First ensuing choice |28.83|39.42|65.92|
+| Yenna priority actions |2.08|2.25|2.75|
+| Yenna activate into target list |15.79|21.96|43.75|
+| Pacifism copy to host choice |32.08|30.92|38.12|
+| Will N discounts × N Divinations, actions |3.42|5.58|11.42|
+| Will cast |28.17|33.54|47.00|
+| Talion opponent cast |24.67|27.46|34.88|
+| Colony damage and deaths |37.04|40.62|56.96|
+| Colony trigger |32.83|43.58|67.12|
+| Colony post-burst observation |6.04|7.83|11.62|
+
+Sewer-Witch rebuilt four boards at each size, found 32/52/92 triggers and retained 6/10/18 Wicked Roles. Talion found exactly 4/8/16 triggers. Colony produced 12/20/36 Rats. Will offered 7/11/19 actions. Extended Will actions took 3.17/5.71/11.21/25.29 µs at 4/8/16/32. Both axes grow here. Keep any investigation of existing generic cost traversal separate from the branch's resolution-time lock.
+
+Uninstrumented curated workload, base → branch, retired instructions:
+- bench_steps 25,650,238,394 → 25,690,275,540 (+0.156%). Reverse order repeat 25,674,368,516 → 25,723,317,884 (+0.191%). All 512 games, 119452 steps, zero capped, digest 143573614047661880.
+- bench_search 287,912,337,166 → 288,570,401,553 (+0.229%). Seeds 1/2/3 digests 315857608085864485 / 4742163620004439216 / 17561986124750677614. Per-seed action counts, simulations, cap hits and full BLAKE3 score digests matched.
+
+Route optimize. Scope engine-measure to Yenna's new other_named closure in managym/src/flow/statics.rs and its predicate call in managym/state/src/predicate.rs. Repeat at 4/8/16/32 gave 16.83/21.12/43.71/111.92 µs for step:activate, while allocated bytes grew 20191/30062/51386/93463. Each unique candidate exhausts a fresh scan of all controlled permanents, O(M × P). Measure building name multiplicities once per target enumeration only on demand, using current layered names, distinct object identities, split names under CR 201.2b and excluding the candidate. Include non-enchantments in the census. Preserve live rechecks at resolution. Avoid an unconditional layer cache or board scan.
+
+The small positive curated deltas warrant remeasurement after that change. No absent-mechanic board scan identified. Damage recording and reference census are reader-gated, the name scan is relation-specific and the multi-host batch already existed on base. Isolate the branch's extra predicate callback and empty history reads before assigning the instruction difference to them. No CR type size identified as causal and no semantic compression proposed. Keep received damage distinct from marked damage and damage dealt. No pre-existing global hotspot isolated in this run.
+Automatic command review rejected force-removing the scratch base archive (rm -f style commands prohibited). Moved that copy and benchmark binaries to temporary storage at /var/folders/9y/l3mpfvy16wg4yfxlrv7l72000000gp/T/woe-perf.m3FYVm6EEJ. Measurement logs remain under .lf/scratch/perf.

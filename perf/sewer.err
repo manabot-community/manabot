@@ -1,0 +1,10 @@
+
+thread 'main' (151229779) panicked at examples/bench_states.rs:2340:5:
+never reached the final resolution pass
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+   1: core::panicking::panic_fmt
+   2: bench_states::before_resolution
+   3: bench_states::woe_roles::checkpoints
+   4: bench_states::main
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
