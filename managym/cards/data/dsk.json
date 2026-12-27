@@ -1321,6 +1321,60 @@
     "text_box": "Counter target spell unless its controller pays {2}. If they do, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
   },
   {
+    "key": "dsk.doomsday_excruciator",
+    "scryfall_id": "50f9cecb-0ff7-4837-a8c5-4af394834e2c",
+    "name": "Doomsday Excruciator",
+    "mana_cost": "{B}{B}{B}{B}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Demon"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "WasCast",
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"}
+          },
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachPlayer",
+              "effects": [
+                {
+                  "effect": "Move",
+                  "face_down": true,
+                  "what": {
+                    "LibraryTop": {
+                      "value": "Arithmetic",
+                      "op": "Max",
+                      "left": 0,
+                      "right": {
+                        "value": "Arithmetic",
+                        "op": "Sub",
+                        "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
+                        "right": 6
+                      }
+                    }
+                  },
+                  "to": "Exile"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, if it was cast, each player exiles all but the bottom six cards of their library face down.\nAt the beginning of your upkeep, draw a card."
+  },
+  {
     "key": "dsk.drag_to_the_roots",
     "scryfall_id": "46f46095-6479-46b0-9e59-194d83f86a46",
     "name": "Drag to the Roots",

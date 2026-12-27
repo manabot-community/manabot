@@ -8097,3 +8097,99 @@ mod face_down_and_room_creatures {
         assert_eq!(counters(&s, second), 1);
     }
 }
+
+mod doomsday_excruciator {
+    use super::*;
+    use crate::support::game::move_card;
+    use managym::state::game_object::ObjectId;
+
+    fn library(s: &Scenario, seat: usize) -> Vec<ObjectId> {
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(seat))
+            .to_vec()
+    }
+
+    fn shrink_library(s: &mut Scenario, seat: usize, to: usize) {
+        while s.zone_size(seat, ZoneType::Library) > to {
+            let top = library(s, seat)[s.zone_size(seat, ZoneType::Library) - 1];
+            move_card(s, top, ZoneType::Graveyard);
+        }
+    }
+
+    fn bottom_six(s: &Scenario, seat: usize) -> Vec<ObjectId> {
+        let all = library(s, seat);
+        all[..all.len().min(6)].to_vec()
+    }
+
+    /// Each player keeps exactly the bottom six cards, in order; the rest go
+    /// to exile and the exiled cards are hidden from both seats.
+    #[test]
+    fn exiles_all_but_the_bottom_six_face_down_for_each_player() {
+        let mut s = five_color_setup(&["Doomsday Excruciator", "Gray Ogre"]);
+        let card = move_to_hand(&mut s, "Doomsday Excruciator");
+        s.set_player_mana_pool(0, "BBBBBB");
+        let before = [bottom_six(&s, 0), bottom_six(&s, 1)];
+        let sizes = [
+            s.zone_size(0, ZoneType::Library),
+            s.zone_size(1, ZoneType::Library),
+        ];
+        assert!(sizes[0] > 8 && sizes[1] > 8);
+        let exiled = [
+            s.zone_size(0, ZoneType::Exile),
+            s.zone_size(1, ZoneType::Exile),
+        ];
+        cast_card(&mut s, card);
+        settle(&mut s);
+        for seat in 0..2 {
+            assert_eq!(s.zone_size(seat, ZoneType::Library), 6);
+            assert_eq!(bottom_six(&s, seat), before[seat]);
+            assert_eq!(
+                s.zone_size(seat, ZoneType::Exile) - exiled[seat],
+                sizes[seat] - 6,
+                "seat {seat}"
+            );
+        }
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let view = Observation::for_player(s.game(), viewer);
+            let exile: Vec<_> = view
+                .agent_cards
+                .iter()
+                .chain(view.opponent_cards.iter())
+                .filter(|card| card.zone == ZoneType::Exile)
+                .collect();
+            assert!(exile.iter().all(|card| card.face_down), "viewer {viewer:?}");
+        }
+    }
+
+    /// CR 603.4: only the cast Doomsday Excruciator triggers.
+    #[test]
+    fn does_nothing_when_it_enters_without_being_cast() {
+        let mut s = five_color_setup(&["Doomsday Excruciator"]);
+        let card = move_to_hand(&mut s, "Doomsday Excruciator");
+        let sizes = [
+            s.zone_size(0, ZoneType::Library),
+            s.zone_size(1, ZoneType::Library),
+        ];
+        crate::support::play::move_and_settle(&mut s, card, ZoneType::Battlefield);
+        assert_eq!(s.zone_size(0, ZoneType::Library), sizes[0]);
+        assert_eq!(s.zone_size(1, ZoneType::Library), sizes[1]);
+    }
+
+    /// [2024-09-20] A player with six or fewer cards exiles none.
+    #[test]
+    fn a_library_of_six_or_fewer_is_untouched() {
+        let mut s = five_color_setup(&["Doomsday Excruciator", "Gray Ogre"]);
+        let card = move_to_hand(&mut s, "Doomsday Excruciator");
+        s.set_player_mana_pool(0, "BBBBBB");
+        shrink_library(&mut s, 0, 6);
+        shrink_library(&mut s, 1, 3);
+        let before = [library(&s, 0), library(&s, 1)];
+        cast_card(&mut s, card);
+        settle(&mut s);
+        assert_eq!(library(&s, 0), before[0]);
+        assert_eq!(library(&s, 1), before[1]);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
+    }
+}
