@@ -1,0 +1,227 @@
+# BLB 1 — Bloomburrow enchantments, artifacts, lands and planeswalkers (30 cards)
+
+- **Task:** 716728 (`BLB 1 — Bloomburrow enchantments, artifacts, lands and planeswalkers (30 cards)`)
+- **Synced base:** `8299d4e7e` (fresh `main` at planning; 175 BLB cards already admitted, 0 of the 30 assigned IDs admitted yet)
+- **Batch inventory:** `.lf/scratch/batch.tsv` (30 assigned Oracle IDs, 0 already admitted, 0 blocked, 0 cross-engine refactors)
+- **Host & build locks (required on `mini-heart`):**
+  - Wrap every native Cargo/Maturin build in exact lock order:
+    `/usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1`
+  - Use `uv run`, `sccache`, and local Scryfall snapshot `/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz`.
+  - Release locks before running test binaries; use `--test-threads 2` and `perl -e 'alarm 285; exec @ARGV' --` for bounded execution.
+- **Target sets / card test roots:**
+  - `blb` (27 cards): `managym/cards/data/blb.json`, `managym/cards/tests/cards/blb.rs` (`--test a_c`, filter `blb::`)
+  - `eld` (1 card: Charmed Sleep): `managym/cards/data/eld.json`, `managym/cards/tests/cards/eld.rs` (`--test d_g`, filter `eld::`)
+  - `iko` (1 card: Colossification): `managym/cards/data/iko.json`, `managym/cards/tests/cards/iko.rs` (`--test h_l`, filter `iko::`)
+  - `m11` (1 card: Sword of Vengeance): `managym/cards/data/m11.json`, `managym/cards/tests/cards/m11.rs` (`--test m`, filter `m11::`)
+  - Tokens (2 new BLB printed tokens): `managym/cards/data/tokens.json` (`token.sword` `bb1e78e6-a9e7-48a4-9231-61fb331c5837`, `token.wall_0_4_w_defender` `229a41de-91dd-4696-bfc1-10d702787c3e`; note existing `token.wall_0_4_defender` is colorless, while Builder's Talent creates a white 0/4 Wall)
+- **Limited closure:** BLB is not yet complete after this batch (remaining BLB creatures/sorceries belong to sibling Tasks and there is no `blb` collation yet), so Limited closure does not run in this Task.
+
+## Shared mechanisms
+
+### 1. Named supply counter (`CounterKind::Supply`)
+- **Precedents:**
+  - **Phase:** generic typed counter enum in `crates/engine/src/types/counter.rs` (no special-case supply behavior).
+  - **Forge:** `CounterType.SUPPLY` in `forge-gui/res/cardsfolder/s/stocking_the_pantry.txt` (`T:Mode$ CounterAddedOnce | CounterType$ P1P1 | ValidSource$ You | ValidCard$ Creature.YouCtrl`, `Cost$ 2 SubCounter<1/SUPPLY>`).
+  - **XMage:** `CounterType.SUPPLY` in `Mage.Sets/src/mage/cards/s/StockingThePantry.java` (`StockingThePantryTriggeredAbility` on `CountersAddedEvent`, `RemoveCountersSourceCost`).
+- **CR rule & noun:** CR 122.1 (counter; no intrinsic rules meaning of its own, named by Stocking the Pantry).
+- **Single owner:** `CounterKind` in `managym/state/src/permanent.rs` (sparse counter map on permanents; append `Supply` at the end of `CounterKind` to preserve all existing ordinals and learning-token IDs).
+- **Managym choice:** Append `CounterKind::Supply` (`"supply"`) with `ALL`, `name()`, `from_name()`, and `CatalogBin` / serialization support. Stocking the Pantry composes `TriggerCondition::PutsCountersOn { who: You, kind: Some(PlusOnePlusOne), subject: Matching(controlled_by: You, card_type: Creature), per: Object }` with `PaymentCost::RemoveCounters { from: This, kind: Some(Supply), count: 1 }`.
+- **Consumer projection:** Flows automatically through existing sparse counter fact rows in `Observation`, `PolicyInput`, `text_observation`, and `Academy` without adding columns or changing frozen observation layouts. Verify `record_vocabulary` / `observability` / `test_input_readings.py`.
+- **Rust fixture scenarios:**
+  - Putting two +1/+1 counters on one creature you control in one event adds 1 supply counter; putting one +1/+1 counter on each of two creatures you control simultaneously adds 2 supply counters (once per creature, CR 603.2c).
+  - Opponent putting a +1/+1 counter on your creature does NOT trigger ("Whenever you put...").
+  - You putting a non-+1/+1 counter (e.g. stun/oil) or putting a +1/+1 counter on an opponent's creature does NOT trigger.
+  - Entry counters on a creature entering under your control DO trigger (CR 122.6).
+  - Removing a supply counter + paying `{2}` draws a card; unactivatable at 0 supply counters.
+
+### 2. Entry-time characteristics for `PermanentsEnteredThisTurn` (`TurnState.entered_characteristics`)
+- **Precedents:**
+  - **Phase:** `crates/engine/src/game/ledger.rs` records immutable per-event ledger entries with resolved facts at event time rather than mutating history on later layer changes.
+  - **Forge:** `ThisTurnEntered_Battlefield` (`forge-gui/res/cardsfolder/l/lilypad_village.txt`) evaluates `CardLKI` captured when the permanent entered the battlefield (`ZoneChange` event LKI).
+  - **XMage:** `Mage/src/main/java/mage/watchers/common/PermanentsEnteredBattlefieldWatcher.java` stores `perm.copy()` at `ENTERS_THE_BATTLEFIELD` with comment `"copy needed because attributes like color could be changed later"`, queried by `Mage.Sets/src/mage/cards/l/LilypadVillage.java`.
+- **CR rule & noun:** CR 603.6a / CR 400.7 / Lilypad Village WotC ruling (`9eea6b7fb250`): whether a permanent matching a predicate entered the battlefield under a player's control this turn depends on the permanent's characteristics **at the moment it entered**, regardless of whether it later left the battlefield, changed controllers, or lost those types/subtypes. Contrast with CR 608.2h / Oakhollow Village WotC ruling (`9e1c744f242e`): targeting or affecting permanents that "entered this turn" checks their **current** battlefield characteristics at resolution via `CardPredicate.entered_this_turn`.
+- **Single owner:** `TurnState` in `managym/src/flow/turn.rs` (already owns `entered_this_turn: EcoVec<(ObjectId, PlayerId)>` and `HistoryMask::ENTERED_PERMANENTS`), read exclusively through `Game::matching_entries` in `managym/src/flow/value.rs`.
+- **Managym choice:** Add cold `entered_characteristics: Option<Arc<Vec<(ObjectId, LastKnownCharacteristics)>>>` (8 bytes inline, CoW on fork, `#[serde(skip_serializing_if = "Option::is_none")]`, cleared at turn start, included in `CanonicalTurn` with `skip_serializing_if = "<[_]>::is_empty"`) on `TurnState`. Populate it in `zones.rs` right when `record_entered` runs (after `entry_modifications` and entry copy/counters are installed) **only when `self.history_reads(HistoryMask::ENTERED_PERMANENTS)` is true**, so ordinary matches and all existing conformance/w17 receipts have zero overhead and zero digest drift. In `Game::matching_entries`, if `turn.entered_characteristics` has an entry snapshot for `object`, evaluate `self.lki_matches_predicate(entry_lki, predicate, asker)` instead of `recorded_object_matches_predicate`. Keep `CardPredicate.entered_this_turn` reading live `characteristics()` for Oakhollow Village. Verify `size_of::<GameState>() <= 4096` and `size_of::<TrackedState>() <= 4136`.
+- **Consumer projection:** Entered permanents are public battlefield history (no hidden info). `HistoryMask::ENTERED_PERMANENTS` already maps to `TextTerm::EnteredThisTurn` in `policy_input/coverage.rs`; `Observation`, `PolicyInput`, `text_observation`, and `Academy` project the resulting legal activation offer of Lilypad Village and preserve exact state across forks/replays via `CanonicalTurn`.
+- **Rust fixture scenarios:**
+  - Lilypad Village (`9eea6b7fb250`): Frog enters under your control, then (a) dies, (b) is stolen by Kitnap, or (c) is turned into a colorless Food artifact by Sugar Coat — Lilypad Village's `{U}, {T}: Surveil 2` remains activatable in all three cases.
+  - Negative case: Bear enters under your control and later gains Frog subtype (e.g. changeling / type-grant) — Lilypad Village does NOT unlock (no Bird/Frog/Otter/Rat entered), whereas Oakhollow Village (`9e1c744f242e`) DOES put a +1/+1 counter on that Bear-now-Frog at resolution.
+  - Fork & replay parity: state digest and legal actions match after fork/replay when a Frog entered and was Sugar Coated.
+
+### 3. Creature-tap mana payment on activated abilities (`creatures_pay_mana`)
+- **Precedents:**
+  - **Phase:** `crates/engine/src/game/mana_payment.rs` models convoke stand-in units (`ManaUnit::convoke_payment`) restricted to spells (`ConvokeMode::Convoke`); no precedent for non-convoke activation creature-tap mana payment.
+  - **Forge:** `TapCreaturesForMana$ True` in `forge-gui/res/cardsfolder/h/heirloom_epic.txt` on the `AB$ Draw | Cost$ 4 T` activated ability.
+  - **XMage:** No `HeirloomEpic.java` precedent yet; `ConvokeAbility` (`Mage/src/main/java/mage/abilities/keyword/ConvokeAbility.java`) handles CR 702.51 spell convoke as an `AlternateManaPaymentAbility` after the mana-ability window closes (`CR 601.2g-h`).
+- **CR rule & noun:** CR 602.2b + CR 601.2f–h + CR 118.9 / Heirloom Epic rulings (`08dd82f155a2`, `71faf2717c63`, `87378af5e1cd`): an activated ability's alternative mana-payment rule ("For each mana in this ability's activation cost, you may tap an untapped creature you control rather than pay that mana"). Distinct from **Convoke** (CR 702.51: spell-only static keyword, colored pips require matching creature color, cannot pay `{C}`, records `Toward::Convoke`) and **Waterbend** (CR 701.67: taps artifacts or creatures for generic mana only, emits `KeywordAction::Waterbend`).
+- **Single owner:**
+  - Definition: `ActivatedAbilityDefinition.creatures_pay_mana: bool` (`#[serde(skip_serializing_if = "std::ops::Not::not")]` in `managym/state/src/card.rs`, preserving all existing card digests).
+  - Receipt purpose: `Toward::CreatureMana` appended to `Toward` in `managym/state/src/payment.rs` (`is_counted_tap() == false`, distinct from `Toward::Convoke` and `Toward::Waterbend`).
+  - Runtime payment help: `Help.creatures_pay_mana: bool` (`#[serde(skip_serializing_if = "std::ops::Not::not")]` in `managym/src/flow/payment.rs`), wired through the single direct-tap authority `Game::help_taps` / `Game::tap_payments` / `Game::mark_help_taps` in `managym/src/flow/mana/help.rs`, `tap_obligations` / `Taps` in `managym/src/flow/mana.rs` & `matcher.rs`, and coupled-board feasibility in `managym/src/flow/mana/coupled.rs`.
+- **Managym choice:** Keep `ActivatedAbilityDefinition.waterbend: bool` untouched for digest stability and add omitted-by-default `creatures_pay_mana: bool`. In `Game::cost_components`, when `ability.creatures_pay_mana`, set `help.creatures_pay_mana = true` (after cost increases/reductions at CR 601.2f). In `help.rs` and `matcher.rs`, any untapped creature you control (including summoning-sick creatures — tapping is not `{T}`!) may pay `{1}` or any single owed mana pip (colored, colorless `{C}`, hybrid, Phyrexian mana) in the activation cost, at most once per mana in the finalized activation cost, after the mana-ability window closes (CR 601.2g–h: tapping a mana dork for mana taps it before paying costs, and sacrificing a creature to a mana ability removes it before paying costs, so neither can also be tapped as a creature payment). Route `activation_operation_payable` and `can_pay_announced_activation` through the helped payment model when `ability.creatures_pay_mana` is true (fast path unaffected for all other abilities).
+- **Consumer projection:**
+  - `PolicyInput`: `public_cost_component` / `tap_payment` project `Help { creatures_pay_mana: true }` and `Toward::CreatureMana` via existing `CostComponent::Mana` / `TapPayment` program token paths; register in `record_vocabulary.rs` and verify `observability` + `test_effect_vocabulary.py` + `test_input_readings.py`.
+  - `Observation` / `DecisionView` / `DecisionContext` / `text_observation` / `Academy`: `decision_context.rs` already opens help-payment context when `!payment_help.is_empty()`; update `ability_description.rs`, `effect_execution.rs`, and `flow/action.rs` to describe `"For each mana in this ability's activation cost, you may tap an untapped creature you control rather than pay that mana"` and label tap actions cleanly (never reusing `"convoke"` or `"waterbend"`).
+- **Rust fixture scenarios:**
+  - Pay `{4}` with 4 untapped creatures (including summoning-sick creatures, `08dd82f155a2`), or mixed mana + creatures (e.g. 2 mana + 2 creatures), or 4 mana + 0 creatures.
+  - Cannot tap noncreature artifacts (unlike waterbend/improvise) and cannot tap already-tapped creatures or Heirloom Epic itself (unless animated into a creature — wait: `{T}` taps Heirloom Epic as part of cost, so it is reserved and cannot also tap for mana!).
+  - Cost modifier interaction (`71faf2717c63`): cost reduction (e.g. `{2}` less -> at most 2 creatures tapped) and cost increase (e.g. `{1}` more -> up to 5 creatures tapped); cannot tap more creatures than mana in the finalized cost.
+  - Mana-ability coupling (`87378af5e1cd`): activating a mana dork's `{T}` mana ability (or sacrificing a creature to a mana ability like Ashnod's Altar / Skirk Prospector) consumes that creature during CR 601.2g, so it cannot also be tapped to pay Heirloom Epic's cost; solver accurately rejects unpayable boards where the same creature would be double-counted.
+  - Sorcery-speed restriction enforced; does NOT trigger convoke or waterbend listeners (`Toward::CreatureMana`).
+  - Complete offer/action order, `PolicyInput` (both card-frame layouts), `text_observation`, fork & replay parity.
+
+## Slices
+
+### `slice-1` — 14 composing artifacts, auras, equipment, lands, enchantments
+- **Cards (14):**
+  - `blb` (`managym/cards/data/blb.json`, `managym/cards/tests/cards/blb.rs`, `--test a_c`, filter `blb::`):
+    1. `blb.bumbleflowers_sharepot` — Bumbleflower's Sharepot (ETB `token.food`; `{5}, {T}, Sacrifice: Destroy target nonland permanent`, sorcery)
+    2. `blb.carrot_cake` — Carrot Cake (`AnyOf([ETB(This), Sacrificed(You, This)])` -> `token.rabbit` + `Scry(1)`; Food sac ability; ruling `94adf04fb0db`: triggers on own ability or forage/other sac)
+    3. `blb.feather_of_flight` — Feather of Flight (`Flash`, `Enchant creature`, ETB draw 1, `+1/+0` & `flying`)
+    4. `blb.fountainport_bell` — Fountainport Bell (ETB `May` search basic land, reveal, `ShuffleAndPlace` on top; `{1}, Sac: Draw 1`)
+    5. `blb.heaped_harvest` — Heaped Harvest (`AnyOf([ETB(This), Sacrificed(You, This)])` -> `May` search basic land to battlefield tapped + shuffle; Food sac; ruling `88f2a9569a17`: triggers on any sac)
+    6. `blb.hidden_grotto` — Hidden Grotto (ETB `Surveil(1)`; `{T}: Add {C}`; `{1}, {T}: Add any color`)
+    7. `blb.hoarders_overflow` — Hoarder's Overflow (`AnyOf([ETB(This), Expend(4)])` -> put `stash` counter; `{1}{R}, Sac: Discard hand, draw = LKI stash counters`)
+    8. `blb.short_bow` — Short Bow (`+1/+1`, `reach`, `vigilance`; `Equip {1}`)
+    9. `blb.sinister_monolith` — Sinister Monolith (`BeginningOf(Combat, You)`: each opponent loses 1, you gain 1; ruling `295aa79a78ff`: triggers with no creatures; `{T}, Pay 2 life, Sac: Draw 2`, sorcery)
+    10. `blb.tangle_tumbler` — Tangle Tumbler (Vehicle 6/6, `vigilance`; `{3}, {T}: +1/+1 counter on target creature`; `Tap(2, token: true)`: becomes artifact creature until EOT; ruling `aa2fe6af1295`: summoning-sick creature tokens and noncreature tokens like Food can pay)
+    11. `blb.war_squeak` — War Squeak (`Enchant creature`; ETB target opponent creature `CantBlock` this turn; `+1/+1` & `haste`)
+  - `eld` (`managym/cards/data/eld.json`, `managym/cards/tests/cards/eld.rs`, `--test d_g`, filter `eld::`):
+    12. `eld.charmed_sleep` — Charmed Sleep (`Enchant creature`, ETB tap attached, attached doesn't untap during controller's untap step)
+  - `iko` (`managym/cards/data/iko.json`, `managym/cards/tests/cards/iko.rs`, `--test h_l`, filter `iko::`):
+    13. `iko.colossification` — Colossification (`Enchant creature`, ETB tap attached, `+20/+20`; ruling `0a98f1005f2f`: can enchant already-tapped creature and still grants +20/+20)
+  - `m11` (`managym/cards/data/m11.json`, `managym/cards/tests/cards/m11.rs`, `--test m`, filter `m11::`):
+    14. `m11.sword_of_vengeance` — Sword of Vengeance (`+2/+0`, `first strike`, `vigilance`, `trample`, `haste`; `Equip {3}`)
+- **Non-trivial Forge/XMage & ruling scenarios to test:**
+  - Carrot Cake / Heaped Harvest: sacrificing via Food ability AND via an external sacrifice/forage effect both trigger ETB/sac trigger; LKI & declined `May` search still shuffles only if searched.
+  - Fountainport Bell: declining `May` does not shuffle; searching and failing to find still shuffles; finding a basic land reveals it and places it on top after shuffling (`ShuffleAndPlace`, CR 701.24b).
+  - Hoarder's Overflow: expend 4 counts actual mana spent (discounts/increases), sees mana spent earlier in the turn before entry (so casting a 5-mana spell doesn't trigger after entry), fires at most once per turn, and sacrifice reads LKI stash counters (even when 0 -> discards hand and draws 0).
+  - Tangle Tumbler: tapping noncreature tokens (Food/Treasure) and summoning-sick creature tokens both animate it; retains Vehicle subtype and vigilance; nontoken creatures cannot pay.
+- **Focused Cargo checks (under locks for build):**
+  - `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`
+  - `cargo test -p managym-cards --test a_c --test d_g --test h_l --test m` (filtered to new tests)
+- **Deleted symbols:** None.
+
+### `slice-2` — 13 composing Classes, Gift, Food-transform Aura, Graveyard Play, Typal Mana & Reflexive Cast
+- **Tokens (2 new printed BLB tokens in `managym/cards/data/tokens.json`):**
+  - `token.sword` (`scryfall_id: "bb1e78e6-a9e7-48a4-9231-61fb331c5837"`, colorless Artifact — Equipment, `"Equipped creature gets +1/+1"`, `Equip {2}`)
+  - `token.wall_0_4_w_defender` (`scryfall_id: "229a41de-91dd-4696-bfc1-10d702787c3e"`, white 0/4 Creature — Wall with `defender`)
+- **Cards (13, all `blb` — `managym/cards/data/blb.json`, `managym/cards/tests/cards/blb.rs`, `--test a_c`, filter `blb::`):**
+  1. `blb.blacksmiths_talent` — Blacksmith's Talent (Class: ETB `token.sword`; L2 `{2}{R}` BoC attach target Equipment you control to up to one target creature you control; L3 `{3}{R}` during your turn equipped creatures you control have double strike and haste; rulings `404bef1870aa` & `c2411b16fbdc`: illegal target does nothing / both illegal fizzles / already attached does nothing / 0 creature target does nothing / opponent-controlled Equipment still counts as equipped)
+  2. `blb.builders_talent` — Builder's Talent (Class: ETB `token.wall_0_4_w_defender`; L2 `{W}` batched noncreature, nonland permanents you control enter -> +1/+1 counter on target creature you control; L3 `{4}{W}` `BecomesClassLevel(3)` return target noncreature, nonland permanent card from your graveyard to battlefield)
+  3. `blb.festival_of_embers` — Festival of Embers (`PlayPermission` from own GY during your turn for instant/sorcery with `additional_costs: [Life(1)]`; `GraveyardInstead` own cards & tokens -> exile; `{1}{R}`: sac; rulings `271f345401b3`, `5ff46c486e48`, `61a5c09cf750`, `f2df0fa1bc79`: own sac exiles itself, destroyed by spell exiles Festival first then spell hits GY, prevents own death triggers, discard still fires discard/madness triggers & finds card in exile)
+  4. `blb.gossips_talent` — Gossip's Talent (Class: L1 creature ETB -> surveil 1; L2 `{1}{U}` whenever you attack -> target attacking creature power <= 3 can't be blocked this turn; L3 `{3}{U}` combat damage to player -> may exile & return under owner's control; rulings `4c6d287740fa`, `602a8ccdca75`, `ca7160fe6114`: pump to 4+ before resolution fizzles, pump to 4+ after resolution stays unblockable, per-creature triggers ordered independently, double-strike creature flickered in first-strike damage step leaves combat and deals no regular combat damage, token exiled ceases to exist)
+  5. `blb.kitnap` — Kitnap (`Gift a card`; `Enchant creature`; ETB tap enchanted creature + `If(Not(GiftPromised))` 3 stun counters; you control enchanted creature)
+  6. `blb.lupinflower_village` — Lupinflower Village (`{T}: Add {C}`; `{T}: Add {W}` creature-spell only; `{1}{W}, {T}, Sac`: look at top 6, reveal Bat/Bird/Mouse/Rabbit to hand, rest bottom random)
+  7. `blb.mudflat_village` — Mudflat Village (`{T}: Add {C}`; `{T}: Add {B}` creature-spell only; `{1}{B}, {T}, Sac`: return target Bat/Lizard/Rat/Squirrel card from GY to hand)
+  8. `blb.oakhollow_village` — Oakhollow Village (`{T}: Add {C}`; `{T}: Add {G}` creature-spell only; `{G}, {T}`: +1/+1 counter on each Frog/Rabbit/Raccoon/Squirrel you control that entered this turn; ruling `9e1c744f242e`: Bear that entered this turn and later gained Frog gets counter)
+  9. `blb.patchwork_banner` — Patchwork Banner (`AsEntersChoose(CreatureType)`; chosen-type creatures you control get +1/+1; `{T}: Add any color`; ruling `732288e6f4fb`: only valid creature types offered)
+  10. `blb.starforged_sword` — Starforged Sword (`Gift a tapped Fish`; ETB `intervening_if: GiftPromised` attach to target creature you control; `+3/+3` & loses flying; `Equip {3}`; rulings `2dca30af631b`, `d3fce4aa2cce`, `f53da576e364`: later flying grant wins by timestamp, earlier conditional "flying while attacking" still lost by attachment timestamp, can attach to non-flier)
+  11. `blb.sugar_coat` — Sugar Coat (`Flash`, `Enchant creature or Food`; `SetTypes { types: [Artifact], subtypes: [Food] }`, `SetColors: []`, `LoseAllAbilities`, `GrantActivated(FoodSac)`; rulings `6401feeac672`, `8f554093952d`: unattaches Equipment, sends non-Food-enchanting Auras to GY, Sugar Coat stays attached, keeps name/mana cost/MV/nontoken status, strips non-Food artifact subtypes too)
+  12. `blb.three_tree_city` — Three Tree City (Legendary Land; `AsEntersChoose(CreatureType)`; `{T}: Add {C}`; `{2}, {T}: AddOneColorManaValue` = count of chosen-type creatures you control; ruling `861b06038ad3`: only single valid creature types offered; count 0 adds 0 mana; solver/mana payment handles `{2}, {T}` activation cleanly)
+  13. `blb.wishing_well` — Wishing Well (`{T}` sorcery: put coin counter on this; `If(CountersPut)` -> `WhenYouDo` target instant/sorcery in own GY with `exact_mana_value: Counters(This, Coin)` -> `MayCast` free with `LeaveStack::ExileInsteadOfGraveyard`; ruling `abf0acf623dd`: cast during resolution ignoring timing, cannot wait, bounced spell goes to hand instead of exile, Solemnity/departure preventing coin counter prevents reflexive trigger)
+- **Focused Cargo checks:**
+  - `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`
+  - `cargo test -p managym-cards --test a_c blb::`
+- **Deleted symbols:** None.
+
+### `slice-3` — Local primitive `CounterKind::Supply` + Stocking the Pantry
+- **Engine change:** Append `CounterKind::Supply` (`"supply"`) in `managym/state/src/permanent.rs` (+ any exhaustive match arms in `managym/state/` and `managym/src/`).
+- **Card (1):** `blb.stocking_the_pantry` (`managym/cards/data/blb.json`, `managym/cards/tests/cards/blb.rs`).
+- **Focused Cargo checks:**
+  - `cargo test -p managym-cards --test catalog --test observability`
+  - `cargo test -p managym-cards --test a_c blb::stocking_the_pantry`
+- **Deleted symbols:** None.
+
+### `slice-4` — Local primitive `TurnState.entered_characteristics` + Lilypad Village
+- **Engine change:**
+  - `managym/src/flow/turn.rs`: add cold `entered_characteristics: Option<Arc<Vec<(ObjectId, LastKnownCharacteristics)>>>` (8 bytes inline, CoW on fork, cleared on turn cleanup, skipped in serde when `None`).
+  - `managym/src/state/hash.rs`: include `entered_characteristics` in `CanonicalTurn` (`skip_serializing_if = "<[_]>::is_empty"`).
+  - `managym/src/flow/zones.rs` / `game.rs`: capture entry-time `LastKnownCharacteristics` into `entered_characteristics` when `self.history_reads(HistoryMask::ENTERED_PERMANENTS)`.
+  - `managym/src/flow/value.rs`: in `Game::matching_entries`, consult `entered_characteristics` via `lki_matches_predicate` when present.
+  - Rules tests in `managym/tests/rules/` covering entry-time vs current-time characteristics, fork/replay identity, and `size_of` ceilings.
+- **Card (1):** `blb.lilypad_village` (`managym/cards/data/blb.json`, `managym/cards/tests/cards/blb.rs`, ruling `9eea6b7fb250`).
+- **Focused Cargo checks:**
+  - `cargo test -p managym --test rules_tests` (focused filter)
+  - `cargo test -p managym-cards --test a_c blb::lilypad_village`
+  - `cargo test -p managym --test conformance_tests` (verify zero drift on existing receipts)
+- **Deleted symbols:** None.
+
+### `slice-5` — Local primitive `creatures_pay_mana` + Heirloom Epic + Final Handoff Checks
+- **Engine change:**
+  - `managym/state/src/card.rs`: add `#[serde(skip_serializing_if = "std::ops::Not::not")] pub creatures_pay_mana: bool` on `ActivatedAbilityDefinition`.
+  - `managym/state/src/payment.rs`: append `Toward::CreatureMana` (`is_counted_tap() == false`).
+  - `managym/src/flow/payment.rs`: add `#[serde(skip_serializing_if = "std::ops::Not::not")] pub creatures_pay_mana: bool` on `Help`; wire `cost_components` and `for_remaining_cost` / `keyworded`.
+  - `managym/src/flow/mana.rs`, `help.rs`, `matcher.rs`, `coupled.rs`: support creature taps paying any single owed mana pip (generic, colored, `{C}`, hybrid, Phyrexian mana) in the finalized activation cost after the mana-ability window closes (CR 601.2g–h), without double-counting mana-ability creatures or conflating with Convoke/Waterbend.
+  - Consumer projections: `managym/src/agent/ability_description.rs`, `effect_execution.rs`, `record_vocabulary.rs`, `flow/action.rs`, `policy_input/choices.rs` + tests in `managym/src/flow/mana/tests/manual_payment/` and `managym/src/policy_input/tests.rs`.
+- **Card (1):** `blb.heirloom_epic` (`managym/cards/data/blb.json`, `managym/cards/tests/cards/blb.rs`, rulings `08dd82f155a2`, `71faf2717c63`, `87378af5e1cd`).
+- **Deleted symbols:** None.
+- **Final Handoff Checks (after all 5 slices):**
+  1. Rebuild extension under locks: `/usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1 uv run python scripts/build_managym_extension.py`
+  2. Refresh printings & Scryfall fixture using local snapshot:
+     - `uv run python scripts/cards/refresh_printings.py "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`
+     - `uv run python scripts/refresh_card_fixture.py --bulk "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`
+  3. Update Oracle rulings ledgers (`blb.jsonl`, `iko.jsonl`; 80 total rulings across the 30 cards: 53 shared-hash + 27 new witnesses) and verify `scripts/rulings_census.py` + `scripts/judge_qa_census.py check`.
+  4. Rust handoff checks (pre-build under locks, run outside locks with `--test-threads 2`):
+     - `cargo fmt --all -- --check`
+     - `cargo clippy --workspace --all-targets`
+     - `cargo test -p managym --test conformance_tests`
+     - `cargo test -p managym-cards --lib printings::`
+     - `cargo test -p managym-cards --test catalog`
+     - `cargo test -p managym-cards --test observability`
+     - `cargo test -p managym --test rules_tests oracle_rulings`
+     - `cargo test -p managym --test rules_tests mechanic_rulings -- --nocapture`
+     - `cargo test -p managym --test rules_tests cr_citations`
+     - `cargo test -p managym-engine --lib state_edit`
+     - `cargo test -p managym-cards --test a_c --test d_g --test h_l --test m`
+     - `cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- coverage --cards "$cards" --seed 24301 --max-commands 128 ...`
+  5. Python handoff checks:
+     - `uv run --extra dev pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py -q`
+     - `uv run python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv`
+     - `uv run --no-project python scripts/rulings_census.py --set blb` (plus `--set iko` / whole-catalog)
+     - `uv run --no-project python scripts/judge_qa_census.py check`
+     - `uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q`
+     - `uv run --extra dev pytest tests/model/test_input_readings.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q`
+
+## Oracle rulings plan (80 WotC rulings total: 53 shared, 27 new)
+
+- **Shared-hash rulings (53):** reuse existing verified witnesses (where they directly test the exact shared rule) for Class levels (`tmt::class_levels_use_the_stack_and_track_each_permanent` + `db19495e8177` out-of-scope), Food subtype/multi-cost/flavor (`ltr::food_is_an_artifact_subtype_and_never_a_creature_type`, `eld::bake_into_a_pie_food_cannot_be_spent_for_two_costs`, `710aaf83f2a7` out-of-scope), Expend (`blb::expend_counts_final_payment_instead_of_mana_value`, `blb::bakersbane_duo_triggers_once_per_listener_at_committed_spell_payment`), Gift (`blb::instants::*`, `blb::into_the_flood_maw_*`, `blb::scrapshooter_*`, `4ece1b60cbfd` out-of-scope), Gossip's Talent flicker token/new-object (`hob::gone_fishing_*`, `blb::instants::parting_gust_*`), and Wishing Well free-cast X=0 / additional costs (`ecl::a_free_cast_*`).
+- **New card-specific witnesses (27, all in-scope — 0 new `out-of-scope`):**
+  - `blb.blacksmiths_talent`: `404bef1870aa` (L2 illegal target / both illegal / already attached), `c2411b16fbdc` (L3 opponent's Equipment still counts as equipped).
+  - `blb.carrot_cake`: `94adf04fb0db` (triggers on own Food sac and external/forage sac).
+  - `iko.colossification`: `0a98f1005f2f` (attaching to already-tapped creature still gives +20/+20).
+  - `blb.festival_of_embers`: `271f345401b3` (own sac exiles itself), `5ff46c486e48` (destroyed by spell exiles Festival then spell goes to GY), `61a5c09cf750` (blocks own dies triggers for cards & tokens), `f2df0fa1bc79` (discarded card still fires discard/madness triggers and is found in exile).
+  - `blb.gossips_talent`: `4c6d287740fa` (L2 pump before resolution fizzles vs pump after resolution stays unblockable), `602a8ccdca75` (L3 triggers per creature, ordered & resolved independently with per-trigger May), `ca7160fe6114` (L3 flickering double-striker removes it from combat before regular combat damage).
+  - `blb.heaped_harvest`: `88f2a9569a17` (triggers on sacrifice from any source, not just Food ability).
+  - `blb.heirloom_epic`: `08dd82f155a2` (summoning-sick creatures can tap to pay), `71faf2717c63` (cannot tap more than finalized cost; cost increases/reductions adjust cap), `87378af5e1cd` (creature tapped/sacrificed for a mana ability during CR 601.2g cannot also tap to pay cost).
+  - `blb.lilypad_village`: `9eea6b7fb250` (Bird/Frog/Otter/Rat leaving battlefield, changing controller, or losing creature types still unlocks activation).
+  - `blb.oakhollow_village`: `9e1c744f242e` (Bear entering this turn that later gains Frog receives +1/+1 counter at resolution).
+  - `blb.patchwork_banner`: `732288e6f4fb` (entry choice offers only valid creature types, never card types like artifact).
+  - `blb.sinister_monolith`: `295aa79a78ff` (beginning-of-combat trigger fires with zero creatures on board).
+  - `blb.starforged_sword`: `2dca30af631b` (flying granted after attach wins by timestamp), `d3fce4aa2cce` (conditional "flying while attacking" on creature still lost due to later attachment timestamp), `f53da576e364` (can attach to creature without flying).
+  - `blb.sugar_coat`: `6401feeac672` (stops being creature -> Equipment unattaches, non-Food Auras go to GY, Sugar Coat stays), `8f554093952d` (retains name, mana cost, MV, and nontoken status).
+  - `blb.tangle_tumbler`: `aa2fe6af1295` (summoning-sick creature tokens and noncreature tokens can pay animation tap cost).
+  - `blb.three_tree_city`: `861b06038ad3` (entry choice offers only single creature types, no multi-types, card types, or non-creature subtypes).
+  - `blb.wishing_well`: `abf0acf623dd` (cast occurs immediately during reflexive trigger resolution, ignoring sorcery timing, and cannot be delayed).
+
+## Stress shapes
+
+Boards from this batch that can grow offers, solver work, or layer/history scans (for `card-perf`):
+1. **Heirloom Epic (`blb.heirloom_epic`) — activation payment solver & manual payment offers:**
+   - **Step:** Priority legality check (`activation_operation_payable`) and payment choice step (`help_taps` / `coupled.rs`).
+   - **Growth axis:** `N` untapped creatures (including mana dorks and creatures with sacrifice mana abilities) alongside lands and activation cost modifiers; tests whether `creatures_pay_mana` causes combinatorial blowup in `help_taps` / `PaymentSearch` / `coupled.rs`.
+2. **Three Tree City (`blb.three_tree_city`) — variable-output `{2}, {T}` mana ability in mana solver:**
+   - **Step:** Priority cast/activation feasibility (`PaymentModel` / `coupled.rs`) when Three Tree City is untapped alongside `N` creatures of the chosen type and other lands.
+   - **Growth axis:** `N` matching creatures scaling `AddOneColorManaValue` output across 5 colors (and `0` creatures where `{2}, {T}` is net-negative).
+3. **Lilypad Village (`blb.lilypad_village`) — `TurnState.entered_characteristics` under mass token/permanent entry:**
+   - **Step:** `move_object_with_entry` / `record_entered` and `Game::matching_entries` / `CanonicalTurn` hashing & forks.
+   - **Growth axis:** `N` permanents entering in one turn (e.g. token makers, Scute Swarm / Rabbit tokens) while a card reading `HistoryMask::ENTERED_PERMANENTS` is in the match; verify CoW `Arc<Vec<_>>` keeps fork cost O(1) and `matching_entries` linear scan stays fast.
+4. **Festival of Embers (`blb.festival_of_embers`) — graveyard spell offers during your turn:**
+   - **Step:** Priority legal-action enumeration (`priority_cast_choices`).
+   - **Growth axis:** `N` distinct instant/sorcery cards in your graveyard with `additional_costs: [Life(1)]` and `GraveyardInstead` replacement active.
+5. **Tangle Tumbler (`blb.tangle_tumbler`) — `Tap(2, token: true)` candidate enumeration:**
+   - **Step:** Priority legality check and counted-tap payment choice.
+   - **Growth axis:** `N` distinct/interchangeable tokens on battlefield (verifying `counted_tap` fast path and interchangeability collapse).
+6. **Gossip's Talent Level 3 (`blb.gossips_talent`) & Stocking the Pantry (`blb.stocking_the_pantry`) — mass simultaneous triggers:**
+   - **Step:** Combat damage step (N creatures dealing combat damage -> N ordered `May` flicker triggers) and mass +1/+1 counter placement (e.g. Oakhollow Village / Cathars' Crusade -> N `PutsCountersOn` triggers).
+   - **Growth axis:** `N` creatures triggering simultaneously -> trigger-ordering offers and state-hash/fork cost.
