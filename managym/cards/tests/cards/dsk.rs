@@ -11503,6 +11503,68 @@ mod richer_rooms {
         assert_eq!(s.battlefield_permanents_named(0, "Cat Token").len(), 2);
     }
 
+    /// Mirror Room rulings (CR 603.2d): Fractured Realm adds a trigger instance
+    /// only. The devour counters (a replacement, CR 614.1c) and the as-enters
+    /// sacrifice choice (CR 614.12) happen once while the enters trigger fires twice.
+    #[test]
+    fn fractured_realm_doubles_the_enters_trigger_but_not_the_enters_replacement() {
+        use crate::support::{game::force_new_card_in_hand, play::cast_card};
+        let mut s = five_color_setup(&[MIRROR, "Famished Worldsire", "Forest"]);
+        cast(&mut s, MIRROR, SpellProfile::SplitRight);
+        settle(&mut s);
+        let land = put_onto_battlefield(&mut s, 0, "Forest");
+        s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        let worldsire = force_new_card_in_hand(&mut s, 0, "Famished Worldsire");
+        cast_card(&mut s, worldsire);
+        let mut asked = 0;
+        for _ in 0..60 {
+            if s.game().state.suspended_decision.is_some()
+                && s.game()
+                    .decision_context(PlayerId(0))
+                    .is_some_and(|c| c.stage == "as_enters_sacrifice")
+            {
+                asked += 1;
+                let card = crate::support::inspect::card_of(&s, land);
+                select_card(&mut s, card);
+                continue;
+            }
+            if s.game().state.stack_objects.len() >= 2
+                && !s
+                    .game()
+                    .state
+                    .stack_objects
+                    .iter()
+                    .any(|o| matches!(o, managym::state::stack_object::StackObject::Spell(_)))
+            {
+                break;
+            }
+            s.step_action(0);
+        }
+        assert_eq!(asked, 1, "the as-enters choice is made once");
+        let giant = s.battlefield_permanents_named(0, "Famished Worldsire")[0];
+        assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 3);
+        assert_eq!(s.game().state.stack_objects.len(), 2, "two enters triggers");
+    }
+
+    /// Mirror Room ruling (CR 603.3d): the doubled ability is not a copy, so
+    /// each instance chooses its own target.
+    #[test]
+    fn fractured_realm_gives_each_enters_trigger_its_own_target() {
+        use crate::support::play::enter_until_target;
+        let mut s = five_color_setup(&[MIRROR, "Flametongue Kavu", "Hill Giant"]);
+        cast(&mut s, MIRROR, SpellProfile::SplitRight);
+        settle(&mut s);
+        let a = put_onto_battlefield(&mut s, 1, "Hill Giant");
+        let b = put_onto_battlefield(&mut s, 1, "Hill Giant");
+        enter_until_target(&mut s, "Flametongue Kavu");
+        assert!(s.choose_target(Target::Permanent(a)));
+        reach_target(&mut s);
+        assert!(s.choose_target(Target::Permanent(b)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    }
+
     const THEATER: &str = "Dazzling Theater // Prop Room";
 
     fn room(s: &mut Scenario, profile: SpellProfile) {
