@@ -1296,6 +1296,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         out,
         &TriggerCondition::TurnedFaceUp {
             subject: TriggerSubject::This,
+            by: Actor::AnyPlayer,
         },
     );
     register_rules(

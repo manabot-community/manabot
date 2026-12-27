@@ -3430,7 +3430,7 @@ impl Game {
                         return Ok(());
                     }
                     FrameCompletion::TurnFaceUp(object) => {
-                        if self.turn_permanent_face_up(object) {
+                        if self.turn_permanent_face_up(object, frame.controller) {
                             self.process_game_events();
                         }
                         self.complete_announcement(Announcement::TurnFaceUp);

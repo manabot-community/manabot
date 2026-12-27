@@ -1180,7 +1180,7 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_permanent(*host);
             }
             GameEvent::PermanentTransformed { permanent }
-            | GameEvent::PermanentTurnedFaceUp { permanent }
+            | GameEvent::PermanentTurnedFaceUp { permanent, .. }
             | GameEvent::DoorUnlocked { permanent, .. }
             | GameEvent::ControlChanged { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::BlocksAssigned(assignments) => {

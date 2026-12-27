@@ -1280,8 +1280,15 @@ pub enum TriggerCondition {
         holds: Condition,
         condition: Box<TriggerCondition>,
     },
-    /// Match the face now showing (CR 708.8, 603.2).
-    TurnedFaceUp { subject: TriggerSubject },
+    /// Match the face now showing (CR 708.8, 603.2). `by` limits it to the
+    /// player who turned the permanent face up ("whenever you turn a
+    /// permanent face up"), which need not be its controller.
+    TurnedFaceUp {
+        subject: TriggerSubject,
+        #[author(default = Actor::AnyPlayer)]
+        #[serde(default, skip_serializing_if = "Actor::is_any")]
+        by: Actor,
+    },
     /// CR 709.5, 116.2k: "When you unlock this door" — the source's own door.
     UnlocksDoor { door: crate::permanent::RoomDoor },
     /// CR 709.5e: "Whenever you fully unlock a Room" — a door unlock that

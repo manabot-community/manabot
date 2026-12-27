@@ -3576,7 +3576,8 @@
         "Triggered": {
           "condition": {
             "when": "TurnedFaceUp",
-            "subject": {"Matching": {"whose": {"controlled_by": "You"}}}
+            "subject": {"Matching": {}},
+            "by": "You"
           },
           "program": [
             {"effect": "PutCounters", "on": "Triggering", "kind": "plus_one_plus_one", "amount": 1}

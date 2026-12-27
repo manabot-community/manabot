@@ -552,13 +552,18 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 subject_description(subject, attached)
             )
         }
-        TriggerCondition::TurnedFaceUp { subject } => {
+        TriggerCondition::TurnedFaceUp { subject, by } => {
             let when = if matches!(subject, TriggerSubject::This) {
                 "When"
             } else {
                 "Whenever"
             };
-            format!("{when} {} is turned face up", subject_description(subject, attached))
+            let subject = subject_description(subject, attached);
+            match by {
+                Actor::You => format!("{when} you turn {subject} face up"),
+                Actor::Opponent => format!("{when} an opponent turns {subject} face up"),
+                Actor::AnyPlayer => format!("{when} {subject} is turned face up"),
+            }
         }
         TriggerCondition::UnlocksDoor { .. } => "When you unlock this door".to_string(),
         TriggerCondition::FullyUnlocksRoom { who } => {

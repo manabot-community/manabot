@@ -2611,7 +2611,7 @@ impl Game {
 
     /// CR 708.8, 603.2. Check triggers on the revealed face, with the
     /// permanent's identity and continuous effects intact.
-    pub(super) fn turn_permanent_face_up(&mut self, object: ObjectId) -> bool {
+    pub(super) fn turn_permanent_face_up(&mut self, object: ObjectId, by: PlayerId) -> bool {
         let Some(id) = self.state.permanent_of(object) else {
             return false;
         };
@@ -2635,7 +2635,7 @@ impl Game {
         }
         self.renew_permanent_timestamp(id);
         self.refresh_control();
-        self.emit_trigger_event(GameEvent::PermanentTurnedFaceUp { permanent: id });
+        self.emit_trigger_event(GameEvent::PermanentTurnedFaceUp { permanent: id, by });
         true
     }
 

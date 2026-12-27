@@ -4616,7 +4616,7 @@ impl Game {
             Effect::TurnFaceUp { what } => {
                 for id in self.selected_permanents(what, frame) {
                     let object = self.live_permanent(id).object;
-                    self.turn_permanent_face_up(object);
+                    self.turn_permanent_face_up(object, frame.controller);
                 }
                 None
             }

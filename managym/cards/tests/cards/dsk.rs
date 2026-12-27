@@ -10561,14 +10561,10 @@ fn fear_of_failed_tests_draws_for_combat_damage() {
 fn friendly_ghost_pumps_any_creature() {
     let mut s = five_color_setup(&["Friendly Ghost", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    enter_until_target_ghost(&mut s);
+    crate::support::play::enter_until_target(&mut s, "Friendly Ghost");
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(creature_stats(&s, ogre), (4, 6));
-}
-
-fn enter_until_target_ghost(s: &mut Scenario) {
-    crate::support::play::enter_until_target(s, "Friendly Ghost");
 }
 
 #[test]
@@ -10950,6 +10946,33 @@ mod inquisitive_glimmer {
         assert_eq!(unlockable(&mut s, "1BB"), vec![RoomDoor::Left]);
     }
 
+    /// Every consumer prices the unlock after cost modifiers, and paying it
+    /// unlocks the door.
+    #[test]
+    fn the_reduced_unlock_is_labelled_and_paid_at_the_reduced_price() {
+        let mut s = room_with_glimmers(1);
+        s.set_player_mana_pool(0, "1B");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let labels = crate::support::inspect::offer_labels(&s);
+        assert!(
+            labels.iter().any(|l| l == "Unlock Unholy Annex for {1}{B}"),
+            "{labels:?}"
+        );
+        let mut s2 = room_with_glimmers(0);
+        s2.set_player_mana_pool(0, "2B");
+        s2.game_mut().scenario_refresh_priority().unwrap();
+        assert!(crate::support::inspect::offer_labels(&s2)
+            .iter()
+            .any(|l| l == "Unlock Unholy Annex for {2}{B}"));
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, Action::UnlockDoor { door: RoomDoor::Left, .. })
+        });
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0, "paid {{1}}{{B}} exactly");
+        assert_eq!(unlockable(&mut s, "2BB"), vec![RoomDoor::Right]);
+    }
+
     /// The reduction affects only generic mana (ruling 6b55988853b7): it never
     /// takes away a colored pip, however many Glimmers there are.
     #[test]
@@ -11042,6 +11065,35 @@ mod hauntwoods_shrieker {
         assert_eq!(counters_of(&s, inspector, CounterKind::PlusOnePlusOne), 2);
     }
 
+    /// CR 708.8: "you turn a permanent face up" follows the player who turned
+    /// it, "a permanent you control is turned face up" its controller.
+    #[test]
+    fn the_turning_player_and_the_controller_are_distinguished() {
+        let mut s = five_color_setup(&[
+            "Hauntwoods Shrieker",
+            "Gray Ogre",
+            "Growing Dread",
+            "Cryptid Inspector",
+        ]);
+        let shrieker = s.force_permanent_on_battlefield(0, "Hauntwoods Shrieker");
+        s.force_permanent_on_battlefield(0, "Growing Dread");
+        let mine = s.force_permanent_on_battlefield(0, "Cryptid Inspector");
+        let theirs = s.force_permanent_on_battlefield(1, "Cryptid Inspector");
+        let card = crate::support::game::pin_library_top(&mut s, 1, &["Gray Ogre"])[0];
+        let object = s.game_mut().manifest(card, PlayerId(1));
+        let target = s.game().lookup_current_permanent(object).unwrap();
+        s.set_player_mana_pool(0, "1G");
+        activate(&mut s, shrieker, 0);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle_answering_may(&mut s, true);
+        assert!(!s.game().state[object].is_face_down());
+        // Player 0 turned it face up, so only their Growing Dread triggers;
+        // player 1 controls it, so only their Inspector counts it.
+        assert_eq!(counters_of(&s, target, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters_of(&s, mine, CounterKind::PlusOnePlusOne), 0);
+        assert_eq!(counters_of(&s, theirs, CounterKind::PlusOnePlusOne), 2);
+    }
+
     /// Declining leaves the revealed creature face down.
     #[test]
     fn declining_leaves_the_creature_face_down() {
@@ -11062,9 +11114,12 @@ mod hauntwoods_shrieker {
     /// an effect; it is revealed and stays face down.
     #[test]
     fn an_instant_card_is_revealed_and_stays_face_down() {
-        let (mut s, object, _) = reveal("Lightning Bolt", &[], true);
+        let (mut s, object, _) = reveal("Lightning Bolt", &["Cryptid Inspector"], true);
         assert!(s.game().state[object].is_face_down());
         assert!(revealed(&mut s, object));
+        // Only the manifest entering counted; nothing was turned face up.
+        let inspector = permanent_named(&s, "Cryptid Inspector");
+        assert_eq!(counters_of(&s, inspector, CounterKind::PlusOnePlusOne), 1);
     }
 }
 

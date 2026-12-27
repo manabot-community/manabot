@@ -665,7 +665,7 @@ impl Game {
                     .collect::<Vec<_>>()
                     .join(" or ")
             )),
-            Action::UnlockDoor { object, door, .. } => {
+            Action::UnlockDoor { player, object, door } => {
                 let (left, right) = self.state[*object].copiable_face().split_halves()?;
                 let half = if *door == RoomDoor::Left { left } else { right };
                 // An unlock instruction opens the door without paying its cost.
@@ -675,11 +675,9 @@ impl Game {
                 ) {
                     return Some(format!("Unlock {}", half.name));
                 }
-                Some(format!(
-                    "Unlock {} for {}",
-                    half.name,
-                    cost_description(half.mana_cost.as_ref()?)
-                ))
+                // The price after cost modifiers, as `PolicyInput` and payment read it.
+                let cost = self.locked_door_cost(*player, *object, *door)?;
+                Some(format!("Unlock {} for {}", half.name, cost_description(&cost)))
             }
             Action::LockDoor { object, door, .. } => {
                 let (left, right) = self.state[*object].copiable_face().split_halves()?;
