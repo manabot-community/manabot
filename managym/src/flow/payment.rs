@@ -4890,13 +4890,18 @@ impl Game {
         }
         let mut events: Vec<_> = self.returned_permanent_moves(&payment.receipt).collect();
         events.extend(self.blight_counter_events(player, &payment.receipt));
-        events.extend(
-            [Toward::Printed, Toward::LinkedExile]
-                .into_iter()
-                .flat_map(|toward| payment.receipt.contributed(How::Exiled, toward))
-                .filter(|object| self.state.permanent_of(*object).is_some())
-                .map(|object| self.zone_move_proposal(object, ZoneType::Exile, Default::default())),
-        );
+        for object in [Toward::Printed, Toward::LinkedExile]
+            .into_iter()
+            .flat_map(|toward| payment.receipt.contributed(How::Exiled, toward))
+        {
+            if self.state.permanent_of(object).is_some() {
+                events.push(self.zone_move_proposal(object, ZoneType::Exile, Default::default()));
+            } else if !self.state.zones.is_latest(object) {
+                return Err(AgentError(
+                    "a permanent chosen for exile has left the battlefield".into(),
+                ));
+            }
+        }
         for object in payment.receipt.reserved_hand_exiles() {
             if !self.state.zones.contains(object, ZoneType::Hand, player) {
                 return Err(AgentError(
@@ -5406,14 +5411,18 @@ impl Game {
         }
         let source = self.payment_source_object(&payment.operation);
         let frame = self.cost_frame(player, source);
-        self.cost_objects(
+        let objects = self.cost_objects(
             player,
             source,
             &frame,
             component,
             &payment.receipt,
             &payment.owed,
-        )
+        );
+        if matches!(component, CostComponent::Exile { .. }) {
+            return self.exile_payment_choices(player, payment, objects);
+        }
+        objects
     }
 
     pub(crate) fn payment_source_object<A>(&self, operation: &Operation<A>) -> Option<ObjectId> {

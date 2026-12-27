@@ -10012,6 +10012,151 @@ mod fear_of_abduction {
         assert_eq!(zone_of(&b.s, b.theirs), Some(ZoneType::Hand));
         assert_eq!(zone_of(&b.s, b.own), Some(ZoneType::Battlefield));
     }
+
+    /// Gives the creature a "Sacrifice this creature: Add one mana of any
+    /// color" ability, as Skirk Prospector or Wild Cantor would.
+    fn sacrifice_for_mana(s: &mut Scenario, creature: PermanentId) {
+        use managym::state::{
+            ability::{Effect, EffectValue, PaymentCost},
+            card::ActivatedAbilityDefinition,
+            payment::How,
+        };
+        let object = card_of(s, creature);
+        s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Sacrificed)],
+            effects: vec![Effect::AddOneColorManaValue {
+                spend_effect: None,
+                amount: EffectValue::Fixed(1),
+                chosen_color: false,
+                restriction: None,
+            }]
+            .into(),
+            ..Default::default()
+        }];
+    }
+
+    /// CR 601.2g-h: the creature the cost exiles cannot also be sacrificed
+    /// for the mana that pays for the spell.
+    #[test]
+    fn a_lone_sacrifice_mana_creature_cannot_fund_its_own_exile() {
+        let mut s = five_color_unfunded_setup(&[FEAR, "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        sacrifice_for_mana(&mut s, ogre);
+        let fear = force_new_card_in_hand(&mut s, 0, FEAR);
+        s.set_player_mana_pool(0, "WWWWW");
+        assert!(!castable(&mut s, fear));
+        s.set_player_mana_pool(0, "WWWWWW");
+        assert!(castable(&mut s, fear));
+    }
+
+    /// With a second creature, only that one may be exiled while the
+    /// sacrifice creature pays for mana.
+    #[test]
+    fn the_exile_choice_leaves_the_sacrifice_mana_creature_to_pay() {
+        let mut s = five_color_unfunded_setup(&[FEAR, "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        sacrifice_for_mana(&mut s, ogre);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let (ogre_card, giant_card) = (card_of(&s, ogre), card_of(&s, giant));
+        let fear = force_new_card_in_hand(&mut s, 0, FEAR);
+        s.set_player_mana_pool(0, "WWWWW");
+        assert!(castable(&mut s, fear));
+        cast_card(&mut s, fear);
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            let offered: Vec<_> = s
+                .action_space()
+                .actions
+                .iter()
+                .filter_map(|a| match a {
+                    Action::SelectCard { object, .. } => Some(*object),
+                    _ => None,
+                })
+                .collect();
+            assert!(!offered.contains(&ogre_card));
+            assert!(offered.contains(&giant_card));
+        }
+        pay_rest(&mut s);
+        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Exile));
+        assert_ne!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    }
+
+    /// CR 111.7, 400.7: a creature token exiled for the cost ceases to exist
+    /// rather than coming home when Fear of Abduction leaves.
+    #[test]
+    fn an_exiled_creature_token_ceases_and_does_not_return() {
+        let mut s = five_color_unfunded_setup(&[FEAR, "Hill Giant"]);
+        let token = s
+            .game_mut()
+            .create_token("token.goblin_1_1_r", PlayerId(0))
+            .unwrap();
+        let token_object = card_of(&s, token);
+        let their = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let theirs = card_of(&s, their);
+        let fear = force_new_card_in_hand(&mut s, 0, FEAR);
+        s.set_player_mana_pool(0, "WWWWWW");
+        let mut b = Board {
+            s,
+            fear,
+            own: token_object,
+            theirs,
+        };
+        assert!(castable(&mut b.s, b.fear));
+        cast_and_target(&mut b);
+        assert!(permanent_of(&b.s, token_object).is_none());
+        let hand_before = b.s.zone_size(0, ZoneType::Hand);
+        let fear = card_of(&b.s, permanent_named(&b.s, FEAR));
+        crate::support::play::move_and_settle(&mut b.s, fear, ZoneType::Graveyard);
+        assert_eq!(zone_of(&b.s, b.theirs), Some(ZoneType::Hand));
+        assert_eq!(b.s.zone_size(0, ZoneType::Hand), hand_before);
+        assert!(b.s.battlefield_permanents_named(0, "Goblin").is_empty());
+    }
+
+    fn enter_uncast_then_leave_before_the_trigger(b: &mut Board) {
+        crate::support::game::move_card(&mut b.s, b.fear, ZoneType::Battlefield);
+        b.s.game_mut().scenario_refresh_priority().unwrap();
+        if !b.s.game().state.pending_triggers.is_empty() {
+            b.s.pass_priority();
+        }
+        assert_eq!(b.s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        let theirs = permanent_of(&b.s, b.theirs).unwrap();
+        assert!(b.s.choose_target(Target::Permanent(theirs)));
+        let fear = card_of(&b.s, permanent_named(&b.s, FEAR));
+        crate::support::game::move_card(&mut b.s, fear, ZoneType::Graveyard);
+        b.s.game_mut().scenario_refresh_priority().unwrap();
+        settle(&mut b.s);
+    }
+
+    /// [2024-09-20] If it leaves before its enter trigger resolves, the
+    /// leave trigger resolves first and does nothing; the target stays exiled.
+    #[test]
+    fn leaving_before_the_enter_trigger_exiles_the_target_permanently() {
+        let mut b = board();
+        enter_uncast_then_leave_before_the_trigger(&mut b);
+        assert_eq!(zone_of(&b.s, b.own), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&b.s, b.theirs), Some(ZoneType::Exile));
+    }
+
+    /// [2024-09-20] A cast Fear that leaves first returns only the cost
+    /// exile; the later enter trigger still exiles its target for good.
+    #[test]
+    fn a_cast_fear_leaving_first_returns_only_the_cost_exile() {
+        let mut b = board();
+        cast_card(&mut b.s, b.fear);
+        pay_rest(&mut b.s);
+        while b.s.action_space().kind != ActionSpaceKind::ChooseTarget
+            && !b.s.game().state.stack_objects.is_empty()
+        {
+            resolve_top(&mut b.s);
+        }
+        let theirs = permanent_of(&b.s, b.theirs).unwrap();
+        assert!(b.s.choose_target(Target::Permanent(theirs)));
+        let fear = card_of(&b.s, permanent_named(&b.s, FEAR));
+        crate::support::game::move_card(&mut b.s, fear, ZoneType::Graveyard);
+        b.s.game_mut().scenario_refresh_priority().unwrap();
+        settle(&mut b.s);
+        assert_eq!(zone_of(&b.s, b.own), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&b.s, b.theirs), Some(ZoneType::Exile));
+    }
 }
 
 /// Oracle ruling witnesses for the Survival and Enduring Courage creatures.

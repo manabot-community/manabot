@@ -7769,6 +7769,41 @@ impl Game {
         })
     }
 
+    /// The permanents a cost may exile that leave the mana payable. A
+    /// permanent chosen for exile may tap for mana first but cannot also be
+    /// sacrificed for it (CR 601.2g-h).
+    pub(super) fn exile_payment_choices(
+        &self,
+        player: PlayerId,
+        payment: &Payment,
+        mut candidates: Vec<ObjectId>,
+    ) -> Vec<ObjectId> {
+        let Some((mut model, reservations, _)) =
+            self.announced_model(player, &payment.operation, payment.help_source())
+        else {
+            return candidates;
+        };
+        for reservation in reservations.into_iter().flatten() {
+            model.reserve(reservation);
+        }
+        let competes = model.competing_sacrifices();
+        candidates.retain(|&object| {
+            let Some(permanent) = self.state.permanent_of(object) else {
+                return true;
+            };
+            !competes(permanent)
+                || self.announced_cost_payable(
+                    player,
+                    payment,
+                    &model.reserving_sacrifice(permanent),
+                    [None; 2],
+                    None,
+                    0,
+                )
+        });
+        candidates
+    }
+
     /// The sacrifices that leave a payable cost. Priority and the payment
     /// decision use the same reservations and mana permissions.
     pub(super) fn sacrifice_payment_choices<'a>(
