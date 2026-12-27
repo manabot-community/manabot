@@ -10461,3 +10461,224 @@ fn tapping_during_the_second_main_phase_is_too_late_for_survival() {
     settle(&mut s);
     assert_eq!(s.life(0), before);
 }
+
+// ---------------------------------------------------------------------------
+// DSK creatures part 2 of 4
+// ---------------------------------------------------------------------------
+
+fn dsk5_attack(s: &mut Scenario, attacker: PermanentId) {
+    clear_summoning_sickness(s, attacker);
+    pass_until(s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(s, &[attacker]);
+}
+
+#[test]
+fn grasping_longneck_gains_two_life_when_it_dies() {
+    let mut s = five_color_setup(&["Grasping Longneck", "Lightning Bolt"]);
+    let id = s.force_permanent_on_battlefield(0, "Grasping Longneck");
+    let before = s.life(0);
+    bolt(&mut s, id);
+    settle(&mut s);
+    assert_eq!(s.life(0), before + 2);
+}
+
+#[test]
+fn innocuous_rat_manifests_dread_when_it_dies() {
+    let mut s = five_color_setup(&["Innocuous Rat", "Lightning Bolt"]);
+    let id = s.force_permanent_on_battlefield(0, "Innocuous Rat");
+    bolt(&mut s, id);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+}
+
+#[test]
+fn friendly_teddy_draws_for_each_player_when_it_dies() {
+    let mut s = five_color_setup(&["Friendly Teddy", "Lightning Bolt"]);
+    let id = s.force_permanent_on_battlefield(0, "Friendly Teddy");
+    let before = [hand(&s, 0).len(), hand(&s, 1).len()];
+    bolt(&mut s, id);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before[0] + 1);
+    assert_eq!(hand(&s, 1).len(), before[1] + 1);
+}
+
+#[test]
+fn fear_of_lost_teeth_pings_and_gains_life() {
+    let mut s = five_color_setup(&["Fear of Lost Teeth", "Lightning Bolt"]);
+    let id = s.force_permanent_on_battlefield(0, "Fear of Lost Teeth");
+    let before = (s.life(0), s.life(1));
+    bolt(&mut s, id);
+    settle_targeting_opponent(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (before.0 + 1, before.1 - 1));
+}
+
+#[test]
+fn infernal_phantom_deals_its_pumped_power_when_it_dies() {
+    for pumped in [false, true] {
+        let mut s = five_color_setup(&["Infernal Phantom", "Phyrexian Arena", "Lightning Bolt"]);
+        let id = s.force_permanent_on_battlefield(0, "Infernal Phantom");
+        if pumped {
+            enter_and_settle(&mut s, "Phyrexian Arena");
+            assert_eq!(creature_stats(&s, id), (4, 3));
+        }
+        let before = s.life(1);
+        bolt(&mut s, id);
+        settle_targeting_opponent(&mut s);
+        assert_eq!(s.life(1), before - if pumped { 4 } else { 2 });
+    }
+}
+
+#[test]
+fn gremlin_tamer_makes_a_gremlin_per_eerie_trigger() {
+    let mut s = five_color_setup(&["Gremlin Tamer", "Phyrexian Arena"]);
+    s.force_permanent_on_battlefield(0, "Gremlin Tamer");
+    enter_and_settle(&mut s, "Phyrexian Arena");
+    let gremlins = s.battlefield_permanents_named(0, "Gremlin Token");
+    assert_eq!(gremlins.len(), 1);
+    assert_eq!(creature_stats(&s, gremlins[0]), (1, 1));
+}
+
+#[test]
+fn fear_of_surveillance_surveils_when_attacking() {
+    let mut s = five_color_setup(&["Fear of Surveillance"]);
+    let id = s.force_permanent_on_battlefield(0, "Fear of Surveillance");
+    dsk5_attack(&mut s, id);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+}
+
+#[test]
+fn fear_of_failed_tests_draws_for_combat_damage() {
+    let mut s = five_color_setup(&["Fear of Failed Tests"]);
+    let id = s.force_permanent_on_battlefield(0, "Fear of Failed Tests");
+    let before = hand(&s, 0).len();
+    dsk5_attack(&mut s, id);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+    assert_eq!(s.life(1), 18);
+}
+
+#[test]
+fn friendly_ghost_pumps_any_creature() {
+    let mut s = five_color_setup(&["Friendly Ghost", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_target_ghost(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(creature_stats(&s, ogre), (4, 6));
+}
+
+fn enter_until_target_ghost(s: &mut Scenario) {
+    crate::support::play::enter_until_target(s, "Friendly Ghost");
+}
+
+#[test]
+fn hardened_escort_and_flesh_burrower_cannot_target_themselves() {
+    for (name, keyword) in [
+        ("Hardened Escort", Keyword::Indestructible),
+        ("Flesh Burrower", Keyword::Deathtouch),
+    ] {
+        let mut s = five_color_setup(&[name, "Gray Ogre"]);
+        let id = s.force_permanent_on_battlefield(0, name);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        dsk5_attack(&mut s, id);
+        assert_eq!(offered_targets_with_aliases(&s), [Target::Permanent(ogre)]);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(keyword));
+        if name == "Hardened Escort" {
+            assert_eq!(creature_stats(&s, ogre), (3, 2));
+        }
+    }
+}
+
+#[test]
+fn fear_of_the_dark_needs_no_opposing_glimmer() {
+    for glimmer in [false, true] {
+        let mut s = five_color_setup(&["Fear of the Dark", "Enduring Courage"]);
+        let id = s.force_permanent_on_battlefield(0, "Fear of the Dark");
+        if glimmer {
+            s.force_permanent_on_battlefield(1, "Enduring Courage");
+        }
+        dsk5_attack(&mut s, id);
+        settle(&mut s);
+        assert_eq!(keywords(&s, id).has(Keyword::Menace), !glimmer);
+        assert_eq!(keywords(&s, id).has(Keyword::Deathtouch), !glimmer);
+    }
+}
+
+#[test]
+fn hand_that_feeds_needs_delirium_when_it_attacks() {
+    for delirium in [false, true] {
+        let mut s = five_color_setup(&[
+            "Hand That Feeds",
+            "Gray Ogre",
+            "Forest",
+            "Colossus Hammer",
+            "Manifest Dread",
+        ]);
+        let id = s.force_permanent_on_battlefield(0, "Hand That Feeds");
+        if delirium {
+            for card in ["Gray Ogre", "Forest", "Colossus Hammer", "Manifest Dread"] {
+                plant_in_graveyard(&mut s, 0, card);
+            }
+        }
+        dsk5_attack(&mut s, id);
+        settle(&mut s);
+        assert_eq!(creature_stats(&s, id), (if delirium { 4 } else { 2 }, 2));
+        assert_eq!(keywords(&s, id).has(Keyword::Menace), delirium);
+    }
+}
+
+#[test]
+fn fear_of_immobility_stuns_only_opposing_creatures() {
+    for opposing in [false, true] {
+        let mut s = five_color_setup(&["Fear of Immobility", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(usize::from(opposing), "Gray Ogre");
+        crate::support::play::enter_until_target(&mut s, "Fear of Immobility");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(tapped(&s, ogre));
+        assert_eq!(
+            counters_of(&s, ogre, CounterKind::Stun),
+            i32::from(opposing)
+        );
+    }
+}
+
+#[test]
+fn fear_of_falling_shrinks_and_grounds_an_attacked_creature() {
+    let mut s = five_color_setup(&["Fear of Falling", "Fear of Falling"]);
+    let id = s.force_permanent_on_battlefield(0, "Fear of Falling");
+    let flyer = s.force_permanent_on_battlefield(1, "Fear of Falling");
+    dsk5_attack(&mut s, id);
+    assert!(s.choose_target(Target::Permanent(flyer)));
+    settle(&mut s);
+    assert_eq!(creature_stats(&s, flyer), (2, 4));
+    assert!(!keywords(&s, flyer).has(Keyword::Flying));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!keywords(&s, flyer).has(Keyword::Flying));
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(keywords(&s, flyer).has(Keyword::Flying));
+}
+
+#[test]
+fn intruding_soulrager_sacrifices_a_room_to_drain_and_draw() {
+    const FURNACE: &str = "Roaring Furnace // Steaming Sauna";
+    let mut s = five_color_setup(&["Intruding Soulrager", FURNACE]);
+    let id = s.force_permanent_on_battlefield(0, "Intruding Soulrager");
+    clear_summoning_sickness(&mut s, id);
+    assert!(!can_activate(&s, id));
+    let card = move_to_hand(&mut s, FURNACE);
+    s.game_mut().move_object(card, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        can_activate(&s, id),
+        "a Room with both doors locked is still a Room"
+    );
+    let before = (s.life(1), hand(&s, 0).len());
+    activate(&mut s, id, 0);
+    select_cost_cards(&mut s);
+    settle_targeting_opponent(&mut s);
+    assert_eq!((s.life(1), hand(&s, 0).len()), (before.0 - 2, before.1 + 1));
+}
