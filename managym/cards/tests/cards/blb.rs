@@ -12601,3 +12601,267 @@ mod sorceries_part_two {
         assert_eq!(library(&s, 0).len(), before - 1, "only Portent itself left the library");
     }
 }
+
+/// Gift spells whose promise swaps or extends the printed effect.
+mod gift_spells {
+    use super::*;
+    use crate::support::{
+        game::{clear_hand, plant_in_graveyard},
+        inspect::{card_of, hand, keywords, pt_modifications, tapped},
+    };
+    use managym::state::{card::Keyword, permanent::CounterKind};
+
+    /// Cast `name`, answer the gift question, choose `targets`, pay, and
+    /// resolve it.
+    fn gifted(s: &mut Scenario, name: &str, promise: bool, targets: &[Target]) {
+        cast(s, name);
+        let mut asked = false;
+        for t in targets {
+            if !asked && s.action_space().kind == ActionSpaceKind::PayOrNot {
+                pay_or_decline(s, promise);
+                asked = true;
+            }
+            assert!(s.choose_target(*t), "{name}: target {t:?} refused");
+        }
+        spend_colorless(s);
+        // With no legal gifted target (CR 702.174a) the question is never asked.
+        if !asked && s.action_space().kind == ActionSpaceKind::PayOrNot {
+            pay_or_decline(s, promise);
+            spend_colorless(s);
+        }
+        resolve_top(s);
+        settle(s);
+    }
+
+    #[test]
+    fn coiling_rebirth_returns_a_creature_and_a_one_one_copy_when_gifted() {
+        let mut s = five_color_setup(&["Coiling Rebirth", "Gray Ogre"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let opp_hand = hand(&s, 1).len();
+        gifted(&mut s, "Coiling Rebirth", true, &[Target::GraveyardCard(ogre)]);
+        assert_eq!(hand(&s, 1).len(), opp_hand + 1, "the gift is a card for the opponent");
+        let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+        assert_eq!(ogres.len(), 2, "the creature and its token copy");
+        let sizes: Vec<_> = ogres
+            .iter()
+            .map(|&o| s.game().characteristics(o).power)
+            .collect();
+        assert!(sizes.contains(&1) && sizes.contains(&2), "{sizes:?}");
+    }
+
+    #[test]
+    fn coiling_rebirth_without_the_gift_or_for_a_legend_makes_no_copy() {
+        let mut s = five_color_setup(&["Coiling Rebirth", "Gray Ogre"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        gifted(&mut s, "Coiling Rebirth", false, &[Target::GraveyardCard(ogre)]);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+
+        let mut s = five_color_setup(&["Coiling Rebirth", "Beza, the Bounding Spring"]);
+        let beza = plant_in_graveyard(&mut s, 0, "Beza, the Bounding Spring");
+        gifted(&mut s, "Coiling Rebirth", true, &[Target::GraveyardCard(beza)]);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Beza, the Bounding Spring").len(),
+            1,
+            "a legendary creature is not copied"
+        );
+    }
+
+    #[test]
+    fn dewdrop_cure_returns_two_cheap_creatures_or_three_when_gifted() {
+        let names = ["Savannah Lions", "Llanowar Elves", "Bonebind Orator", "Gray Ogre"];
+        let mut setup = vec!["Dewdrop Cure"];
+        setup.extend(names);
+        let mut s = five_color_setup(&setup);
+        let ids: Vec<_> = names.iter().map(|n| plant_in_graveyard(&mut s, 0, n)).collect();
+        cast(&mut s, "Dewdrop Cure");
+        pay_or_decline(&mut s, false);
+        assert!(!s.choose_target(Target::GraveyardCard(ids[3])), "mana value 3 is too big");
+        assert!(s.choose_target(Target::GraveyardCard(ids[0])));
+        assert!(s.choose_target(Target::GraveyardCard(ids[1])));
+        assert!(!s.choose_target(Target::GraveyardCard(ids[2])), "only two without the gift");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ids[0]), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, ids[2]), Some(ZoneType::Graveyard));
+
+        let mut s = five_color_setup(&setup);
+        let ids: Vec<_> = names.iter().map(|n| plant_in_graveyard(&mut s, 0, n)).collect();
+        let opp_hand = hand(&s, 1).len();
+        gifted(
+            &mut s,
+            "Dewdrop Cure",
+            true,
+            &[
+                Target::GraveyardCard(ids[0]),
+                Target::GraveyardCard(ids[1]),
+                Target::GraveyardCard(ids[2]),
+            ],
+        );
+        assert_eq!(hand(&s, 1).len(), opp_hand + 1);
+        for id in &ids[..3] {
+            assert_eq!(zone_of(&s, *id), Some(ZoneType::Battlefield));
+        }
+    }
+
+    #[test]
+    fn longstalk_brawl_gifts_a_fish_then_counters_and_fights() {
+        let mut s = five_color_setup(&["Longstalk Brawl", "Hill Giant", "Gray Ogre"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        gifted(
+            &mut s,
+            "Longstalk Brawl",
+            true,
+            &[Target::Permanent(giant), Target::Permanent(ogre)],
+        );
+        let fish = s.battlefield_permanents_named(1, "Fish Token");
+        assert_eq!(fish.len(), 1);
+        assert!(tapped(&s, fish[0]), "the gifted Fish enters tapped");
+        assert_eq!(counters(&s, giant), 1, "+1/+1 counter before the fight");
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    }
+
+    #[test]
+    fn longstalk_brawl_without_the_gift_only_fights() {
+        let mut s = five_color_setup(&["Longstalk Brawl", "Hill Giant", "Gray Ogre"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        gifted(
+            &mut s,
+            "Longstalk Brawl",
+            false,
+            &[Target::Permanent(giant), Target::Permanent(ogre)],
+        );
+        assert!(s.battlefield_permanents_named(1, "Fish Token").is_empty());
+        assert_eq!(counters(&s, giant), 0);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    }
+
+    #[test]
+    fn mind_spiral_draws_three_and_stuns_only_when_gifted() {
+        let mut s = five_color_setup(&["Mind Spiral", "Gray Ogre"]);
+        clear_hand(&mut s, 0);
+        gifted(&mut s, "Mind Spiral", false, &[Target::Player(PlayerId(0))]);
+        assert_eq!(hand(&s, 0).len(), 3);
+        assert!(s.battlefield_permanents_named(1, "Fish Token").is_empty());
+
+        let mut s = five_color_setup(&["Mind Spiral", "Gray Ogre"]);
+        clear_hand(&mut s, 0);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        gifted(
+            &mut s,
+            "Mind Spiral",
+            true,
+            &[Target::Player(PlayerId(0)), Target::Permanent(ogre)],
+        );
+        assert_eq!(hand(&s, 0).len(), 3);
+        assert!(tapped(&s, ogre));
+        assert_eq!(crate::support::inspect::counters_of(&s, ogre, CounterKind::Stun), 1);
+        let fish = s.battlefield_permanents_named(1, "Fish Token");
+        assert_eq!(fish.len(), 1);
+        assert!(tapped(&s, fish[0]));
+    }
+
+    #[test]
+    fn starfall_invocation_returns_one_of_your_creatures_it_destroyed_when_gifted() {
+        let mut s = five_color_setup(&["Starfall Invocation", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let giant_card = card_of(&s, giant);
+        let opp_hand = hand(&s, 1).len();
+        cast(&mut s, "Starfall Invocation");
+        pay_or_decline(&mut s, true);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 1).len(), opp_hand + 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard), "their creature stays dead");
+        let _ = ogre_card;
+    }
+
+    #[test]
+    fn starfall_invocation_without_the_gift_destroys_everything() {
+        let mut s = five_color_setup(&["Starfall Invocation", "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        cast(&mut s, "Starfall Invocation");
+        pay_or_decline(&mut s, false);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    }
+
+    #[test]
+    fn valley_rally_gives_a_food_and_first_strike_only_when_gifted() {
+        let mut s = five_color_setup(&["Valley Rally", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        gifted(&mut s, "Valley Rally", false, &[]);
+        assert_eq!(pt_modifications(&s, ogre), (2, 0));
+        assert!(!keywords(&s, giant).has(Keyword::FirstStrike));
+        assert!(s.battlefield_permanents_named(1, "Food Token").is_empty());
+
+        let mut s = five_color_setup(&["Valley Rally", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        gifted(&mut s, "Valley Rally", true, &[Target::Permanent(giant)]);
+        assert_eq!(pt_modifications(&s, ogre), (2, 0));
+        assert!(keywords(&s, giant).has(Keyword::FirstStrike));
+        assert!(!keywords(&s, ogre).has(Keyword::FirstStrike));
+        assert_eq!(s.battlefield_permanents_named(1, "Food Token").len(), 1);
+    }
+
+    #[test]
+    fn wear_down_destroys_two_when_gifted_and_one_otherwise() {
+        let mut s = five_color_setup(&["Wear Down", "Sol Ring", "Mind Stone"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let stone = s.force_permanent_on_battlefield(1, "Mind Stone");
+        cast(&mut s, "Wear Down");
+        pay_or_decline(&mut s, false);
+        assert!(s.choose_target(Target::Permanent(ring)));
+        assert!(!s.choose_target(Target::Permanent(stone)), "one target without the gift");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+        assert_eq!(s.battlefield_permanents_named(1, "Mind Stone").len(), 1);
+
+        let mut s = five_color_setup(&["Wear Down", "Sol Ring", "Mind Stone"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let stone = s.force_permanent_on_battlefield(1, "Mind Stone");
+        let opp_hand = hand(&s, 1).len();
+        gifted(&mut s, "Wear Down", true, &[Target::Permanent(ring), Target::Permanent(stone)]);
+        assert_eq!(hand(&s, 1).len(), opp_hand + 1);
+        assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Mind Stone").is_empty());
+    }
+
+    #[test]
+    fn wildfire_howl_adds_a_ping_and_a_card_for_the_opponent_when_gifted() {
+        let mut s = five_color_setup(&["Wildfire Howl", "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        let life = s.life(1);
+        gifted(&mut s, "Wildfire Howl", false, &[]);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+        assert_eq!(s.life(1), life);
+
+        let mut s = five_color_setup(&["Wildfire Howl", "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let opp_hand = hand(&s, 1).len();
+        gifted(&mut s, "Wildfire Howl", true, &[Target::Permanent(giant)]);
+        assert_eq!(hand(&s, 1).len(), opp_hand + 1);
+        assert!(
+            s.battlefield_permanents_named(1, "Hill Giant").is_empty(),
+            "3 damage from the ping and the sweep together"
+        );
+    }
+}

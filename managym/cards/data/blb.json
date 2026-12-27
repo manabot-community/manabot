@@ -1616,6 +1616,57 @@
     "text_box": "Reach\nWhen this creature enters, reveal cards from the top of your library until you reveal a land card. Put that card onto the battlefield tapped and the rest on the bottom of your library in a random order."
   },
   {
+    "key": "blb.coiling_rebirth",
+    "scryfall_id": "640725a5-8251-4f7a-b1e3-481519c85b5d",
+    "name": "Coiling Rebirth",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Gift": "Card"}],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Battlefield"},
+          {
+            "effect": "If",
+            "condition": {
+              "AllOf": [
+                "GiftPromised",
+                {
+                  "if": "Compare",
+                  "left": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Matching",
+                      "of": "Moved",
+                      "predicate": {"none_of": [{"supertype": "Legendary"}]},
+                      "in_zone": "Battlefield"
+                    }
+                  },
+                  "op": "Ge",
+                  "right": 1
+                }
+              ]
+            },
+            "then": [
+              {
+                "effect": "CreateTokenCopy",
+                "of": "Moved",
+                "exceptions": [{"SetBasePt": {"power": 1, "toughness": 1}}]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nReturn target creature card from your graveyard to the battlefield. Then if the gift was promised and that creature isn't legendary, create a token that's a copy of that creature, except it's 1/1."
+  },
+  {
     "key": "blb.conduct_electricity",
     "scryfall_id": "2f373dd6-2412-453c-85ba-10230dfe473a",
     "name": "Conduct Electricity",
@@ -2094,6 +2145,52 @@
       }
     ],
     "text_box": "Counter target spell unless its controller pays {2}. If you control a Bird, counter that spell unless its controller pays {4} instead."
+  },
+  {
+    "key": "blb.dewdrop_cure",
+    "scryfall_id": "666aefc2-44e0-4c27-88d5-7906f245a71f",
+    "name": "Dewdrop Cure",
+    "mana_cost": "{2}{W}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Gift": "Card"}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Creature",
+                  "max_mana_value": 2
+                },
+                "max": 2
+              },
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Battlefield"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Creature",
+                  "max_mana_value": 2
+                },
+                "max": 3
+              },
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Battlefield"}]
+            }
+          ]
+        ],
+        "when_kicked": "Instead"
+      }
+    },
+    "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nReturn up to two target creature cards each with mana value 2 or less from your graveyard to the battlefield. If the gift was promised, instead return up to three target creature cards each with mana value 2 or less from your graveyard to the battlefield."
   },
   {
     "key": "blb.dire_downdraft",
@@ -4803,6 +4900,54 @@
     "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nCounter target creature spell. If the gift was promised, instead counter target spell."
   },
   {
+    "key": "blb.longstalk_brawl",
+    "scryfall_id": "c7ef748c-b5e5-4e7d-bf2e-d3e6c08edb42",
+    "name": "Longstalk Brawl",
+    "mana_cost": "{G}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Gift": "TappedFish"}],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "If",
+        "condition": "GiftPromised",
+        "then": [
+          {
+            "effect": "PutCounters",
+            "on": {"ClauseTarget": 0},
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          }
+        ]
+      },
+      {"effect": "Fight", "first": {"ClauseTarget": 0}, "second": {"ClauseTarget": 1}}
+    ],
+    "text_box": "Gift a tapped Fish (You may promise an opponent a gift as you cast this spell. If you do, they create a tapped 1/1 blue Fish creature token before its other effects.)\nChoose target creature you control and target creature you don't control. Put a +1/+1 counter on the creature you control if the gift was promised. Then those creatures fight each other."
+  },
+  {
     "key": "blb.lumra_bellow_of_the_woods",
     "scryfall_id": "ae4f3aaf-3960-48cd-b34b-32e4ae5ae088",
     "name": "Lumra, Bellow of the Woods",
@@ -5176,6 +5321,50 @@
       }
     ],
     "text_box": "Threshold — As long as there are seven or more cards in your graveyard, this creature gets +3/+0.\n{2}{U/B}: Surveil 1."
+  },
+  {
+    "key": "blb.mind_spiral",
+    "scryfall_id": "7e24fe6a-607b-49b8-9fca-cecb1e40de7f",
+    "name": "Mind Spiral",
+    "mana_cost": "{4}{U}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Gift": "TappedFish"}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1}
+            },
+            {"effect": "DrawCards", "who": {"TargetClause": 0}, "count": 3}
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1}
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              }
+            },
+            {"effect": "DrawCards", "who": {"TargetClause": 0}, "count": 3},
+            {"effect": "Tap", "what": {"ClauseTarget": 1}},
+            {"effect": "PutCounters", "on": {"ClauseTarget": 1}, "kind": "stun", "amount": 1}
+          ]
+        ],
+        "when_kicked": "Instead"
+      }
+    },
+    "text_box": "Gift a tapped Fish (You may promise an opponent a gift as you cast this spell. If you do, they create a tapped 1/1 blue Fish creature token before its other effects.)\nTarget player draws three cards. If the gift was promised, tap target creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
   },
   {
     "key": "blb.mindwhisker",
@@ -7760,6 +7949,40 @@
     "text_box": "Flying\nAt the beginning of your end step, if you gained or lost life this turn, look at the top four cards of your library. You may reveal a creature card with power 3 or less from among them and put it into your hand. Put the rest on the bottom of your library in a random order."
   },
   {
+    "key": "blb.starfall_invocation",
+    "scryfall_id": "29fe9b09-383a-4cf6-9e2c-bd00499e5eb0",
+    "name": "Starfall Invocation",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Gift": "Card"}],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}
+      },
+      {
+        "effect": "If",
+        "condition": "GiftPromised",
+        "then": [
+          {
+            "effect": "SelectCards",
+            "from": {
+              "select": "Matching",
+              "of": "Moved",
+              "predicate": {"none_of": [{"token": true}], "card_type": "Creature"},
+              "in_zone": "Graveyard",
+              "owned_by": "You"
+            },
+            "min": 1,
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nDestroy all creatures. If the gift was promised, return a creature card put into your graveyard this way to the battlefield under your control."
+  },
+  {
     "key": "blb.stargaze",
     "scryfall_id": "777fc599-8de7-44d2-8fdd-9bddf5948a0c",
     "name": "Stargaze",
@@ -8359,6 +8582,72 @@
     "text_box": "Whenever one or more other Rabbits, Bats, Birds, and/or Mice you control enter, scry 1.\nOther Rabbits, Bats, Birds, and Mice you control get +1/+1."
   },
   {
+    "key": "blb.valley_rally",
+    "scryfall_id": "b6178258-1ad6-4122-a56f-6eb7d0611e84",
+    "name": "Valley Rally",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Gift": "Food"}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+              "duration": "EndOfTurn"
+            }
+          ],
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["first_strike"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        ],
+        "when_kicked": "Instead"
+      }
+    },
+    "text_box": "Gift a Food (You may promise an opponent a gift as you cast this spell. If you do, they create a Food token before its other effects. It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nCreatures you control get +2/+0 until end of turn. If the gift was promised, target creature you control gains first strike until end of turn."
+  },
+  {
     "key": "blb.warren_warleader",
     "scryfall_id": "eb5237a0-5ac3-4ded-9f92-5f782a7bbbd7",
     "name": "Warren Warleader",
@@ -8428,5 +8717,94 @@
       }
     ],
     "text_box": "Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nWhenever you attack, choose one —\n• Create a 1/1 white Rabbit creature token that's tapped and attacking.\n• Attacking creatures you control get +1/+1 until end of turn."
+  },
+  {
+    "key": "blb.wear_down",
+    "scryfall_id": "fded2b83-3b7d-4c8c-83c4-0624a1069628",
+    "name": "Wear Down",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Gift": "Card"}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]},
+                "min": 2,
+                "max": 2
+              },
+              "effects": [{"effect": "Destroy", "what": "Targets"}]
+            }
+          ]
+        ],
+        "when_kicked": "Instead"
+      }
+    },
+    "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nDestroy target artifact or enchantment. If the gift was promised, instead destroy two target artifacts and/or enchantments."
+  },
+  {
+    "key": "blb.wildfire_howl",
+    "scryfall_id": "7392d397-9836-4df2-944d-c930c9566811",
+    "name": "Wildfire Howl",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Gift": "Card"}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "DealDamage",
+              "amount": 2,
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+              }
+            }
+          ],
+          [
+            {
+              "effect": "Simultaneously",
+              "effects": [
+                {
+                  "effect": "DealDamage",
+                  "amount": 1,
+                  "what": {
+                    "select": "Target",
+                    "players": "AnyPlayer",
+                    "zones": ["Battlefield"],
+                    "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                  }
+                },
+                {
+                  "effect": "DealDamage",
+                  "amount": 2,
+                  "what": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+                  }
+                }
+              ]
+            }
+          ]
+        ],
+        "when_kicked": "Instead"
+      }
+    },
+    "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nWildfire Howl deals 2 damage to each creature. If the gift was promised, instead Wildfire Howl deals 1 damage to any target and 2 damage to each creature."
   }
 ]
