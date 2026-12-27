@@ -4248,6 +4248,7 @@ fn innkeepers_talent_levels_one_and_three_double_counters_you_put_on_permanents_
             "level {level}: entering loyalty"
         );
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         assert!(s.choose_target(Target::Permanent(ogre)));
         settle(&mut s);
@@ -6025,6 +6026,7 @@ mod creatures_1a {
         let captain = s.force_permanent_on_battlefield(0, "Brambleguard Captain");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
         assert!(s.choose_target(Target::Permanent(ogre)));
         resolve_everything(&mut s);
         assert_eq!(s.game().characteristics(ogre).pt().0, 2 + 2);
@@ -6779,6 +6781,7 @@ mod creatures_1b {
         // Camellia's counter on each other Squirrel plus the forage trigger.
         assert_eq!(counters_of(&s, corpse, CounterKind::PlusOnePlusOne), 2);
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
         for _ in 0..4 {
             if s.action_space().kind != ActionSpaceKind::Priority {
                 break;
@@ -7416,6 +7419,7 @@ mod creatures_1b {
         let captain = s.force_permanent_on_battlefield(0, "Brambleguard Captain");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
         assert!(s.choose_target(Target::Permanent(ogre)));
         resolve_everything(&mut s);
         set_counters(&mut s, captain, CounterKind::PlusOnePlusOne, 3);
@@ -7432,6 +7436,7 @@ mod creatures_1b {
         let captain = s.force_permanent_on_battlefield(0, "Brambleguard Captain");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
         assert!(s.choose_target(Target::Permanent(ogre)));
         set_counters(&mut s, captain, CounterKind::MinusOneMinusOne, 5);
         resolve_everything(&mut s);
@@ -12176,6 +12181,7 @@ mod osteomancer_adept {
         activate(&mut s);
         assert!(can_cast(&s, ogre));
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
         assert!(!can_cast(&s, ogre));
     }
 
@@ -15508,12 +15514,15 @@ mod ruling_closure {
 
 /// Review gaps: optional exiles, instant-speed gifts, and the oracle texts' edge cases.
 mod review_gaps {
+    use super::gift_spells::{gifted, gifted_then};
+    use super::seasons::season;
     use super::*;
     use crate::support::{
         game::{clear_hand, plant_in_graveyard},
-        inspect::{card_of, hand, now},
+        inspect::{card_of, hand, keywords, now, pt_modifications},
         play::choose,
     };
+    use managym::state::card::Keyword;
 
     fn portent_with_two_revealed(
         then: impl FnOnce(&mut Scenario, &[ObjectId]),
@@ -16005,5 +16014,127 @@ mod review_gaps {
         settle(&mut s);
         assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
         assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
+
+    /// CR 117.1a: an Instant is castable outside the main phase; the gift is
+    /// still offered and the Food still arrives.
+    #[test]
+    fn valley_rally_is_cast_in_combat_with_its_gift() {
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Valley Rally", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        gifted(&mut s, "Valley Rally", true, &[Target::Permanent(giant)]);
+        assert_eq!(pt_modifications(&s, ogre), (2, 0));
+        assert!(keywords(&s, giant).has(Keyword::FirstStrike));
+        assert_eq!(s.battlefield_permanents_named(1, "Food Token").len(), 1);
+    }
+
+    /// CR 707.10 + 702.174b: a copy of a gifted Valley Rally keeps the promise,
+    /// so the promised opponent gets a second Food for the copy.
+    #[test]
+    fn valley_rally_copy_keeps_the_promised_food_gift() {
+        let mut s = five_color_setup(&["Valley Rally", "Gray Ogre", "Hill Giant", "Fork"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let their_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        gifted_then(
+            &mut s,
+            "Valley Rally",
+            true,
+            &[Target::Permanent(giant)],
+            |s: &mut Scenario| {
+                let spell = crate::support::inspect::top_spell(s).object;
+                let fork = crate::support::game::force_new_card_in_hand(s, 1, "Fork");
+                s.pass_priority();
+                crate::support::play::cast_card(s, fork);
+                assert!(s.choose_target(Target::StackSpell(spell)));
+                crate::support::play::pay_rest(s);
+                resolve_top(s);
+                assert!(s.choose_target(Target::Permanent(their_ogre)));
+            },
+        );
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Food Token").len(),
+            2,
+            "the original's gift and the copy's gift"
+        );
+    }
+
+    /// CR 700.2: Season of the Bold's trigger fires on the controller's next
+    /// turn and is gone once that turn's cleanup has ended it.
+    #[test]
+    fn season_of_the_bold_trigger_fires_on_your_next_turn_and_not_after() {
+        let mut s = five_color_setup(&["Season of the Bold", "Hill Giant", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let object = card_of(&s, ogre);
+        season(&mut s, "Season of the Bold", &[2]);
+        crate::support::play::next_precombat_main_of(&mut s, 1);
+        crate::support::play::next_precombat_main_of(&mut s, 0);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        cast(&mut s, "Hill Giant");
+        spend_colorless(&mut s);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, now(&s, object)), Some(ZoneType::Graveyard));
+        settle(&mut s);
+        crate::support::play::next_precombat_main_of(&mut s, 1);
+        assert!(
+            s.game().state.delayed_triggers.is_empty(),
+            "ended with the controller's next turn"
+        );
+    }
+
+    /// CR 700.2 + 608.2b: Portent's "one card of each type" is a matching, so
+    /// an artifact creature fills the Artifact slot while the Creature slot
+    /// takes another creature.
+    #[test]
+    fn portent_of_calamity_matches_dual_typed_cards_to_distinct_slots() {
+        let mut s = five_color_setup(&["Portent of Calamity", "Walking Ballista", "Gray Ogre"]);
+        let pins = pin_top(&mut s, &["Walking Ballista", "Gray Ogre"]);
+        cast(&mut s, "Portent of Calamity");
+        choose_mode(&mut s, 2);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        select_card(&mut s, pins[0]);
+        select_card(&mut s, pins[1]);
+        settle(&mut s);
+        for pin in pins {
+            assert_eq!(zone_of(&s, now(&s, pin)), Some(ZoneType::Hand));
+        }
+    }
+
+    /// With four or more cards exiled the free cast is optional; declining
+    /// puts every exiled card into hand.
+    #[test]
+    fn portent_of_calamity_declining_the_free_cast_keeps_every_exiled_card() {
+        let mut s = five_color_setup(&[
+            "Portent of Calamity",
+            "Mountain",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Pearl of Wisdom",
+        ]);
+        clear_hand(&mut s, 0);
+        let pins = pin_top(
+            &mut s,
+            &["Mountain", "Gray Ogre", "Lightning Bolt", "Pearl of Wisdom"],
+        );
+        cast(&mut s, "Portent of Calamity");
+        choose_mode(&mut s, 4);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        for pin in &pins {
+            select_card(&mut s, *pin);
+        }
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 4);
+        for pin in pins {
+            assert_eq!(zone_of(&s, now(&s, pin)), Some(ZoneType::Hand));
+        }
     }
 }
