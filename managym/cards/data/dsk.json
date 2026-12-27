@@ -3750,6 +3750,41 @@
     "text_box": "{T}: Add {W} or {B}.\n{T}, Pay 1 life: Add {G}, {U}, or {R}.\n{7}: Put seven +1/+1 counters on this artifact. It becomes a 0/0 Spirit creature in addition to its other types. Activate only once."
   },
   {
+    "key": "dsk.hauntwoods_shrieker",
+    "scryfall_id": "0c6148f7-01cb-4789-87a6-53d741f44ec2",
+    "name": "Hauntwoods Shrieker",
+    "mana_cost": "{1}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast", "Mutant"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": ["ManifestDread"]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{G}",
+        "effects": [
+          {
+            "effect": "Reveal",
+            "what": {"select": "Target", "zones": ["Battlefield"], "face_down": true}
+          },
+          {
+            "effect": "If",
+            "condition": {"if": "CardsThisWayMatch", "card_type": "Creature"},
+            "then": [{"effect": "May", "effects": [{"effect": "TurnFaceUp", "what": "Target"}]}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever this creature attacks, manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)\n{1}{G}: Reveal target face-down permanent. If it's a creature card, you may turn it face up."
+  },
+  {
     "key": "dsk.hedge_shredder",
     "scryfall_id": "39e83502-2ffd-4169-94e3-116701323ed5",
     "name": "Hedge Shredder",

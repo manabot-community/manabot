@@ -1106,6 +1106,7 @@ effect_variants! {
     Harness,
     Solve,
     UnlockDoor,
+    TurnFaceUp,
     Monstrosity,
     Suspect,
     PhaseOut,
@@ -1272,6 +1273,9 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::UnlockDoor {
             what: ObjectSelector::This,
             mode: Default::default(),
+        },
+        Effect::TurnFaceUp {
+            what: ObjectSelector::This,
         },
         Effect::Monstrosity {
             what: ObjectSelector::This,

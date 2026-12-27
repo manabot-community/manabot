@@ -286,7 +286,8 @@ impl Game {
         for &object in objects {
             self.emit(crate::flow::event::GameEvent::CardRevealed {
                 owner: self.state[object].owner,
-                definition: self.state[object].definition_id,
+                // A face-down permanent shows its printed card (CR 701.40g).
+                definition: self.state[object].retained_base().0,
             });
         }
         self.reveal_in_library(objects);

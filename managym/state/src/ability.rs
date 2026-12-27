@@ -5423,6 +5423,12 @@ pub enum Effect {
         #[serde(default, skip_serializing_if = "RoomDoorMode::is_unlock")]
         mode: RoomDoorMode,
     },
+    /// Turn each face-down permanent `what` names face up (CR 701.40g): the
+    /// effect, not the special action of CR 702.37e. A face-down instant or
+    /// sorcery is revealed and stays face down (CR 701.40g).
+    TurnFaceUp {
+        what: ObjectSelector,
+    },
     /// Suspect each permanent `what` names (CR 701.60a): it gains menace and
     /// can't block; one already suspected stays so.
     Suspect {
@@ -8242,6 +8248,7 @@ impl Effect {
             | Self::Harness { .. }
             | Self::Solve { .. }
             | Self::UnlockDoor { .. }
+            | Self::TurnFaceUp { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8440,6 +8447,7 @@ impl Effect {
             | Self::Harness { .. }
             | Self::Solve { .. }
             | Self::UnlockDoor { .. }
+            | Self::TurnFaceUp { .. }
             | Self::Suspect { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -8643,6 +8651,7 @@ impl Effect {
             | Self::Harness { .. }
             | Self::Solve { .. }
             | Self::UnlockDoor { .. }
+            | Self::TurnFaceUp { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8822,6 +8831,7 @@ impl Effect {
             | Effect::Harness { what: selector }
             | Effect::Solve { what: selector }
             | Effect::UnlockDoor { what: selector, .. }
+            | Effect::TurnFaceUp { what: selector }
             | Effect::Suspect { what: selector }
             | Effect::Monstrosity { what: selector, .. }
             | Effect::PhaseOut { what: selector }
@@ -9031,6 +9041,7 @@ impl Effect {
             | Self::Harness { .. }
             | Self::Solve { .. }
             | Self::UnlockDoor { .. }
+            | Self::TurnFaceUp { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -9347,6 +9358,7 @@ impl Effect {
             | Self::Harness { .. }
             | Self::Solve { .. }
             | Self::UnlockDoor { .. }
+            | Self::TurnFaceUp { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }

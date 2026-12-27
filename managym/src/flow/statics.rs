@@ -2680,6 +2680,10 @@ impl Game {
         if frame.hidden_this_way.contains(&object) {
             return *predicate == CardPredicate::default();
         }
+        // "Revealed this way" reads the printed card, not the face-down mask.
+        if self.state[object].is_face_down() {
+            return self.printing_matches_predicate(object, predicate, asker);
+        }
         self.recorded_object_matches_predicate(object, predicate, asker)
     }
 

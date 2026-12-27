@@ -1295,6 +1295,7 @@ impl TargetAudit {
                 | Effect::Harness { .. }
                 | Effect::Solve { .. }
                 | Effect::UnlockDoor { .. }
+                | Effect::TurnFaceUp { .. }
                 | Effect::Monstrosity { .. }
                 | Effect::Suspect { .. }
                 | Effect::PhaseOut { .. }

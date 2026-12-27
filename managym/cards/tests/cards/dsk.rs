@@ -10995,3 +10995,75 @@ mod inquisitive_glimmer {
         assert!(!crate::support::play::castable(&mut s, arena));
     }
 }
+
+mod hauntwoods_shrieker {
+    use super::*;
+    use managym::flow::event::GameEvent;
+
+    /// A manifest of `name` under player 0, and Shrieker's `{1}{G}` ability
+    /// activated at it.
+    fn reveal(name: &str, extra: &[&str], accept: bool) -> (Scenario, ObjectId, PermanentId) {
+        let mut decks = vec!["Hauntwoods Shrieker", name];
+        decks.extend_from_slice(extra);
+        let mut s = five_color_setup(&decks);
+        let shrieker = s.force_permanent_on_battlefield(0, "Hauntwoods Shrieker");
+        for extra in extra {
+            s.force_permanent_on_battlefield(0, extra);
+        }
+        let card = pin_top(&mut s, &[name])[0];
+        let object = s.game_mut().manifest(card, PlayerId(0));
+        let target = s.game().lookup_current_permanent(object).unwrap();
+        s.game_mut().take_observation_events();
+        s.set_player_mana_pool(0, "1G");
+        activate(&mut s, shrieker, 0);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle_answering_may(&mut s, accept);
+        (s, object, target)
+    }
+
+    fn revealed(s: &mut Scenario, object: ObjectId) -> bool {
+        let definition = s.game().state[object].retained_base().0;
+        s.game_mut()
+            .take_observation_events()
+            .iter()
+            .any(|e| matches!(e, GameEvent::CardRevealed { definition: d, .. } if *d == definition))
+    }
+
+    /// A face-down creature card is revealed, then turned face up on a yes,
+    /// without paying its mana cost.
+    #[test]
+    fn a_creature_card_can_be_turned_face_up() {
+        let (mut s, object, _) = reveal("Gray Ogre", &["Cryptid Inspector"], true);
+        assert!(!s.game().state[object].is_face_down());
+        assert_eq!(s.game().state[object].name, "Gray Ogre");
+        assert!(revealed(&mut s, object));
+        // Cryptid Inspector counted the manifest entering and its turning up.
+        let inspector = permanent_named(&s, "Cryptid Inspector");
+        assert_eq!(counters_of(&s, inspector, CounterKind::PlusOnePlusOne), 2);
+    }
+
+    /// Declining leaves the revealed creature face down.
+    #[test]
+    fn declining_leaves_the_creature_face_down() {
+        let (mut s, object, _) = reveal("Gray Ogre", &[], false);
+        assert!(s.game().state[object].is_face_down());
+        assert!(revealed(&mut s, object));
+    }
+
+    /// A noncreature card is revealed and offers no choice.
+    #[test]
+    fn a_noncreature_card_is_revealed_and_stays_face_down() {
+        let (mut s, object, _) = reveal("Forest", &[], true);
+        assert!(s.game().state[object].is_face_down());
+        assert!(revealed(&mut s, object));
+    }
+
+    /// CR 701.40g, ruling 98548842886e: an instant can't be turned face up by
+    /// an effect; it is revealed and stays face down.
+    #[test]
+    fn an_instant_card_is_revealed_and_stays_face_down() {
+        let (mut s, object, _) = reveal("Lightning Bolt", &[], true);
+        assert!(s.game().state[object].is_face_down());
+        assert!(revealed(&mut s, object));
+    }
+}

@@ -4705,6 +4705,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             },
             selector_description(triggering, what)
         ),
+        TurnFaceUp { what } => format!("Turn {} face up", selector_description(triggering, what)),
         PhaseOut { what } => format!("Phase out {}", selector_description(triggering, what)),
         Tap { what } => format!("Tap {}", selector_description(triggering, what)),
         Unattach { what } => format!("Unattach {}", selector_description(triggering, what)),

@@ -2619,6 +2619,13 @@ impl Game {
         if self.has_restriction(id, crate::state::card::Restriction::CantTurnFaceUp) {
             return false;
         }
+        // CR 701.40g: an instant or sorcery can't be turned face up; it is
+        // revealed and stays face down.
+        let printed = self.state[object].retained_base().1;
+        if self.state[object].is_face_down() && printed.types.is_instant_or_sorcery() {
+            self.reveal_cards(&[object]);
+            return false;
+        }
         if !self.state[object].turn_face_up() {
             return false;
         }
