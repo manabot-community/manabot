@@ -6936,6 +6936,52 @@ mod permanents_part_one {
     }
 
     #[test]
+    fn sporogenic_infection_can_target_its_own_controller() {
+        let mut s = five_color_setup(&["Sporogenic Infection", "Gray Ogre", "Savannah Lions"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let mine = s.force_permanent_on_battlefield(0, "Savannah Lions");
+        s.set_player_mana_pool(0, "1B");
+        cast(&mut s, "Sporogenic Infection");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::ChooseTarget {
+                    target: Target::Player(PlayerId(0)),
+                    ..
+                }
+            )
+        });
+        settle(&mut s);
+        assert!(s.game().state.permanents[ogre].is_some(), "enchanted stays");
+        assert!(
+            s.game().state.permanents[mine].is_none(),
+            "own creature goes"
+        );
+    }
+
+    #[test]
+    fn stay_hidden_stay_silent_offers_its_activation_only_to_the_controller() {
+        let mut s = five_color_setup(&["Stay Hidden, Stay Silent", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "1U");
+        cast(&mut s, "Stay Hidden, Stay Silent");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let aura = permanent_named(&s, "Stay Hidden, Stay Silent");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "4UU");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == aura)));
+    }
+
+    #[test]
     fn hedge_shredder_puts_milled_lands_onto_the_battlefield_tapped() {
         let mut s = five_color_setup(&["Hedge Shredder", "Thought Scour", "Gray Ogre", "Forest"]);
         s.force_permanent_on_battlefield(0, "Hedge Shredder");
