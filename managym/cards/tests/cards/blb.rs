@@ -15837,4 +15837,22 @@ mod review_gaps {
         assert_eq!(zone_of(&s, ob), Some(ZoneType::Hand));
         assert_eq!(hand(&s, 0).len(), 1, "drew two, discarded one");
     }
+    #[test]
+    fn for_the_common_good_with_x_two_adds_two_copies_and_counts_all_three_tokens() {
+        let mut s = five_color_setup(&["Otterball Antics", "For the Common Good"]);
+        cast(&mut s, "Otterball Antics");
+        settle(&mut s);
+        let otter = s.battlefield_permanents_named(0, "Otter Token")[0];
+        let before = s.battlefield_permanents_named(0, "Otter Token").len();
+        let life = s.life(0);
+        s.set_player_mana_pool(0, "4G");
+        cast(&mut s, "For the Common Good");
+        choose_mode(&mut s, 2);
+        assert!(s.choose_target(Target::Permanent(otter)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let otters = s.battlefield_permanents_named(0, "Otter Token");
+        assert_eq!(otters.len(), before + 2);
+        assert_eq!(s.life(0), life + otters.len() as i32);
+    }
 }
