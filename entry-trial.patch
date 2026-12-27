@@ -1,0 +1,88 @@
+diff --git a/managym/cards/tests/cards/blb.rs b/managym/cards/tests/cards/blb.rs
+index 4c3c7140d..9f6696f7d 100644
+--- a/managym/cards/tests/cards/blb.rs
++++ b/managym/cards/tests/cards/blb.rs
+@@ -13705,7 +13705,7 @@ mod creatures_part_four_interactions {
+ 
+     #[test]
+     fn vren_rats_scale_with_each_other_rat() {
+-        let mut s = board(&["Vren, the Relentless", "Gray Ogre"]);
++        let mut s = board(&["Vren, the Relentless", "Gray Ogre", "Lilypad Village"]);
+         s.force_permanent_on_battlefield(0, "Vren, the Relentless");
+         for _ in 0..3 {
+             let t = s.force_permanent_on_battlefield(1, "Gray Ogre");
+@@ -13718,6 +13718,7 @@ mod creatures_part_four_interactions {
+         settle(&mut s);
+         let rats = s.battlefield_permanents_named(0, "Rat Token");
+         assert_eq!(rats.len(), 3);
++        eprintln!("entry stats {:?}, digest {}", s.game().state.turn.entered_characteristics.as_ref().unwrap().iter().map(|x| (x.power,x.toughness)).collect::<Vec<_>>(), s.snapshot().state_digest());
+         for rat in rats {
+             assert_eq!(
+                 pt(&s, rat),
+diff --git a/managym/src/flow/proposed_event.rs b/managym/src/flow/proposed_event.rs
+index e81442c55..e427f5f81 100644
+--- a/managym/src/flow/proposed_event.rs
++++ b/managym/src/flow/proposed_event.rs
+@@ -2418,6 +2418,7 @@ fn prevent_all_damage() -> ReplacementEffect {
+ #[derive(Default)]
+ pub(super) struct MoveContext {
+     pub known_creature: bool,
++    pub batch_entries: bool,
+     pub shown_printing: Option<CardDefId>,
+     pub decklist_recorded: bool,
+ }
+@@ -3449,6 +3450,9 @@ impl Game {
+             }
+         }
+         let known_creature = self.plain_attacking_tokens(batch);
++        let batch_entries = matches!(batch.binding, EventBinding::Created { .. })
++            && batch.events.len() > 1
++            && self.history_reads().reads(super::history_reads::HistoryMask::ENTERED_PERMANENTS);
+         let mut recorded = [false; 2];
+         for (pending, (departing_lki, reveals_departure)) in batch.events.iter().zip(departing) {
+             let event = &pending.event;
+@@ -3583,6 +3587,7 @@ impl Game {
+                 _ => None,
+             };
+             let mut context = MoveContext {
++                batch_entries,
+                 known_creature,
+                 ..Default::default()
+             };
+@@ -3771,6 +3776,15 @@ impl Game {
+             }
+             results.push(result);
+         }
++        if batch_entries {
++            let entries: Vec<_> = results.iter()
++                .flat_map(|result| result.arrivals())
++                .filter_map(|object| self.snapshot_current_permanent(object))
++                .collect();
++            for entry in entries {
++                self.state.record_entry_characteristics(entry);
++            }
++        }
+         // Cards put on the bottom "in a random order" are shuffled there
+         // together once every arrival has been placed (CR 401.4).
+         let random_bottoms = self.by_library_owner(
+diff --git a/managym/src/flow/zones.rs b/managym/src/flow/zones.rs
+index 360cc9e41..3cb733eac 100644
+--- a/managym/src/flow/zones.rs
++++ b/managym/src/flow/zones.rs
+@@ -2065,6 +2065,7 @@ impl Game {
+             }
+         }
+         let MoveContext {
++            batch_entries,
+             known_creature,
+             shown_printing,
+             decklist_recorded,
+@@ -2464,7 +2465,7 @@ impl Game {
+             permanent_id
+         });
+ 
+-        if entered_permanent.is_some()
++        if entered_permanent.is_some() && !batch_entries
+             && self
+                 .history_reads()
+                 .reads(super::history_reads::HistoryMask::ENTERED_PERMANENTS)

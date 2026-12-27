@@ -1,0 +1,30 @@
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/src)
+warning: method `shown` is never used
+   --> src/flow/trigger.rs:290:19
+    |
+289 | impl PendingTrigger {
+    | ------------------- method in this implementation
+290 |     pub(crate) fn shown(&self, rule: crate::state::ability::TriggerRule<'_>) -> TriggerRuleBody {
+    |                   ^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `managym-engine` (lib) generated 1 warning
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/tests/support)
+    Finished `release` profile [optimized] target(s) in 2m 08s
+lilypad-rats priority actions [0.5, 0.42, 0.46]  [2, 2, 2]
+lilypad-rats priority clone [1.79, 1.83, 1.88]  
+lilypad-rats rats actions [1.88, 2.79, 4.5]  [2, 2, 2]
+lilypad-rats rats clone [2.46, 2.83, 3.96]  
+lilypad-rats rats step:activate [35.29, 35.54, 48.79] plans=[1, 1, 1] 
+lilypad-rats resolution-trigger step:resolve [53.33, 86.92, 167.08] boards=[1, 1, 1] source_plans=[16, 32, 64] 
+vren-rats priority actions [1.13, 0.79, 0.71]  [3, 3, 3]
+vren-rats priority clone [1.88, 1.79, 1.79]  
+vren-rats rats actions [0.75, 0.75, 0.71]  [2, 2, 2]
+vren-rats rats clone [2.46, 2.92, 3.96]  
+vren-rats resolution-trigger step:resolve [47.38, 90.92, 139.33] boards=[1, 1, 1] source_plans=[16, 32, 64] 
+   7 {"digest":"bfaaa05484b96481b5f1a53fd4526e17d35f04e257846de3efc6f6d035e45b1d"}
+Sampling process 75900 for 1 second with 1 millisecond of run time between samples
+Sampling completed, processing symbols...
+Sample analysis of process 75900 written to file helper.sample

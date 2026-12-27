@@ -1,0 +1,54 @@
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/src)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/tests/support)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/cards)
+    Finished `test` profile [optimized + debuginfo] target(s) in 2m 08s
+Testing a_c vren_rats_scale_with_each_other_rat lilypad_village_ blb::artifacts_and_auras_part_
+
+running 65 tests
+.................................................................
+test result: ok. 65 passed; 0 failed; 0 ignored; 0 measured; 1480 filtered out; finished in 0.10s
+
+Testing observability 
+
+running 120 tests
+....................................................................................... 87/120
+.................................
+test result: ok. 120 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+
+   Compiling managym-state v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/state)
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/src)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/cards)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/tests/support)
+    Finished `test` profile [optimized + debuginfo] target(s) in 2m 26s
+Testing match_state_hash_tests 
+
+running 18 tests
+..................
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+Testing pitfight_tests 
+
+running 25 tests
+.........................
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+
+Testing conformance_tests 
+
+running 6 tests
+......
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+Testing rules_tests 
+
+running 555 tests
+....................................................................................... 87/555
+....................................................................................... 174/555
+...................................................................i................... 261/555
+....................................................................................... 348/555
+....................................................................................... 435/555
+....................................................................................... 522/555
+.................................
+test result: ok. 554 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 3.78s
+

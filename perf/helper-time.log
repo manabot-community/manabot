@@ -1,0 +1,127 @@
+warning: `--no-sync` has no effect when used alongside `--no-project`
+        0.47 real         0.07 user         0.02 sys
+            51281920  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                3362  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                  11  involuntary context switches
+           655001052  instructions retired
+           232383967  cycles elapsed
+            36406336  peak memory footprint
+        0.07 real         0.06 user         0.00 sys
+            51249152  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                3360  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                1444  involuntary context switches
+           632664214  instructions retired
+           220162579  cycles elapsed
+            36373568  peak memory footprint
+        0.07 real         0.06 user         0.00 sys
+            51380224  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                3368  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                1387  involuntary context switches
+           632107169  instructions retired
+           217600179  cycles elapsed
+            36521088  peak memory footprint
+        0.08 real         0.06 user         0.00 sys
+            51314688  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                3368  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                1461  involuntary context switches
+           632076356  instructions retired
+           216163231  cycles elapsed
+            36439104  peak memory footprint
+        0.08 real         0.06 user         0.00 sys
+            51331072  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                3367  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                1536  involuntary context switches
+           631741094  instructions retired
+           216734540  cycles elapsed
+            36439040  peak memory footprint
+        0.07 real         0.06 user         0.00 sys
+            51429376  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                3373  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                 659  involuntary context switches
+           624129151  instructions retired
+           202187295  cycles elapsed
+            36537344  peak memory footprint
+        0.06 real         0.05 user         0.00 sys
+            51298304  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                3363  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                  10  involuntary context switches
+           617222896  instructions retired
+           188275459  cycles elapsed
+            36422720  peak memory footprint

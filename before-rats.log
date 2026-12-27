@@ -1,0 +1,13 @@
+   Compiling managym-state v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/state)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/cards)
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/src)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/716728-blb-1-bloomburrow/managym/tests/support)
+    Finished `test` profile [optimized + debuginfo] target(s) in 19.02s
+Testing a_c vren_rats_scale_with_each_other_rat lilypad_village_ --nocapture
+
+running 5 tests
+....entry stats [(2, 2), (3, 3), (4, 4)], digest 7db6d57463775b18602e869a0c68bafb14b65fba58ac5f5b836869e6fe6d7c80
+.
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1539 filtered out; finished in 0.08s
+
