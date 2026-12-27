@@ -824,7 +824,7 @@ impl ContentPack {
     ) -> ContextMask {
         self.compiled(id, face).map_or_else(
             || face.abilities[slot].trigger_rule().context_reads(),
-            |compiled| compiled.triggers[slot],
+            |compiled| compiled.triggers[slot].reads,
         )
     }
 

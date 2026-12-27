@@ -6,8 +6,8 @@ use smallvec::SmallVec;
 
 use crate::{
     ability::{
-        clause_requirements, effect_target_clauses, ContextMask, Effect, Program, TargetClauses,
-        TargetRequirement,
+        clause_requirements, effect_target_clauses, ContextMask, Effect, InlineTrigger, Program,
+        TargetClauses, TargetRequirement,
     },
     card::{CardDefId, PrintedCharacteristics},
     walk::{Visitor, Walk},
@@ -26,7 +26,7 @@ pub enum SegmentKind {
     Splice(CardDefId),
 }
 
-/// Cached for unconditional printed spells. A selected bullet or edited
+/// Cached for nonmodal printed spells and triggers. A selected bullet or edited
 /// face computes these facts only when bound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SegmentFacts {
@@ -47,6 +47,8 @@ impl SegmentFacts {
 enum ProgramRef {
     Spell(Arc<PrintedCharacteristics>),
     Activated(Arc<PrintedCharacteristics>, usize),
+    Trigger(Arc<PrintedCharacteristics>, usize),
+    Inline(Arc<InlineTrigger>),
     Effects(Arc<Program>),
 }
 
@@ -55,6 +57,8 @@ impl ProgramRef {
         match self {
             Self::Spell(face) => &face.spell_effects,
             Self::Activated(face, index) => &face.activated_abilities[*index].effects,
+            Self::Trigger(face, index) => &face.abilities[*index].program,
+            Self::Inline(trigger) => &trigger.body.program,
             Self::Effects(program) => program,
         }
     }
@@ -165,6 +169,25 @@ impl BoundProgram {
         Self::select(ProgramRef::Activated(Arc::clone(face), index), modes, None)
     }
 
+    pub fn printed_trigger(
+        face: &Arc<PrintedCharacteristics>,
+        index: usize,
+        modes: &[usize],
+        printed: Option<SegmentFacts>,
+    ) -> Option<Self> {
+        face.abilities.get(index)?;
+        Self::select(ProgramRef::Trigger(Arc::clone(face), index), modes, printed)
+    }
+
+    pub fn inline_trigger(trigger: &Arc<InlineTrigger>, modes: &[usize]) -> Option<Self> {
+        Self::select(ProgramRef::Inline(Arc::clone(trigger)), modes, None)
+    }
+
+    pub fn append_mode(&mut self, index: usize) -> Option<()> {
+        let source = self.segments.first()?.source.clone();
+        self.append(source, SegmentKind::Mode(index.try_into().ok()?), None)
+    }
+
     pub fn captured(program: Program, modes: &[usize]) -> Option<Self> {
         Self::select(ProgramRef::Effects(Arc::new(program)), modes, None)
     }
@@ -248,6 +271,10 @@ impl BoundProgram {
         self.segments
             .iter()
             .fold(ContextMask::NONE, |reads, s| reads | s.facts.reads)
+    }
+
+    pub fn clause_count(&self) -> usize {
+        self.segments.iter().map(BoundSegment::clause_count).sum()
     }
 
     pub fn clause_id(&self, mut flat: usize) -> Option<ClauseId> {

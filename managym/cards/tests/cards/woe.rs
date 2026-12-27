@@ -4442,7 +4442,7 @@ mod virtues {
             .stack_objects
             .iter()
             .filter_map(|o| match o {
-                StackObject::TriggeredAbility(t) => Some(t.chosen_modes.clone()),
+                StackObject::TriggeredAbility(t) => Some(t.bound.chosen_modes().into_vec()),
                 _ => None,
             })
             .collect();

@@ -193,7 +193,6 @@ pub fn external_announced(
     env: &Env,
     id: u32,
 ) -> Result<(usize, Vec<usize>, Vec<usize>), AgentError> {
-    use crate::state::stack_object::StackObject;
     let game = env
         .game
         .as_ref()
@@ -207,16 +206,8 @@ pub fn external_announced(
     let target_clauses = (0..item.targets().len())
         .map(|i| item.target_clause(i))
         .collect();
-    let modes = match item {
-        StackObject::Spell(spell) => spell.bound.chosen_modes().into_vec(),
-        StackObject::TriggeredAbility(trigger) => trigger.chosen_modes.clone(),
-        StackObject::ActivatedAbility(a) => a.bound.chosen_modes().into_vec(),
-    };
-    Ok((
-        game.stack_target_requirements(item).len(),
-        target_clauses,
-        modes,
-    ))
+    let modes = item.bound().chosen_modes().into_vec();
+    Ok((item.bound().clause_count(), target_clauses, modes))
 }
 
 #[cfg(feature = "python")]

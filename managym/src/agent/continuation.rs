@@ -926,10 +926,7 @@ impl Game {
                 {
                     // The placement frame keeps its end-of-clauses marker
                     // during division. The announcement frame carries each target's clause.
-                    if let Some(rule) = self.pending_trigger_rule(trigger) {
-                        frame.active_clause =
-                            Some(rule.target_requirements(trigger.final_modes()).len());
-                    }
+                    frame.active_clause = Some(trigger.bound.clause_count());
                 }
                 if let Some(body) = self.pending_trigger_program(trigger) {
                     let projection = ProgramProjection::of_trigger(&body);

@@ -311,20 +311,13 @@ impl ExternalPosition {
                 let has_catalog_source = source_object.is_some_and(|object| {
                     Some(object.definition_id) == item.source_definition_id()
                 });
-                let modes = match item {
-                    StackObject::Spell(spell) => spell.bound.chosen_modes().into_vec(),
-                    StackObject::TriggeredAbility(trigger) => trigger.chosen_modes.clone(),
-                    StackObject::ActivatedAbility(a) => a.bound.chosen_modes().into_vec(),
-                };
+                let modes = item.bound().chosen_modes().into_vec();
                 let occupied_groups = item
                     .target_req_indices()
                     .iter()
                     .max()
                     .map_or(usize::from(!item.targets().is_empty()), |&index| index + 1);
-                let target_group_count = game
-                    .stack_target_requirements(item)
-                    .len()
-                    .max(occupied_groups);
+                let target_group_count = item.bound().clause_count().max(occupied_groups);
                 let mut ability = match item {
                     StackObject::Spell(_) => None,
                     StackObject::ActivatedAbility(ability) => {

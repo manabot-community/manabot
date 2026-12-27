@@ -607,6 +607,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
     );
 
     let mut triggered = TriggeredAbilityOnStack {
+        bound: Default::default(),
         source_face: None,
         source_transforms: 0,
         id: PublicId(11),
@@ -677,13 +678,22 @@ fn trigger_occurrence_preserves_pending_and_stacked_key_order() {
     let mut pending = PendingTrigger::new(TriggerId(4), PlayerId(1), None, 2);
     pending.triggering_amount = 3;
     pending.triggering_modes = 2;
-    pending.chosen_modes.push(9);
+    pending.bound = managym::state::bound_program::BoundProgram::captured(
+        managym::state::ability::Modes {
+            modes: vec![Vec::new(); 10],
+            ..Default::default()
+        }
+        .into(),
+        &[9],
+    )
+    .unwrap();
     pending.modes_chosen = true;
     assert_eq!(
         serde_json::to_string(&pending).unwrap(),
         r#"{"targets":[],"target_req_indices":[],"requirement_index":0,"source_lki":null,"ability_index":2,"controller":1,"id":4,"ordering_class":"Ordinary","context":null,"triggering_amount":3,"triggering_modes":2,"chosen_modes":[9],"modes_chosen":true,"inline_effects":null}"#
     );
     let stacked = TriggeredAbilityOnStack {
+        bound: pending.bound,
         occurrence: pending.occurrence,
         answers: pending.targets.answers,
         source_face: None,

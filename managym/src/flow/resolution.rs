@@ -39,9 +39,9 @@ use crate::{
             CompareOp, Condition, ContextMask, CopyTargets, DelayedEvent, DelayedExpiry,
             DelayedFrequency, Effect, EffectValue, Except, ExileStop, ExileViewer, HistoryTurn,
             LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty, ObjectSelector, PaymentCost,
-            PlayerSelector, PropertyValue, TargetClauseRef, TargetRequirement, TargetSpec,
-            TargetsTogether, TriggerCondition, TriggerRule, TriggerSubject, TriggeredAbility,
-            TurnStep, ValueNeeds, SELECT_EXACTLY_MAX,
+            PlayerSelector, PropertyValue, TargetClauseRef, TargetSpec, TargetsTogether,
+            TriggerCondition, TriggerRule, TriggerSubject, TriggeredAbility, TurnStep, ValueNeeds,
+            SELECT_EXACTLY_MAX,
         },
         binding::ZoneSelection,
         card::{
@@ -328,8 +328,7 @@ pub(crate) fn stacked_trigger_program(
     trigger: &TriggeredAbilityOnStack,
 ) -> Option<crate::state::ability::TriggerRuleBody> {
     let rule = stacked_trigger_rule(trigger);
-    let modes = Some(trigger.chosen_modes.as_slice());
-    stacked_trigger_needs_program(trigger, rule).then(|| rule.shown(modes))
+    stacked_trigger_needs_program(trigger, rule).then(|| rule.shown(Some(&trigger.bound)))
 }
 
 fn stacked_trigger_needs_program(trigger: &TriggeredAbilityOnStack, rule: TriggerRule<'_>) -> bool {
@@ -344,7 +343,7 @@ fn stacked_trigger_needs_program(trigger: &TriggeredAbilityOnStack, rule: Trigge
                     .flatten()
             }),
             trigger.ability_index,
-            Some(&trigger.chosen_modes),
+            Some(trigger.bound.mode_count()),
         )
 }
 
@@ -355,9 +354,9 @@ pub(crate) fn catalog_join_misses(
     rule: TriggerRule<'_>,
     definition: Option<CardDefId>,
     index: usize,
-    chosen_modes: Option<&[usize]>,
+    mode_count: Option<usize>,
 ) -> bool {
-    if rule.modes().is_some() && chosen_modes.is_some_and(|modes| modes.len() != 1) {
+    if rule.modes().is_some() && mode_count.is_some_and(|count| count != 1) {
         return true;
     }
     definition.is_some_and(|definition| {
@@ -2600,19 +2599,17 @@ impl Game {
                 .and_then(|lki| lki.attached_to)
                 .and_then(AttachmentTarget::object)
                 .filter(|_| {
-                    rule.context_for_modes(Some(&triggered.chosen_modes))
+                    rule.bound_reads(&triggered.bound)
                         .reads(ContextMask::SOURCE_ATTACHMENT)
                 }),
             _ => None,
         };
         let project_program = stacked_trigger_needs_program(&triggered, rule);
-        let effects = rule.program.selected(&triggered.chosen_modes).into_owned();
+        let effects = triggered.bound.effects().cloned().collect::<Vec<_>>();
         let intervening_if = rule.intervening_if.cloned();
         let reads_resolution_count = effects.iter().any(Effect::reads_resolution_count);
         let ability_key = triggered.ability_key();
-        let requirement_bases = rule
-            .modes()
-            .and_then(|modes| modes.requirement_bases(&triggered.chosen_modes));
+        let requirement_bases = triggered.bound.requirement_bases();
         let copiable_ability = match rule.event {
             TriggerCarrier::Condition(condition)
                 if effects.iter().any(Effect::retains_copy_ability) =>
@@ -2679,20 +2676,6 @@ impl Game {
         self.run_frame(frame);
     }
 
-    /// Clauses of the spell's chosen mode or the ability's captured program.
-    pub(crate) fn stack_target_requirements<'a>(
-        &'a self,
-        stacked: &'a StackObject,
-    ) -> Cow<'a, [TargetRequirement]> {
-        match stacked {
-            StackObject::Spell(spell) => spell.bound.requirements(),
-            StackObject::ActivatedAbility(ability) => ability.bound.requirements(),
-            StackObject::TriggeredAbility(trigger) => {
-                stacked_trigger_rule(trigger).target_requirements(Some(&trigger.chosen_modes))
-            }
-        }
-    }
-
     /// CR 608.2b: check every chosen slot against its own clause once, before
     /// any instruction. Zero chosen optional targets still resolve; a nonempty
     /// all-illegal set suppresses the entire spell or ability, even untargeted
@@ -2714,7 +2697,7 @@ impl Game {
         if source.is_none() && !room {
             return None;
         }
-        let requirements = self.stack_target_requirements(stacked);
+        let requirements = stacked.bound().requirements();
         let divisions = stacked.target_divisions();
         let targeting = self.stack_targeting_source(stacked, None);
         let mut slots: Vec<_> = stacked

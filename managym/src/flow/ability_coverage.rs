@@ -616,8 +616,16 @@ mod tests {
             program: vec![Effect::WinGame].into(),
         });
         let id = game.state.id_gen_mut().next_id();
+        let printing = Arc::new(printing);
         game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-            source_face: Some(Arc::new(printing)),
+            bound: crate::state::bound_program::BoundProgram::printed_trigger(
+                &printing,
+                0,
+                &[],
+                None,
+            )
+            .unwrap(),
+            source_face: Some(printing),
             source_transforms: 0,
             id,
             source_definition_id: Some(face),
@@ -661,8 +669,16 @@ mod tests {
                 program: vec![Effect::gain_life(1)].into(),
             });
             let id = game.state.id_gen_mut().next_id();
+            let printing = Arc::new(printing);
             game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-                source_face: Some(Arc::new(printing)),
+                bound: crate::state::bound_program::BoundProgram::printed_trigger(
+                    &printing,
+                    0,
+                    &[],
+                    None,
+                )
+                .unwrap(),
+                source_face: Some(printing),
                 source_transforms: 0,
                 id,
                 source_definition_id: Some(face),

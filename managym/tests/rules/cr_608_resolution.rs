@@ -34,7 +34,7 @@ fn queue_effects(s: &mut Scenario, source: ObjectId, effects: Vec<Effect>) {
             AbilitySource::new(source, source_ref),
             0,
         );
-        pending.inline = Some(Box::new(InlineTrigger::new(
+        pending.inline = Some(std::sync::Arc::new(InlineTrigger::new(
             TriggerCarrier::Delayed,
             effects,
         )));

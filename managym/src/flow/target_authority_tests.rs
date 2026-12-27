@@ -107,7 +107,7 @@ fn trigger(source: ObjectId, effects: impl Into<Program>, order: u64) -> Pending
         AbilitySource::new(source, None),
         0,
     );
-    pending.inline = Some(Box::new(InlineTrigger::new(
+    pending.inline = Some(std::sync::Arc::new(InlineTrigger::new(
         TriggerCarrier::Delayed,
         effects,
     )));
@@ -702,6 +702,56 @@ fn trigger_divides_each_clause_before_offering_the_next_targets() {
     );
     assert_eq!(stacked.answers.clauses, [0, 0, 2]);
     assert_eq!(stacked.answers.divisions, [2, 1, 4]);
+}
+
+#[test]
+fn repeated_trigger_modes_share_instructions_but_bind_separate_targets_across_a_fork() {
+    let (mut game, source, _, _, _) = fixture();
+    let player = PlayerId(0);
+    let bullet = Effect::TargetClause {
+        requirement: Box::new(TargetRequirement::one(TargetSpec::player())),
+        effects: vec![Effect::deal_damage(1, ObjectSelector::ClauseTarget(0))],
+    };
+    game.state.pending_triggers.push(trigger(
+        source,
+        Modes {
+            modes: vec![vec![bullet]],
+            min: 2,
+            up_to: Some(2.into()),
+            allow_repeat: true,
+            ..Default::default()
+        },
+        0,
+    ));
+    assert_eq!(game.flush_triggers().unwrap().kind, ActionSpaceKind::Modal);
+    game.choose_trigger_mode(player, 0).unwrap();
+    assert_eq!(game.flush_triggers().unwrap().kind, ActionSpaceKind::Modal);
+    let mut fork = game.fork_unobserved();
+    fork.choose_trigger_mode(player, 0).unwrap();
+    assert_eq!(
+        fork.flush_triggers().unwrap().kind,
+        ActionSpaceKind::ChooseTarget
+    );
+    for seat in [player, PlayerId(1)] {
+        fork.trigger_target_action(player, Some(Target::Player(seat)))
+            .unwrap();
+    }
+    assert!(fork.flush_triggers().is_none());
+    let pending = game.placing_trigger().unwrap();
+    assert_eq!(pending.bound.chosen_modes().as_slice(), [0]);
+    let stacked = fork.state.stack_objects.last().unwrap().bound();
+    assert_eq!(stacked.chosen_modes().as_slice(), [0, 0]);
+    for segment in stacked.segments() {
+        assert!(std::ptr::eq(
+            segment.effects(),
+            pending.bound.segments()[0].effects()
+        ));
+    }
+    fork.resolve_top_of_stack();
+    assert_eq!(
+        (fork.state.players[0].life, fork.state.players[1].life),
+        (19, 19)
+    );
 }
 
 #[test]
@@ -1871,9 +1921,9 @@ fn catalog_trigger_join_requires_the_same_event_and_a_recoverable_mode() {
     let pack = default_content_pack();
     let id = pack.definition_id("Commander Raffi Musiker").unwrap();
     let rule = pack.definition(id).unwrap().abilities[0].trigger_rule();
-    assert!(!catalog_join_misses(rule, Some(id), 0, Some(&[1])));
-    assert!(catalog_join_misses(rule, Some(id), 0, Some(&[])));
-    assert!(catalog_join_misses(rule, Some(id), 0, Some(&[0, 1])));
+    assert!(!catalog_join_misses(rule, Some(id), 0, Some(1)));
+    assert!(catalog_join_misses(rule, Some(id), 0, Some(0)));
+    assert!(catalog_join_misses(rule, Some(id), 0, Some(2)));
     let mut changed = rule;
     changed.event = TriggerCarrier::Delayed;
     assert!(catalog_join_misses(changed, Some(id), 0, None));
@@ -2151,7 +2201,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         unreachable!()
     };
     let waiting = &root.state.trigger_placement.as_ref().unwrap().remaining[0];
-    assert!(waiting.targets.answers.chosen.is_empty() && waiting.chosen_modes.is_empty());
+    assert!(waiting.targets.answers.chosen.is_empty() && waiting.bound.mode_count() == 0);
     assert!(Arc::ptr_eq(
         waiting.source_lki.as_ref().unwrap(),
         stacked.source_lki.as_ref().unwrap(),
@@ -4468,7 +4518,7 @@ fn scoped_mode_history_follows_the_grant_and_slot_until_its_expiry() {
         let mut pending =
             PendingTrigger::new(TriggerId(1), player, AbilitySource::exact(source), slot);
         pending.acquired = Some(grant);
-        pending.inline = Some(Box::new(InlineTrigger::new(
+        pending.inline = Some(std::sync::Arc::new(InlineTrigger::new(
             TriggerCarrier::Condition(TriggerCondition::YouCastThis),
             Program::from(Modes {
                 modes: vec![vec![Effect::scry(1)]; 10],

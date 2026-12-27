@@ -4367,28 +4367,35 @@ mod tests {
         let definition = game.state[object].definition_id;
         game.move_object(object, ZoneType::Graveyard);
         let id = game.state.id_gen_mut().next_id();
+        let face = Arc::new(PrintedCharacteristics {
+            abilities: vec![TriggeredAbility {
+                condition: TriggerCondition::DealsDamage {
+                    kind: DamageKind::Any,
+                    source: TriggerSubject::This,
+                    to: DamageRecipientFilter::Any,
+                    per: Per::Batch,
+                    min_amount: None,
+                    max_amount: None,
+                },
+                intervening_if: None,
+                program: vec![Effect::draw_cards(
+                    ObjectSelector::This.property(ObjectProperty::ManaValue, Aggregate::Sum),
+                )]
+                .into(),
+            }],
+            ..Default::default()
+        });
         game.state
             .stack_objects_mut()
             .push(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-                source_face: Some(Arc::new(PrintedCharacteristics {
-                    abilities: vec![TriggeredAbility {
-                        condition: TriggerCondition::DealsDamage {
-                            kind: DamageKind::Any,
-                            source: TriggerSubject::This,
-                            to: DamageRecipientFilter::Any,
-                            per: Per::Batch,
-                            min_amount: None,
-                            max_amount: None,
-                        },
-                        intervening_if: None,
-                        program: vec![Effect::draw_cards(
-                            ObjectSelector::This
-                                .property(ObjectProperty::ManaValue, Aggregate::Sum),
-                        )]
-                        .into(),
-                    }],
-                    ..Default::default()
-                })),
+                bound: crate::state::bound_program::BoundProgram::printed_trigger(
+                    &face,
+                    0,
+                    &[],
+                    None,
+                )
+                .unwrap(),
+                source_face: Some(face),
                 source_transforms: 0,
                 id,
                 source_definition_id: Some(definition),

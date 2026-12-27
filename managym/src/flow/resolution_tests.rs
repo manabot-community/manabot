@@ -586,31 +586,33 @@ fn stack(
                 paid: Default::default(),
             })
         }
-        Entry::Triggered => StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-            source_face: Some(game.state[source_object].copiable_definition()),
-            source_transforms: 0,
-            id,
-            source_definition_id: Some(source_definition_id),
-            answers: managym_state::stack_object::TargetAnswers {
-                chosen: targets,
-                clauses: indices,
-                divisions: Vec::new(),
-            },
-            occurrence: TriggerOccurrence {
-                inline: Some(Box::new(InlineTrigger::new(
-                    TriggerCarrier::Delayed,
-                    effects,
-                ))),
-                ..TriggerOccurrence::new(
-                    controller,
-                    Some(crate::state::game_object::AbilitySource::new(
-                        source_object,
-                        Some(source_ref),
-                    )),
-                    0,
-                )
-            },
-        }),
+        Entry::Triggered => {
+            let inline = std::sync::Arc::new(InlineTrigger::new(TriggerCarrier::Delayed, effects));
+            StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+                bound: crate::state::bound_program::BoundProgram::inline_trigger(&inline, &[])
+                    .unwrap(),
+                source_face: Some(game.state[source_object].copiable_definition()),
+                source_transforms: 0,
+                id,
+                source_definition_id: Some(source_definition_id),
+                answers: managym_state::stack_object::TargetAnswers {
+                    chosen: targets,
+                    clauses: indices,
+                    divisions: Vec::new(),
+                },
+                occurrence: TriggerOccurrence {
+                    inline: Some(inline),
+                    ..TriggerOccurrence::new(
+                        controller,
+                        Some(crate::state::game_object::AbilitySource::new(
+                            source_object,
+                            Some(source_ref),
+                        )),
+                        0,
+                    )
+                },
+            })
+        }
         Entry::Spell => unreachable!(),
     };
     game.push_to_stack(object);
@@ -1234,7 +1236,16 @@ fn counter_spell_cannot_affect_an_ability() {
         .unwrap();
     let source_object = game.state.permanents[source].as_ref().unwrap().object;
     let id = game.state.id_gen.next_id();
+    let inline = std::sync::Arc::new(InlineTrigger::new(
+        TriggerCarrier::Delayed,
+        vec![Effect::Counter {
+            what: ObjectSelector::target(TargetSpec::spell()),
+            exile_if: None,
+            to: None,
+        }],
+    ));
     game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+        bound: crate::state::bound_program::BoundProgram::inline_trigger(&inline, &[]).unwrap(),
         source_face: Some(game.state[source_object].copiable_definition()),
         source_transforms: 0,
         id,
@@ -1242,14 +1253,7 @@ fn counter_spell_cannot_affect_an_ability() {
         answers: Default::default(),
         occurrence: TriggerOccurrence {
             context: Some(Target::StackAbility(ability)),
-            inline: Some(Box::new(InlineTrigger::new(
-                TriggerCarrier::Delayed,
-                vec![Effect::Counter {
-                    what: ObjectSelector::target(TargetSpec::spell()),
-                    exile_if: None,
-                    to: None,
-                }],
-            ))),
+            inline: Some(inline),
             ..TriggerOccurrence::new(
                 PlayerId(0),
                 Some(crate::state::game_object::AbilitySource::new(

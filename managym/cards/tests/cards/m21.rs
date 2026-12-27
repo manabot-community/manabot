@@ -226,10 +226,11 @@ fn mazemind_tome_state_trigger_is_not_held_by_another_trigger_of_the_tome() {
     for item in &mut s.game_mut().state.stack_objects {
         if let StackObject::TriggeredAbility(trigger) = item {
             assert_eq!(trigger.ability_index, 0);
-            trigger.inline = Some(Box::new(InlineTrigger::new(
-                TriggerCarrier::Delayed,
-                Vec::new(),
-            )));
+            let inline =
+                std::sync::Arc::new(InlineTrigger::new(TriggerCarrier::Delayed, Vec::new()));
+            trigger.bound =
+                managym::state::bound_program::BoundProgram::inline_trigger(&inline, &[]).unwrap();
+            trigger.inline = Some(inline);
         }
     }
     s.game_mut().skip_trivial = false;

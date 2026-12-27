@@ -157,13 +157,13 @@ impl<'a> TriggerDescriptions<'a> {
         game: &'a Game,
         trigger: &'a PendingTrigger,
     ) -> Option<Cow<'_, str>> {
-        let chosen = trigger.modes_chosen || !trigger.chosen_modes.is_empty();
+        let modes = trigger.bound.chosen_modes();
         Some(self.describe(
             game,
             trigger,
             game.pending_trigger_face(trigger),
             game.pending_trigger_rule(trigger)?,
-            chosen.then_some(trigger.chosen_modes.as_slice()),
+            (trigger.modes_chosen || !modes.is_empty()).then_some(modes.as_slice()),
         ))
     }
 
@@ -181,7 +181,7 @@ impl<'a> TriggerDescriptions<'a> {
             trigger,
             crate::flow::resolution::stacked_trigger_face(trigger),
             rule,
-            Some(&trigger.chosen_modes),
+            Some(&trigger.bound.chosen_modes()),
         );
         match grantor {
             Some(permanent) => format!(

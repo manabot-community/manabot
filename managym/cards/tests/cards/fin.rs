@@ -5962,7 +5962,7 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
         else {
             panic!("expected the two real triggers and just one copy");
         };
-        assert_eq!(copy.chosen_modes, [1]);
+        assert_eq!(copy.bound.chosen_modes().as_slice(), [1]);
         assert_eq!(stacked.answers.chosen, [Target::Permanent(ori)]);
         assert_eq!(copy.answers.chosen, [Target::Permanent(other)]);
 

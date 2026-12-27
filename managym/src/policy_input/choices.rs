@@ -388,7 +388,10 @@ impl<'game> Projection<'game> {
         effects: &'a Cow<'_, AbilityProgram>,
     ) -> Result<(Program, Instructions<'a>), PolicyInputError> {
         if let Cow::Owned(AbilityProgram::Effects(body)) = effects {
-            return Ok((program(body)?, Instructions::whole(body)));
+            return Ok((
+                program(body)?,
+                Instructions::whole(bound, Cow::Borrowed(body)),
+            ));
         }
         Ok((program(&bound.displayed())?, Instructions::bound(bound)))
     }
@@ -435,7 +438,7 @@ impl<'game> Projection<'game> {
             .ok_or_else(|| PolicyInputError::projection("missing trigger rule"))?;
         let node = self.pending_trigger(trigger, rule)?;
         self.ask_on(node);
-        let text = Instructions::of(rule.program, &trigger.chosen_modes);
+        let text = Instructions::bound(&trigger.bound);
         self.bind(
             node,
             &text,
@@ -1497,7 +1500,7 @@ impl<'game> Projection<'game> {
         let node = self.announced_ability(
             trigger.controller,
             Some(self.game.pending_trigger_definition(trigger)),
-            program(&rule.shown(trigger.final_modes()))?,
+            program(&trigger.shown(rule))?,
             trigger.x,
         );
         if let Some(source) = trigger.source_object() {
@@ -1537,7 +1540,7 @@ impl<'game> Projection<'game> {
                     .ok_or_else(|| PolicyInputError::projection("missing trigger modes"))?;
                 return self.modes(actions, &modes.modes, &[], None);
             }
-            let text = Instructions::of(rule.program, &trigger.chosen_modes);
+            let text = Instructions::bound(&trigger.bound);
             self.bind(
                 node,
                 &text,

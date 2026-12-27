@@ -896,7 +896,7 @@ impl Game {
                 program.source_transforms = ability.source_transforms;
             }
             StackObject::TriggeredAbility(ability) => {
-                program.mode = single_mode(&ability.chosen_modes);
+                program.mode = single_mode(&ability.bound.chosen_modes());
                 program.triggering_amount = ability.triggering_amount;
                 program.trigger_damage = trigger_damage(
                     crate::flow::resolution::stacked_trigger_rule(ability).event,
@@ -1064,7 +1064,9 @@ impl Game {
         program.inherited_from = trigger.inherited_from.map(|id| id.0);
         program.kicked = trigger.announced_costs.has_optional_additional_cost();
         program.x = trigger.x;
-        program.mode = trigger.final_modes().and_then(single_mode);
+        if trigger.modes_chosen {
+            program.mode = single_mode(&trigger.bound.chosen_modes());
+        }
         program.triggering_amount = trigger.triggering_amount;
         program.trigger_damage = self.pending_trigger_rule(trigger).map_or(0, |rule| {
             trigger_damage(rule.event, trigger.triggering_amount)

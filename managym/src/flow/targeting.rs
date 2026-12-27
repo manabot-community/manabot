@@ -1089,18 +1089,13 @@ impl Game {
 
     pub(super) fn advance_trigger_targets(&self, trigger: &mut PendingTrigger) -> TargetStep {
         let mut targets = std::mem::take(&mut trigger.targets);
-        let step = self
-            .pending_trigger_rule(trigger)
-            .map_or(TargetStep::Impossible, |rule| {
-                let requirements = rule.target_clauses(trigger.final_modes());
-                self.advance_target_announcement(
-                    TargetContext::trigger(trigger),
-                    &requirements,
-                    &mut targets,
-                    false,
-                    collect_targets,
-                )
-            });
+        let step = self.advance_target_announcement(
+            TargetContext::trigger(trigger),
+            &trigger.bound.clauses(),
+            &mut targets,
+            false,
+            collect_targets,
+        );
         trigger.targets = targets;
         step
     }
@@ -1124,21 +1119,15 @@ impl Game {
             .and_then(|placement| placement.placing.take())
             .ok_or_else(|| AgentError("no trigger target choice is pending".into()))?;
         let mut targets = std::mem::take(&mut trigger.targets);
-        let step = self
-            .pending_trigger_rule(&trigger)
-            .ok_or_else(|| AgentError("missing triggered ability".into()))
-            .and_then(|rule| {
-                let requirements = rule.target_clauses(trigger.final_modes());
-                self.select_clause_target(
-                    TargetContext::trigger(&trigger),
-                    &requirements,
-                    &mut targets,
-                    actor,
-                    target,
-                    None,
-                    enough_targets,
-                )
-            });
+        let step = self.select_clause_target(
+            TargetContext::trigger(&trigger),
+            &trigger.bound.clauses(),
+            &mut targets,
+            actor,
+            target,
+            None,
+            enough_targets,
+        );
         trigger.targets = targets;
         match step {
             Ok(TargetStep::Divide { slots, total }) => {

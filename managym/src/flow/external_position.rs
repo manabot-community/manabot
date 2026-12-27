@@ -856,7 +856,14 @@ impl Game {
         if rule.intervening_if.is_some() {
             return Err(unmatched());
         }
-        let program = rule.program.selected(&item.announced.modes);
+        let bound = managym_state::bound_program::BoundProgram::printed_trigger(
+            face,
+            index,
+            &item.announced.modes,
+            None,
+        )
+        .ok_or_else(unmatched)?;
+        let program = bound.displayed();
         // The wrapper asks before its body starts. A target clause only binds
         // the already-announced targets, so its first instruction is still at
         // the start of resolution.
@@ -894,7 +901,7 @@ impl Game {
             completion: FrameCompletion::Continue,
             ..EffectFrame::new(viewer, Vec::new())
         };
-        let requirements = rule.target_requirements(Some(&item.announced.modes));
+        let requirements = bound.requirements();
         match (
             requirements.as_ref(),
             item.announced.target_groups.as_slice(),
@@ -1404,6 +1411,18 @@ impl Game {
                 StackKind::Trigger => {
                     let index = resolved.map(|(_, index)| index);
                     StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+                        bound: match resolved {
+                            Some((face, index)) => {
+                                managym_state::bound_program::BoundProgram::printed_trigger(
+                                    face,
+                                    index,
+                                    &announced.modes,
+                                    None,
+                                )
+                                .ok_or_else(|| invalid("invalid stack trigger"))?
+                            }
+                            None => Default::default(),
+                        },
                         source_face: (source_definition_id == CardDefId::ANONYMOUS).then(|| {
                             self.state.object(source).map_or_else(
                                 |_| Arc::new(source_base.clone()),
@@ -1422,9 +1441,8 @@ impl Game {
                             program: index.is_none(),
                             announced_costs: announced.costs(&source_base),
                             x: i32::from(x),
-                            chosen_modes: index.map_or_else(Vec::new, |_| announced.modes.clone()),
                             inline: index.is_none().then(|| {
-                                Box::new(InlineTrigger::new(
+                                Arc::new(InlineTrigger::new(
                                     TriggerCarrier::Delayed,
                                     Vec::<Effect>::new(),
                                 ))

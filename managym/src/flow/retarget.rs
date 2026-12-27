@@ -121,7 +121,7 @@ impl Game {
             Retargeted::Stack(target) => (None, Some(*target)),
             Retargeted::Copy(copy) => (copy.face.as_ref(), None),
         };
-        let requirements = self.stack_target_requirements(stacked);
+        let requirements = stacked.bound().requirements();
         let controller = stacked.controller();
         // A retargetable object always has a source; only an inherent player ability lacks one.
         let source = stacked.effect_source()?;
@@ -620,7 +620,7 @@ impl Game {
         if slots == 0 {
             return Vec::new();
         }
-        let requirements = self.stack_target_requirements(&stacked);
+        let requirements = stacked.bound().requirements();
         let targeting = self.spell_targeting_source(controller, &face);
         candidates
             .into_iter()

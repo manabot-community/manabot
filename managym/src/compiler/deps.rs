@@ -133,21 +133,27 @@ pub(crate) fn analyze_face(
             face.name
         )));
     }
+    let segment = |program: &crate::state::ability::Program| match program {
+        crate::state::ability::Program::Effects(effects) => {
+            crate::state::bound_program::SegmentFacts::of(effects)
+                .map(Some)
+                .ok_or_else(|| ContentError(format!("{} has too many target clauses", face.name)))
+        }
+        crate::state::ability::Program::Modes(_) => Ok(None),
+    };
     Ok(CompiledFace {
         history: analysis.reads,
-        spell: match &face.spell_effects {
-            crate::state::ability::Program::Effects(effects) => Some(
-                crate::state::bound_program::SegmentFacts::of(effects).ok_or_else(|| {
-                    ContentError(format!("{} has too many target clauses", face.name))
-                })?,
-            ),
-            crate::state::ability::Program::Modes(_) => None,
-        },
+        spell: segment(&face.spell_effects)?,
         triggers: face
             .abilities
             .iter()
-            .map(|ability| ability.trigger_rule().context_reads())
-            .collect(),
+            .map(|ability| {
+                Ok(super::CompiledTrigger {
+                    reads: ability.trigger_rule().context_reads(),
+                    segment: segment(&ability.program)?,
+                })
+            })
+            .collect::<Result<_, ContentError>>()?,
         spent: analysis.spent,
         board: BoardFeatures::of(face),
         payment: crate::flow::mana::PaymentProfileBuilder::printed(face),

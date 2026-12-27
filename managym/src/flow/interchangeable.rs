@@ -937,6 +937,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_triggered_ability(&mut self, trigger: &TriggeredAbilityOnStack) {
         let TriggeredAbilityOnStack {
             occurrence,
+            bound,
             answers,
             source_face: _,
             source_transforms: _,
@@ -944,8 +945,7 @@ impl<'a> ReferenceCensus<'a> {
             source_definition_id: _,
         } = trigger;
         self.walk_trigger_occurrence(occurrence, answers, || {
-            super::resolution::stacked_trigger_rule(trigger)
-                .context_for_modes(Some(&trigger.chosen_modes))
+            super::resolution::stacked_trigger_rule(trigger).bound_reads(bound)
         });
     }
 
@@ -972,7 +972,6 @@ impl<'a> ReferenceCensus<'a> {
             announced_costs: _,
             x: _,
             spent,
-            chosen_modes: _,
             inline: _,
             inherited_from: _,
             acquired,
@@ -1052,6 +1051,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_pending_trigger(&mut self, trigger: &PendingTrigger) {
         let PendingTrigger {
             occurrence,
+            bound,
             targets,
             id: _,
             ordering_class: _,
@@ -1063,7 +1063,11 @@ impl<'a> ReferenceCensus<'a> {
         self.walk_trigger_occurrence(occurrence, &targets.answers, || {
             game.pending_trigger_rule(trigger)
                 .map_or(ContextMask::ALL, |rule| {
-                    rule.context_for_modes(trigger.final_modes())
+                    if trigger.modes_chosen {
+                        rule.bound_reads(bound)
+                    } else {
+                        rule.context_reads()
+                    }
                 })
         });
     }

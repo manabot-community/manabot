@@ -3035,7 +3035,7 @@ impl Observation {
                     crate::state::ability::single_mode(&spell.bound.chosen_modes())
                 }
                 StackObject::TriggeredAbility(trigger) => {
-                    crate::state::ability::single_mode(&trigger.chosen_modes)
+                    crate::state::ability::single_mode(&trigger.bound.chosen_modes())
                 }
                 StackObject::ActivatedAbility(a) => {
                     crate::state::ability::single_mode(&a.bound.chosen_modes())

@@ -645,15 +645,19 @@ impl<'a> TriggerRule<'a> {
             .target_clauses_in_modes(chosen.unwrap_or_default())
     }
 
-    /// Show the intervening condition alongside the program or its selected bullets.
-    pub fn shown(self, chosen: Option<&[usize]>) -> TriggerRuleBody {
+    pub fn bound_reads(self, bound: &crate::bound_program::BoundProgram) -> ContextMask {
+        self.intervening_if
+            .map_or(ContextMask::NONE, Condition::context_reads)
+            | bound.context_reads()
+    }
+
+    /// Show the full rule until placement fixes the selected instructions.
+    pub fn shown(self, bound: Option<&crate::bound_program::BoundProgram>) -> TriggerRuleBody {
         TriggerRuleBody {
             intervening_if: self.intervening_if.cloned(),
-            program: match (self.program, chosen) {
-                (Program::Modes(modes), Some(chosen)) => {
-                    Program::Effects(modes.selected(chosen).cloned().collect())
-                }
-                _ => self.program.clone(),
+            program: match bound {
+                Some(bound) => Program::Effects(bound.effects().cloned().collect()),
+                None => self.program.clone(),
             },
         }
     }
@@ -5012,18 +5016,6 @@ impl Modes {
             );
         }
         clauses
-    }
-}
-
-impl Modes {
-    /// For each target requirement of the chosen bullets, the index of its
-    /// bullet's first requirement, so `ClauseTarget(i)` is local to its bullet
-    /// (CR 700.2). `None` when every base is zero.
-    pub fn requirement_bases(&self, chosen: &[usize]) -> Option<Box<[usize]>> {
-        requirement_bases(
-            self.selected_modes(chosen)
-                .map(|effects| effect_target_clauses(effects).len()),
-        )
     }
 }
 

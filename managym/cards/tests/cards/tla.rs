@@ -22648,7 +22648,7 @@ fn oracle_firebender_ascension_copies_the_chosen_mode_above_the_original() {
         panic!("expected Appa and its copy")
     };
     assert_eq!(bottom.id, original);
-    assert_eq!(copy.chosen_modes, [1]);
+    assert_eq!(copy.bound.chosen_modes().as_slice(), [1]);
     assert_ne!(copy.id, original);
     resolve_top(&mut s);
     assert_eq!(zone_of(&s, target), Some(ZoneType::Exile));

@@ -663,11 +663,8 @@ pub struct TriggerOccurrence {
     /// The mana spent to cast the permanent whose entering triggered this,
     /// for its own "mana spent to cast" (`PendingTrigger::spent`).
     pub spent: PaymentReceipt,
-    /// The modes chosen for a modal trigger (CR 700.2b); empty for
-    /// any other trigger, or when "up to" chose none.
-    pub chosen_modes: Vec<usize>,
     /// The complete rule when this is not a slot on the source's face.
-    pub inline: Option<Box<super::ability::InlineTrigger>>,
+    pub inline: Option<std::sync::Arc<super::ability::InlineTrigger>>,
     pub inherited_from: Option<CardDefId>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this
     /// triggered ability, or `None` for printed / Layer-1 copied abilities.
@@ -677,6 +674,7 @@ pub struct TriggerOccurrence {
 #[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
 pub struct TriggeredAbilityOnStack {
     pub occurrence: TriggerOccurrence,
+    pub bound: crate::bound_program::BoundProgram,
     /// Captured characteristics if the catalog row alone cannot identify the
     /// triggering face. Forks and copied abilities share this immutable value.
     pub source_face: Option<std::sync::Arc<super::card::PrintedCharacteristics>>,
@@ -755,8 +753,8 @@ impl serde::Serialize for TriggeredAbilityOnStack {
         if !self.spent.is_empty() {
             map.serialize_entry("spent", &self.spent)?;
         }
-        if !self.chosen_modes.is_empty() {
-            map.serialize_entry("chosen_modes", &self.chosen_modes)?;
+        if self.bound.mode_count() != 0 {
+            map.serialize_entry("chosen_modes", self.bound.chosen_modes().as_slice())?;
         }
         map.serialize_entry("inline_effects", &self.inline)?;
         if self.inherited_from.is_some() {
@@ -889,6 +887,14 @@ impl StackObject {
         }
     }
 
+    pub fn bound(&self) -> &crate::bound_program::BoundProgram {
+        match self {
+            Self::Spell(spell) => &spell.bound,
+            Self::ActivatedAbility(ability) => &ability.bound,
+            Self::TriggeredAbility(trigger) => &trigger.bound,
+        }
+    }
+
     pub fn answers(&self) -> &TargetAnswers {
         match self {
             Self::Spell(spell) => &spell.answers,
@@ -980,7 +986,6 @@ impl TriggerOccurrence {
             program: false,
             follows_departure: false,
             remembered: Vec::new(),
-            chosen_modes: Vec::new(),
             context: None,
             departed: None,
             player: None,
