@@ -11,7 +11,7 @@ use crate::state::{
         PlayerControlDuration, TurnCount, TurnOccurrence,
     },
     card::{ReplacementEffect, Skipped},
-    game_object::{AbilitySource, ObjectId, PlayerId},
+    game_object::{AbilitySource, ObjectId, PermanentLki, PlayerId},
     predicate::{CardPredicate, GraveyardArrival},
 };
 
@@ -596,7 +596,7 @@ impl DamageHistory {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct CombatHitSource {
     pub player: PlayerId,
-    pub source: crate::state::game_object::PermanentLki,
+    pub source: PermanentLki,
 }
 
 /// A source's damage as it was dealt (CR 120.2). "Red sources you controlled
@@ -772,6 +772,10 @@ pub struct TurnState {
         serialize_with = "crate::state::game_object::exact::<[_], _>"
     )]
     pub entered_this_turn: EcoVec<(ObjectId, PlayerId)>,
+    /// Characteristics at entry (CR 603.6a, 400.7), captured only for
+    /// pools that read HistoryMask::ENTERED_PERMANENTS.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entered_characteristics: Option<Arc<Vec<PermanentLki>>>,
 
     /// Positive damage one permanent dealt another this turn; combat damage
     /// to players is `combat_hit_sources`.
@@ -1184,6 +1188,7 @@ impl TurnState {
             graveyard_arrivals: EcoVec::new(),
             drawn_this_turn: EcoVec::new(),
             entered_this_turn: EcoVec::new(),
+            entered_characteristics: None,
             ability_resolutions_this_turn: TurnAbilityCounts::default(),
             ability_uses_this_turn: TurnAbilityCounts::default(),
             extra_turns: EcoVec::new(),
@@ -1275,6 +1280,13 @@ impl TurnState {
         self.damage_controllers
             .as_deref()
             .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn entered_as(&self, object: ObjectId) -> Option<&PermanentLki> {
+        self.entered_characteristics
+            .as_ref()?
+            .iter()
+            .find(|lki| lki.object == object)
     }
 
     pub(crate) fn damage_dealt_this_turn(&self) -> &[RecordedDamageDealt] {
@@ -1596,6 +1608,7 @@ impl TurnState {
         self.graveyard_arrivals.clear();
         self.drawn_this_turn.clear();
         self.entered_this_turn.clear();
+        self.entered_characteristics = None;
         let active_player = self.active_player;
         let casts = self.casts_mut();
         for seat in 0..2 {

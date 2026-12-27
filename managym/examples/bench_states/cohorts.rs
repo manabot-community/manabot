@@ -103,4 +103,5 @@ cohorts! {
     cube_continuous => "cube_continuous.rs",
     blb_creatures_4 => "blb_creatures_4.rs",
     blb_sorceries => "blb_sorceries.rs",
+    blb_permanents => "blb_permanents.rs",
 }

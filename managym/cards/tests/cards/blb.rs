@@ -13703,19 +13703,51 @@ mod creatures_part_four_interactions {
         assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
     }
 
-    #[test]
-    fn vren_rats_scale_with_each_other_rat() {
-        let mut s = board(&["Vren, the Relentless", "Gray Ogre"]);
+    fn create_three_vren_rats(s: &mut Scenario) {
         s.force_permanent_on_battlefield(0, "Vren, the Relentless");
         for _ in 0..3 {
             let t = s.force_permanent_on_battlefield(1, "Gray Ogre");
             let o = s.game().permanent_object(t).unwrap();
             s.game_mut().move_object(o, ZoneType::Graveyard);
         }
-        settle(&mut s);
+        settle(s);
         s.advance_to_step(StepKind::PostcombatMain);
         s.advance_to_step(StepKind::End);
-        settle(&mut s);
+        settle(s);
+    }
+
+    // CR 603.6a, 611.3c — each entrant sees the entire simultaneous batch.
+    #[test]
+    fn lilypad_village_records_simultaneous_rats_at_full_size() {
+        use crate::support::play::offers_ability;
+
+        let mut s = board(&["Vren, the Relentless", "Gray Ogre", "Lilypad Village"]);
+        let village = s.force_permanent_on_battlefield(0, "Lilypad Village");
+        create_three_vren_rats(&mut s);
+        s.assert_exact_restore(|s| {
+            let entries = s
+                .game()
+                .state
+                .turn
+                .entered_characteristics
+                .as_ref()
+                .unwrap();
+            assert_eq!(
+                entries
+                    .iter()
+                    .map(|e| (e.power, e.toughness))
+                    .collect::<Vec<_>>(),
+                [(4, 4); 3]
+            );
+            s.set_player_mana_pool(0, "U");
+            assert!(offers_ability(s, village, 1));
+        });
+    }
+
+    #[test]
+    fn vren_rats_scale_with_each_other_rat() {
+        let mut s = board(&["Vren, the Relentless", "Gray Ogre"]);
+        create_three_vren_rats(&mut s);
         let rats = s.battlefield_permanents_named(0, "Rat Token");
         assert_eq!(rats.len(), 3);
         for rat in rats {
@@ -14217,6 +14249,1601 @@ mod creatures_part_four_interactions {
         assert!(!s.action_space().actions.iter().any(
             |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == splitter)
         ));
+    }
+}
+
+mod artifacts_and_auras_part_1 {
+    use super::{board, power_toughness};
+    use crate::support::{
+        inspect::{keywords, library, permanent_named, tapped},
+        play::{activate, cast, search_select, settle, spend_colorless},
+    };
+    use managym::state::{card::Keyword, game_object::Target, zone::ZoneType};
+
+    #[test]
+    fn short_bow_equips_for_one_and_grants_reach_vigilance() {
+        let mut s = board(&["Short Bow", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "4");
+        cast(&mut s, "Short Bow");
+        settle(&mut s);
+        let bow = permanent_named(&s, "Short Bow");
+        activate(&mut s, bow, 0);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, giant), (4, 4));
+        let k = keywords(&s, giant);
+        assert!(k.has(Keyword::Reach) && k.has(Keyword::Vigilance));
+    }
+
+    #[test]
+    fn feather_of_flight_draws_on_entry_and_grants_flying() {
+        let mut s = board(&["Feather of Flight", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "Feather of Flight");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, giant), (4, 3));
+        assert!(keywords(&s, giant).has(Keyword::Flying));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    #[test]
+    fn war_squeak_pumps_and_stops_one_opponent_creature_blocking() {
+        let mut s = board(&["War Squeak", "Hill Giant"]);
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        cast(&mut s, "War Squeak");
+        assert!(s.choose_target(Target::Permanent(mine)));
+        s.pass_priority();
+        s.pass_priority();
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, mine), (4, 4));
+        assert!(keywords(&s, mine).has(Keyword::Haste));
+        let other = s.force_permanent_on_battlefield(1, "Hill Giant");
+        // Only the targeted creature is barred from blocking.
+        s.advance_to_step(managym::flow::turn::StepKind::DeclareAttackers);
+        crate::support::play::attack_with(&mut s, mine);
+        let blocks = crate::walk_block_declaration(&mut s);
+        let offered = |creature| {
+            blocks
+                .iter()
+                .any(|(blocker, targets)| *blocker == creature && targets.contains(&mine))
+        };
+        assert!(!offered(theirs));
+        assert!(offered(other));
+    }
+
+    fn sacrifice_food(
+        s: &mut crate::support::game::Scenario,
+        food: managym::state::game_object::PermanentId,
+    ) {
+        s.set_player_mana_pool(0, "2");
+        activate(s, food, 0);
+        spend_colorless(s);
+    }
+
+    #[test]
+    fn sharepot_makes_food_then_destroys_a_nonland_permanent_at_sorcery_speed() {
+        let mut s = board(&["Bumbleflower's Sharepot", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.set_player_mana_pool(0, "7");
+        cast(&mut s, "Bumbleflower's Sharepot");
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+        let pot = permanent_named(&s, "Bumbleflower's Sharepot");
+        s.set_player_mana_pool(0, "5");
+        activate(&mut s, pot, 0);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Bumbleflower's Sharepot")
+            .is_empty());
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    }
+
+    #[test]
+    fn carrot_cake_makes_a_rabbit_on_entry_and_another_when_sacrificed() {
+        let mut s = board(&["Carrot Cake"]);
+        s.set_player_mana_pool(0, "1W");
+        cast(&mut s, "Carrot Cake");
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Rabbit Token").len(), 1);
+        let cake = permanent_named(&s, "Carrot Cake");
+        let life = s.life(0);
+        sacrifice_food(&mut s, cake);
+        settle(&mut s);
+        assert_eq!(s.life(0), life + 3);
+        assert_eq!(s.battlefield_permanents_named(0, "Rabbit Token").len(), 2);
+    }
+
+    fn search_for_basic(s: &mut crate::support::game::Scenario, accept: bool) {
+        use crate::support::play::{choose_mode, pass_until};
+        pass_until(s, managym::agent::action::ActionSpaceKind::Modal);
+        choose_mode(s, usize::from(!accept));
+        if accept {
+            search_select(s, |_| true);
+        } else {
+            settle(s);
+        }
+    }
+
+    #[test]
+    fn fountainport_bell_puts_a_found_basic_on_top_and_declining_leaves_the_library() {
+        for accept in [true, false] {
+            let mut s = board(&["Fountainport Bell"]);
+            s.set_player_mana_pool(0, "1");
+            cast(&mut s, "Fountainport Bell");
+            let before = library(&s, 0);
+            search_for_basic(&mut s, accept);
+            let after = library(&s, 0);
+            assert_eq!(after.len(), before.len());
+            if accept {
+                let top = s.game().state[after[0]].name.clone();
+                assert!(
+                    ["Plains", "Island", "Swamp", "Mountain", "Forest"].contains(&top.as_str()),
+                    "{top}"
+                );
+            } else {
+                assert_eq!(after, before, "declining must not shuffle");
+            }
+            let bell = permanent_named(&s, "Fountainport Bell");
+            let hand = s.zone_size(0, ZoneType::Hand);
+            s.set_player_mana_pool(0, "1");
+            activate(&mut s, bell, 0);
+            spend_colorless(&mut s);
+            settle(&mut s);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        }
+    }
+
+    #[test]
+    fn heaped_harvest_fetches_a_tapped_basic_on_entry_and_again_when_sacrificed() {
+        let mut s = board(&["Heaped Harvest"]);
+        s.set_player_mana_pool(0, "2G");
+        let total = |s: &crate::support::game::Scenario| s.zone_size(0, ZoneType::Battlefield);
+        let base = total(&s);
+        cast(&mut s, "Heaped Harvest");
+        search_for_basic(&mut s, true);
+        assert_eq!(total(&s), base + 2, "Harvest plus a basic");
+        let harvest = permanent_named(&s, "Heaped Harvest");
+        sacrifice_food(&mut s, harvest);
+        search_for_basic(&mut s, true);
+        assert_eq!(total(&s), base + 2, "Harvest left, another basic arrived");
+    }
+
+    /// Heaped Harvest (CR 701.19b, 701.20): declining the search leaves the
+    /// library alone, but searching a library with no basic land still shuffles.
+    #[test]
+    fn heaped_harvest_shuffles_after_a_failed_search_but_not_a_declined_one() {
+        for accept in [false, true] {
+            let mut s = board(&["Heaped Harvest"]);
+            if accept {
+                for id in library(&s, 0) {
+                    let name = s.game().state[id].name.clone();
+                    if ["Plains", "Island", "Swamp", "Mountain", "Forest"].contains(&name.as_str())
+                    {
+                        crate::support::game::move_card(&mut s, id, ZoneType::Graveyard);
+                    }
+                }
+            }
+            s.set_player_mana_pool(0, "2G");
+            cast(&mut s, "Heaped Harvest");
+            let before = library(&s, 0);
+            let base = s.zone_size(0, ZoneType::Battlefield);
+            crate::support::play::settle_answering_may(&mut s, accept);
+            let after = library(&s, 0);
+            assert_eq!(after.len(), before.len());
+            assert_eq!(
+                s.zone_size(0, ZoneType::Battlefield),
+                base + 1,
+                "only the Harvest arrived"
+            );
+            if accept {
+                assert_ne!(after, before, "a failed search shuffles");
+            } else {
+                assert_eq!(after, before, "declining the search must not shuffle");
+            }
+        }
+    }
+
+    #[test]
+    fn hidden_grotto_surveils_taps_for_colorless_and_filters_any_color() {
+        use crate::support::play::{choose, choose_mode, pass_until, tap_for_mana};
+        use managym::agent::action::{Action, ActionSpaceKind};
+        use managym::state::mana::Mana;
+        for bin in [true, false] {
+            let mut s = board(&["Hidden Grotto"]);
+            let grotto = crate::support::game::enter_battlefield(&mut s, "Hidden Grotto");
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            let top = crate::support::inspect::offered_cards(&s)[0];
+            let before = library(&s, 0);
+            if bin {
+                choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            } else {
+                choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            }
+            settle(&mut s);
+            let in_graveyard =
+                crate::support::inspect::zone_of(&s, top) == Some(ZoneType::Graveyard);
+            assert_eq!(in_graveyard, bin, "surveil bins only when chosen");
+            assert_eq!(library(&s, 0).contains(&top), !bin);
+            assert_eq!(library(&s, 0).len(), before.len() - usize::from(bin));
+            assert!(!tapped(&s, grotto));
+        }
+
+        let mut s = board(&["Hidden Grotto"]);
+        let grotto = s.force_permanent_on_battlefield(0, "Hidden Grotto");
+        s.set_player_mana_pool(0, "");
+        s.allow_priority_floats();
+        tap_for_mana(&mut s, grotto);
+        assert_eq!(
+            s.game().state.players[0].mana_pool.mana(),
+            &Mana::parse("C")
+        );
+        s.game_mut().state.permanents[grotto]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        activate(&mut s, grotto, 0);
+        spend_colorless(&mut s);
+        choose_mode(&mut s, 4);
+        settle(&mut s);
+        assert!(tapped(&s, grotto));
+        assert_eq!(
+            s.game().state.players[0].mana_pool.mana(),
+            &Mana::parse("G")
+        );
+    }
+
+    #[test]
+    fn hoarders_overflow_counts_stash_counters_when_sacrificed() {
+        use crate::support::inspect::counters_of;
+        use managym::state::permanent::CounterKind;
+        let mut s = board(&["Hoarder's Overflow", "Hill Giant"]);
+        s.set_player_mana_pool(0, "1R");
+        cast(&mut s, "Hoarder's Overflow");
+        settle(&mut s);
+        let overflow = permanent_named(&s, "Hoarder's Overflow");
+        assert_eq!(counters_of(&s, overflow, CounterKind::Stash), 1);
+        s.force_card_in_hand(0, "Hill Giant");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        assert!(hand >= 1);
+        s.set_player_mana_pool(0, "1R");
+        activate(&mut s, overflow, 0);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            1,
+            "discarded all, drew one stash"
+        );
+    }
+
+    #[test]
+    fn sinister_monolith_drains_at_the_beginning_of_combat_even_with_no_creatures() {
+        let mut s = board(&["Sinister Monolith"]);
+        s.set_player_mana_pool(0, "3B");
+        cast(&mut s, "Sinister Monolith");
+        settle(&mut s);
+        let (mine, theirs) = (s.life(0), s.life(1));
+        s.advance_to_step(managym::flow::turn::StepKind::BeginningOfCombat);
+        settle(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (mine + 1, theirs - 1));
+    }
+
+    #[test]
+    fn tangle_tumbler_animates_by_tapping_two_tokens_not_a_nontoken_creature() {
+        let mut s = board(&[
+            "Tangle Tumbler",
+            "Hill Giant",
+            "Bumbleflower's Sharepot",
+            "Carrot Cake",
+        ]);
+        let tumbler = s.force_permanent_on_battlefield(0, "Tangle Tumbler");
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "2");
+        cast(&mut s, "Bumbleflower's Sharepot");
+        settle(&mut s);
+        let food = permanent_named(&s, "Food Token");
+        assert!(!s.game().characteristics(tumbler).types.is_creature());
+        // One token plus a nontoken creature cannot pay.
+        assert!(!crate::support::play::offers_ability(&mut s, tumbler, 1));
+        // A summoning-sick Rabbit token is a legal second payment.
+        s.set_player_mana_pool(0, "1W");
+        cast(&mut s, "Carrot Cake");
+        settle(&mut s);
+        activate(&mut s, tumbler, 1);
+        settle(&mut s);
+        assert!(s.game().characteristics(tumbler).types.is_creature());
+        assert_eq!(power_toughness(&s, tumbler), (6, 6));
+        assert!(tapped(&s, food));
+    }
+
+    /// Cast Shrapnel Blast at the opponent, sacrificing the only artifact: a
+    /// sacrifice that is neither the artifact's own ability nor a forage.
+    fn sacrifice_to_shrapnel_blast(s: &mut crate::support::game::Scenario) {
+        use managym::agent::action::ActionSpaceKind;
+        s.set_player_mana_pool(0, "1R");
+        cast(s, "Shrapnel Blast");
+        for _ in 0..10 {
+            match s.action_space().kind {
+                ActionSpaceKind::ChooseTarget => crate::support::play::target_opponent(s),
+                ActionSpaceKind::LookAndSelect => s.step_action(0),
+                _ => break,
+            }
+        }
+    }
+
+    /// Carrot Cake (ruling 94adf04fb0db): its sacrifice trigger fires however
+    /// it is sacrificed, here as Shrapnel Blast's cost.
+    #[test]
+    fn carrot_cake_makes_a_rabbit_when_another_effect_sacrifices_it() {
+        let mut s = board(&["Carrot Cake", "Shrapnel Blast"]);
+        s.force_permanent_on_battlefield(0, "Carrot Cake");
+        sacrifice_to_shrapnel_blast(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Carrot Cake").is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Rabbit Token").len(), 1);
+    }
+
+    /// Heaped Harvest (ruling 88f2a9569a17): sacrificed for any reason it
+    /// still fetches a tapped basic, so the battlefield count holds steady.
+    #[test]
+    fn heaped_harvest_fetches_a_basic_when_another_effect_sacrifices_it() {
+        let mut s = board(&["Heaped Harvest", "Shrapnel Blast"]);
+        s.force_permanent_on_battlefield(0, "Heaped Harvest");
+        let before = s.zone_size(0, ZoneType::Battlefield);
+        sacrifice_to_shrapnel_blast(&mut s);
+        search_for_basic(&mut s, true);
+        assert!(s
+            .battlefield_permanents_named(0, "Heaped Harvest")
+            .is_empty());
+        assert_eq!(
+            s.zone_size(0, ZoneType::Battlefield),
+            before,
+            "a basic replaced it"
+        );
+    }
+}
+
+/// Bloomburrow artifacts, auras and lands, part 2: Villages, Banners, Kitnap.
+mod artifacts_and_auras_part_2 {
+    use super::{board, power_toughness};
+    use crate::support::{
+        game::{force_new_card_in_hand, plant_in_graveyard},
+        inspect::{
+            card_of, counters, counters_of, hand, library, permanent_named, permanent_of, tapped,
+            zone_of,
+        },
+        play::{
+            activate, cast, cast_card, castable, choose, choose_entry_value, enchant_with,
+            enter_and_settle, offers_ability, resolve_top, search_select, settle, spend_colorless,
+        },
+    };
+    use managym::agent::action::Action;
+    use managym::state::{
+        card::Keyword, game_object::Target, permanent::CounterKind, zone::ZoneType,
+    };
+
+    /// Lupinflower Village: the restricted {W} pays creature spells only, and
+    /// the sacrifice digs six cards for a Bat, Bird, Mouse or Rabbit.
+    #[test]
+    fn lupinflower_village_digs_six_for_a_bat_bird_mouse_or_rabbit() {
+        let mut s = board(&["Lupinflower Village", "Brave-Kin Duo", "Gray Ogre"]);
+        let village = s.force_permanent_on_battlefield(0, "Lupinflower Village");
+        crate::support::game::pin_top(
+            &mut s,
+            &["Gray Ogre", "Gray Ogre", "Brave-Kin Duo", "Gray Ogre"],
+        );
+        s.set_player_mana_pool(0, "1W");
+        let before = hand(&s, 0).len();
+        activate(&mut s, village, 1);
+        spend_colorless(&mut s);
+        search_select(&mut s, |_| true);
+        assert!(s
+            .battlefield_permanents_named(0, "Lupinflower Village")
+            .is_empty());
+        assert_eq!(hand(&s, 0).len(), before + 1);
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|id| s.game().state[*id].name == "Brave-Kin Duo"));
+        let bottom: Vec<_> = library(&s, 0)
+            .iter()
+            .take(3)
+            .map(|id| s.game().state[*id].name.clone())
+            .collect();
+        assert_eq!(bottom, ["Gray Ogre"; 3], "the rest go to the bottom");
+    }
+
+    #[test]
+    fn lupinflower_village_restricted_white_casts_creatures_but_not_the_sacrifice() {
+        use crate::support::game::five_color_unfunded_setup;
+        let mut s =
+            five_color_unfunded_setup(&["Lupinflower Village", "Brave-Kin Duo", "Parting Gust"]);
+        s.force_permanent_on_battlefield(0, "Lupinflower Village");
+        let duo = force_new_card_in_hand(&mut s, 0, "Brave-Kin Duo");
+        let verdict = force_new_card_in_hand(&mut s, 0, "Parting Gust");
+        assert!(castable(&mut s, duo), "restricted W casts a creature");
+        assert!(!castable(&mut s, verdict), "but not an instant");
+    }
+
+    /// Mudflat Village returns a Bat, Lizard, Rat or Squirrel card only.
+    #[test]
+    fn mudflat_village_returns_only_its_four_creature_types() {
+        let mut s = board(&["Mudflat Village", "Ravine Raider", "Gray Ogre"]);
+        let village = s.force_permanent_on_battlefield(0, "Mudflat Village");
+        let lizard = plant_in_graveyard(&mut s, 0, "Ravine Raider");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        s.set_player_mana_pool(0, "1B");
+        activate(&mut s, village, 1);
+        let targets = crate::support::inspect::offered_targets(&s);
+        assert!(!targets.contains(&Target::GraveyardCard(ogre)));
+        assert!(targets.contains(&Target::GraveyardCard(lizard)));
+        assert!(s.choose_target(Target::GraveyardCard(lizard)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|id| s.game().state[*id].name == "Ravine Raider"));
+        assert!(s
+            .battlefield_permanents_named(0, "Mudflat Village")
+            .is_empty());
+    }
+
+    /// Oakhollow Village: each Frog, Rabbit, Raccoon or Squirrel that entered
+    /// this turn gets a counter; older ones and other types do not.
+    #[test]
+    fn oakhollow_village_counters_only_new_frogs_rabbits_raccoons_and_squirrels() {
+        let mut s = board(&["Oakhollow Village", "Brave-Kin Duo", "Gray Ogre"]);
+        let village = s.force_permanent_on_battlefield(0, "Oakhollow Village");
+        let old = s.force_permanent_on_battlefield(0, "Brave-Kin Duo");
+        crate::support::game::clear_summoning_sickness(&mut s, old);
+        enter_and_settle(&mut s, "Brave-Kin Duo");
+        enter_and_settle(&mut s, "Gray Ogre");
+        s.set_player_mana_pool(0, "G");
+        activate(&mut s, village, 1);
+        settle(&mut s);
+        let duos = s.battlefield_permanents_named(0, "Brave-Kin Duo");
+        let new = duos.iter().copied().find(|d| *d != old).unwrap();
+        assert_eq!(counters(&s, new), 1);
+        assert_eq!(counters(&s, permanent_named(&s, "Gray Ogre")), 0);
+    }
+
+    /// Lilypad Village (ruling 9eea6b7fb250): the surveil needs a Bird, Frog,
+    /// Otter or Rat that entered under your control this turn, judged as it
+    /// entered, so it still counts after it becomes a Food or dies.
+    #[test]
+    fn lilypad_village_surveils_after_a_frog_entered_even_once_it_is_a_food_or_gone() {
+        let mut s = board(&[
+            "Lilypad Village",
+            "Waterspout Warden",
+            "Gray Ogre",
+            "Sugar Coat",
+        ]);
+        let village = s.force_permanent_on_battlefield(0, "Lilypad Village");
+        s.set_player_mana_pool(0, "U");
+        assert!(!offers_ability(&mut s, village, 1));
+        enter_and_settle(&mut s, "Gray Ogre");
+        s.set_player_mana_pool(0, "U");
+        assert!(!offers_ability(&mut s, village, 1), "an Ogre is no Frog");
+        enter_and_settle(&mut s, "Waterspout Warden");
+        let frog = permanent_named(&s, "Waterspout Warden");
+        enchant_with(&mut s, "Sugar Coat", "2U", frog);
+        assert!(!s.game().characteristics(frog).types.is_creature());
+        s.set_player_mana_pool(0, "U");
+        assert!(offers_ability(&mut s, village, 1), "it entered as a Frog");
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, frog, 0);
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Waterspout Warden")
+            .is_empty());
+        s.set_player_mana_pool(0, "U");
+        assert!(
+            offers_ability(&mut s, village, 1),
+            "it entered, then it left"
+        );
+    }
+
+    /// Lilypad Village (CR 603.6a, 400.7): a Bear that entered and only later
+    /// became a Frog never entered as one, unlike Oakhollow Village's
+    /// resolution-time check.
+    #[test]
+    fn lilypad_village_ignores_a_bear_that_became_a_frog_after_entering() {
+        use managym::state::effect::Modification;
+        let mut s = board(&["Lilypad Village", "Bear Cub"]);
+        let village = s.force_permanent_on_battlefield(0, "Lilypad Village");
+        enter_and_settle(&mut s, "Bear Cub");
+        let bear = permanent_named(&s, "Bear Cub");
+        crate::support::game::until_end_of_turn(
+            &mut s,
+            bear,
+            Modification::AddSubtypes(vec!["Frog".into()]),
+        );
+        s.set_player_mana_pool(0, "U");
+        assert!(!offers_ability(&mut s, village, 1));
+    }
+
+    /// Lilypad Village: a token Otter that entered counts, even once Sugar Coat
+    /// has made it a Food.
+    #[test]
+    fn lilypad_village_counts_an_otter_token_after_sugar_coat() {
+        let mut s = board(&["Lilypad Village", "Stormchaser's Talent", "Sugar Coat"]);
+        let village = s.force_permanent_on_battlefield(0, "Lilypad Village");
+        s.set_player_mana_pool(0, "U");
+        enter_and_settle(&mut s, "Stormchaser's Talent");
+        let otter = permanent_named(&s, "Otter Token");
+        enchant_with(&mut s, "Sugar Coat", "2U", otter);
+        assert!(!s.game().characteristics(otter).types.is_creature());
+        s.set_player_mana_pool(0, "U");
+        assert!(offers_ability(&mut s, village, 1));
+    }
+
+    /// Entry characteristics replay: a restored snapshot reaches the same state.
+    #[test]
+    fn lilypad_village_entry_history_survives_snapshot_restore() {
+        let mut s = board(&["Lilypad Village", "Waterspout Warden", "Sugar Coat"]);
+        let village = s.force_permanent_on_battlefield(0, "Lilypad Village");
+        enter_and_settle(&mut s, "Waterspout Warden");
+        let frog = permanent_named(&s, "Waterspout Warden");
+        s.assert_exact_restore(|s| {
+            enchant_with(s, "Sugar Coat", "2U", frog);
+            s.set_player_mana_pool(0, "U");
+            assert!(offers_ability(s, village, 1));
+        });
+    }
+
+    /// Patchwork Banner: the chosen type gets +1/+1 for its controller only.
+    #[test]
+    fn patchwork_banner_buffs_only_my_chosen_type() {
+        let mut s = board(&["Patchwork Banner", "Brave-Kin Duo", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Brave-Kin Duo");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Brave-Kin Duo");
+        cast(&mut s, "Patchwork Banner");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose_entry_value(&mut s, "Rabbit");
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, mine), (2, 2));
+        assert_eq!(power_toughness(&s, ogre), (2, 2));
+        assert_eq!(power_toughness(&s, theirs), (1, 1));
+    }
+
+    #[test]
+    fn patchwork_banner_taps_for_any_color() {
+        use crate::support::game::five_color_unfunded_setup;
+        let mut s = five_color_unfunded_setup(&["Patchwork Banner", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Patchwork Banner");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        assert!(castable(&mut s, bolt), "the Banner makes R");
+    }
+
+    /// Three Tree City: {2}, {T} adds one mana per chosen-type creature, so two
+    /// Mountains plus the City cast a {3}{R} spell only with four Rabbits.
+    #[test]
+    fn three_tree_city_adds_mana_for_each_chosen_type_creature() {
+        use crate::support::game::five_color_unfunded_setup;
+        for (rabbits, castable_now) in [(0, false), (3, false), (4, true)] {
+            let mut s = five_color_unfunded_setup(&[
+                "Three Tree City",
+                "Brave-Kin Duo",
+                "Mountain",
+                "Hill Giant",
+            ]);
+            for _ in 0..rabbits {
+                s.force_permanent_on_battlefield(0, "Brave-Kin Duo");
+            }
+            s.force_permanent_on_battlefield(0, "Mountain");
+            s.force_permanent_on_battlefield(0, "Mountain");
+            crate::support::game::move_to_hand(&mut s, "Three Tree City");
+            choose(&mut s, |a| matches!(a, Action::PlayLand { .. }));
+            choose_entry_value(&mut s, "Rabbit");
+            settle(&mut s);
+            let ogre = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+            assert_eq!(castable(&mut s, ogre), castable_now, "{rabbits} rabbits");
+        }
+    }
+
+    /// Kitnap: tap and take the creature; without the gift it also gets three
+    /// stun counters, with it the opponent draws and the creature is free.
+    #[test]
+    fn kitnap_steals_taps_and_stuns_unless_the_gift_is_promised() {
+        for promise in [false, true] {
+            let mut s = board(&["Kitnap", "Hill Giant"]);
+            let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+            let kitnap = force_new_card_in_hand(&mut s, 0, "Kitnap");
+            let theirs = hand(&s, 1).len();
+            cast_card(&mut s, kitnap);
+            choose(&mut s, |a| {
+                if promise {
+                    matches!(a, Action::PayCost { .. })
+                } else {
+                    matches!(a, Action::Decline { .. })
+                }
+            });
+            assert!(s.choose_target(Target::Permanent(giant)));
+            spend_colorless(&mut s);
+            settle(&mut s);
+            assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+            assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+            let giant = permanent_named(&s, "Hill Giant");
+            assert!(tapped(&s, giant));
+            assert_eq!(
+                counters_of(&s, giant, CounterKind::Stun),
+                if promise { 0 } else { 3 }
+            );
+            assert_eq!(hand(&s, 1).len(), theirs + usize::from(promise));
+        }
+    }
+
+    /// Sugar Coat: the enchanted creature becomes a colorless Food artifact
+    /// that is no longer a creature, keeps its name and gains the Food
+    /// sacrifice (rulings 6401feeac672, 8f554093952d); Equipment falls off.
+    #[test]
+    fn sugar_coat_turns_a_creature_into_a_food_and_unattaches_equipment() {
+        let mut s = board(&["Sugar Coat", "Hill Giant", "Short Bow"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let bow = s.force_permanent_on_battlefield(0, "Short Bow");
+        crate::support::play::equip_hammer(&mut s, bow, giant);
+        assert_eq!(power_toughness(&s, giant), (4, 4));
+        enchant_with(&mut s, "Sugar Coat", "2U", giant);
+        let c = s.game().characteristics(giant);
+        assert!(c.types.is_artifact() && !c.types.is_creature());
+        assert!(c.subtypes.iter().any(|t| t == "Food"));
+        assert!(!c.subtypes.iter().any(|t| t == "Giant"));
+        assert!(c.abilities_lost);
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+        assert!(
+            s.battlefield_permanents_named(0, "Short Bow").len() == 1,
+            "Equipment stays on the battlefield, unattached"
+        );
+        s.set_player_mana_pool(0, "2");
+        let life = s.life(0);
+        activate(&mut s, giant, 0);
+        settle(&mut s);
+        assert_eq!(s.life(0), life + 3);
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    }
+
+    /// Starforged Sword: a promised gift attaches it on entry; +3/+3 and the
+    /// flier loses flying, and a later flying grant would win by timestamp.
+    #[test]
+    fn starforged_sword_attaches_with_the_gift_and_removes_flying() {
+        let mut s = board(&["Starforged Sword", "Wind Drake"]);
+        let drake = s.force_permanent_on_battlefield(0, "Wind Drake");
+        let before = power_toughness(&s, drake);
+        let sword = force_new_card_in_hand(&mut s, 0, "Starforged Sword");
+        s.set_player_mana_pool(0, "4");
+        cast_card(&mut s, sword);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        spend_colorless(&mut s);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::ChooseTarget,
+        );
+        assert!(s.choose_target(Target::Permanent(drake)));
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, drake), (before.0 + 3, before.1 + 3));
+        assert!(!s
+            .game()
+            .characteristics(drake)
+            .keywords
+            .has(managym::state::card::Keyword::Flying));
+        assert_eq!(s.battlefield_permanents_named(1, "Fish Token").len(), 1);
+    }
+
+    /// Wishing Well: the coin counter sets the mana value, and the reflexive
+    /// trigger casts the Lightning Bolt free, exiling it afterwards
+    /// (ruling abf0acf623dd).
+    #[test]
+    fn wishing_well_casts_a_matching_mana_value_card_free_and_exiles_it() {
+        let mut s = board(&["Wishing Well", "Lightning Bolt"]);
+        let well = s.force_permanent_on_battlefield(0, "Wishing Well");
+        let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        let life = s.life(1);
+        activate(&mut s, well, 0);
+        resolve_top(&mut s);
+        assert_eq!(counters_of(&s, well, CounterKind::Coin), 1);
+        use crate::support::play::{pass_until, select_card, target_opponent};
+        use managym::agent::action::ActionSpaceKind;
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::GraveyardCard(bolt)));
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, bolt);
+        target_opponent(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(1), life - 3);
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    }
+
+    /// Festival of Embers: during your turn a graveyard instant is castable
+    /// for 1 life extra, and the spell is exiled rather than put in the
+    /// graveyard; sacrificing Festival exiles it (ruling 271f345401b3).
+    #[test]
+    fn festival_of_embers_casts_from_the_graveyard_for_life_and_exiles_itself() {
+        let mut s = board(&["Festival of Embers", "Lightning Bolt"]);
+        let festival = s.force_permanent_on_battlefield(0, "Festival of Embers");
+        let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        assert!(castable(&mut s, bolt));
+        let life = s.life(0);
+        cast_card(&mut s, bolt);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::ChooseTarget,
+        );
+        crate::support::play::target_opponent(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(0), life - 1);
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+        let card = card_of(&s, festival);
+        s.set_player_mana_pool(0, "1R");
+        activate(&mut s, festival, 0);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    /// Blacksmith's Talent: the Sword token it makes gives +1/+1 and, at
+    /// level 3, equipped creatures have double strike and haste on your turn.
+    #[test]
+    fn blacksmiths_talent_makes_a_sword_and_grants_double_strike_at_level_three() {
+        let mut s = board(&["Blacksmith's Talent", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "R");
+        let talent = enter_and_settle(&mut s, "Blacksmith's Talent");
+        let class = permanent_of(&s, talent).expect("class");
+        let sword = permanent_named(&s, "Sword");
+        s.set_player_mana_pool(0, "RRRRRRR");
+        for index in 0..2 {
+            activate(&mut s, class, index);
+            settle(&mut s);
+        }
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, sword, 0);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, giant), (4, 4));
+        let kw = s.game().characteristics(giant).keywords;
+        assert!(kw.has(Keyword::DoubleStrike) && kw.has(Keyword::Haste));
+    }
+
+    /// Builder's Talent: it makes a white 0/4 Wall, and at level 2 a
+    /// noncreature permanent entering puts a +1/+1 counter on a creature.
+    #[test]
+    fn builders_talent_makes_a_wall_and_counts_noncreature_permanents() {
+        let mut s = board(&["Builder's Talent", "Short Bow"]);
+        s.set_player_mana_pool(0, "1W");
+        let talent = enter_and_settle(&mut s, "Builder's Talent");
+        let class = permanent_of(&s, talent).expect("class");
+        let wall = permanent_named(&s, "Wall Token");
+        assert_eq!(power_toughness(&s, wall), (0, 4));
+        s.set_player_mana_pool(0, "W");
+        activate(&mut s, class, 0);
+        settle(&mut s);
+        s.set_player_mana_pool(0, "2");
+        cast(&mut s, "Short Bow");
+        spend_colorless(&mut s);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::ChooseTarget,
+        );
+        assert!(s.choose_target(Target::Permanent(wall)));
+        settle(&mut s);
+        assert_eq!(counters(&s, wall), 1);
+    }
+
+    /// Builder's Talent level 3 returns only a noncreature, nonland permanent
+    /// card: artifact creatures and artifact lands stay in the graveyard.
+    #[test]
+    fn builders_talent_level_three_returns_only_noncreature_nonland_permanents() {
+        use crate::support::{inspect::offered_targets, play::pass_until};
+        let mut s = board(&[
+            "Builder's Talent",
+            "Short Bow",
+            "Mox Opal",
+            "Walking Ballista",
+            "Courser of Kruphix",
+            "Treasure Vault",
+            "Hill Giant",
+        ]);
+        s.set_player_mana_pool(0, "1W");
+        let talent = enter_and_settle(&mut s, "Builder's Talent");
+        let class = permanent_of(&s, talent).expect("class");
+        s.set_player_mana_pool(0, "W");
+        activate(&mut s, class, 0);
+        settle(&mut s);
+        let bow = plant_in_graveyard(&mut s, 0, "Short Bow");
+        let opal = plant_in_graveyard(&mut s, 0, "Mox Opal");
+        for name in [
+            "Walking Ballista",
+            "Courser of Kruphix",
+            "Treasure Vault",
+            "Hill Giant",
+        ] {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        s.set_player_mana_pool(0, "4W");
+        activate(&mut s, class, 1);
+        pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::ChooseTarget,
+        );
+        let mut offered = offered_targets(&s);
+        offered.sort_by_key(|t| format!("{t:?}"));
+        let mut expected = vec![Target::GraveyardCard(bow), Target::GraveyardCard(opal)];
+        expected.sort_by_key(|t| format!("{t:?}"));
+        assert_eq!(offered, expected);
+        assert!(s.choose_target(Target::GraveyardCard(bow)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Short Bow").len(), 1);
+        assert!(s
+            .battlefield_permanents_named(0, "Walking Ballista")
+            .is_empty());
+    }
+
+    /// Builder's Talent level 2 ignores creatures and lands entering.
+    #[test]
+    fn builders_talent_level_two_ignores_creatures_and_lands() {
+        let mut s = board(&["Builder's Talent", "Hill Giant", "Forest"]);
+        s.set_player_mana_pool(0, "1W");
+        let talent = enter_and_settle(&mut s, "Builder's Talent");
+        let class = permanent_of(&s, talent).expect("class");
+        let wall = permanent_named(&s, "Wall Token");
+        s.set_player_mana_pool(0, "W");
+        activate(&mut s, class, 0);
+        settle(&mut s);
+        enter_and_settle(&mut s, "Hill Giant");
+        enter_and_settle(&mut s, "Forest");
+        settle(&mut s);
+        assert_eq!(counters(&s, wall), 0);
+        assert_eq!(counters(&s, permanent_named(&s, "Hill Giant")), 0);
+    }
+
+    /// Gossip's Talent level 1: a creature entering surveils 1; level 2
+    /// is offered afterward.
+    #[test]
+    fn gossips_talent_surveils_when_a_creature_enters() {
+        let mut s = board(&["Gossip's Talent", "Hill Giant"]);
+        s.set_player_mana_pool(0, "1U");
+        let talent = enter_and_settle(&mut s, "Gossip's Talent");
+        let class = permanent_of(&s, talent).expect("class");
+        s.set_player_mana_pool(0, "3R");
+        cast(&mut s, "Hill Giant");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+        s.set_player_mana_pool(0, "1U");
+        activate(&mut s, class, 0);
+        settle(&mut s);
+        assert_eq!(s.game().class_level(card_of(&s, class)), 2);
+    }
+
+    /// Stocking the Pantry: one supply counter per creature that received
+    /// +1/+1 counters, none for a creature that got none, and each supply
+    /// counter pays for one {2} draw.
+    #[test]
+    fn stocking_the_pantry_stores_one_supply_per_creature_countered_and_draws() {
+        let mut s = board(&[
+            "Stocking the Pantry",
+            "Oakhollow Village",
+            "Brave-Kin Duo",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Oakhollow Village");
+        let pantry = s.force_permanent_on_battlefield(0, "Stocking the Pantry");
+        enter_and_settle(&mut s, "Brave-Kin Duo");
+        enter_and_settle(&mut s, "Brave-Kin Duo");
+        enter_and_settle(&mut s, "Gray Ogre");
+        let village = permanent_named(&s, "Oakhollow Village");
+        s.set_player_mana_pool(0, "G");
+        activate(&mut s, village, 1);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, pantry, CounterKind::Supply), 2);
+        let before = hand(&s, 0).len();
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, pantry, 0);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1);
+        assert_eq!(counters_of(&s, pantry, CounterKind::Supply), 1);
+    }
+
+    /// Walk a chosen-type decision down to the offered leaves and assert the
+    /// value is not among them (rulings 732288e6f4fb, 861b06038ad3).
+    fn assert_not_a_choosable_type(s: &mut crate::support::game::Scenario, value: &str) {
+        loop {
+            let frame = s.game().semantic_decision_frame().unwrap();
+            assert!(
+                !frame.offers.iter().any(|offer| ["Name ", "Choose "]
+                    .iter()
+                    .any(|prefix| offer.label.strip_prefix(prefix) == Some(value))),
+                "{value} is not a creature type"
+            );
+            let group = frame.offers.iter().position(|offer| {
+                offer
+                    .label
+                    .strip_prefix("Types ")
+                    .and_then(|range| range.split_once(" through "))
+                    .is_some_and(|(lo, hi)| lo <= value && value <= hi)
+            });
+            match group {
+                Some(index) => s.step_action(index),
+                None => return,
+            }
+        }
+    }
+
+    /// Patchwork Banner (ruling 732288e6f4fb): only creature types are
+    /// offered, never a card type, supertype or non-creature subtype.
+    #[test]
+    fn patchwork_banner_offers_only_creature_types() {
+        let mut s = board(&["Patchwork Banner"]);
+        cast(&mut s, "Patchwork Banner");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        for value in ["Artifact", "Treasure", "Vehicle", "Equipment"] {
+            let mut fork = s.clone();
+            assert_not_a_choosable_type(&mut fork, value);
+        }
+        choose_entry_value(&mut s, "Rabbit");
+    }
+
+    /// Three Tree City (ruling 861b06038ad3): the same creature-type-only
+    /// choice as it enters.
+    #[test]
+    fn three_tree_city_offers_only_creature_types() {
+        use crate::support::game::five_color_unfunded_setup;
+        let mut s = five_color_unfunded_setup(&["Three Tree City"]);
+        crate::support::game::move_to_hand(&mut s, "Three Tree City");
+        choose(&mut s, |a| matches!(a, Action::PlayLand { .. }));
+        for value in ["Artifact", "Treasure", "Vehicle", "Jace"] {
+            let mut fork = s.clone();
+            assert_not_a_choosable_type(&mut fork, value);
+        }
+        choose_entry_value(&mut s, "Lizard");
+    }
+
+    /// Cast Starforged Sword for {4}, declining the gift.
+    fn cast_sword_without_gift(
+        s: &mut crate::support::game::Scenario,
+    ) -> managym::state::game_object::PermanentId {
+        let sword = force_new_card_in_hand(s, 0, "Starforged Sword");
+        s.set_player_mana_pool(0, "4");
+        cast_card(s, sword);
+        choose(s, |a| matches!(a, Action::Decline { .. }));
+        spend_colorless(s);
+        settle(s);
+        permanent_named(s, "Starforged Sword")
+    }
+
+    /// Starforged Sword (ruling f53da576e364): it attaches to a creature that
+    /// never had flying and still gives +3/+3.
+    #[test]
+    fn starforged_sword_attaches_to_a_creature_without_flying() {
+        let mut s = board(&["Starforged Sword", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let sword = cast_sword_without_gift(&mut s);
+        crate::support::play::equip_hammer(&mut s, sword, giant);
+        assert_eq!(power_toughness(&s, giant), (6, 6));
+    }
+
+    /// Starforged Sword (ruling 2dca30af631b): flying gained after it became
+    /// attached still works.
+    #[test]
+    fn starforged_sword_leaves_flying_gained_afterward() {
+        use managym::state::{card::Keywords, effect::Modification};
+        let mut s = board(&["Starforged Sword", "Wind Drake"]);
+        let drake = s.force_permanent_on_battlefield(0, "Wind Drake");
+        let sword = cast_sword_without_gift(&mut s);
+        crate::support::play::equip_hammer(&mut s, sword, drake);
+        assert!(!s
+            .game()
+            .characteristics(drake)
+            .keywords
+            .has(Keyword::Flying));
+        crate::support::game::until_end_of_turn(
+            &mut s,
+            drake,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+        );
+        assert!(s
+            .game()
+            .characteristics(drake)
+            .keywords
+            .has(Keyword::Flying));
+    }
+
+    /// Starforged Sword (ruling d3fce4aa2cce): "has flying as long as it's
+    /// attacking" does not outlast the Sword, whose effect is newer.
+    #[test]
+    fn starforged_sword_strips_conditional_flying_even_while_attacking() {
+        let mut s = board(&["Starforged Sword", "Kitesail Corsair"]);
+        let corsair = s.force_permanent_on_battlefield(0, "Kitesail Corsair");
+        crate::support::game::clear_summoning_sickness(&mut s, corsair);
+        let sword = cast_sword_without_gift(&mut s);
+        crate::support::play::equip_hammer(&mut s, sword, corsair);
+        s.advance_to_step(managym::flow::turn::StepKind::DeclareAttackers);
+        crate::support::play::attack_with(&mut s, corsair);
+        assert!(!s
+            .game()
+            .characteristics(corsair)
+            .keywords
+            .has(Keyword::Flying));
+    }
+
+    /// Sugar Coat (ruling 6401feeac672): an Aura on the creature that cannot
+    /// also enchant a Food goes to its owner's graveyard.
+    #[test]
+    fn sugar_coat_puts_a_creature_aura_into_the_graveyard() {
+        let mut s = board(&["Sugar Coat", "Hill Giant", "Pacifism"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let pacifism = enchant_with(&mut s, "Pacifism", "1W", giant);
+        let card = card_of(&s, pacifism);
+        enchant_with(&mut s, "Sugar Coat", "2U", giant);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+
+    /// Sugar Coat (ruling 8f554093952d): the permanent keeps its name and is
+    /// a token only if it already was one.
+    #[test]
+    fn sugar_coat_keeps_the_name_and_the_token_status() {
+        let mut s = board(&["Sugar Coat", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let rabbit = s
+            .game_mut()
+            .create_token("token.rabbit", managym::state::game_object::PlayerId(0))
+            .unwrap();
+        for target in [ogre, rabbit] {
+            let token_of = |s: &crate::support::game::Scenario| {
+                let obs = managym::agent::observation::Observation::for_player(
+                    s.game(),
+                    managym::state::game_object::PlayerId(0),
+                );
+                crate::support::inspect::visible_permanent(s.game(), &obs, target).is_token
+            };
+            let was_token = token_of(&s);
+            assert_eq!(was_token, target == rabbit);
+            enchant_with(&mut s, "Sugar Coat", "2U", target);
+            assert_eq!(token_of(&s), was_token);
+            assert!(!s.game().characteristics(target).types.is_creature());
+        }
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    /// Oakhollow Village (ruling 9e1c744f242e): the counter goes to a creature
+    /// that became a Frog after entering, judged when the ability resolves.
+    #[test]
+    fn oakhollow_village_counts_a_bear_that_became_a_frog_later() {
+        use managym::state::effect::Modification;
+        let mut s = board(&["Oakhollow Village", "Bear Cub"]);
+        let village = s.force_permanent_on_battlefield(0, "Oakhollow Village");
+        enter_and_settle(&mut s, "Bear Cub");
+        let bear = permanent_named(&s, "Bear Cub");
+        s.set_player_mana_pool(0, "G");
+        assert_eq!(counters(&s, bear), 0);
+        crate::support::game::until_end_of_turn(
+            &mut s,
+            bear,
+            Modification::AddSubtypes(vec!["Frog".into()]),
+        );
+        activate(&mut s, village, 1);
+        settle(&mut s);
+        assert_eq!(counters(&s, bear), 1);
+    }
+
+    /// Festival of Embers (ruling 5ff46c486e48): destroyed by one of my own
+    /// spells, it is exiled and then the spell reaches the graveyard.
+    #[test]
+    fn festival_of_embers_is_exiled_before_the_spell_that_destroyed_it_lands() {
+        let mut s = board(&["Festival of Embers", "Disenchant"]);
+        let festival = s.force_permanent_on_battlefield(0, "Festival of Embers");
+        let card = card_of(&s, festival);
+        let disenchant = force_new_card_in_hand(&mut s, 0, "Disenchant");
+        s.set_player_mana_pool(0, "1W");
+        cast_card(&mut s, disenchant);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::ChooseTarget,
+        );
+        assert!(s.choose_target(Target::Permanent(festival)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+        assert_eq!(zone_of(&s, disenchant), Some(ZoneType::Graveyard));
+    }
+
+    /// Festival of Embers (ruling 61a5c09cf750): a creature I own never
+    /// reaches the graveyard, so Blood Artist does not trigger for it.
+    #[test]
+    fn festival_of_embers_stops_dies_triggers_for_my_creatures() {
+        for festival in [false, true] {
+            let mut s = board(&[
+                "Festival of Embers",
+                "Blood Artist",
+                "Gray Ogre",
+                "Lightning Bolt",
+            ]);
+            s.force_permanent_on_battlefield(0, "Blood Artist");
+            if festival {
+                s.force_permanent_on_battlefield(0, "Festival of Embers");
+            }
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let life = s.life(0);
+            s.set_player_mana_pool(0, "R");
+            cast(&mut s, "Lightning Bolt");
+            crate::support::play::pass_until(
+                &mut s,
+                managym::agent::action::ActionSpaceKind::ChooseTarget,
+            );
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            for _ in 0..10 {
+                match s.action_space().kind {
+                    managym::agent::action::ActionSpaceKind::ChooseTarget => {
+                        crate::support::play::target_opponent(&mut s)
+                    }
+                    managym::agent::action::ActionSpaceKind::Priority
+                        if s.game().state.stack_objects.is_empty() =>
+                    {
+                        break
+                    }
+                    _ => s.pass_priority(),
+                }
+            }
+            assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+            assert_eq!(
+                s.life(0),
+                life + i32::from(!festival),
+                "festival={festival}"
+            );
+            assert_eq!(s.life(1), 20 - i32::from(!festival), "festival={festival}");
+        }
+    }
+
+    /// Festival of Embers (ruling f2df0fa1bc79): a discarded card still
+    /// counts as discarded though it goes to exile, so Bone Miser makes a
+    /// Zombie for each discarded creature.
+    #[test]
+    fn festival_of_embers_still_lets_discard_abilities_work() {
+        let mut s = board(&[
+            "Festival of Embers",
+            "Bone Miser",
+            "Faithless Looting",
+            "Hill Giant",
+        ]);
+        s.force_permanent_on_battlefield(0, "Bone Miser");
+        s.force_permanent_on_battlefield(0, "Festival of Embers");
+        let looting = force_new_card_in_hand(&mut s, 0, "Faithless Looting");
+        crate::support::game::pin_top(&mut s, &["Hill Giant", "Hill Giant"]);
+        s.set_player_mana_pool(0, "R");
+        cast_card(&mut s, looting);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 2);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+    }
+
+    /// Blacksmith's Talent (ruling c2411b16fbdc): a creature is equipped by
+    /// any Equipment attached to it, even an opponent's.
+    #[test]
+    fn blacksmiths_talent_counts_a_creature_equipped_by_an_opponents_equipment() {
+        use managym::state::game_object::AttachmentTarget;
+        let mut s = board(&["Blacksmith's Talent", "Hill Giant", "Short Bow"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let bow = s.force_permanent_on_battlefield(1, "Short Bow");
+        let host = card_of(&s, giant);
+        s.game_mut().state.permanents[bow]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(host));
+        s.set_player_mana_pool(0, "R");
+        let talent = enter_and_settle(&mut s, "Blacksmith's Talent");
+        let class = permanent_of(&s, talent).expect("class");
+        s.set_player_mana_pool(0, "RRRRRRR");
+        for index in 0..2 {
+            activate(&mut s, class, index);
+            settle(&mut s);
+        }
+        let kw = s.game().characteristics(giant).keywords;
+        assert!(kw.has(Keyword::DoubleStrike) && kw.has(Keyword::Haste));
+    }
+
+    /// Blacksmith's Talent (ruling 404bef1870aa): attaching an Equipment to
+    /// the creature it already equips changes nothing.
+    #[test]
+    fn blacksmiths_talent_level_two_leaves_an_attached_equipment_alone() {
+        let mut s = board(&["Blacksmith's Talent", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "R");
+        let talent = enter_and_settle(&mut s, "Blacksmith's Talent");
+        let class = permanent_of(&s, talent).expect("class");
+        let sword = permanent_named(&s, "Sword");
+        crate::support::play::equip_hammer(&mut s, sword, giant);
+        assert_eq!(power_toughness(&s, giant), (4, 4));
+        s.set_player_mana_pool(0, "RRR");
+        activate(&mut s, class, 0);
+        settle(&mut s);
+        s.advance_to_step(managym::flow::turn::StepKind::BeginningOfCombat);
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, giant), (4, 4));
+        assert_eq!(s.battlefield_permanents_named(0, "Sword").len(), 1);
+    }
+
+    /// A Gossip's Talent raised to `level`, with `giants` Hill Giants ready to
+    /// attack.
+    fn gossips_talent_level(
+        level: usize,
+        giants: usize,
+    ) -> (
+        crate::support::game::Scenario,
+        Vec<managym::state::game_object::PermanentId>,
+    ) {
+        let mut s = board(&["Gossip's Talent", "Hill Giant"]);
+        let attackers: Vec<_> = (0..giants)
+            .map(|_| {
+                let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+                crate::support::game::clear_summoning_sickness(&mut s, giant);
+                giant
+            })
+            .collect();
+        s.set_player_mana_pool(0, "1U");
+        let talent = enter_and_settle(&mut s, "Gossip's Talent");
+        let class = permanent_of(&s, talent).expect("class");
+        s.set_player_mana_pool(0, "UUUUUU");
+        for index in 0..level - 1 {
+            activate(&mut s, class, index);
+            settle(&mut s);
+        }
+        (s, attackers)
+    }
+
+    /// Play combat through its end, saying yes to every optional trigger.
+    fn combat_taking_every_may(s: &mut crate::support::game::Scenario) {
+        use managym::agent::action::ActionSpaceKind;
+        for _ in 0..60 {
+            match s.action_space().kind {
+                ActionSpaceKind::Modal => crate::support::play::choose_mode(s, 0),
+                ActionSpaceKind::OrderTriggers
+                | ActionSpaceKind::ChooseTarget
+                | ActionSpaceKind::LookAndSelect => s.step_action(0),
+                ActionSpaceKind::Priority
+                    if s.current_step() >= managym::flow::turn::StepKind::EndOfCombat
+                        && s.game().state.stack_objects.is_empty() =>
+                {
+                    return
+                }
+                _ => s.pass_priority(),
+            }
+        }
+        panic!("combat did not end");
+    }
+
+    /// Gossip's Talent (ruling 4c6d287740fa): power 4 or more as the level
+    /// two ability resolves stops it, but power gained afterward does not.
+    #[test]
+    fn gossips_talent_level_two_checks_power_only_as_it_resolves() {
+        use managym::state::effect::Modification;
+        for pumped_first in [true, false] {
+            let (mut s, attackers) = gossips_talent_level(2, 1);
+            let mine = attackers[0];
+            let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+            s.advance_to_step(managym::flow::turn::StepKind::DeclareAttackers);
+            crate::support::play::attack_with(&mut s, mine);
+            assert!(s.choose_target(Target::Permanent(mine)));
+            let pump = Modification::ModifyPt {
+                power: 1,
+                toughness: 1,
+            };
+            if pumped_first {
+                crate::support::game::until_end_of_turn(&mut s, mine, pump.clone());
+            }
+            settle(&mut s);
+            if !pumped_first {
+                crate::support::game::until_end_of_turn(&mut s, mine, pump);
+            }
+            let blocks = crate::walk_block_declaration(&mut s);
+            let blockable = blocks
+                .iter()
+                .any(|(blocker, targets)| *blocker == theirs && targets.contains(&mine));
+            assert_eq!(blockable, pumped_first, "pumped_first={pumped_first}");
+        }
+    }
+
+    /// Gossip's Talent (ruling 602a8ccdca75): each creature that dealt combat
+    /// damage to a player has its own trigger, and each is exiled and
+    /// returned untapped.
+    #[test]
+    fn gossips_talent_level_three_triggers_once_per_damaging_creature() {
+        let (mut s, attackers) = gossips_talent_level(3, 2);
+        s.advance_to_step(managym::flow::turn::StepKind::DeclareAttackers);
+        crate::support::play::attack_with_group(&mut s, &attackers);
+        combat_taking_every_may(&mut s);
+        assert_eq!(s.life(1), 14);
+        let giants = s.battlefield_permanents_named(0, "Hill Giant");
+        assert_eq!(giants.len(), 2);
+        assert!(
+            giants.iter().all(|giant| !tapped(&s, *giant)),
+            "both returned"
+        );
+    }
+
+    /// Gossip's Talent (ruling ca7160fe6114): a double striker exiled after
+    /// its first-strike damage returns without a second hit.
+    #[test]
+    fn gossips_talent_level_three_ends_a_double_strikers_second_hit() {
+        use managym::state::{card::Keywords, effect::Modification};
+        let (mut s, attackers) = gossips_talent_level(3, 1);
+        crate::support::game::until_end_of_turn(
+            &mut s,
+            attackers[0],
+            Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
+        );
+        s.advance_to_step(managym::flow::turn::StepKind::DeclareAttackers);
+        crate::support::play::attack_with(&mut s, attackers[0]);
+        combat_taking_every_may(&mut s);
+        assert_eq!(s.life(1), 17, "only the first-strike hit landed");
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    }
+
+    /// Sinister Monolith: `{T}, Pay 2 life, Sacrifice` draws two cards, only
+    /// as a sorcery.
+    #[test]
+    fn sinister_monolith_sacrifices_for_two_cards_only_at_sorcery_speed() {
+        let mut s = board(&["Sinister Monolith"]);
+        let monolith = s.force_permanent_on_battlefield(0, "Sinister Monolith");
+        let (life, cards) = (s.life(0), hand(&s, 0).len());
+        activate(&mut s, monolith, 0);
+        settle(&mut s);
+        assert_eq!(s.life(0), life - 2);
+        assert_eq!(hand(&s, 0).len(), cards + 2);
+        assert!(s
+            .battlefield_permanents_named(0, "Sinister Monolith")
+            .is_empty());
+
+        let other = s.force_permanent_on_battlefield(0, "Sinister Monolith");
+        assert!(offers_ability(&mut s, other, 0), "offered in my main phase");
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+        assert!(
+            !offers_ability(&mut s, other, 0),
+            "not offered on the opponent's turn"
+        );
+    }
+
+    /// Tangle Tumbler: `{3}, {T}` puts a +1/+1 counter on any creature.
+    #[test]
+    fn tangle_tumbler_puts_a_counter_on_a_creature_for_three_and_a_tap() {
+        let mut s = board(&["Tangle Tumbler", "Hill Giant"]);
+        let tumbler = s.force_permanent_on_battlefield(0, "Tangle Tumbler");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "3");
+        activate(&mut s, tumbler, 0);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(counters(&s, giant), 1);
+        assert!(tapped(&s, tumbler));
+        s.set_player_mana_pool(0, "3");
+        assert!(
+            !offers_ability(&mut s, tumbler, 0),
+            "a tapped Tumbler cannot pay {{T}} again"
+        );
+    }
+
+    /// Hoarder's Overflow: expend 4 fires on the fourth total mana spent on
+    /// spells in a turn, counting mana spent on earlier spells, and only once.
+    #[test]
+    fn hoarders_overflow_expends_four_once_per_turn_counting_earlier_spells() {
+        let mut s = board(&[
+            "Hoarder's Overflow",
+            "Gray Ogre",
+            "Hill Giant",
+            "Hill Giant",
+        ]);
+        let overflow = s.force_permanent_on_battlefield(0, "Hoarder's Overflow");
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert_eq!(counters_of(&s, overflow, CounterKind::Stash), 0, "3 mana");
+        s.set_player_mana_pool(0, "3R");
+        cast(&mut s, "Hill Giant");
+        settle(&mut s);
+        assert_eq!(counters_of(&s, overflow, CounterKind::Stash), 1, "7 total");
+        s.set_player_mana_pool(0, "3R");
+        let second = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+        cast_card(&mut s, second);
+        settle(&mut s);
+        assert_eq!(
+            counters_of(&s, overflow, CounterKind::Stash),
+            1,
+            "the fourth mana was already spent this turn"
+        );
+    }
+
+    /// Hoarder's Overflow with no stash counters discards the hand and draws
+    /// nothing.
+    #[test]
+    fn hoarders_overflow_without_stash_counters_discards_and_draws_nothing() {
+        let mut s = board(&["Hoarder's Overflow", "Hill Giant"]);
+        let overflow = s.force_permanent_on_battlefield(0, "Hoarder's Overflow");
+        s.force_card_in_hand(0, "Hill Giant");
+        s.set_player_mana_pool(0, "1R");
+        activate(&mut s, overflow, 0);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 0);
+        assert!(s
+            .battlefield_permanents_named(0, "Hoarder's Overflow")
+            .is_empty());
+    }
+
+    /// Choose the offered targets in `wanted` order for the next trigger.
+    fn choose_trigger_targets(
+        s: &mut crate::support::game::Scenario,
+        wanted: &[managym::state::game_object::PermanentId],
+    ) {
+        crate::support::play::pass_until(s, managym::agent::action::ActionSpaceKind::ChooseTarget);
+        for target in wanted {
+            if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+                assert!(s.choose_target(Target::Permanent(*target)));
+            }
+        }
+    }
+
+    /// Blacksmith's Talent level 2 moves an unattached Equipment onto a
+    /// creature at the beginning of combat.
+    #[test]
+    fn blacksmiths_talent_level_two_attaches_an_unattached_equipment() {
+        let mut s = board(&["Blacksmith's Talent", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "R");
+        let talent = enter_and_settle(&mut s, "Blacksmith's Talent");
+        let class = permanent_of(&s, talent).expect("class");
+        s.set_player_mana_pool(0, "RRR");
+        activate(&mut s, class, 0);
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, giant), (3, 3));
+        let sword = permanent_named(&s, "Sword");
+        s.advance_to_step(managym::flow::turn::StepKind::BeginningOfCombat);
+        choose_trigger_targets(&mut s, &[sword, giant]);
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, giant), (4, 4), "Sword attached");
+    }
+
+    /// "Up to one target creature": with no creature the Equipment stays
+    /// unattached and the trigger still resolves.
+    #[test]
+    fn blacksmiths_talent_level_two_may_choose_no_creature() {
+        let mut s = board(&["Blacksmith's Talent"]);
+        s.set_player_mana_pool(0, "R");
+        let talent = enter_and_settle(&mut s, "Blacksmith's Talent");
+        let class = permanent_of(&s, talent).expect("class");
+        let sword = permanent_named(&s, "Sword");
+        s.set_player_mana_pool(0, "RRR");
+        activate(&mut s, class, 0);
+        settle(&mut s);
+        s.advance_to_step(managym::flow::turn::StepKind::BeginningOfCombat);
+        settle(&mut s);
+        assert!(s.game().state.permanents[sword]
+            .as_ref()
+            .unwrap()
+            .attached_to
+            .is_none());
+    }
+
+    /// Blacksmith's Talent (ruling 404bef1870aa): if the creature target is
+    /// illegal on resolution the Equipment stays where it was.
+    #[test]
+    fn blacksmiths_talent_level_two_leaves_the_equipment_if_the_creature_dies() {
+        let mut s = board(&["Blacksmith's Talent", "Hill Giant", "Lightning Bolt"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "R");
+        let talent = enter_and_settle(&mut s, "Blacksmith's Talent");
+        let class = permanent_of(&s, talent).expect("class");
+        let sword = permanent_named(&s, "Sword");
+        s.set_player_mana_pool(0, "RRR");
+        activate(&mut s, class, 0);
+        settle(&mut s);
+        s.advance_to_step(managym::flow::turn::StepKind::BeginningOfCombat);
+        choose_trigger_targets(&mut s, &[sword, giant]);
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Priority);
+        assert!(!s.game().state.stack_objects.is_empty(), "trigger on stack");
+        crate::support::play::bolt(&mut s, giant);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+        assert!(s.game().state.permanents[sword]
+            .as_ref()
+            .unwrap()
+            .attached_to
+            .is_none());
+    }
+
+    /// Blacksmith's Talent level 3 grants nothing on the opponent's turn.
+    #[test]
+    fn blacksmiths_talent_level_three_grants_nothing_on_the_opponents_turn() {
+        let mut s = board(&["Blacksmith's Talent", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "R");
+        let talent = enter_and_settle(&mut s, "Blacksmith's Talent");
+        let class = permanent_of(&s, talent).expect("class");
+        let sword = permanent_named(&s, "Sword");
+        crate::support::play::equip_hammer(&mut s, sword, giant);
+        s.set_player_mana_pool(0, "RRRRRRR");
+        for index in 0..2 {
+            activate(&mut s, class, index);
+            settle(&mut s);
+        }
+        assert!(s.game().characteristics(giant).keywords.has(Keyword::Haste));
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+        let kw = s.game().characteristics(giant).keywords;
+        assert!(!kw.has(Keyword::DoubleStrike) && !kw.has(Keyword::Haste));
+    }
+
+    /// Stocking the Pantry counts only +1/+1 counters put on creatures you
+    /// control: a counter on an opponent's creature and a coin counter on
+    /// Wishing Well add no supply.
+    #[test]
+    fn stocking_the_pantry_ignores_opposing_creatures_and_other_counters() {
+        let mut s = board(&[
+            "Stocking the Pantry",
+            "Tangle Tumbler",
+            "Wishing Well",
+            "Hill Giant",
+        ]);
+        let pantry = s.force_permanent_on_battlefield(0, "Stocking the Pantry");
+        let tumbler = s.force_permanent_on_battlefield(0, "Tangle Tumbler");
+        let well = s.force_permanent_on_battlefield(0, "Wishing Well");
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.set_player_mana_pool(0, "3");
+        activate(&mut s, tumbler, 0);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(counters(&s, theirs), 1);
+        activate(&mut s, well, 0);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, well, CounterKind::Coin), 1);
+        assert_eq!(counters_of(&s, pantry, CounterKind::Supply), 0);
+        s.set_player_mana_pool(0, "2");
+        assert!(
+            !offers_ability(&mut s, pantry, 0),
+            "no supply counter to remove"
+        );
+    }
+
+    /// Wishing Well offers only graveyard spells whose mana value equals the
+    /// coin counters.
+    #[test]
+    fn wishing_well_rejects_a_graveyard_spell_of_the_wrong_mana_value() {
+        let mut s = board(&["Wishing Well", "Divination"]);
+        let well = s.force_permanent_on_battlefield(0, "Wishing Well");
+        let divination = plant_in_graveyard(&mut s, 0, "Divination");
+        let hand_size = hand(&s, 0).len();
+        activate(&mut s, well, 0);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, well, CounterKind::Coin), 1);
+        assert_eq!(zone_of(&s, divination), Some(ZoneType::Graveyard));
+        assert_eq!(hand(&s, 0).len(), hand_size, "Divination (3) was not cast");
+    }
+
+    /// Festival of Embers lets you cast from the graveyard only on your turn.
+    #[test]
+    fn festival_of_embers_does_not_offer_graveyard_spells_on_the_opponents_turn() {
+        let mut s = board(&["Festival of Embers", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Festival of Embers");
+        let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        assert!(castable(&mut s, bolt), "castable on my turn");
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+        s.set_player_mana_pool(0, "R");
+        assert!(!castable(&mut s, bolt), "not castable on theirs");
     }
 }
 

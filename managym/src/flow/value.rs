@@ -7,7 +7,7 @@ use crate::state::{
         Actor, Aggregate, ArithmeticOp, EffectValue, Except, ObjectClause, ObjectProperty,
         ObjectSelector, PlayerQuantity, PlayerSelector, ValueNeeds,
     },
-    game_object::{ObjectId, PlayerId, Target},
+    game_object::{ObjectId, PermanentLki, PlayerId, Target},
     mana::Colors,
     predicate::CardPredicate,
     stack_object::StackObject,
@@ -57,14 +57,16 @@ impl Game {
         source: Option<ObjectId>,
         another: bool,
         predicate: &CardPredicate,
-        matches: impl Fn(ObjectId) -> bool,
+        matches: impl Fn(ObjectId, Option<&PermanentLki>) -> bool,
     ) -> usize {
         let turn = &self.state.turn;
         let count = turn
             .entered_this_turn
             .iter()
             .filter(|&&(object, player)| {
-                player == controller && !(another && Some(object) == source) && matches(object)
+                player == controller
+                    && !(another && Some(object) == source)
+                    && matches(object, turn.entered_as(object))
             })
             .count();
         // A land may have lost its type since entry. The turn flag witnesses

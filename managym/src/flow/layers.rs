@@ -2870,9 +2870,16 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             source,
             another,
             predicate,
-            |object| {
-                self.eval
-                    .matches_history_object(object, predicate, self.source)
+            |object, entered_as| match entered_as {
+                Some(lki) => matches_departure(
+                    lki,
+                    predicate,
+                    self.eval.predicate_source(predicate, self.source),
+                    self.eval.input.game().state.turn.turn_number,
+                ),
+                None => self
+                    .eval
+                    .matches_history_object(object, predicate, self.source),
             },
         );
         let arriving = self.eval.input.arrival().is_some_and(|entry| {
