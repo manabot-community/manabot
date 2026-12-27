@@ -13782,6 +13782,48 @@ mod creatures_part_four_interactions {
         assert!(s.battlefield_permanents_named(0, "Rat Token").is_empty());
     }
 
+    /// The end-step count is of opposing creatures exiled this turn by any means,
+    /// not only those Vren exiled in place of dying.
+    #[test]
+    fn vren_makes_a_rat_for_an_opposing_creature_exiled_without_dying() {
+        let mut s = auto(&["Vren, the Relentless", "Gray Ogre", "Swords to Plowshares"]);
+        s.force_permanent_on_battlefield(0, "Vren, the Relentless");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast(&mut s, "Swords to Plowshares");
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 1);
+        s.advance_to_step(StepKind::PostcombatMain);
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    }
+
+    /// The exiled-creature count is per turn: a creature exiled on one turn
+    /// makes its Rat at that end step only.
+    #[test]
+    fn vren_exiled_count_resets_on_the_next_turn() {
+        let mut s = auto(&["Vren, the Relentless", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Vren, the Relentless");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let object = s.game().permanent_object(theirs).unwrap();
+        s.game_mut().move_object(object, ZoneType::Graveyard);
+        settle(&mut s);
+        s.advance_to_step(StepKind::PostcombatMain);
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Rat Token").len(),
+            1,
+            "no second Rat on a later turn"
+        );
+    }
+
     #[test]
     fn wax_wane_witness_triggers_once_for_life_gained_for_each_of_something() {
         let mut s = auto(&[
