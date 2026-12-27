@@ -9,11 +9,10 @@ use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::subtype::is_basic_land_type;
 use managym::state::{
     ability::{
-        clause_requirements, effect_target_requirements, Actor, Aggregate, Condition, ContextMask,
-        DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, ExileStop, Modes,
-        ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, Program,
-        TargetRelation, TargetRequirement, TriggerCondition, TriggeredAbility, TurnStep,
-        ValueNeeds,
+        effect_target_requirements, Actor, Aggregate, Condition, ContextMask, DelayedEvent, Effect,
+        EffectValue, EntersUnder, EntryCounters, ExileStop, Modes, ObjectClause, ObjectProperty,
+        ObjectSelector, PaymentCost, PlayerSelector, Program, TargetRelation, TargetRequirement,
+        TriggerCondition, TriggeredAbility, TurnStep, ValueNeeds,
     },
     card::{
         ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope,
@@ -1032,55 +1031,10 @@ impl TargetAudit {
     }
 
     fn modal(&mut self, modes: &Modes, path: &str) {
-        let Modes {
-            modes: bullets,
-            min,
-            up_to,
-            ..
-        } = modes;
-        let (min, max) = match up_to {
-            None => (1, 1),
-            Some(EffectValue::Fixed(n)) => (*min, (*n).max(0) as usize),
-            Some(_) => (*min, bullets.len()),
-        };
-        if max > 1 {
-            let targeted: Vec<_> = bullets
-                .iter()
-                .filter(|group| group.iter().any(Effect::reads_target))
-                .collect();
-            if targeted.len() > 1
-                && targeted.iter().any(|group| {
-                    !group
-                        .iter()
-                        .any(|effect| matches!(effect, Effect::TargetClause { .. }))
-                })
-            {
-                self.reject(
-                    path,
-                    "multi-mode program mixes inferred targets across bullets",
-                );
-            }
-        }
-
-        // Always audit each bullet alone because clause indices are local to it.
-        let mut choices = vec![Vec::new()];
-        for i in 0..bullets.len() {
-            for j in 0..choices.len() {
-                if choices[j].len() < max.max(1) {
-                    let mut chosen = choices[j].clone();
-                    chosen.push(i);
-                    choices.push(chosen);
-                }
-            }
-        }
-        for chosen in choices {
-            if chosen.len() == 1 || chosen.len() >= min {
-                self.placement(
-                    modes.selected(&chosen),
-                    clause_requirements(modes.selected_clauses(&chosen)),
-                    &format!("{path}/modes/{chosen:?}"),
-                );
-            }
+        // CR 700.2. A repeated or combined bullet still has its own
+        // target declarations, clause indices and relation lookahead.
+        for (index, effects) in modes.modes.iter().enumerate() {
+            self.program(effects, &format!("{path}/modes/[{index}]"));
         }
     }
 
@@ -1866,15 +1820,7 @@ fn rejects_invalid_target_provenance() {
         },
         "/fixture",
     );
-    assert!(
-        audit
-            .findings
-            .iter()
-            .any(|finding| finding
-                .ends_with("multi-mode program mixes inferred targets across bullets")),
-        "{:?}",
-        audit.findings
-    );
+    assert!(audit.findings.is_empty(), "{:?}", audit.findings);
 
     let mut audit = TargetAudit::default();
     audit.program(

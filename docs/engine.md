@@ -1557,10 +1557,10 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   or more modes for an activation emits one `FacedDilemma` event (CR 700.17).
 
   When `allow_repeat` permits repeated picks (CR 700.2d), each pick stays
-  in the ordered list. Give each targeted bullet an explicit
-  `Effect::TargetClause` so repeated picks get independent targets, even
-  when they name the same object. Copies keep the chosen modes (CR 700.2g)
-  and retarget the existing clauses.
+  in the ordered list. Each pick has independent targets, whether the
+  bullet infers a single target or declares explicit `Effect::TargetClause`
+  instructions. Repeated picks can name the same object. Copies keep the
+  chosen modes (CR 700.2g) and retarget the existing clauses.
 
   In [Foundations](../managym/cards/data/fdn.json), Seeker's Folly puts
   modes under `spell_effects` and Wardens of the Cycle pairs a modal trigger

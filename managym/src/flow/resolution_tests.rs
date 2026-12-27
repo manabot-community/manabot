@@ -13707,6 +13707,42 @@ fn bullet_start_clause_moves_the_cursor_even_when_empty() {
 }
 
 #[test]
+fn repeated_bullet_resolves_each_inferred_target_in_its_own_segment() {
+    use crate::flow::decision::{EffectFrame, ResolutionTarget};
+    use crate::state::{
+        ability::Modes,
+        bound_program::{BoundProgram, ClauseId},
+        stack_object::AnnouncedCosts,
+    };
+    let player = PlayerId(0);
+    let (mut game, first, second) = fixture(player);
+    let modes = Modes {
+        modes: vec![vec![Effect::destroy(ObjectSelector::target(
+            TargetSpec::creature(),
+        ))]],
+        allow_repeat: true,
+        up_to: Some(2.into()),
+        ..Default::default()
+    };
+    let bound = BoundProgram::captured(modes.into(), &[0, 0]).unwrap();
+    let slot = |segment, id| ResolutionTarget {
+        target: Target::Permanent(id),
+        clause: ClauseId::new(segment, 0),
+        legal: true,
+        division: 0,
+    };
+    game.run_frame(EffectFrame::for_stack(
+        player,
+        bound.segments(),
+        0,
+        vec![slot(0, first), slot(1, second)],
+        &AnnouncedCosts::NONE,
+    ));
+    assert!(game.state.permanents[first].is_none());
+    assert!(game.state.permanents[second].is_none());
+}
+
+#[test]
 fn suspended_modal_frame_preserves_cursor_and_wire_slots_across_empty_bullets() {
     use crate::flow::decision::{EffectFrame, ResolutionTarget};
     use crate::state::{
