@@ -1,0 +1,202 @@
+<h1>Ship review: Hand-exile mana in payment windows</h1>
+
+<p><strong>Outcome:</strong> Ship hand-exile mana abilities (<code>"Exile this card from your hand: Add {X}"</code>, e.g. <em>Simian Spirit Guide</em>) inline inside every CR 601.2g / 605.3b payment window—spell/activation payments, resolution taxes (ward, <em>Mana Tithe</em>), and upfront mana fees (<em>Cascading Cataracts</em>)—in both <code>ManaPayment::Manual</code> and <code>ManaPayment::Auto</code>, while gating priority activation behind <code>mana_floats</code> like every other mana ability. Reuses existing <code>Action::ActivateCardAbility</code> so the <code>0.4.x</code> wire, replay, observation, policy-input, and public Python API contracts stay unchanged.</p>
+
+<ul>
+  <li><strong>PR:</strong> <a href="https://github.com/manabot-community/manabot/pull/1302">#1302 — Let Simian Spirit Guide pay mana inside spell and tax payment windows</a> (HEAD <code>40b3b1afd</code>)</li>
+  <li><strong>Reading order:</strong> <code>.lf/scratch/tour.yaml</code></li>
+  <li><strong>Recommendation:</strong> <strong>Advance</strong> (two CI failures from <code>b60b325dc</code> and ordinary-board hot-path overhead fixed and republished in <code>40b3b1afd</code>; fresh CI run in progress).</li>
+</ul>
+
+<section data-region="person">
+<h2>What changes for the player</h2>
+
+<p>Previously, <em>Simian Spirit Guide</em> could only be exiled for <code>{R}</code> at priority. If you tapped out and tried to cast <em>Lightning Bolt</em>, or had to answer a <em>Mana Tithe</em> or ward tax without holding priority, the Guide could not pay inline.</p>
+
+<ul>
+  <li><strong>Spell &amp; activation payment windows (<code>PendingChoice::Pay</code>):</strong> casting <em>Lightning Bolt</em> with no lands in play and <em>Simian Spirit Guide</em> in hand now offers <code>Activate Simian Spirit Guide</code> in <code>ManaPayment::Manual</code> (exiling the Guide for <code>{R}</code> without using the stack) and completes automatically in <code>ManaPayment::Auto</code> (automatic mana selection). Casting <em>Simian Spirit Guide</em> itself (<code>{2}{R}</code>) with two Forests excludes itself (CR 601.2a), while a second Guide in hand can pay for the first.</li>
+  <li><strong>Competing hand costs:</strong> spells that also discard or exile from hand (e.g. <em>Thrill of Possibility</em>, <em>Pyrokinesis</em> under Thalia) cannot double-count one Guide for both the discard/pitch and the mana pip; discard/pitch offers filter out choices that leave mana unpayable.</li>
+  <li><strong>Taxes &amp; upfront fees (<code>Decision::Payment</code>, <code>Decision::ManaUpfront</code>):</strong> a Guide pays ward / <em>Mana Tithe</em> without priority and pays mana-costed mana abilities such as <em>Cascading Cataracts</em>. Under <code>Auto</code>, mandatory costs spend permanent sources before exiling a Guide; optional taxes stop and offer <code>Activate Simian Spirit Guide</code> beside <code>Decline</code> so a card is never exiled silently.</li>
+  <li><strong>Priority activation follows <code>mana_floats</code></strong> (the seat setting that hides or exposes priority mana taps): hidden when <code>mana_floats = "off"</code>, offered when <code>"usable"</code> or <code>"all"</code>, matching battlefield mana abilities.</li>
+  <li><strong>Hidden-world privacy (CR 406.3):</strong> opponent observations and both <code>PolicyInput</code> layouts (<code>card_frames = false</code> and <code>true</code>) stay identical to a control hand holding an <em>Island</em> during payment and after a decline; exiling the Guide face up reveals it in Exile.</li>
+</ul>
+
+<p><strong>Try it locally:</strong> run the catalog invariant and all eleven <em>Simian Spirit Guide</em> payment tests:</p>
+<pre><code>/usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock \
+  env CARGO_BUILD_JOBS=1 cargo test --manifest-path managym/Cargo.toml -p managym-cards \
+  --test catalog every_authored_mana_ability_pays_inline \
+  &amp;&amp; /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock \
+  env CARGO_BUILD_JOBS=1 cargo test --manifest-path managym/Cargo.toml -p managym-cards \
+  --test n_r simian_spirit_guide</code></pre>
+</section>
+
+<section data-region="how">
+<h2>How it works</h2>
+
+<p>A <strong>coupled payment</strong> (<code>CoupledPayment</code>) is the engine's exact backtracking search for payments whose sources interact with other costs (such as graveyard delve, sacrifices, or now hand exiles). A <strong>witness</strong> is the concrete sequence of <code>PaymentStep</code> actions found by that search to prove payability and guide <code>Auto</code>. Click any node in the map to inspect its diff and data shapes.</p>
+
+<div class="lf-split">
+  <div class="lf-sticky">
+    <lf-map group="node">
+      <lf-node key="predicate" title="Card Predicate" kicker="state/card.rs" delta="pays_inline()" diff="changed">Aligns inline mana recognition with CR 605.1a.</lf-node>
+      <lf-node key="hand" title="HandMana &amp; Slots" kicker="flow/mana/hand.rs" delta="+249 lines" diff="added">Enumerates hand sources, competing hand slots, and payment-window execution.</lf-node>
+      <lf-node key="coupled" title="Coupled Search &amp; Memo" kicker="coupled.rs + memo.rs" delta="ActivateCard" diff="changed">Branches on deduplicated hand exiles; tracks hand zone only when hand mana is present.</lf-node>
+      <lf-node key="windows" title="Payment Windows &amp; Priority" kicker="mana / payment / action / decision" delta="4 modules" diff="changed">Wires offers, discard/pitch filtering, Auto ordering, and mana_floats gating.</lf-node>
+      <lf-node key="projection" title="PolicyInput Projection" kicker="policy_input/choices.rs" delta="mana_ability_offer" diff="changed">Shared card + permanent mana-offer projection for both layouts.</lf-node>
+
+      <lf-tier label="Rule Predicate">predicate</lf-tier>
+      <lf-tier label="Hand Source Model">hand</lf-tier>
+      <lf-tier label="Search Engine">coupled</lf-tier>
+      <lf-tier label="Flow &amp; Projection">windows projection</lf-tier>
+
+      <lf-edge from="predicate" to="hand"/>
+      <lf-edge from="hand" to="coupled"/>
+      <lf-edge from="coupled" to="windows"/>
+      <lf-edge from="windows" to="projection"/>
+    </lf-map>
+  </div>
+
+  <div>
+    <section data-panel="node:predicate">
+      <h3>1. Rule predicate (<code>pays_inline()</code>)</h3>
+      <p><code>ActivatedAbilityDefinition::pays_inline()</code> (whether the payment engine executes a mana ability directly without the stack) now includes <code>hand_exile_mana().is_some()</code>, deleting the <code>definitions.rs</code> carve-out so <code>is_mana_ability() == pays_inline()</code> holds for every authored card. Battlefield-only predicates in <code>mana.rs</code> and <code>coupled.rs</code> check <code>mana_parts().is_none()</code> directly.</p>
+      <lf-diff path="managym/state/src/card.rs" lines="3082-3089">
+        <lf-note line="3085">Removes the last gap between CR 605.1a mana abilities and inline payment execution.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/state/src/card.rs" lines="3149-3164">
+        <lf-note line="3151">Short-circuits battlefield abilities in one byte compare on ordinary boards.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="node:hand">
+      <h3>2. <code>HandMana</code> enumerator, competing hand slots, and executor</h3>
+      <p><code>HandMana { sources: Vec&lt;(ObjectId, usize)&gt;, slots: Vec&lt;Vec&lt;ObjectId&gt;&gt; }</code> mirrors <code>GraveyardExile</code>. <code>spell_hand_mana</code> excludes the spell being cast; <code>activation_hand_mana</code> excludes a leaving source; <code>current_hand_mana</code> excludes receipt-reserved discards/exiles and adds singleton slots for already-chosen cards still in hand. <code>activate_card_mana_ability</code> validates through the same coupled search before calling shared <code>exile_for_hand_mana</code>.</p>
+      <lf-file path="managym/src/flow/mana/hand.rs" lines="1-90"></lf-file>
+      <lf-file path="managym/src/flow/mana/hand.rs" lines="185-249"></lf-file>
+    </section>
+
+    <section data-panel="node:coupled">
+      <h3>3. Coupled search branching &amp; gated memoization</h3>
+      <p><code>CoupledPayment.hand: Option&lt;HandMana&gt;</code> activates <code>CoupledSearch</code> only when a legal hand source exists. At each search node, <code>every_slot_fills</code> checks that competing hand costs can still draw distinct cards from the live hand; expansion deduplicates interchangeable copies (preventing factorial branching with 4 Guides) and prunes inert-board outputs with zero usable mana. <code>CoupledMemoTable::with_hand(self.hand.is_some())</code> populates the third memo zone (<code>ZoneType::Hand</code>) only when hand mana is present.</p>
+      <lf-diff path="managym/src/flow/mana/coupled.rs" lines="1640-1672">
+        <lf-note line="1654">Deduplicates equivalent copies in hand so 4 Spirit Guides branch O(k), not k!.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/mana/coupled/memo.rs" lines="42-64">
+        <lf-note line="49">Avoids copying, sorting, hashing, and cloning both hands on ordinary coupled boards.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="node:windows">
+      <h3>4. Payment windows, discard filtering, and priority routing</h3>
+      <p><code>PaymentStep::ActivateCard(ObjectId, usize)</code> maps to existing <code>Action::ActivateCardAbility</code>. <code>payment_mana_actions</code> serves announced, resolution, and upfront windows; <code>retain_payable_hand_choices</code> filters discard and pitch choices; <code>explicit_optional_mana</code> keeps optional taxes explicit in <code>Auto</code>; and <code>action.rs</code> routes <code>Action::ActivateCardAbility</code> into <code>activate_card_mana_ability</code> whenever a payment window is open while gating priority offers on <code>mana_floats</code>.</p>
+      <lf-diff path="managym/src/flow/action.rs" lines="2382-2389">
+        <lf-note line="2385">At priority, hand-exile mana follows mana_floats like battlefield mana abilities.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/action.rs" lines="3096-3111">
+        <lf-note line="3101">Reuses Action::ActivateCardAbility inside open payment windows without changing the wire schema.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/decision.rs" lines="4280-4287">
+        <lf-note line="4283">Shared predicate replaces two duplicated Auto optional-tax guards.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="node:projection">
+      <h3>5. PolicyInput projection</h3>
+      <p><code>mana_ability_offer</code> (renamed from <code>permanent_ability_offer</code>) projects <code>Action::ActivateCardAbility</code> via the existing card-ability encoder across announced payments, resolution taxes, upfront fees, and priority, removing the duplicated arm in priority projection and supporting both <code>card_frames = false</code> and <code>card_frames = true</code>.</p>
+      <lf-diff path="managym/src/policy_input/choices.rs" lines="1189-1216">
+        <lf-note line="1197">Single projection path for card-based and permanent mana offers.</lf-note>
+      </lf-diff>
+    </section>
+  </div>
+</div>
+</section>
+
+<section data-region="budget">
+<h2>Engine Budget &amp; hot-path diagnosis</h2>
+
+<p><strong>Engine Budget</strong> is CI's paired release benchmark suite comparing <code>bench_steps</code> (512 random-play games, 119,452 steps) and <code>bench_search</code> (3 seeded Search-64 games) against reference commit <code data-no-check>e57d1d57b</code> rebuilt on the same runner.</p>
+
+<p>On <code>b60b325dc</code> (CI run <a href="https://github.com/manabot-community/manabot/actions/runs/52162002564">52162002564</a>, AMD EPYC 7763 4 vCPU, release), <code>Engine Budget</code> passed with <strong>all four digests identical</strong> to baseline. Comparing candidate-to-reference ratios on the same AMD EPYC 7763 CPU against the immediate predecessor on <code>main</code> (run <a href="https://github.com/manabot-community/manabot/actions/runs/52148542362">52148542362</a>) surfaced a uniform ~1.9% search slowdown across all three seeds on non-Spirit-Guide boards:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Metric</th>
+      <th>Pre-branch <code>main</code> vs ref (EPYC 7763)</th>
+      <th><code>b60b325dc</code> vs ref (EPYC 7763)</th>
+      <th>Normalized delta</th>
+      <th>Digests</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>bench_steps</code> throughput</td>
+      <td>16,775.3/s vs 14,718.0/s (1.140×)</td>
+      <td>16,689.9/s vs 14,396.5/s (1.159×)</td>
+      <td>+1.7% faster</td>
+      <td>Identical (<code>143573614047661880</code>)</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> total</td>
+      <td>95.430s vs 128.701s (0.742×)</td>
+      <td>98.098s vs 129.836s (0.756×)</td>
+      <td>+1.9% slower</td>
+      <td>All 3 seeds identical</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> worst reply</td>
+      <td>2.313s vs 3.176s (0.728×)</td>
+      <td>2.377s vs 3.192s (0.745×)</td>
+      <td>+2.2% slower</td>
+      <td>Seed 1–3: 38.72s / 35.85s / 23.53s</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Root cause &amp; fix in <code>40b3b1afd</code>:</strong> Two hot-path edits did avoidable work on ordinary boards where no card has a hand-exile mana ability: (1) <code>hand_mana()</code> built <code>card_abilities(object, 0)</code> and matched <code>effects</code> for every hand card on every cast/activation probe; (2) <code>MemoScratch::probe</code> unconditionally copied, sorted, hashed, and cloned both seats' <code>Hand</code> zones during every coupled search. <code>40b3b1afd</code> hoists <code>effects.has_card_ability()</code>, checks <code>zone == ActivationZone::Hand</code> first, and gates hand tracking in <code>CoupledMemoTable</code> on <code>self.hand.is_some()</code>. Re-verification is running on the fresh PR CI workflow.</p>
+</section>
+
+<section data-region="tradeoffs">
+<h2>Trade-offs, settled defaults &amp; security</h2>
+
+<ul>
+  <li><strong>Reuse <code>Action::ActivateCardAbility</code> (settled):</strong> avoids a new <code>Action</code>, <code>ActionType</code>, <code>DecisionVerb</code>, or <code>PolicyInput</code> column, keeping <code>0.4.x</code> replays and checkpoints patch-clean (<code>scripts/public_api.py check</code> passes).</li>
+  <li><strong>Priority offer gated by <code>mana_floats</code> (settled):</strong> an ungated priority offer was the old workaround for lacking payment windows and added a junk action on every default-config priority window. Existing priority tests now enable <code>ManaFloats</code>.</li>
+  <li><strong>Manual upfront fees wait for <code>PayCost</code> with a Guide in hand (settled):</strong> <code>advance_mana_upfront</code> keeps the window open (like floats and life-for-mana) so filter lands such as <em>Cascading Cataracts</em> can exile a Guide inside their upfront fee.</li>
+  <li><strong>No new <code>Game.pool_has_hand_mana</code> flag (settled):</strong> scanning 0–7 hand cards with the <code>has_card_ability()</code> + <code>ActivationZone::Hand</code> fast skip avoids new <code>Game</code> state and closed-decklist leakage.</li>
+  <li><strong>Security &amp; tech review:</strong> <code>lf security-review</code> is not needed (local rules/payment engine; no auth, secrets, or network I/O). <code>lf tech-review</code> is not needed (all new types—<code>HandMana</code>, <code>PaymentStep::ActivateCard</code>, <code>PaymentCandidate::ActivateCard</code>—are crate-private; zero public schema or wire changes).</li>
+</ul>
+</section>
+
+<section data-region="fixed">
+<h2>Fixed here (<code>40b3b1afd</code>)</h2>
+
+<ul>
+  <li><strong>Rust CI failure (<code>managym/src/flow/action.rs</code>):</strong> enabled <code>ManaFloats::All</code> in <code>phyrexian_revoker_checks_hand_abilities_at_offer_and_execution</code> (the sole failure out of 16,637 Rust tests in CI run 52162002564) so it tests priority hand-mana locks under the new <code>mana_floats</code> gate.</li>
+  <li><strong>Integration CI failure (<code>managym/src/policy_input/tests.rs</code>):</strong> deleted the redundant <code>game.skip_trivial = false;</code> line in <code>simian_spirit_guide_stays_private_until_exiled_for_mana_tithe</code> (<code>priority_fixture</code> already passes <code>skip_trivial = false</code> to <code>Game::new</code>), fixing <code>tests/env/test_skip_forced_decisions.py::test_no_runner_turns_skipping_off</code> (the sole failure out of 1,096 model integration tests).</li>
+  <li><strong>Ordinary-board hot-path overhead (<code>card.rs</code>, <code>hand.rs</code>, <code>coupled.rs</code>, <code>memo.rs</code>):</strong> short-circuited <code>hand_exile_mana()</code> on <code>zone != ActivationZone::Hand</code>, skipped <code>card_abilities()</code> in <code>hand_mana()</code> when no hand card has a hand ability and no card-ability grants exist, and tracked <code>ZoneType::Hand</code> in <code>CoupledMemoTable</code> only when <code>self.hand.is_some()</code>.</li>
+</ul>
+</section>
+
+<section data-region="outside">
+<h2>Outside findings</h2>
+
+<lf-component name="decision" id="q1" title="1. Should ManaPayment::Auto exile a hand-exile mana card on mandatory costs without asking?" recommendation="Drop">
+  <p><strong>Built:</strong> On a mandatory cost (a spell or activation you chose to announce), <code>Auto</code> spends permanent sources first and exiles a hand-exile mana card last without an extra prompt—matching the <code>PayLifeToAddMana</code> and sacrifice-source precedent. Optional costs (ward, <em>Mana Tithe</em>) always stop and ask.</p>
+  <p><strong>Alternative (File Task):</strong> Treat hand sources as player-picked help (like delve/convoke), so <code>Auto</code> stops and prompts whenever permanent mana falls short even on mandatory costs.</p>
+  <p><strong>Practical cost/effect:</strong> Keeping as built avoids an extra prompt on every mandatory cast funded by a Guide (e.g. casting <em>Lightning Bolt</em> with 0 lands). Flipping later is a localized, reversible branch in <code>flow/mana.rs</code> that affects only games where a seat holds a Spirit Guide.</p>
+  <div data-choice="q1" data-label="1. Auto payment on mandatory costs with a hand source">
+    <button data-value="keep">1a. Keep as built (Recommended: Drop)</button>
+    <button data-value="prompt">1b. File Task to prompt under Auto whenever permanents fall short</button>
+  </div>
+</lf-component>
+
+<h3>Dropped (one line each)</h3>
+<ul>
+  <li><strong>Prompt timing on optional taxes:</strong> a tapped-out payer holding a Guide pauses for <code>PayCost</code>/<code>Decline</code> while a tapped-out payer without one auto-declines; hiding that pause would force a prompt on every tapped-out player for every tax, and waiting-seat observations/policy inputs stay identical until exile.</li>
+  <li><strong><code>current_hand_mana</code> no-payment fallback:</strong> every priority cast/activation probe passes <code>spell_hand_mana</code> or <code>activation_hand_mana</code> explicitly, and every fallback caller is a resolution/tax check or conservative comparison; renaming is churn without a bug.</li>
+  <li><strong><code>retain_payable_hand_choices</code> pinning <code>slots.first_mut()</code>:</strong> both callers (<code>exile_payment_objects</code>, <code>announced_discard_candidates</code>) run only when <code>payment.owed.first()</code> is that hand cost, which <code>hand_slots</code> puts first.</li>
+  <li><strong>Lost price-sharing shortcut at <code>statics.rs:2143</code>:</strong> <code>matching_priced_details</code> skips permanents with <code>pays_inline()</code>, and a battlefield Spirit Guide has no battlefield activated abilities anyway.</li>
+  <li><strong>Adding <em>Elvish Spirit Guide</em> to the catalog:</strong> out of scope for this Task; the shared <code>hand_exile_mana()</code> mechanism will cover it automatically when authored.</li>
+</ul>
+</section>
