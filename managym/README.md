@@ -234,7 +234,8 @@ are in the [README](../README.md#contracts-the-code-enforces).
 5. **`src/compiler/`**: Definition lowering (`lower.rs`) and dependency
    analysis (`deps.rs`, `facts.rs`), run once per row by
    `ContentPack::register` to normalize keyword triggers, reject
-   runtime-only ops, and precompute per-face `CompiledFace` bitmasks
+   runtime-only ops, and precompute per-face `CompiledFace` bitmasks,
+   `EvaluationTime` capture schedules, and nonmodal spell clause counts
 6. **`src/format/`**: Format construction rules, card selection, and pack
    collation; `mod.rs` owns the card axis and shared rule, `limited.rs`
    provides `CardPool`, `Limited` and `LimitedBuild`, `constructed.rs` provides
@@ -294,6 +295,15 @@ compute the requested facts from the actual face.
   including their intervening conditions. Analyze chosen modes, splices and
   grants from the instructions in play. Delayed programs retain only source
   reads from the enclosing resolution.
+
+- `EvaluationTime` classifies when dynamic constructs are read and maps each
+  time to its one store: `Announcement` (`AnnouncedCosts`, announced `X`, and
+  chosen segments), `CastCompleted` (`CastConditions` bitmask on `BoundProgram`,
+  populated from `CompiledFace.captures` at CR 601.2i and cleared on copy per
+  CR 707.10), `TriggerOccurrence` (trigger `context`), `ResolutionStart`
+  (`Modification::resolve` for `Modification::SpellCost` and frozen records per
+  CR 608.2h), and `Continuous` (live reads such as `DamageTransform::AtLeast`
+  and `Add`). Only `CastCompleted` emits `CaptureSpec` entries on `CompiledFace`.
 
 In a game every object has a kind (`ObjectKind::Card`, `Token`, `Emblem` or
 `Copy`): a token is never
@@ -406,6 +416,20 @@ Spells, activated abilities, and triggered abilities all hold a `Program`
 (`Program::Effects` or `Program::Modes`), so a spell or ability's controller
 chooses CR 700.2 modes from `Program::Modes` before choosing targets during
 casting, activation, or trigger placement (CR 601.2b, 602.2b, 603.3c, 700.2b).
+Once modes and any spliced cards settle, announcement constructs one
+`BoundProgram` (`state/bound_program.rs`, built via `flow/spell_program.rs`)
+holding `SmallVec<[BoundSegment; 1]>` (`Main`, `Mode(u16)`, `Splice(CardDefId)`)
+backed by immutable `Arc` `ProgramRef` slices and a `CastConditions` mask.
+`BoundProgram` is the sole owner of chosen modes and captured activated
+instructions, shares its `ProgramRef` slices across `fork_unobserved` without
+deep copying, and attaches `Splice` segments only after simultaneous reveal so
+uncommitted splice picks stay private (CR 702.47b). Every target slot,
+`TargetAnswers.clauses`, `TargetRelation`, `ResolutionTarget`, `EffectFrame`,
+and `policy_input` span addresses clauses by segment-scoped
+`ClauseId { segment, local }` rather than shifted flat offsets; `BoundProgram`
+alone translates between `ClauseId` and the flat index kept for
+`Effect::SelectTargetRequirement` and `MATCH_STATE_HASH_VERSION = 61`
+serialization.
 A modal activated ability keeps one `AbilityKey` across all bullets, so
 `once_each_turn`, `once_only`, and per-ability `unchosen` /
 `unchosen_this_turn` history apply to the whole ability. The stack shows the
