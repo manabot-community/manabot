@@ -3492,9 +3492,7 @@
             {
               "Triggered": {
                 "condition": {"when": "UnlocksDoor", "door": "left_door_unlocked"},
-                "program": [
-                  {"effect": "CreateToken", "token": "token.glimmer", "count": 1}
-                ]
+                "program": [{"effect": "CreateToken", "token": "token.glimmer", "count": 1}]
               }
             }
           ],

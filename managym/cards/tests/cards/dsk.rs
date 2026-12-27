@@ -11602,8 +11602,16 @@ mod richer_rooms {
         s.set_player_mana_pool(0, "2G");
         turn_up(&mut s, object);
         settle(&mut s);
-        assert_eq!(counters(&s, first) - before_first, 2, "another permanent turned up, twice");
-        assert_eq!(counters(&s, second) - before_second, 2, "its own turn-up event, twice");
+        assert_eq!(
+            counters(&s, first) - before_first,
+            2,
+            "another permanent turned up, twice"
+        );
+        assert_eq!(
+            counters(&s, second) - before_second,
+            2,
+            "its own turn-up event, twice"
+        );
     }
 
     /// Mirror Room rulings (CR 603.2d): Fractured Realm adds a trigger instance
