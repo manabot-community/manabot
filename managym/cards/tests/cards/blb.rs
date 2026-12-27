@@ -14841,4 +14841,34 @@ mod artifacts_and_auras_part_2 {
         settle(&mut s);
         assert_eq!(s.game().class_level(card_of(&s, class)), 2);
     }
+
+    /// Stocking the Pantry: one supply counter per creature that received
+    /// +1/+1 counters, none for a creature that got none, and each supply
+    /// counter pays for one {2} draw.
+    #[test]
+    fn stocking_the_pantry_stores_one_supply_per_creature_countered_and_draws() {
+        let mut s = board(&[
+            "Stocking the Pantry",
+            "Oakhollow Village",
+            "Brave-Kin Duo",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Oakhollow Village");
+        let pantry = s.force_permanent_on_battlefield(0, "Stocking the Pantry");
+        enter_and_settle(&mut s, "Brave-Kin Duo");
+        enter_and_settle(&mut s, "Brave-Kin Duo");
+        enter_and_settle(&mut s, "Gray Ogre");
+        let village = permanent_named(&s, "Oakhollow Village");
+        s.set_player_mana_pool(0, "G");
+        activate(&mut s, village, 1);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, pantry, CounterKind::Supply), 2);
+        let before = hand(&s, 0).len();
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, pantry, 0);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1);
+        assert_eq!(counters_of(&s, pantry, CounterKind::Supply), 1);
+    }
 }

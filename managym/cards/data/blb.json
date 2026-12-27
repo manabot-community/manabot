@@ -8569,6 +8569,39 @@
     "text_box": "Reach\nWhen this creature enters, return up to one other target permanent you control to its owner's hand."
   },
   {
+    "key": "blb.stocking_the_pantry",
+    "scryfall_id": "50e95c7b-f0b2-4276-8c5e-4191b7ba35d1",
+    "name": "Stocking the Pantry",
+    "mana_cost": "{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "PutsCountersOn",
+            "who": "You",
+            "kind": "plus_one_plus_one",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          },
+          "program": [{"effect": "PutCounters", "on": "This", "kind": "supply", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "RemoveCounters", "from": "This", "kind": "supply", "count": 1}],
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Whenever you put one or more +1/+1 counters on a creature you control, put a supply counter on this enchantment.\n{2}, Remove a supply counter from this enchantment: Draw a card."
+  },
+  {
     "key": "blb.stormcatch_mentor",
     "scryfall_id": "99754055-6d67-4fde-aff3-41f6af6ea764",
     "name": "Stormcatch Mentor",
