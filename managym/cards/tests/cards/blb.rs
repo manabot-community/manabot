@@ -15772,4 +15772,36 @@ mod review_gaps {
         settle(&mut s);
         assert_eq!(hand(&s, 0).len(), 1, "drew two, discarded one");
     }
+    #[test]
+    fn for_the_common_good_makes_tokens_indestructible() {
+        let mut s = five_color_setup(&["Otterball Antics", "For the Common Good"]);
+        cast(&mut s, "Otterball Antics");
+        settle(&mut s);
+        let otter = s.battlefield_permanents_named(0, "Otter Token")[0];
+        cast(&mut s, "For the Common Good");
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::Permanent(otter)));
+        settle(&mut s);
+        let otters = s.battlefield_permanents_named(0, "Otter Token");
+        assert!(!otters.is_empty());
+        for o in otters {
+            assert!(crate::support::inspect::keywords(&s, o)
+                .has(managym::state::card::Keyword::Indestructible));
+        }
+    }
+
+    #[test]
+    fn starfall_invocation_gift_does_not_return_a_graveyard_creature_it_did_not_destroy() {
+        let mut s = five_color_setup(&["Starfall Invocation", "Gray Ogre", "Hill Giant"]);
+        let old = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast(&mut s, "Starfall Invocation");
+        pay_or_decline(&mut s, true);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, old)), Some(ZoneType::Graveyard));
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    }
 }
