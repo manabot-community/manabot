@@ -799,6 +799,12 @@ pub enum StaticScope {
     /// battlefield part is an ordinary layer target; the rest is read through
     /// the board's `global_added_colors`.
     AllObjects,
+    /// "Creatures you control are the chosen type ... The same is true for
+    /// creature spells you control and creature cards you own that aren't on
+    /// the battlefield" (Leyline of Transformation, CR 205.3, 613.1d). The
+    /// battlefield part is an ordinary layer target; the rest is read through
+    /// the board's `off_battlefield_creature_types`.
+    YourCreaturesAndCreatureCards,
     /// "Creatures attacking you" (Boarded Window): matching permanents whose
     /// combat defender is the source's controller. A creature attacking a
     /// planeswalker or battle that player controls is not attacking them
@@ -4274,6 +4280,12 @@ pub enum StaticAbility {
         modification: Box<crate::effect::Modification>,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
+        /// CR 303.4: an Aura attached to a player gives the rule to the
+        /// enchanted player alone ("Enchanted player can't gain life");
+        /// `who` is then unused. An unattached Aura gives it to no one.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        enchanted: bool,
     },
     SpellsCantBeCountered(UncounterableSpells),
     /// One continuous effect whose parts may apply in different layers.
@@ -4349,6 +4361,9 @@ pub enum StaticAbility {
     },
     /// "You may look at the top card of your library any time" (CR 401.2).
     LookAtLibraryTop,
+    /// "You may look at face-down creatures your opponents control any
+    /// time" (CR 708.5).
+    LookAtOpponentFaceDownCreatures,
     /// Both players see the top card of this permanent's controller's library.
     RevealLibraryTop,
     /// "Equipped creature has \"...\"": an activated ability the creature
@@ -4462,6 +4477,15 @@ pub enum StaticAbility {
         #[serde(skip_serializing_if = "Actor::is_you")]
         who: Actor,
         predicate: crate::predicate::CardPredicate,
+        /// "A spell you cast from exile" (CR 601.2a).
+        #[author(default = crate::cost_modification::CastOrigin::Any)]
+        #[serde(skip_serializing_if = "crate::cost_modification::CastOrigin::is_any")]
+        origin: crate::cost_modification::CastOrigin,
+        /// "Once each turn, you may ..." (CR 118.9): taking this grant spends
+        /// this source's ability for the turn.
+        #[author(default = false)]
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        once_each_turn: bool,
         cost: Box<AlternativeCost>,
     },
     /// "[Predicate] spells you cast have conspire" (CR 702.78a): as such a
@@ -4736,6 +4760,7 @@ impl StaticAbility {
             | Self::Miracle(_)
             | Self::Suspend { .. }
             | Self::LookAtLibraryTop
+            | Self::LookAtOpponentFaceDownCreatures
             | Self::RevealLibraryTop
             | Self::AttachedSetsCharacteristics(_)
             | Self::KeywordGrant(_)
@@ -4769,6 +4794,7 @@ impl StaticAbility {
             who: Actor::You,
             modification: Box::new(modification),
             condition: None,
+            enchanted: false,
         }
     }
 
