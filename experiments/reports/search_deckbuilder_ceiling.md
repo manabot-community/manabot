@@ -11,7 +11,7 @@ Zero-human deck search gets to about 43% against 7-win human decks built from th
 
 ## Question
 
-Pure 40-step RL deckbuilding stalled at about 20% against 7-win human builds in Stage 2 Test 1 (PR #1283), mostly by drafting four-color decks. We asked whether deck search with no human data could get past that and reach 45–50% against the 7-win human deck from the exact same pool. The search builds a deck in three steps: list the candidate color cores, run common-random-number (CRN) successive-halving tournaments between them, then refine with local card swaps and land counts. It plays every game under the frozen 9-set champion (`geo-fast u2500`). We tested it on `TLA`, `FDN`, and `DFT`, which the champion never trained on.
+Pure 40-step RL deckbuilding stalled at about 20% against 7-win human builds in Stage 2 Test 1 (PR #1283), mostly by drafting four-color decks. We asked whether deck search with no human data could get past that and reach 45–50% against the 7-win human deck from the exact same pool. The search builds a deck in three steps: list the candidate color cores, run common-random-number (CRN) successive-halving tournaments between them, then refine with local card swaps and land counts. It plays every game under the frozen 9-set champion (`geo-fast u2500`). We tested it on `TLA` and `FDN`, plus `DFT`, which the champion never trained on.
 
 ## Main Results
 
