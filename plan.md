@@ -83,34 +83,16 @@ Migration-only pieces: none. No compatibility shims or format migrations are nee
 
 ## Passes
 
-### Pass 1: Core hand-exile mana wiring in `state`, `mana`, `coupled`, `decision`, `action`, and `policy_input`
-*Proves the architecture end-to-end (and would expose any flaw in self-exclusion, competing hand costs, Auto mode, or policy-input projection immediately).*
-1. `managym/state/src/card.rs`: update `pays_inline()` to `self.mana_parts().is_some() || self.hand_exile_mana().is_some()`; add unit test for `hand_exile_mana` + `pays_inline`.
-2. `managym/src/flow/mana.rs`, `mana/coupled.rs`, `mana/coupled/memo.rs`, `mana/help.rs`, `play.rs`, `payment.rs`:
-   - Add `PaymentStep::ActivateCard(ObjectId, usize)` and `PaymentCandidate::ActivateCard(ObjectId, usize)`.
-   - Add `HandMana` and `CoupledPayment.hand: Option<HandMana>`; wire `Game::hand_mana(player, committed, slots)` as the only enumerator, `CoupledSearch::hand_holds`, `append_hand_exile_mana_payments`, `can_activate_card_mana_ability`, `activate_card_mana_ability`.
-   - Wire all `CoupledPayment` / `CoupledSearch` / `memo` / `mana_x_range` / `fixed_mana_x_range` / `advance_mana_upfront` / `automatic_payment_action` sites; fix battlefield `mana_parts().is_none()` guards at `mana.rs:5631` and `coupled.rs:464`.
-   - Wire self-exclusion (`[object]`) and competing hand-cost slots in `can_pay_priced_spell`, `announced_model`, `reserve_announced_payment`, `announced_discard_candidates`, and `exile_payment_objects`.
-3. `managym/src/flow/decision.rs`, `managym/src/flow/action.rs`, `managym/src/policy_input/choices.rs`:
-   - Replace both optional resolution payment auto-collapse guards with the shared predicate, including `hand_mana(..).is_some()`.
-   - Gate the priority offer of hand-exile mana on `ManaFloats`.
-   - Rank hand sources last in the `Auto` witness (after every permanent source), and say so in the `automatic_payment_action` doc comment.
-   - Route `Action::ActivateCardAbility` to `activate_card_mana_ability` inside payment windows.
-   - Move `Action::ActivateCardAbility` projection into `permanent_ability_offer` so every payment window projects cleanly under both `card_frames` layouts.
-4. Verification (locked, pre-built with `--no-run`, bounded with `perl` alarm):
-   - Unit tests in `managym-state` (`pays_inline`) and `managym-engine` (`coupled`, `manual_payment`, `policy_input`).
+Pass 1 completed in 3f70422d6. Core wiring in flow/mana/hand.rs and payment consumers, catalog invariant and nine Spirit Guide tests passed. The fixed-mana debug comparison must use the pure model because a spell can exclude the only Guide.
 
-### Pass 2: Remove `definitions.rs` carve-out & add directed tests in `plc.rs`
-1. Remove the carve-out at `managym/cards/tests/cards/definitions.rs:778-779`.
-2. Add directed tests in `managym/cards/tests/cards/plc.rs` covering:
-   - Inline spell payment-window activation (0 lands + Lightning Bolt + Simian Spirit Guide) in **both** `ManaPayment::Manual` and `ManaPayment::Auto`, plus `Auto` preferring an untapped Mountain over exiling Simian Spirit Guide.
+### Pass 2: Finish directed coverage in managym/cards/tests/cards/plc.rs
+1. Exercise and fix remaining paths:
    - Inline resolution payment window (e.g., Mana Leak / Ward when payer does not hold priority) and nested mana-ability fee window (`Decision::ManaUpfront`, e.g. Signet `{1}, {T}: Add ...`).
-   - Self-exclusion: Simian Spirit Guide (`{2}{R}`) with two Forests and only itself in hand is uncastable (CR 601.2a), while a second Simian Spirit Guide in hand lets the first cast; competing Discard / ExileFromHand cost cannot reuse one Spirit Guide for both mana and discard; Ninjutsu oracle ruling test continues to pass.
-   - Priority: with `ManaFloats::Off` the exile is not offered at priority and the Bolt cast still is; with floats on it is offered. CR 117.3c priority retention (existing test, floats on) and activation locks (`CantCastOrActivateNonmana` allows, `CantCastOrActivate` blocks in payment windows too).
+   - Activation locks inside a payment window, including CantCastOrActivateNonmana and CantCastOrActivate.
    - Hidden-world privacy during an open payment window (waiting seat sees neither the hand card nor any leak in `Observation` or `PolicyInput` before exile, and sees it in Exile after exile) across **both** `card_frames = false` and `card_frames = true`, plus acting-seat `PolicyInput` projection in both `card_frames` layouts. After the payer **declines** an optional tax with a Spirit Guide in hand, the waiting seat's `Observation` and `PolicyInput` equal those of the same game with no Spirit Guide.
-3. Verification (locked, pre-built, bounded): run `catalog` (`every_authored_mana_ability_pays_inline`) and `n_r` (`simian_spirit_guide`), plus `managym-engine` payment/policy-input tests.
+2. Run focused changed tests under locks. The catalog check passed in pass 1.
 
-### Pass 3: Benchmarks, patch compatibility, clippy, fmt, and full regression checks
+### Pre-PR or CI verification (deferred per implement instructions)
 1. Run `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`.
 2. Run `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets` under locks.
 3. Run release `bench_steps` and `bench_search` under locks (with `/usr/bin/time -l` for retired instructions) and compare digests and instructions against `main` (`33eef899be44`) to confirm unaffected digests and negligible ordinary-board cost.
