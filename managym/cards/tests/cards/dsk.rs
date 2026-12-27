@@ -7,8 +7,8 @@ use crate::support::{
     },
     inspect::{
         can_activate, can_play_land, card_of, counters_of, hand, keywords, library, library_card,
-        now, offered_cards, offered_cards_with_aliases, offered_targets_with_aliases, permanent, permanent_named,
-        permanent_of, tapped, zone_of,
+        now, offered_cards, offered_cards_with_aliases, offered_targets_with_aliases, permanent,
+        permanent_named, permanent_of, tapped, zone_of,
     },
     play::{
         activate, activate_card, attack_with_group, bolt, cast, cast_card, cast_clone_as,
@@ -11246,4 +11246,53 @@ fn nashi_gets_a_counter_when_it_takes_none_even_with_matches_milled() {
 fn nashi_with_no_legendary_or_enchantment_milled_gets_a_counter() {
     let (_, power) = nashi_attack(["Gray Ogre", "Hill Giant"], &[]);
     assert_eq!(power, 3);
+}
+
+#[test]
+fn miasma_demon_discarding_nothing_creates_no_reflexive_trigger() {
+    let (mut s, giant, other) = miasma_demon_setup(2);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(hand(&s, 0).len(), 2);
+    assert_eq!(creature_stats(&s, giant), (3, 3));
+    assert_eq!(creature_stats(&s, other), (3, 3));
+}
+
+#[test]
+fn razorkin_hordecaller_triggers_when_another_creature_attacks_alone() {
+    let mut s = five_color_unfunded_setup(&["Razorkin Hordecaller", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Razorkin Hordecaller");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[ogre]);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gremlin Token").len(), 1);
+}
+
+#[test]
+fn orphans_of_the_wheat_tapping_nothing_grows_nothing() {
+    let mut s = five_color_unfunded_setup(&["Orphans of the Wheat", "Gray Ogre"]);
+    let orphans = s.force_permanent_on_battlefield(0, "Orphans of the Wheat");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, orphans);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[orphans]);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(
+        !permanent(&s, ogre).tapped,
+        "summoning-sick Ogre stays untapped"
+    );
+    assert_eq!(creature_stats(&s, orphans), (2, 3));
+}
+
+#[test]
+fn popular_egotist_cannot_activate_without_another_creature() {
+    let mut s = five_color_unfunded_setup(&["Popular Egotist"]);
+    let egotist = s.force_permanent_on_battlefield(0, "Popular Egotist");
+    s.set_player_mana_pool(0, "1B");
+    assert!(!can_activate(&s, egotist));
 }
