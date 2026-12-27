@@ -4067,6 +4067,28 @@ fn fires_of_invention_counts_an_adventure_and_its_creature_as_two_spells() {
     assert!(!can_cast(&s, ids[1]));
 }
 
+/// Oracle ruling (2019-10-04): the two-spell cap also stops a spell cast
+/// during resolution (cascade), though the cascade spell itself counts.
+#[test]
+fn fires_of_invention_cap_blocks_a_cascade_cast_during_resolution() {
+    let (mut s, ids) = fires_with_lands(4, &["Gray Ogre", "Bloodbraid Elf"]);
+    cast_free(&mut s, ids[0]);
+    settle(&mut s);
+    cast_card(&mut s, ids[1]);
+    for _ in 0..6 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        0,
+        "the cap leaves the cascade without a cast"
+    );
+}
+
 /// Oracle ruling (2019-10-04): a flashback permission still costs its
 /// flashback cost under Fires; it can't be cast for free.
 #[test]

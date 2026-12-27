@@ -338,20 +338,30 @@ fn calix_declining_one_simultaneous_trigger_lets_the_other_copy() {
     assert_eq!(s.battlefield_permanents_named(0, "Terrasymbiosis").len(), 2);
 }
 
-/// CR 303.4f: a copied Aura attaches without targeting, so it works on a
-/// hexproof host.
+/// CR 303.4f: a copied Aura attaches without targeting, so it can enchant a
+/// hexproof creature an opponent controls.
 #[test]
 fn calix_copy_of_an_aura_attaches_without_targeting() {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup},
         inspect::card_of,
-        play::attack_with,
+        play::{attack_with, choose, pass_until, settle},
     };
-    use managym::{flow::turn::StepKind, state::game_object::AttachmentTarget};
-    let mut s = five_color_setup(&["Calix, Guided by Fate", "Rancor", "Gray Ogre"]);
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{game_object::AttachmentTarget, target::Target},
+    };
+    let mut s = five_color_setup(&[
+        "Calix, Guided by Fate",
+        "Rancor",
+        "Gray Ogre",
+        "Slippery Bogle",
+    ]);
     s.force_permanent_on_battlefield(0, "Calix, Guided by Fate");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, ogre);
+    let bogle = s.force_permanent_on_battlefield(1, "Slippery Bogle");
     let rancor = s.force_permanent_on_battlefield(0, "Rancor");
     let donor = card_of(&s, ogre);
     s.game_mut().state.permanents[rancor]
@@ -361,8 +371,22 @@ fn calix_copy_of_an_aura_attaches_without_targeting() {
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, ogre);
     s.advance_to_active_step(0, StepKind::CombatDamage);
-    accept_calix_copy(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Rancor").len(), 2);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |_| true);
+    choose(&mut s, |a| {
+        matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == bogle)
+    });
+    settle(&mut s);
+    let copy = s
+        .battlefield_permanents_named(0, "Rancor")
+        .into_iter()
+        .find(|p| *p != rancor)
+        .expect("the copy entered");
+    assert_eq!(
+        s.game().state.permanents[copy].as_ref().unwrap().attached_to,
+        Some(AttachmentTarget::Permanent(card_of(&s, bogle)))
+    );
 }
 
 /// Oracle ruling (2023-05-12): Calix is its own Constellation target when it
