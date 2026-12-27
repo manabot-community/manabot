@@ -10701,6 +10701,17 @@ fn fear_of_exposure_taps_two_more_untapped_permanents() {
 }
 
 #[test]
+fn fear_of_exposure_needs_two_additional_untapped_permanents() {
+    let mut s = five_color_unfunded_setup(&["Fear of Exposure", "Gray Ogre"]);
+    let card = move_to_hand(&mut s, "Fear of Exposure");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(
+        !castable_with_pool(&mut s, "2G", card),
+        "one untapped permanent cannot pay the two-permanent tap cost"
+    );
+}
+
+#[test]
 fn fear_of_isolation_returns_a_permanent_you_control() {
     let mut s = five_color_unfunded_setup(&["Fear of Isolation", "Gray Ogre"]);
     let card = move_to_hand(&mut s, "Fear of Isolation");
@@ -10918,6 +10929,40 @@ fn irreverent_gremlin_loots_only_for_small_creatures() {
         }
         assert_eq!(s.zone_size(0, ZoneType::Graveyard), usize::from(loots));
     }
+}
+
+#[test]
+fn irreverent_gremlin_loots_once_each_turn() {
+    let mut s = five_color_setup(&["Irreverent Gremlin", "Gray Ogre", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Irreverent Gremlin");
+    move_to_hand(&mut s, "Forest");
+    move_to_hand(&mut s, "Forest");
+    for _ in 0..2 {
+        let id = library_card(&s, 0, "Gray Ogre");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..20 {
+            match s.action_space().kind {
+                ActionSpaceKind::Priority
+                    if s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty() =>
+                {
+                    break
+                }
+                ActionSpaceKind::Modal => choose_mode(&mut s, 0),
+                ActionSpaceKind::PayOrNot => {
+                    choose(&mut s, |a| matches!(a, Action::PayCost { .. }))
+                }
+                ActionSpaceKind::Discard => s.step_action(0),
+                _ => s.pass_priority(),
+            }
+        }
+    }
+    assert_eq!(
+        s.zone_size(0, ZoneType::Graveyard),
+        1,
+        "a second small creature the same turn does not loot again"
+    );
 }
 
 /// Inquisitive Glimmer — Enchantment spells you cast and unlock costs you pay
