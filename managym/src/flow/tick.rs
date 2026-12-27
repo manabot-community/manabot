@@ -400,7 +400,10 @@ impl Game {
         if turn_step == TurnStep::Combat && self.skips(active, Skipped::CombatPhases) {
             return Some(PHASE_STEPS[phase].len() - 1);
         }
-        self.skips(active, Skipped::Step(turn_step)).then_some(step)
+        let skips_second_main = kind == StepKind::PostcombatMain
+            && self.state.turn.history[active.0].postcombat_mains == 0
+            && self.skips(active, Skipped::Step(TurnStep::SecondMain));
+        (skips_second_main || self.skips(active, Skipped::Step(turn_step))).then_some(step)
     }
 
     /// Give the active player priority with no passes yet in the round, as

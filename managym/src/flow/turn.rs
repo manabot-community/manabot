@@ -1541,7 +1541,10 @@ impl TurnState {
         self.crewed_this_turn.clear();
         self.counters_put_this_turn.clear();
         self.targeted_this_turn.clear();
-        let history = std::mem::take(&mut self.history);
+        let mut history = std::mem::take(&mut self.history);
+        // Only the current turn reads the main-phase count. Keep it out of
+        // completed-turn history so it does not change later replay digests.
+        history[self.active_player.0].postcombat_mains = 0;
         self.graveyard_arrivals.clear();
         self.drawn_this_turn.clear();
         self.entered_this_turn.clear();

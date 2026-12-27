@@ -105,7 +105,9 @@ impl HistoryFold {
                 equal("TurnStarted.turn_number", &(self.number + 1), &turn_number)?;
                 if let Some(ended) = self.active.replace(player) {
                     self.completed[ended.0] += 1;
-                    self.previous = Some((ended, std::mem::take(&mut self.turn)));
+                    let mut completed = std::mem::take(&mut self.turn);
+                    completed.players[ended.0].postcombat_mains = 0;
+                    self.previous = Some((ended, completed));
                     self.damage_pairs = DamageHistory::default();
                     self.combat_hits.clear();
                     self.sourced_damage.clear();

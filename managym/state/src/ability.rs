@@ -2590,9 +2590,8 @@ pub enum DamageRecipientFilter {
 }
 
 /// A step whose beginning triggers abilities (CR 503.1a, 504.2, 505.4,
-/// 507.1, 513.1). `FirstMain` is the precombat main phase; `SecondMain` is
-/// the postcombat main phase (CR 505.1a); `Combat` is the beginning of combat
-/// step.
+/// 507.1, 513.1). `FirstMain` is the precombat main phase and `Combat` is the
+/// beginning of combat step.
 #[derive(
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,
@@ -2611,9 +2610,12 @@ pub enum TurnStep {
     Combat,
     End,
     EndOfCombat,
+    /// The first postcombat main phase to begin this turn (CR 505.1a).
     SecondMain,
     /// CR 514.3a: a cleanup trigger gives players priority.
     Cleanup,
+    /// Any postcombat main phase, including additional main phases (CR 505.1a).
+    PostcombatMain,
 }
 
 /// A per-player count of this turn's committed events, as

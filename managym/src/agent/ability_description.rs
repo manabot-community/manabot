@@ -965,6 +965,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 TurnStep::EndOfCombat => "end of combat step",
                 TurnStep::SecondMain => "second main phase",
                 TurnStep::Cleanup => "cleanup step",
+                TurnStep::PostcombatMain => "postcombat main phase",
             };
             format!("At the beginning of {whose} {step}")
         }
