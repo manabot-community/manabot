@@ -3969,30 +3969,30 @@ impl Game {
         cast: &CastChoices,
     ) -> Vec<AlternativeCost> {
         let mut costs = Vec::new();
-        let mut visit = |cost: &AlternativeCost| {
+        for cost in &cast.spell(&self.state[object]).alternative_costs {
             if cost.text_swap().is_none() && !costs.contains(cost) {
                 costs.push(cost.clone());
             }
-        };
-        cast.spell(&self.state[object])
-            .alternative_costs
-            .iter()
-            .for_each(&mut visit);
-        self.for_each_alternative_grant(object, cast, |cost, once| {
-            if once.is_none_or(|key| !self.once_each_turn_spent(key)) {
-                visit(cost);
+        }
+        self.for_each_alternative_grant(object, cast, |cost, once, applies| {
+            if cost.text_swap().is_none()
+                && !costs.contains(cost)
+                && once.is_none_or(|key| !self.once_each_turn_spent(key))
+                && applies()
+            {
+                costs.push(cost.clone());
             }
         });
         costs
     }
 
-    /// Each functioning grant of an alternative cost to the caster of
-    /// `object` (CR 118.9), with the once-each-turn ability it spends.
+    /// Defer spell matching until the caller needs this grant. Equal costs
+    /// share an offer, but spending still distinguishes sources (CR 118.9).
     fn for_each_alternative_grant(
         &self,
         object: ObjectId,
         cast: &CastChoices,
-        mut grant: impl FnMut(&AlternativeCost, Option<AbilityKey>),
+        mut grant: impl FnMut(&AlternativeCost, Option<AbilityKey>, &dyn Fn() -> bool),
     ) {
         if !self.with_layer_board(|board| board.has_feature(BoardFeature::SpellsHaveAlternative)) {
             return;
@@ -4007,21 +4007,21 @@ impl Game {
                 cost,
             } = ability
             {
-                if who.includes(source.controller, caster)
-                    && self.spell_subject_matches(
-                        object,
-                        cast,
-                        predicate,
-                        *origin,
-                        Asker::Source(source.object),
-                    )
-                {
+                if who.includes(source.controller, caster) {
                     let once = once_each_turn.then(|| AbilityKey {
                         source: source.object,
                         set: AbilitySet::Printed(self.state[source.object].definition_id),
                         slot: crate::state::ability::AbilitySlot::Static(source.index),
                     });
-                    grant(cost, once);
+                    grant(cost, once, &|| {
+                        self.spell_subject_matches(
+                            object,
+                            cast,
+                            predicate,
+                            *origin,
+                            Asker::Source(source.object),
+                        )
+                    });
                 }
             }
         });
@@ -4044,8 +4044,8 @@ impl Game {
             return None;
         }
         let (mut spend, mut unlimited) = (None, false);
-        self.for_each_alternative_grant(object, cast, |cost, once| {
-            if *cost == chosen {
+        self.for_each_alternative_grant(object, cast, |cost, once, applies| {
+            if *cost == chosen && applies() {
                 match once {
                     None => unlimited = true,
                     Some(key) if spend.is_none() && !self.once_each_turn_spent(key) => {

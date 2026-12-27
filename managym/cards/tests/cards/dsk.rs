@@ -3668,6 +3668,60 @@ mod rooms {
         );
     }
 
+    #[test]
+    fn warped_space_spends_one_room_per_cast_only_without_an_unlimited_grant() {
+        use crate::support::game::put_onto_battlefield;
+        use managym::{
+            flow::cast_permission::PlayGrant,
+            state::{
+                permanent::Designation,
+                permission::{PlayDuration, PlayTerms},
+            },
+        };
+
+        let mut s = five_color_setup(&[
+            FOYER,
+            FOYER,
+            "Dracogenesis",
+            "Shivan Dragon",
+            "Gray Ogre",
+            "Gray Ogre",
+            "Gray Ogre",
+        ]);
+        for _ in 0..2 {
+            let room = put_onto_battlefield(&mut s, 0, FOYER);
+            let state = &mut *s.game_mut().state;
+            let p = state.permanents[room].as_mut().unwrap();
+            p.set_designation(Designation::RightDoorUnlocked, true);
+            state.objects[p.object.slot()].show_room_doors(false, true);
+        }
+        put_onto_battlefield(&mut s, 0, "Dracogenesis");
+        for (name, uses) in [
+            ("Shivan Dragon", 0),
+            ("Gray Ogre", 1),
+            ("Gray Ogre", 2),
+            ("Gray Ogre", 3),
+        ] {
+            let card = move_to_hand(&mut s, name);
+            let exiled = s.game_mut().move_object(card, ZoneType::Exile);
+            s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+                exiled,
+                PlayerId(0),
+                PlayDuration::ThroughYourNextTurn,
+                PlayTerms::default(),
+            ));
+            s.set_player_mana_pool(0, "");
+            if uses == 3 {
+                assert!(!castable(&mut s, exiled));
+                break;
+            }
+            cast_card(&mut s, exiled);
+            settle(&mut s);
+            assert!(permanent_of(&s, exiled).is_some());
+            assert_eq!(warped_space_uses(&s), uses);
+        }
+    }
+
     /// Warped Space alone grants no permission to cast from exile.
     #[test]
     fn warped_space_without_charred_foyer_grants_no_play_from_exile() {
