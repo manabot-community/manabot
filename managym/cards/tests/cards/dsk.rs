@@ -11142,6 +11142,109 @@ mod richer_rooms {
         assert_eq!(pt_of(&s, b), (2, 2));
     }
 
+    /// Wizards ruling: damage stays marked until cleanup, so damage that was
+    /// not lethal under the Gallery's 4/4 becomes lethal at 3/3 once another
+    /// creature you control leaves.
+    #[test]
+    fn porcelain_gallery_makes_marked_damage_lethal_when_another_creature_leaves() {
+        let mut s = five_color_setup(&[SHOP, "Gray Ogre", "Lightning Bolt", "Murder"]);
+        let ogres: Vec<_> = (0..4)
+            .map(|_| put_onto_battlefield(&mut s, 0, "Gray Ogre"))
+            .collect();
+        cast(&mut s, SHOP, SpellProfile::SplitRight);
+        settle(&mut s);
+        assert_eq!(pt_of(&s, ogres[0]), (4, 4));
+        crate::support::play::bolt(&mut s, ogres[0]);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 4);
+        assert_eq!(permanent(&s, ogres[0]).damage, 3);
+        let murder = force_new_card_in_hand(&mut s, 0, "Murder");
+        s.set_player_mana_pool(0, "1BB");
+        cast_card(&mut s, murder);
+        assert!(s.choose_target(Target::Permanent(ogres[1])));
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len(),
+            2,
+            "the damaged Ogre died along with the one that left"
+        );
+    }
+
+    /// Wizards rulings: the Gallery's base-power-and-toughness setting is
+    /// layer 7b, so it overrides an earlier setting, and a +1/+1 counter
+    /// (layer 7c) applies on top whenever it arrived.
+    #[test]
+    fn porcelain_gallery_overrides_earlier_base_settings_and_keeps_counters() {
+        let mut s = five_color_setup(&[SHOP, "Gray Ogre"]);
+        let a = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let b = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        until_end_of_turn(
+            &mut s,
+            a,
+            Modification::SetBasePt {
+                power: Some(7),
+                toughness: Some(7),
+            },
+        );
+        assert_eq!(pt_of(&s, a), (7, 7));
+        set_counters(&mut s, b, CounterKind::PlusOnePlusOne, 1);
+        cast(&mut s, SHOP, SpellProfile::SplitRight);
+        settle(&mut s);
+        assert_eq!(pt_of(&s, a), (2, 2), "the later Gallery wins layer 7b");
+        assert_eq!(pt_of(&s, b), (3, 3), "the counter still applies");
+        until_end_of_turn(
+            &mut s,
+            a,
+            Modification::SetBasePt {
+                power: Some(5),
+                toughness: Some(5),
+            },
+        );
+        assert_eq!(
+            pt_of(&s, a),
+            (5, 5),
+            "a later setting overrides the Gallery"
+        );
+    }
+
+    /// Wizards ruling: with Grimoire there is no maximum hand size at any
+    /// life total, so cleanup discards nothing.
+    #[test]
+    fn marina_vendrells_grimoire_keeps_a_full_hand_at_cleanup_at_any_life_total() {
+        for life in [20, 1] {
+            let mut s = five_color_setup(&[GRIMOIRE, "Gray Ogre", "Hill Giant"]);
+            s.force_permanent_on_battlefield(0, GRIMOIRE);
+            s.game_mut().state.players[0].life = life;
+            for name in ["Gray Ogre", "Hill Giant"].into_iter().cycle().take(8) {
+                force_new_card_in_hand(&mut s, 0, name);
+            }
+            let hand = s.zone_size(0, ZoneType::Hand);
+            assert!(hand > 7);
+            s.advance_to_active_step(1, StepKind::Upkeep);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        }
+    }
+
+    /// Wizards ruling: when a token creature dies, Meathook Massacre II's
+    /// ability still offers the payment, but the token never returns.
+    #[test]
+    fn meathook_massacre_ii_offers_payment_for_a_dying_token_that_does_not_return() {
+        let mut s = five_color_unfunded_setup(&[MASSACRE]);
+        s.game_mut()
+            .create_token("token.glimmer", PlayerId(0))
+            .unwrap();
+        let card = move_to_hand(&mut s, MASSACRE);
+        s.set_player_mana_pool(0, "2BBBB");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, 1);
+        settle_paying(&mut s);
+        s.assert_life(0, 17);
+        assert!(s
+            .battlefield_permanents_named(0, "Glimmer Token")
+            .is_empty());
+    }
+
     #[test]
     fn marina_vendrells_grimoire_draws_five_when_cast_but_not_when_put_onto_the_battlefield() {
         let mut s = five_color_setup(&[GRIMOIRE]);
@@ -11303,6 +11406,36 @@ mod richer_rooms {
         assert_eq!(counters_of(&s, stunned, CounterKind::Stun), 0);
     }
 
+    /// Wizards ruling: "doesn't untap during its controller's untap step" does
+    /// not stop Prop Room's untap in another player's untap step, but "can't
+    /// become untapped" does.
+    #[test]
+    fn prop_room_untaps_a_creature_that_skips_its_own_untap_but_not_one_that_cannot_untap() {
+        let mut s = five_color_unfunded_setup(&[THEATER, "Gray Ogre", "Hill Giant"]);
+        room(&mut s, SpellProfile::SplitRight);
+        let skips = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let frozen = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        for id in [skips, frozen] {
+            set_tapped(&mut s, id);
+        }
+        for (id, restriction) in [
+            (skips, Restriction::DoesntUntap),
+            (frozen, Restriction::CantBecomeUntapped),
+        ] {
+            let affected = s.game().affected_permanent(id).unwrap();
+            s.game_mut().apply_continuous(
+                None,
+                PlayerId(0),
+                [affected],
+                Modification::Restriction(restriction),
+                managym::state::effect::EffectDuration::Indefinite,
+            );
+        }
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(!tapped(&s, skips));
+        assert!(tapped(&s, frozen));
+    }
+
     #[test]
     fn a_locked_prop_room_untaps_nothing() {
         let mut s = five_color_unfunded_setup(&[THEATER, "Gray Ogre"]);
@@ -11400,6 +11533,32 @@ mod richer_rooms {
         assert_eq!(spirits.len(), 1);
         // Painter's Studio and Misty Salon each have one door unlocked.
         assert_eq!(pt_of(&s, spirits[0]), (2, 2));
+    }
+
+    /// Wizards ruling: X is calculated once as the ability resolves; later
+    /// door changes, and opponents' Rooms, leave the token's size alone.
+    #[test]
+    fn misty_salon_token_size_is_fixed_when_the_ability_resolves() {
+        let mut s = five_color_unfunded_setup(&[LOUNGE, STUDIO, OFFICE]);
+        let studio = move_to_hand(&mut s, STUDIO);
+        s.set_player_mana_pool(0, "2R");
+        cast_profile(&mut s, studio, SpellProfile::SplitLeft);
+        settle(&mut s);
+        let lounge = move_to_hand(&mut s, LOUNGE);
+        s.set_player_mana_pool(0, "3U");
+        cast_profile(&mut s, lounge, SpellProfile::SplitRight);
+        settle(&mut s);
+        let spirit = s.battlefield_permanents_named(0, "Spirit Token")[0];
+        assert_eq!(pt_of(&s, spirit), (2, 2));
+        let office = move_to_hand(&mut s, OFFICE);
+        s.set_player_mana_pool(0, "3WW");
+        cast_profile(&mut s, office, SpellProfile::SplitLeft);
+        settle(&mut s);
+        assert_eq!(
+            pt_of(&s, spirit),
+            (2, 2),
+            "a later unlocked door changes nothing"
+        );
     }
 
     const TALE: &str = "The Tale of Tamiyo";
