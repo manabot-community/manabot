@@ -1,15 +1,15 @@
-<h1>Card &amp; Concept Review (Pass 2) — Cube Staples 21 (17 Green Cards)</h1>
+<h1>Card &amp; Concept Review (Pass 3) — Cube Staples 21 (17 Green Cards)</h1>
 
 <p><strong>Area &amp; setup:</strong> Managym rules engine, card catalog, Scryfall printing fixture, Oracle rulings ledgers, and cross-consumer projections (<code>Observation</code>, <code>PolicyInput</code>, <code>text_observation</code>, Academy) on a two-seat duel setup (local <code>mini-heart</code> checkout serving human play in Academy and neural/heuristic agents via the Python extension) for the 17 cube-staple enchantments after operator-approved deferral of <code>Squandered Resources</code>.</p>
 
-<h2>Prior review targets (3 of 5 met; 2 remain open)</h2>
+<p><strong>Concept delta since Pass 2:</strong> None — commit <code>6c31b7189</code> edited only <code>managym/cards/tests/cards/eld.rs</code>, and the Python extension was rebuilt at <code>22:02</code> against the post-revert engine.</p>
+
+<h2>Prior review targets (1.5 of 2 met; 1 test substitution remains)</h2>
 
 <ul>
-  <li><strong>Target 1 (Met):</strong> Added <code data-no-check>6b76b7a4-f398-4bb4-833e-97ec0d4e581a</code> (<code>tdsk #16</code>) <code>type_line</code> exception in <code>managym/tests/fixtures/scryfall_exceptions.json</code> (<code>12faa6fee</code>). <code>tests/infra/test_check_scryfall.py</code> passes (36/36).</li>
-  <li><strong>Target 2 (Met):</strong> Cleanly reverted all orphaned <code>PaidCouldProduce</code> engine/state hunks across 9 files (<code>12faa6fee</code>); zero residue remains in <code>managym/src</code>, <code>managym/state</code>, or <code>managym/cards</code>, while preserving <code>Condition::Monarch</code> invalidation, <code>SourceRelation::ManaValueAtMostYourLands</code>, and the <code>PlayCost::Normal</code> guard.</li>
-  <li><strong>Target 3 (Met):</strong> Updated <code>mh3.static_prison</code> ruling <code data-no-check>d6e868b6fd77</code> in <code>mh3.jsonl</code> to <code>tested</code> via <code>cards::kld::attune_with_aether::energy_persists_across_steps_and_turns</code> (<code>12faa6fee</code>). <code>rulings_census.py</code> across all 13 touched sets reports 0 missing / 0 stale, and all 5 remaining branch-added <code>out-of-scope</code> rows are strictly multiplayer monarch turn-order departure (3) or physical/symbol notes (2).</li>
-  <li><strong>Target 4 (Unmet — 1 vacuous test, 1 skipped XMage witness):</strong> <code>mat.rs::calix_copy_of_an_aura_attaches_without_targeting</code> now attaches to an opponent's hexproof <code>Slippery Bogle</code> (met). However, <code>eld.rs::fires_of_invention_cap_blocks_a_cascade_cast_during_resolution</code> is vacuous (it neither pins a cheaper card nor asserts no <code>CastDuringResolution</code> decision was offered; <code>settle()</code> silently clicks <code>Action::Decline</code> and exits with an empty stack), and the XMage opponent-exiled-card witness was skipped despite <code>robber_attacks</code> already existing in the same file (<code>eld.rs:2882</code>).</li>
-  <li><strong>Target 5 (Unmet — stale extension binary &amp; unrun post-revert QA/clippy/pytest):</strong> Verified green in Rust: <code>fmt</code>, <code>catalog</code> (66), <code>observability</code> (120), <code>printings</code> (4), <code>conformance_tests</code> (6), <code>rules_tests</code> (6), and all 17 batch card modules (<code>a_c</code> 8, <code>d_g</code> 18, <code>m</code> 16, <code>n_r</code> 1, <code>s_z</code> 9, <code>tle</code> 1). Still stale/unrun after <code>12faa6fee</code>: <code>managym/_managym.cpython-313-darwin.so</code> is still from <code>21:19</code> (pre-revert), workspace <code>clippy</code> has not been re-run, Python projection tests have not been run against a rebuilt <code>.so</code>, and bounded foreground seeded <code>Auto</code>/<code>Manual</code> QA has not been run on the 17-card batch.</li>
+  <li><strong>Target 1a — Cascade cap witness (Met):</strong> <code>eld.rs::fires_of_invention_cap_blocks_a_cascade_cast_during_resolution</code> now pins <code>Gray Ogre</code>, casts two spells, panics on any non-<code>Priority</code> action space while the stack resolves, and asserts <code>Bloodbraid Elf == 1</code> and <code>Gray Ogre == 1</code>. Passes in <code>d_g</code> (13/13 <code>eld::fires_of_invention</code> tests green).</li>
+  <li><strong>Target 1b — XMage opponent-exiled-card witness (Unmet — wrong test added):</strong> Commit <code>6c31b7189</code> added <code>robber_of_the_rich_exiled_land_adds_no_land_to_the_battlefield</code> (<code>eld.rs:4096</code>), which never puts <code>Fires of Invention</code> on the battlefield and duplicates <code>eld.rs:2972</code>. Neither <code>SourceRelation::ManaValueAtMostYourLands</code> counting Fires' controller's lands (vs. card owner's) nor <code>play.rs:3967</code> allowing Fires' <code>{0}</code> alternative on a <code>PlayCost::Normal</code> exile play-grant is yet witnessed.</li>
+  <li><strong>Target 2 — Extension rebuild, handoff checks &amp; seeded QA (Met):</strong> Rebuilt <code>managym/_managym.cpython-313-darwin.so</code> (<code>22:02</code>, post-<code>6c31b7189</code>); verified <code>coverage.py report --batch .lf/scratch/batch.tsv</code> (17/17 ready, 0 blocked, Problems: None), <code>rulings_census.py</code> across all 13 sets (0 missing / 0 stale), <code>judge_qa_census.py check</code> (0 missing / 0 stale), <code>public_api.py check</code>, <code>cargo fmt --check</code>, 168 Python projection/contract/Scryfall/Academy drift tests, and foreground seeded QA across <code>Auto</code> and <code>Manual</code> modes (seeds 1–4 verified live, seeds 1–12 in Pass 14, zero hangs).</li>
 </ul>
 
 <h2>Domain vs. code concepts</h2>
@@ -25,55 +25,54 @@
   <tbody>
     <tr>
       <td><strong>CR 118.9 / 601.3 — Free alternative cost bounded by your lands</strong> (<code>Fires of Invention</code>)</td>
-      <td><code>SourceRelation::ManaValueAtMostYourLands</code> (appended) + <code>PredicateSource::lands_you_control</code> + <code>StaticAbility::PlayerHas</code> + <code>play.rs</code> non-<code>Normal</code> <code>PlayCost</code> exclusion</td>
-      <td><strong>Engine aligned; 2 witnesses incomplete:</strong> Engine semantics and cross-zone exclusion match the CR. Fix the vacuous cascade test in <code>eld.rs</code> and add the opponent-exiled-card land-count witness via <code>eld.rs::robber_attacks</code>.</td>
+      <td><code>SourceRelation::ManaValueAtMostYourLands</code> + <code>PredicateSource::lands_you_control</code> + <code>StaticAbility::PlayerHas</code> + <code>play.rs</code> non-<code>Normal</code> <code>PlayCost</code> exclusion</td>
+      <td><strong>Engine aligned; 1 XMage witness substituted:</strong> <code>statics.rs::with_namesakes</code> counts <code>source.controller</code>'s lands and <code>play.rs:3967</code> preserves <code>PlayCost::Normal</code> exile grants, but <code>eld.rs:4096</code> tested Robber+Forest without Fires instead of Fires+Robber+Hill Giant.</td>
     </tr>
     <tr>
       <td><strong>CR 726.1 — Monarch designation</strong> (<code>Court of Garenbrig</code>, <code>Court of Bounty</code>, <code>Court of Grace</code>)</td>
-      <td>Unified <code>Condition::Monarch { who }</code> with <code>set_monarch</code> bumping <code>speed_and_step</code> and <code>facts.rs</code> marking <code>FactMask::SPEED</code></td>
-      <td><strong>Aligned:</strong> One AST variant, cache invalidation wired, all 11 Court tests green across <code>cmr</code> and <code>woc</code>.</td>
+      <td><code>Condition::Monarch { who }</code> with <code>set_monarch</code> bumping <code>speed_and_step</code> and <code>facts.rs</code> marking <code>FactMask::SPEED</code></td>
+      <td><strong>Aligned &amp; verified.</strong></td>
     </tr>
     <tr>
       <td><strong>CR 303.4 / 303.4f — Enchanted predicate &amp; Aura token copy</strong> (<code>Calix, Guided by Fate</code>)</td>
       <td><code>CardPredicate::enchanted</code> + <code>If(Controls(nonlegendary enchantment))</code> guarding <code>MayOnceEachTurn</code></td>
-      <td><strong>Aligned:</strong> All 12 Calix tests green, including CR 303.4f non-targeting copy attachment onto opponent's hexproof <code>Slippery Bogle</code>.</td>
+      <td><strong>Aligned &amp; verified.</strong></td>
     </tr>
     <tr>
-      <td><strong>CR 111.3 / Composing enchantments</strong> (Blood Moon, Courser, Glyph Elemental, Static Prison, 3 Overlords + <code>token.everywhere</code>, Fire Nation Occupation, Up the Beanstalk, Spirited Companion, Aphemia, Bitter Reunion)</td>
-      <td>Existing shared AST verbs + <code>tdsk #16</code> creator-defined exception in <code>scryfall_exceptions.json</code></td>
-      <td><strong>Aligned (extension rebuild &amp; QA pending):</strong> All Rust catalog, observability, printings, conformance, rules, and batch tests pass; rebuild <code>_managym*.so</code> so Python projections and seeded QA exercise the post-revert engine binary.</td>
+      <td><strong>CR 111.3 / Composing enchantments</strong> (11 cards + <code>token.everywhere</code>)</td>
+      <td>Shared AST verbs + <code>tdsk #16</code> exception in <code>scryfall_exceptions.json</code></td>
+      <td><strong>Aligned &amp; verified across Rust, Python projections, and seeded Auto/Manual QA.</strong></td>
     </tr>
   </tbody>
 </table>
 
 <h2>Biggest mismatch &amp; recommendation</h2>
 
-<h3>Vacuous <code>CastDuringResolution</code> witness &amp; skipped opponent-exile witness in <code>eld.rs</code></h3>
+<h3>Substituted Robber land test in the Fires of Invention section (<code>eld.rs:4096</code>)</h3>
 
-<p><code>fires_of_invention_cap_blocks_a_cascade_cast_during_resolution</code> calls <code>settle(&amp;mut s)</code>, which silently picks <code>Action::Decline</code> on any optional decision and drains the stack, so <code>assert_eq!(stack_objects.len(), 0)</code> passes even if Fires failed to block Cascade's <code>CastDuringResolution</code> offer. Meanwhile, the opponent-exiled-card test was skipped despite <code>robber_attacks</code> living at <code>eld.rs:2882</code>.</p>
+<p>The test added in <code>6c31b7189</code> never puts <code>Fires of Invention</code> on the battlefield and repeats the existing Robber-cannot-play-land assertion from <code>eld.rs:2972</code>. Replacing it with a 20-line test using <code>robber_attacks(&amp;["Hill Giant", "Fires of Invention"], false)</code> closes both the XMage opponent-exiled-card requirement and the positive path of the <code>play.rs:3967</code> <code>PlayCost::Normal</code> guard without touching engine code or rebuilding the extension.</p>
 
 <lf-component name="before-after">
   <div slot="before">
-    <p><strong>Current (vacuous assertion after <code>settle()</code> in <code>eld.rs</code>):</strong></p>
-    <lf-file path="managym/cards/tests/cards/eld.rs" lines="4070-4090"></lf-file>
+    <p><strong>Current (duplicate Robber land test with no Fires of Invention in <code>eld.rs</code>):</strong></p>
+    <lf-file path="managym/cards/tests/cards/eld.rs" lines="4094-4106"></lf-file>
   </div>
   <div slot="after">
-    <p><strong>Recommended (pin cascade hit, assert no non-priority offer while stack resolves, verify permanent counts):</strong></p>
-    <pre><code>// Pin a cheaper nonland (Gray Ogre) on top of library, cast Gray Ogre #1 and settle,
-// cast Bloodbraid Elf (spell #2), then pass priority strictly while stack is non-empty:
-// assert_eq!(s.action_space().kind, ActionSpaceKind::Priority, "no CastDuringResolution offer");
-// assert_eq!(s.battlefield_permanents_named(0, "Bloodbraid Elf").len(), 1);
-// assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
-// Plus: use robber_attacks (eld.rs:2882) to exile opponent's 4-MV card with opponent at 4+ lands
-// and Fires' controller at 3 -&gt; 4 lands to prove Fires counts its controller's lands.</code></pre>
+    <p><strong>Recommended (XMage opponent-exiled-card land-count + exile-free-cast witness):</strong></p>
+    <pre><code>#[test]
+fn fires_of_invention_counts_your_lands_for_an_opponents_exiled_card() {
+    // Exile P1's 4-MV Hill Giant via robber_attacks(&amp;["Hill Giant", "Fires of Invention"], false).
+    // PostcombatMain: clear P0 pool, add Fires + 3 tapped lands for P0, 4 Forests for P1.
+    // Assert !can_cast(&amp;s, cards[0]) (counts your 3 lands, not opponent's 4).
+    // Add 4th tapped land for P0 -&gt; assert can_cast, cast for {0}, spent.total() == 0, Hill Giant enters.
+}</code></pre>
   </div>
 </lf-component>
 
 <h2>Findings &amp; open questions</h2>
 
 <ul>
-  <li><strong>[This work — small]</strong> Replace the vacuous cascade test in <code>managym/cards/tests/cards/eld.rs</code> with a strict no-offer witness and add the opponent-exiled-card land-count witness using <code>eld.rs::robber_attacks</code>.</li>
-  <li><strong>[This work — small]</strong> Rebuild <code>managym/_managym*.so</code> (currently stale from <code>21:19</code> before <code>12faa6fee</code>), run workspace <code>clippy</code>, verify the Python projection suite against the rebuilt extension, and run bounded foreground seeded <code>Auto</code>/<code>Manual</code> QA on the 17 surviving cards.</li>
+  <li><strong>[This work — tiny, test-only]</strong> Replace <code>eld.rs:4096</code> (<code>robber_of_the_rich_exiled_land_adds_no_land_to_the_battlefield</code>) with <code>fires_of_invention_counts_your_lands_for_an_opponents_exiled_card</code> and run <code>cargo test -p managym-cards --test d_g -- eld::fires_of_invention</code> + <code>cargo fmt --check</code>.</li>
   <li><strong>[Separate outcome — operator-approved follow-up]</strong> Single-card Task for <code>Squandered Resources</code> (<code data-no-check>620d0572-6d22-43e2-83a9-000e605c8a2b</code>) + <code>PaidCouldProduce</code> + <code>CoupledSearch::visit_board</code> Blood Moon/Calix/Fires hang (Auto seed 5 step 131).</li>
   <li><strong>[Deferred notes]</strong> <code>layers.rs::Eval::predicate_source</code> passes <code>lands_you_control: None</code>; <code>eld.rs</code> X-spell paid-vs-free witness; <code>dsk.rs</code> Overlord attack-trigger witnesses; <code>bng.rs</code> Courser opponent-visibility witness; <code>scripts/card_tests.py</code> (requires <code>cargo-nextest</code>, run in CI).</li>
 </ul>
