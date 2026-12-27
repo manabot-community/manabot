@@ -4280,8 +4280,7 @@ impl Game {
                         let permissions = payment.mana_permissions(*help, cost);
                         if self.automatic_mana_payment(player)
                             && payment.can_decline()
-                            && !self.offers_life_for_mana(player, cost)
-                            && self.life_to_mana_permission(player).is_none()
+                            && !self.explicit_optional_mana(player, cost)
                         {
                             tail_payable
                                 && self.payable_with_help(
@@ -5682,8 +5681,7 @@ impl Game {
                 };
                 if self.automatic_mana_payment(payment.player)
                     && payment.can_decline()
-                    && !self.offers_life_for_mana(payment.player, &cost)
-                    && self.life_to_mana_permission(payment.player).is_none()
+                    && !self.explicit_optional_mana(payment.player, &cost)
                 {
                     payment.committed = true;
                     *self.state.suspended_decision_mut() = Some(suspended);

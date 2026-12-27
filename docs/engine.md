@@ -4525,6 +4525,30 @@ uses the same life total as Phyrexian mana and other life costs. Channel's
 mana can fund generic and colorless pips, including an announced X. Automatic
 payment tries ordinary mana before spending life.
 
+### Hand-exile mana abilities
+
+[Simian Spirit Guide](../managym/cards/data/plc.json) can pay for Lightning
+Bolt with no lands in play. Exiling the Guide adds `{R}` immediately, without
+using the stack (CR 605.3b). A spell has already left the hand by this point
+(CR 601.2a), so casting the Guide with two Forests requires a second Guide
+or another red source.
+
+`hand_exile_mana()` recognizes hand abilities with no mana fee that exile
+only their source for unrestricted fixed mana. The catalog checks that
+`pays_inline()` agrees with `is_mana_ability()` for every authored ability.
+
+The payer can activate a Guide without priority while paying for a spell
+or activation (`PendingChoice::Pay`), a tax such as ward or Mana Tithe
+(`Decision::Payment`), or another mana ability (`Decision::ManaUpfront`).
+The payment search reserves any source that leaves hand and requires
+distinct cards for each discard or exile cost. It offers only hand choices
+that leave the remaining mana payable.
+
+At priority, [mana floats](../managym/README.md#mana-taps-at-priority-and-during-payment)
+control availability. Activating the Guide retains priority (CR 117.3c).
+Opponent observations and both policy input layouts keep it hidden during
+payment and after a decline. Exiling it face up reveals it (CR 406.3).
+
 ### Phyrexian mana and life-for-mana substitution
 
 `ManaCost` strings accept monocolored Phyrexian mana symbols (`{W/P}`, `{U/P}`,

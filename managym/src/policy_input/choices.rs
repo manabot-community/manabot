@@ -738,7 +738,7 @@ impl<'game> Projection<'game> {
                 }
                 Ok((text, Some(view.target(Target::Permanent(*permanent)))))
             }
-            _ => view.permanent_ability_offer(action),
+            _ => view.mana_ability_offer(action),
         })
     }
 
@@ -928,7 +928,7 @@ impl<'game> Projection<'game> {
                     Some(TextTerm::Waterbend.word()),
                     Some(view.target(Target::Permanent(*permanent))),
                 ),
-                _ => return view.permanent_ability_offer(action),
+                _ => return view.mana_ability_offer(action),
             };
             let mut operands = literal(role, paid.clone());
             if payment.spends.is_some() {
@@ -1090,7 +1090,7 @@ impl<'game> Projection<'game> {
                 Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
             }
             Action::ChooseMode { .. } => Ok((life_payment(&activation.mana_cost, action)?, None)),
-            _ => view.permanent_ability_offer(action),
+            _ => view.mana_ability_offer(action),
         })
     }
 
@@ -1189,11 +1189,28 @@ impl<'game> Projection<'game> {
         })
     }
 
-    fn permanent_ability_offer(
+    fn mana_ability_offer(
         &mut self,
         a: &Action,
     ) -> Result<(Program, Option<usize>), PolicyInputError> {
         let (role, body, focus) = match a {
+            Action::ActivateCardAbility {
+                object,
+                ability_index,
+                player,
+            } => {
+                let game = self.game;
+                let card = game.state.card_of(*object).ok_or_else(|| unsupported(a))?;
+                let ability = game
+                    .card_ability_in_zone(*player, card, *ability_index)
+                    .ok_or_else(|| unsupported(a))?;
+                let cost = game.card_activation_cost(*player, card, &ability);
+                (
+                    Some(TextTerm::ActivateAbility.word()),
+                    self.activation_program(ActivationSource::Card(card), &ability, Some(cost))?,
+                    Some(self.card(*object)?),
+                )
+            }
             Action::PayLifeToAddMana { .. } => (
                 Some(TextTerm::PayLifeToAddMana.word()),
                 pips(&ManaCost::parse("C"))?,
@@ -2907,24 +2924,6 @@ impl<'game> Projection<'game> {
                         ),
                         Some(view.card(*object)?),
                     )),
-                    Action::ActivateCardAbility {
-                        object,
-                        ability_index,
-                        player,
-                    } => {
-                        let card = game.state.card_of(*object).ok_or_else(|| unsupported(a))?;
-                        let ability = game
-                            .card_ability_in_zone(*player, card, *ability_index)
-                            .ok_or_else(|| unsupported(a))?;
-                        let cost = game.card_activation_cost(*player, card, &ability);
-                        Ok((
-                            literal(
-                                Some(TextTerm::ActivateAbility.word()),
-                                view.activation_program(ActivationSource::Card(card), &ability, Some(cost))?,
-                            ),
-                            Some(view.card(*object)?),
-                        ))
-                    }
                     Action::CastSpell {
                         object,
                         profile,
@@ -3021,7 +3020,7 @@ impl<'game> Projection<'game> {
                         }
                         Ok((text, focus))
                     }
-                    _ => view.permanent_ability_offer(a),
+                    _ => view.mana_ability_offer(a),
                 })
             }
             _ => Err(PolicyInputError::projection("unsupported decision")),

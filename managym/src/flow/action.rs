@@ -2382,6 +2382,7 @@ impl Game {
         let source = ActivationSource::Card(card);
         for (ability_index, ability) in self.card_abilities(object, scavenge_grants).enumerate() {
             if ability.zone.zone() != zone
+                || ability.hand_exile_mana().is_some() && self.mana_float_mode(player).is_off()
                 || lock.prohibits(&ability)
                 || self
                     .check_activation_terms(player, object, &ability)
@@ -3096,7 +3097,15 @@ impl Game {
                 player,
                 object,
                 ability_index,
-            } => self.activate_card_ability_action(*player, *object, *ability_index),
+            } => {
+                if self.state.suspended_decision.is_some()
+                    || matches!(self.paying(), Some((_, _, CostComponent::Mana { .. })))
+                {
+                    self.activate_card_mana_ability(*player, *object, *ability_index)
+                } else {
+                    self.activate_card_ability_action(*player, *object, *ability_index)
+                }
+            }
             Action::TurnFaceUp { player, object } => {
                 use super::decision::FrameCompletion;
                 if self.state.zones.holder_in(*object, ZoneType::Command) == Some(*player) {
@@ -3666,6 +3675,7 @@ mod identity_tests {
             let deck = BTreeMap::from([("Sol Ring".into(), 32), (source.into(), 8)]);
             let (mut game, player, hand) =
                 priority_hand(deck, "Sol Ring", PhaseKind::PrecombatMain);
+            game.mana_floats[player.0] = crate::state::player::ManaFloats::All;
             let lock = game
                 .scenario_force_battlefield(player, source, true)
                 .unwrap();
