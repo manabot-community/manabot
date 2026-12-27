@@ -10868,12 +10868,18 @@ fn rootwise_survivor_land_keeps_haste_and_creature_status_on_later_turns() {
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert!(
         keywords(&s, forest).has(Keyword::Haste),
-        "no duration: haste is permanent"
+        "haste lasts until its controller's next turn"
+    );
+    assert_eq!(creature_stats(&s, forest), (3, 3));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(
+        !keywords(&s, forest).has(Keyword::Haste),
+        "haste expires when its controller's next turn begins"
     );
     assert_eq!(
         creature_stats(&s, forest),
         (3, 3),
-        "still an Elemental creature"
+        "the land stays an Elemental creature with no duration"
     );
 }
 
