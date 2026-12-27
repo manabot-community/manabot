@@ -2394,6 +2394,12 @@ fn mana_ability_follows_cr_605_1a_not_what_the_payment_engine_runs() {
         vec![mana.clone()],
     );
     assert!(hand_and_tap.is_mana_ability() && hand_and_tap.pays_inline());
+    // Forage requires a choice the inline payment engine cannot make (CR 701.61a).
+    let forage = with(
+        vec![PaymentCost::source(How::Tapped), PaymentCost::Forage],
+        vec![mana.clone()],
+    );
+    assert!(forage.is_mana_ability() && !forage.pays_inline());
     // Mana added by a nested instruction counts.
     let nested = with(
         tap(),
@@ -3010,6 +3016,7 @@ impl ActivatedAbilityDefinition {
             || self.pays_with(&ObjectSelector::This, How::Returned)
             || self.discards_source()
             || self.discards_single_card()
+            || self.costs.contains(&PaymentCost::Forage)
             || self.has_grantor_cost()
             || self.tap_power().is_some()
             || self.stations()

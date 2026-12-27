@@ -375,6 +375,7 @@ fn player_history(
     count!(DilemmasFaced);
     count!(PermanentsReturnedToHand);
     count!(CreaturesLeft);
+    count!(CreaturesExiled);
     count!(FoodsSacrificed);
     count!(Descended);
     count!(SpellsCast);

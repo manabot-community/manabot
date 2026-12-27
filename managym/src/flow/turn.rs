@@ -340,6 +340,11 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub creatures_left: u16,
+    /// Creatures that left the battlefield for exile under this player's
+    /// control (CR 406.1).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub creatures_exiled: u16,
     /// Food permanents this player sacrificed (CR 701.21a, 111.10b), by
     /// last known information (CR 608.2h).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
@@ -380,6 +385,7 @@ impl PlayerTurnHistory {
             TurnCount::DilemmasFaced => u32::from(self.dilemmas_faced),
             TurnCount::PermanentsReturnedToHand => u32::from(self.permanents_returned_to_hand),
             TurnCount::CreaturesLeft => u32::from(self.creatures_left),
+            TurnCount::CreaturesExiled => u32::from(self.creatures_exiled),
             TurnCount::FoodsSacrificed => u32::from(self.foods_sacrificed),
             TurnCount::Descended => u32::from(self.descended),
         })
