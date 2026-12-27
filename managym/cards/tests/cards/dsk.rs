@@ -11233,6 +11233,44 @@ mod hauntwoods_shrieker {
         let inspector = permanent_named(&s, "Cryptid Inspector");
         assert_eq!(counters_of(&s, inspector, CounterKind::PlusOnePlusOne), 1);
     }
+
+    /// CR 701.40g, ruling 98548842886e: a `Effect::TurnFaceUp` instruction
+    /// aimed at a manifested instant reveals it, leaves it face down and
+    /// raises no turned-face-up event.
+    #[test]
+    fn a_turn_face_up_effect_reveals_a_manifested_instant() {
+        let mut s = five_color_setup(&["Gray Ogre", "Lightning Bolt", "Cryptid Inspector"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let inspector = s.force_permanent_on_battlefield(0, "Cryptid Inspector");
+        let ogre_card = card_of(&s, ogre);
+        crate::support::game::inject_ability(
+            &mut s,
+            ogre_card,
+            managym::state::ability::TriggeredAbility {
+                condition: managym::state::ability::TriggerCondition::beginning_of(
+                    managym::state::ability::TurnStep::Upkeep,
+                    managym::state::ability::Actor::You,
+                ),
+                intervening_if: None,
+                program: vec![managym::state::ability::Effect::TurnFaceUp {
+                    what: managym::state::ability::ObjectSelector::each_you_control(
+                        managym::state::predicate::CardPredicate::creature(),
+                    ),
+                }]
+                .into(),
+            },
+        );
+        let card = pin_top(&mut s, &["Lightning Bolt"])[0];
+        let object = s.game_mut().manifest(card, PlayerId(0));
+        s.game_mut().take_observation_events();
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(&mut s);
+        assert!(s.game().state[object].is_face_down());
+        assert!(revealed(&mut s, object));
+        // Only the manifest entering counted; no turn-up was announced.
+        assert_eq!(counters_of(&s, inspector, CounterKind::PlusOnePlusOne), 1);
+    }
 }
 
 /// Oracle ruling witnesses for DSK creatures part 2.
@@ -11286,7 +11324,11 @@ mod part_two_rulings {
         s.pass_priority();
         s.pass_priority();
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-        s.step_action(0);
+        let veto_spell = now(&s, veto);
+        assert!(
+            s.choose_target(Target::StackSpell(veto_spell)),
+            "Veto is a legal target for Fear of Impostors"
+        );
         settle(&mut s);
         assert_eq!(zone_of(&s, veto), Some(ZoneType::Graveyard));
         assert_eq!(
