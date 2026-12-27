@@ -181,7 +181,7 @@ pub(super) fn prepare(r: &Recipe, env: &mut Env) {
             }
             let object = g.move_object(id, ZoneType::Exile);
             if i % 3 == 2 {
-                g.state.cast_permissions.face_down.push(FaceDownExile {
+                g.state.fixture_face_down_exile_mut().push(FaceDownExile {
                     object,
                     viewer: None,
                     condition: None,

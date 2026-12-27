@@ -90,8 +90,8 @@ fn face_down_departure_to_hand_uses_the_owner_and_leaves_only_a_minimum() {
          GameEvent::CardMoved { controller: VIEWER, object_id, .. }]
         if *revealed == definition && *object_id == arrival
     ));
-    assert_eq!(game.state.players[OWNER.0].known_hand[&definition], 1);
-    assert!(game.state.players[VIEWER.0].known_hand.is_empty());
+    assert_eq!(game.known_hand(OWNER)[&definition], 1);
+    assert!(game.known_hand(VIEWER).is_empty());
     assert_eq!(main(&game), counts(&[("Gray Ogre", 1)]));
     assert!(game.visible_objects(VIEWER).opponent_hand().is_empty());
 
@@ -217,7 +217,7 @@ fn face_down_departure_to_graveyard_uses_the_replaced_destination() {
         };
         assert_eq!(game.library_facts(OWNER, VIEWER), facts);
         assert_eq!(game.library_facts(OWNER, OWNER), facts);
-        assert!(game.state.players[OWNER.0].known_hand.is_empty());
+        assert!(game.known_hand(OWNER).is_empty());
         assert_eq!(main(&game), counts(&[("Island", 1)]));
     }
 }
@@ -342,7 +342,7 @@ fn known_decklist_deduplicates_a_revealed_hand_departure() {
         OWNER,
         vec![Effect::ShuffleGraveyardIntoLibrary],
     ));
-    assert!(game.state.players[OWNER.0].known_hand.is_empty());
+    assert!(game.known_hand(OWNER).is_empty());
     assert!(game.library_facts(OWNER, VIEWER).is_empty());
     assert_eq!(main(&game), counts(&[("Island", hand.len())]));
 }
@@ -1319,7 +1319,7 @@ fn known_decklist_counts_the_printing_of_a_copy_of_a_nameless_permanent() {
 
     game.take_observation_events();
     game.move_object(object, ZoneType::Hand);
-    assert!(game.state.players[OWNER.0].known_hand.is_empty());
+    assert!(game.known_hand(OWNER).is_empty());
     assert_eq!(main(&game), counts(&[("Clone", 1)]));
     assert!(!game
         .take_observation_events()

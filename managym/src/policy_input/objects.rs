@@ -214,7 +214,7 @@ impl Projection<'_> {
                 }
             }
             if seat != self.viewer {
-                for (&definition, &known) in &game.state.players[seat.0].known_hand {
+                for (&definition, &known) in game.known_hand(seat) {
                     let count =
                         known.saturating_sub(shown_hand.get(&definition).copied().unwrap_or(0));
                     if count == 0 {

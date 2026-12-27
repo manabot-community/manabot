@@ -1668,6 +1668,7 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flow::knowledge::Audience;
     use crate::{
         agent::{
             action::{Action, ActionSpaceKind},
@@ -2503,7 +2504,7 @@ mod tests {
 
         for inspected in [false, true] {
             if inspected {
-                game.reveal_library_objects(owner, &[token]);
+                game.remember_library_objects(owner, &[token], Audience::Public);
             }
             let observation = Observation::try_new(&game, []).unwrap();
             let player = [&observation.agent, &observation.opponent]

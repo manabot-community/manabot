@@ -299,15 +299,12 @@ fn entry_choice_simultaneous_spyglass_and_banner() {
     for first in [0, 1] {
         let mut fork = s.clone();
         assert_eq!(fork.action_space().actions.len(), 2);
-        assert!(fork.game().state.players[1].known_hand.is_empty());
+        assert!(fork.game().state.fixture_hand(1).is_empty());
         choose_entry_value(
             &mut fork,
             ["for Sorcerous Spyglass", "for Heraldic Banner"][first],
         );
-        assert_eq!(
-            fork.game().state.players[1].known_hand.is_empty(),
-            first == 1
-        );
+        assert_eq!(fork.game().state.fixture_hand(1).is_empty(), first == 1);
         for i in [first, 1 - first] {
             assert!(fork
                 .battlefield_permanents_named(0, "Heraldic Banner")

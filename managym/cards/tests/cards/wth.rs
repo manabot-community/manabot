@@ -48,7 +48,7 @@ fn check_private_order(s: &Scenario) {
     for seed in 0..12 {
         let mut world = s.game().clone();
         world.determinize(opponent, seed).unwrap();
-        assert!(world.state.players[0].known_library.public.is_empty());
+        assert!(world.state.fixture_library(0).public.is_empty());
         let sampled = world
             .state
             .zones

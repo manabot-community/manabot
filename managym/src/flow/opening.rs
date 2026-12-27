@@ -6,6 +6,7 @@ use crate::{
         card_capture::CaptureMode,
         decision::{EffectFrame, FrameCompletion},
         game::{Game, GameProcedure},
+        knowledge::Audience,
         proposed_event::{EventBinding, ZoneEntry},
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
     },
@@ -454,7 +455,7 @@ impl Game {
                     .take(usize::from(opening.bottomed))
                     .copied()
                     .collect();
-                self.remember_library_objects(player, &bottom);
+                self.remember_library_objects(player, &bottom, Audience::Owner);
                 if opening.bottomed < opening.mulligans[seat]
                     && self.state.zones.size(ZoneType::Hand, player) > 0
                 {

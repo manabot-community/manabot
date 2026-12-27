@@ -315,10 +315,8 @@ impl<'a> ReferenceCensus<'a> {
             object_lki: _,          // vouched history (departed objects)
             spell_lki: _,           // mana origins are visited through the triggers that read them
             players,
-            zones: _,              // zone storage
-            library_order_pins: _, // vouched: private branch sampling only, rules never read it
-            library_top_exposure,
-            library_top_announcement: _, // pins timing, not targets or choices
+            zones: _, // zone storage
+            knowledge,
             monarch: _,
             turn,
             priority,
@@ -343,6 +341,27 @@ impl<'a> ReferenceCensus<'a> {
             id_gen: _,
         } = state;
 
+        let super::knowledge::KnowledgeState {
+            known_hand: _,               // definition counts only
+            known_library: _,            // definitions by rank only
+            library_order_pins: _,       // private branch sampling only
+            library_top_announcement: _, // timing only
+            library_top_exposure,
+            face_down_exile,
+        } = knowledge;
+        for FaceDownExile {
+            object,
+            viewer,
+            condition: _,
+            ends_this_turn: _,
+        } in face_down_exile
+        {
+            self.mark_object(*object);
+            match viewer {
+                Some(FaceDownViewer::Source { source, viewers: _ }) => self.mark_object(*source),
+                Some(FaceDownViewer::Player(_)) | None => {}
+            }
+        }
         if let Some(exposure) = library_top_exposure {
             for seat in exposure.iter() {
                 self.mark_opt_object(seat.current);
@@ -426,9 +445,7 @@ impl<'a> ReferenceCensus<'a> {
                 index: _,
                 deck: _, // immutable roster
                 companion: _,
-                sideboard: _,     // immutable roster
-                known_hand: _,    // definition counts only
-                known_library: _, // definition counts by rank only
+                sideboard: _, // immutable roster
                 name: _,
                 life: _,
                 starting_life: _,
@@ -745,21 +762,7 @@ impl<'a> ReferenceCensus<'a> {
         let CastPermissions {
             grants,
             spent_types,
-            face_down,
         } = perms;
-        for FaceDownExile {
-            object,
-            viewer,
-            condition: _,
-            ends_this_turn: _,
-        } in face_down
-        {
-            self.mark_object(*object);
-            match viewer {
-                Some(FaceDownViewer::Source { source, viewers: _ }) => self.mark_object(*source),
-                Some(FaceDownViewer::Player(_)) | None => {}
-            }
-        }
         for grant in grants {
             let PlayGrant {
                 key: _,

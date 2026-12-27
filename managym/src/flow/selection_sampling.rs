@@ -57,7 +57,7 @@ pub(crate) struct VisibleObjects<'a> {
 impl VisibleObjects<'_> {
     pub(crate) fn hides_exiled_card(&self, object: ObjectId) -> bool {
         let state = &self.game.state;
-        let records = &state.cast_permissions.face_down;
+        let records = &state.knowledge.face_down_exile;
         // A single lookup or a short list costs less than building the index.
         if records.len() <= 16 || !self.checked_exile.replace(true) {
             return self.game.hides_face_down_exile(object, self.viewer);
@@ -361,9 +361,7 @@ impl HiddenSlots {
         for grant in &mut permissions.grants {
             rebound(&mut grant.object);
         }
-        for record in &mut permissions.face_down {
-            rebound(&mut record.object);
-        }
+        game.state.rebind_face_down_exile(rebound);
         for link in &mut game.state.exile_links {
             rebound(&mut link.exiled_object);
         }
@@ -1521,7 +1519,7 @@ impl Game {
             .filter(|object| !commitments.pins(*object))
             .collect();
         let mut slots = Vec::with_capacity(pool.len());
-        let mut hand_minima = self.state.players[owner.0].known_hand.clone();
+        let mut hand_minima = self.state.knowledge.known_hand[owner.0].clone();
         for object in hand
             .iter()
             .copied()

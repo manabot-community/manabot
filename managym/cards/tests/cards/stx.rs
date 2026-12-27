@@ -902,7 +902,7 @@ fn foundations_5f_campus_guide() {
     let mut fail = s.clone();
     settle(&mut fail);
     assert_ne!(library(&fail, 0), order, "finding nothing still shuffles");
-    assert!(fail.game().state.players[0].known_library.public.is_empty());
+    assert!(fail.game().state.fixture_library(0).public.is_empty());
 
     let forest = *offered
         .iter()
@@ -922,7 +922,7 @@ fn foundations_5f_campus_guide() {
         event,
         GameEvent::CardRevealed { owner: PlayerId(0), definition: shown } if *shown == definition
     )));
-    let known = &fork.game().state.players[0].known_library;
+    let known = fork.game().state.fixture_library(0);
     assert_eq!(known.public.get(&0), Some(&definition));
     assert_eq!(known.own.get(&0), Some(&definition));
 }

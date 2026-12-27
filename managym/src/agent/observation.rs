@@ -2179,7 +2179,7 @@ impl Observation {
                 .collect(),
             known_hand: viewer
                 .into_iter()
-                .flat_map(|_| p.known_hand.iter())
+                .flat_map(|_| game.known_hand(player).iter())
                 .filter_map(|(definition, count)| Some((definition.catalog_id()?.0, *count)))
                 .collect(),
             keeps_red_mana: game.keeps_unspent_mana(player, crate::state::mana::Color::Red),

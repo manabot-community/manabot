@@ -155,7 +155,7 @@ impl DeckEvidence {
                 .is_some_and(|row| row.kind == ObjectKind::Card)
         };
         let mut copies = BTreeMap::<CardDefId, KnownCopies>::new();
-        for (&id, &count) in &player.known_hand {
+        for (&id, &count) in game.known_hand(owner) {
             if is_card(id) {
                 copies.entry(id).or_default().unlocated = count as usize;
             }
@@ -545,18 +545,6 @@ impl Game {
             }) {
                 self.remember_decklist(owner, revealed);
             }
-        }
-    }
-
-    pub(crate) fn remember_library_decklist(&mut self, owner: PlayerId) {
-        let knowledge = &self.state.players[owner.0].known_library;
-        let viewer = PlayerId(1 - owner.0);
-        if !knowledge.public.is_empty()
-            || knowledge.opponent.is_some()
-            || self.shares_information(viewer, owner)
-                && (!knowledge.own.is_empty() || self.looks_at_library_top(owner))
-        {
-            self.remember_decklist(owner, &[]);
         }
     }
 

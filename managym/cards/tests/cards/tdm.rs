@@ -8751,7 +8751,7 @@ fn maelstrom_mana_casts_dragons_and_omens_only_and_finds_a_dragon() {
     assert_eq!(zone_of(&s, now(&s, dragon)), Some(ZoneType::Hand));
     let definition = s.game().state[now(&s, dragon)].definition_id;
     assert_eq!(
-        s.game().state.players[0].known_hand.get(&definition),
+        s.game().state.fixture_hand(0).get(&definition),
         Some(&1),
         "the revealed Dragon is public to the opponent"
     );
@@ -9433,7 +9433,7 @@ fn stillness_in_motion_rebuilds_an_emptied_library() {
             assert!(view.opponent.known_library.is_empty());
             let mut world = s.game().clone();
             world.determinize(PlayerId(1), 507).unwrap();
-            assert!(world.state.players[0].known_library.public.is_empty());
+            assert!(world.state.fixture_library(0).public.is_empty());
         };
         check_private(&s);
         let mut draws = library(&s, 0);

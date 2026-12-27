@@ -1013,8 +1013,7 @@ fn shown_to(
 
 fn face_down_in_exile(game: &managym::Game, object: managym::state::game_object::ObjectId) -> bool {
     game.state
-        .cast_permissions
-        .face_down
+        .fixture_face_down_exile()
         .iter()
         .any(|record| record.object == object)
 }

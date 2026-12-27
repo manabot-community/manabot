@@ -25,6 +25,7 @@ use crate::{
         },
         event::GameEvent,
         game::Game,
+        knowledge::Audience,
         payment::{CostComponent, PaymentProgress},
         proposed_event::{
             CounterProvenance, DiscardCause, EntryFace, EventBatch, EventBinding, EventCause,
@@ -4897,7 +4898,7 @@ impl Game {
                 self.reveal_cards(&revealed);
                 for (&player, top) in players.iter().zip(&tops) {
                     if let Some(top) = top {
-                        self.reveal_library_objects(player, &[*top]);
+                        self.remember_library_objects(player, &[*top], Audience::Public);
                     }
                 }
                 let losses: Vec<ProposedEvent> = players
@@ -5075,9 +5076,9 @@ impl Game {
                     .library_top_owner(from, frame)
                     .unwrap_or(frame.controller);
                 if library_top && library_owner == frame.controller {
-                    self.remember_library_objects(frame.controller, &pool);
+                    self.remember_library_objects(frame.controller, &pool, Audience::Owner);
                 } else if library_top && !*random {
-                    self.remember_opponent_library_objects(library_owner, &pool);
+                    self.remember_library_objects(library_owner, &pool, Audience::Opponent);
                 }
                 // Outside-game candidates already match the predicate's
                 // printing.
@@ -5858,13 +5859,17 @@ impl Game {
                         let owner = self
                             .library_top_owner(what, frame)
                             .unwrap_or(frame.controller);
-                        self.reveal_library_objects(owner, top);
+                        self.remember_library_objects(owner, top, Audience::Public);
                     }
                     (ObjectSelector::Selected, [object])
                         if frame.selected_library_top
                             && self.state.zones.zone_of(*object) == Some(ZoneType::Library) =>
                     {
-                        self.reveal_library_objects(self.state[*object].owner, &objects);
+                        self.remember_library_objects(
+                            self.state[*object].owner,
+                            &objects,
+                            Audience::Public,
+                        );
                     }
                     _ => {}
                 }
@@ -5979,11 +5984,11 @@ impl Game {
                     };
                     let (looked, in_hand) = (held(ZoneType::Library), held(ZoneType::Hand));
                     if !looked.is_empty() {
-                        if owner == frame.controller {
-                            self.remember_library_objects(owner, &looked);
-                        } else {
-                            self.remember_opponent_library_objects(owner, &looked);
-                        }
+                        self.remember_library_objects(
+                            owner,
+                            &looked,
+                            Audience::private(owner, frame.controller),
+                        );
                     }
                     if owner != frame.controller {
                         self.remember_hand_minima(owner, &in_hand);
@@ -7623,7 +7628,7 @@ impl Game {
                     );
                     return None;
                 }
-                self.remember_library_objects(player, &remaining);
+                self.remember_library_objects(player, &remaining, Audience::Owner);
                 Some(Decision::Scry {
                     player,
                     looked: remaining.clone(),
@@ -7640,7 +7645,7 @@ impl Game {
                     (2, ZoneEntry::manifested(player))
                 };
                 let looked = self.library_top_objects(player, count);
-                self.remember_library_objects(player, &looked);
+                self.remember_library_objects(player, &looked, Audience::Owner);
                 let bind =
                     entry.face == EntryFace::Cloaked || super::decision::reads_moved(&frame.queue);
                 match looked.as_slice() {
@@ -7698,9 +7703,9 @@ impl Game {
                 };
                 if *public {
                     self.reveal_cards(&looked);
-                    self.reveal_library_objects(owner, &looked);
+                    self.remember_library_objects(owner, &looked, Audience::Public);
                 } else {
-                    self.remember_library_objects(owner, &looked);
+                    self.remember_library_objects(owner, &looked, Audience::Owner);
                 }
                 Some(if looked.is_empty() {
                     Decision::ChoosePile {
@@ -7794,7 +7799,7 @@ impl Game {
                     });
                 }
                 let looked = self.library_top_objects(frame.controller, count);
-                self.remember_library_objects(frame.controller, &looked);
+                self.remember_library_objects(frame.controller, &looked, Audience::Owner);
                 (!looked.is_empty()).then_some(Decision::Surveil {
                     player: frame.controller,
                     looked,
@@ -8081,7 +8086,7 @@ impl Game {
                     .zone_objects(ZoneType::Library, player)
                     .last()?;
                 // Even declining this offer leaves evidence about the next draw.
-                self.state.library_order_pins_mut(player).insert(object);
+                self.pin_library_objects(player, &[object]);
                 OfferedCards::Library(vec![object])
             }
             CastFrom::LookLibraryTop(count) => {
@@ -8099,9 +8104,7 @@ impl Game {
                     return None;
                 }
                 // Even declining this offer leaves evidence about those cards.
-                self.state
-                    .library_order_pins_mut(player)
-                    .extend(looked.iter().copied());
+                self.pin_library_objects(player, &looked);
                 leftover = Leftover::Bottom(looked.clone());
                 OfferedCards::Library(looked)
             }

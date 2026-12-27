@@ -574,19 +574,7 @@ impl Game {
             };
             let from = self.state.zones.zone_of(object_id);
             match from {
-                Some(ZoneType::Library) => {
-                    self.state.forget_library_appearance(owner, object_id);
-                    self.state.library_order_pins_mut(owner).remove(&object_id);
-                    // A token's departure is public. Shift known positions at
-                    // that position without forgetting unrelated identities.
-                    let position = self
-                        .library_from_top(owner)
-                        .position(|object| object == object_id)
-                        .unwrap();
-                    self.state
-                        .known_library_mut(owner)
-                        .remove_position(position);
-                }
+                Some(ZoneType::Library) => self.forget_library_token(owner, object_id),
                 Some(ZoneType::Hand) => {
                     self.forget_hand_card(owner, Some(self.state[object_id].definition_id));
                 }

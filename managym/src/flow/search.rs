@@ -68,7 +68,7 @@ impl Game {
         let fixed = self.pending_library_objects();
         let visible_tops = self.library_top_access();
         for owner in [PlayerId(0), PlayerId(1)] {
-            let knowledge = &self.state.players[owner.0].known_library;
+            let knowledge = &self.state.knowledge.known_library[owner.0];
             let library = self.state.zones.zone_objects(ZoneType::Library, owner);
             let slots: Vec<_> = library
                 .iter()
@@ -83,7 +83,7 @@ impl Game {
                             .opponent
                             .as_ref()
                             .is_some_and(|seen| seen.contains_key(&rank))
-                        || self.state.library_order_pins[owner.0].contains(object)
+                        || self.state.knowledge.library_order_pins[owner.0].contains(object)
                         || fixed.contains(object);
                     (!pinned).then_some(index)
                 })
@@ -509,7 +509,7 @@ impl Game {
         pool: &mut Vec<ObjectId>,
     ) -> Vec<ObjectId> {
         pool.sort_unstable_by_key(|object| object.slot());
-        let mut counts = self.state.players[player.0].known_hand.clone();
+        let mut counts = self.state.knowledge.known_hand[player.0].clone();
         let mut known: Vec<_> = pool
             .extract_if(.., |object| {
                 commitments.pins(*object)

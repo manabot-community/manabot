@@ -5106,7 +5106,7 @@ fn splice_picks_stay_private_until_finish_and_charge_each_physical_card() {
         [second, first]
     );
     assert_eq!(
-        game.state.players[player.0].known_hand[&game.state[first].definition_id],
+        game.state.knowledge.known_hand[player.0][&game.state[first].definition_id],
         2
     );
     for card in [first, second] {

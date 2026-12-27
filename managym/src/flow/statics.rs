@@ -1570,6 +1570,7 @@ impl Game {
     ) -> LibraryTopAccess {
         if self
             .state
+            .knowledge
             .library_top_announcement
             .as_ref()
             .is_some_and(|announcement| {

@@ -125,13 +125,6 @@ impl Game {
         self.set_day_night(to);
     }
 
-    /// Direct placement bypasses the knowledge hooks of ordinary zone moves;
-    /// drop every fact about `player`'s hidden zones it could falsify.
-    fn scenario_forget_knowledge(&mut self, player: PlayerId) {
-        self.state.known_library_mut(player).forget_order();
-        self.state.known_hand_mut(player).clear();
-    }
-
     /// Move every card in `player`'s hand to the bottom of their library.
     pub fn scenario_clear_hand(&mut self, player: PlayerId) {
         self.scenario_forget_knowledge(player);

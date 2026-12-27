@@ -132,7 +132,7 @@ fn devour_intellect_chooses_the_spent_source_from_either_pool_order() {
             assert!(offered.contains(&ogre) && offered.contains(&giant));
             assert_eq!(offered.contains(&land), !spend_treasure);
             assert_eq!(
-                branch.game().state.players[1].known_hand.len(),
+                branch.game().state.fixture_hand(1).len(),
                 if spend_treasure { 3 } else { 0 }
             );
             let discarded = if spend_treasure { giant } else { land };

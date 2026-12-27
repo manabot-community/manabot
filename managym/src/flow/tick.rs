@@ -544,8 +544,8 @@ impl Game {
         let temporary_visibility = inspections
             || self
                 .state
-                .cast_permissions
-                .face_down
+                .knowledge
+                .face_down_exile
                 .iter()
                 .any(|record| record.viewer.is_some())
             || self.captured_bindings().any(|binding| {

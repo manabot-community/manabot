@@ -619,7 +619,7 @@ fn miracle_reveals_only_the_drawn_copy_until_it_leaves_hand() {
                 }
             )
         });
-        assert!(branch.state.players[0].known_hand.is_empty());
+        assert!(branch.known_hand(PlayerId(0)).is_empty());
         let input = project_for_player(&branch, viewer, 64, false)
             .unwrap()
             .admit()

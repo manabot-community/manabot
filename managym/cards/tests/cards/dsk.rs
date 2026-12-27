@@ -443,7 +443,7 @@ fn bouncing_a_manifest_reveals_its_printing_to_the_opponent() {
     assert!(matches!(events[reveal + 1], GameEvent::CardMoved {
         departed: Some(departed), to: ZoneType::Hand, ..
     } if departed == object));
-    assert_eq!(s.game().state.players[owner.0].known_hand[&definition], 1);
+    assert_eq!(s.game().state.fixture_hand(owner.0)[&definition], 1);
     let after = Observation::for_player(s.game(), opponent);
     assert!(after
         .opponent_cards
