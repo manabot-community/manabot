@@ -14224,8 +14224,8 @@ mod sorceries_part_two {
     use super::*;
     use crate::support::{
         game::{clear_hand, plant_in_graveyard},
-        play::target_opponent,
         inspect::{card_of, hand, library},
+        play::target_opponent,
     };
 
     fn cast_at(s: &mut Scenario, name: &str, targets: &[Target]) {
@@ -14320,7 +14320,11 @@ mod sorceries_part_two {
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         cast_at(&mut s, "Splash Portal", &[Target::Permanent(ogre)]);
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
-        assert_eq!(hand(&s, 0).len(), 0, "an Ogre is no Bird, Frog, Otter, or Rat");
+        assert_eq!(
+            hand(&s, 0).len(),
+            0,
+            "an Ogre is no Bird, Frog, Otter, or Rat"
+        );
     }
 
     #[test]
@@ -14330,7 +14334,11 @@ mod sorceries_part_two {
         cast(&mut s, "Ruthless Negotiation");
         target_opponent(&mut s);
         settle(&mut s);
-        assert!(before == 0 || s.action_space().kind != ActionSpaceKind::Priority || hand(&s, 1).len() == before - 1);
+        assert!(
+            before == 0
+                || s.action_space().kind != ActionSpaceKind::Priority
+                || hand(&s, 1).len() == before - 1
+        );
     }
 
     #[test]
@@ -14356,7 +14364,11 @@ mod sorceries_part_two {
         cast(&mut s, "Portent of Calamity");
         choose_mode(&mut s, 0);
         settle(&mut s);
-        assert_eq!(library(&s, 0).len(), before - 1, "only Portent itself left the library");
+        assert_eq!(
+            library(&s, 0).len(),
+            before - 1,
+            "only Portent itself left the library"
+        );
     }
 }
 
@@ -14371,7 +14383,18 @@ mod gift_spells {
 
     /// Cast `name`, answer the gift question, choose `targets`, pay, and
     /// resolve it.
-    fn gifted(s: &mut Scenario, name: &str, promise: bool, targets: &[Target]) {
+    pub(super) fn gifted(s: &mut Scenario, name: &str, promise: bool, targets: &[Target]) {
+        gifted_then(s, name, promise, targets, |_| {});
+    }
+
+    /// [`gifted`], running `before_resolution` once the spell is paid for.
+    pub(super) fn gifted_then(
+        s: &mut Scenario,
+        name: &str,
+        promise: bool,
+        targets: &[Target],
+        before_resolution: impl FnOnce(&mut Scenario),
+    ) {
         cast(s, name);
         let mut asked = false;
         for t in targets {
@@ -14387,6 +14410,7 @@ mod gift_spells {
             pay_or_decline(s, promise);
             spend_colorless(s);
         }
+        before_resolution(s);
         resolve_top(s);
         settle(s);
     }
@@ -14396,8 +14420,17 @@ mod gift_spells {
         let mut s = five_color_setup(&["Coiling Rebirth", "Gray Ogre"]);
         let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
         let opp_hand = hand(&s, 1).len();
-        gifted(&mut s, "Coiling Rebirth", true, &[Target::GraveyardCard(ogre)]);
-        assert_eq!(hand(&s, 1).len(), opp_hand + 1, "the gift is a card for the opponent");
+        gifted(
+            &mut s,
+            "Coiling Rebirth",
+            true,
+            &[Target::GraveyardCard(ogre)],
+        );
+        assert_eq!(
+            hand(&s, 1).len(),
+            opp_hand + 1,
+            "the gift is a card for the opponent"
+        );
         let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
         assert_eq!(ogres.len(), 2, "the creature and its token copy");
         let sizes: Vec<_> = ogres
@@ -14411,14 +14444,25 @@ mod gift_spells {
     fn coiling_rebirth_without_the_gift_or_for_a_legend_makes_no_copy() {
         let mut s = five_color_setup(&["Coiling Rebirth", "Gray Ogre"]);
         let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-        gifted(&mut s, "Coiling Rebirth", false, &[Target::GraveyardCard(ogre)]);
+        gifted(
+            &mut s,
+            "Coiling Rebirth",
+            false,
+            &[Target::GraveyardCard(ogre)],
+        );
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
 
         let mut s = five_color_setup(&["Coiling Rebirth", "Beza, the Bounding Spring"]);
         let beza = plant_in_graveyard(&mut s, 0, "Beza, the Bounding Spring");
-        gifted(&mut s, "Coiling Rebirth", true, &[Target::GraveyardCard(beza)]);
+        gifted(
+            &mut s,
+            "Coiling Rebirth",
+            true,
+            &[Target::GraveyardCard(beza)],
+        );
         assert_eq!(
-            s.battlefield_permanents_named(0, "Beza, the Bounding Spring").len(),
+            s.battlefield_permanents_named(0, "Beza, the Bounding Spring")
+                .len(),
             1,
             "a legendary creature is not copied"
         );
@@ -14426,17 +14470,31 @@ mod gift_spells {
 
     #[test]
     fn dewdrop_cure_returns_two_cheap_creatures_or_three_when_gifted() {
-        let names = ["Savannah Lions", "Llanowar Elves", "Bonebind Orator", "Gray Ogre"];
+        let names = [
+            "Savannah Lions",
+            "Llanowar Elves",
+            "Bonebind Orator",
+            "Gray Ogre",
+        ];
         let mut setup = vec!["Dewdrop Cure"];
         setup.extend(names);
         let mut s = five_color_setup(&setup);
-        let ids: Vec<_> = names.iter().map(|n| plant_in_graveyard(&mut s, 0, n)).collect();
+        let ids: Vec<_> = names
+            .iter()
+            .map(|n| plant_in_graveyard(&mut s, 0, n))
+            .collect();
         cast(&mut s, "Dewdrop Cure");
         pay_or_decline(&mut s, false);
-        assert!(!s.choose_target(Target::GraveyardCard(ids[3])), "mana value 3 is too big");
+        assert!(
+            !s.choose_target(Target::GraveyardCard(ids[3])),
+            "mana value 3 is too big"
+        );
         assert!(s.choose_target(Target::GraveyardCard(ids[0])));
         assert!(s.choose_target(Target::GraveyardCard(ids[1])));
-        assert!(!s.choose_target(Target::GraveyardCard(ids[2])), "only two without the gift");
+        assert!(
+            !s.choose_target(Target::GraveyardCard(ids[2])),
+            "only two without the gift"
+        );
         spend_colorless(&mut s);
         resolve_top(&mut s);
         settle(&mut s);
@@ -14444,7 +14502,10 @@ mod gift_spells {
         assert_eq!(zone_of(&s, ids[2]), Some(ZoneType::Graveyard));
 
         let mut s = five_color_setup(&setup);
-        let ids: Vec<_> = names.iter().map(|n| plant_in_graveyard(&mut s, 0, n)).collect();
+        let ids: Vec<_> = names
+            .iter()
+            .map(|n| plant_in_graveyard(&mut s, 0, n))
+            .collect();
         let opp_hand = hand(&s, 1).len();
         gifted(
             &mut s,
@@ -14516,7 +14577,10 @@ mod gift_spells {
         );
         assert_eq!(hand(&s, 0).len(), 3);
         assert!(tapped(&s, ogre));
-        assert_eq!(crate::support::inspect::counters_of(&s, ogre, CounterKind::Stun), 1);
+        assert_eq!(
+            crate::support::inspect::counters_of(&s, ogre, CounterKind::Stun),
+            1
+        );
         let fish = s.battlefield_permanents_named(1, "Fish Token");
         assert_eq!(fish.len(), 1);
         assert!(tapped(&s, fish[0]));
@@ -14537,7 +14601,11 @@ mod gift_spells {
         settle(&mut s);
         assert_eq!(hand(&s, 1).len(), opp_hand + 1);
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
-        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard), "their creature stays dead");
+        assert_eq!(
+            zone_of(&s, giant_card),
+            Some(ZoneType::Graveyard),
+            "their creature stays dead"
+        );
         let _ = ogre_card;
     }
 
@@ -14583,7 +14651,10 @@ mod gift_spells {
         cast(&mut s, "Wear Down");
         pay_or_decline(&mut s, false);
         assert!(s.choose_target(Target::Permanent(ring)));
-        assert!(!s.choose_target(Target::Permanent(stone)), "one target without the gift");
+        assert!(
+            !s.choose_target(Target::Permanent(stone)),
+            "one target without the gift"
+        );
         spend_colorless(&mut s);
         resolve_top(&mut s);
         settle(&mut s);
@@ -14594,7 +14665,12 @@ mod gift_spells {
         let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
         let stone = s.force_permanent_on_battlefield(1, "Mind Stone");
         let opp_hand = hand(&s, 1).len();
-        gifted(&mut s, "Wear Down", true, &[Target::Permanent(ring), Target::Permanent(stone)]);
+        gifted(
+            &mut s,
+            "Wear Down",
+            true,
+            &[Target::Permanent(ring), Target::Permanent(stone)],
+        );
         assert_eq!(hand(&s, 1).len(), opp_hand + 1);
         assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
         assert!(s.battlefield_permanents_named(1, "Mind Stone").is_empty());
@@ -14635,19 +14711,25 @@ mod seasons {
     };
 
     /// Choose `modes` (nondecreasing, as the engine offers them), then stop.
-    fn choose_modes(s: &mut Scenario, modes: &[usize]) {
+    pub(super) fn choose_modes(s: &mut Scenario, modes: &[usize]) {
         for &wanted in modes {
             assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
-            choose(s, |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == wanted));
+            choose(
+                s,
+                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == wanted),
+            );
         }
         if s.action_space().kind == ActionSpaceKind::Modal
-            && s.action_space().actions.iter().any(|a| matches!(a, Action::Decline { .. }))
+            && s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::Decline { .. }))
         {
             choose(s, |a| matches!(a, Action::Decline { .. }));
         }
     }
 
-    fn season(s: &mut Scenario, name: &str, modes: &[usize]) {
+    pub(super) fn season(s: &mut Scenario, name: &str, modes: &[usize]) {
         cast(s, name);
         choose_modes(s, modes);
         spend_colorless(s);
@@ -14655,7 +14737,7 @@ mod seasons {
         settle(s);
     }
 
-    fn offered_modes(s: &Scenario) -> Vec<usize> {
+    pub(super) fn offered_modes(s: &Scenario) -> Vec<usize> {
         s.action_space()
             .actions
             .iter()
@@ -14686,7 +14768,10 @@ mod seasons {
             choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
         }
         assert!(
-            !s.action_space().actions.iter().any(|a| matches!(a, Action::Decline { .. })),
+            !s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::Decline { .. })),
             "exactly five {{P}} spent"
         );
     }
@@ -14728,7 +14813,11 @@ mod seasons {
         s.force_permanent_on_battlefield(0, "Gray Ogre");
         let held = hand(&s, 0).len();
         season(&mut s, "Season of Weaving", &[1, 2]);
-        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1, "only the token");
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len(),
+            1,
+            "only the token"
+        );
         assert_eq!(hand(&s, 0).len(), held + 1, "the Ogre returns");
     }
 
@@ -14768,7 +14857,11 @@ mod seasons {
         s.force_permanent_on_battlefield(1, "Hill Giant");
         let life = s.life(1);
         season(&mut s, "Season of Loss", &[0, 2]);
-        assert_eq!(s.life(1), life - 1, "the sacrificed creature is one creature card in your graveyard");
+        assert_eq!(
+            s.life(1),
+            life - 1,
+            "the sacrificed creature is one creature card in your graveyard"
+        );
     }
 
     #[test]
@@ -14794,12 +14887,621 @@ mod seasons {
         let mut s = five_color_setup(&["Season of the Bold"]);
         season(&mut s, "Season of the Bold", &[2]);
         let expiry = |s: &Scenario| {
-            s.game().state.delayed_triggers.iter().map(|t| t.expiry).collect::<Vec<_>>()
+            s.game()
+                .state
+                .delayed_triggers
+                .iter()
+                .map(|t| t.expiry)
+                .collect::<Vec<_>>()
         };
         assert_eq!(expiry(&s), vec![DelayedExpiry::UntilEndOfYourNextTurn]);
         crate::support::play::next_precombat_main_of(&mut s, 1);
-        assert_eq!(expiry(&s), vec![DelayedExpiry::UntilEndOfYourNextTurn], "opponent's turn");
+        assert_eq!(
+            expiry(&s),
+            vec![DelayedExpiry::UntilEndOfYourNextTurn],
+            "opponent's turn"
+        );
         crate::support::play::next_precombat_main_of(&mut s, 0);
         assert!(expiry(&s).iter().all(|e| *e == DelayedExpiry::ThisTurn));
+    }
+}
+
+/// Wizards ruling witnesses for the part-two sorceries, gift spells and
+/// Seasons: resolution with illegal targets (CR 608.2b), copies, and choices
+/// made while resolving.
+mod ruling_closure {
+    use super::gift_spells::{gifted, gifted_then};
+    use super::seasons::{choose_modes, offered_modes, season};
+    use super::*;
+    use crate::support::{
+        game::{clear_hand, plant_in_graveyard, set_counters},
+        inspect::{
+            card_of, counters_of, hand, has_action, now, offered_cards, offered_targets, permanent,
+            pt_modifications, tapped, top_spell,
+        },
+        play::{bolt, choose, pass_until},
+    };
+    use managym::state::permanent::CounterKind;
+
+    fn exile(s: &mut Scenario, id: PermanentId) {
+        let object = card_of(s, id);
+        move_card(s, object, ZoneType::Exile);
+    }
+
+    fn cast_then_exile(s: &mut Scenario, name: &str, targets: &[PermanentId]) {
+        cast(s, name);
+        for t in targets {
+            assert!(
+                s.choose_target(Target::Permanent(*t)),
+                "{name}: target refused"
+            );
+        }
+        spend_colorless(s);
+        for t in targets {
+            exile(s, *t);
+        }
+        settle(s);
+    }
+
+    #[test]
+    fn calamitous_tide_and_playful_shove_do_nothing_when_every_target_is_illegal() {
+        let mut s = five_color_setup(&["Calamitous Tide", "Hill Giant", "Gray Ogre"]);
+        clear_hand(&mut s, 0);
+        let a = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let b = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast_then_exile(&mut s, "Calamitous Tide", &[a, b]);
+        assert_eq!(hand(&s, 0).len(), 0, "no draw and no discard");
+
+        let mut s = five_color_setup(&["Playful Shove", "Hill Giant"]);
+        clear_hand(&mut s, 0);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        cast_then_exile(&mut s, "Playful Shove", &[giant]);
+        assert_eq!(hand(&s, 0).len(), 0, "no card");
+    }
+
+    #[test]
+    fn promised_gift_spells_with_an_illegal_target_do_not_resolve() {
+        let mut s = five_color_setup(&["Valley Rally", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        gifted_then(
+            &mut s,
+            "Valley Rally",
+            true,
+            &[Target::Permanent(giant)],
+            |s| exile(s, giant),
+        );
+        assert!(s.battlefield_permanents_named(1, "Food Token").is_empty());
+        assert_eq!(pt_modifications(&s, ogre), (0, 0));
+
+        let mut s = five_color_setup(&["Wildfire Howl", "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let opp_hand = hand(&s, 1).len();
+        gifted_then(
+            &mut s,
+            "Wildfire Howl",
+            true,
+            &[Target::Permanent(giant)],
+            |s| exile(s, giant),
+        );
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len(),
+            1,
+            "no sweep"
+        );
+        assert_eq!(hand(&s, 1).len(), opp_hand, "no gift either");
+    }
+
+    #[test]
+    fn longstalk_brawl_counters_only_with_a_legal_creature_you_control() {
+        let mut s = five_color_setup(&["Longstalk Brawl", "Hill Giant", "Gray Ogre"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        gifted_then(
+            &mut s,
+            "Longstalk Brawl",
+            true,
+            &[Target::Permanent(giant), Target::Permanent(ogre)],
+            |s| exile(s, giant),
+        );
+        assert_eq!(
+            permanent(&s, ogre).damage,
+            0,
+            "your creature deals no damage"
+        );
+
+        let mut s = five_color_setup(&["Longstalk Brawl", "Hill Giant", "Gray Ogre"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        gifted_then(
+            &mut s,
+            "Longstalk Brawl",
+            true,
+            &[Target::Permanent(giant), Target::Permanent(ogre)],
+            |s| exile(s, ogre),
+        );
+        assert_eq!(
+            counters(&s, giant),
+            1,
+            "still counters with the gift promised"
+        );
+    }
+
+    #[test]
+    fn agate_assault_exiles_a_creature_that_dies_later_this_turn() {
+        let mut s = five_color_setup(&["Agate Assault", "Siege Rhino", "Lightning Bolt"]);
+        let rhino = s.force_permanent_on_battlefield(1, "Siege Rhino");
+        let object = card_of(&s, rhino);
+        cast(&mut s, "Agate Assault");
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::Permanent(rhino)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, rhino).damage, 4, "a 4/5 survives four damage");
+        bolt(&mut s, rhino);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, object)), Some(ZoneType::Exile));
+    }
+
+    #[test]
+    fn coiling_rebirth_token_is_not_cast_and_its_triggers_wait_for_resolution() {
+        let mut s = five_color_setup(&["Coiling Rebirth", "Craw Wurm", "Helga, Skittish Seer"]);
+        let helga = s.force_permanent_on_battlefield(0, "Helga, Skittish Seer");
+        let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+        gifted(
+            &mut s,
+            "Coiling Rebirth",
+            true,
+            &[Target::GraveyardCard(wurm)],
+        );
+        assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 2);
+        assert_eq!(counters(&s, helga), 0, "no creature spell was cast");
+
+        let mut s = five_color_setup(&["Coiling Rebirth", "Flametongue Kavu"]);
+        let kavu = plant_in_graveyard(&mut s, 0, "Flametongue Kavu");
+        cast(&mut s, "Coiling Rebirth");
+        pay_or_decline(&mut s, true);
+        assert!(s.choose_target(Target::GraveyardCard(kavu)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+        let kavus = s.battlefield_permanents_named(0, "Flametongue Kavu");
+        assert_eq!(
+            kavus.len(),
+            2,
+            "both entered before either trigger was put on the stack"
+        );
+        s.step_action(0);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        let offered = offered_targets(&s);
+        for id in kavus {
+            assert!(
+                offered.contains(&Target::Permanent(id)),
+                "the original and the token"
+            );
+        }
+    }
+
+    #[test]
+    fn for_the_common_good_copies_only_what_the_token_was_created_as() {
+        let mut s = five_color_setup(&["Rite of Replication", "For the Common Good", "Moonshadow"]);
+        let moonshadow = s.force_permanent_on_battlefield(0, "Moonshadow");
+        s.set_player_mana_pool(0, "2UU");
+        cast(&mut s, "Rite of Replication");
+        assert!(s.choose_target(Target::Permanent(moonshadow)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let token = s
+            .battlefield_permanents_named(0, "Moonshadow")
+            .into_iter()
+            .find(|&id| id != moonshadow)
+            .expect("Rite's token copy");
+        set_counters(&mut s, token, CounterKind::PlusOnePlusOne, 2);
+        s.game_mut().state.permanents[token]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        s.set_player_mana_pool(0, "2G");
+        cast(&mut s, "For the Common Good");
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(token)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let fresh: Vec<_> = s
+            .battlefield_permanents_named(0, "Moonshadow")
+            .into_iter()
+            .filter(|&id| id != moonshadow && id != token)
+            .collect();
+        assert_eq!(fresh.len(), 1);
+        let copy = fresh[0];
+        assert_eq!(
+            counters_of(&s, copy, CounterKind::MinusOneMinusOne),
+            6,
+            "its own enters-with counters apply"
+        );
+        assert_eq!(counters(&s, copy), 0, "not the original's +1/+1 counters");
+        assert!(!tapped(&s, copy), "not whether the original was tapped");
+    }
+
+    #[test]
+    fn mind_spiral_stuns_a_creature_that_is_already_tapped() {
+        let mut s = five_color_setup(&["Mind Spiral", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+        gifted(
+            &mut s,
+            "Mind Spiral",
+            true,
+            &[Target::Player(PlayerId(0)), Target::Permanent(ogre)],
+        );
+        assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 1);
+    }
+
+    #[test]
+    fn splash_portal_exiles_a_token_for_good_and_checks_types_after_returning() {
+        let mut s = five_color_setup(&["Otterball Antics", "Splash Portal"]);
+        cast(&mut s, "Otterball Antics");
+        settle(&mut s);
+        let otter = s.battlefield_permanents_named(0, "Otter Token")[0];
+        clear_hand(&mut s, 0);
+        cast(&mut s, "Splash Portal");
+        assert!(s.choose_target(Target::Permanent(otter)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Otter Token").is_empty());
+        assert_eq!(hand(&s, 0).len(), 0, "a token never returns, so no draw");
+
+        let mut s =
+            five_color_unfunded_setup(&["Clone", "Gray Ogre", "Frog-Squirrels", "Splash Portal"]);
+        let frog = s.force_permanent_on_battlefield(1, "Frog-Squirrels");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "3U");
+        crate::support::play::cast_clone_as(&mut s, ogre);
+        let clone = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+        clear_hand(&mut s, 0);
+        s.set_player_mana_pool(0, "U");
+        cast(&mut s, "Splash Portal");
+        assert!(s.choose_target(Target::Permanent(clone)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert!(
+            s.choose_target(Target::Permanent(frog)),
+            "the Clone copies a Frog this time"
+        );
+        settle(&mut s);
+        assert_eq!(
+            hand(&s, 0).len(),
+            1,
+            "it is a Frog after returning, so you draw"
+        );
+    }
+
+    #[test]
+    fn starfall_invocation_chooses_the_returned_creature_while_resolving() {
+        let mut s = five_color_setup(&["Starfall Invocation", "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "Starfall Invocation");
+        pay_or_decline(&mut s, true);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(s.game().state.stack_objects.len(), 1, "still resolving");
+        let offered = offered_cards(&s);
+        assert_eq!(offered.len(), 2);
+        select_card(&mut s, offered[0]);
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(0, "Gray Ogre").len()
+            + s.battlefield_permanents_named(0, "Hill Giant").len();
+        assert_eq!(back, 1);
+    }
+
+    #[test]
+    fn a_season_may_choose_no_modes_and_pawprints_are_not_saved() {
+        for name in [
+            "Season of Loss",
+            "Season of the Burrow",
+            "Season of Weaving",
+            "Season of Gathering",
+            "Season of the Bold",
+        ] {
+            let mut s = five_color_setup(&[name]);
+            let (held, mine, theirs) = (hand(&s, 0).len(), s.life(0), s.life(1));
+            cast(&mut s, name);
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            spend_colorless(&mut s);
+            resolve_top(&mut s);
+            settle(&mut s);
+            assert_eq!(hand(&s, 0).len(), held, "{name}: nothing drawn");
+            assert_eq!((s.life(0), s.life(1)), (mine, theirs), "{name}");
+        }
+
+        let mut s = five_color_setup(&["Season of the Burrow", "Season of the Burrow"]);
+        season(&mut s, "Season of the Burrow", &[0]);
+        cast(&mut s, "Season of the Burrow");
+        for _ in 0..5 {
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        }
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Rabbit Token").len(),
+            6,
+            "the second Season starts with a full five"
+        );
+    }
+
+    #[test]
+    fn every_season_follows_printed_order() {
+        for name in [
+            "Season of Loss",
+            "Season of the Burrow",
+            "Season of Weaving",
+            "Season of Gathering",
+            "Season of the Bold",
+        ] {
+            let mut s = five_color_setup(&[name, "Gray Ogre"]);
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+            plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            cast(&mut s, name);
+            choose_mode(&mut s, 1);
+            let later = offered_modes(&s);
+            assert!(
+                later.iter().all(|&m| m >= 1),
+                "{name}: no earlier bullet after the second"
+            );
+        }
+    }
+
+    #[test]
+    fn a_copied_season_keeps_its_modes_and_chooses_new_targets() {
+        let mut s = five_color_setup(&["Season of the Burrow", "Fork", "Hill Giant", "Gray Ogre"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "3WW");
+        cast(&mut s, "Season of the Burrow");
+        choose_modes(&mut s, &[1]);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        let burrow = s.game().state.stack_objects.last().unwrap().as_target();
+        s.set_player_mana_pool(0, "RR");
+        cast(&mut s, "Fork");
+        assert!(s.choose_target(burrow));
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [1]);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    }
+
+    #[test]
+    fn a_season_with_one_legal_target_left_resolves_and_with_none_does_not() {
+        let mut s = five_color_setup(&["Season of the Burrow", "Hill Giant", "Gray Ogre"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let grave = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        cast(&mut s, "Season of the Burrow");
+        choose_modes(&mut s, &[1, 2]);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        assert!(s.choose_target(Target::GraveyardCard(grave)));
+        spend_colorless(&mut s);
+        exile(&mut s, giant);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len(),
+            1,
+            "the legal half ran"
+        );
+
+        let mut s = five_color_setup(&["Season of the Burrow", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        cast(&mut s, "Season of the Burrow");
+        choose_modes(&mut s, &[0, 1]);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        exile(&mut s, giant);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert!(
+            s.battlefield_permanents_named(0, "Rabbit Token").is_empty(),
+            "no Rabbit"
+        );
+    }
+
+    #[test]
+    fn weaving_and_gathering_choose_their_permanents_only_while_resolving() {
+        let mut s = five_color_setup(&["Season of Gathering", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "Season of Gathering");
+        choose_modes(&mut s, &[0]);
+        spend_colorless(&mut s);
+        assert_ne!(
+            s.action_space().kind,
+            ActionSpaceKind::ChooseTarget,
+            "no choice on cast"
+        );
+        resolve_top(&mut s);
+        let offered = offered_cards(&s);
+        assert_eq!(offered.len(), 2, "chosen as it resolves");
+        select_card(&mut s, offered[0]);
+        settle(&mut s);
+        assert_eq!(counters(&s, ogre) + counters(&s, giant), 1);
+
+        let mut s = five_color_setup(&["Season of Weaving", "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "Season of Weaving");
+        choose_modes(&mut s, &[1]);
+        spend_colorless(&mut s);
+        assert_ne!(
+            s.action_space().kind,
+            ActionSpaceKind::ChooseTarget,
+            "no choice on cast"
+        );
+        resolve_top(&mut s);
+        assert_eq!(offered_cards(&s).len(), 2, "chosen as it resolves");
+    }
+
+    #[test]
+    fn season_of_weaving_token_copies_only_the_printed_permanent() {
+        let mut s = five_color_setup(&["Season of Weaving", "Moonshadow"]);
+        let original = s.force_permanent_on_battlefield(0, "Moonshadow");
+        set_counters(&mut s, original, CounterKind::PlusOnePlusOne, 2);
+        s.game_mut().state.permanents[original]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        season(&mut s, "Season of Weaving", &[1]);
+        let copy = s
+            .battlefield_permanents_named(0, "Moonshadow")
+            .into_iter()
+            .find(|&id| id != original)
+            .expect("the token copy");
+        assert!(!tapped(&s, copy));
+        assert_eq!(counters(&s, copy), 0);
+        assert_eq!(
+            counters_of(&s, copy, CounterKind::MinusOneMinusOne),
+            6,
+            "its enters-with counters apply"
+        );
+    }
+
+    #[test]
+    fn season_of_loss_sacrifices_in_turn_order_with_each_choice_known() {
+        let mut s = five_color_setup(&["Season of Loss", "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        cast(&mut s, "Season of Loss");
+        choose_modes(&mut s, &[0]);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(
+            s.action_space().player,
+            Some(PlayerId(0)),
+            "the active player first"
+        );
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+        s.step_action(0);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len()
+                + s.battlefield_permanents_named(0, "Hill Giant").len(),
+            2,
+            "nothing is sacrificed until everyone has chosen"
+        );
+        s.step_action(0);
+        settle(&mut s);
+        for player in 0..2 {
+            assert_eq!(
+                s.battlefield_permanents_named(player, "Gray Ogre").len()
+                    + s.battlefield_permanents_named(player, "Hill Giant").len(),
+                1
+            );
+        }
+    }
+
+    #[test]
+    fn season_of_the_bold_trigger_targets_when_it_goes_on_the_stack_and_beats_the_spell() {
+        let mut s = five_color_setup(&["Season of the Bold", "Hill Giant", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let object = card_of(&s, ogre);
+        season(&mut s, "Season of the Bold", &[2]);
+        cast(&mut s, "Hill Giant");
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            2,
+            "the trigger above the spell"
+        );
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, now(&s, object)), Some(ZoneType::Graveyard));
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            1,
+            "the spell is still waiting"
+        );
+    }
+
+    #[test]
+    fn season_of_the_bold_exiled_land_is_played_only_at_sorcery_timing() {
+        let mut s =
+            five_color_setup(&["Season of the Bold", "Mountain", "Gray Ogre", "Hill Giant"]);
+        let top = pin_top(&mut s, &["Mountain", "Gray Ogre"]);
+        season(&mut s, "Season of the Bold", &[1]);
+        let land = now(&s, top[0]);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(has_action(
+            &s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == land)
+        ));
+        cast(&mut s, "Hill Giant");
+        spend_colorless(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            !has_action(
+                &s,
+                |a| matches!(a, Action::PlayLand { object, .. } if *object == land)
+            ),
+            "not with a spell on the stack"
+        );
+    }
+
+    #[test]
+    fn portent_of_calamity_casts_during_resolution_ignoring_timing() {
+        let mut s = five_color_setup(&[
+            "Portent of Calamity",
+            "Mountain",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Pearl of Wisdom",
+        ]);
+        clear_hand(&mut s, 0);
+        let pins = pin_top(
+            &mut s,
+            &["Mountain", "Gray Ogre", "Lightning Bolt", "Pearl of Wisdom"],
+        );
+        cast(&mut s, "Portent of Calamity");
+        choose_mode(&mut s, 4);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        for pin in &pins {
+            select_card(&mut s, *pin);
+        }
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            1,
+            "Portent is still resolving"
+        );
+        select_card(&mut s, pins[3]);
+        settle(&mut s);
+        assert_eq!(
+            hand(&s, 0).len(),
+            5,
+            "three to hand and two from the free Sorcery"
+        );
+        assert_eq!(zone_of(&s, now(&s, pins[3])), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn portent_of_calamity_exiles_one_card_per_card_type_not_per_supertype() {
+        let mut s = five_color_setup(&[
+            "Portent of Calamity",
+            "Beza, the Bounding Spring",
+            "Gray Ogre",
+        ]);
+        let pins = pin_top(&mut s, &["Beza, the Bounding Spring", "Gray Ogre"]);
+        cast(&mut s, "Portent of Calamity");
+        choose_mode(&mut s, 2);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        select_card(&mut s, pins[0]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, pins[0])), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, now(&s, pins[1])), Some(ZoneType::Graveyard));
     }
 }

@@ -1213,10 +1213,15 @@ impl Game {
             trigger.expiry == crate::state::ability::DelayedExpiry::UntilEndOfYourNextTurn
                 && trigger.controller == player
         }) {
-            for trigger in self.state.delayed_triggers_mut().iter_mut().filter(|trigger| {
-                trigger.expiry == crate::state::ability::DelayedExpiry::UntilEndOfYourNextTurn
-                    && trigger.controller == player
-            }) {
+            for trigger in self
+                .state
+                .delayed_triggers_mut()
+                .iter_mut()
+                .filter(|trigger| {
+                    trigger.expiry == crate::state::ability::DelayedExpiry::UntilEndOfYourNextTurn
+                        && trigger.controller == player
+                })
+            {
                 trigger.expiry = crate::state::ability::DelayedExpiry::ThisTurn;
             }
         }

@@ -370,7 +370,10 @@ fn modes_description(triggering: TriggerText, rule: &Modes, condition: Option<&s
         "{escalate}Choose {}{repeat} — {}{kicked_rider}",
         match (min, up_to, &unchosen) {
             _ if pawprint_budget.is_some() => {
-                format!("up to {} {{P}} worth of modes", pawprint_budget.unwrap_or(0))
+                format!(
+                    "up to {} {{P}} worth of modes",
+                    pawprint_budget.unwrap_or(0)
+                )
             }
             (min, Some(EffectValue::Fixed(max)), _) if *min > 0 && *min == *max as usize => {
                 format!("{min}")

@@ -495,5 +495,9 @@ fn mind_spring_draws_x_cards() {
     clear_hand(&mut s, 0);
     cast(&mut s, "Mind Spring");
     settle(&mut s);
-    assert_eq!(hand(&s, 0).len(), 0, "X defaults to zero when no mana remains");
+    assert_eq!(
+        hand(&s, 0).len(),
+        0,
+        "X defaults to zero when no mana remains"
+    );
 }

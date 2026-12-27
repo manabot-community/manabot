@@ -43,7 +43,10 @@ impl Game {
         chosen: &[usize],
         legal: impl Fn(usize) -> bool,
     ) -> ModeSelection {
-        let spent: usize = chosen.iter().map(|&mode| usize::from(rule.pawprints[mode])).sum();
+        let spent: usize = chosen
+            .iter()
+            .map(|&mode| usize::from(rule.pawprints[mode]))
+            .sum();
         let remaining = usize::from(budget).saturating_sub(spent);
         let mut actions: Vec<_> = (chosen.last().copied().unwrap_or(0)..rule.modes.len())
             .filter(|&mode| usize::from(rule.pawprints[mode]) <= remaining && legal(mode))

@@ -884,3 +884,30 @@ fn rabid_bite_is_one_way_damage_equal_to_power() {
     assert_eq!(permanent(&s, theirs).damage, 2);
     assert_eq!(permanent(&s, mine).damage, 0);
 }
+
+/// Ruling 16c6d734aadc: an illegal target on either side stops the damage.
+#[test]
+fn rabid_bite_with_an_illegal_target_deals_no_damage() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, permanent},
+        play::{cast, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    for victim_gone in [true, false] {
+        let mut s = five_color_setup(&["Rabid Bite", "Gray Ogre", "Serra Angel"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Serra Angel");
+        cast(&mut s, "Rabid Bite");
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        spend_colorless(&mut s);
+        let gone = if victim_gone { theirs } else { mine };
+        let object = card_of(&s, gone);
+        move_card(&mut s, object, ZoneType::Exile);
+        settle(&mut s);
+        if !victim_gone {
+            assert_eq!(permanent(&s, theirs).damage, 0);
+        }
+    }
+}

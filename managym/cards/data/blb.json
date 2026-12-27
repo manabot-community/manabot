@@ -6444,19 +6444,20 @@
         "max": 9,
         "effects": [
           {"effect": "Move", "what": "Selected", "to": "Exile"},
+          {"effect": "Remember", "what": "Moved"},
           {"effect": "Move", "what": "Unselected", "to": "Graveyard"},
           {
             "effect": "If",
             "condition": {
               "if": "Compare",
-              "left": {"value": "Objects", "of": "Selected", "in_zone": "Exile"},
+              "left": {"value": "Objects", "of": "Remembered", "in_zone": "Exile"},
               "op": "Ge",
               "right": 4
             },
             "then": [
               {
                 "effect": "MayCast",
-                "from": {"Objects": "Selected"},
+                "from": {"Objects": "Remembered"},
                 "cost": "WithoutPayingManaCost",
                 "max_casts": 1
               }
@@ -6464,7 +6465,7 @@
           },
           {
             "effect": "Move",
-            "what": {"select": "Matching", "of": "Selected", "in_zone": "Exile"},
+            "what": {"select": "Matching", "of": "Remembered", "in_zone": "Exile"},
             "to": "Hand"
           }
         ],
