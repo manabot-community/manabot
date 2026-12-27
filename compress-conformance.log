@@ -1,0 +1,24 @@
+warning: method `shown` is never used
+   --> src/flow/trigger.rs:290:19
+    |
+289 | impl PendingTrigger {
+    | ------------------- method in this implementation
+290 |     pub(crate) fn shown(&self, rule: crate::state::ability::TriggerRule...
+    |                   ^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `managym-engine` (lib) generated 1 warning
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.03s
+     Running tests/conformance_tests.rs (target/debug/deps/conformance_tests-57e7e8995abbcba2)
+
+running 6 tests
+test naming_catalog_matches_printed_names_and_fixture_back_faces ... ok
+test not_real_cards_match_registered_fixtures ... ok
+test prototype_conformance_rejects_wrong_alternative_values ... ok
+test token_text_accepts_only_the_matching_self_reference ... ok
+test whole_printing_keywords_belong_only_to_the_face_that_prints_them ... ok
+test every_registered_printed_face_matches_scryfall_text_and_keywords ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+

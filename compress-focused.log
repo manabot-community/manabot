@@ -1,0 +1,94 @@
+warning: method `shown` is never used
+   --> src/flow/trigger.rs:290:19
+    |
+289 | impl PendingTrigger {
+    | ------------------- method in this implementation
+290 |     pub(crate) fn shown(&self, rule: crate::state::ability::TriggerRule<'_>) -> TriggerRuleBody {
+    |                   ^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `managym-engine` (lib) generated 1 warning
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/e53ebd-cube-staples-21/managym/cards)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/e53ebd-cube-staples-21/managym)
+warning: unused import: `game_object::PlayerId`
+   --> cards/tests/cards/m20.rs:187:17
+    |
+187 |         state::{game_object::PlayerId, permanent::CounterKind, player::ManaPayment},
+    |                 ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `game_object::PlayerId`
+   --> cards/tests/cards/m20.rs:224:17
+    |
+224 |         state::{game_object::PlayerId, player::ManaPayment, zone::ZoneType},
+    |                 ^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `managym::state::game_object::PlayerId`
+    --> cards/tests/cards/m20.rs:1051:9
+     |
+1051 |     use managym::state::game_object::PlayerId;
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `managym-cards` (test "m") generated 3 warnings (run `cargo fix --test "m" -p managym-cards` to apply 3 suggestions)
+    Finished `test` profile [optimized + debuginfo] target(s) in 59.58s
+     Running tests/a_c.rs (target/debug/deps/a_c-580c784ea06bbc42)
+
+running 5 tests
+test cmr::courts::court_of_bounty_land_does_not_use_the_land_drop ... ok
+test bro::bitter_reunion_rummages_and_grants_haste ... ok
+test cmr::courts::court_of_bounty_only_offers_lands_unless_monarch ... ok
+test cmr::courts::courts_make_their_controller_the_monarch_when_they_enter ... ok
+test cmr::courts::court_of_grace_makes_a_spirit_without_the_crown_and_an_angel_with_it ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1384 filtered out; finished in 0.07s
+
+     Running tests/d_g.rs (target/debug/deps/d_g-5223f4bca51e395c)
+
+running 16 tests
+test dsk::overlord_of_the_floodpits_loots_when_it_enters ... ok
+test dsk::overlord_of_the_boilerbilges_enters_impending_and_burns_for_four ... ok
+test dsk::overlord_of_the_hauntwoods_creates_everywhere_on_attack ... ok
+test dsk::overlord_of_the_hauntwoods_makes_a_tapped_everywhere_that_blood_moon_shrinks ... ok
+test eld::fires_of_invention_cap_blocks_a_cascade_cast_during_resolution ... ok
+test dsk::overlord_of_the_mistmoors_makes_two_flying_insects_entering_and_attacking ... ok
+test eld::fires_of_invention_counts_a_countered_spell ... ok
+test eld::fires_of_invention_counts_an_adventure_and_its_creature_as_two_spells ... ok
+test eld::fires_of_invention_cap_resets_on_the_next_turn ... ok
+test eld::fires_of_invention_counts_spells_cast_before_it_arrived ... ok
+test eld::fires_of_invention_denies_casting_on_an_opponents_turn ... ok
+test eld::fires_of_invention_counts_your_lands_for_an_opponents_exiled_card ... ok
+test eld::fires_of_invention_does_not_make_flashback_free ... ok
+test eld::fires_of_invention_free_cast_keeps_additional_costs_and_normal_payment ... ok
+test eld::fires_of_invention_unlocks_with_the_next_land ... ok
+test eld::fires_of_invention_leaves_lands_and_abilities_alone ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 2342 filtered out; finished in 0.08s
+
+     Running tests/m.rs (target/debug/deps/m-27732990c331867b)
+
+running 12 tests
+test mat::calix_controlling_only_legendary_enchantments_offers_no_copy ... ok
+test mat::calix_chooses_its_copy_on_resolution_without_targeting ... ok
+test mat::calix_copies_an_enchantment_when_a_creature_enchanted_by_your_aura_connects ... ok
+test mat::calix_copies_only_once_per_turn_across_simultaneous_triggers ... ok
+test mat::calix_copy_of_an_aura_attaches_without_targeting ... ok
+test mat::calix_counts_an_aura_an_opponent_controls_as_enchanting ... ok
+test mat::calix_declining_one_simultaneous_trigger_lets_the_other_copy ... ok
+test mat::calix_ignores_an_equipped_but_unenchanted_creature_connecting ... ok
+test mat::calix_enchanted_and_connecting_triggers_once ... ok
+test mat::calix_ignores_an_unenchanted_creature_connecting ... ok
+test mat::calix_may_put_the_counter_on_itself_as_it_enters ... ok
+test mat::calix_itself_connecting_copies_an_enchantment ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 1803 filtered out; finished in 0.07s
+
+     Running tests/s_z.rs (target/debug/deps/s_z-52034d00cc0de529)
+
+running 2 tests
+test thb::aphemia_exiles_at_most_one_card_and_may_exile_itself_after_dying ... ok
+test thb::aphemia_the_cacophony_trades_graveyard_enchantments_for_zombies ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 2714 filtered out; finished in 0.07s
+

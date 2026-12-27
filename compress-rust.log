@@ -1,0 +1,76 @@
+warning: method `shown` is never used
+   --> src/flow/trigger.rs:290:19
+    |
+289 | impl PendingTrigger {
+    | ------------------- method in this implementation
+290 |     pub(crate) fn shown(&self, rule: crate::state::ability::TriggerRule<'_>) -> TriggerRuleBody {
+    |                   ^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `managym-engine` (lib) generated 1 warning
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/e53ebd-cube-staples-21/managym/cards)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/e53ebd-cube-staples-21/managym)
+warning: unused import: `game_object::PlayerId`
+   --> cards/tests/cards/m20.rs:187:17
+    |
+187 |         state::{game_object::PlayerId, permanent::CounterKind, player::ManaPayment},
+    |                 ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `game_object::PlayerId`
+   --> cards/tests/cards/m20.rs:224:17
+    |
+224 |         state::{game_object::PlayerId, player::ManaPayment, zone::ZoneType},
+    |                 ^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `managym::state::game_object::PlayerId`
+    --> cards/tests/cards/m20.rs:1051:9
+     |
+1051 |     use managym::state::game_object::PlayerId;
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `managym-cards` (test "m") generated 3 warnings (run `cargo fix --test "m" -p managym-cards` to apply 3 suggestions)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1m 15s
+  Executable tests/a_c.rs (target/debug/deps/a_c-580c784ea06bbc42)
+  Executable tests/catalog.rs (target/debug/deps/catalog-d6d4c3c5f2ca802b)
+  Executable tests/d_g.rs (target/debug/deps/d_g-5223f4bca51e395c)
+  Executable tests/m.rs (target/debug/deps/m-27732990c331867b)
+  Executable tests/observability.rs (target/debug/deps/observability-0d9ef6dc5b8d5568)
+  Executable tests/s_z.rs (target/debug/deps/s_z-52034d00cc0de529)
+---- focused
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1384 filtered out; finished in 0.07s
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 2342 filtered out; finished in 0.08s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 1803 filtered out; finished in 0.07s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 2714 filtered out; finished in 0.07s
+---- catalog
+test result: ok. 66 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s
+test result: ok. 120 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+warning: method `shown` is never used
+   --> src/flow/trigger.rs:290:19
+    |
+289 | impl PendingTrigger {
+    | ------------------- method in this implementation
+290 |     pub(crate) fn shown(&self, rule: crate::state::ability::TriggerRule...
+    |                   ^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `managym-engine` (lib) generated 1 warning
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/e53ebd-cube-staples-21/managym/cards)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/e53ebd-cube-staples-21/managym)
+error[E0599]: no method named `snapshot` found for struct `managym_test_support::game::Scenario` in the current scope
+   --> tests/rules/cr_510_combat_damage.rs:654:22
+    |
+654 |     let snapshot = s.snapshot();
+    |                      ^^^^^^^^ method not found in `managym_test_support::game::Scenario`
+
+error[E0599]: no method named `restore` found for struct `managym_test_support::game::Scenario` in the current scope
+   --> tests/rules/cr_510_combat_damage.rs:656:7
+    |
+656 |     s.restore(&snapshot);
+    |       ^^^^^^^ method not found in `managym_test_support::game::Scenario`
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `managym` (test "rules_tests") due to 2 previous errors

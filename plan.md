@@ -202,14 +202,7 @@ All slices use `.lf/scratch/batch.tsv` for card membership; slice names below ma
 
 ## Review targets
 
-1. **Replace the duplicate Robber land test (`eld.rs:4096`) with the actual XMage `FiresOfInventionTest` opponent-exiled-card witness in `managym/cards/tests/cards/eld.rs`:**
-   - Commit `6c31b7189` met the Cascade fix and all rebuild/handoff/QA checks, but added `robber_of_the_rich_exiled_land_adds_no_land_to_the_battlefield`, which never puts `Fires of Invention` on the battlefield and duplicates `eld.rs:2972`.
-   - Replace it with `fires_of_invention_counts_your_lands_for_an_opponents_exiled_card` (directly exercising both `SourceRelation::ManaValueAtMostYourLands` counting Fires' controller's lands rather than the card owner's and `play.rs:3967` permitting Fires' `{0}` alternative on a `PlayCost::Normal` exile play-grant):
-     1. Call `let (mut s, _, cards) = robber_attacks(&["Hill Giant", "Fires of Invention"], false);` (puts `Hill Giant` [MV 4] on top of P1's library, includes `Fires of Invention` in the deck pool, and exiles `cards[0]` with Robber's `GrantPlay`).
-     2. Advance to `PhaseKind::PostcombatMain`, clear P0's mana pool (`s.set_player_mana_pool(0, "")`), force `Fires of Invention` onto P0's battlefield, add 2 more lands for P0 (3 total with `combat_priority_setup`'s initial `Mountain`) and tap all 3 via `crate::support::play::tap`, and put 4 `"Forest"`s on P1's battlefield.
-     3. Refresh priority and assert `!can_cast(&s, cards[0])` (Fires counts your 3 lands, not opponent's 4 lands).
-     4. Force a 4th land (`"Island"`) onto P0's battlefield and tap it via `crate::support::play::tap`, refresh priority, assert `can_cast(&s, cards[0])`, cast `cards[0]` (choosing `{0}` if `ActionSpaceKind::PayOrNot` opens), assert `top_spell(&s).spent.total() == 0`, `settle(&mut s)`, and assert `s.battlefield_permanents_named(0, "Hill Giant").len() == 1`.
-   - Verify under mini-heart locks (`CARGO_BUILD_JOBS=1`, `alarm 290`): `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test d_g -- eld::fires_of_invention --test-threads 2` and `cargo fmt --manifest-path managym/Cargo.toml --all -- --check` (test-only edit; no `.so` rebuild needed).
+None — all review targets met as of Pass 4 (commits `7a350927a` and `dd000200b` replaced the duplicate Robber land test with `fires_of_invention_counts_your_lands_for_an_opponents_exiled_card`; post-merge `f25ba6f92` cross-consumer checks green).
 
 ## Deferred findings
 
@@ -243,3 +236,9 @@ Done: scryfall token.everywhere exception, PaidCouldProduce engine code reverted
 Witnesses added (Fires cascade cap in eld.rs; Calix hexproof host in mat.rs), commit on branch. coverage/rulings_census/judge_qa green. Opponent-exiled-card Fires witness skipped (no helper to exile an opponent's card with play grant). Deferred to CI: extension rebuild, full card roots, seeded Auto/Manual QA.
 
 - Pass 14 (final): cascade cap witness pinned (Gray Ogre, Bloodbraid==1, Gray Ogre==1) + Robber exiled-land witness (eld.rs, commit after 3dfc6a7a5); extension rebuilt 22:02; coverage report/judge_qa/public_api/clippy/fmt green; pytest (scryfall, pinned_pilot, observation, coverage_audit, academy drift, public_api) 168 pass; seeded random QA Auto+Manual seeds 1-12 (/tmp/cs21qa/qa.py) no hang. Deferred to CI: scripts/card_tests.py (cargo-nextest). Follow-up Task: Squandered Resources + CoupledSearch hang.
+
+## Compress a74a4ec4b
+Three new Overlords use one AnyOf trigger each. Added Hauntwoods attack coverage, combined redundant Fires tests and shared Calix combat setup. Rebuilt extension under both locks after editing dsk.json. Offline refresh with 2026-12-18 Default Cards produced no batch changes. Restored unrelated Palace Jailer sld membership omitted by that older snapshot.
+- Passed 35 focused tests, catalog 66, observability 120, printings 4, state_edit 29, conformance 6, oracle_rulings/mechanic_rulings/cr_citations 6. Package-only rules build first failed on Scenario snapshot/restore in cr_510_combat_damage.rs. Use -p managym --features fixtures,managym-test-support/fixtures for rules and conformance. Changed Rust files rustfmt clean. Full nextest remains CI.
+- 88 audit/Scryfall, 20 label, 5 input readings tests passed. Batch 17/17 eligible and ready. Rulings snapshot 2026-12-26T22:00:31.616+00:00, catalog 16022 tested / 1 ignored / 234 needs / 855 out-of-scope, batch additions 80 tested / 5 out-of-scope. No missing or stale rulings or judge rows. Logs in .lf/scratch/compress-*.log.
+- Deferred Squandered Resources (620d0572-6d22-43e2-83a9-000e605c8a2b) remains out per decision above. Auto seed 5 step 131 hangs in CoupledSearch::visit_board checking Aphemia with Blood Moon and no black source.

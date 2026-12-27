@@ -1,0 +1,24 @@
+warning: method `shown` is never used
+   --> src/flow/trigger.rs:290:19
+    |
+289 | impl PendingTrigger {
+    | ------------------- method in this implementation
+290 |     pub(crate) fn shown(&self, rule: crate::state::ability::TriggerRule...
+    |                   ^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `managym-engine` (lib) generated 1 warning
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.08s
+     Running tests/rules_tests.rs (target/debug/deps/rules_tests-0c068c0b6ebd3125)
+
+running 6 tests
+test rules::cr_citations::cr_citations_read_lists_ranges_and_wrapped_comments ... ok
+test rules::cr_citations::cr_citations_reject_a_rule_that_moved ... ok
+test rules::cr_citations::cr_citations_are_valid ... ok
+test rules::mechanic_rulings_ledger::mechanic_rulings_reject_unknown_fields ... ok
+test rules::mechanic_rulings_ledger::mechanic_rulings_ledger_is_valid ... ok
+test rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 549 filtered out; finished in 1.86s
+
