@@ -338,26 +338,22 @@ Boards that can grow copies, choices, or per-step work (for `card-perf`):
 
 ## Review targets
 
-Updated after `card-review` pass 1 (resumed run at `adb3f2331`, verdict: **`iterate`**):
+Updated after `card-review` pass 2 (at `440c7ce9f`, verdict: **`advance`** — nothing to change on the concept review page; no new concept added and all cross-consumer checks pass):
 
-- **Met since `d68f402ed` (keep green):**
-  - **Synced to `4914cc4c6` (`a1b652ff8`) and rebuilt `managym/_managym.cpython-313-darwin.so`:** `tests/infra/test_check_scryfall.py` + `tests/infra/test_card_coverage_audit.py` + `tests/semantic/test_text_observation.py` + `tests/model/test_pinned_pilot.py` + `tests/model/test_input_readings.py` + `tests/env/test_game_state_edits.py` all pass (377/377).
-  - **Handoff & catalog gates green at `adb3f2331`:** `coverage.py report --batch .lf/scratch/batch.tsv` (26/26 Ready, 0 problems), `rulings_census.py --set woe` (0 missing/stale; 1254 tested, 22 needs, 93 out-of-scope), `judge_qa_census.py check` (0 missing/stale), `public_api.py check`, `cargo fmt --all -- --check`, `conformance_tests` (6/6), `printings::` (4/4), `catalog` (66/66), `observability` (120/120), `woe::` (594/594), `rules_tests` (554/554).
-  - **Partial edge-case coverage landed:** Talion Vehicle independent MV/power/toughness (`f86c8317c`), Will post-departure persistence & sorcery timing (`28ee4594e`), Tangled Colony wither + non-damage `-1/-1` counters and Yenna shroud Aura host (`adb3f2331`).
-
-**Two concrete items required before `card-review` can `advance`:**
-
-1. **Fix CR 201.2b split-name matching in `SourceRelation::SharesNameWithAnotherPermanentYouControl` (`managym/src/flow/statics.rs`, `managym/state/src/predicate.rs`):**
-   - In `managym/src/flow/statics.rs:4238-4245` (`with_namesakes`), `other_named` compares `board.view(id).name == name` instead of `shares_name_with(&board.view(id).name, name)` (already defined at `statics.rs:150` and used by `room_name` five lines above). Per CR 201.2b, two objects have the same name if they share *at least one* name — so a Room with both doors unlocked (`"Roaring Furnace // Steaming Sauna"`) shares a name with a Room with one door unlocked (`"Roaring Furnace"`), and Yenna must refuse both.
-   - Switch `other_named` to `shares_name_with(&board.view(id).name, name)` and capture `controller` in `with_namesakes` like `token_name`/`legendary_name`/`room_name` (dropping the redundant `PlayerId` argument from `PredicateSource::other_permanent_named`).
-   - Add a directed test in `managym/cards/tests/cards/woe.rs` with two copies of a DSK Room (e.g., `"Roaring Furnace // Steaming Sauna"` in `dsk.json`), one with one door unlocked and one with both doors unlocked -> Yenna cannot target either; also confirm two empty-named permanents (CR 201.2a) do not collide.
-2. **Add the 5 remaining upstream-engine & CR mechanism edge-case tests (`managym/cards/tests/cards/woe.rs`, all cards verified in catalog):**
-   - **Yenna, Redtooth Regent — non-enchantment namesake (CR 201.2):** `yenna_redtooth_regent_refuses_a_name_you_control_twice_but_not_an_opponents` claims *"even when that permanent is not an enchantment"* in its doc comment while placing two `Honor of the Pure` enchantments on board. Strip `CardType::Enchantment` off the second `Honor of the Pure` via `until_end_of_turn(..., Modification::RemoveTypes(CardTypes::of(&[CardType::Enchantment])))` to actually witness a non-enchantment namesake blocking targeting.
-   - **Yenna, Redtooth Regent — CR 608.2b resolution target recheck fizzle:** Put `"Nowhere to Run"` (`dsk.json`, `{1}{B}` Flash enchantment) on board, activate Yenna targeting it, cast a second `"Nowhere to Run"` in response -> Yenna's ability fizzles (2 copies total, no 3rd token created).
-   - **Yenna, Redtooth Regent — CR 303.4g no legal Aura host:** Attach `"Pacifism"` to Yenna, give Yenna `ProtectionFrom(Color::White)` and change the original `Pacifism`'s color to `Blue` via `until_end_of_turn` (non-copiable layer 5, so the original stays legally attached while Yenna's White copy has no legal host) -> copy is not created (1 Pacifism total), Yenna stays tapped, and no scry is offered.
-   - **Will, Scion of Peace — XMage `RowanScionOfWarTest` stacked `{X1} + {X2}` vs `2 * X2`:** Use `"Zetalpa, Primal Dawn"` (`rix.json`, `{6}{W}{W}`) + `"Hinterland Sanctifier"` (`fdn.json`, gains 1 life on creature ETB) + `"Tough Cookie"` (Food = 3 life): gain 1 life -> activate Will (`X1 = 1`), gain 3 more life (total 4) -> untap & activate Will (`X2 = 4`) -> total discount is `1 + 4 = 5` (not `4 + 4 = 8`): Zetalpa is castable for `{1}{W}{W}` and not for `{W}{W}`.
-   - **Talion, the Kindly Lord — CR 604.3 CDA creature spell on the stack:** Cast `"Regal Bunnicorn"` (`woe.json`, MV 2, `*/*` = nonland permanents you control) with 3 nonland permanents controlled by the caster -> Talion choosing 3 triggers (2 life lost, 1 card drawn), while Talion choosing 0 does not.
-   - **After the Rust edit & tests:** rebuild `managym/_managym*.so` under the ordered native locks (since `statics.rs`/`predicate.rs` changed) and verify `cargo fmt --all -- --check`, `woe::`, `rules_tests`, `conformance_tests`, `catalog`, `observability`, `test_check_scryfall.py`, `coverage.py report --batch .lf/scratch/batch.tsv`, `rulings_census.py --set woe`, `judge_qa_census.py check`, and `public_api.py check`.
+- **All Pass 1 review targets met at `440c7ce9f`:**
+  1. **CR 201.2b split-name matching in `SourceRelation::SharesNameWithAnotherPermanentYouControl`:** `managym/src/flow/statics.rs` (`with_namesakes::other_named`) now uses `shares_name_with(&board.view(id).name, name)` and captures `controller`, dropping the redundant `PlayerId` parameter from `PredicateSource::other_permanent_named` (`managym/state/src/predicate.rs`). Witnessed by `woe::yenna_redtooth_regent_refuses_rooms_sharing_an_unlocked_door_name` (DSK `Roaring Furnace // Steaming Sauna`, 1 vs 2 unlocked doors).
+  2. **All 5 remaining upstream-engine & CR mechanism edge-case witnesses added in `managym/cards/tests/cards/woe.rs`:**
+     - `woe::yenna_redtooth_regent_namesake_need_not_be_an_enchantment` (CR 201.2 non-enchantment namesake via `RemoveTypes([Enchantment])`)
+     - `woe::yenna_redtooth_regent_fizzles_when_a_namesake_appears_in_response` (CR 608.2b resolution recheck with flash `Nowhere to Run`)
+     - `woe::yenna_redtooth_regent_aura_copy_with_no_legal_host_is_not_created` (CR 303.4g no legal Aura host leaves Yenna tapped with no token created)
+     - `woe::will_scion_of_peace_stacks_both_activations_discounts` (XMage `RowanScionOfWarTest` `{X1} + {X2} = 5` vs `2 * X2 = 8` on `Zetalpa, Primal Dawn`)
+     - `woe::talion_reads_a_cda_creature_spells_power_on_the_stack` (CR 604.3 `Regal Bunnicorn` CDA `*/*` on stack)
+  3. **Post-edit extension rebuild & full handoff gate sweep verified at `440c7ce9f`:**
+     - `managym/_managym.cpython-313-darwin.so` rebuilt after `440c7ce9f` (`Dec 27 00:13`).
+     - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`: clean.
+     - Rust tests: `woe::` (600/600), `conformance_tests` (6/6), `printings::` (4/4), `catalog` (66/66), `observability` (120/120), `rules_tests` (554 passed, 1 ignored, incl. `oracle_rulings_ledger`, `mechanic_rulings_ledger`, `judge_qa_ledger`, `cr_examples_ledger`, `external_scenarios_ledger`).
+     - Python & census checks: `coverage.py report --batch .lf/scratch/batch.tsv` (26/26 Ready, 0 problems), `rulings_census.py --set woe` (1254 tested, 0 ignored, 22 needs, 93 out-of-scope; 0 missing/stale), `judge_qa_census.py check` (0 missing/stale), `public_api.py check` (clean), pytest (`test_check_scryfall.py`, `test_card_coverage_audit.py`, `test_text_observation.py`, `test_pinned_pilot.py`, `test_input_readings.py`, `test_game_state_edits.py`: 377/377 passed).
+     - Deferred to CI: `npm --prefix academy/ui run check && npm --prefix academy/ui test` (`academy/ui/node_modules` absent locally).
 
 ## Deferred findings
 
@@ -382,3 +378,10 @@ For `ship-review` / separate follow-ups (do not block `c793e9`):
 - Gates: woe:: 594 pass, cargo fmt --check clean, coverage report 26/26 ready, no problems.
 - rules_tests (needs --features managym-test-support/fixtures with -p managym -p managym-test-support): 554 pass.
 - Pass 8: fixed CR 201.2b split-name matching (other_named); added Room, non-enchantment, fizzle, no-host, Will stacking, Talion CDA tests. Gates green.
+
+## Compress handoff
+Test-only pass after 440c7ce9f. Reused bargain, targeting and ability helpers, shared Will, Pacifism and Colony setup, restored unrelated tests to base order and removed one redundant Catapult test covered by the two timing cases. The Sweettooth Witch case also asserts Tough Cookie leaves play. No catalog, engine or binding change. Ordered native locks, sccache and one build job on mini-heart.
+- cargo test -p managym-engine --lib state_edit passed 29/29 (missing from previous record).
+- cargo test -p managym-cards --test s_z woe:: passed 599/599.
+- coverage.py report --batch .lf/scratch/batch.tsv reported no problems across 26 cards. WOE rulings census had zero missing and stale, 22 set-wide needs unchanged. rules_tests oracle_rulings passed 1/1.
+- Remaining handoff checks stand from 440c7ce9f. Academy UI remains deferred to CI.
