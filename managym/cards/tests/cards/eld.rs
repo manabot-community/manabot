@@ -3929,6 +3929,26 @@ fn fires_of_invention_unlocks_with_the_next_land() {
     assert_eq!(top_spell(&s).spent.total(), 0);
 }
 
+#[test]
+fn fires_of_invention_counts_a_temporary_land_until_it_leaves_play() {
+    use crate::support::game::{move_card, until_end_of_turn};
+    use managym::state::card::CardType;
+
+    let (mut s, ids) = fires_with_lands(2, &["Gray Ogre", "Llanowar Elves"]);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let object = permanent(&s, elves).object;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, ids[0]));
+
+    until_end_of_turn(&mut s, elves, Modification::AddTypes(vec![CardType::Land]));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, ids[0]));
+
+    move_card(&mut s, object, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, ids[0]));
+}
+
 fn cast_free(s: &mut Scenario, id: ObjectId) {
     cast_card(s, id);
     choose(s, |a| !matches!(a, Action::PassPriority { .. }));
