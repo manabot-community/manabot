@@ -15872,4 +15872,26 @@ mod review_gaps {
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
         assert!(s.battlefield_permanents_named(0, "Rat Token").is_empty());
     }
+
+    #[test]
+    fn for_the_common_good_indestructible_lasts_through_the_opponents_turn_only() {
+        let mut s = five_color_setup(&["Otterball Antics", "For the Common Good"]);
+        cast(&mut s, "Otterball Antics");
+        settle(&mut s);
+        let otter = s.battlefield_permanents_named(0, "Otter Token")[0];
+        cast(&mut s, "For the Common Good");
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::Permanent(otter)));
+        settle(&mut s);
+        crate::support::play::next_precombat_main_of(&mut s, 1);
+        for o in s.battlefield_permanents_named(0, "Otter Token") {
+            assert!(crate::support::inspect::keywords(&s, o)
+                .has(managym::state::card::Keyword::Indestructible));
+        }
+        crate::support::play::next_precombat_main_of(&mut s, 0);
+        for o in s.battlefield_permanents_named(0, "Otter Token") {
+            assert!(!crate::support::inspect::keywords(&s, o)
+                .has(managym::state::card::Keyword::Indestructible));
+        }
+    }
 }
