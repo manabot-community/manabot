@@ -49,6 +49,7 @@ pub(in crate::flow) enum BoardFeature {
     SpellsHaveCasualty,
     CardsInHandHaveMiracle,
     TriggerDoubler,
+    OffBattlefieldCreatureTypes,
 }
 
 impl BoardFeature {
@@ -133,6 +134,10 @@ impl LayerBoard {
             Control => !self.control_changes.is_empty(),
             Restriction => self.restriction_bits != 0,
             GlobalColors => self.global_added_colors != 0,
+            OffBattlefieldCreatureTypes => self
+                .off_battlefield_creature_types
+                .iter()
+                .any(|types| !types.is_empty()),
             SearchControl => self.player_modifications.iter().flatten().any(|rule| {
                 matches!(
                     rule.modification,
@@ -142,10 +147,10 @@ impl LayerBoard {
             }),
             Visibility => {
                 self.has_hand_reveal_effect
-                    || self
-                        .play_rules
-                        .iter()
-                        .any(|p| p.library_top != LibraryTopAccess::Hidden)
+                    || self.play_rules.iter().any(|p| {
+                        p.library_top != LibraryTopAccess::Hidden
+                            || p.look_at_opponent_face_down_creatures
+                    })
                     || self.player_modifications.iter().flatten().any(|rule| {
                         matches!(
                             rule.modification,
@@ -248,9 +253,9 @@ impl BoardFeatures {
     fn include_static(&mut self, ability: &StaticAbility) {
         self.mechanics |= StaticMask::of(ability).0;
         match ability {
-            StaticAbility::LookAtLibraryTop | StaticAbility::RevealLibraryTop => {
-                self.mechanics |= BoardFeature::Visibility.bit()
-            }
+            StaticAbility::LookAtLibraryTop
+            | StaticAbility::LookAtOpponentFaceDownCreatures
+            | StaticAbility::RevealLibraryTop => self.mechanics |= BoardFeature::Visibility.bit(),
             StaticAbility::TypeGrant(grant) if grant.types.contains(&CardType::Creature) => {
                 self.mechanics |= Self::ADDS_CREATURE_TYPE;
             }
@@ -271,6 +276,9 @@ impl BoardFeatures {
                         )
                     {
                         self.mechanics |= BoardFeature::GlobalColors.bit();
+                    }
+                    if matches!(effect.scope, StaticScope::YourCreaturesAndCreatureCards) {
+                        self.mechanics |= BoardFeature::OffBattlefieldCreatureTypes.bit();
                     }
                     self.include_modification(modification);
                 }
