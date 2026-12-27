@@ -2,3 +2,5 @@
 - WOE sync onto a90dd059c: kept the union of keyed card definitions and appended both test batches. Used main’s SmallVec-backed attachment batching because both sides resolve one creation event per selected host.
 
 - WOE sync onto 429ac22a8: combined the test imports and preserved both batches of directed tests, completing each function where the conflict split its closing lines.
+
+- WOE sync onto 4914cc4c6: kept main’s Sorcerer Role printing ID on the matching token definition. Ported the WOE history and predicate reads into main’s compiler and namesake lookup. Kept main’s board-aware X-cost probe and its directed coverage, which supersede the old pool-only catalog assertion.

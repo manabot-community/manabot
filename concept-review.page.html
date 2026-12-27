@@ -1,5 +1,5 @@
 <header>
-  <h1>Card Review (Pass 3): WOE 8 — WOE creatures part 4 of 4 (26 cards)</h1>
+  <h1>Card Review (Pass 4): WOE 8 — WOE creatures part 4 of 4 (26 cards)</h1>
   <p>
     <strong>Area &amp; setup:</strong> Wilds of Eldraine creatures batch 4 of 4 (26 cards +
     <code>token.sorcerer_role</code>) and its five shared engine mechanisms across
@@ -8,63 +8,52 @@
     (<code>text_observation</code>), and <code>academy/ui</code> (local play/replay on macOS + CI).
   </p>
   <p>
-    <strong>Verdict:</strong> <code>iterate</code> — pass 2's Oracle-ruling blockers landed in full
-    (both scriptable <code>needs</code> rows closed, all 6 hollow witnesses replaced, and
-    <code>text_observation</code> render assertion added; <code>rules_tests</code> 6/6,
-    <code>conformance_tests</code> 6/6, and <code>woe::</code> 422/422 all pass). Two concrete
-    blockers remain: (1) <code>managym/_managym.cpython-313-darwin.so</code> is still stale at
-    <code>15:58</code> (predating <code>e6ae707e1</code> and the <code>429ac22a8</code> merge),
-    actively failing <code>tests/infra/test_check_scryfall.py</code>; and (2) four upstream-engine
-    / CR edge-case groups remain unimplemented, including zero independent test coverage for the
-    new <code>SourceRelation::ToughnessEqualsChosenNumber</code> variant.
+    <strong>Verdict:</strong> <code>blocked</code> &mdash; review pass 4 with <strong>zero progress</strong>
+    since Pass 3. Step 70 (<code>card-implement</code>, <code data-no-check>session_61d5db2e69654d3dbc955f231a4ff11e</code>)
+    made no commits, no edits, no <code>.so</code> rebuild, and ran no tests (its
+    <code>tail -40 .lf/scratch/plan.md</code> hit obsolete trailing Pass 19&ndash;21 notes that have now
+    been removed, and it returned <code>advance</code> treating both blockers as deferred). HEAD remains
+    <code>d68f402ed</code>, <code>managym/_managym.cpython-313-darwin.so</code> remains stale at
+    <code>Dec 24 15:58</code> (still failing
+    <code>tests/infra/test_check_scryfall.py::test_native_catalog_face_join_and_snapshot_agreement</code>),
+    and the same four upstream-engine / CR edge-case test groups &mdash; including zero independent
+    coverage for the new <code>SourceRelation::ToughnessEqualsChosenNumber</code> variant &mdash; remain
+    unimplemented.
   </p>
 </header>
 
 <section>
-  <h2>Review targets (Pass 2 &rarr; Pass 3)</h2>
+  <h2>Review targets (Pass 3 &rarr; Pass 4)</h2>
   <table>
     <thead>
       <tr>
-        <th>Pass 2 target</th>
+        <th>Pass 3 target</th>
         <th>Status</th>
-        <th>Evidence at <code>d68f402ed</code></th>
+        <th>Evidence at <code>d68f402ed</code> (unchanged)</th>
       </tr>
     </thead>
     <tbody>
       <tr>
-        <td>1. Close scriptable <code>needs</code> &amp; hollow Oracle witnesses</td>
-        <td><strong>Met</strong></td>
+        <td>1. Add the 4 remaining upstream-engine &amp; CR mechanism edge-case tests</td>
+        <td><strong>Unmet (zero progress)</strong></td>
         <td>
-          Closed Troyan <code data-no-check>f73a066fd4bf</code> / <code data-no-check>362b7e5bc9dd</code>
-          (<code>c4cd7b4c1</code>) and Yenna <code data-no-check>61d0d0fa470f</code> (<code>4129aa384</code>);
-          repointed Warehouse Tabby / Wicked Visitor Role-token death and Syr Armont / Twisted
-          Sewer-Witch hexproof &amp; shroud Role witnesses (<code>0835aaeae</code>), Talion's
-          Messenger reflexive timing (<code>b961fc218</code>), and Yenna non-copy counters
-          (<code>8c552db57</code>). Batch ledger: 53 tested, 7 out-of-scope, 2 shared
-          <code>bargain-conditional-targets</code> <code>needs</code>.
+          No commits since <code>d68f402ed</code>. <code>SourceRelation::ToughnessEqualsChosenNumber</code>
+          still has zero independent test coverage (<code>talion_triggers_on_mana_value_power_or_toughness_once_per_spell</code>
+          only casts 2/2 Gray Ogre); Vehicle CR 208.3 &amp; CDA CR 604.3 stack P/T, Tangled Colony
+          wither/infect (CR 120.3d), Will stacked <code>X1+X2</code> / sorcery / persistence, and
+          Yenna non-enchantment namesake / CR 608.2b fizzle / CR 303.4f&ndash;g Aura host tests are
+          all still missing.
         </td>
       </tr>
       <tr>
-        <td>2. Add upstream-engine &amp; CR mechanism edge-case tests</td>
-        <td><strong>Partially met</strong></td>
+        <td>2. Rebuild stale <code>managym/_managym*.so</code> &amp; pass Scryfall / handoff gates</td>
+        <td><strong>Unmet (gate still failing)</strong></td>
         <td>
-          Landed Totentanz token death (<code>38352e921</code>), Tangled Colony regeneration
-          (<code>29a67937d</code>), Will multicolor-once, Sewer-Witch Wicked Role replacement drain,
-          and Talion own-spell ignore (<code>d68f402ed</code>). Still missing: Talion Vehicle
-          printed P/T &amp; independent <code>ToughnessEqualsChosenNumber</code> + CDA on stack,
-          Tangled Colony wither/infect, Will stacked <code>X1+X2</code> / sorcery / persistence,
-          and Yenna non-enchantment namesake / CR 608.2b fizzle / CR 303.4f&ndash;g Aura host cases.
-        </td>
-      </tr>
-      <tr>
-        <td>3. <code>text_observation</code> render assertion &amp; rebuild stale <code>.so</code></td>
-        <td><strong>Partially met (gate failing)</strong></td>
-        <td>
-          <code>test_text_observation.py</code> render assertion landed (<code>217716192</code>,
-          21/21 pass). Native <code>managym/_managym.cpython-313-darwin.so</code> was NOT rebuilt
-          (timestamp <code>Dec 24 15:58</code>), causing
+          <code>managym/_managym.cpython-313-darwin.so</code> is still the <code>Dec 24 15:58</code>
+          build (predating <code>c5c4bea2d</code>, <code>0a78ab7cf</code>, <code>e6ae707e1</code>,
+          and two merges of 53 WOE cards). Re-verified on Pass 4:
           <code>tests/infra/test_check_scryfall.py::test_native_catalog_face_join_and_snapshot_agreement</code>
-          to fail with 51+ missing cards from the <code>429ac22a8</code> merge.
+          still fails (<code>1 failed, 87 passed</code>).
         </td>
       </tr>
     </tbody>
@@ -117,10 +106,10 @@
 </section>
 
 <section>
-  <h2>Handoff check results (Pass 3)</h2>
+  <h2>Handoff check results (Pass 4)</h2>
   <ul>
-    <li><strong>PASS:</strong> <code>cargo fmt --all -- --check</code>, <code>cargo test --test rules_tests -- oracle_rulings mechanic_rulings cr_citations</code> (6/6), <code>cargo test -p managym-cards --test s_z -- woe::</code> (422/422), <code>cargo test --test conformance_tests</code> (6/6), <code>coverage.py report --batch .lf/scratch/batch.tsv</code> (26/26 Ready, 0 problems), <code>rulings_census.py --set woe</code> (0 missing/stale), <code>judge_qa_census.py check</code> (0 missing/stale), <code>public_api.py check</code>, <code>test_text_observation.py -k "label or every_observed_field or damage_received or permanent_history"</code> (21/21), <code>test_pinned_pilot.py</code> + <code>test_input_readings.py</code> + <code>test_game_state_edits.py</code> (38/38).</li>
-    <li><strong>FAIL:</strong> <code>uv run --extra dev pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py -q</code> &mdash; <code>test_native_catalog_face_join_and_snapshot_agreement</code> fails because <code>managym/_managym.cpython-313-darwin.so</code> (<code>Dec 24 15:58</code>) predates <code>e6ae707e1</code> and the <code>429ac22a8</code> merge.</li>
+    <li><strong>PASS (re-verified on Pass 4 at unchanged <code>d68f402ed</code>):</strong> <code>coverage.py report --batch .lf/scratch/batch.tsv</code> (26/26 Ready, 0 problems), <code>rulings_census.py --set woe</code> (0 missing/stale; 1058 tested, 19 needs, 54 out-of-scope), <code>judge_qa_census.py check</code> (0 missing/stale), <code>public_api.py check</code>. Carried unchanged from Pass 3 at the same commit <code>d68f402ed</code>: <code>cargo fmt --all -- --check</code>, <code>rules_tests</code> (6/6), <code>woe::</code> (422/422), <code>conformance_tests</code> (6/6), <code>test_text_observation.py</code> (21/21), <code>test_pinned_pilot.py</code> / <code>test_input_readings.py</code> / <code>test_game_state_edits.py</code> (38/38).</li>
+    <li><strong>FAIL (re-verified on Pass 4):</strong> <code>uv run --no-sync --extra dev pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py -q</code> &mdash; <code>test_native_catalog_face_join_and_snapshot_agreement</code> fails (<code>1 failed, 87 passed</code>) because <code>managym/_managym.cpython-313-darwin.so</code> (<code>Dec 24 15:58</code>) is stale.</li>
     <li><strong>Deferred to CI:</strong> <code>npm --prefix academy/ui run check &amp;&amp; test</code> (<code>node_modules</code> absent in checkout).</li>
   </ul>
 </section>

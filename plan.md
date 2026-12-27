@@ -338,14 +338,15 @@ Boards that can grow copies, choices, or per-step work (for `card-perf`):
 
 ## Review targets
 
-Updated after `card-review` pass 3 (`d68f402ed`):
+Updated after `card-review` pass 4 (`d68f402ed`, verdict: **`blocked`**):
 
+- **Pass 3 → Pass 4 status:** **Zero progress.** Step 70 (`card-implement`, `session_61d5db2e69654d3dbc955f231a4ff11e`) made no file edits, no commits, no `.so` rebuild, and ran no checks; it ran `tail -40 .lf/scratch/plan.md` (which hit obsolete trailing Pass 19–21 logs, now removed below) and returned `advance`, leaving HEAD unchanged at `d68f402ed`, `managym/_managym.cpython-313-darwin.so` stale at `Dec 24 15:58`, and `tests/infra/test_check_scryfall.py::test_native_catalog_face_join_and_snapshot_agreement` still failing (`1 failed, 87 passed`). Because this is review pass 4 (> 3 passes without convergence) and the last `card-implement` pass made no progress, the loop stops here as `blocked`.
 - **Met since pass 2 (keep green):**
-  - **All Oracle rulings & hollow witnesses:** Closed both scriptable `needs` rulings (`woe.troyan_gutsy_explorer` `f73a066fd4bf` via `troyan_mana_may_be_split_across_two_x_spells` in `c4cd7b4c1`, `woe.yenna_redtooth_regent` `61d0d0fa470f` via `yenna_redtooth_regent_copy_of_a_copy_enchantment_is_the_copied_card` in `4129aa384`) and replaced all 6 hollow witnesses (`362b7e5bc9dd`, `343c0fddc345`, `af4957c3bb0b`, `f0bd7aab15ff`, `966b25132cb9`, and `0698bf585d51` on Syr Armont & Twisted Sewer-Witch). `rules_tests` (`oracle_rulings`, `mechanic_rulings`, `cr_citations`, 6/6), `rulings_census.py --set woe` (0 missing/stale; only shared `37b171ea35b7` `bargain-conditional-targets` remains `needs` on this batch), `conformance_tests` (6/6), and `managym-cards --test s_z -- woe::` (422/422) all pass.
+  - **All Oracle rulings & hollow witnesses:** Closed both scriptable `needs` rulings (`woe.troyan_gutsy_explorer` `f73a066fd4bf` via `troyan_mana_may_be_split_across_two_x_spells` in `c4cd7b4c1`, `woe.yenna_redtooth_regent` `61d0d0fa470f` via `yenna_redtooth_regent_copy_of_a_copy_enchantment_is_the_copied_card` in `4129aa384`) and replaced all 6 hollow witnesses (`362b7e5bc9dd`, `343c0fddc345`, `af4957c3bb0b`, `f0bd7aab15ff`, `966b25132cb9`, and `0698bf585d51` on Syr Armont & Twisted Sewer-Witch). `rules_tests` (`oracle_rulings`, `mechanic_rulings`, `cr_citations`, 6/6), `rulings_census.py --set woe` (0 missing/stale; only shared `37b171ea35b7` `bargain-conditional-targets` remains `needs` on this batch), `judge_qa_census.py check` (0 missing/stale), `coverage.py report --batch .lf/scratch/batch.tsv` (26/26 Ready, 0 problems), `public_api.py check`, `conformance_tests` (6/6), and `managym-cards --test s_z -- woe::` (422/422) all pass.
   - **`text_observation` render assertion:** Added in `217716192`; `test_text_observation.py` (21/21) passes.
   - **Partial edge-case suites:** Added Totentanz token death (`38352e921`), Tangled Colony regeneration-then-destroy (`29a67937d`), Will multicolor-once, Twisted Sewer-Witch shroud Rat & replacing Wicked Role drain, and Talion ignoring its controller's own spells (`d68f402ed`).
 
-Concrete remaining blocking items for the final `implement` pass:
+**Two concrete blocking items required before `card-review` can `advance` (resume at `card-implement`):**
 
 1. **Add the 4 remaining upstream-engine & CR mechanism edge-case tests (`managym/cards/tests/cards/woe.rs`):**
    - **Talion, the Kindly Lord (`SourceRelation::ToughnessEqualsChosenNumber` currently has zero independent coverage!):** Gray Ogre is 2/2, so `any_of` short-circuits on `PowerEqualsChosenNumber`. Test `dft.apocalypse_runner` (`{2}{B}{R}` 6/5 Vehicle — MV 4, P 6, T 5) on the stack to verify Vehicle printed P/T (CR 208.3) AND independently witness power-only (chosen 6) vs toughness-only (chosen 5); also test a CDA creature spell on the stack (`woe.regal_bunnicorn`, CR 604.3).
@@ -353,7 +354,7 @@ Concrete remaining blocking items for the final `implement` pass:
    - **Will, Scion of Peace (XMage `RowanScionOfWarTest`):** untap (`fin.magic_damper` or an untapper) and activate a second time after gaining more life -> stacks `{X1} + {X2}` (not `2 * X2`); cannot activate at instant speed / on opponent's turn; discount persists after Will leaves the battlefield.
    - **Yenna, Redtooth Regent (Forge / CR 201.2, 608.2b, 303.4f–g):** a **non-enchantment** permanent sharing the enchantment's name makes it illegal (the existing test's doc comment claims this, but only puts two `Honor of the Pure`s on board — e.g. turn a copy into a non-enchantment or animate/copy a permanent sharing a name); CR 608.2b target recheck fizzles when a same-named flash enchantment (`dsk.nowhere_to_run`) enters under your control in response; CR 303.4f Aura token copy attaches to a shroud creature; CR 303.4g Aura token copy with no legal host is not created and Yenna neither untaps nor scries.
 2. **Rebuild stale native extension (`managym/_managym*.so`) & verify all handoff gates pass:**
-   - Rebuild `managym/_managym*.so` via `uv run python scripts/build_managym_extension.py` under the ordered native locks (currently stale at `Dec 24 15:58`, predating both `e6ae707e1`'s `turn.rs` edit and the `429ac22a8` merge, which currently fails `tests/infra/test_check_scryfall.py::test_native_catalog_face_join_and_snapshot_agreement` with 51+ missing cards).
+   - Rebuild `managym/_managym*.so` via `uv run python scripts/build_managym_extension.py` under the ordered native locks (currently stale at `Dec 24 15:58`, predating `c5c4bea2d`, `0a78ab7cf`, `e6ae707e1`, and the `df6094486`/`d1dbc48b7` merges, which fails `tests/infra/test_check_scryfall.py::test_native_catalog_face_join_and_snapshot_agreement` with 51+ missing cards).
    - Re-run after the new tests and rebuild:
      - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`
      - `cargo test -p managym-cards --test s_z -- woe:: --test-threads 2` (under ordered locks)
@@ -372,31 +373,3 @@ For `ship-review` / separate follow-ups (do not block `c793e9`):
 - `layers.rs:4436` leaves `other_permanent_named: None` in `Eval` (matching `legendary_name_you_control: None`); wire when a static ability needs board-name comparisons.
 - `AttachHost::Player` in `resolution.rs:8770` still uses `selected_player` (singular); broaden when a multi-player Aura-token batch card arrives.
 - `npm --prefix academy/ui run check && npm --prefix academy/ui test` cannot run locally while `academy/ui/node_modules` is absent; verify in CI after landing the `badges.ts` / `badges.test.ts` update.
-
-## Review-fix pass 1 (done)
-Targets 1, 5 and most of 2 landed: duplicate gruff_triplets removed (rulings gates pass), cn2.tsv restored, StepKind import dropped, damage_received sorted order, badges.ts/test, DAMAGE_RECEIVED_AMOUNT catalog witness.
-Remaining: target 2 e2e projection witness (Observation/PolicyInput both card_frames/text_observation); target 3 (close Troyan f73a066fd4bf + Yenna 61d0d0fa470f needs rulings, replace 5 hollow witnesses); target 4 (edge-case tests in managym/cards/tests/cards/woe.rs). Then rebuild extension and rerun handoff checks.
-
-## Pass 19 result
-- (a) done in 56c74ef3e: `input_projects_damage_received_this_turn_when_the_roster_reads_it` (managym/src/policy_input/tests.rs) passes; Observation field already covered by observability.rs. Run engine lib tests with `cargo test -p managym-engine --lib <name>` from `managym/` (~4 min build).
-- Still open: (b) Troyan two-spell witness (needs manual-pay harness: tap_for_mana then cast two X/MV>=5 spells, spend G on one and U on the other; `play::tap_for_mana`, `pay_rest` in managym/tests/support/play.rs), Yenna copy-of-copy witness (needs an enchantment that copies); hollow witnesses (Talion's Messenger reflexive trigger, Warehouse Tabby, Wicked Visitor, Syr Armont, Twisted Sewer-Witch); (c) target-4 edge tests; (d) coverage.py / rulings_census / managym-cards cargo test / fmt / ruff.
-
-## Pass 20 result
-- No commit. Tried Troyan two-spell witness (f73a066fd4bf) in managym/cards/tests/cards/woe.rs; reverted (red).
-- Findings: with mana in the pool, `cast_card` goes straight to a ManaSpend decision (labels "Spend {G} (expires at step end)"), and Troyan's ability is not offered at priority (`tap_for_mana` before casting fails). With 10 `force_permanent_on_battlefield(0,"Forest")` + Troyan on an unfunded setup, `cast_card(Stormkeld Vanguard)` finds no cast action (only PassPriority) — likely the force-placed Forests/Troyan are not yet offering mana or `five_color_unfunded_setup` with "Forest" listed resets library count to 4. Next: copy the working fixture from `krark_clan_ironworks_stays_offered_after_the_cost_is_covered` (5dn.rs:102: `put_onto_battlefield`, `scenario_refresh_priority`, `cast_card`, then `tap_for_mana` during payment) using Sol Ring/Forests listed in setup names, and inspect `s.action_space()` after `scenario_refresh_priority`.
-- Still open: Yenna 61d0d0 copy-of-copy, hollow witnesses, target-4 edge tests, (d) handoff checks.
-
-## Pass 21 result
-- No commit (tree clean). Handoff checks green: `coverage.py report --batch` (26/26 ready, Problems None), `rulings_census.py --set woe` (0 missing/stale; 19 `needs` set-wide), `cargo fmt --check`, ruff.
-- Troyan probe: Troyan's restricted mana is not offered at priority; `cast_card` with Troyan + 4 Forests completes payment itself (Vanguard lands on Stack), so the two-spell witness needs a manual ManaSpend walk (restricted mana pooled during payment). f73a066fd4bf and Yenna 61d0d0fa470f stay `needs` (ledger-legal); hollow witnesses and target-4 edge tests remain optional follow-ups.
-
-## Pass 6 result
-- 0835aaeae: Role-token death witness (Tabby/Visitor), shroud Rat + hexproof Syr Armont Role witnesses; rows 343c/af49/0698 (Armont, Sewer-Witch) repointed. Census 0 missing/stale.
-- Still open: Talion's Messenger reflexive (f0bd), Yenna non-copy modification (966b) + token Estrid upkeep trigger assert, six edge groups (Tangled Colony, Will, Talion, Yenna, Sewer-Witch, Totentanz token), .so rebuild + gates (s_z woe::, coverage.py, judge_qa_census, text_observation pytest). Note: settle picks target index 0; force extra creatures after the ETB resolves.
-
-## Pass 7 result
-- Talion's Messenger reflexive witness (`talions_messenger_chooses_its_counter_target_only_after_the_discard`): attack trigger has no target; target asked after loot resolves; f0bd row repointed. Census clean.
-- Still open: Yenna non-copy modification (966b) + token Estrid upkeep trigger assert; six edge groups (Tangled Colony, Will, Talion, Yenna, Sewer-Witch, Totentanz token); .so rebuild + gates (s_z woe::, coverage.py --batch, judge_qa_census, text_observation pytest).
-Pass 9 (commit above): Totentanz token death witness. Remaining: Tangled Colony, Will, Talion, Sewer-Witch, Yenna upkeep carry-over; .so rebuild; gates.
-
-Pass 10: Tangled Colony regenerate-then-destroy witness committed. Remaining: Colony wither/infect (needs combat harness), Will multicolor/stacking, Talion Vehicle/CDA/own spells, Sewer-Witch Wicked drain, Yenna upkeep carry-over; .so rebuild; gates.
