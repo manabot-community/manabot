@@ -13457,6 +13457,27 @@ mod creatures_part_four_interactions {
     }
 
     #[test]
+    fn wax_wane_witness_triggers_once_per_lifelink_source_dealing_combat_damage() {
+        let mut s = auto(&["Wax-Wane Witness", "Felidar Savior", "Guarded Heir"]);
+        let witness = s.force_permanent_on_battlefield(0, "Wax-Wane Witness");
+        let savior = s.force_permanent_on_battlefield(0, "Felidar Savior");
+        let heir = s.force_permanent_on_battlefield(0, "Guarded Heir");
+        clear_summoning_sickness(&mut s, savior);
+        clear_summoning_sickness(&mut s, heir);
+        let before = pt(&s, witness);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with_group(&mut s, &[savior, heir]);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        settle(&mut s);
+        s.assert_life(0, 23);
+        assert_eq!(
+            pt(&s, witness).0,
+            before.0 + 2,
+            "two lifelink sources gain life in two separate events"
+        );
+    }
+
+    #[test]
     fn wax_wane_witness_triggers_once_per_life_gain_event_whatever_the_amount() {
         let mut s = auto(&["Ygra, Eater of All", "Wax-Wane Witness", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, "Ygra, Eater of All");
