@@ -1259,11 +1259,9 @@ impl<'game> Projection<'game> {
         modes: &[Vec<Effect>],
         prices: &[ManaCost],
         escalate: Option<&PaymentCost>,
-        pawprints: Option<(i32, &[u8])>,
+        pawprints: &[u8],
     ) -> Result<(), PolicyInputError> {
         self.ask_term = Some(AskTerm::Modal);
-        // CR 700.2i: the unspent {P} budget is state; each bullet leads with its own {P} weight.
-        self.remaining = pawprints.map(|(remaining, _)| remaining);
         self.offers(actions, |_, action| {
             Ok((
                 match action {
@@ -1272,8 +1270,8 @@ impl<'game> Projection<'game> {
                             Some(price) => pips(price)?,
                             None => Program::new(),
                         };
-                        if let Some((_, weights)) = pawprints {
-                            text.push((TokenKind::Integer as u16, i32::from(weights[*mode])));
+                        if let Some(weight) = pawprints.get(*mode) {
+                            text.push((TokenKind::Integer as u16, i32::from(*weight)));
                         }
                         if let Some(cost) = escalate {
                             append_term(&mut text, program(cost)?);
@@ -1557,7 +1555,7 @@ impl<'game> Projection<'game> {
                 let modes = rule
                     .modes()
                     .ok_or_else(|| PolicyInputError::projection("missing trigger modes"))?;
-                return self.modes(actions, &modes.modes, &[], None, None);
+                return self.modes(actions, &modes.modes, &[], None, &[]);
             }
             let text = Instructions::bound(&trigger.bound);
             self.bind(
@@ -1644,7 +1642,7 @@ impl<'game> Projection<'game> {
             match &suspended.decision {
                 Decision::ChooseOption { options, .. } => {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                    self.modes(actions, options, &[], None, None)?;
+                    self.modes(actions, options, &[], None, &[])?;
                     self.ask_term = Some(AskTerm::ChooseOne);
                     return Ok(());
                 }
@@ -2726,7 +2724,7 @@ impl<'game> Projection<'game> {
                     ]);
                 }
                 let rule = t.ability.effects.modes().expect("announced modes");
-                self.modes(actions, &rule.modes, &rule.costs, None, None)
+                self.modes(actions, &rule.modes, &rule.costs, None, &[])
             }
             (
                 Some(PendingChoice::SpellMode {
@@ -2746,6 +2744,7 @@ impl<'game> Projection<'game> {
                     ]);
                 }
                 let rule = face.spell_modes().expect("announced modes");
+                self.remaining = rule.remaining_pawprints(chosen_modes).map(i32::from);
                 self.modes(
                     actions,
                     &rule.modes,
@@ -2753,13 +2752,7 @@ impl<'game> Projection<'game> {
                     rule.escalate
                         .as_deref()
                         .filter(|_| !chosen_modes.is_empty()),
-                    rule.pawprint_budget.map(|budget| {
-                        let spent: i32 = chosen_modes
-                            .iter()
-                            .map(|&mode| i32::from(rule.pawprints[mode]))
-                            .sum();
-                        (i32::from(budget) - spent, rule.pawprints.as_slice())
-                    }),
+                    &rule.pawprints,
                 )
             }
             (Some(PendingChoice::ChooseTargets { targeting: t, .. }), _) => {

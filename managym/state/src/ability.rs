@@ -5030,6 +5030,15 @@ pub enum WhenKicked {
 }
 
 impl Modes {
+    /// CR 700.2i. No balance for an unweighted spell or an invalid selection.
+    pub fn remaining_pawprints(&self, chosen: &[usize]) -> Option<u8> {
+        chosen
+            .iter()
+            .try_fold(self.pawprint_budget?, |left, &mode| {
+                left.checked_sub(*self.pawprints.get(mode)?)
+            })
+    }
+
     pub fn has_mode_costs(&self) -> bool {
         !self.costs.is_empty() || self.escalate.is_some()
     }

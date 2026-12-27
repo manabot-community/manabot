@@ -703,17 +703,11 @@ impl Game {
                 }) = self.pending_choice.as_ref()
                 {
                     let face = cast.spell(&self.state[*object]);
-                    if let Some(rule) = face.spell_modes() {
-                        if let Some(budget) = rule.pawprint_budget {
-                            let spent: u32 = chosen_modes
-                                .iter()
-                                .map(|&mode| u32::from(rule.pawprints[mode]))
-                                .sum();
-                            view.pending.push(format!(
-                                "{} {{P}} remaining",
-                                u32::from(budget).saturating_sub(spent)
-                            ));
-                        }
+                    if let Some(left) = face
+                        .spell_modes()
+                        .and_then(|rule| rule.remaining_pawprints(chosen_modes))
+                    {
+                        view.pending.push(format!("{left} {{P}} remaining"));
                     }
                 }
                 if view.source.0.is_some() {

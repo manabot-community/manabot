@@ -32,36 +32,6 @@ impl Game {
         }
     }
 
-    /// CR 700.2i: any number of bullets, repeats allowed (CR 700.2d), whose
-    /// {P} total stays within `budget`. Picks run in printed order so each
-    /// multiset is reached once and resolves in printed order.
-    fn pawprint_mode_selection(
-        &self,
-        player: PlayerId,
-        rule: &Modes,
-        budget: u8,
-        chosen: &[usize],
-        legal: impl Fn(usize) -> bool,
-    ) -> ModeSelection {
-        let spent: usize = chosen
-            .iter()
-            .map(|&mode| usize::from(rule.pawprints[mode]))
-            .sum();
-        let remaining = usize::from(budget).saturating_sub(spent);
-        let first = chosen
-            .last()
-            .map_or(0, |last| last + usize::from(!rule.allow_repeat));
-        let mut actions: Vec<_> = (first..rule.modes.len())
-            .filter(|&mode| usize::from(rule.pawprints[mode]) <= remaining && legal(mode))
-            .map(|mode| Action::ChooseMode { player, mode })
-            .collect();
-        if actions.is_empty() {
-            return ModeSelection::Complete;
-        }
-        actions.push(Action::Decline { player });
-        ModeSelection::Choose(actions)
-    }
-
     pub(crate) fn mode_selection(
         &self,
         player: PlayerId,
@@ -73,36 +43,44 @@ impl Game {
         kicked: bool,
         legal: impl Fn(usize) -> bool,
     ) -> ModeSelection {
-        if let Some(budget) = rule.pawprint_budget {
-            return self.pawprint_mode_selection(player, rule, budget, chosen, legal);
-        }
-        let (min, max) = match &rule.up_to {
-            // CR 702.33a: "If this spell was kicked, choose any number instead."
-            _ if kicked && rule.when_kicked == Some(WhenKicked::ChooseAnyNumber) => {
-                (0, rule.modes.len())
-            }
-            None => (1, 1),
-            Some(limit) => {
-                let mut frame = EffectFrame::at_announcement(player, None, x, false);
-                frame.triggering_amount = triggering_amount;
-                frame.triggering_modes = triggering_modes;
-                (rule.min, self.effect_value(limit, &frame).max(0) as usize)
-            }
-        };
-        if max < min {
+        let remaining = rule.remaining_pawprints(chosen);
+        if rule.pawprint_budget.is_some() && remaining.is_none() {
             return ModeSelection::Impossible;
         }
-        if chosen.len() >= max {
-            return ModeSelection::Complete;
-        }
+        let needed = if remaining.is_some() {
+            // CR 700.2i: any number of modes within the pawprint budget.
+            0
+        } else {
+            let (min, max) = match &rule.up_to {
+                // CR 702.33a: "If this spell was kicked, choose any number instead."
+                _ if kicked && rule.when_kicked == Some(WhenKicked::ChooseAnyNumber) => {
+                    (0, rule.modes.len())
+                }
+                None => (1, 1),
+                Some(limit) => {
+                    let mut frame = EffectFrame::at_announcement(player, None, x, false);
+                    frame.triggering_amount = triggering_amount;
+                    frame.triggering_modes = triggering_modes;
+                    (rule.min, self.effect_value(limit, &frame).max(0) as usize)
+                }
+            };
+            if max < min {
+                return ModeSelection::Impossible;
+            }
+            if chosen.len() >= max {
+                return ModeSelection::Complete;
+            }
+            min.saturating_sub(chosen.len())
+        };
         let first = chosen
             .last()
             .map_or(0, |last| last + usize::from(!rule.allow_repeat));
         let mut actions: Vec<_> = (first..rule.modes.len())
-            .filter(|&index| legal(index))
+            .filter(|&index| {
+                remaining.is_none_or(|left| rule.pawprints[index] <= left) && legal(index)
+            })
             .map(|mode| Action::ChooseMode { player, mode })
             .collect();
-        let needed = min.saturating_sub(chosen.len());
         if needed != 0 && (actions.is_empty() || (!rule.allow_repeat && actions.len() < needed)) {
             return ModeSelection::Impossible;
         }

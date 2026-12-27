@@ -14649,9 +14649,9 @@ fn revealed_cost_card_stays_public_and_pinned_while_the_spell_is_on_the_stack() 
 #[test]
 fn pawprint_modes_project_remaining_budget_and_weights_in_both_layouts() {
     let player = PlayerId(0);
-    let mut game = priority_fixture(&["Season of the Burrow"]);
-    let spell = hand_card(&mut game, player, "Season of the Burrow");
-    *game.state.mana_pool_mut(player) = Mana::parse("3WW").into();
+    let mut game = priority_fixture(&["Season of Weaving"]);
+    let spell = hand_card(&mut game, player, "Season of Weaving");
+    *game.state.mana_pool_mut(player) = Mana::parse("4UU").into();
     game.scenario_refresh_priority().unwrap();
     step_offer(
         &mut game,
@@ -14690,19 +14690,12 @@ fn pawprint_modes_project_remaining_budget_and_weights_in_both_layouts() {
             "frames={frames}"
         );
         // Every mode bullet leads with its {P} weight.
-        let weighted = offers(&input)
-            .filter(|edge| {
-                edge.literal
-                    .iter()
-                    .any(|&(kind, _)| kind == TokenKind::Integer as u16)
-                    || edge.span.is_some_and(|span| {
-                        input.nodes[edge.source].programs[span.text][span.start..span.end]
-                            .iter()
-                            .any(|&(kind, _)| kind == TokenKind::Integer as u16)
-                    })
-            })
-            .count();
-        assert!(weighted > 0, "frames={frames}");
+        let weights: Vec<_> = offers(&input).take(3).map(|edge| edge.literal[0]).collect();
+        assert_eq!(
+            weights,
+            [1, 2, 3].map(|n| (TokenKind::Integer as u16, n)),
+            "frames={frames}"
+        );
     }
     // The fork replays the same remaining budget from the same commitments.
     let fork = game.fork_unobserved();

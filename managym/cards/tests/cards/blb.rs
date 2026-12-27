@@ -4248,7 +4248,6 @@ fn innkeepers_talent_levels_one_and_three_double_counters_you_put_on_permanents_
             "level {level}: entering loyalty"
         );
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         assert!(s.choose_target(Target::Permanent(ogre)));
         settle(&mut s);
@@ -6026,7 +6025,6 @@ mod creatures_1a {
         let captain = s.force_permanent_on_battlefield(0, "Brambleguard Captain");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
         assert!(s.choose_target(Target::Permanent(ogre)));
         resolve_everything(&mut s);
         assert_eq!(s.game().characteristics(ogre).pt().0, 2 + 2);
@@ -6781,7 +6779,6 @@ mod creatures_1b {
         // Camellia's counter on each other Squirrel plus the forage trigger.
         assert_eq!(counters_of(&s, corpse, CounterKind::PlusOnePlusOne), 2);
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
         for _ in 0..4 {
             if s.action_space().kind != ActionSpaceKind::Priority {
                 break;
@@ -7419,7 +7416,6 @@ mod creatures_1b {
         let captain = s.force_permanent_on_battlefield(0, "Brambleguard Captain");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
         assert!(s.choose_target(Target::Permanent(ogre)));
         resolve_everything(&mut s);
         set_counters(&mut s, captain, CounterKind::PlusOnePlusOne, 3);
@@ -7436,7 +7432,6 @@ mod creatures_1b {
         let captain = s.force_permanent_on_battlefield(0, "Brambleguard Captain");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
         assert!(s.choose_target(Target::Permanent(ogre)));
         set_counters(&mut s, captain, CounterKind::MinusOneMinusOne, 5);
         resolve_everything(&mut s);
@@ -12181,7 +12176,6 @@ mod osteomancer_adept {
         activate(&mut s);
         assert!(can_cast(&s, ogre));
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
         assert!(!can_cast(&s, ogre));
     }
 
@@ -14311,7 +14305,7 @@ mod sorceries_part_two {
     }
 
     #[test]
-    fn otterball_antics_makes_a_prowess_otter_and_flashes_back_with_a_counter() {
+    fn otterball_antics_from_hand_makes_an_otter_without_a_counter() {
         let mut s = five_color_setup(&["Otterball Antics"]);
         cast(&mut s, "Otterball Antics");
         settle(&mut s);
@@ -14320,7 +14314,7 @@ mod sorceries_part_two {
     }
 
     #[test]
-    fn splash_portal_blinks_and_draws_for_listed_types() {
+    fn splash_portal_blinks_an_ogre_without_drawing() {
         let mut s = five_color_setup(&["Splash Portal", "Gray Ogre"]);
         clear_hand(&mut s, 0);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -14333,34 +14327,27 @@ mod sorceries_part_two {
         );
     }
 
-    #[test]
-    fn ruthless_negotiation_makes_the_opponent_exile_a_card_from_hand() {
-        let mut s = five_color_setup(&["Ruthless Negotiation"]);
-        let before = hand(&s, 1).len();
-        cast(&mut s, "Ruthless Negotiation");
-        target_opponent(&mut s);
-        settle(&mut s);
-        assert!(
-            before == 0
-                || s.action_space().kind != ActionSpaceKind::Priority
-                || hand(&s, 1).len() == before - 1
+    pub(super) fn portent_with_four_exiled() -> (Scenario, Vec<ObjectId>) {
+        let mut s = five_color_setup(&[
+            "Portent of Calamity",
+            "Mountain",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Pearl of Wisdom",
+        ]);
+        clear_hand(&mut s, 0);
+        let pins = pin_top(
+            &mut s,
+            &["Mountain", "Gray Ogre", "Lightning Bolt", "Pearl of Wisdom"],
         );
-    }
-
-    #[test]
-    fn for_the_common_good_copies_a_token_and_gains_life_per_token() {
-        let mut s = five_color_setup(&["Otterball Antics", "For the Common Good"]);
-        cast(&mut s, "Otterball Antics");
-        settle(&mut s);
-        let otter = s.battlefield_permanents_named(0, "Otter Token")[0];
-        let life = s.life(0);
-        cast(&mut s, "For the Common Good");
-        choose_mode(&mut s, 0);
-        assert!(s.choose_target(Target::Permanent(otter)));
-        settle(&mut s);
-        let otters = s.battlefield_permanents_named(0, "Otter Token").len();
-        assert!(otters >= 1);
-        assert_eq!(s.life(0), life + otters as i32);
+        cast(&mut s, "Portent of Calamity");
+        choose_mode(&mut s, 4);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        for pin in &pins {
+            select_card(&mut s, *pin);
+        }
+        (s, pins)
     }
 
     #[test]
@@ -14402,20 +14389,16 @@ mod gift_spells {
         before_resolution: impl FnOnce(&mut Scenario),
     ) {
         cast(s, name);
-        let mut asked = false;
-        for t in targets {
-            if !asked && s.action_space().kind == ActionSpaceKind::PayOrNot {
-                pay_or_decline(s, promise);
-                asked = true;
-            }
-            assert!(s.choose_target(*t), "{name}: target {t:?} refused");
+        // CR 702.174a: the promise is unavailable without legal gift targets.
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            pay_or_decline(s, promise);
+        } else {
+            assert!(!promise, "{name}: gift unavailable");
+        }
+        for &target in targets {
+            assert!(s.choose_target(target), "{name}: target {target:?} refused");
         }
         spend_colorless(s);
-        // With no legal gifted target (CR 702.174a) the question is never asked.
-        if !asked && s.action_space().kind == ActionSpaceKind::PayOrNot {
-            pay_or_decline(s, promise);
-            spend_colorless(s);
-        }
         before_resolution(s);
         resolve_top(s);
         settle(s);
@@ -14600,11 +14583,7 @@ mod gift_spells {
         let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
         let giant_card = card_of(&s, giant);
         let opp_hand = hand(&s, 1).len();
-        cast(&mut s, "Starfall Invocation");
-        pay_or_decline(&mut s, true);
-        spend_colorless(&mut s);
-        resolve_top(&mut s);
-        settle(&mut s);
+        gifted(&mut s, "Starfall Invocation", true, &[]);
         assert_eq!(hand(&s, 1).len(), opp_hand + 1);
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
         assert_eq!(
@@ -14612,7 +14591,7 @@ mod gift_spells {
             Some(ZoneType::Graveyard),
             "their creature stays dead"
         );
-        let _ = ogre_card;
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
     }
 
     #[test]
@@ -14620,11 +14599,7 @@ mod gift_spells {
         let mut s = five_color_setup(&["Starfall Invocation", "Gray Ogre", "Hill Giant"]);
         s.force_permanent_on_battlefield(0, "Gray Ogre");
         s.force_permanent_on_battlefield(1, "Hill Giant");
-        cast(&mut s, "Starfall Invocation");
-        pay_or_decline(&mut s, false);
-        spend_colorless(&mut s);
-        resolve_top(&mut s);
-        settle(&mut s);
+        gifted(&mut s, "Starfall Invocation", false, &[]);
         assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
         assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
     }
@@ -14712,24 +14687,17 @@ mod seasons {
     use super::*;
     use crate::support::{
         game::plant_in_graveyard,
-        inspect::{hand, tapped},
+        inspect::{hand, has_action, tapped},
         play::choose,
     };
 
     /// Choose `modes` (nondecreasing, as the engine offers them), then stop.
     pub(super) fn choose_modes(s: &mut Scenario, modes: &[usize]) {
         for &wanted in modes {
-            assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
-            choose(
-                s,
-                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == wanted),
-            );
+            choose_mode(s, wanted);
         }
         if s.action_space().kind == ActionSpaceKind::Modal
-            && s.action_space()
-                .actions
-                .iter()
-                .any(|a| matches!(a, Action::Decline { .. }))
+            && has_action(s, |a| matches!(a, Action::Decline { .. }))
         {
             choose(s, |a| matches!(a, Action::Decline { .. }));
         }
@@ -15459,25 +15427,7 @@ mod ruling_closure {
 
     #[test]
     fn portent_of_calamity_casts_during_resolution_ignoring_timing() {
-        let mut s = five_color_setup(&[
-            "Portent of Calamity",
-            "Mountain",
-            "Gray Ogre",
-            "Lightning Bolt",
-            "Pearl of Wisdom",
-        ]);
-        clear_hand(&mut s, 0);
-        let pins = pin_top(
-            &mut s,
-            &["Mountain", "Gray Ogre", "Lightning Bolt", "Pearl of Wisdom"],
-        );
-        cast(&mut s, "Portent of Calamity");
-        choose_mode(&mut s, 4);
-        spend_colorless(&mut s);
-        resolve_top(&mut s);
-        for pin in &pins {
-            select_card(&mut s, *pin);
-        }
+        let (mut s, pins) = super::sorceries_part_two::portent_with_four_exiled();
         assert_eq!(
             s.game().state.stack_objects.len(),
             1,
@@ -15512,8 +15462,7 @@ mod ruling_closure {
     }
 }
 
-/// Review gaps: optional exiles, instant-speed gifts, and the oracle texts' edge cases.
-mod review_gaps {
+mod spell_interactions {
     use super::gift_spells::{gifted, gifted_then};
     use super::seasons::season;
     use super::*;
@@ -15559,18 +15508,6 @@ mod review_gaps {
     }
 
     #[test]
-    fn mind_spring_draws_x_cards() {
-        let mut s = five_color_setup(&["Mind Spring"]);
-        clear_hand(&mut s, 0);
-        cast(&mut s, "Mind Spring");
-        choose_mode(&mut s, 3);
-        spend_colorless(&mut s);
-        resolve_top(&mut s);
-        settle(&mut s);
-        assert_eq!(hand(&s, 0).len(), 3);
-    }
-
-    #[test]
     fn pearl_of_wisdom_costs_one_less_with_an_otter() {
         let mut s = five_color_setup(&["Otterball Antics", "Pearl of Wisdom"]);
         let pearl = crate::support::game::move_to_hand(&mut s, "Pearl of Wisdom");
@@ -15595,15 +15532,6 @@ mod review_gaps {
         crate::support::play::target_opponent(&mut s);
         settle(&mut s);
         assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Exile));
-    }
-
-    fn answer_sacrifices(s: &mut Scenario) {
-        for _ in 0..12 {
-            if s.action_space().kind == ActionSpaceKind::Priority {
-                break;
-            }
-            s.step_action(0);
-        }
     }
 
     #[test]
@@ -15665,40 +15593,14 @@ mod review_gaps {
     }
 
     #[test]
-    fn season_of_gathering_destroys_all_artifacts_or_all_enchantments() {
-        let mut s = five_color_setup(&["Season of Gathering", "Gray Ogre"]);
-        s.force_permanent_on_battlefield(1, "Gray Ogre");
-        cast(&mut s, "Season of Gathering");
-        super::seasons::choose_modes(&mut s, &[1]);
-        spend_colorless(&mut s);
-        resolve_top(&mut s);
-        let options = s.action_space().actions.len();
-        assert!(options >= 2, "the artifacts/enchantments choice is offered");
-        s.step_action(0);
-        settle(&mut s);
-        assert_eq!(
-            s.battlefield_permanents_named(1, "Gray Ogre").len(),
-            1,
-            "creatures survive either choice"
-        );
-    }
-
-    #[test]
     fn season_of_loss_two_sacrifices_feed_the_life_loss() {
         let mut s = five_color_setup(&["Season of Loss", "Gray Ogre", "Hill Giant"]);
         for _ in 0..2 {
             s.force_permanent_on_battlefield(0, "Gray Ogre");
-        }
-        for _ in 0..2 {
             s.force_permanent_on_battlefield(1, "Hill Giant");
         }
         let life = s.life(1);
-        cast(&mut s, "Season of Loss");
-        super::seasons::choose_modes(&mut s, &[0, 0, 2]);
-        spend_colorless(&mut s);
-        resolve_top(&mut s);
-        answer_sacrifices(&mut s);
-        settle(&mut s);
+        season(&mut s, "Season of Loss", &[0, 0, 2]);
         assert_eq!(s.life(1), life - 2);
     }
 
@@ -15709,13 +15611,8 @@ mod review_gaps {
             s.force_permanent_on_battlefield(0, "Gray Ogre");
             s.force_permanent_on_battlefield(1, "Hill Giant");
         }
-        cast(&mut s, "Season of Loss");
         let held = hand(&s, 0).len();
-        super::seasons::choose_modes(&mut s, &[0, 0, 0, 1]);
-        spend_colorless(&mut s);
-        resolve_top(&mut s);
-        answer_sacrifices(&mut s);
-        settle(&mut s);
+        season(&mut s, "Season of Loss", &[0, 0, 0, 1]);
         assert_eq!(hand(&s, 0).len(), held + 3);
     }
 
@@ -15782,34 +15679,12 @@ mod review_gaps {
         assert_eq!(hand(&s, 0).len(), 1, "drew two, discarded one");
     }
     #[test]
-    fn for_the_common_good_makes_tokens_indestructible() {
-        let mut s = five_color_setup(&["Otterball Antics", "For the Common Good"]);
-        cast(&mut s, "Otterball Antics");
-        settle(&mut s);
-        let otter = s.battlefield_permanents_named(0, "Otter Token")[0];
-        cast(&mut s, "For the Common Good");
-        choose_mode(&mut s, 0);
-        assert!(s.choose_target(Target::Permanent(otter)));
-        settle(&mut s);
-        let otters = s.battlefield_permanents_named(0, "Otter Token");
-        assert!(!otters.is_empty());
-        for o in otters {
-            assert!(crate::support::inspect::keywords(&s, o)
-                .has(managym::state::card::Keyword::Indestructible));
-        }
-    }
-
-    #[test]
     fn starfall_invocation_gift_does_not_return_a_graveyard_creature_it_did_not_destroy() {
         let mut s = five_color_setup(&["Starfall Invocation", "Gray Ogre", "Hill Giant"]);
         let old = plant_in_graveyard(&mut s, 0, "Hill Giant");
         s.force_permanent_on_battlefield(0, "Gray Ogre");
         s.game_mut().scenario_refresh_priority().unwrap();
-        cast(&mut s, "Starfall Invocation");
-        pay_or_decline(&mut s, true);
-        spend_colorless(&mut s);
-        resolve_top(&mut s);
-        settle(&mut s);
+        gifted(&mut s, "Starfall Invocation", true, &[]);
         assert_eq!(zone_of(&s, now(&s, old)), Some(ZoneType::Graveyard));
         assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
     }
@@ -15819,11 +15694,7 @@ mod review_gaps {
         let mut s = five_color_setup(&["Starfall Invocation", "Hill Giant"]);
         let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
         let giant_card = card_of(&s, giant);
-        cast(&mut s, "Starfall Invocation");
-        pay_or_decline(&mut s, true);
-        spend_colorless(&mut s);
-        resolve_top(&mut s);
-        settle(&mut s);
+        gifted(&mut s, "Starfall Invocation", true, &[]);
         assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
         assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
         assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
@@ -15852,7 +15723,6 @@ mod review_gaps {
         cast(&mut s, "Otterball Antics");
         settle(&mut s);
         let otter = s.battlefield_permanents_named(0, "Otter Token")[0];
-        let before = s.battlefield_permanents_named(0, "Otter Token").len();
         let life = s.life(0);
         s.set_player_mana_pool(0, "4G");
         cast(&mut s, "For the Common Good");
@@ -15861,7 +15731,10 @@ mod review_gaps {
         spend_colorless(&mut s);
         settle(&mut s);
         let otters = s.battlefield_permanents_named(0, "Otter Token");
-        assert_eq!(otters.len(), before + 2);
+        assert_eq!(otters.len(), 3);
+        assert!(otters
+            .iter()
+            .all(|&o| keywords(&s, o).has(Keyword::Indestructible)));
         assert_eq!(s.life(0), life + otters.len() as i32);
     }
 
@@ -15873,11 +15746,7 @@ mod review_gaps {
             .unwrap();
         s.force_permanent_on_battlefield(0, "Gray Ogre");
         s.game_mut().scenario_refresh_priority().unwrap();
-        cast(&mut s, "Starfall Invocation");
-        pay_or_decline(&mut s, true);
-        spend_colorless(&mut s);
-        resolve_top(&mut s);
-        settle(&mut s);
+        gifted(&mut s, "Starfall Invocation", true, &[]);
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
         assert!(s.battlefield_permanents_named(0, "Rat Token").is_empty());
     }
@@ -15888,20 +15757,18 @@ mod review_gaps {
         cast(&mut s, "Otterball Antics");
         settle(&mut s);
         let otter = s.battlefield_permanents_named(0, "Otter Token")[0];
+        let life = s.life(0);
         cast(&mut s, "For the Common Good");
         choose_mode(&mut s, 0);
         assert!(s.choose_target(Target::Permanent(otter)));
         settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Otter Token"), [otter]);
+        assert_eq!(s.life(0), life + 1);
+        assert!(keywords(&s, otter).has(Keyword::Indestructible));
         crate::support::play::next_precombat_main_of(&mut s, 1);
-        for o in s.battlefield_permanents_named(0, "Otter Token") {
-            assert!(crate::support::inspect::keywords(&s, o)
-                .has(managym::state::card::Keyword::Indestructible));
-        }
+        assert!(keywords(&s, otter).has(Keyword::Indestructible));
         crate::support::play::next_precombat_main_of(&mut s, 0);
-        for o in s.battlefield_permanents_named(0, "Otter Token") {
-            assert!(!crate::support::inspect::keywords(&s, o)
-                .has(managym::state::card::Keyword::Indestructible));
-        }
+        assert!(!keywords(&s, otter).has(Keyword::Indestructible));
     }
 
     fn gathering_with_artifact_and_enchantment(option: usize) -> Scenario {
@@ -15925,6 +15792,7 @@ mod review_gaps {
         super::seasons::choose_modes(&mut s, &[1]);
         spend_colorless(&mut s);
         resolve_top(&mut s);
+        assert_eq!(s.action_space().actions.len(), 2);
         s.step_action(option);
         settle(&mut s);
         s
@@ -15995,10 +15863,11 @@ mod review_gaps {
         crate::support::play::cast_card(&mut s, fork);
         assert!(s.choose_target(Target::StackSpell(spell)));
         crate::support::play::pay_rest(&mut s);
-        let held = hand(&s, 1).len();
-        resolve_top(&mut s);
-        answer_sacrifices(&mut s);
-        assert_eq!(hand(&s, 1).len(), held, "the copy is not a flashback cast");
+        clear_hand(&mut s, 0);
+        clear_hand(&mut s, 1);
+        settle(&mut s);
+        assert!(hand(&s, 1).is_empty(), "the copy draws nothing");
+        assert_eq!(hand(&s, 0).len(), 1, "the original draws");
     }
 
     #[test]
@@ -16007,11 +15876,7 @@ mod review_gaps {
         s.force_permanent_on_battlefield(1, "Rest in Peace");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let ogre_card = card_of(&s, ogre);
-        cast(&mut s, "Starfall Invocation");
-        pay_or_decline(&mut s, true);
-        spend_colorless(&mut s);
-        resolve_top(&mut s);
-        settle(&mut s);
+        gifted(&mut s, "Starfall Invocation", true, &[]);
         assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
         assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     }
@@ -16111,25 +15976,7 @@ mod review_gaps {
     /// puts every exiled card into hand.
     #[test]
     fn portent_of_calamity_declining_the_free_cast_keeps_every_exiled_card() {
-        let mut s = five_color_setup(&[
-            "Portent of Calamity",
-            "Mountain",
-            "Gray Ogre",
-            "Lightning Bolt",
-            "Pearl of Wisdom",
-        ]);
-        clear_hand(&mut s, 0);
-        let pins = pin_top(
-            &mut s,
-            &["Mountain", "Gray Ogre", "Lightning Bolt", "Pearl of Wisdom"],
-        );
-        cast(&mut s, "Portent of Calamity");
-        choose_mode(&mut s, 4);
-        spend_colorless(&mut s);
-        resolve_top(&mut s);
-        for pin in &pins {
-            select_card(&mut s, *pin);
-        }
+        let (mut s, pins) = super::sorceries_part_two::portent_with_four_exiled();
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         settle(&mut s);
         assert_eq!(hand(&s, 0).len(), 4);
