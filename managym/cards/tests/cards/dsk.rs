@@ -10524,7 +10524,9 @@ fn veteran_survivor_grows_after_three_exiled_cards() {
         (c.power, c.toughness)
     };
     assert_eq!(base(&s), (2, 1));
-    let cards: Vec<_> = (0..3).map(|_| plant_in_graveyard(&mut s, 0, "Gray Ogre")).collect();
+    let cards: Vec<_> = (0..3)
+        .map(|_| plant_in_graveyard(&mut s, 0, "Gray Ogre"))
+        .collect();
     for (i, card) in cards.iter().enumerate() {
         pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
         attack_with_group(&mut s, &[survivor]);
@@ -10622,13 +10624,25 @@ fn victor_escalates_across_eerie_resolutions_in_a_turn() {
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     choose(&mut s, |_| true);
     settle(&mut s);
-    assert_eq!(hand(&s, 1).len(), hand_before, "first resolution only surveils");
+    assert_eq!(
+        hand(&s, 1).len(),
+        hand_before,
+        "first resolution only surveils"
+    );
     enter_and_settle(&mut s, "Phyrexian Arena");
     settle(&mut s);
-    assert_eq!(hand(&s, 1).len(), hand_before - 1, "second makes each opponent discard");
+    assert_eq!(
+        hand(&s, 1).len(),
+        hand_before - 1,
+        "second makes each opponent discard"
+    );
     enter_and_settle(&mut s, "Phyrexian Arena");
     settle(&mut s);
-    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield), "third reanimates");
+    assert_eq!(
+        zone_of(&s, ogre),
+        Some(ZoneType::Battlefield),
+        "third reanimates"
+    );
 }
 
 fn cycles_for(name: &str, land: &str) {
@@ -10657,7 +10671,10 @@ fn cycles_for(name: &str, land: &str) {
         .iter()
         .all(|c| s.game().state[*c].subtypes.iter().any(|t| t == land)));
     let found = offered[0];
-    choose(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == found));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == found),
+    );
     assert_eq!(zone_of(&s, found), Some(ZoneType::Hand), "{name}");
 }
 
@@ -10699,4 +10716,266 @@ fn wary_watchdog_surveils_entering_and_dying() {
     s.game_mut().scenario_refresh_priority().unwrap();
     s.pass_priority();
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+}
+
+fn plant_delirium(s: &mut Scenario) {
+    for card in ["Gray Ogre", "Forest", "Colossus Hammer", "Manifest Dread"] {
+        plant_in_graveyard(s, 0, card);
+    }
+}
+
+const DELIRIUM_FILLER: [&str; 4] = ["Gray Ogre", "Forest", "Colossus Hammer", "Manifest Dread"];
+
+fn stats(s: &Scenario, p: PermanentId) -> (i32, i32) {
+    let c = s.game().characteristics(p);
+    (c.power, c.toughness)
+}
+
+#[test]
+fn delirium_wickerfolk_and_centipede_gain_stats_only_with_four_card_types() {
+    for (name, base, boosted, keyword) in [
+        ("Spineseeker Centipede", (2, 1), (3, 3), Keyword::Vigilance),
+        ("Wildfire Wickerfolk", (3, 2), (4, 3), Keyword::Trample),
+    ] {
+        for delirium in [false, true] {
+            let mut s = five_color_unfunded_setup(&[
+                name,
+                DELIRIUM_FILLER[0],
+                DELIRIUM_FILLER[1],
+                DELIRIUM_FILLER[2],
+                DELIRIUM_FILLER[3],
+            ]);
+            let p = s.force_permanent_on_battlefield(0, name);
+            if delirium {
+                plant_delirium(&mut s);
+            }
+            assert_eq!(
+                stats(&s, p),
+                if delirium { boosted } else { base },
+                "{name}"
+            );
+            assert_eq!(keywords(&s, p).has(keyword), delirium, "{name}");
+        }
+    }
+}
+
+#[test]
+fn spineseeker_centipede_fetches_a_basic_land() {
+    let mut s = five_color_setup(&["Spineseeker Centipede", "Forest"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast(&mut s, "Spineseeker Centipede");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let before = hand(&s, 0).len();
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+#[test]
+fn the_swarmweaver_pumps_insects_and_spiders_with_delirium() {
+    for delirium in [false, true] {
+        let mut s = five_color_setup(&[
+            "The Swarmweaver",
+            DELIRIUM_FILLER[0],
+            DELIRIUM_FILLER[1],
+            DELIRIUM_FILLER[2],
+            DELIRIUM_FILLER[3],
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        if delirium {
+            plant_delirium(&mut s);
+        }
+        cast(&mut s, "The Swarmweaver");
+        settle(&mut s);
+        let weaver = permanent_named(&s, "The Swarmweaver");
+        let insects = s.battlefield_permanents_named(0, "Insect Token");
+        assert_eq!(insects.len(), 2);
+        assert_eq!(stats(&s, weaver), (2, 3), "the Scarecrow is not an Insect");
+        for i in insects {
+            assert_eq!(stats(&s, i), if delirium { (2, 2) } else { (1, 1) });
+            assert_eq!(keywords(&s, i).has(Keyword::Deathtouch), delirium);
+        }
+    }
+}
+
+#[test]
+fn shroudstomper_drains_two_and_draws_on_entering_and_attacking() {
+    let mut s = five_color_setup(&["Shroudstomper"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let (me, them, cards) = (s.life(0), s.life(1), hand(&s, 0).len());
+    cast(&mut s, "Shroudstomper");
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (me + 2, them - 2));
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+}
+
+#[test]
+fn the_wandering_rescuer_shields_other_tapped_creatures_only() {
+    let mut s = five_color_unfunded_setup(&["The Wandering Rescuer", "Gray Ogre", "Hill Giant"]);
+    let rescuer = s.force_permanent_on_battlefield(0, "The Wandering Rescuer");
+    let tapped_one = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let untapped = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.game_mut().state.permanents[tapped_one]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    s.game_mut().state.permanents[rescuer]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    assert!(keywords(&s, tapped_one).has(Keyword::Hexproof));
+    assert!(!keywords(&s, untapped).has(Keyword::Hexproof));
+    assert!(!keywords(&s, rescuer).has(Keyword::Hexproof));
+    assert!(keywords(&s, rescuer).has(Keyword::DoubleStrike));
+}
+
+#[test]
+fn tunnel_surveyor_creates_a_glimmer() {
+    let mut s = five_color_setup(&["Tunnel Surveyor"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast(&mut s, "Tunnel Surveyor");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Glimmer Token").len(), 1);
+}
+
+#[test]
+fn vicious_clown_pumps_only_for_small_entrants() {
+    for (entrant, pumped) in [("Gray Ogre", true), ("Hill Giant", false)] {
+        let mut s = five_color_setup(&["Vicious Clown", "Gray Ogre", "Hill Giant"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let clown = s.force_permanent_on_battlefield(0, "Vicious Clown");
+        cast(&mut s, entrant);
+        settle(&mut s);
+        assert_eq!(
+            stats(&s, clown),
+            if pumped { (4, 3) } else { (2, 3) },
+            "{entrant}"
+        );
+    }
+}
+
+#[test]
+fn valgavoths_faithful_returns_a_creature_card_at_sorcery_speed() {
+    let mut s = five_color_setup(&["Valgavoth's Faithful", "Gray Ogre"]);
+    let faithful = s.force_permanent_on_battlefield(0, "Valgavoth's Faithful");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "3B");
+    activate(&mut s, faithful, 0);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    settle(&mut s);
+    assert!(permanent_of(&s, ogre).is_some());
+    assert!(s.game().state.permanents[faithful].is_none());
+}
+
+#[test]
+fn vile_mutilator_sacrifices_nontoken_enchantment_then_creature() {
+    let mut s =
+        five_color_unfunded_setup(&["Vile Mutilator", "Gray Ogre", "Hill Giant", "Pacifism"]);
+    let token = s
+        .game_mut()
+        .create_token("token.glimmer", PlayerId(1))
+        .unwrap();
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let aura = s.force_permanent_on_battlefield(1, "Pacifism");
+    enter_unsettled(&mut s, "Vile Mutilator");
+    settle(&mut s);
+    assert!(s.game().state.permanents[aura].is_none());
+    assert!(s.game().state.permanents[giant].is_none());
+    assert!(
+        s.game().state.permanents[token].is_some(),
+        "tokens are ignored"
+    );
+}
+
+fn thresher_attack(top: &str, delirium: bool) -> (Scenario, ObjectId) {
+    let mut s = five_color_unfunded_setup(&[
+        "Wickerfolk Thresher",
+        "Forest",
+        "Gray Ogre",
+        "Hill Giant",
+        DELIRIUM_FILLER[2],
+        DELIRIUM_FILLER[3],
+    ]);
+    let thresher = s.force_permanent_on_battlefield(0, "Wickerfolk Thresher");
+    clear_summoning_sickness(&mut s, thresher);
+    if delirium {
+        plant_delirium(&mut s);
+    }
+    let top = pin_top(&mut s, &[top])[0];
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[thresher]);
+    (s, top)
+}
+
+#[test]
+fn wickerfolk_thresher_only_looks_with_delirium() {
+    let (mut s, top) = thresher_attack("Hill Giant", false);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
+}
+
+#[test]
+fn wickerfolk_thresher_puts_a_nonland_card_into_hand_unrevealed() {
+    let (mut s, top) = thresher_attack("Hill Giant", true);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Hand));
+}
+
+#[test]
+fn wickerfolk_thresher_may_put_a_land_onto_the_battlefield_untapped() {
+    let (mut s, top) = thresher_attack("Forest", true);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    let forest = permanent_of(&s, top).expect("Forest entered");
+    assert!(!tapped(&s, forest));
+}
+
+#[test]
+fn sawblade_skinripper_grows_by_sacrificing_another_creature() {
+    let mut s = five_color_unfunded_setup(&["Sawblade Skinripper", "Gray Ogre"]);
+    let ripper = s.force_permanent_on_battlefield(0, "Sawblade Skinripper");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, ripper, 0);
+    let o = card_of(&s, ogre);
+    select_card(&mut s, o);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ripper, CounterKind::PlusOnePlusOne), 1);
+    assert!(s.game().state.permanents[ogre].is_none());
+}
+
+#[test]
+fn sawblade_skinripper_deals_damage_equal_to_permanents_sacrificed_at_end_step() {
+    let mut s = five_color_unfunded_setup(&["Sawblade Skinripper", "Gray Ogre", "Hill Giant"]);
+    let ripper = s.force_permanent_on_battlefield(0, "Sawblade Skinripper");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.set_player_mana_pool(0, "4");
+    for victim in [ogre, giant] {
+        activate(&mut s, ripper, 0);
+        let v = card_of(&s, victim);
+        select_card(&mut s, v);
+        settle(&mut s);
+    }
+    let before = s.life(1);
+    s.advance_to_active_step(0, StepKind::End);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), before - 2);
+}
+
+#[test]
+fn sawblade_skinripper_stays_quiet_when_nothing_was_sacrificed() {
+    let mut s = five_color_unfunded_setup(&["Sawblade Skinripper"]);
+    s.force_permanent_on_battlefield(0, "Sawblade Skinripper");
+    let before = s.life(1);
+    s.advance_to_active_step(0, StepKind::End);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    assert_eq!(s.life(1), before);
 }

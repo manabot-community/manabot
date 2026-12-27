@@ -4569,6 +4569,58 @@
     "text_box": "Equipped creature gets +2/+0.\nWhenever equipped creature attacks, you may sacrifice a permanent other than that creature or this Equipment. If you do, draw a card.\nEquip {2}"
   },
   {
+    "key": "dsk.sawblade_skinripper",
+    "scryfall_id": "cbe51964-50d2-49b0-9c3c-81751dcbeade",
+    "name": "Sawblade Skinripper",
+    "mana_cost": "{1}{B}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Assassin"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "PermanentsSacrificed"},
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {"value": "TurnHistory", "who": "You", "count": "PermanentsSacrificed"},
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "cost": "Sacrifice",
+            "predicate": {"card_types_any": ["Creature", "Enchantment"]},
+            "another": true
+          }
+        ],
+        "mana_cost": "{2}",
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "Menace\n{2}, Sacrifice another creature or enchantment: Put a +1/+1 counter on this creature.\nAt the beginning of your end step, if you sacrificed one or more permanents this turn, this creature deals that much damage to any target."
+  },
+  {
     "key": "dsk.say_its_name",
     "scryfall_id": "94c58683-b5f2-4863-9562-6f6be1ec21fe",
     "name": "Say Its Name",
@@ -4883,6 +4935,35 @@
     "text_box": "Survival — At the beginning of your second main phase, if this creature is tapped, put a +1/+1 counter on target creature."
   },
   {
+    "key": "dsk.shroudstomper",
+    "scryfall_id": "53f746bf-0642-48db-835e-27a7fe369fef",
+    "name": "Shroudstomper",
+    "mana_cost": "{3}{W}{W}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {"effect": "LoseLife", "player": "EachOpponent", "amount": 2},
+            {"effect": "GainLife", "amount": 2},
+            {"effect": "DrawCards", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nWhenever this creature enters or attacks, each opponent loses 2 life. You gain 2 life and draw a card."
+  },
+  {
     "key": "dsk.silent_hallcreeper",
     "scryfall_id": "aac4f0cc-63be-4f08-956e-39839c9735ba",
     "name": "Silent Hallcreeper",
@@ -5023,6 +5104,58 @@
     ],
     "statics": [{"Ward": "Discard"}],
     "text_box": "Ward—Discard a card. (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player discards a card.)\nSwampcycling {2} ({2}, Discard this card: Search your library for a Swamp card, reveal it, put it into your hand, then shuffle.)"
+  },
+  {
+    "key": "dsk.spineseeker_centipede",
+    "scryfall_id": "b50d697c-8358-429b-8f79-7ad9d01a5edd",
+    "name": "Spineseeker Centipede",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Insect"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"supertype": "Basic", "card_type": "Land"},
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+            },
+            "property": "CardTypes",
+            "aggregate": "Distinct"
+          },
+          "op": "Ge",
+          "right": 4
+        },
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 2}},
+          {"AddKeywords": ["vigilance"]}
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, search your library for a basic land card, reveal it, put it into your hand, then shuffle.\nDelirium — This creature gets +1/+2 and has vigilance as long as there are four or more card types among cards in your graveyard."
   },
   {
     "key": "dsk.split_up",
@@ -5282,6 +5415,82 @@
     "text_box": "Haste\n{1}, {T}: Create a token that's a copy of another target creature you control, except it's a 1/1 red Balloon creature in addition to its other colors and types and it has flying and haste. Sacrifice it at the beginning of the next end step. Activate only as a sorcery."
   },
   {
+    "key": "dsk.the_swarmweaver",
+    "scryfall_id": "9b8fbdac-e3bb-4b6b-b210-febb23846c23",
+    "name": "The Swarmweaver",
+    "mana_cost": "{2}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Scarecrow"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.insect_1_1_bg_flying", "count": 2}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"subtypes_any": ["Insect", "Spider"], "card_type": "Creature"}
+          }
+        },
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+            },
+            "property": "CardTypes",
+            "aggregate": "Distinct"
+          },
+          "op": "Ge",
+          "right": 4
+        },
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {"AddKeywords": ["deathtouch"]}
+        ]
+      }
+    ],
+    "text_box": "When The Swarmweaver enters, create two 1/1 black and green Insect creature tokens with flying.\nDelirium — As long as there are four or more card types among cards in your graveyard, Insects and Spiders you control get +1/+1 and have deathtouch."
+  },
+  {
+    "key": "dsk.the_wandering_rescuer",
+    "scryfall_id": "42e3837d-0481-42cd-a7da-56b7e5cb1b7e",
+    "name": "The Wandering Rescuer",
+    "mana_cost": "{3}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Samurai", "Noble"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flash", "double_strike"],
+    "mana_assists": ["Convoke"],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"tapped": true, "card_type": "Creature"},
+            "another": true
+          }
+        },
+        "keywords": ["hexproof"]
+      }
+    ],
+    "text_box": "Flash\nConvoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nDouble strike\nOther tapped creatures you control have hexproof."
+  },
+  {
     "key": "dsk.thornspire_verge",
     "scryfall_id": "7e1cdc03-6faa-4138-9a52-caafbe34fb59",
     "name": "Thornspire Verge",
@@ -5484,6 +5693,25 @@
       }
     ],
     "text_box": "Choose two target creatures controlled by the same opponent. That player chooses one of those creatures. Trial of Agony deals 5 damage to that creature, and the other can't block this turn."
+  },
+  {
+    "key": "dsk.tunnel_surveyor",
+    "scryfall_id": "12ee2690-f464-4a38-81e1-6dd2053a3327",
+    "name": "Tunnel Surveyor",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Detective"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.glimmer", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, create a 1/1 white Glimmer enchantment creature token."
   },
   {
     "key": "dsk.turn_inside_out",
@@ -6035,6 +6263,39 @@
     "text_box": "Flying, lifelink\nWard—Sacrifice three nonland permanents.\nIf a card you didn't control would be put into an opponent's graveyard from anywhere, exile it instead.\nDuring your turn, you may play cards exiled with Valgavoth. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost."
   },
   {
+    "key": "dsk.valgavoths_faithful",
+    "scryfall_id": "25ef0c5b-4bcf-435f-b9bb-c8175c7b4257",
+    "name": "Valgavoth's Faithful",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{3}{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{3}{B}, Sacrifice this creature: Return target creature card from your graveyard to the battlefield. Activate only as a sorcery."
+  },
+  {
     "key": "dsk.valgavoths_lair",
     "scryfall_id": "65ff914e-3f3e-4b7a-b69d-73575b68fb8e",
     "name": "Valgavoth's Lair",
@@ -6167,6 +6428,41 @@
     "text_box": "Survival — At the beginning of your second main phase, if this creature is tapped, exile up to one target card from a graveyard.\nAs long as there are three or more cards exiled with this creature, it gets +3/+3 and has hexproof. (It can't be the target of spells or abilities your opponents control.)"
   },
   {
+    "key": "dsk.vicious_clown",
+    "scryfall_id": "12649f73-9d29-4eed-bc89-cc0d1a8969e3",
+    "name": "Vicious Clown",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Clown"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature", "max_power": 2},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever another creature you control with power 2 or less enters, this creature gets +2/+0 until end of turn."
+  },
+  {
     "key": "dsk.victor_valgavoths_seneschal",
     "scryfall_id": "1db4440e-0107-434d-9d8e-77a11bc0245a",
     "name": "Victor, Valgavoth's Seneschal",
@@ -6227,6 +6523,64 @@
       }
     ],
     "text_box": "Eerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, surveil 2 if this is the first time this ability has resolved this turn. If it's the second time, each opponent discards a card. If it's the third time, put a creature card from a graveyard onto the battlefield under your control."
+  },
+  {
+    "key": "dsk.vile_mutilator",
+    "scryfall_id": "383fe040-98bb-40f3-b809-48c429b83f47",
+    "name": "Vile Mutilator",
+    "mana_cost": "{5}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Demon"],
+    "power": 6,
+    "toughness": 5,
+    "keywords": ["flying", "trample"],
+    "additional_costs": [
+      {"Pay": {"cost": "Sacrifice", "predicate": {"card_types_any": ["Creature", "Enchantment"]}}}
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "none_of": [{"token": true}],
+                  "card_type": "Enchantment"
+                }
+              },
+              "own": true,
+              "chooser": "EachOpponent",
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Sacrifice", "who": "EachOpponent", "what": "Selected"}]
+            },
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "none_of": [{"token": true}],
+                  "card_type": "Creature"
+                }
+              },
+              "own": true,
+              "chooser": "EachOpponent",
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Sacrifice", "who": "EachOpponent", "what": "Selected"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice a creature or enchantment.\nFlying, trample\nWhen this creature enters, each opponent sacrifices a nontoken enchantment of their choice, then sacrifices a nontoken creature of their choice."
   },
   {
     "key": "dsk.violent_urge",
@@ -6421,6 +6775,109 @@
       }
     ],
     "text_box": "When this creature enters or dies, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "dsk.wickerfolk_thresher",
+    "scryfall_id": "b3a74892-20cd-47f7-b514-a4c7f14cca8b",
+    "name": "Wickerfolk Thresher",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Scarecrow"],
+    "power": 5,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Property",
+              "of": {
+                "select": "Each",
+                "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+              },
+              "property": "CardTypes",
+              "aggregate": "Distinct"
+            },
+            "op": "Ge",
+            "right": 4
+          },
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 1},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Matching",
+                        "of": "Selected",
+                        "predicate": {"card_type": "Land"}
+                      }
+                    },
+                    "op": "Gt",
+                    "right": 0
+                  },
+                  "then": [
+                    {
+                      "effect": "ChooseOne",
+                      "options": [
+                        [{"effect": "Move", "what": "Selected", "to": "Battlefield"}],
+                        [{"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"}]
+                      ]
+                    }
+                  ],
+                  "otherwise": [
+                    {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Delirium — Whenever this creature attacks, if there are four or more card types among cards in your graveyard, look at the top card of your library. If it's a land card, you may put it onto the battlefield. If you don't put the card onto the battlefield, put it into your hand."
+  },
+  {
+    "key": "dsk.wildfire_wickerfolk",
+    "scryfall_id": "7c7fbc6e-09c6-4f0e-92e2-766aae950b3d",
+    "name": "Wildfire Wickerfolk",
+    "mana_cost": "{R}{G}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Scarecrow"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["haste"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+            },
+            "property": "CardTypes",
+            "aggregate": "Distinct"
+          },
+          "op": "Ge",
+          "right": 4
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}, {"AddKeywords": ["trample"]}]
+      }
+    ],
+    "text_box": "Haste\nDelirium — This creature gets +1/+1 and has trample as long as there are four or more card types among cards in your graveyard."
   },
   {
     "key": "dsk.winters_intervention",
