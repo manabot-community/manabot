@@ -2771,7 +2771,7 @@ fn feather_tracks_the_new_target_when_recasting_from_exile() {
             exiled,
             PlayerId(0),
             PlayDuration::ThisTurn,
-            Default::default(),
+            managym::state::permission::PlayTerms::default(),
         ));
         cast_card(&mut s, exiled);
         if own {

@@ -31,9 +31,10 @@ use crate::{
     state::{
         ability::{
             DamageRecipientFilter, DelayedExpiry, DelayedFrequency, Effect, Per,
-            PlayerControlDuration, Program, TriggerCarrier, TriggerCondition, TriggerRuleBody,
-            TriggerSubject,
+            PlayerControlDuration, Program, TriggerCarrier, TriggerCondition, TriggerRule,
+            TriggerRuleBody, TriggerSubject,
         },
+        bound_program::BoundProgram,
         game_object::{ObjectId, PlayerId, PublicId, Target},
         mana::ManaCost,
         stack_object::StackObject,
@@ -335,6 +336,28 @@ struct FramePrograms<'a> {
 }
 
 impl<'a> FramePrograms<'a> {
+    fn write_trigger(
+        &mut self,
+        rule: TriggerRule<'a>,
+        bound: Option<&'a BoundProgram>,
+        frames: &[ContinuationFrame],
+        next: &mut ContinuationFrame,
+    ) {
+        match (
+            rule.intervening_if,
+            bound.map(BoundProgram::segments),
+            rule.program,
+        ) {
+            (None, Some([segment]), _) => self.write(segment.effects(), frames, next),
+            (None, None, Program::Effects(effects)) => self.write(effects, frames, next),
+            _ => {
+                let projection = ProgramProjection::of_trigger(&rule.shown(bound));
+                next.program = projection.tokens;
+                next.program_description = projection.description;
+            }
+        }
+    }
+
     fn write(
         &mut self,
         effects: &'a [Effect],
@@ -928,10 +951,13 @@ impl Game {
                     // during division. The announcement frame carries each target's clause.
                     frame.active_clause = Some(trigger.bound.clause_count());
                 }
-                if let Some(body) = self.pending_trigger_program(trigger) {
-                    let projection = ProgramProjection::of_trigger(&body);
-                    frame.program = projection.tokens;
-                    frame.program_description = projection.description;
+                if let Some(rule) = self.pending_trigger_program(trigger) {
+                    programs.write_trigger(
+                        rule,
+                        trigger.modes_chosen.then_some(&trigger.bound),
+                        frames,
+                        &mut frame,
+                    );
                 }
                 frames.push(frame);
             }
@@ -988,10 +1014,8 @@ impl Game {
             }
             StackObject::TriggeredAbility(ability) => {
                 frame.kind = kind::TRIGGERED_ABILITY;
-                if let Some(body) = crate::flow::resolution::stacked_trigger_program(ability) {
-                    let projection = ProgramProjection::of_trigger(&body);
-                    frame.program = projection.tokens;
-                    frame.program_description = projection.description;
+                if let Some(rule) = crate::flow::resolution::stacked_trigger_program(ability) {
+                    programs.write_trigger(rule, Some(&ability.bound), frames, &mut frame);
                 }
             }
         }
@@ -1218,6 +1242,53 @@ mod tests {
         state::payment::How,
         state::permission::PlayCost,
     };
+
+    #[test]
+    fn trigger_rows_preserve_context_conditions_and_chosen_modes() {
+        use std::sync::Arc;
+
+        use crate::state::ability::{Condition, InlineTrigger, Modes};
+
+        let gain = InlineTrigger::new(TriggerCarrier::Delayed, vec![Effect::gain_life(1)]);
+        let other = InlineTrigger::new(TriggerCarrier::Delayed, vec![Effect::gain_life(2)]);
+        let mut conditional = other.clone();
+        conditional.body.intervening_if = Some(Condition::YourTurn);
+        let modal = InlineTrigger::new(
+            TriggerCarrier::Delayed,
+            Program::Modes(Box::new(Modes {
+                modes: vec![vec![Effect::gain_life(3)], vec![Effect::gain_life(4)]],
+                ..Default::default()
+            })),
+        );
+        let gain = Arc::new(gain);
+        let modal = Arc::new(modal);
+        let bound_gain = BoundProgram::inline_trigger(&gain, &[]).unwrap();
+        let bound_modal = BoundProgram::inline_trigger(&modal, &[1]).unwrap();
+        let no_modes = BoundProgram::inline_trigger(&modal, &[]).unwrap();
+        let rows = [
+            (gain.rule(), None),
+            (gain.rule(), Some(&bound_gain)),
+            (other.rule(), None),
+            (conditional.rule(), None),
+            (modal.rule(), None),
+            (modal.rule(), Some(&bound_modal)),
+            (modal.rule(), Some(&no_modes)),
+        ];
+        let mut programs = FramePrograms::default();
+        let mut frames = Vec::new();
+        for (index, (rule, bound)) in rows.into_iter().enumerate() {
+            let mut frame = ContinuationFrame {
+                triggering_amount: index as i32,
+                ..Default::default()
+            };
+            programs.write_trigger(rule, bound, &frames, &mut frame);
+            let expected = ProgramProjection::of_trigger(&rule.shown(bound));
+            assert_eq!(frame.program, expected.tokens);
+            assert_eq!(frame.program_description, expected.description);
+            assert_eq!(frame.triggering_amount, index as i32);
+            frames.push(frame);
+        }
+    }
 
     #[test]
     fn nested_resolution_rows_keep_their_own_program_and_context() {

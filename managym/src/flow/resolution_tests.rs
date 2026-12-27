@@ -8283,10 +8283,11 @@ fn end_turn_resumes_its_state_based_check_before_cleanup() {
         Effect::exile_top_to_play(1, crate::state::permission::PlayDuration::ThisTurn),
     );
     game.run_frame(grant_frame);
-    let playable = game
-        .exile_playable_objects(player, &game.layer_board().play_rules[player.0])
-        .next()
-        .unwrap();
+    let [grant] = game.state.cast_permissions.grants.as_slice() else {
+        panic!("expected one this-turn grant");
+    };
+    let playable = grant.object;
+    assert_eq!(game.state.zones.zone_of(playable), Some(ZoneType::Exile));
     game.resolve_top_of_stack();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     assert_eq!(

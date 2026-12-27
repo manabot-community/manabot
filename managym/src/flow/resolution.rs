@@ -323,9 +323,9 @@ pub(crate) fn stacked_trigger_reads(trigger: &TriggeredAbilityOnStack) -> Contex
 /// The program a catalog join and the projected mode cannot recover.
 pub(crate) fn stacked_trigger_program(
     trigger: &TriggeredAbilityOnStack,
-) -> Option<crate::state::ability::TriggerRuleBody> {
+) -> Option<TriggerRule<'_>> {
     let rule = stacked_trigger_rule(trigger);
-    stacked_trigger_needs_program(trigger, rule).then(|| rule.shown(Some(&trigger.bound)))
+    stacked_trigger_needs_program(trigger, rule).then_some(rule)
 }
 
 fn stacked_trigger_needs_program(trigger: &TriggeredAbilityOnStack, rule: TriggerRule<'_>) -> bool {
@@ -959,6 +959,23 @@ impl ValueEnv for GameValueEnv<'_> {
                         .filter_map(|object| paid_property(object, *how)),
                 ),
             ),
+            // "the chosen or revealed creature's power": each member is read
+            // where it paid (CR 608.2h).
+            ObjectSelector::Union(members)
+                if members
+                    .iter()
+                    .all(|member| matches!(member, ObjectSelector::Paid(_))) =>
+            {
+                let spent = &self.frame?.spent;
+                Some(aggregate.properties(members.iter().flat_map(|member| {
+                    let ObjectSelector::Paid(how) = member else {
+                        unreachable!("guarded to Paid members")
+                    };
+                    spent
+                        .referred_as(*how)
+                        .filter_map(move |object| paid_property(object, *how))
+                })))
+            }
             ObjectSelector::PaidToward(toward) => Some(
                 aggregate.properties(
                     self.frame?
@@ -1032,6 +1049,28 @@ impl ValueEnv for GameValueEnv<'_> {
             return Some(i32::from(
                 zone.is_none() && self.matches_affected(of, printing, mana_value),
             ));
+        }
+        // Count the discard even after its arrival has left (CR 608.2h).
+        // Zone-specific selections still require a live card.
+        if let ObjectSelector::Matching {
+            of: paid,
+            predicate,
+            in_zone: None,
+            owned_by: Actor::AnyPlayer,
+            controlled_by: Actor::AnyPlayer,
+        } = of
+        {
+            if zone.is_none() && **paid == ObjectSelector::Paid(How::Discarded) {
+                let discarded = self.frame?.spent.referred_as(How::Discarded);
+                return Some(
+                    discarded
+                        .filter(|&card| {
+                            let object = self.game.state.paid_discard(card).unwrap_or(card);
+                            self.matches(object, predicate)
+                        })
+                        .count() as i32,
+                );
+            }
         }
         let mut count = 0;
         self.for_each_object(of, |object, _| {
@@ -5664,6 +5703,17 @@ impl Game {
                 let group = terms
                     .one_of
                     .then(|| self.state.cast_permissions.next_group());
+                let reads_source = terms
+                    .condition
+                    .as_ref()
+                    .is_some_and(|c| !c.needs().fits(ValueNeeds::default()));
+                let source = match until {
+                    PlayDuration::WhileControllingSource
+                    | PlayDuration::WhileSourceOnBattlefield
+                    | PlayDuration::WhileSourceFunctions => frame.source_ref(),
+                    _ => frame.source_ref().filter(|_| reads_source),
+                };
+                let terms = Arc::new((**terms).clone());
                 for object in self.select(what, frame) {
                     if self.state.card_of(object).is_none() {
                         continue;
@@ -5675,22 +5725,13 @@ impl Game {
                     {
                         continue;
                     }
-                    let reads_source = terms
-                        .condition
-                        .as_ref()
-                        .is_some_and(|c| !c.needs().fits(ValueNeeds::default()));
                     let grant = PlayGrant {
                         origin,
                         group,
                         keyword: *keyword,
                         expires_on_turn_of: (*until == PlayDuration::UntilYourNextTurn)
                             .then_some(frame.controller),
-                        source: match until {
-                            PlayDuration::WhileControllingSource
-                            | PlayDuration::WhileSourceOnBattlefield
-                            | PlayDuration::WhileSourceFunctions => frame.source_ref(),
-                            _ => frame.source_ref().filter(|_| reads_source),
-                        },
+                        source,
                         ..self.bind_play_grant(
                             object,
                             if *to_owner {
@@ -5699,7 +5740,7 @@ impl Game {
                                 frame.controller
                             },
                             *until,
-                            (**terms).clone(),
+                            Arc::clone(&terms),
                         )
                     };
                     self.state.cast_permissions_mut().grant(grant);

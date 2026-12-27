@@ -1942,6 +1942,7 @@ pub(crate) fn contribution_phrase(
         How::Discarded => "discarded",
         How::Returned => "returned",
         How::Beheld => "beheld",
+        How::Revealed => "revealed",
         How::Chosen => "chosen",
         How::Blighted => "blighted",
         How::Exerted => "exerted",

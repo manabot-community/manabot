@@ -3259,6 +3259,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
         &[
             "Alchemist's Gambit",
             "Coalstoke Gearhulk",
+            "Come Back Wrong",
             "Dragonhawk, Fate's Tempest",
             "Esper Terra",
             "Esper Terra",
@@ -3315,6 +3316,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Thunder of Unity",
             "Thunder of Unity",
             "Wall of Tears",
+            "Waltz of Rage",
         ],
     ),
     (9, &["Pyre Rhymer"]),

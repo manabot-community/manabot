@@ -2256,6 +2256,7 @@ impl Game {
             }
             CostComponent::Reveal(_) => {
                 self.reveal_hand_cards(player, &[object]);
+                receipt.contribute(object, How::Revealed, Toward::Printed);
                 true
             }
             CostComponent::Behold {
@@ -5016,6 +5017,7 @@ impl Game {
                                 How::Beheld
                                 | How::Blighted
                                 | How::Chosen
+                                | How::Revealed
                                 | How::Unattached
                                 | How::CounterRemoved(_) => {
                                     unreachable!("not a source cost")
