@@ -1583,6 +1583,9 @@ impl Game {
 
     #[inline]
     pub(super) fn library_top_access_for(&self, owner: PlayerId) -> LibraryTopAccess {
+        if !self.may_have_board_feature(BoardFeature::Visibility) {
+            return LibraryTopAccess::Hidden;
+        }
         self.visible_library_top_access(
             owner,
             self.with_layer_board(|board| board.play_rules[owner.0].library_top),

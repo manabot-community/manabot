@@ -718,6 +718,88 @@ fn known_decklist_keeps_a_printing_after_its_capture_expires() {
 }
 
 #[test]
+fn simultaneous_cloaks_keep_evidence_learned_between_arrivals() {
+    for (holder, permanent, visible) in [
+        (OWNER, None, false),
+        (VIEWER, None, true),
+        (OWNER, Some("Found Footage"), true),
+        (OWNER, Some("Authority of the Consuls"), false),
+    ] {
+        let mut setup = GameSetup::from(vec![
+            PlayerConfig::new(
+                "viewer",
+                counts(&[
+                    ("Forest", 28),
+                    ("Found Footage", 1),
+                    ("Authority of the Consuls", 1),
+                ]),
+            ),
+            PlayerConfig::new("owner", counts(&[("Island", 30)])),
+        ]);
+        setup.decklists = DecklistDisclosure::Closed.into();
+        let mut game = Game::new(setup, 7, false);
+        game.keep_opening_hands();
+        if let Some(name) = permanent {
+            game.scenario_force_battlefield(VIEWER, name, true).unwrap();
+            game.scenario_refresh_priority().unwrap();
+        }
+        let cards = [(); 2].map(|_| {
+            let top = game.library_from_top(OWNER).next().unwrap();
+            exile_card(&mut game, top, true)
+        });
+        assert!(main(&game).is_empty());
+        let mut single = game.clone();
+        for card in cards {
+            single.cloak(card, holder);
+        }
+        let moves = cards.map(|card| {
+            game.zone_move_proposal(
+                card,
+                ZoneType::Battlefield,
+                ZoneEntry {
+                    controller: Some(holder),
+                    face: EntryFace::Cloaked,
+                    ..Default::default()
+                },
+            )
+        });
+        let batch = game.event_batch(EventBinding::None, moves);
+        game.complete_immediate_batch(batch).unwrap();
+
+        // Before refresh only the second departure can have recorded the first
+        // cloak. A live view alone would conceal a missing ledger update.
+        for seat in [OWNER, VIEWER] {
+            let seen = |g: &Game| {
+                g.seen
+                    .as_ref()
+                    .map(|ledger| ledger[seat.0].main.clone())
+                    .unwrap_or_default()
+            };
+            assert_eq!(seen(&game), seen(&single), "{holder:?} {permanent:?}");
+        }
+        assert_eq!(
+            main(&game),
+            if visible {
+                counts(&[("Island", 2)])
+            } else {
+                counts(&[])
+            }
+        );
+        if permanent == Some("Authority of the Consuls") {
+            assert_eq!(
+                game.state
+                    .permanents
+                    .iter()
+                    .flatten()
+                    .filter(|p| p.controller == OWNER && p.tapped)
+                    .count(),
+                2
+            );
+        }
+    }
+}
+
+#[test]
 fn exile_returns_preserve_seen_copies_across_public_moves_and_shuffles() {
     for telepathy in [false, true] {
         let mut setup = GameSetup::from(vec![

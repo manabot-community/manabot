@@ -5676,7 +5676,13 @@ fn expose_the_culprit_cloaks_hide_which_creature_is_which_from_opponents() {
         let mut expected = cards.map(|object| s.game().state[object].definition_id.0 as i32);
         cast_expose_cloak_mode(&mut s);
         let before = [0, 1].map(|seat| library(&s, seat));
-        select_for_cloak(&mut s, &cards);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, cards[0]);
+        let last = crate::support::play::selection_command(&s, cards[1]);
+        s.assert_exact_restore(|s| {
+            s.game_mut().execute_semantic_command(&last).unwrap();
+            settle(s);
+        });
         assert_eq!([0, 1].map(|seat| library(&s, seat)), before);
 
         let views = [0, 1].map(|seat| Observation::for_player(s.game(), PlayerId(seat)));

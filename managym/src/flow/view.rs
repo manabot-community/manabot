@@ -462,6 +462,9 @@ impl<'a> View<'a> {
     }
 
     pub(super) fn reveals_opponent_hand(&self) -> bool {
+        if !self.game.may_have_board_feature(BoardFeature::Visibility) {
+            return false;
+        }
         self.game
             .player_has(self.viewer, &Modification::SeesOpponentsHands)
             || self.game.player_has(
