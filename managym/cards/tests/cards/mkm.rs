@@ -5745,6 +5745,26 @@ mod kaya_exile_batch {
         assert_eq!(pt(&s, spirit), (1, 1), "reverts to the Spirit");
     }
 
+    /// A batch made only of my token still triggers: a token is put into
+    /// exile before it ceases to exist (CR 111.7).
+    #[test]
+    fn token_only_exile_triggers_for_my_token() {
+        let mut s = five_color_setup(&[KAYA, "Hill Giant"]);
+        let kaya = planeswalker_with_loyalty(&mut s, KAYA, 3);
+        let victim = token(&mut s);
+        let other = token(&mut s);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        activate(&mut s, kaya, 2);
+        assert!(s.choose_target(Target::Permanent(victim)));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        resolve_top(&mut s);
+        assert!(
+            s.choose_target(Target::Permanent(other)),
+            "{}",
+            stack_text(&s)
+        );
+    }
+
     /// +2: a creature card of mine exiled from a graveyard triggers; theirs does not.
     #[test]
     fn graveyard_exile_triggers_only_for_my_creature_cards() {
