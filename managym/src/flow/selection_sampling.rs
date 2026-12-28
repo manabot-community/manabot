@@ -317,15 +317,9 @@ impl HiddenCommitments {
             .collect()
     }
 
-    /// `owner`'s cards this viewer cannot see; see [`View::unseen_objects`].
-    pub(crate) fn unseen_objects(&self, game: &Game, owner: PlayerId) -> Vec<ObjectId> {
-        game.view_for_seat(self.viewer)
-            .unseen_with_pins(owner, &self.pinned)
-    }
-
-    pub(crate) fn hidden_slots(&self, game: &Game, owner: PlayerId) -> HiddenSlots {
-        game.view_for_seat(self.viewer)
-            .hidden_slots(owner, &self.pinned)
+    /// Keep the original pins even when reading a redealt branch.
+    pub(crate) fn unseen_objects(&self, view: &View<'_>, owner: PlayerId) -> Vec<ObjectId> {
+        view.unseen_with_pins(owner, &self.pinned)
     }
 }
 
@@ -771,12 +765,10 @@ impl Game {
     ) -> Vec<HiddenAllocation> {
         let owner = PlayerId(1 - commitments.viewer.0);
         let mut pool = BTreeMap::<String, Vec<ObjectId>>::new();
-        let mut unseen = commitments.unseen_objects(self, owner);
+        let view = self.view_for_seat(commitments.viewer);
+        let mut unseen = commitments.unseen_objects(&view, owner);
         let original = unseen.clone();
-        let Some(reserved) = self
-            .view_for_seat(commitments.viewer)
-            .reserve_library_facts(owner, &mut unseen, commitments)
-        else {
+        let Some(reserved) = view.reserve_library_facts(owner, &mut unseen, commitments) else {
             return Vec::new();
         };
         let inspections = &commitments.inspections;
@@ -957,7 +949,8 @@ impl Game {
         let owner = PlayerId(1 - viewer.0);
         let hand = self.state.zones.zone_objects(ZoneType::Hand, owner);
         let library: Vec<_> = self.library_from_top(owner).collect();
-        let mut pool = commitments.unseen_objects(self, owner);
+        let view = self.view_for_seat(viewer);
+        let mut pool = commitments.unseen_objects(&view, owner);
         pool.extend(
             library
                 .iter()
@@ -970,7 +963,7 @@ impl Game {
             .filter(|object| !commitments.pins(*object))
             .collect();
         let mut slots = Vec::with_capacity(pool.len());
-        let mut hand_minima = self.state.knowledge.known_hand[owner.0].clone();
+        let mut hand_minima = view.known_hand(owner).clone();
         for object in hand
             .iter()
             .copied()
@@ -1010,10 +1003,8 @@ impl Game {
             });
         }
 
-        let library_facts = self.view_for_seat(viewer).library_deal_facts(owner);
-        let inspected = self
-            .view_for_seat(viewer)
-            .inspects_zone(owner, ZoneType::Library);
+        let library_facts = view.library_deal_facts(owner);
+        let inspected = view.inspects_zone(owner, ZoneType::Library);
         for (rank, &original) in library.iter().enumerate() {
             let eligible = match library_facts.get(&rank) {
                 _ if inspected => vec![original],
@@ -1039,7 +1030,7 @@ impl Game {
             });
         }
 
-        let hidden = commitments.hidden_slots(self, owner);
+        let hidden = view.hidden_slots(owner, commitments);
         let foretold = hidden.foretold.len();
         let morphs = hidden.morphs.len();
         if slots.len() + foretold + morphs > pool.len() {
@@ -1660,6 +1651,7 @@ impl<'a> View<'a> {
     fn selection_hidden(&self, source: &ZoneSelection) -> bool {
         matches!(source.zone, ZoneType::Hand | ZoneType::Library) && !self.shares(source.owner)
     }
+
     pub(super) fn unseen_with_pins(&self, owner: PlayerId, pinned: &[ObjectId]) -> Vec<ObjectId> {
         let zones: &[ZoneType] = if owner == self.viewer {
             &[ZoneType::Library]
@@ -1671,6 +1663,7 @@ impl<'a> View<'a> {
             .map(|&zone| self.game.state.zones.size(zone, owner))
             .sum();
         let mut objects = Vec::with_capacity(size);
+        let unpinned = |object: &ObjectId| pinned.binary_search(object).is_err();
         for &zone in zones {
             let entries = self
                 .game
@@ -1680,12 +1673,11 @@ impl<'a> View<'a> {
                 .iter()
                 .copied();
             if zone == ZoneType::Library && !pinned.is_empty() {
-                objects.extend(entries.filter(|object| !pinned.contains(object)));
+                objects.extend(entries.filter(unpinned));
             } else {
                 objects.extend(entries);
             }
         }
-        let unpinned = |object: &ObjectId| pinned.binary_search(object).is_err();
         objects.extend(
             self.hidden_face_down_exile(owner)
                 .into_iter()
@@ -1745,8 +1737,12 @@ impl<'a> View<'a> {
             .filter_map(|(object, cast)| (!cast).then_some(object))
     }
 
-    fn hidden_slots(&self, owner: PlayerId, pinned: &[ObjectId]) -> HiddenSlots {
-        let unpinned = |object: &ObjectId| pinned.binary_search(object).is_err();
+    pub(crate) fn hidden_slots(
+        &self,
+        owner: PlayerId,
+        commitments: &HiddenCommitments,
+    ) -> HiddenSlots {
+        let unpinned = |object: &ObjectId| !commitments.pins(*object);
         let (foretold, face_down_exile) = self
             .hidden_face_down_exile(owner)
             .into_iter()

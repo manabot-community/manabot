@@ -371,6 +371,52 @@ fn foretell_bearer_names() -> Vec<String> {
 }
 
 impl View<'_> {
+    fn deal_hypothesis(
+        &self,
+        known: &KnownDecklist,
+        deck: &Deck,
+        seed: u64,
+        visible: &VisibleDeck,
+    ) -> Result<Game, HypothesisError> {
+        let viewer = self.viewer;
+        let commitments = self.hidden_commitments();
+        let mut branch = self.game.clone();
+        let viewer_chooses = !self.game.is_game_over()
+            && self.game.action_space().and_then(|space| space.player) == Some(viewer);
+        let frame = viewer_chooses
+            .then(|| self.decision_frame(None))
+            .transpose()
+            .map_err(|error| AgentError(error.to_string()))?;
+        visible.rewrite(&mut branch, known, deck, seed)?;
+        if !branch.hidden_commitments_feasible(&commitments) {
+            return Err(HypothesisError::InfeasibleHypothesis);
+        }
+        branch.scrub_hypothesis(
+            known,
+            frame.as_ref().map(|frame| frame.fingerprint.as_str()),
+            seed,
+        );
+        branch
+            .determinize_with_commitments(viewer, &commitments, mix_seed(seed, 1))
+            .map_err(|SamplingExhausted| HypothesisError::SamplingExhausted)?;
+        let view = branch.view_for_seat(viewer);
+        let identity = view
+            .observation_identity()
+            .map_err(|error| AgentError(error.to_string()))?;
+        let mut expected_identity = known.source_observation.clone();
+        if !self.game.is_game_over() && !viewer_chooses {
+            expected_identity.revision += 1;
+        }
+        if identity != expected_identity
+            || !view.library_knowledge_holds()
+            || !branch.hand_knowledge_holds(known.opponent)
+            || (viewer_chooses && view.decision_frame(None).ok() != frame)
+        {
+            return Err(HypothesisError::InfeasibleHypothesis);
+        }
+        Ok(branch)
+    }
+
     fn seen(&self) -> Option<&SeenLedger> {
         self.game.seen.as_ref().map(|seen| &seen[self.viewer.0])
     }
@@ -392,10 +438,9 @@ impl KnownDecklist {
         let (game, viewer) = (view.game, view.viewer);
         let opponent = game.next_player(viewer);
         let player = &game.state.players[opponent.0];
-        let viewer_hash = game
-            .semantic_viewer_state_hash(viewer)
+        let source_observation = view
+            .observation_identity()
             .map_err(|error| AgentError(error.to_string()))?;
-        let source_observation = game.observation_identity(viewer, viewer_hash);
         let (main, mut sideboard) = known_counts(view, evidence);
         if let Some(definition) = game.outside_companion_definition(opponent) {
             *sideboard.entry(definition).or_default() += 1;
@@ -652,11 +697,9 @@ impl Game {
             )
             .into());
         }
-        if known.viewer.0 > 1 {
-            return Err(HypothesisError::StaleSource);
-        }
-        let opponent = PlayerId(1 - known.viewer.0);
-        let view = self.view_for_seat(known.viewer);
+        let view = self
+            .view(known.viewer)
+            .map_err(|_| HypothesisError::StaleSource)?;
         let evidence = DeckEvidence::read(&view, &[]);
         if *known != KnownDecklist::from_evidence(&view, &evidence)? {
             return Err(HypothesisError::StaleSource);
@@ -664,63 +707,8 @@ impl Game {
         view.require_visible_non_deck_inputs()?;
         view.require_sampleable_prompt()?;
         known.admit(self, deck)?;
-        let visible = VisibleDeck::new(self, opponent, evidence);
-        self.deal_hypothesis(known, deck, seed, &visible)
-    }
-
-    fn deal_hypothesis(
-        &self,
-        known: &KnownDecklist,
-        deck: &Deck,
-        seed: u64,
-        visible: &VisibleDeck,
-    ) -> Result<Self, HypothesisError> {
-        let viewer = known.viewer;
-        let commitments = self.view_for_seat(viewer).hidden_commitments();
-        let mut branch = self.clone();
-        let viewer_chooses = !self.is_game_over()
-            && self.action_space().and_then(|space| space.player) == Some(viewer);
-        let frame = viewer_chooses.then(|| {
-            self.clone()
-                .semantic_decision_frame()
-                .expect("active chooser")
-        });
-        visible.rewrite(&mut branch, known, deck, seed)?;
-        if !branch.hidden_commitments_feasible(&commitments) {
-            return Err(HypothesisError::InfeasibleHypothesis);
-        }
-        branch.scrub_hypothesis(
-            known,
-            frame.as_ref().map(|frame| frame.fingerprint.as_str()),
-            seed,
-        );
-        branch
-            .determinize_with_commitments(viewer, &commitments, mix_seed(seed, 1))
-            .map_err(|SamplingExhausted| HypothesisError::SamplingExhausted)?;
-        let viewer_hash = branch
-            .semantic_viewer_state_hash(viewer)
-            .map_err(|error| AgentError(error.to_string()))?;
-        let identity = branch.observation_identity(viewer, viewer_hash);
-        let mut expected_identity = known.source_observation.clone();
-        if !self.is_game_over() && !viewer_chooses {
-            expected_identity.revision += 1;
-        }
-        if identity != expected_identity
-            || !branch.view_for_seat(viewer).library_knowledge_holds()
-            || !branch.hand_knowledge_holds(known.opponent)
-            || frame.as_ref().is_some_and(|before| {
-                branch
-                    .clone()
-                    .semantic_decision_frame()
-                    .map_or(true, |after| {
-                        after.fingerprint != before.fingerprint
-                            || after.object_candidates != before.object_candidates
-                    })
-            })
-        {
-            return Err(HypothesisError::InfeasibleHypothesis);
-        }
-        Ok(branch)
+        let visible = VisibleDeck::new(self, known.opponent, evidence);
+        view.deal_hypothesis(known, deck, seed, &visible)
     }
 
     fn scrub_hypothesis(&mut self, known: &KnownDecklist, fingerprint: Option<&str>, seed: u64) {
@@ -795,12 +783,13 @@ impl Game {
         deck: &Deck,
         seed: u64,
     ) -> Result<Self, HypothesisError> {
-        let evidence = DeckEvidence::read(&self.view(known.viewer)?, &[]);
+        let view = self.view(known.viewer)?;
+        let evidence = DeckEvidence::read(&view, &[]);
         let mut visible = VisibleDeck::new(self, known.opponent, evidence);
         visible
             .hidden
             .sort_by_key(|object| self.state[*object].retained_base().0);
-        self.deal_hypothesis(known, deck, seed, &visible)
+        view.deal_hypothesis(known, deck, seed, &visible)
     }
 }
 

@@ -4359,11 +4359,9 @@ fn hypothesize_decklist_matching_detects_a_foretold_and_selected_copy_conflict()
     ));
     let mut branch = source.hypothesize_decklist(&known, &deck(2), 2).unwrap();
     checked_command(&mut branch, Action::Decline { player: owner });
+    let view = branch.view_for_seat(viewer);
     assert_eq!(
-        branch
-            .view_for_seat(viewer)
-            .hidden_commitments()
-            .hidden_slots(&branch, owner)
+        view.hidden_slots(owner, &view.hidden_commitments())
             .exile_counts(),
         (1, 0)
     );
@@ -7026,11 +7024,9 @@ fn hidden_selection_foretold_measure_preserves_every_committed_slot() {
             }
             checked_command(&mut branch, Action::Decline { player });
             assert_eq!(branch.state.zones.size(ZoneType::Hand, player), 2);
+            let view = branch.view_for_seat(viewer);
             assert_eq!(
-                branch
-                    .view_for_seat(viewer)
-                    .hidden_commitments()
-                    .hidden_slots(&branch, player)
+                view.hidden_slots(player, &view.hidden_commitments())
                     .exile_counts(),
                 (2, 0)
             );
@@ -9047,11 +9043,9 @@ fn foretold_and_manifest_slots_fill_without_prefix_bias() {
         .filter(|seed| {
             let mut sampled = root.clone();
             sampled.determinize(viewer, *seed).unwrap();
+            let view = sampled.view_for_seat(viewer);
             assert_eq!(
-                sampled
-                    .view_for_seat(viewer)
-                    .hidden_commitments()
-                    .hidden_slots(&sampled, player)
+                view.hidden_slots(player, &view.hidden_commitments())
                     .exile_counts()
                     .0,
                 1

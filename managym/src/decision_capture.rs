@@ -57,7 +57,7 @@ impl Game {
             ));
         }
         let view = self.semantic_view(viewer)?;
-        let (observation, mut agent) = self.semantic_observation_with_input(&view)?;
+        let (observation, mut agent) = view.semantic_observation_with_input()?;
         if observation.decision.is_none() {
             return Err(SemanticError::NoActiveDecision);
         }

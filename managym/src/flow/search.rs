@@ -227,7 +227,7 @@ impl Game {
         rng: &mut impl Rng,
     ) {
         let view = self.view_for_seat(commitments.viewer);
-        let slots = commitments.hidden_slots(self, owner);
+        let slots = view.hidden_slots(owner, commitments);
         let known_hand = view.sees_entire_hand(owner);
         let library_only = known_hand && slots.len() == 0;
         if library_only

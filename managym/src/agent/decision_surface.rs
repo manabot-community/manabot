@@ -196,36 +196,23 @@ impl std::fmt::Display for DecisionSurfaceError {
 
 impl std::error::Error for DecisionSurfaceError {}
 
-impl Game {
+impl View<'_> {
     /// Resolve the object addresses recorded by decision schema version 8.
     /// Invalid or constrained prompts issue no bindings.
     pub(crate) fn object_candidate_bindings(
         &self,
-        visible: &View<'_>,
-    ) -> Vec<ObjectCandidateBinding> {
-        self.try_object_candidate_bindings(visible)
-            .unwrap_or_default()
-    }
-
-    fn try_object_candidate_bindings(
-        &self,
-        visible: &View<'_>,
+        space: &ActionSpace,
     ) -> Option<Vec<ObjectCandidateBinding>> {
-        if self.is_game_over() {
-            return None;
-        }
-        let space = self.action_space()?;
-        let viewer = space.player?;
-        wire_player_id(viewer).ok()?;
+        let game = self.game;
         match space.kind {
-            ActionSpaceKind::Priority => self.priority_candidate_bindings(&space.actions, visible),
-            ActionSpaceKind::DeclareAttacker if !self.attacker_declaration_is_constrained() => {
-                let (player, attackers) = self.current_attacker_declaration().ok()?;
-                let defenders: Vec<_> = self.declaration_targets(player).collect();
+            ActionSpaceKind::Priority => self.priority_candidate_bindings(&space.actions),
+            ActionSpaceKind::DeclareAttacker if !game.attacker_declaration_is_constrained() => {
+                let (player, attackers) = game.current_attacker_declaration().ok()?;
+                let defenders: Vec<_> = game.declaration_targets(player).collect();
                 if defenders.len() <= 1 {
-                    self.attacker_candidate_bindings(&attackers)
+                    game.attacker_candidate_bindings(&attackers)
                 } else {
-                    self.defender_candidate_bindings(&attackers, &defenders)
+                    game.defender_candidate_bindings(&attackers, &defenders)
                 }
             }
             _ => None,
@@ -235,8 +222,8 @@ impl Game {
     fn priority_candidate_bindings(
         &self,
         actions: &[Action],
-        visible: &View<'_>,
     ) -> Option<Vec<ObjectCandidateBinding>> {
+        let game = self.game;
         let mut bindings = Vec::new();
         let mut offers = 0;
         for action in actions {
@@ -245,14 +232,14 @@ impl Game {
                 offers += 1;
                 continue;
             }
-            let Some((object, targets)) = self.priority_precondition_targets(action) else {
+            let Some((object, targets)) = game.priority_precondition_targets(action) else {
                 continue;
             };
             let offer = next_offer_id(offers).ok()?;
             offers += 1;
-            self.state.live(object)?;
-            for (index, target) in self
-                .deduplicate_interchangeable_targets(targets, visible)
+            game.state.live(object)?;
+            for (index, target) in game
+                .deduplicate_interchangeable_targets(targets, self)
                 .into_iter()
                 .enumerate()
             {
@@ -262,22 +249,24 @@ impl Game {
                         wire_player_id(player).ok()?;
                     }
                     Target::Permanent(permanent) => {
-                        let object = self.permanent_object(permanent)?;
-                        self.object_event_ref(object)?;
+                        let object = game.permanent_object(permanent)?;
+                        game.object_event_ref(object)?;
                         bindings.push((offer, 1, candidate, object));
                     }
                     Target::GraveyardCard(object) | Target::ExiledCard(object) => {
-                        self.state.live(object)?;
+                        game.state.live(object)?;
                     }
                     Target::StackSpell(_) | Target::StackAbility(_) => {
-                        self.stack_index_of(target)?;
+                        game.stack_index_of(target)?;
                     }
                 }
             }
         }
         Some(bindings)
     }
+}
 
+impl Game {
     fn attacker_candidate_bindings(
         &self,
         attackers: &[PermanentId],

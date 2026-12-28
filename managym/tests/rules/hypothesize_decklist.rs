@@ -321,11 +321,9 @@ fn hypothesize_decklist_rejects_a_deck_without_a_printing_for_foretell() {
     let feasible = Deck::new(deck, BTreeMap::new());
     let branch = source.hypothesize_decklist(&known, &feasible, 5).unwrap();
     let game = branch.game.as_ref().unwrap();
+    let view = game.view(PlayerId(0)).unwrap();
     assert_eq!(
-        game.view(PlayerId(0))
-            .unwrap()
-            .hidden_commitments()
-            .hidden_slots(game, opponent)
+        view.hidden_slots(opponent, &view.hidden_commitments())
             .exile_counts(),
         (1, 0)
     );

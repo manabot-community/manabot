@@ -22,8 +22,8 @@ use rand_chacha::ChaCha8Rng;
 
 use crate::{
     agent::action::ActionSpaceKind,
-    decision::ObservationIdentity,
-    flow::{game::Game, selection_sampling::HiddenCommitments},
+    decision::{DecisionFrame, ObservationIdentity},
+    flow::{game::Game, selection_sampling::HiddenCommitments, view::View},
     state::{
         game_object::{ObjectId, PlayerId},
         zone::ZoneType,
@@ -428,34 +428,29 @@ impl HiddenHandConstraints {
     }
 
     pub fn for_viewer(game: &Game, viewer: PlayerId) -> Self {
-        Self::read(game, viewer).0
+        Self::read(&game.view_for_seat(viewer)).0
     }
 
-    fn read(game: &Game, viewer: PlayerId) -> (Self, HiddenCommitments) {
-        assert!(
-            viewer.0 < game.state.players.len(),
-            "viewer must name a player"
-        );
-        let opponent = PlayerId((viewer.0 + 1) % 2);
+    fn read(view: &View<'_>) -> (Self, HiddenCommitments, Option<DecisionFrame>) {
+        let (game, viewer) = (view.game, view.viewer);
         assert!(
             game.may_sample(viewer),
             "possible worlds require sampling authority"
         );
-        let view = game.view_for_seat(viewer);
+        let opponent = game.next_player(viewer);
         let commitments = view.hidden_commitments();
-        let mut unseen = commitments.unseen_objects(game, opponent);
+        let mut unseen = commitments.unseen_objects(view, opponent);
         let foretell = unseen
             .iter()
             .filter(|object| game.state[**object].retained_base().1.foretell().is_some())
             .map(|object| game.state[*object].retained_base().1.name.to_string())
             .collect();
         let pool = name_counts(game, unseen.iter().copied());
-        let (foretold, face_down_exile) = commitments.hidden_slots(game, opponent).exile_counts();
+        let (foretold, face_down_exile) = view.hidden_slots(opponent, &commitments).exile_counts();
         let hand_size = game.state.zones.size(ZoneType::Hand, opponent) as u32;
-        let source_observation = game
-            .semantic_observation(viewer)
-            .expect("valid viewer has a semantic observation")
-            .identity;
+        let (observation, _) = view
+            .semantic_observation_with_input()
+            .expect("valid viewer has a semantic observation");
         let known_hand = if view.shares(opponent) {
             name_counts(
                 game,
@@ -489,7 +484,7 @@ impl HiddenHandConstraints {
         let constraints = Self {
             viewer,
             opponent,
-            source_observation,
+            source_observation: observation.identity,
             hand_size,
             pool,
             known_hand,
@@ -499,11 +494,9 @@ impl HiddenHandConstraints {
             foretell,
             retained_selection: commitments.constrains_opponent(),
         };
-        (constraints, commitments)
+        (constraints, commitments, observation.decision)
     }
-}
 
-impl HiddenHandConstraints {
     /// Realize one sampled count vector without constructing the support.
     /// The snapshot must match the live viewer root, including public minima.
     /// Only acting-viewer roots are supported; opponent prompt refresh belongs
@@ -514,26 +507,22 @@ impl HiddenHandConstraints {
         hand: &BTreeMap<String, u32>,
         seed: u64,
     ) -> Result<Game, MaterializeError> {
-        if self.viewer.0 >= source.state.players.len() {
-            return Err(MaterializeError::StaleSource);
-        }
-        let (current, commitments) = Self::read(source, self.viewer);
+        let view = source
+            .view(self.viewer)
+            .map_err(|_| MaterializeError::StaleSource)?;
+        let (current, commitments, decision) = Self::read(&view);
         if *self != current {
             return Err(MaterializeError::StaleSource);
         }
-        if source.action_space().and_then(|space| space.player) != Some(self.viewer) {
-            return Err(MaterializeError::UnsupportedActingPrompt);
-        }
-        source
-            .view_for_seat(self.viewer)
-            .require_sampleable_prompt()
+        let source_frame = decision.ok_or(MaterializeError::UnsupportedActingPrompt)?;
+        view.require_sampleable_prompt()
             .map_err(|_| MaterializeError::UnsupportedActingPrompt)?;
         let world = PossibleWorld {
             hand: hand.clone(),
             weight: 1,
         };
         let branch = self.materialize_validated(
-            source,
+            &view,
             &commitments,
             &world,
             seed,
@@ -542,51 +531,49 @@ impl HiddenHandConstraints {
         let observation = branch
             .semantic_observation(self.viewer)
             .map_err(|_| MaterializeError::StaleSource)?;
-        let source_frame = source
-            .semantic_decision_frame()
-            .map_err(|_| MaterializeError::UnsupportedActingPrompt)?;
-        let branch_frame = branch
-            .semantic_decision_frame()
-            .map_err(|_| MaterializeError::UnsupportedActingPrompt)?;
-        if observation.identity != self.source_observation
-            || serde_json::to_value(source_frame).expect("serializable frame")
-                != serde_json::to_value(branch_frame).expect("serializable frame")
-        {
+        let branch_frame = observation
+            .decision
+            .ok_or(MaterializeError::UnsupportedActingPrompt)?;
+        if observation.identity != self.source_observation || source_frame != branch_frame {
             return Err(MaterializeError::InconsistentWorld);
         }
         Ok(branch)
     }
 
-    fn validate_source(&self, source: &Game) -> Result<HiddenCommitments, MaterializeError> {
+    fn validate_source<'a>(
+        &self,
+        source: &'a Game,
+    ) -> Result<(View<'a>, HiddenCommitments), MaterializeError> {
+        let view = source
+            .view(self.viewer)
+            .map_err(|_| MaterializeError::StaleSource)?;
         if self.source_observation.schema_version != 0 {
-            let current = source
-                .semantic_observation(self.viewer)
+            let (current, _) = view
+                .semantic_observation_with_input()
                 .map_err(|_| MaterializeError::StaleSource)?;
             if current.identity != self.source_observation {
                 return Err(MaterializeError::StaleSource);
             }
         }
         let current_hand_size = source.state.zones.size(ZoneType::Hand, self.opponent) as u32;
-        let commitments = source.view_for_seat(self.viewer).hidden_commitments();
-        if name_counts(source, commitments.unseen_objects(source, self.opponent)) != self.pool
+        let commitments = view.hidden_commitments();
+        if name_counts(source, commitments.unseen_objects(&view, self.opponent)) != self.pool
             || current_hand_size != self.hand_size
-            || commitments
-                .hidden_slots(source, self.opponent)
+            || view
+                .hidden_slots(self.opponent, &commitments)
                 .exile_counts()
                 != (self.foretold, self.face_down_exile)
         {
             return Err(MaterializeError::StaleSource);
         }
-        source
-            .view_for_seat(self.viewer)
-            .require_sampleable_prompt()
+        view.require_sampleable_prompt()
             .map_err(|_| MaterializeError::UnsupportedActingPrompt)?;
-        Ok(commitments)
+        Ok((view, commitments))
     }
 
     fn materialize_validated(
         &self,
-        source: &Game,
+        view: &View<'_>,
         commitments: &HiddenCommitments,
         world: &PossibleWorld,
         seed: u64,
@@ -611,16 +598,16 @@ impl HiddenHandConstraints {
             }
         }
 
+        let source = view.game;
         let mut branch = source.clone();
         let opponent = self.opponent;
 
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
-        if !source.view_for_seat(self.viewer).shares(opponent) {
+        if !view.shares(opponent) {
             // Group the opponent's unseen ObjectIds by name, sorted ascending so
             // the lowest ObjectIds of each name go to the hand deterministically.
-            let mut pool = commitments.unseen_objects(&branch, opponent);
-            let mut reserved = branch
-                .view_for_seat(self.viewer)
+            let mut pool = commitments.unseen_objects(view, opponent);
+            let mut reserved = view
                 .reserve_library_facts(opponent, &mut pool, commitments)
                 .ok_or(MaterializeError::InconsistentWorld)?;
             let mut by_name: BTreeMap<String, Vec<ObjectId>> = BTreeMap::new();
@@ -648,7 +635,7 @@ impl HiddenHandConstraints {
                 return Err(MaterializeError::InconsistentWorld);
             }
 
-            if source.view_for_seat(self.viewer).sees_entire_hand(opponent) {
+            if view.sees_entire_hand(opponent) {
                 new_hand = source
                     .state
                     .zones
@@ -659,7 +646,7 @@ impl HiddenHandConstraints {
             }
             new_library.shuffle(&mut rng);
 
-            let slots = commitments.hidden_slots(source, opponent);
+            let slots = view.hidden_slots(opponent, commitments);
             let deal = if commitments.constrains_opponent() {
                 source.draw_constrained_hidden_slots(
                     &slots,
@@ -983,10 +970,11 @@ impl PossibleWorldSpace {
     /// other player; the unseen pool is the opponent's Hand ∪ Library ∪
     /// foretold name multiset; `H` is the opponent's current hand size.
     pub fn for_viewer(game: &Game, viewer: PlayerId) -> Self {
-        let (constraints, commitments) = HiddenHandConstraints::read(game, viewer);
+        let view = game.view_for_seat(viewer);
+        let (constraints, commitments, _) = HiddenHandConstraints::read(&view);
         let mut space = Self::from_constraints(constraints);
         if space.constraints.retained_selection {
-            let slots = commitments.hidden_slots(game, space.constraints.opponent);
+            let slots = view.hidden_slots(space.constraints.opponent, &commitments);
             let face_down_fills = space.constraints.face_down_fills();
             for world in &mut space.worlds {
                 // The prior measure includes every face-down fill; replace
@@ -1164,7 +1152,7 @@ impl PossibleWorldSpace {
         mode: MaterializeMode,
         max_batch_size: usize,
     ) -> Result<Vec<Game>, MaterializeError> {
-        let commitments = self.constraints.validate_source(source)?;
+        let (view, commitments) = self.constraints.validate_source(source)?;
         if world_indexes.is_empty() {
             return Err(MaterializeError::EmptyBatch);
         }
@@ -1191,7 +1179,7 @@ impl PossibleWorldSpace {
             .zip(seeds)
             .map(|(&index, &seed)| {
                 self.constraints.materialize_validated(
-                    source,
+                    &view,
                     &commitments,
                     &self.worlds[index],
                     seed,
@@ -1208,9 +1196,9 @@ impl PossibleWorldSpace {
         seed: u64,
         mode: MaterializeMode,
     ) -> Result<Game, MaterializeError> {
-        let commitments = self.constraints.validate_source(source)?;
+        let (view, commitments) = self.constraints.validate_source(source)?;
         self.constraints
-            .materialize_validated(source, &commitments, world, seed, mode)
+            .materialize_validated(&view, &commitments, world, seed, mode)
     }
 }
 

@@ -335,21 +335,10 @@ compute the requested facts from the actual face.
   Pending and stacked rules triggers carry `TriggerCarrier::Intrinsic`
   (`SiegeDefeat`, `Decayed`, `SpeedIncrease`, `MonarchDraw`, `MonarchCombatDamage`).
   Descriptions and v61 serialization still use the corresponding condition.
-- **Hidden-information knowledge and viewer projection** live in
-  `src/flow/knowledge.rs` (`KnowledgeState`, `Audience`) and `src/flow/view.rs`
-  (`View<'a>`). `GameState.knowledge` holds the six rules-made stores inline
-  (`known_hand`, `known_library`, `library_order_pins`, `library_top_exposure`,
-  `library_top_announcement`, and `face_down_exile`) with `flow`-private fields
-  updated through an audience-typed funnel (`Audience::{Public, Owner, Opponent}`)
-  at the rules sites before moves or shuffles erase evidence. `Game.seen`
-  (viewer decklist recording, dropped free on unobserved forks) stays on `Game`
-  and `GameSnapshot`, and `GameState.madness_fallbacks` (public CR 400.7k
-  identity link) stays on `GameState`. `game.view(viewer)` borrows one `View<'a>`
-  with lazy caches (failing closed on out-of-range seats) so `PolicyInput`,
-  `Observation`, `DecisionView`, `Experience`, ability descriptions, and
-  hidden-world samplers share one visibility reader; `View::shares(player)` is
-  the single rule joining viewer and controller. Borrowed canonical wrappers in
-  `state/hash.rs` preserve the v61 replay `state_digest` wire layout.
+- **Hidden information** is recorded in [`KnowledgeState`](src/flow/knowledge.rs)
+  before moves or shuffles erase evidence. Borrow [`game.view(viewer)?`](src/flow/view.rs)
+  once per position to share visibility checks across observations, policy input,
+  descriptions and sampling. See [viewer roles](../docs/engine.md#observations).
 
 In a game every object has a kind (`ObjectKind::Card`, `Token`, `Emblem` or
 `Copy`): a token is never
@@ -574,11 +563,9 @@ the remembered references, expiry and frequency. Relation row kind 9 carries
 frequency (column 28: 1 once, 2 each match); column 48 keeps its expiry meaning.
 Missing historical frequency is unknown.
 
-Public hand knowledge is a minimum multiset of `CardDefId` counts in
-`KnowledgeState` (`GameState.knowledge`), not a set of revealed physical cards.
-Exact library positions are retained per viewer in
-`KnowledgeState::known_library`, read through `View<'a>` (`game.view(viewer)`),
-and projected as `PlayerData.known_library`
+Public hand knowledge gives minimum counts by `CardDefId` without identifying
+physical cards. `View` projects the library positions known to each viewer
+from `GameState.knowledge` into `PlayerData.known_library`
 ([library knowledge](../docs/engine.md#remembered-library-positions)).
 A face-down permanent reveals its printing when it leaves the battlefield or
 the game ends, and a face-down spell when it leaves the stack without
