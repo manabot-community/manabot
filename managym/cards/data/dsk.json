@@ -6224,6 +6224,67 @@
     "text_box": "Flash\nWhen this enchantment enters, target creature an opponent controls gets -3/-3 until end of turn.\nCreatures your opponents control can be the targets of spells and abilities as though they didn't have hexproof. Ward abilities of those creatures don't trigger."
   },
   {
+    "key": "dsk.oblivious_bookworm",
+    "scryfall_id": "c7b4c50b-fe76-430d-8f96-208f15ca4cd7",
+    "name": "Oblivious Bookworm",
+    "mana_cost": "{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Wizard"],
+    "power": 1,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "DrawCards", "count": 1},
+                {
+                  "effect": "If",
+                  "condition": {
+                    "AllOf": [
+                      {"if": "Compare", "left": "CardsDrawnThisWay", "op": "Ge", "right": 1},
+                      {
+                        "Not": {
+                          "AnyOf": [
+                            {
+                              "if": "Compare",
+                              "left": {
+                                "value": "TurnHistory",
+                                "who": "You",
+                                "count": "FaceDownPermanentsEntered"
+                              },
+                              "op": "Ge",
+                              "right": 1
+                            },
+                            {
+                              "if": "Compare",
+                              "left": {
+                                "value": "TurnHistory",
+                                "who": "You",
+                                "count": "PermanentsTurnedFaceUp"
+                              },
+                              "op": "Ge",
+                              "right": 1
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  "then": [{"effect": "Discard"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your end step, you may draw a card. If you do, discard a card unless a permanent entered the battlefield face down under your control this turn or you turned a permanent face up this turn."
+  },
+  {
     "key": "dsk.omnivorous_flytrap",
     "scryfall_id": "f779cc02-2470-4fc0-ae08-503adeb8e0a9",
     "name": "Omnivorous Flytrap",

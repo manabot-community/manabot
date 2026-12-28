@@ -15636,3 +15636,124 @@ fn niko_activated_in_the_end_step_lasts_through_cleanup_to_the_next_end_step() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
 }
+
+fn bookworm_end_step(extra: &[&str]) -> Scenario {
+    let mut names = vec!["Oblivious Bookworm", "Gray Ogre"];
+    names.extend_from_slice(extra);
+    let mut s = five_color_setup(&names);
+    s.force_permanent_on_battlefield(0, "Oblivious Bookworm");
+    s.force_card_in_hand(0, "Gray Ogre");
+    s
+}
+
+/// Run the end step with the "may draw" answered; returns (hand, graveyard)
+/// sizes relative to the start.
+fn bookworm_end_step_result(s: &mut Scenario, accept: bool) -> (i64, i64) {
+    let hand = s.zone_size(0, ZoneType::Hand) as i64;
+    let graveyard = s.zone_size(0, ZoneType::Graveyard) as i64;
+    s.advance_to_active_step(0, StepKind::End);
+    for _ in 0..60 {
+        match s.action_space().kind {
+            ActionSpaceKind::Priority
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+            {
+                break
+            }
+            ActionSpaceKind::Modal => choose_mode(s, usize::from(!accept)),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            ActionSpaceKind::Priority => s.pass_priority(),
+            _ => s.step_action(0),
+        }
+    }
+    (
+        s.zone_size(0, ZoneType::Hand) as i64 - hand,
+        s.zone_size(0, ZoneType::Graveyard) as i64 - graveyard,
+    )
+}
+
+#[test]
+fn oblivious_bookworm_declined_draws_and_discards_nothing() {
+    let mut s = bookworm_end_step(&[]);
+    assert_eq!(bookworm_end_step_result(&mut s, false), (0, 0));
+}
+
+#[test]
+fn oblivious_bookworm_draws_then_discards_without_face_down_or_face_up() {
+    let mut s = bookworm_end_step(&[]);
+    assert_eq!(bookworm_end_step_result(&mut s, true), (0, 1));
+}
+
+#[test]
+fn oblivious_bookworm_skips_the_discard_after_a_permanent_entered_face_down() {
+    let mut s = bookworm_end_step(&[]);
+    let card = pin_top(&mut s, &["Plains"])[0];
+    s.game_mut().manifest(card, PlayerId(0));
+    assert_eq!(bookworm_end_step_result(&mut s, true), (1, 0));
+}
+
+/// The face-down permanent need not still be there at the end step.
+#[test]
+fn oblivious_bookworm_counts_a_face_down_permanent_that_already_left() {
+    let mut s = bookworm_end_step(&[]);
+    let card = pin_top(&mut s, &["Plains"])[0];
+    let manifest = s.game_mut().manifest(card, PlayerId(0));
+    s.game_mut().move_object(manifest, ZoneType::Graveyard);
+    assert_eq!(bookworm_end_step_result(&mut s, true), (1, 0));
+}
+
+#[test]
+fn oblivious_bookworm_counts_an_opponents_manifest_not_at_all() {
+    let mut s = bookworm_end_step(&[]);
+    let card = pin_top(&mut s, &["Plains"])[0];
+    s.game_mut().manifest(card, PlayerId(1));
+    assert_eq!(bookworm_end_step_result(&mut s, true), (0, 1));
+}
+
+#[test]
+fn oblivious_bookworm_skips_the_discard_after_you_turned_a_permanent_face_up() {
+    let mut s = bookworm_end_step(&["Hill Giant"]);
+    let card = pin_top(&mut s, &["Hill Giant"])[0];
+    let manifest = s.game_mut().manifest(card, PlayerId(0));
+    // The manifest entered this turn; clear that fact to model an earlier turn.
+    s.game_mut().state.turn.history[0].face_down_permanents_entered = 0;
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TurnFaceUp { object, .. } if *object == manifest),
+    );
+    assert_eq!(
+        s.game().state.turn.history[0].permanents_turned_face_up,
+        1,
+        "turning it face up is recorded"
+    );
+    assert_eq!(bookworm_end_step_result(&mut s, true), (1, 0));
+}
+
+/// Cranial Insertion 4298#q3: Shards that became copies of Oblivious Bookworm
+/// stop being copies as the end step begins, before "at the beginning of your
+/// end step" triggers look for them. The returned Bookworm enters after the
+/// step began, so it does not trigger either.
+#[test]
+fn niko_exiling_oblivious_bookworm_does_not_trigger_shards_at_end_step() {
+    let (mut s, niko, shards) = niko_with_shards(&["Oblivious Bookworm", "Gray Ogre"]);
+    let bookworm = s.force_permanent_on_battlefield(0, "Oblivious Bookworm");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, niko, 0);
+    assert!(s.choose_target(Target::Permanent(bookworm)));
+    settle(&mut s);
+    for &shard in &shards {
+        assert!(is_creature(&s, shard), "a Shard is a Bookworm copy");
+    }
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(
+        s.game().state.pending_triggers.is_empty(),
+        "no Bookworm trigger is waiting at the end step"
+    );
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "nothing drew");
+    assert_eq!(s.battlefield_permanents_named(0, "Oblivious Bookworm").len(), 1);
+}

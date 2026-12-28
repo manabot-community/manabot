@@ -2719,6 +2719,12 @@ pub enum TurnCount {
     /// Times the player descended: permanent cards they own put into their
     /// graveyard from anywhere, tokens excluded (CR 700.11).
     Descended,
+    /// Permanents that entered the battlefield face down under the player's
+    /// control (CR 708.2), even if later turned face up or gone.
+    FaceDownPermanentsEntered,
+    /// Permanents the player turned face up (CR 708.8). An instant or sorcery
+    /// revealed instead of turned up does not count (CR 701.40g).
+    PermanentsTurnedFaceUp,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).

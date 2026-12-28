@@ -2444,6 +2444,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "face_down_permanents_entered": {
+          "description": "Permanents that entered face down under this player's control\n(CR 708.2).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "flipped_coin": {
           "description": "This player has flipped a coin this turn (CR 705), whether or not\ntheir flip was replaced.",
           "type": "boolean"
@@ -2523,6 +2529,12 @@
         },
         "permanents_sacrificed": {
           "description": "Permanents this player sacrificed (CR 701.21).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "permanents_turned_face_up": {
+          "description": "Permanents this player turned face up (CR 708.8).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0

@@ -778,6 +778,8 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         creatures_exiled: _,
         foods_sacrificed: _,
         descended: _,
+        face_down_permanents_entered: _,
+        permanents_turned_face_up: _,
         plus_one_counters_put_on_creatures: _,
         counters_put_on_creatures: _,
         searched_library: _,
@@ -836,6 +838,14 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ("history.creatures_exiled", Seen::Via("player turn history")),
         ("history.foods_sacrificed", Seen::Via("player turn history")),
         ("history.descended", Seen::Via("player turn history")),
+        (
+            "history.face_down_permanents_entered",
+            Seen::Via("player turn history"),
+        ),
+        (
+            "history.permanents_turned_face_up",
+            Seen::Via("player turn history"),
+        ),
         ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.unidentified", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.active_player", Seen::Via("TurnData.last_turn_player_id")),

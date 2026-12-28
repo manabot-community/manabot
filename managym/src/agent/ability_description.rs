@@ -1489,6 +1489,15 @@ fn turn_history_at_least_text(
             amount("a creature was", "creatures were"),
             possessive
         ),
+        TurnCount::FaceDownPermanentsEntered => format!(
+            "{} entered the battlefield face down under {} control",
+            amount("a permanent", "permanents"),
+            possessive
+        ),
+        TurnCount::PermanentsTurnedFaceUp => format!(
+            "{subject} turned {} face up",
+            amount("a permanent", "permanents")
+        ),
         TurnCount::Descended => format!(
             "{} put into {} graveyard from anywhere",
             amount("a permanent card was", "permanent cards were"),
@@ -3713,6 +3722,10 @@ fn turn_history_description(
         TurnCount::CreaturesLeft => by_player("the number of creatures that left the battlefield"),
         TurnCount::CreaturesExiled => by_player("the number of creatures exiled from the battlefield"),
         TurnCount::FoodsSacrificed => by_player("the number of Foods sacrificed"),
+        TurnCount::FaceDownPermanentsEntered => {
+            by_player("the number of permanents that entered the battlefield face down")
+        }
+        TurnCount::PermanentsTurnedFaceUp => by_player("the number of permanents turned face up"),
         TurnCount::Descended => {
             by_player("the number of permanent cards put into a graveyard from anywhere")
         }
