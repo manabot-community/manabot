@@ -4,6 +4,9 @@
 // action arrives. The suspended state (remaining effects + the pending
 // decision) lives on GameState so clones/forks carry it.
 
+mod program;
+pub(crate) use program::{Block, BlockReturn, FrameProgram};
+
 use crate::state::bound_program::{ClauseId, ClauseLayout};
 use crate::state::card::SpellProfile;
 #[cfg(test)]
@@ -679,7 +682,8 @@ pub struct EffectFrame {
     /// Chosen slots, with eligibility retained across instructions and choices.
     pub targets: FrameTargets,
     /// Effects still to execute.
-    pub queue: VecDeque<Effect>,
+    pub(crate) program: FrameProgram,
+    pub(crate) blocks: Vec<Block>,
     pub completion: FrameCompletion,
 }
 
@@ -781,7 +785,8 @@ impl EffectFrame {
             mana_split: None,
             iterating_colors: false,
             targets: FrameTargets::default(),
-            queue: effects.into(),
+            program: effects.into(),
+            blocks: Vec::new(),
             completion: FrameCompletion::Priority,
         }
     }
@@ -983,7 +988,7 @@ impl EffectFrame {
     /// Run a selected branch before the remaining effects, in authored order.
     pub fn prepend_effects(&mut self, effects: impl DoubleEndedIterator<Item = Effect>) {
         for effect in effects.rev() {
-            self.queue.push_front(effect);
+            self.program.edit().push_front(effect);
         }
     }
 
@@ -1050,7 +1055,7 @@ impl EffectFrame {
 }
 
 /// Whether any part of a remaining instruction matches.
-fn queue_reads(queue: &VecDeque<Effect>, matches: fn(&dyn std::any::Any) -> bool) -> bool {
+fn queue_reads(frame: &EffectFrame, matches: fn(&dyn std::any::Any) -> bool) -> bool {
     struct Reads(fn(&dyn std::any::Any) -> bool, bool);
     impl Visitor for Reads {
         fn node(&mut self, node: &dyn std::any::Any) {
@@ -1058,7 +1063,7 @@ fn queue_reads(queue: &VecDeque<Effect>, matches: fn(&dyn std::any::Any) -> bool
         }
     }
     let mut reads = Reads(matches, false);
-    for effect in queue {
+    for effect in frame.remaining() {
         effect.walk(&mut reads);
     }
     reads.1
@@ -1066,8 +1071,8 @@ fn queue_reads(queue: &VecDeque<Effect>, matches: fn(&dyn std::any::Any) -> bool
 
 /// Drawn duplicates remain interchangeable unless a later instruction
 /// refers to the cards drawn this way.
-pub(super) fn reads_moved(queue: &VecDeque<Effect>) -> bool {
-    queue_reads(queue, |node| {
+pub(super) fn reads_moved(frame: &EffectFrame) -> bool {
+    queue_reads(frame, |node| {
         matches!(
             node.downcast_ref::<ObjectSelector>(),
             Some(ObjectSelector::Moved)
@@ -1079,8 +1084,8 @@ pub(super) fn reads_moved(queue: &VecDeque<Effect>) -> bool {
 }
 
 /// "A player dealt damage this way".
-fn reads_damaged_players(queue: &VecDeque<Effect>) -> bool {
-    queue_reads(queue, |node| {
+fn reads_damaged_players(frame: &EffectFrame) -> bool {
+    queue_reads(frame, |node| {
         matches!(
             node.downcast_ref::<PlayerSelector>(),
             Some(PlayerSelector::DamagedThisWay)
@@ -1089,8 +1094,8 @@ fn reads_damaged_players(queue: &VecDeque<Effect>) -> bool {
 }
 
 /// An object's power or toughness.
-pub(super) fn reads_power_or_toughness(queue: &VecDeque<Effect>) -> bool {
-    queue_reads(queue, |node| {
+pub(super) fn reads_power_or_toughness(frame: &EffectFrame) -> bool {
+    queue_reads(frame, |node| {
         matches!(
             node.downcast_ref::<ObjectProperty>(),
             Some(ObjectProperty::Power | ObjectProperty::Toughness)
@@ -3124,7 +3129,10 @@ impl Game {
                 continue;
             }
             self.settle_event_boundary();
-            let Some(effect) = frame.queue.pop_front() else {
+            let Some(effect) = frame.program.pop_front() else {
+                if frame.leave_block() {
+                    continue;
+                }
                 if frame.completion.ends_instruction() {
                     self.end_instruction_reveals();
                 }
@@ -3161,7 +3169,7 @@ impl Game {
                         // An exhausted pass returning to another pass only needs
                         // its continuation. Keep the event boundary on each return
                         // without copying remembered objects held by a sibling.
-                        if parent.queue.is_empty()
+                        if !parent.has_work()
                             && parent.batch.is_none()
                             && parent.iteration.is_none()
                             && matches!(parent.completion, FrameCompletion::Pass(_))
@@ -3668,8 +3676,11 @@ impl Game {
             // (CR 701.47a): without an Army there is nothing to choose.
             EventBinding::Amass => {
                 if !self.controls_army(frame) {
-                    debug_assert!(matches!(frame.queue.front(), Some(Effect::Amass { .. })));
-                    frame.queue.pop_front();
+                    debug_assert!(matches!(
+                        frame.program.iter().next(),
+                        Some(Effect::Amass { .. })
+                    ));
+                    frame.program.pop_front();
                 }
             }
             EventBinding::Damage { result: measured } => {
@@ -3708,9 +3719,7 @@ impl Game {
                 }
                 // Kept only for an instruction that asks, so other games'
                 // frames are unchanged.
-                if frame.results().damaged_players != [false; 2]
-                    && !reads_damaged_players(&frame.queue)
-                {
+                if frame.results().damaged_players != [false; 2] && !reads_damaged_players(frame) {
                     frame.results_mut().damaged_players = [false; 2];
                 }
             }
@@ -3756,9 +3765,7 @@ impl Game {
                 start,
                 applied,
             } => {
-                if reads_moved(&frame.queue)
-                    || matches!(frame.completion, FrameCompletion::Selection(_))
-                {
+                if reads_moved(frame) || matches!(frame.completion, FrameCompletion::Selection(_)) {
                     frame.results_mut().moved.extend(moved);
                 }
                 let drawn = self.cards_drawn_by_seat();
@@ -3847,7 +3854,7 @@ impl Game {
                     } else {
                         put_counters(ObjectSelector::CardsThisWay.matching(nonland).count())
                     };
-                    frame.queue = vec![
+                    frame.program = vec![
                         Effect::draw_cards(count.into()),
                         Effect::Discard {
                             who: PlayerSelector::You,
@@ -5686,7 +5693,7 @@ impl Game {
                 };
                 // The instruction runs next, over the chosen permanent.
                 suspended.frame.results_mut().chosen = Some(selected);
-                suspended.frame.queue.push_front(*effect);
+                suspended.frame.program.edit().push_front(*effect);
                 self.run_frame(suspended.frame);
                 Ok(())
             }
@@ -5913,7 +5920,7 @@ impl Game {
                     .filter(|other| *other != object)
                     .collect();
                 self.forget_public_library_prefix(player, looked_len);
-                let bind = reads_moved(&suspended.frame.queue);
+                let bind = reads_moved(&suspended.frame);
                 let manifest = self.face_down_batch(
                     object,
                     ZoneEntry::manifested(player),
@@ -6434,13 +6441,15 @@ impl Game {
                     return Err(AgentError("name option out of range".into()));
                 };
                 match after {
-                    AfterNaming::Exile { player, count } => {
-                        suspended.frame.queue.push_front(Effect::ExileNamed {
+                    AfterNaming::Exile { player, count } => suspended
+                        .frame
+                        .program
+                        .edit()
+                        .push_front(Effect::ExileNamed {
                             name: candidate.name.clone(),
                             player: player.clone(),
                             count: *count,
-                        })
-                    }
+                        }),
                     AfterNaming::Entry { question } => {
                         suspended.frame.bind_chosen_value(
                             self,
@@ -8305,7 +8314,8 @@ mod learn_tests {
             .as_mut()
             .unwrap()
             .frame
-            .queue
+            .program
+            .edit()
             .push_back(Effect::Learn);
         let before = witness(&source);
         let mut branch = source.clone();

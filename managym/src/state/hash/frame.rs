@@ -1,7 +1,7 @@
 use crate::{
     flow::{
         decision::{
-            DepartedPt, EffectFrame, FrameCaptures, FrameCompletion, FrameTargets,
+            BlockReturn, DepartedPt, EffectFrame, FrameCaptures, FrameCompletion, FrameTargets,
             RetainedDeparture, TargetIteration,
         },
         proposed_event::EventBatch,
@@ -17,7 +17,7 @@ use crate::{
     },
 };
 use serde::Serialize;
-use std::{collections::VecDeque, sync::Arc};
+use std::sync::Arc;
 
 // compatibility: remove in 0.5.0 (engine)
 // v61 hashes the original interleaving of invocation, scope and result fields.
@@ -172,8 +172,42 @@ struct CanonicalFrame<'a> {
     ability_face: &'a Option<crate::state::card::CardDefId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     acquired: &'a Option<crate::state::ability::GrantKey>,
-    queue: &'a VecDeque<Effect>,
+    queue: CanonicalQueue<'a>,
     completion: &'a FrameCompletion,
+}
+
+// Only the compatibility projections materialize v61's binding instructions.
+impl BlockReturn {
+    pub(crate) fn wire(self) -> Effect {
+        match self {
+            Self::PopForPlayer(player) => Effect::RestoreController(player),
+            Self::NextColor { color, iterating } => Effect::BindColor { color, iterating },
+        }
+    }
+}
+
+struct CanonicalQueue<'a>(&'a EffectFrame);
+
+impl Serialize for CanonicalQueue<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeSeq;
+        let mut seq = serializer.serialize_seq(None)?;
+        for (binding, program) in self.0.programs() {
+            if let Some(binding) = binding {
+                seq.serialize_element(&binding.wire())?;
+            }
+            for effect in program.iter() {
+                seq.serialize_element(effect)?;
+            }
+        }
+        seq.end()
+    }
+}
+
+impl EffectFrame {
+    pub(crate) fn wire_queue(&self) -> impl Serialize + '_ {
+        CanonicalQueue(self)
+    }
 }
 
 impl Serialize for EffectFrame {
@@ -245,7 +279,7 @@ impl Serialize for EffectFrame {
             ability_key: &env.ability_key,
             ability_face: &env.ability_face,
             acquired: &env.acquired,
-            queue: &self.queue,
+            queue: CanonicalQueue(self),
             completion: &self.completion,
         }
         .serialize(serializer)

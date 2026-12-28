@@ -4,7 +4,7 @@
 //! is destructured in full, so new data fails to compile until it has words.
 //! Anonymous tuples have no type to own words: their call sites say them.
 use crate::state::stack_object::AdditionalCostKind;
-use std::{borrow::Cow, collections::VecDeque, sync::Arc};
+use std::{borrow::Cow, sync::Arc};
 
 use crate::{
     agent::ability_description::{
@@ -145,17 +145,6 @@ impl ExecutionNote for [Effect] {
 impl ExecutionNote for Vec<Effect> {
     fn note(&self) -> String {
         self.as_slice().note()
-    }
-}
-
-impl ExecutionNote for VecDeque<Effect> {
-    fn note(&self) -> String {
-        let (first, second) = self.as_slices();
-        match (first.is_empty(), second.is_empty()) {
-            (_, true) => first.note(),
-            (true, false) => second.note(),
-            (false, false) => format!("{} {}", first.note(), second.note()),
-        }
     }
 }
 

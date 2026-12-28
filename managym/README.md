@@ -343,9 +343,10 @@ compute the requested facts from the actual face.
   (`frames: Vec<Frame>`, single stack-bottom `root: RootCompletion`). Each
   `Frame` shares invocation metadata through `Arc<FrameEnv>` and splits boxed
   locals by lifetime into `FrameScope` (inherited by child scopes) and
-  `FrameResults` (fresh per scope, merged up only by `ReturnAction`). Block
-  frames (`ForPlayer`, `ForEachColor`, Endure) move the parent's `scope` and
-  `results` down and back instead of pushing synthetic queue instructions. See
+  `FrameResults` (fresh per scope, merged up only by `ReturnAction`).
+  [Lexical blocks](src/flow/decision/program.rs) for `ForPlayer`,
+  `ForEachColor` and Endure save just the program suffix and the binding
+  to restore. They share the enclosing scope and results. See
   [execution frames](../docs/engine.md#resolution-contracts).
 - **Event-graph batches** in [`flow/proposed_event.rs`](src/flow/proposed_event.rs)
   keep an append-only `SmallVec<[EventNode; 1]>` and execution

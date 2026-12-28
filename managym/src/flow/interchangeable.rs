@@ -1645,7 +1645,8 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             actor: _,
             iterating_colors: _,
             targets,
-            queue: _,
+            program: _,
+            blocks: _,
             completion,
         } = frame;
         let FrameEnv {

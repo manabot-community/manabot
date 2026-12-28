@@ -6344,15 +6344,19 @@ also has no mid-step check.
 **Execution frames.** A suspended resolution owns one flat
 `Execution { frames: Vec<Frame>, root: RootCompletion }` call stack in
 [`flow/decision.rs`](../managym/src/flow/decision.rs) instead of nested parent
-pointers. For example, when a spell runs `ForPlayer`, `ForEachColor`, or Endure
-and pauses for a choice, the engine pushes a lexical block frame
-(`ReturnAction::PopForPlayer` or `ReturnAction::NextColor`) that moves the
-parent's `scope` and `results` down and back on pop while switching only
-`actor` or the bound color — so later instructions still read what the body
-moved, `CountersPut` accumulates across colors, and
-`frame.env.resolving_controller` stays fixed without pushing synthetic
-`Effect::RestoreController` or `Effect::BindColor` instructions (those variants
-remain dormant in `state/src/ability.rs` only for `0.4.x` wire compatibility).
+pointers. [`FrameProgram`](../managym/src/flow/decision/program.rs) reads a
+single unmodified segment through its shared `BoundSegment` and a program
+counter. Lowering target clauses, joining segments or inserting a branch
+uses an owned queue of the remaining instructions.
+
+`ForPlayer`, `ForEachColor` and Endure save the remaining program and the
+binding to restore in a lexical block. The actor or chosen color can change
+across a choice while the resolving controller stays fixed. Each block uses
+the enclosing scope and results, so later instructions can read what the body
+moved and `CountersPut` accumulates across colors. The v61 projections encode
+block boundaries as `Effect::RestoreController` and `Effect::BindColor` for
+`0.4.x` compatibility.
+
 Scope frames (`Selection`, `NextTarget`, `Pass`, `Connive`, `Event`,
 `Manifested`, `ResolutionPayment`, `StateBased`, `Resume`, `Return`) share
 immutable invocation metadata via `Arc<FrameEnv>`, clone

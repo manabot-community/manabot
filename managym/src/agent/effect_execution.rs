@@ -2442,7 +2442,7 @@ fn project_pending_trigger(
 /// Decisions following this frame resume with its receipt up to the next frame.
 fn frame_reads_paid_cost(frame: &EffectFrame, following: &[ResolutionRef<'_>]) -> bool {
     let paid = |effects: &[Effect]| ContextMask::effects(effects).reads(ContextMask::PAID_COST);
-    if ContextMask::effects(&frame.queue).reads(ContextMask::PAID_COST)
+    if ContextMask::effects(frame.remaining()).reads(ContextMask::PAID_COST)
         || frame
             .iteration
             .as_ref()
@@ -2493,9 +2493,23 @@ fn project_frame(
     for target in &effect.targets.slots {
         out.retained_target(target.target, None);
     }
-    if !effect.queue.is_empty() {
-        out.field(field::REMAINING_INSTRUCTIONS, &effect.queue);
-        out.summary(|| format!("After this choice: {}", effect.queue.note()));
+    if effect.has_work() {
+        out.field_tokens(field::REMAINING_INSTRUCTIONS, &effect.wire_queue());
+        if let Some(text) = &mut out.text {
+            let queue = effect
+                .programs()
+                .flat_map(|(binding, program)| {
+                    binding
+                        .map(|b| b.wire())
+                        .into_iter()
+                        .chain(program.iter().cloned())
+                })
+                .collect::<Vec<_>>();
+            let note = queue.note();
+            text.notes
+                .push(format!("{}: {note}", field::REMAINING_INSTRUCTIONS));
+            text.summary.push(format!("After this choice: {note}"));
+        }
     }
     let scope = effect.scope();
     let results = effect.results();
@@ -4469,7 +4483,7 @@ mod tests {
             .contribute(payer, How::Sacrificed, Toward::Printed);
         game.run_frame(effect);
         let suspended = game.state.suspended_decision.as_ref().unwrap();
-        assert!(suspended.frame.queue.is_empty());
+        assert!(!suspended.frame.has_work());
         assert!(matches!(suspended.decision, Decision::ChooseObject { .. }));
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
 

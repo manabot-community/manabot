@@ -19,8 +19,8 @@ use crate::{
         cast_permission::{FaceDownViewer, PlayGrant},
         decision::{
             reads_power_or_toughness, CastOffer, Decision, DepartedPt, EffectFrame,
-            FrameCompletion, FrameEnv, Leftover, OfferedCards, PileOutcome, ResolutionTarget,
-            SelectionDomain, SelectionOrigin, SelectionWalk, TargetIteration,
+            FrameCompletion, FrameEnv, FrameProgram, Leftover, OfferedCards, PileOutcome,
+            ResolutionTarget, SelectionDomain, SelectionOrigin, SelectionWalk, TargetIteration,
         },
         event::GameEvent,
         game::Game,
@@ -109,6 +109,27 @@ impl EffectFrame {
         let layout = ClauseLayout::new(segments);
         let modal = layout.has_multiple_targeted_segments();
         let active = layout.clause_id(0, first_segment).unwrap_or_default();
+        let targets = FrameTargets {
+            slots,
+            active,
+            layout,
+        };
+        if let [segment] = segments {
+            if !segment
+                .effects()
+                .iter()
+                .any(|e| matches!(e, Effect::TargetClause { .. }))
+            {
+                return Self {
+                    targets,
+                    program: FrameProgram::Bound {
+                        segment: segment.clone(),
+                        pc: 0,
+                    },
+                    ..Self::from_env(env, Vec::new())
+                };
+            }
+        }
         let mut queue = Vec::with_capacity(segments.iter().map(|s| s.effects().len()).sum());
         let mut index = 0;
         for segment in segments {
@@ -145,11 +166,7 @@ impl EffectFrame {
             index = start + segment.clause_count();
         }
         Self {
-            targets: FrameTargets {
-                slots,
-                active,
-                layout,
-            },
+            targets,
             ..Self::from_env(env, queue)
         }
     }
@@ -1332,7 +1349,7 @@ impl ManaSplit {
 
     pub(super) fn advance(self: Box<Self>, frame: &mut EffectFrame) -> Option<Decision> {
         if let Some(mana) = self.completed() {
-            frame.queue.push_front(Effect::add_mana(mana));
+            frame.program.edit().push_front(Effect::add_mana(mana));
             return None;
         }
         let options = self
@@ -4384,7 +4401,7 @@ impl Game {
                 let ninja_defender = frame.env.spent.returned_attack_target();
                 let mut events = Vec::new();
                 let mut reordered = Vec::new();
-                let reads_departed_pt = reads_power_or_toughness(&frame.queue);
+                let reads_departed_pt = reads_power_or_toughness(frame);
                 for object in selected {
                     let from = self.state.zones.zone_of(object);
                     // CR 608.2h: a later instruction reads a characteristic-
@@ -5271,7 +5288,9 @@ impl Game {
                 frame.targets.active = frame.targets.clause_id(*index)?;
                 None
             }
-            Effect::TargetClause { .. } => unreachable!("clauses are bound before resolution"),
+            Effect::TargetClause { .. }
+            | Effect::BindColor { .. }
+            | Effect::RestoreController(_) => unreachable!("not executable after lowering"),
 
             Effect::DiscardHand { who } => {
                 let players = self.selected_players(who, frame);
@@ -6937,10 +6956,7 @@ impl Game {
                     blocking: None,
                 }];
                 // "You" is the enduring permanent's controller (CR 701.63a).
-                frame
-                    .queue
-                    .push_front(Effect::RestoreController(frame.actor));
-                frame.actor = controller;
+                frame.for_player(controller, &[]);
                 self.resolve_counters_or_tokens(frame, object, amount, spirit)
             }
             Effect::Fabricate { count, token } => {
@@ -7014,7 +7030,7 @@ impl Game {
                     }
                     // CR 701.47a: without an Army, create one first, then
                     // choose among the Armies that exist.
-                    frame.queue.push_front(locked);
+                    frame.program.edit().push_front(locked);
                     frame.batch = Some(self.event_batch(
                         EventBinding::Amass,
                         [ProposedEvent::CreateTokens {
@@ -7037,7 +7053,7 @@ impl Game {
                     .permanent_of(army)
                     .is_some_and(|id| !self.characteristics(id).has_subtype(subtype))
                 {
-                    frame.queue.push_front(Effect::ApplyContinuous {
+                    frame.program.edit().push_front(Effect::ApplyContinuous {
                         affected: ObjectSelector::Amassed,
                         modification: Modification::AddSubtypes(vec![subtype.as_str().into()]),
                         duration: EffectDuration::Indefinite,
@@ -7143,46 +7159,13 @@ impl Game {
                 None
             }
             Effect::ForPlayer { player, effects } => {
-                // Build the queue backwards. Each player's effects restore the
-                // next controller, including when a choice suspends the frame.
-                for player in self.selected_players(player, frame).rev() {
-                    frame
-                        .queue
-                        .push_front(Effect::RestoreController(frame.actor));
-                    frame.prepend_effects(effects.iter().cloned());
-                    frame.actor = player;
+                for actor in self.selected_players(player, frame).rev() {
+                    frame.for_player(actor, effects);
                 }
                 None
             }
             Effect::ForEachColor { effects } => {
-                let color = match frame.scope().chosen_value.as_deref() {
-                    Some(ValueChoice::Color(color)) => Some(*color),
-                    _ => None,
-                };
-                frame.results_mut().counters_put = false;
-                frame.results_mut().counters_put_on.clear();
-                // Build the queue backwards, as `ForPlayer` does.
-                frame.queue.push_front(Effect::BindColor {
-                    color,
-                    iterating: false,
-                });
-                for color in Color::COLORS.into_iter().rev() {
-                    frame.prepend_effects(effects.iter().cloned());
-                    frame.queue.push_front(Effect::BindColor {
-                        color: Some(color),
-                        iterating: true,
-                    });
-                }
-                None
-            }
-            Effect::BindColor { color, iterating } => {
-                frame.scope_mut().chosen_value =
-                    color.map(|color| Box::new(ValueChoice::Color(color)));
-                frame.iterating_colors = *iterating;
-                None
-            }
-            Effect::RestoreController(player) => {
-                frame.actor = *player;
+                frame.for_each_color(effects);
                 None
             }
             Effect::MayExileTriggeringWithSource => {
@@ -7620,13 +7603,13 @@ impl Game {
             Effect::Repeat { count, effect } => {
                 let count = self.effect_value(count, frame);
                 if count > 1 {
-                    frame.queue.push_front(Effect::Repeat {
+                    frame.program.edit().push_front(Effect::Repeat {
                         count: (count - 1).into(),
                         effect: effect.clone(),
                     });
                 }
                 if count > 0 {
-                    frame.queue.push_front((**effect).clone());
+                    frame.program.edit().push_front((**effect).clone());
                 }
                 None
             }
@@ -7636,10 +7619,10 @@ impl Game {
                 otherwise,
             } => {
                 if frame.env.resolutions_this_turn == *n {
-                    frame.queue.push_front((**effect).clone());
+                    frame.program.edit().push_front((**effect).clone());
                 } else {
                     for effect in otherwise.iter().rev() {
-                        frame.queue.push_front(effect.clone());
+                        frame.program.edit().push_front(effect.clone());
                     }
                 }
                 None
@@ -7679,8 +7662,7 @@ impl Game {
                 };
                 let looked = self.library_top_objects(player, count);
                 self.remember_library_objects(player, &looked, Audience::Owner);
-                let bind =
-                    entry.face == EntryFace::Cloaked || super::decision::reads_moved(&frame.queue);
+                let bind = entry.face == EntryFace::Cloaked || super::decision::reads_moved(frame);
                 match looked.as_slice() {
                     [] => {
                         if bind {
@@ -7980,7 +7962,7 @@ impl Game {
             }
             Effect::Sequence { effects } => {
                 for effect in effects.iter().rev() {
-                    frame.queue.push_front(effect.clone());
+                    frame.program.edit().push_front(effect.clone());
                 }
                 None
             }

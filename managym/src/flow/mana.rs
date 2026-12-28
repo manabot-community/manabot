@@ -9501,12 +9501,13 @@ impl Game {
         if activation.exile.is_some() {
             costs.env_mut().spent = output.spent.clone();
             costs
-                .queue
+                .program
+                .edit()
                 .push_back(Effect::exile(ObjectSelector::Paid(How::Exiled)));
         }
         if activation.graveyard_exile > 0 {
             let count = usize::from(activation.graveyard_exile);
-            costs.queue.push_back(Effect::select_cards(
+            costs.program.edit().push_back(Effect::select_cards(
                 ObjectSelector::Zone(ZoneType::Graveyard),
                 CardPredicate::default(),
                 count,
@@ -9533,7 +9534,7 @@ impl Game {
         }
         if let Some(how) = activation.source_departure {
             // The departure's last known information includes the cost counters.
-            costs.queue.push_back(match how {
+            costs.program.edit().push_back(match how {
                 How::Exiled => Effect::exile(ObjectSelector::This),
                 _ => {
                     debug_assert_eq!(how, How::Sacrificed);

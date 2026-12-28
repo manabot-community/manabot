@@ -6282,15 +6282,15 @@ pub enum Effect {
     ForEachColor {
         effects: Vec<Effect>,
     },
-    // Runtime-only until Phase 5 (move to RuntimeOp).
-    /// Internal cursor emitted by `ForEachColor`: the color the following
-    /// instructions read, and whether the iteration is still running.
+    // compatibility: remove in 0.5.0 (engine)
+    /// Retained for v61 color-loop projections.
     #[author(runtime)]
     BindColor {
         color: Option<Color>,
         iterating: bool,
     },
-    /// Internal cursor emitted by `ForPlayer`: the resolving player again.
+    // compatibility: remove in 0.5.0 (engine)
+    /// Retained for v61 player-block projections.
     #[author(runtime)]
     RestoreController(PlayerId),
     /// Create a delayed triggered ability (CR 603.7): when `event` occurs,

@@ -6,7 +6,7 @@ use super::{
 use crate::{
     cards::tokens::{name_value, TokenKind},
     flow::{
-        decision::{Decision, EffectFrame, FrameCompletion, ResolutionTarget},
+        decision::{BlockReturn, Decision, EffectFrame, FrameCompletion, ResolutionTarget},
         event::GameEvent,
     },
     state::{
@@ -121,42 +121,50 @@ impl Projection<'_> {
                 self.resolution_target(node, span, AnswerLabel::Remaining, *slot, operand);
             }
         }
-        // The rules lower clauses and player scopes into switches in the
-        // queue. Use those switches to bind each instruction to its subjects.
+        // A block resumes with the saved actor. Color bindings still occupy
+        // their original instruction spans in the 0.4.x token vocabulary.
         let mut requirement = frame.targets.active;
         let mut actor = frame.actor;
-        for effect in &frame.queue {
-            context = context | effect.context_reads();
-            match effect {
-                Effect::SelectTargetRequirement { index } => {
-                    requirement = frame
-                        .targets
-                        .clause_id(*index)
-                        .ok_or_else(|| PolicyInputError::projection("unbound resolution cursor"))?
+        for (binding, program) in frame.programs() {
+            let color = match binding {
+                Some(BlockReturn::PopForPlayer(player)) => {
+                    actor = player;
+                    None
                 }
-                Effect::RestoreController(player) => actor = *player,
-                _ => {
-                    let effects = std::slice::from_ref(effect);
-                    let span = self.instruction_span(node, effect_program(effects)?);
-                    if uses_target(effects) {
-                        for slot in frame
-                            .targets
-                            .slots
-                            .iter()
-                            .filter(|s| s.legal && s.clause == requirement)
-                        {
-                            self.resolution_target(node, span, AnswerLabel::Target, *slot, 0);
-                        }
+                Some(binding) => Some(binding.wire()),
+                None => None,
+            };
+            for effect in color.iter().chain(program.iter()) {
+                context = context | effect.context_reads();
+                match effect {
+                    Effect::SelectTargetRequirement { index } => {
+                        requirement = frame.targets.clause_id(*index).ok_or_else(|| {
+                            PolicyInputError::projection("unbound resolution cursor")
+                        })?
                     }
-                    if actor != frame.actor {
-                        let player = self.target(Target::Player(actor));
-                        self.instruction_edge(
-                            node,
-                            span,
-                            answer(AnswerLabel::Controller),
-                            player,
-                            0,
-                        );
+                    _ => {
+                        let effects = std::slice::from_ref(effect);
+                        let span = self.instruction_span(node, effect_program(effects)?);
+                        if uses_target(effects) {
+                            for slot in frame
+                                .targets
+                                .slots
+                                .iter()
+                                .filter(|s| s.legal && s.clause == requirement)
+                            {
+                                self.resolution_target(node, span, AnswerLabel::Target, *slot, 0);
+                            }
+                        }
+                        if actor != frame.actor {
+                            let player = self.target(Target::Player(actor));
+                            self.instruction_edge(
+                                node,
+                                span,
+                                answer(AnswerLabel::Controller),
+                                player,
+                                0,
+                            );
+                        }
                     }
                 }
             }

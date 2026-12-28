@@ -7610,7 +7610,7 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                         .scope_mut()
                         .selected
                         .push(game.permanent_object(subject).unwrap());
-                    frame.queue = vec![Effect::Tap {
+                    frame.program = vec![Effect::Tap {
                         what: ObjectSelector::Selected,
                     }]
                     .into();
@@ -7681,7 +7681,7 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                     lki.power += choice;
                     game.record_object_lki(lki);
                     frame.bind_source(Some(object), Some(source));
-                    frame.queue = vec![Effect::gain_life(
+                    frame.program = vec![Effect::gain_life(
                         ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
                     )]
                     .into();
@@ -13808,7 +13808,7 @@ fn unpaid_only_if_paid_clause_skips_its_effects_but_keeps_numbering() {
             0,
             Vec::new(),
         )
-        .queue
+        .program
         .iter()
         .map(|effect| match effect {
             Effect::SelectTargetRequirement { index } => format!("select {index}"),
@@ -13863,7 +13863,7 @@ fn bullet_start_clause_moves_the_cursor_even_when_empty() {
         Vec::new(),
     );
     let selects: Vec<_> = frame
-        .queue
+        .program
         .iter()
         .filter_map(|effect| match effect {
             Effect::SelectTargetRequirement { index } => Some(index),
@@ -14008,4 +14008,171 @@ fn activated_modal_segments_preserve_stack_wire_order() {
     assert!(wire.starts_with(&format!(
         r#"{{"chosen_modes":[0,1],"effects":{effects},"requirement_bases":[0,1,1],"id":"#
     )));
+}
+
+#[test]
+fn lexical_blocks_keep_v61_suspensions() {
+    use crate::state::ability::PlayerSelector;
+    let player = PlayerId(0);
+    let (mut game, _, _) = fixture(player);
+    let mut frame = super::EffectFrame::new(player, vec![Effect::gain_life(3)]);
+    frame.repeat_pass(vec![
+        Effect::ForPlayer {
+            player: PlayerSelector::EachOpponent,
+            effects: vec![
+                Effect::ForEachColor {
+                    effects: vec![pause(), Effect::gain_life(1)],
+                },
+                Effect::gain_life(2),
+            ],
+        },
+        Effect::gain_life(4),
+    ]);
+    game.run_frame(frame);
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    let bytes = serde_json::to_vec(&game.state.suspended_decision).unwrap();
+    assert_eq!(
+        blake3::hash(&bytes).to_string(),
+        "4a28f8a867fe1544e15521bdf1301bd68e40ecae3a90bfbe7bdba58d9bc877dd"
+    );
+    for layout in [false, true] {
+        let input =
+            crate::policy_input::project_with_offer_limit(&game, usize::MAX, layout).unwrap();
+        // Only the gain of four in the pass suffix switches away from the chooser.
+        let controllers = crate::policy_input::tests::answers(&input, "controller")
+            .filter(|edge| edge.source == input.ask.holder && edge.span.is_some())
+            .collect::<Vec<_>>();
+        assert_eq!(controllers.len(), 1);
+    }
+    for _ in 0..5 {
+        checked_command(
+            &mut game,
+            Action::ChooseMode {
+                player: PlayerId(1),
+                mode: 0,
+            },
+        );
+    }
+    assert_eq!(game.state.players[0].life, 27);
+    assert_eq!(game.state.players[1].life, 27);
+}
+
+#[test]
+fn for_player_move_is_visible_after_actor_returns() {
+    let player = PlayerId(0);
+    let (mut game, first, _) = fixture(player);
+    let mut frame = super::EffectFrame::new(
+        player,
+        vec![
+            Effect::ForPlayer {
+                player: crate::state::ability::PlayerSelector::EachOpponent,
+                effects: vec![Effect::exile(ObjectSelector::Remembered)],
+            },
+            Effect::if_you_do(vec![Effect::gain_life(3)]),
+        ],
+    );
+    frame.remember_exact(game.permanent_object(first).unwrap());
+    game.run_frame(frame);
+    assert_eq!(game.state.players[0].life, 23);
+    assert_eq!(game.state.players[1].life, 20);
+}
+
+#[test]
+fn for_each_color_remembers_counters_from_the_first_choice() {
+    let player = PlayerId(0);
+    let (mut game, first, _) = fixture(player);
+    let mut frame = super::EffectFrame::new(
+        player,
+        vec![
+            Effect::ForEachColor {
+                effects: vec![Effect::ChooseOne {
+                    options: vec![
+                        vec![Effect::put_counters(
+                            ObjectSelector::Remembered,
+                            CounterKind::PlusOnePlusOne,
+                            1,
+                        )],
+                        vec![],
+                    ],
+                }],
+            },
+            Effect::If {
+                condition: Box::new(crate::state::ability::Condition::CountersPut),
+                then: vec![Effect::gain_life(3)],
+                otherwise: vec![],
+            },
+        ],
+    );
+    frame.remember_exact(game.permanent_object(first).unwrap());
+    game.run_frame(frame);
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    for mode in [0, 1, 1, 1, 1] {
+        checked_command(&mut game, Action::ChooseMode { player, mode });
+    }
+    assert_eq!(game.state.players[0].life, 23);
+}
+
+#[test]
+fn endure_spirit_and_suffix_use_their_respective_controllers() {
+    let player = PlayerId(0);
+    let opponent = PlayerId(1);
+    let (mut game, first, _) = fixture(player);
+    let mut frame = super::EffectFrame::new(
+        player,
+        vec![
+            Effect::Endure {
+                what: ObjectSelector::This,
+                count: 2.into(),
+                token: "token.spirit_x_w".into(),
+            },
+            Effect::gain_life(3),
+        ],
+    );
+    let source = game.permanent_object(first);
+    frame.bind_source(source, source);
+    game.run_frame(frame);
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    checked_command(
+        &mut game,
+        Action::ChooseMode {
+            player: opponent,
+            mode: 1,
+        },
+    );
+    assert_eq!(game.battlefield_permanents(opponent).len(), 3);
+    assert_eq!(game.state.players[0].life, 23);
+}
+
+#[test]
+fn bound_program_fork_prepends_only_to_the_unread_suffix() {
+    use crate::flow::decision::{FrameEnv, FrameProgram};
+    let player = PlayerId(0);
+    let (mut game, _, _) = fixture(player);
+    let bound = managym_state::bound_program::BoundProgram::captured(
+        vec![Effect::gain_life(1), pause(), Effect::gain_life(4)].into(),
+        &[],
+    )
+    .unwrap();
+    game.run_frame(super::EffectFrame::for_stack(
+        FrameEnv::new(player),
+        bound.segments(),
+        0,
+        vec![],
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    let pending = game.state.suspended_decision.as_ref().unwrap();
+    assert!(matches!(
+        pending.frame.program,
+        FrameProgram::Bound { pc: 2, .. }
+    ));
+    let owned = super::EffectFrame::new(player, vec![Effect::gain_life(4)]);
+    assert_eq!(
+        serde_json::to_vec(&pending.frame).unwrap(),
+        serde_json::to_vec(&owned).unwrap()
+    );
+    let mut fork = game.clone();
+    checked_command(&mut fork, Action::ChooseMode { player, mode: 1 });
+    assert_eq!(fork.state.players[0].life, 27);
+    checked_command(&mut game, Action::ChooseMode { player, mode: 0 });
+    assert_eq!(game.state.players[0].life, 25);
 }
