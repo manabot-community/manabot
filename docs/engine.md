@@ -99,6 +99,15 @@ The opponent's hand and both library orders are absent, not masked later.
   closed with an error, a non-acting viewer sees public board state with
   `DecisionHolder::Waiting`, empty offers, and no private continuation details,
   and a terminal game sees `DecisionHolder::GameOver` with empty offers.
+- Inside the engine, borrow [`game.view(viewer)?`](../managym/src/flow/view.rs)
+  once per position and viewer. The view answers what that seat can see.
+  Read the turn owner from `active_player`, the decision owner from
+  `Decision::player()` and the chooser from `ActionSpace.player`.
+  `Observation::public` has no seat.
+
+  When Emrakul lets you control another player's turn, `view.shares(player)`
+  returns true. You can see their hand and any face-down exiled cards they
+  can inspect. Bomat Courier's exiled cards stay hidden from both players.
 - A mechanic that reaches the engine's viewer projection reaches policy inputs,
   LLM text, and Academy in the same change
   ([observations and the policy network](observation-and-model.md)).
@@ -650,6 +659,18 @@ pins every library object that was inspected, revealed as a visible top, or
 placed/repositioned in the library until a genuine rules shuffle clears that
 seat's pins (and pins an entire library while a suspended search inspects it).
 Only the remaining exchangeable slots permute in place.
+
+`GameState.knowledge` holds hand minima, library positions, order pins,
+top exposure and announcement timing, and face-down exile permissions.
+Record positions in [`flow/knowledge.rs`](../managym/src/flow/knowledge.rs)
+before moves or shuffles erase evidence. Choose `Audience::Public`,
+`Owner` or `Opponent` relative to the library owner. Outside `flow`,
+read these facts through `View`.
+
+Unobserved forks drop the unhashed deck history (`Game.seen`).
+`GameState.madness_fallbacks` tracks public object identity (CR 400.7k).
+[`state/hash.rs`](../managym/src/state/hash.rs) preserves the v61 layout
+of player knowledge and exile permissions for replay.
 
 ### Closed-decklist hypotheses
 
@@ -6961,6 +6982,8 @@ shuffles.
 | Turn, priority, stack, combat | [`managym/src/flow/`](../managym/src/flow/) |
 | Decisions and forced play | `Game::tick`, `publish_action_space` in [`flow/tick.rs`](../managym/src/flow/tick.rs) |
 | Decision view | `Game::try_decision_view` in [`decision_view.rs`](../managym/src/decision_view.rs) |
+| Hidden information | `KnowledgeState`, `Audience` in [`flow/knowledge.rs`](../managym/src/flow/knowledge.rs) |
+| Viewer permissions | `View<'a>` (`game.view`) in [`flow/view.rs`](../managym/src/flow/view.rs) |
 | Observations | `Observation::for_player` in [`agent/observation.rs`](../managym/src/agent/observation.rs) |
 | Env, fork, determinize | [`agent/env.rs`](../managym/src/agent/env.rs), [`flow/search.rs`](../managym/src/flow/search.rs) |
 | Batched games | [`agent/vector_env.rs`](../managym/src/agent/vector_env.rs), [`manabot/env/failures.py`](../manabot/env/failures.py) |

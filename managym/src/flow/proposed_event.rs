@@ -14,6 +14,7 @@ use std::{cell::LazyCell, collections::VecDeque, sync::Arc};
 use super::{
     decision::{Decision, EffectFrame},
     identity::{DepartedObject, LatestAppearance, Transition},
+    knowledge::Audience,
     layers::{EnteringPermanent, EntryMoment},
     priority::MandatoryLoopWatch,
     statics::{Asker, Characteristics},
@@ -3631,7 +3632,9 @@ impl Game {
                 if returning
                     && card.is_card()
                     && match to {
-                        ZoneType::Hand => !self.sees_entire_hand(PlayerId(1 - owner.0), owner),
+                        ZoneType::Hand => !self
+                            .view_for_seat(PlayerId(1 - owner.0))
+                            .sees_entire_hand(owner),
                         // An empty library can expose the arrival as a public top.
                         ZoneType::Library => {
                             self.state.zones.size(ZoneType::Library, owner) > 0
@@ -3807,7 +3810,7 @@ impl Game {
                     return None;
                 }
                 let position = self.library_from_top(owner).position(|id| id == object)?;
-                let knowledge = &self.state.players[owner.0].known_library;
+                let knowledge = &self.state.knowledge.known_library[owner.0];
                 Some((
                     object,
                     owner,
@@ -3840,13 +3843,13 @@ impl Game {
         }
         for (object, owner, _, _, public, own, opponent) in fixed_positions {
             if public {
-                self.reveal_library_objects(owner, &[object]);
+                self.remember_library_objects(owner, &[object], Audience::Public);
             }
             if own {
-                self.remember_library_objects(owner, &[object]);
+                self.remember_library_objects(owner, &[object], Audience::Owner);
             }
             if opponent {
-                self.remember_opponent_library_objects(owner, &[object]);
+                self.remember_library_objects(owner, &[object], Audience::Opponent);
             }
         }
         for (owner, mut objects) in random_bottoms {

@@ -169,7 +169,7 @@ fn opening_hand_actions_follow_mulligans_and_starting_player_order() {
         assert_eq!(game.action_space().player, Some(PlayerId(1)));
         choose(game, |action| matches!(action, Action::Decline { .. }));
         assert_eq!(game.zone_size(1, ZoneType::Hand), 2);
-        assert!(game.game().state.players[1].known_hand.is_empty());
+        assert!(game.game().state.fixture_hand(1).is_empty());
         settle(game);
         assert_eq!((game.life(0), game.life(1)), (23, 17));
         let play = game.game().try_decision_view(PlayerId(1)).unwrap();
@@ -208,8 +208,9 @@ fn chancellor_of_the_annex_reveals_tax_only_the_first_opponent_spell() {
     select_opening_card(&mut s, "Chancellor of the Annex");
     select_opening_card(&mut s, "Chancellor of the Annex");
     assert_eq!(
-        s.game().state.players[0]
-            .known_hand
+        s.game()
+            .state
+            .fixture_hand(0)
             .values()
             .copied()
             .sum::<u32>(),

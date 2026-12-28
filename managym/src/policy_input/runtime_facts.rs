@@ -673,7 +673,7 @@ fn ability_use(
 
 impl Projection<'_> {
     pub(super) fn combat_history_edges(&mut self) {
-        let game = self.game;
+        let game = self.view.game;
         let turn = &game.state.turn;
         let mut hits = BTreeSet::new();
         if self.reads.reads(HistoryMask::COMBAT_HITS) {
@@ -700,8 +700,8 @@ impl Projection<'_> {
     ) {
         let mut targets: Vec<_> = objects
             .filter_map(|object| {
-                let id = self.game.state.permanent_of(object)?;
-                let permanent = self.game.state.permanents[id].as_ref()?;
+                let id = self.view.game.state.permanent_of(object)?;
+                let permanent = self.view.game.state.permanents[id].as_ref()?;
                 let &node = self.cards.get(&object)?;
                 Some((permanent.id, node))
             })

@@ -4513,7 +4513,7 @@ impl Game {
     pub(crate) fn pooled_mana_sources(
         &self,
         player: PlayerId,
-        visible: &crate::flow::selection_sampling::VisibleObjects<'_>,
+        visible: &crate::flow::view::View<'_>,
     ) -> Vec<(ManaOrigin, PooledManaSource)> {
         let pool = &self.state.players[player.0].mana_pool;
         if pool.total() == 0 || !self.history_reads().reads(HistoryMask::MANA_SOURCES) {

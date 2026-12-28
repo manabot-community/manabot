@@ -24,7 +24,7 @@ fn uses_target(effects: &[Effect]) -> bool {
 impl Projection<'_> {
     /// A cast or replacement can own the prompt while the ability resolves.
     pub(super) fn link_resolving_ability(&mut self, holder: usize) {
-        for id in self.game.resolving_abilities() {
+        for id in self.view.game.resolving_abilities() {
             if let Some(&ability) = self.targets.get(&Target::StackAbility(id)) {
                 self.edge(holder, ability, answer(AnswerLabel::Ability));
             }
@@ -87,12 +87,12 @@ impl Projection<'_> {
         frame: &EffectFrame,
         choice: &Decision,
     ) -> Result<usize, PolicyInputError> {
-        let game = self.game;
+        let game = self.view.game;
         let source = frame.source_ref().or(frame.source());
-        let definition = source.and_then(|id| game.visible_reference(id, self.viewer).definition);
+        let definition = source.and_then(|id| self.view.reference(id).definition);
         let node = self.node(
             NodeData::Effect(EffectNode {
-                viewer_controls: (frame.controller == self.viewer).into(),
+                viewer_controls: (frame.controller == self.view.viewer).into(),
                 ..EffectNode::default()
             }),
             definition.map(crate::state::card::CardDefId),
@@ -178,7 +178,7 @@ impl Projection<'_> {
             && (frame.selected_revealed
                 || frame.selected_from.as_ref().is_none_or(|from| {
                     !matches!(from.zone, ZoneType::Library | ZoneType::Hand)
-                        || game.shares_information(self.viewer, from.owner)
+                        || self.view.shares(from.owner)
                 }))
         {
             for &object in &frame.selected {

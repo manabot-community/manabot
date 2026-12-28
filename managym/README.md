@@ -335,6 +335,10 @@ compute the requested facts from the actual face.
   Pending and stacked rules triggers carry `TriggerCarrier::Intrinsic`
   (`SiegeDefeat`, `Decayed`, `SpeedIncrease`, `MonarchDraw`, `MonarchCombatDamage`).
   Descriptions and v61 serialization still use the corresponding condition.
+- **Hidden information** is recorded in [`KnowledgeState`](src/flow/knowledge.rs)
+  before moves or shuffles erase evidence. Borrow [`game.view(viewer)?`](src/flow/view.rs)
+  once per position to share visibility checks across observations, policy input,
+  descriptions and sampling. See [viewer roles](../docs/engine.md#observations).
 
 In a game every object has a kind (`ObjectKind::Card`, `Token`, `Emblem` or
 `Copy`): a token is never
@@ -559,9 +563,9 @@ the remembered references, expiry and frequency. Relation row kind 9 carries
 frequency (column 28: 1 once, 2 each match); column 48 keeps its expiry meaning.
 Missing historical frequency is unknown.
 
-Public hand knowledge is a minimum multiset of `CardDefId` counts on `Player`,
-not a set of revealed physical cards. Exact library positions are retained
-per viewer in `Player.known_library`, and projected as `PlayerData.known_library`
+Public hand knowledge gives minimum counts by `CardDefId` without identifying
+physical cards. `View` projects the library positions known to each viewer
+from `GameState.knowledge` into `PlayerData.known_library`
 ([library knowledge](../docs/engine.md#remembered-library-positions)).
 A face-down permanent reveals its printing when it leaves the battlefield or
 the game ends, and a face-down spell when it leaves the stack without

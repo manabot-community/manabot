@@ -766,7 +766,7 @@ impl Game {
                 || turn.cleanup_priority)
             && self.state.suspended_decision.is_none()
             && self.pending_choice.is_none()
-            && self.state.library_top_announcement.is_none()
+            && self.state.knowledge.library_top_announcement.is_none()
             && !self.state.priority.resolution_owed
     }
 

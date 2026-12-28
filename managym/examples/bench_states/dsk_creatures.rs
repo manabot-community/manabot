@@ -337,7 +337,7 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
             for player in [PlayerId(0), PlayerId(1)] {
                 assert_eq!(state.zones.zone_objects(ZoneType::Library, player).len(), 6);
             }
-            assert_eq!(state.cast_permissions.face_down.len(), 36 + 4 * r.size);
+            assert_eq!(state.fixture_face_down_exile().len(), 36 + 4 * r.size);
             return vec![("resolution".into(), etb), ("settled".into(), result)];
         }
         "broodspinner-combat" => {

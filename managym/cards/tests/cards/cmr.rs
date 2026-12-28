@@ -627,8 +627,18 @@ fn opposition_agent_chooses_and_exiles_what_an_opponent_finds() {
     assert!(offered_cards(&s).contains(&found));
     let owner = PlayerId(0);
     let chooser = PlayerId(1);
-    assert!(s.game().unseen_objects(owner, owner).contains(&found));
-    assert!(!s.game().unseen_objects(owner, chooser).contains(&found));
+    assert!(s
+        .game()
+        .view(owner)
+        .unwrap()
+        .unseen_objects(owner)
+        .contains(&found));
+    assert!(!s
+        .game()
+        .view(chooser)
+        .unwrap()
+        .unseen_objects(owner)
+        .contains(&found));
     let owner_id = s.game().state.players[owner.0].id.0 as i32;
     let visible = |s: &Scenario, viewer| {
         let observation = Observation::for_player(s.game(), viewer);
@@ -644,14 +654,24 @@ fn opposition_agent_chooses_and_exiles_what_an_opponent_finds() {
     let known = s.game().known_decklist(chooser).unwrap();
     s.restore(&snapshot);
     assert_eq!(s.game().known_decklist(chooser).unwrap(), known);
-    assert!(!s.game().unseen_objects(owner, chooser).contains(&found));
+    assert!(!s
+        .game()
+        .view(chooser)
+        .unwrap()
+        .unseen_objects(owner)
+        .contains(&found));
     assert!(!s.game().decision_offer_subjects(PlayerId(1)).is_empty());
     assert!(s.game().decision_offer_subjects(PlayerId(0)).is_empty());
     select_card(&mut s, found);
     settle(&mut s);
     assert!(!visible(&s, chooser));
     let unseen = library_card(&s, 0, "Bitterblossom");
-    assert!(s.game().unseen_objects(owner, chooser).contains(&unseen));
+    assert!(s
+        .game()
+        .view(chooser)
+        .unwrap()
+        .unseen_objects(owner)
+        .contains(&unseen));
     let found = now(&s, found);
     assert_eq!(zone_of(&s, found), Some(ZoneType::Exile));
     assert_eq!(s.game().decision_controller(PlayerId(0)), PlayerId(0));

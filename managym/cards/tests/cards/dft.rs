@@ -39,10 +39,7 @@ fn caradora_search_reveals_a_vehicle_and_declining_does_not_shuffle() {
             assert!(s.game().state.events.iter().any(|event| matches!(event,
                 GameEvent::CardRevealed { owner: PlayerId(0), definition: shown } if *shown == definition
             )));
-            assert_eq!(
-                s.game().state.players[0].known_hand.get(&definition),
-                Some(&1)
-            );
+            assert_eq!(s.game().state.fixture_hand(0).get(&definition), Some(&1));
         } else {
             settle(&mut s);
             // The entry helper can take Caradora out of the library; every
@@ -8276,7 +8273,7 @@ fn oildeep_gearhulk_looks_at_a_hand_and_remembers_it() {
             choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         }
         settle(&mut s);
-        let known = |s: &Scenario, player: usize| s.game().state.players[player].known_hand.clone();
+        let known = |s: &Scenario, player: usize| s.game().state.fixture_hand(player).clone();
         if target == 1 {
             let held = u32::from(!take);
             assert_eq!(known(&s, 1).get(&definition).copied().unwrap_or(0), held);
@@ -8900,7 +8897,7 @@ fn stock_up_keeps_two_unrevealed_cards_of_five() {
     select_card(&mut s, top[3]);
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
-    assert!(s.game().state.players[0].known_hand.is_empty());
+    assert!(s.game().state.fixture_hand(0).is_empty());
     for card in [top[0], top[3]] {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
     }

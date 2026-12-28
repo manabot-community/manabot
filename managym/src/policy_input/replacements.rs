@@ -179,7 +179,7 @@ impl Projection<'_> {
         if let Some(&node) = self.cards.get(&object) {
             return Some(node);
         }
-        let reference = self.game.visible_reference(object, self.viewer);
+        let reference = self.view.reference(object);
         reference.definition?;
         let node = self.reference_node(object, reference);
         self.cards.insert(object, node);
@@ -200,7 +200,7 @@ impl Projection<'_> {
         if let Some(&node) = self.cards.get(&object) {
             return Some(node);
         }
-        let record = self.game.state.entry_object(object);
+        let record = self.view.game.state.entry_object(object);
         let node = self.node(
             NodeData::Object(self.live_frame(object, record, record.keywords)),
             Some(record.definition_id),
@@ -239,14 +239,14 @@ impl Projection<'_> {
         }
         if let Some(defender) = entry
             .attack_target
-            .and_then(|t| self.game.attack_target_subject(t))
+            .and_then(|t| self.view.game.attack_target_subject(t))
         {
             let node = self.target(defender);
             self.context.push(((EdgeKind::Attacks, None), node));
         }
         if let Some(attacker) = entry.blocked_attacker {
             terms.push(EventWord::EntersBlocking.word());
-            if let Ok(attacker) = self.game.lookup_current_permanent(attacker) {
+            if let Ok(attacker) = self.view.game.lookup_current_permanent(attacker) {
                 let node = self.target(Target::Permanent(attacker));
                 self.context.push(((EdgeKind::Blocks, None), node));
             }
@@ -356,10 +356,10 @@ impl Projection<'_> {
                     source = match (discard, &frame.completion) {
                         (DiscardCause::Effect { source, .. }, _) => source,
                         (DiscardCause::Cost(_), FrameCompletion::CostStep { payment, .. }) => {
-                            self.game.payment_source_object(&payment.operation)
+                            self.view.game.payment_source_object(&payment.operation)
                         }
                         (DiscardCause::Cost(_), FrameCompletion::Paid { payment, .. }) => {
-                            self.game.payment_source_object(&payment.operation)
+                            self.view.game.payment_source_object(&payment.operation)
                         }
                         (DiscardCause::Cost(_), FrameCompletion::Activated { ability, .. }) => {
                             Some(ability.source_object)
@@ -400,6 +400,7 @@ impl Projection<'_> {
                 }
                 self.entry_terms(entry, &mut terms)?;
                 if self
+                    .view
                     .game
                     .tokens_enter_attacking(&batch.binding, *controller, entry)
                 {
@@ -481,6 +482,7 @@ impl Projection<'_> {
         };
         self.ask_term = Some(AskTerm::EntersAsCopy);
         let replacement = self
+            .view
             .game
             .entry_copy_replacement(event, replacement_index)
             .ok_or_else(|| PolicyInputError::projection("missing entry copy replacement"))?;
@@ -568,7 +570,7 @@ impl Projection<'_> {
     ) -> Result<(), PolicyInputError> {
         self.ask_term = Some(AskTerm::Chosen);
         self.ask_text.extend(program(&kind)?);
-        self.offers(actions, |view, action| {
+        self.offers(actions, |projection, action| {
             let Action::ChooseMode { mode, player } = action else {
                 return Err(unsupported(action));
             };
@@ -594,16 +596,20 @@ impl Projection<'_> {
                     program(&crate::state::subtype::LORWYN_CREATURE_TYPES[row])?
                 }
                 (ValueChoiceKind::Opponent, Some(NameOption::Name(_))) => {
-                    let opponent = view.target(Target::Player(view.game.next_player(*player)));
+                    let opponent = projection
+                        .target(Target::Player(projection.view.game.next_player(*player)));
                     return Ok((Program::new(), Some(opponent)));
                 }
                 (ValueChoiceKind::Player, Some(NameOption::Name(row))) => {
                     let seat = if row == 0 {
                         *player
                     } else {
-                        view.game.next_player(*player)
+                        projection.view.game.next_player(*player)
                     };
-                    return Ok((Program::new(), Some(view.target(Target::Player(seat)))));
+                    return Ok((
+                        Program::new(),
+                        Some(projection.target(Target::Player(seat))),
+                    ));
                 }
                 (ValueChoiceKind::Number { min, .. }, Some(NameOption::Name(row))) => {
                     number(i32::from(*min) + row as i32)
@@ -675,7 +681,7 @@ impl Projection<'_> {
                     filter: scope.filter,
                 }])?;
                 let span = self.instruction_span(node, text);
-                if let Some(target) = self.game.selected_player(player, frame) {
+                if let Some(target) = self.view.game.selected_player(player, frame) {
                     let target = self.target(Target::Player(target));
                     self.instruction_edge(node, span, answer(AnswerLabel::Target), target, 0);
                 }
