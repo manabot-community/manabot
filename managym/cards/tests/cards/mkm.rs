@@ -6019,10 +6019,19 @@ fn reenact_the_crime_can_target_a_nonland_permanent_card() {
     select_card(&mut s, copy);
     settle(&mut s);
     assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile));
+    let giants = s.battlefield_permanents_named(0, "Hill Giant");
     assert_eq!(
-        s.battlefield_permanents_named(0, "Hill Giant").len(),
+        giants.len(),
         1,
         "the free copy resolved under the caster's control"
+    );
+    let giant_copy = s.game().state.permanents[giants[0]]
+        .as_ref()
+        .unwrap()
+        .object;
+    assert!(
+        !s.game().state[giant_copy].is_card(),
+        "CR 111.12: a copy of a permanent spell enters as a token, not a card"
     );
 }
 
