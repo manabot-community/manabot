@@ -5641,6 +5641,33 @@ mod turn_history_cases {
         }
     }
 
+    /// Cards count from every graveyard (CR 700.4-style "from anywhere"),
+    /// but a creature token that dies is not a card: two cards plus a token
+    /// do not solve it, a third card does.
+    #[test]
+    fn gorgons_kiss_counts_opponent_cards_but_not_tokens() {
+        for (third_card, solves) in [(false, false), (true, true)] {
+            let mut s = five_color_setup(&[KISS, "Gray Ogre"]);
+            let case = s.force_permanent_on_battlefield(0, KISS);
+            for owner in [0, 1] {
+                let card = force_new_card_in_hand(&mut s, owner, "Gray Ogre");
+                move_card(&mut s, card, ZoneType::Graveyard);
+            }
+            let token = s
+                .game_mut()
+                .create_token("token.spirit_1_1_wb_flying", managym::state::game_object::PlayerId(0))
+                .unwrap();
+            let object = s.game().state.permanents[token].as_ref().unwrap().object;
+            move_card(&mut s, object, ZoneType::Graveyard);
+            if third_card {
+                let card = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+                move_card(&mut s, card, ZoneType::Graveyard);
+            }
+            end_step(&mut s);
+            assert_eq!(solved(&s, case), solves, "third card: {third_card}");
+        }
+    }
+
     /// When it enters, destroy up to one creature that was dealt damage this turn.
     #[test]
     fn gorgons_kiss_destroys_only_a_creature_dealt_damage_this_turn() {
