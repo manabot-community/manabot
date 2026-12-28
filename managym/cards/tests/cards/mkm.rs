@@ -5933,3 +5933,61 @@ fn outrageous_robbery_with_x_zero_exiles_nothing() {
     assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
     assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Library));
 }
+
+#[test]
+fn archdruids_charm_search_puts_a_creature_in_hand_and_mode_three_removes_an_artifact() {
+    use crate::support::inspect::{hand, library};
+    use crate::support::play::choose_mode;
+    // Mode 1 with a creature: it goes to hand, not the battlefield.
+    let mut s = five_color_setup(&["Archdruid's Charm", "Hill Giant"]);
+    s.set_player_mana_pool(0, "GGG");
+    cast_owned(&mut s, "Archdruid's Charm");
+    choose_mode(&mut s, 0);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let creature = crate::support::inspect::offered_cards(&s)
+        .into_iter()
+        .find(|c| s.game().state[*c].name.as_str() == "Hill Giant")
+        .expect("a creature is offered");
+    let before = library(&s, 0).len();
+    select_card(&mut s, creature);
+    settle(&mut s);
+    assert!(permanent_of(&s, creature).is_none());
+    assert_eq!(library(&s, 0).len(), before - 1);
+    assert!(hand(&s, 0).iter().any(|c| s.game().state[*c].name.as_str() == "Hill Giant"));
+
+    // Mode 3: target artifact or enchantment leaves the battlefield.
+    let mut s = five_color_setup(&["Archdruid's Charm", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ring_card = card_of(&s, ring);
+    s.set_player_mana_pool(0, "GGG");
+    cast_owned(&mut s, "Archdruid's Charm");
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    assert_ne!(zone_of(&s, ring_card), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn reenact_the_crime_can_target_a_nonland_permanent_card() {
+    use crate::support::game::force_new_card_in_hand;
+    let mut s = five_color_setup(&["Reenact the Crime", "Hill Giant"]);
+    let giant = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    move_card(&mut s, giant, ZoneType::Graveyard);
+    let reenact = force_new_card_in_hand(&mut s, 0, "Reenact the Crime");
+    s.set_player_mana_pool(0, "1UUU");
+    crate::support::play::cast_card(&mut s, reenact);
+    assert!(s.choose_target(Target::GraveyardCard(crate::support::inspect::now(&s, giant))));
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let copy = match s.action_space().actions.as_slice() {
+        [Action::SelectCard { object, .. }, Action::Decline { .. }] => *object,
+        other => panic!("expected a free cast offer, got {other:?}"),
+    };
+    select_card(&mut s, copy);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Hill Giant").len(),
+        1,
+        "the free copy resolved under the caster's control"
+    );
+}
