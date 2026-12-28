@@ -5853,3 +5853,45 @@ fn sudden_setback_counters_a_spell_and_rejects_a_land() {
     settle_choosing_top(&mut s);
     assert_eq!(zone_of(&s, giant), Some(ZoneType::Library));
 }
+
+#[test]
+fn expose_the_culprit_cloaks_the_creature_without_its_counters() {
+    use crate::support::{inspect::counters_of, play::choose_mode};
+    let mut s = five_color_setup(&["Expose the Culprit", "Gray Ogre"]);
+    let ogre = disguise_ogre(&mut s, 0);
+    let ogre_id = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    set_counters(&mut s, ogre_id, CounterKind::PlusOnePlusOne, 2);
+    s.set_player_mana_pool(0, "1R");
+    cast_owned(&mut s, "Expose the Culprit");
+    choose_mode(&mut s, 1);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    // CR 400.7: the cloaked creature is a new object with no memory of the old one.
+    let cloaked = (0..s.game().state.permanents.len())
+        .map(PermanentId)
+        .find(|i| {
+            s.game().state.permanents[*i]
+                .as_ref()
+                .is_some_and(|p| s.game().state[p.object].is_face_down())
+        })
+        .expect("a cloaked creature");
+    assert_eq!(counters_of(&s, cloaked, CounterKind::PlusOnePlusOne), 0);
+}
+
+#[test]
+fn expose_the_culprit_does_not_offer_a_disguise_creature_that_lost_its_abilities() {
+    use crate::support::{game::until_end_of_turn, play::choose_mode};
+    use managym::state::effect::Modification;
+    let mut s = five_color_setup(&["Expose the Culprit", "Gray Ogre"]);
+    let ogre = disguise_ogre(&mut s, 0);
+    let ogre_id = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    until_end_of_turn(&mut s, ogre_id, Modification::LoseAllAbilities);
+    s.set_player_mana_pool(0, "1R");
+    cast_owned(&mut s, "Expose the Culprit");
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    // Without disguise it is not a creature "with disguise", so nothing happens.
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert!(!s.game().state[ogre].is_face_down());
+}
