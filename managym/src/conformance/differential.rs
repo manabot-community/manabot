@@ -12,6 +12,7 @@ use crate::{
     },
     state::{
         ability::DayNight,
+        card::CardType,
         game_object::{ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
         predicate::{CardPredicate, GraveyardArrival},
@@ -396,6 +397,12 @@ impl HistoryFold {
                     Asker::Rules,
                 );
                 history[controller.0].foods_sacrificed += u16::from(was_food);
+                let was_artifact = game.recorded_object_matches_predicate(
+                    object_id,
+                    &CardPredicate::card_type(CardType::Artifact),
+                    Asker::Rules,
+                );
+                history[controller.0].artifacts_sacrificed += u16::from(was_artifact);
             }
             GameEvent::LoyaltyAbilityActivated { player, .. } => {
                 history[player.0].loyalty_abilities_activated += 1
@@ -627,6 +634,7 @@ impl TurnHistory {
                 creatures_left: actual.creatures_left,
                 creatures_exiled: actual.creatures_exiled,
                 foods_sacrificed: actual.foods_sacrificed,
+                artifacts_sacrificed: actual.artifacts_sacrificed,
                 descended: actual.descended,
                 land_entered: false,
                 plus_one_counters_put_on_creatures: 0,

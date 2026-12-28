@@ -3392,18 +3392,25 @@ impl Game {
                         &CardPredicate::subtype("Food"),
                         Asker::Rules,
                     );
-                    let facts: &[PlayerHistoryFact] = if was_food {
-                        &[
-                            PlayerHistoryFact::PermanentsSacrificed,
-                            PlayerHistoryFact::FoodsSacrificed,
-                        ]
-                    } else {
-                        &[PlayerHistoryFact::PermanentsSacrificed]
-                    };
-                    let history = self.state.record_players(controller, facts);
+                    let was_artifact = self.recorded_object_matches_predicate(
+                        object_id,
+                        &CardPredicate::card_type(CardType::Artifact),
+                        Asker::Rules,
+                    );
+                    let mut facts = vec![PlayerHistoryFact::PermanentsSacrificed];
+                    if was_food {
+                        facts.push(PlayerHistoryFact::FoodsSacrificed);
+                    }
+                    if was_artifact {
+                        facts.push(PlayerHistoryFact::ArtifactsSacrificed);
+                    }
+                    let history = self.state.record_players(controller, &facts);
                     super::turn::saturating_bump(&mut history.permanents_sacrificed, 1);
                     if was_food {
                         super::turn::saturating_bump(&mut history.foods_sacrificed, 1);
+                    }
+                    if was_artifact {
+                        super::turn::saturating_bump(&mut history.artifacts_sacrificed, 1);
                     }
                     self.emit(GameEvent::PermanentSacrificed {
                         object_id,

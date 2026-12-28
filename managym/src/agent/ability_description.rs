@@ -1514,6 +1514,9 @@ fn turn_history_at_least_text(
         TurnCount::FoodsSacrificed => {
             format!("{subject} sacrificed {}", amount("a Food", "Foods"))
         }
+        TurnCount::ArtifactsSacrificed => {
+            format!("{subject} sacrificed {}", amount("an artifact", "artifacts"))
+        }
         TurnCount::CountersPutOnCreatures => format!(
             "{subject} put {}",
             amount("a counter on a creature", "counters on creatures")
@@ -3711,6 +3714,7 @@ fn turn_history_description(
         TurnCount::CreaturesLeft => by_player("the number of creatures that left the battlefield"),
         TurnCount::CreaturesExiled => by_player("the number of creatures exiled from the battlefield"),
         TurnCount::FoodsSacrificed => by_player("the number of Foods sacrificed"),
+        TurnCount::ArtifactsSacrificed => by_player("the number of artifacts sacrificed"),
         TurnCount::Descended => {
             by_player("the number of permanent cards put into a graveyard from anywhere")
         }

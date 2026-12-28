@@ -2712,6 +2712,9 @@ pub enum TurnCount {
     /// Food permanents sacrificed under the player's control (CR 701.21a,
     /// 111.10b), judged by last known information (CR 608.2h).
     FoodsSacrificed,
+    /// Artifact permanents sacrificed under the player's control (CR 701.21a),
+    /// judged by last known information (CR 608.2h).
+    ArtifactsSacrificed,
     /// Times the player descended: permanent cards they own put into their
     /// graveyard from anywhere, tokens excluded (CR 700.11).
     Descended,
