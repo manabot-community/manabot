@@ -2150,10 +2150,13 @@ impl Game {
             // The morph or disguise ability is lost with all abilities
             // (CR 702.37e, 702.168e); a manifested creature card still turns
             // up for its mana cost (CR 701.40b).
-            let abilities_lost = self
-                .state
-                .permanent_of(object)
-                .is_some_and(|id| self.characteristics(id).abilities_lost);
+            // Ability loss is judged on the face-up characteristics: a
+            // noncreature turns up under a creature-only effect.
+            let abilities_lost = self.state.permanent_of(object).is_some_and(|id| {
+                let mut face_up = self.fork_observed();
+                face_up.state[object].turn_face_up();
+                face_up.characteristics(id).abilities_lost
+            });
             // A permanent cast face down was not manifested.
             let manifest = printing
                 .mana_cost

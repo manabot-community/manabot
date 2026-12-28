@@ -4001,6 +4001,45 @@ fn concealed_weapon_without_abilities_cannot_turn_up_but_cloaked_one_can() {
     assert!(!s.game().state[object].is_face_down());
 }
 
+/// Creature-only ability loss (Dress Down) judges the face-up object: a
+/// face-down Concealed Weapon, a noncreature, still turns up (CR 702.168e,
+/// 708.8) while a face-down Morph creature cannot (CR 702.37e).
+#[test]
+fn dress_down_stops_face_down_creatures_but_not_a_face_down_noncreature_turning_up() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::now,
+        play::{cast, cast_profile, resolve_top, spend_colorless},
+    };
+    use managym::state::card::SpellProfile;
+
+    let turn_up_offered = |s: &mut _| {
+        let s: &mut crate::support::game::Scenario = s;
+        s.set_player_mana_pool(0, "RRR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.game_mut()
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::TurnFaceUp { .. }))
+    };
+    for (name, expected) in [("Concealed Weapon", true), ("Grim Haruspex", false)] {
+        let mut s = five_color_setup(&[name, "Dress Down"]);
+        let card = move_to_hand(&mut s, name);
+        s.set_player_mana_pool(0, "3");
+        cast_profile(&mut s, card, SpellProfile::FaceDown);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.game().state[now(&s, card)].is_face_down());
+        s.set_player_mana_pool(0, "1U");
+        cast(&mut s, "Dress Down");
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(turn_up_offered(&mut s), expected, "{name}");
+    }
+}
+
 /// A manifested Concealed Weapon is a plain 2/2 (CR 701.40a); only a card cast
 /// face down for its disguise cost carries ward {2} (CR 702.168a).
 #[test]
