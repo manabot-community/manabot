@@ -8858,7 +8858,7 @@ fn huskburster_swarm_counts_owned_face_up_creature_cards_in_graveyard_and_exile(
     // CR 406.3, 708.2: a creature card exiled face down has no
     // characteristics, so it no longer counts.
     let ogre = crate::support::inspect::now(&s, ogre);
-    s.game_mut().state.cast_permissions.face_down.push(
+    s.game_mut().state.fixture_face_down_exile_mut().push(
         managym::flow::cast_permission::FaceDownExile {
             object: ogre,
             viewer: None,
@@ -8870,7 +8870,7 @@ fn huskburster_swarm_counts_owned_face_up_creature_cards_in_graveyard_and_exile(
     assert!(castable_with_pool(&mut s, "6B", swarm));
     // Its owner seeing the face-down card (viewer: Some) changes what they
     // may look at, not what it is: it still adds no characteristics.
-    let face_down = &mut s.game_mut().state.cast_permissions.face_down;
+    let face_down = s.game_mut().state.fixture_face_down_exile_mut();
     face_down.clear();
     face_down.push(managym::flow::cast_permission::FaceDownExile {
         object: ogre,

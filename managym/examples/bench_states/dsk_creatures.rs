@@ -7,6 +7,12 @@ use super::{
 use managym::state::{mana::Mana, player::ManaPayment};
 
 pub(super) const STATES: &[State] = &[
+    State::new("mindskinner-mill", "N attackers including The Mindskinner mill in one combat damage batch"),
+    State::new("mindskinner-order", "Twinflame Tyrant competes with The Mindskinner for each of N attackers"),
+    State::new("rescuer-convoke", "N white creatures can help cast The Wandering Rescuer"),
+    State::new("sprinter-wipe", "Day of Judgment kills N creatures, enabling Undead Sprinter in the graveyard"),
+    State::new("winter-cleanup", "Winter sets the opponent's hand limit from N graveyard cards over Proft's Eidetic Memory"),
+    State::new("swarmweaver-insects", "Aatchik creates N Insects beside The Swarmweaver with delirium and Vicious Clown"),
     State::new("peeper-payment", "N Creeping Peepers and N basics (N >= 4) for spells, locked Rooms and manifested Turtles, with manual and automatic payment"),
     State::new("doomsday-exile", "Doomsday Excruciator leaves six cards in each library of 24 + 2N, with both players sampling the hidden exiles"),
     State::new("abduction-elves", "Fear of Abduction exiles one of N creatures, alternating Llanowar Elves and Gray Ogres (N >= 4)"),
@@ -19,6 +25,47 @@ pub(super) const STATES: &[State] = &[
 pub(super) fn seats(name: &str, n: usize, [a, b]: &mut [Seat; 2]) {
     a.hand.push("Plains".into());
     match name {
+        "mindskinner-mill" | "mindskinner-order" => {
+            a.add("The Mindskinner", 1);
+            let order = name == "mindskinner-order";
+            if order {
+                a.add("Twinflame Tyrant", 1);
+            }
+            a.cycle(&["token.glimmer"], n - 1 - usize::from(order));
+            b.library_top = vec!["Island".into(); 32 + 2 * n];
+        }
+        "rescuer-convoke" => {
+            a.add("Savannah Lions", n);
+            a.add("Plains", 1);
+            a.hand.push("The Wandering Rescuer".into());
+        }
+        "sprinter-wipe" => {
+            a.hand.push("Day of Judgment".into());
+            a.add("Swamp", 1);
+            a.add("Mountain", 1);
+            a.graveyard.push("Undead Sprinter".into());
+            b.add("Gray Ogre", n);
+        }
+        "winter-cleanup" => {
+            a.add("Proft's Eidetic Memory", 1);
+            a.hand
+                .extend(["Forest", "Island", "Swamp", "Mountain"].map(String::from));
+            b.add("Winter, Misanthropic Guide", 1);
+            b.graveyard = ["Forest", "Gray Ogre", "Lightning Bolt", "Divination"]
+                .into_iter()
+                .cycle()
+                .take(n)
+                .map(String::from)
+                .collect();
+        }
+        "swarmweaver-insects" => {
+            a.add("The Swarmweaver", 1);
+            a.add("Vicious Clown", 1);
+            a.hand.push("Aatchik, Emerald Radian".into());
+            a.graveyard = vec!["Gray Ogre".into(); n];
+            a.graveyard
+                .extend(["Forest", "Lightning Bolt", "Divination"].map(String::from));
+        }
         "peeper-payment" => {
             a.add("Creeping Peeper", n);
             a.cycle(&["Island", "Mountain"], n);
@@ -91,7 +138,16 @@ pub(super) fn seats(name: &str, n: usize, [a, b]: &mut [Seat; 2]) {
         }
         _ => unreachable!(),
     }
-    if matches!(name, "doomsday-exile" | "broodspinner-combat") {
+    if matches!(
+        name,
+        "doomsday-exile"
+            | "broodspinner-combat"
+            | "mindskinner-mill"
+            | "mindskinner-order"
+            | "winter-cleanup"
+            | "swarmweaver-insects"
+            | "sprinter-wipe"
+    ) {
         b.add("Mountain", 1);
         b.hand.push("Lightning Bolt".into());
     }
@@ -113,6 +169,13 @@ pub(super) fn prepare(r: &Recipe, env: &mut Env) {
     let g = env.fixture_game_mut();
     g.mana_payment[0] = ManaPayment::Auto;
     let mana = match r.state.as_str() {
+        "sprinter-wipe" => "2WW",
+        "mindskinner-mill" | "mindskinner-order" | "winter-cleanup" => return,
+        "swarmweaver-insects" => "3BBG",
+        "rescuer-convoke" => {
+            g.mana_payment[0] = ManaPayment::Manual;
+            return;
+        }
         "abduction-elves" | "abduction-scions" | "abduction-cradle" => {
             // Keep each possible exile distinct in the decision.
             for (i, p) in g.state.permanents.iter_mut().flatten().enumerate() {
@@ -139,6 +202,93 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
     let mut e = root.fork().unwrap();
     let mut points = vec![];
     match r.state.as_str() {
+        "mindskinner-mill" | "mindskinner-order" => {
+            let mut attack = combat(root, false).unwrap();
+            while attack.action_space_kind() == Some(ActionSpaceKind::DeclareAttacker) {
+                choose(&mut attack, |a| {
+                    matches!(
+                        a,
+                        Action::DeclareAttacker {
+                            attack: Some(_),
+                            ..
+                        }
+                    )
+                });
+            }
+            let damage = until(attack, "damage", |env| {
+                let g = env.fixture_game_mut();
+                g.state.turn.current_step_kind() == super::StepKind::DeclareBlockers
+                    && g.state.priority.consecutive_passes == 1
+            });
+            let mut after = follow(&damage, &[("damage", 0)]);
+            points.push(("damage".into(), damage.fork().unwrap()));
+            if r.state == "mindskinner-order" {
+                points.push(("resolve-batch".into(), damage));
+                for i in 0..r.size {
+                    if i == 0 || i + 1 == r.size {
+                        points.push((format!("order-{i}"), after.fork().unwrap()));
+                    }
+                    choose(&mut after, |a| matches!(a, Action::ChooseMode { .. }));
+                }
+            }
+            let game = after.fixture_game_mut();
+            assert_eq!(game.state.players[1].life, 20);
+            assert!(
+                game.state
+                    .zones
+                    .zone_objects(ZoneType::Graveyard, PlayerId(1))
+                    .len()
+                    >= r.size + 9
+            );
+        }
+        "rescuer-convoke" => {
+            let mut pay = follow(root, &[("cast", 0)]);
+            assert!(actions(&mut pay)
+                .iter()
+                .any(|a| matches!(a, Action::WaterbendTap { .. })));
+            points.push(("payment".into(), pay));
+        }
+        "sprinter-wipe" => {
+            let wipe = before_resolution(follow(root, &[("cast", 0)]), false);
+            let mut after = follow(&wipe, &[("resolve", 0)]);
+            assert_eq!(
+                after
+                    .fixture_game_mut()
+                    .state
+                    .turn
+                    .died_this_turn
+                    .as_ref()
+                    .unwrap()
+                    .len(),
+                r.size
+            );
+            assert!(actions(&mut after)
+                .iter()
+                .any(|a| matches!(a, Action::CastSpell { .. })));
+            points.push(("resolution-wipe".into(), wipe));
+            points.push(("graveyard".into(), after));
+        }
+        "winter-cleanup" => {
+            assert_eq!(e.fixture_game_mut().maximum_hand_size(PlayerId(0)), Some(3));
+            let end = until(root.fork().unwrap(), "cleanup", |env| {
+                let g = env.fixture_game_mut();
+                g.state.turn.current_step_kind() == super::StepKind::End
+                    && g.state.priority.consecutive_passes == 1
+            });
+            points.push(("before-expiry".into(), end));
+        }
+        "swarmweaver-insects" => {
+            let cast = before_resolution(follow(root, &[("cast", 0)]), false);
+            let entry = before_resolution(follow(&cast, &[("resolve", 0)]), false);
+            let order = follow(&entry, &[("resolve", 0)]);
+            assert_eq!(
+                order.action_space_kind(),
+                Some(ActionSpaceKind::OrderTriggers)
+            );
+            assert_eq!(order.action_count().unwrap(), r.size);
+            points.push(("resolution-entry".into(), entry));
+            points.push(("order".into(), order));
+        }
         "peeper-payment" => {
             let peeper = permanent(&mut e, "Creeping Peeper");
             assert_eq!(
@@ -187,7 +337,7 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
             for player in [PlayerId(0), PlayerId(1)] {
                 assert_eq!(state.zones.zone_objects(ZoneType::Library, player).len(), 6);
             }
-            assert_eq!(state.cast_permissions.face_down.len(), 36 + 4 * r.size);
+            assert_eq!(state.fixture_face_down_exile().len(), 36 + 4 * r.size);
             return vec![("resolution".into(), etb), ("settled".into(), result)];
         }
         "broodspinner-combat" => {

@@ -335,6 +335,10 @@ compute the requested facts from the actual face.
   Pending and stacked rules triggers carry `TriggerCarrier::Intrinsic`
   (`SiegeDefeat`, `Decayed`, `SpeedIncrease`, `MonarchDraw`, `MonarchCombatDamage`).
   Descriptions and v61 serialization still use the corresponding condition.
+- **Hidden information** is recorded in [`KnowledgeState`](src/flow/knowledge.rs)
+  before moves or shuffles erase evidence. Borrow [`game.view(viewer)?`](src/flow/view.rs)
+  once per position to share visibility checks across observations, policy input,
+  descriptions and sampling. See [viewer roles](../docs/engine.md#observations).
 
 In a game every object has a kind (`ObjectKind::Card`, `Token`, `Emblem` or
 `Copy`): a token is never
@@ -559,9 +563,9 @@ the remembered references, expiry and frequency. Relation row kind 9 carries
 frequency (column 28: 1 once, 2 each match); column 48 keeps its expiry meaning.
 Missing historical frequency is unknown.
 
-Public hand knowledge is a minimum multiset of `CardDefId` counts on `Player`,
-not a set of revealed physical cards. Exact library positions are retained
-per viewer in `Player.known_library`, and projected as `PlayerData.known_library`
+Public hand knowledge gives minimum counts by `CardDefId` without identifying
+physical cards. `View` projects the library positions known to each viewer
+from `GameState.knowledge` into `PlayerData.known_library`
 ([library knowledge](../docs/engine.md#remembered-library-positions)).
 A face-down permanent reveals its printing when it leaves the battlefield or
 the game ends, and a face-down spell when it leaves the stack without
@@ -2367,7 +2371,8 @@ of a producer share an offer.
 - **When a manual payment skips.** A pending mana payment completes
   automatically when no non-simple mana ability, help action (convoke,
   improvise, delve, waterbend), life-payment offer (Phyrexian pip or
-  `PayLifeForMana`), life-to-mana action (Channel) or extra float tap is available,
+  `PayLifeForMana`), life-to-mana action (Channel), hand-exile mana ability
+  (such as Simian Spirit Guide) or extra float tap is available,
   automatic payment can fund the cost, no choice source floats unspent mana, spent-color
   counts cannot differ (converge spells keep the prompt when a source can
   contribute more than one color), useful modes on each source share one spend
@@ -2387,13 +2392,21 @@ of a producer share an offer.
   `power_up` abilities stay distinct when summoning sickness or turn of entry
   differs.
 - **What always stops.** Non-simple mana abilities (sacrifices such as
-  Treasure, life payments such as pain lands, mana fees such as filter lands,
-  counted taps, once-per-turn limits, non-mana side effects, or triggered mana
-  bonuses that open a color choice on either a choice ability or a fixed-output
-  tap), extra taps under
+  Treasure, hand-exile mana such as Simian Spirit Guide, life payments such as
+  pain lands, mana fees such as filter lands, counted taps, once-per-turn
+  limits, non-mana side effects, or triggered mana bonuses that open a color
+  choice on either a choice ability or a fixed-output tap), extra taps under
   `mana_floats="usable"` or `"all"`, costs needing help taps, and
   life-for-mana payment choices (Phyrexian pips and `PayLifeForMana`) keep the
-  payment open. Life-for-mana choices stop under `mana_payment="auto"` as well:
+  payment open.
+
+  For example, when paying `{R}` for Lightning Bolt, choose **Activate Simian
+  Spirit Guide** to exile it and leave your Mountain untapped. With the Guide
+  as your only source, `skip_trivial` takes that action for you. Automatic
+  payment tries the Mountain first. Optional taxes such as Mana Tithe and
+  ward still offer **Decline** before you spend the Guide.
+
+  Life-for-mana choices stop under `mana_payment="auto"` as well:
   casting K'rrik, Son of Yawgmoth (`{4}{B/P}{B/P}{B/P}`) with four Plains,
   three Swamps and 20 life under automatic payment offers:
 
@@ -2595,6 +2608,10 @@ or phase, as any floating mana does. There is no undo.
 [Priority-only mana abilities](../docs/engine.md#priority-only-mana-abilities)
 appear after `PassPriority` even with floats off. You cannot activate them
 while paying for a spell, an ability or a resolving effect.
+[Hand-exile mana abilities](../docs/engine.md#hand-exile-mana-abilities) such
+as Simian Spirit Guide follow `mana_floats` at priority (omitted under `"off"`,
+offered under `"usable"` or `"all"`), and remain available inline during
+payment windows under every float setting.
 
 Suppose you have only Lion's Eye Diamond on the battlefield, no mana and
 Think Twice in hand. Activating the Diamond discards your hand and sacrifices
@@ -2621,9 +2638,10 @@ for its `{2}{U}` flashback cost in the same step.
   from the start never opens its mana step.
 - **Automatic payments.** Once the player accepts a cost, the engine selects
   the sources, their outputs (including `X` and colors on inline `{X}` mana
-  abilities), any waterbend contributions and the units to spend. The player
-  still chooses X for spells, non-mana abilities and deliberate priority
-  activations, as well as optional costs and spell targets.
+  abilities), any waterbend contributions and the units to spend, trying
+  permanent sources before exiling a hand-exile mana card on mandatory costs.
+  The player still chooses X for spells, non-mana abilities and deliberate
+  priority activations, as well as optional costs and spell targets.
 - **Skipped decisions.** A priority window offering only a pass is skipped.
   With usable floats, a sacrifice or tap trigger can open the window even
   without a listed spend. `Env.skip_trivial_count()` includes forced passes,

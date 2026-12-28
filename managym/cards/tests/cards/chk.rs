@@ -996,7 +996,7 @@ fn through_the_breach_and_goryos_vengeance_splice_ordered_reveal_payment() {
             let vengeance = force_new_card_in_hand(&mut s, 0, VENGEANCE);
             let breach = force_new_card_in_hand(&mut s, 0, BREACH);
             let known = |s: &Scenario, id: ObjectId| {
-                s.game().state.players[0].known_hand.contains_key(
+                s.game().state.fixture_hand(0).contains_key(
                     &s.game().state[crate::support::inspect::now(s, id)].definition_id,
                 )
             };

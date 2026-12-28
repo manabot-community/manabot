@@ -2203,8 +2203,10 @@ fn tony_stark_takes_an_artifact_from_the_top_four() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
     // The reveal is public: it is in the event log and the viewer ledger now
     // knows Sol Ring is in Tony's controller's hand.
-    let ring = s.game().state.players[0]
-        .known_hand
+    let ring = s
+        .game()
+        .state
+        .fixture_hand(0)
         .iter()
         .find(|(_, n)| **n == 1)
         .map(|(definition, _)| *definition)

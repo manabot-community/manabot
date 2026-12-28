@@ -4970,8 +4970,9 @@ fn foundations_5e_uncharted_voyage() {
         .map(|object| s.game().state[*object].definition_id)
         .collect();
     let ogre_definition = s.game().state[card].definition_id;
-    s.game_mut().state.players[1]
-        .known_library
+    s.game_mut()
+        .state
+        .fixture_library_mut(1)
         .own
         .extend([(0, seen[0]), (1, seen[1])]);
     cast(&mut s, "Uncharted Voyage");
@@ -4989,7 +4990,7 @@ fn foundations_5e_uncharted_voyage() {
         let size = library(&fork, 1).len();
         // The Ogre came from the battlefield, so both players know where it is;
         // the owner's earlier facts keep their places from the top.
-        let known = &fork.game().state.players[1].known_library;
+        let known = fork.game().state.fixture_library(1);
         if top {
             assert_eq!(library_top(&fork, 1), placed);
             assert_eq!(known.public.get(&0), Some(&ogre_definition));
@@ -5470,7 +5471,7 @@ fn foundations_5f_spinner_of_souls() {
     // A creature on top: positions below it shift up one.
     let (mut s, pinned) = spinner_of_souls_trigger(&["Gray Ogre", "Forest", "Island", "Plains"]);
     let (island, plains) = (definition(&s, pinned[2]), definition(&s, pinned[3]));
-    let known = &mut s.game_mut().state.players[0].known_library;
+    let known = s.game_mut().state.fixture_library_mut(0);
     known.own = BTreeMap::from([(2, island), (3, plains)]);
     known.public = BTreeMap::from([(3, plains)]);
     let cursor = s.game().state.events.len();
@@ -5484,7 +5485,7 @@ fn foundations_5f_spinner_of_souls() {
         revealed_since(&s, cursor),
         vec![definition(&s, crate::support::inspect::now(&s, pinned[0]))]
     );
-    let known = &s.game().state.players[0].known_library;
+    let known = s.game().state.fixture_library(0);
     assert_eq!(known.own, BTreeMap::from([(1, island), (2, plains)]));
     assert_eq!(known.public, BTreeMap::from([(2, plains)]));
 
@@ -5495,7 +5496,7 @@ fn foundations_5f_spinner_of_souls() {
         definition(&s, pinned[2]),
         definition(&s, pinned[3]),
     );
-    s.game_mut().state.players[0].known_library.own = BTreeMap::from([(2, island), (3, plains)]);
+    s.game_mut().state.fixture_library_mut(0).own = BTreeMap::from([(2, island), (3, plains)]);
     let cursor = s.game().state.events.len();
     let choosing = s.snapshot();
     choose_mode(&mut s, 0);
@@ -5520,7 +5521,7 @@ fn foundations_5f_spinner_of_souls() {
         revealed_since(&s, cursor)
     );
     let bottom = library(&s, 0).len() - 1;
-    let known = &s.game().state.players[0].known_library;
+    let known = s.game().state.fixture_library(0);
     assert_eq!(
         known.own,
         BTreeMap::from([(0, island), (1, plains), (bottom, forest)])
@@ -5545,7 +5546,7 @@ fn foundations_5f_spinner_of_souls() {
     lands.sort();
     assert_eq!(cards, lands);
     assert!(pinned[..2].iter().all(|land| !bottom.contains(land)));
-    assert!(s.game().state.players[0].known_library.is_empty());
+    assert!(s.game().state.fixture_library(0).is_empty());
 
     // The only card left is already in its final place: it stays the same
     // object.
@@ -8855,8 +8856,9 @@ fn chandra_flameshaper_loyalty_abilities() {
     );
     let bolt = pinned[0];
     let fourth_def = s.game().state[pinned[3]].definition_id;
-    s.game_mut().state.players[0]
-        .known_library
+    s.game_mut()
+        .state
+        .fixture_library_mut(0)
         .public
         .insert(3, fourth_def);
     s.set_player_mana_pool(0, "0");
@@ -8871,7 +8873,7 @@ fn chandra_flameshaper_loyalty_abilities() {
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
     assert_eq!(
-        s.game().state.players[0].known_library.public.get(&0),
+        s.game().state.fixture_library(0).public.get(&0),
         Some(&fourth_def),
         "library_top_departure shifts known library facts beneath the 3 exiled cards"
     );
@@ -9184,7 +9186,7 @@ fn curator_of_destinies_keeps_the_split_private_and_resolves_either_pile() {
                     !in_hand
                 );
             }
-            let known: u32 = s.game().state.players[0].known_hand.values().sum();
+            let known: u32 = s.game().state.fixture_hand(0).values().sum();
             assert_eq!(known as usize, if mode == 0 { up } else { 0 });
         }
     }

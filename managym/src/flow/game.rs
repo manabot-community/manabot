@@ -1,6 +1,10 @@
 // game.rs
 // Core game structs: GameState and Game.
 
+// Only the knowledge module needs access to the private revision hooks.
+#[path = "knowledge.rs"]
+pub(super) mod knowledge;
+
 use super::history_reads::{HistoryMask, HistoryWrite, PlayerHistoryFact};
 use super::mana::PaymentProfileBuilder;
 use crate::compiler::{FactMask, StateReads};
@@ -27,7 +31,7 @@ use crate::{
         decision::SuspendedResolution,
         event::{EventLedger, GameEvent},
         identity::{LatestAppearance, Transition},
-        knowledge::LibraryTopAnnouncement,
+        knowledge::KnowledgeState,
         payment::Payment,
         priority::PriorityState,
         sba::SbaReads,
@@ -42,7 +46,6 @@ use crate::{
             CardId, CardVec, IdGenerator, ObjectId, ObjectLookupError, ObjectVec, PermanentId,
             PermanentLkiLog, PermanentVec, PlayerId, Target,
         },
-        knowledge::{LibraryExposure, LibraryKnowledge},
         mana::{ManaCost, ManaPool},
         permanent::{CounterKind, Permanent, SpellEntry},
         stack_object::{SpellLki, StackObject, TriggeredAbilityOnStack},
@@ -158,13 +161,7 @@ pub struct GameState {
     pub spell_lki: BTreeMap<ObjectId, SpellLki>,
     pub players: [crate::state::player::Player; 2],
     pub zones: ZoneManager,
-    /// Physical appearances whose library rank was observed or chosen since the
-    /// last rules shuffle. Private branch sampling reads these, rules play does not.
-    pub(crate) library_order_pins: Box<[BTreeSet<ObjectId>; 2]>,
-    pub(crate) library_top_exposure: Option<Box<[LibraryExposure; 2]>>,
-    /// Tops still unchanged since casting, activation, or a special action
-    /// began. A new top stays hidden until the action finishes (CR 401.5).
-    pub(crate) library_top_announcement: Option<LibraryTopAnnouncement>,
+    pub(crate) knowledge: KnowledgeState,
     pub monarch: Option<PlayerId>,
     pub turn: TurnState,
     pub priority: PriorityState,
@@ -231,9 +228,7 @@ impl GameState {
             spell_lki,
             players,
             zones,
-            library_order_pins,
-            library_top_exposure,
-            library_top_announcement,
+            knowledge,
             monarch,
             turn,
             priority,
@@ -271,9 +266,7 @@ impl GameState {
             spell_lki: spell_lki.clone(),
             players: players.clone(),
             zones: zones.clone(),
-            library_order_pins: library_order_pins.clone(),
-            library_top_exposure: library_top_exposure.clone(),
-            library_top_announcement: library_top_announcement.clone(),
+            knowledge: knowledge.clone(),
             monarch: *monarch,
             turn: turn.clone(),
             priority: priority.clone(),
@@ -356,15 +349,16 @@ impl GameState {
     /// Put the same appearance in a zone without a zone change. Callers own
     /// rules events. Ordinary play commits a `ZoneMove` instead.
     pub fn place_object(&mut self, object: ObjectId, holder: PlayerId, zone: ZoneType) {
-        if self.zones.zone_of(object) == Some(ZoneType::Library) {
-            self.library_order_pins[self.objects[object.slot()].owner.0].remove(&object);
-        }
         let from = self.zones.zone_of(object);
+        if from == Some(ZoneType::Library) {
+            self.knowledge
+                .unpin(self.objects[object.slot()].owner, object);
+        }
         self.zones.place(&self.objects, object, holder, zone);
         self.objects[object.slot()].show_zone_face(zone);
         self.track_graveyard_static_entry(object, object, from, zone);
         if zone == ZoneType::Library {
-            self.library_order_pins[holder.0].insert(object);
+            self.knowledge.pin(holder, object);
         }
     }
 
@@ -1572,53 +1566,6 @@ impl TrackedState {
 
     // Fields no cached derivation reads: writing them keeps every revision.
 
-    // Viewer knowledge changes neither legality nor layered characteristics or
-    // mana production. Keep rule caches when only these projections change.
-    pub(crate) fn known_hand_mut(&mut self, player: PlayerId) -> &mut BTreeMap<CardDefId, u32> {
-        self.note_debug_write();
-        &mut self.state.players[player.0].known_hand
-    }
-
-    pub(crate) fn known_library_mut(&mut self, player: PlayerId) -> &mut LibraryKnowledge {
-        self.note_debug_write();
-        &mut self.state.players[player.0].known_library
-    }
-
-    pub(crate) fn library_order_pins_mut(&mut self, owner: PlayerId) -> &mut BTreeSet<ObjectId> {
-        self.note_knowledge_write();
-        &mut self.state.library_order_pins[owner.0]
-    }
-
-    pub(super) fn library_top_exposures_mut(&mut self) -> &mut Option<Box<[LibraryExposure; 2]>> {
-        self.note_knowledge_write();
-        &mut self.state.library_top_exposure
-    }
-
-    pub(super) fn library_top_exposure_mut(&mut self, owner: PlayerId) -> &mut LibraryExposure {
-        self.note_knowledge_write();
-        &mut self
-            .state
-            .library_top_exposure
-            .get_or_insert_with(Default::default)[owner.0]
-    }
-
-    pub(super) fn forget_library_appearance(&mut self, owner: PlayerId, object: ObjectId) {
-        self.note_knowledge_write();
-        if let Some(exposure) = &mut self.state.library_top_exposure {
-            let exposure = &mut exposure[owner.0];
-            exposure.revealed.remove(&object);
-            exposure.instruction.remove(&object);
-            if exposure.current == Some(object) {
-                exposure.current = None;
-            }
-        }
-    }
-
-    pub(super) fn library_top_announcement_mut(&mut self) -> &mut Option<LibraryTopAnnouncement> {
-        self.note_knowledge_write();
-        &mut self.state.library_top_announcement
-    }
-
     pub(super) fn renew_library_appearance(
         &mut self,
         owner: PlayerId,
@@ -1627,7 +1574,7 @@ impl TrackedState {
         let object = appearance.id();
         self.forget_library_appearance(owner, object);
         let renewed = self.state.zones.renew_library_appearance(owner, object);
-        self.state.library_order_pins[owner.0].remove(&object);
+        self.state.knowledge.unpin(owner, object);
         self.state.objects[object.slot()].id = self.state.id_gen.next_id();
         Transition::minted(appearance, renewed)
     }
@@ -2308,6 +2255,16 @@ impl TrackedState {
         match &mut self.state.turn.entered_characteristics {
             Some(history) => std::sync::Arc::make_mut(history).extend(entries),
             slot @ None => *slot = Some(entries.into()),
+        }
+    }
+
+    /// Keep a creature that died as it last existed (CR 700.4, 603.10a).
+    pub(crate) fn record_creature_died(&mut self, lki: crate::state::game_object::PermanentLki) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::object(HistoryMask::DIED_THIS_TURN));
+        match &mut self.state.turn.died_this_turn {
+            Some(history) => std::sync::Arc::make_mut(history).push(lki),
+            slot @ None => *slot = Some(vec![lki].into()),
         }
     }
 

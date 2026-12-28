@@ -244,6 +244,7 @@ pub(super) fn value_history(value: &EffectValue) -> HistoryMask {
     match value {
         EffectValue::PermanentsEnteredThisTurn { .. } => HistoryMask::ENTERED_PERMANENTS,
         EffectValue::TurnHistory { count, turn, .. } => Player::count_reads(*count, *turn),
+        EffectValue::CreaturesDiedThisTurn { .. } => HistoryMask::DIED_THIS_TURN,
         EffectValue::AttackedThisTurn(_) | EffectValue::AttackedThisTurnBy { .. } => {
             HistoryMask::ATTACKS
         }

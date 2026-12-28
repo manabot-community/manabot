@@ -113,7 +113,7 @@ pub(crate) fn is_zero_speed(speed: &u8) -> bool {
     *speed == 0
 }
 
-fn is_default_starting_life(life: &i32) -> bool {
+pub(crate) fn is_default_starting_life(life: &i32) -> bool {
     *life == DEFAULT_STARTING_LIFE
 }
 
@@ -134,10 +134,6 @@ pub struct Player {
     /// CR 103.2b: physical card revealed as this player's companion.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub companion: Option<Companion>,
-    /// Public minimum counts in hand, without physical-copy or slot identity.
-    pub known_hand: BTreeMap<CardDefId, u32>,
-    #[serde(skip_serializing_if = "super::knowledge::LibraryKnowledge::is_empty")]
-    pub known_library: super::knowledge::LibraryKnowledge,
     pub name: Arc<str>,
     pub life: i32,
     /// The life total this player began the game with (CR 103.4); omitted
@@ -178,8 +174,6 @@ impl Player {
             deck: Arc::from([]),
             sideboard: Arc::from([]),
             companion: None,
-            known_hand: BTreeMap::new(),
-            known_library: Default::default(),
             name: name.into(),
             life: DEFAULT_STARTING_LIFE,
             starting_life: DEFAULT_STARTING_LIFE,

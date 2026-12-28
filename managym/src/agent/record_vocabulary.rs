@@ -744,6 +744,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         PreventNext { then: vec![] },
         PreventNextAmount(1),
         PreventAndRetaliate,
+        PreventAndMill { who: Actor::Opponent },
         ReplaceWithCounters(counter),
         RedirectNext { amount: 1, to: RedirectTarget::Selected },
     );

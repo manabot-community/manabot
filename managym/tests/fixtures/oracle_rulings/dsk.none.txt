@@ -51,3 +51,15 @@ dsk.piranha_fly
 dsk.possessed_goat
 dsk.rampaging_soulrager
 dsk.ripchain_razorkin
+dsk.shepherding_spirits
+dsk.shrewd_storyteller
+dsk.shroudstomper
+dsk.slavering_branchsnapper
+dsk.spectral_snatcher
+dsk.spineseeker_centipede
+dsk.the_swarmweaver
+dsk.tunnel_surveyor
+dsk.veteran_survivor
+dsk.wary_watchdog
+dsk.wickerfolk_thresher
+dsk.wildfire_wickerfolk

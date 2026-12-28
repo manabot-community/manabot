@@ -43,6 +43,7 @@ use crate::{
             DelayedTrigger, DelayedTriggerEvent, ExileLink, PendingTrigger, TriggerPlacement,
         },
         turn::{RecordedCast, TurnState},
+        view::View,
     },
     state::{
         ability::{
@@ -76,10 +77,10 @@ pub(crate) type ActionAliases = Option<Box<[(usize, ObjectId)]>>;
 /// Flat, stack-first reference census over a small watched set of candidate
 /// objects. Walks all live rules state once and marks any watched object named
 /// anywhere in it.
-struct ReferenceCensus<'a> {
+struct ReferenceCensus<'a, 'game> {
     game: &'a Game,
     watch: &'a [ObjectId],
-    viewer: Option<PlayerId>,
+    visible: Option<&'a View<'game>>,
     /// A missing storage-slot bit rules out every generation in that slot.
     /// Collisions are resolved against the full object identity.
     watched_slots: u64,
@@ -90,7 +91,7 @@ struct ReferenceCensus<'a> {
     overflow: Vec<bool>,
 }
 
-impl<'a> ReferenceCensus<'a> {
+impl<'a, 'game> ReferenceCensus<'a, 'game> {
     fn run(game: &'a Game, watch: &'a [ObjectId]) -> Self {
         let has_perm_watch = watch
             .iter()
@@ -102,7 +103,7 @@ impl<'a> ReferenceCensus<'a> {
         game: &'a Game,
         watch: &'a [ObjectId],
         has_perm_watch: bool,
-        viewer: Option<PlayerId>,
+        visible: Option<&'a View<'game>>,
     ) -> Self {
         let watched_slots = watch.iter().fold(0, |bits, id| bits | Self::slot_bit(*id));
         let mut by_object = Vec::new();
@@ -119,7 +120,7 @@ impl<'a> ReferenceCensus<'a> {
         let mut census = Self {
             game,
             watch,
-            viewer,
+            visible,
             watched_slots,
             by_object,
             has_perm_watch,
@@ -315,10 +316,8 @@ impl<'a> ReferenceCensus<'a> {
             object_lki: _,          // vouched history (departed objects)
             spell_lki: _,           // mana origins are visited through the triggers that read them
             players,
-            zones: _,              // zone storage
-            library_order_pins: _, // vouched: private branch sampling only, rules never read it
-            library_top_exposure,
-            library_top_announcement: _, // pins timing, not targets or choices
+            zones: _, // zone storage
+            knowledge,
             monarch: _,
             turn,
             priority,
@@ -343,6 +342,27 @@ impl<'a> ReferenceCensus<'a> {
             id_gen: _,
         } = state;
 
+        let super::knowledge::KnowledgeState {
+            known_hand: _,               // definition counts only
+            known_library: _,            // definitions by rank only
+            library_order_pins: _,       // private branch sampling only
+            library_top_announcement: _, // timing only
+            library_top_exposure,
+            face_down_exile,
+        } = knowledge;
+        for FaceDownExile {
+            object,
+            viewer,
+            condition: _,
+            ends_this_turn: _,
+        } in face_down_exile
+        {
+            self.mark_object(*object);
+            match viewer {
+                Some(FaceDownViewer::Source { source, viewers: _ }) => self.mark_object(*source),
+                Some(FaceDownViewer::Player(_)) | None => {}
+            }
+        }
         if let Some(exposure) = library_top_exposure {
             for seat in exposure.iter() {
                 self.mark_opt_object(seat.current);
@@ -426,9 +446,7 @@ impl<'a> ReferenceCensus<'a> {
                 index: _,
                 deck: _, // immutable roster
                 companion: _,
-                sideboard: _,     // immutable roster
-                known_hand: _,    // definition counts only
-                known_library: _, // definition counts by rank only
+                sideboard: _, // immutable roster
                 name: _,
                 life: _,
                 starting_life: _,
@@ -581,6 +599,7 @@ impl<'a> ReferenceCensus<'a> {
             drawn_this_turn,
             entered_this_turn: _,       // gated in `same_permanent_state_cheap`
             entered_characteristics: _, // compared in `same_permanent_state_cheap`
+            died_this_turn: _,          // seat and LKI facts, no live identities
             damage_pairs,
             damage_controllers,
             combat_hit_sources,
@@ -634,11 +653,9 @@ impl<'a> ReferenceCensus<'a> {
         if !drawn_this_turn.is_empty() && self.game.drawn_this_turn_matters() {
             for &object in drawn_this_turn {
                 // A revealed hand still keeps its draw history private.
-                if self.viewer.is_none_or(|viewer| {
+                if self.visible.is_none_or(|view| {
                     self.game.state.zones.zone_of(object) == Some(ZoneType::Hand)
-                        && self
-                            .game
-                            .shares_information(viewer, self.game.state[object].owner)
+                        && view.shares(self.game.state[object].owner)
                 }) {
                     self.mark_object(object);
                 }
@@ -745,21 +762,7 @@ impl<'a> ReferenceCensus<'a> {
         let CastPermissions {
             grants,
             spent_types,
-            face_down,
         } = perms;
-        for FaceDownExile {
-            object,
-            viewer,
-            condition: _,
-            ends_this_turn: _,
-        } in face_down
-        {
-            self.mark_object(*object);
-            match viewer {
-                Some(FaceDownViewer::Source { source, viewers: _ }) => self.mark_object(*source),
-                Some(FaceDownViewer::Player(_)) | None => {}
-            }
-        }
         for grant in grants {
             let PlayGrant {
                 key: _,
@@ -2283,8 +2286,8 @@ impl<'a> ReferenceCensus<'a> {
                 }
                 if !is_current
                     || self
-                        .viewer
-                        .is_some_and(|viewer| self.game.hides_search_picks(viewer, decision))
+                        .visible
+                        .is_some_and(|view| view.hides_search_picks(decision))
                 {
                     for &object in pool {
                         self.mark_object(object);
@@ -3935,10 +3938,13 @@ impl Game {
             .actions
             .iter()
             .all(|action| { Some(self.decision_controller(action.player())) == viewer }));
-        let Some(rep_of) = self.find_interchangeable_reps(candidates.len(), viewer, |i| {
-            let (key, _, obj) = candidates[i];
-            Some((key, key.1.is_permanent(), obj))
-        }) else {
+        let visible = viewer.map(|seat| self.view_for_seat(seat));
+        let Some(rep_of) =
+            self.find_interchangeable_reps(candidates.len(), visible.as_ref(), |i| {
+                let (key, _, obj) = candidates[i];
+                Some((key, key.1.is_permanent(), obj))
+            })
+        else {
             return (space, None);
         };
 
@@ -4017,7 +4023,7 @@ impl Game {
     pub(crate) fn deduplicate_interchangeable_targets(
         &self,
         mut targets: Vec<Target>,
-        viewer: PlayerId,
+        visible: &View<'_>,
     ) -> Vec<Target> {
         if targets.len() < 2 {
             return targets;
@@ -4035,7 +4041,7 @@ impl Game {
                 | Target::ExiledCard(_) => None,
             })
             .collect();
-        let Some(rep_of) = self.find_interchangeable_reps(keys.len(), Some(viewer), |i| {
+        let Some(rep_of) = self.find_interchangeable_reps(keys.len(), Some(visible), |i| {
             keys[i].map(|(key, obj)| (key, key.is_permanent(), obj))
         }) else {
             return targets;
@@ -4055,7 +4061,7 @@ impl Game {
     pub(crate) fn interchangeable_object_reps(
         &self,
         objects: &[ObjectId],
-        viewer: PlayerId,
+        visible: &View<'_>,
     ) -> Option<Representatives> {
         let keys: Vec<_> = objects
             .iter()
@@ -4068,7 +4074,7 @@ impl Game {
                 }
             })
             .collect();
-        self.find_interchangeable_reps(keys.len(), Some(viewer), |i| keys[i])
+        self.find_interchangeable_reps(keys.len(), Some(visible), |i| keys[i])
     }
 
     /// Shared three-stage equivalence pass: cheap key + record grouping,
@@ -4078,7 +4084,7 @@ impl Game {
     fn find_interchangeable_reps<K: Copy + Eq + std::hash::Hash>(
         &self,
         len: usize,
-        viewer: Option<PlayerId>,
+        visible: Option<&View<'_>>,
         item: impl Fn(usize) -> Option<(K, bool, ObjectId)>,
     ) -> Option<Representatives> {
         // Candidate indices in ascending order, partitioned into runs that
@@ -4152,7 +4158,7 @@ impl Game {
         }
 
         let census =
-            ReferenceCensus::run_with_perm_flag(self, &watch.objects, has_perm_dup, viewer);
+            ReferenceCensus::run_with_perm_flag(self, &watch.objects, has_perm_dup, visible);
         if census.all_named() {
             return None;
         }

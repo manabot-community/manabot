@@ -262,6 +262,8 @@ fn walk_values(
                         Needs::RESOLUTION
                     }
                     (_, "ModifyDamage") | ("CreatureRule", "condition") => Needs::SOURCE,
+                    // A static hand size is read while its source functions (CR 604.2).
+                    (_, "SetTo") => Needs::SOURCE,
                     (_, "Continuous" | "KeywordGrant") => {
                         if field
                             .get("scope")
@@ -351,7 +353,7 @@ fn walk_values(
                     "amount" | "count" | "power" | "toughness" | "generic" | "division"
                     | "look" | "min" | "max" | "max_mana_value" | "exact_mana_value" | "x"
                     | "up_to" | "LifeValue" | "LibraryTop" | "Below" | "TotalAtMost" | "Add"
-                    | "AtLeast" => (value_needs(field), ""),
+                    | "AtLeast" | "SetTo" => (value_needs(field), ""),
                     // Announcement binds the controller and X, never the source
                     // (`can_add_clause_target`); `max_value` also reads a
                     // trigger's "that much".
@@ -775,9 +777,7 @@ fn every_authored_mana_ability_pays_inline() {
                 return;
             };
             self.seen += 1;
-            // A hand-exile mana ability resolves inside its activation instead.
-            let inline = ability.pays_inline() || ability.hand_exile_mana().is_some();
-            if ability.is_mana_ability() != inline {
+            if ability.is_mana_ability() != ability.pays_inline() {
                 self.disagreeing.push(format!(
                     "{}: costs {:?}, effects {:?}",
                     self.card, ability.costs, ability.effects
@@ -3470,6 +3470,39 @@ fn any_zone_restrictions_target_activations_of_matching_sources() {
     let mut check = Check(&supported);
     for definition in authored_definitions() {
         definition.walk(&mut check);
+    }
+}
+
+/// `PlayerHas` rules read their amounts at layer-build time, where only
+/// `Fixed` amounts exist (`statics.rs` falls back to 0 otherwise); only
+/// `MaxHandSize::SetTo` evaluates its amount when asked (CR 402.2).
+#[test]
+fn player_has_modifications_carry_only_fixed_amounts() {
+    use managym::state::effect::MaxHandSize;
+    struct Check;
+    impl Visitor for Check {
+        fn node(&mut self, node: &dyn Any) {
+            let Some(StaticAbility::PlayerHas { modification, .. }) =
+                node.downcast_ref::<StaticAbility>()
+            else {
+                return;
+            };
+            if matches!(
+                **modification,
+                Modification::MaxHandSize(MaxHandSize::SetTo(_))
+            ) {
+                return;
+            }
+            let dynamic = modification
+                .find_amount(|value| (!matches!(value, EffectValue::Fixed(_))).then_some(value));
+            assert!(
+                dynamic.is_none(),
+                "PlayerHas amount {dynamic:?} would read as 0: {modification:?}"
+            );
+        }
+    }
+    for definition in authored_definitions() {
+        definition.walk(&mut Check);
     }
 }
 

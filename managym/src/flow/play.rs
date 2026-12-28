@@ -766,7 +766,7 @@ impl Game {
                 || turn.cleanup_priority)
             && self.state.suspended_decision.is_none()
             && self.pending_choice.is_none()
-            && self.state.library_top_announcement.is_none()
+            && self.state.knowledge.library_top_announcement.is_none()
             && !self.state.priority.resolution_owed
     }
 
@@ -2799,6 +2799,12 @@ impl Game {
                     .with_reserved_tap(harmonizer)
                     .with_reserved_departure(emerged.or(reserved_food)),
                 life.into(),
+                game.spell_hand_mana(
+                    player,
+                    object,
+                    Asker::PendingSpell(cast.spell(&game.state[object])),
+                    extra,
+                ),
                 sacrifice,
                 graveyard.clone().and_then(|mut cost| {
                     // Each discarded card is one more the cost may exile.
@@ -6031,6 +6037,9 @@ impl Game {
             return Err(AgentError("cannot pay activation costs".into()));
         }
         if let Some(mana) = ability.hand_exile_mana().cloned() {
+            if self.mana_float_mode(player).is_off() {
+                return Err(AgentError("mana floats are disabled".into()));
+            }
             self.exile_for_hand_mana(player, object, &mana)?;
             return self.resume_after_mana_production(player);
         }
@@ -6093,7 +6102,7 @@ impl Game {
     /// CR 605.3b: "Exile this card from your hand: Add {R}" is paid and
     /// resolved on activation. No stack object exists, so no player can
     /// respond, and the activating player keeps priority.
-    fn exile_for_hand_mana(
+    pub(super) fn exile_for_hand_mana(
         &mut self,
         player: PlayerId,
         object: ObjectId,

@@ -137,7 +137,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             };
             let sentence = continuous_description(
                 &ObjectSelector::Players(player),
-                &modification.map_amount(|n| (*n).into()),
+                modification,
                 EffectDuration::Indefinite,
             );
             while_condition(condition.as_ref(), sentence)

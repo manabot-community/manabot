@@ -146,15 +146,16 @@ fn consuming_aberration_keeps_known_cards_below_the_revealed_prefix() {
     s.force_permanent_on_battlefield(1, "Consuming Aberration");
     let revealed = pin_top(&mut s, &["Gray Ogre", "Gray Ogre", "Plains", "Island"]);
     let island = s.game().state[revealed[3]].definition_id;
-    s.game_mut().state.players[0]
-        .known_library
+    s.game_mut()
+        .state
+        .fixture_library_mut(0)
         .public
         .insert(3, island);
     let spell = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
     cast_card(&mut s, spell);
     settle(&mut s);
     assert_eq!(
-        s.game().state.players[0].known_library.public.get(&0),
+        s.game().state.fixture_library(0).public.get(&0),
         Some(&island),
         "the Island stays known after three cards leave above it"
     );
@@ -194,15 +195,16 @@ fn consuming_aberration_reveals_the_whole_library_if_it_contains_no_land() {
         .copied()
         .unwrap();
     let remembered = s.game().state[second].definition_id;
-    s.game_mut().state.players[1]
-        .known_library
+    s.game_mut()
+        .state
+        .fixture_library_mut(1)
         .public
         .insert(1, remembered);
     let spell = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     cast_card(&mut s, spell);
     settle(&mut s);
     assert_eq!(s.zone_size(1, ZoneType::Library), 0);
-    assert!(s.game().state.players[1].known_library.is_empty());
+    assert!(s.game().state.fixture_library(1).is_empty());
     for card in creatures {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     }
