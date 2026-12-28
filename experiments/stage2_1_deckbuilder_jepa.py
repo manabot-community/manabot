@@ -1191,12 +1191,13 @@ def report() -> Report:
             "dft",
         ),
         revisit=(
-            "Zero-human-data Arm 2 (exit-jepa) matches or beats disjoint-BC Arm 3 "
-            "on unseen DFT -> promote Deck-to-Board JEPA as the Stage 2.2 base builder",
-            "Arm 2 beats Arm 1 on V_deck held-out correlation and unseen DFT but "
-            "still trails Arm 3 -> combine BC kickstart with Deck-to-Board JEPA",
-            "Two-stage greedy builds fail to exceed 40% vs 7-win human builds on TLA/FDN -> "
-            "investigate deeper in-pool search budget or color-pair planning heads",
+            "Stage 2.2 breaks stage2_basic_ce < 0.85 and pushes bc-kickstart past 40% "
+            "vs 7-win humans -> re-test zero-human exit-jepa vs exit-winrate on the "
+            "repaired action space",
+            "CardRulesEncoder is pretrained with 5! WUBRG symmetry from scratch -> "
+            "revisit 5! WUBRG augmentation during deckbuilder training",
+            "PR #1267 (4aa838) lands MSH -> include MSH in held-out Limited "
+            "deckbuilder evaluations",
         ),
         body=markdown_file("reports/stage2_1_deckbuilder_jepa.md"),
         evals=(
