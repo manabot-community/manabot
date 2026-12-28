@@ -1611,6 +1611,9 @@
           "triggering_amount": {
             "kind": "attribute"
           },
+          "until_end_of_next_turn": {
+            "kind": "attribute"
+          },
           "until_next_turn": {
             "kind": "attribute"
           },
@@ -2865,6 +2868,9 @@
           "damage": {
             "kind": "attribute"
           },
+          "damage_received_this_turn": {
+            "kind": "attribute"
+          },
           "damaged_permanents": {
             "kind": "attribute"
           },
@@ -3218,6 +3224,9 @@
       "PlayerTurnHistory": {
         "kind": "class",
         "members": {
+          "artifacts_sacrificed": {
+            "kind": "attribute"
+          },
           "attacked": {
             "kind": "attribute"
           },
@@ -3251,7 +3260,13 @@
           "creatures_died": {
             "kind": "attribute"
           },
+          "creatures_exiled": {
+            "kind": "attribute"
+          },
           "creatures_left": {
+            "kind": "attribute"
+          },
+          "descended": {
             "kind": "attribute"
           },
           "dilemmas_faced": {
@@ -3266,7 +3281,13 @@
           "exhaust_abilities_activated": {
             "kind": "attribute"
           },
+          "face_down_permanents_entered": {
+            "kind": "attribute"
+          },
           "flipped_coin": {
+            "kind": "attribute"
+          },
+          "foods_sacrificed": {
             "kind": "attribute"
           },
           "land_entered": {
@@ -3308,10 +3329,16 @@
           "permanents_sacrificed": {
             "kind": "attribute"
           },
+          "permanents_turned_face_up": {
+            "kind": "attribute"
+          },
           "plays_outside_hand": {
             "kind": "attribute"
           },
           "plus_one_counters_put_on_creatures": {
+            "kind": "attribute"
+          },
+          "postcombat_mains": {
             "kind": "attribute"
           },
           "proliferated": {

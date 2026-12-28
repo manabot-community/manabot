@@ -23,7 +23,6 @@ use crate::{
         binding::ObjectBinding,
         card::CardDefId,
         game_object::{AttachmentTarget, ObjectId, PermanentId, PlayerId},
-        knowledge::LibraryKnowledge,
         permanent::CounterKind,
         stack_object::StackObject,
         zone::ZoneType,
@@ -484,7 +483,7 @@ impl Game {
                         player,
                     );
                 }
-                self.state.known_hand_mut(player).clear();
+                self.forget_hand(player);
             }
             GameStateEdit::MoveCard {
                 player,
@@ -538,11 +537,7 @@ impl Game {
                 } else if to == CardDestination::Hand {
                     let entered_definition = self.state[arrival].definition_id;
                     if known == Some(entered_definition) {
-                        *self
-                            .state
-                            .known_hand_mut(player)
-                            .entry(entered_definition)
-                            .or_default() += 1;
+                        self.remember_hand_arrival(player, entered_definition);
                     }
                 }
                 self.capture_object_move(arrival, Some(from), Some(to_zone), player);
@@ -657,8 +652,7 @@ impl Game {
                     return Some(card);
                 }
                 Hand if requested.is_none() => {
-                    let known = self.state.players[player.0]
-                        .known_hand
+                    let known = self.state.knowledge.known_hand[player.0]
                         .get(&definition)
                         .copied()
                         .unwrap_or(0);
@@ -711,8 +705,8 @@ impl Game {
     }
 
     fn unmarked_library_card(&self, player: PlayerId, object: ObjectId, position: usize) -> bool {
-        let known = &self.state.players[player.0].known_library;
-        !self.state.library_order_pins[player.0].contains(&object)
+        let known = &self.state.knowledge.known_library[player.0];
+        !self.state.knowledge.library_order_pins[player.0].contains(&object)
             && !known.public.contains_key(&position)
             && !known.own.contains_key(&position)
             && !known
@@ -752,11 +746,7 @@ impl Game {
             .arrival
             .into_id();
         if let Some(definition) = known {
-            *self
-                .state
-                .known_hand_mut(player)
-                .entry(definition)
-                .or_default() += 1;
+            self.remember_hand_arrival(player, definition);
         }
         self.capture_object_move(
             arrival,
@@ -910,22 +900,8 @@ impl Game {
             .into_id();
         self.capture_object_move(arrival, Some(ZoneType::Battlefield), Some(zone), controller);
         if to == PermanentDestination::LibraryBottom {
-            self.state.library_order_pins_mut(owner).insert(arrival);
-            let bottom = self.state.zones.size(zone, owner) - 1;
             self.state.zones.reposition(zone, owner, arrival, 0);
-            let definition = self.state[arrival].definition_id;
-            let knowledge = self.state.known_library_mut(owner);
-            // A hidden or changed face supplies no public fact about the
-            // printing in the library. Only the controller may look at the
-            // card represented by a face-down permanent.
-            if shown == Some(definition) {
-                knowledge.public.insert(bottom, definition);
-                LibraryKnowledge::bound(&mut knowledge.public);
-            }
-            if owner_knows_card {
-                knowledge.own.insert(bottom, definition);
-                LibraryKnowledge::bound(&mut knowledge.own);
-            }
+            self.remember_edited_bottom(owner, arrival, shown, owner_knows_card);
         }
     }
 }

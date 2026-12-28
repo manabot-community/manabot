@@ -57,12 +57,14 @@ mod jet_collector {
         fill_graveyard(&mut s, 4);
         to_second_main(&mut s);
         assert_eq!(mox_jets(&s), 1);
-        let known: u32 = s.game().state.players[0]
-            .known_hand
+        let known: u32 = s
+            .game()
+            .state
+            .fixture_hand(0)
             .values()
             .map(|&count| count as u32)
             .sum();
-        assert_eq!(known, 1, "{:?}", s.game().state.players[0].known_hand);
+        assert_eq!(known, 1, "{:?}", s.game().state.fixture_hand(0));
     }
 
     #[test]

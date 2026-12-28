@@ -319,6 +319,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "cast_with": permanent.cast_with,
         "entered_this_turn": bool(permanent.entered_this_turn) or None,
         "dealt_damage_this_turn": bool(permanent.dealt_damage_this_turn) or None,
+        "damage_received_this_turn": int(permanent.damage_received_this_turn) or None,
         "has_dealt_damage": bool(permanent.has_dealt_damage) or None,
         "has_dealt_damage_this_turn": bool(permanent.has_dealt_damage_this_turn)
         or None,
@@ -366,6 +367,12 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "dilemmas_faced": history.dilemmas_faced,
         "permanents_returned_to_hand": history.permanents_returned_to_hand,
         "creatures_left": history.creatures_left,
+        "creatures_exiled": history.creatures_exiled,
+        "foods_sacrificed": history.foods_sacrificed,
+        "artifacts_sacrificed": history.artifacts_sacrificed,
+        "descended": history.descended,
+        "face_down_permanents_entered": history.face_down_permanents_entered,
+        "permanents_turned_face_up": history.permanents_turned_face_up,
         "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
         "counters_put_on_creatures": history.counters_put_on_creatures,
         "searched_library": history.searched_library,
@@ -375,6 +382,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "max_attack_batch_power": history.max_attack_batch_power,
         "combat_phases": history.combat_phases,
         "end_steps": history.end_steps,
+        "postcombat_mains": history.postcombat_mains,
         "life_lost": history.life_lost,
     }
     return {key: value for key, value in values.items() if value}

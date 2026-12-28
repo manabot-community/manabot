@@ -4,15 +4,15 @@
 //! is destructured in full, so new data fails to compile until it has words.
 //! Anonymous tuples have no type to own words: their call sites say them.
 use crate::state::stack_object::AdditionalCostKind;
-use std::{borrow::Cow, collections::VecDeque, sync::Arc};
+use std::{borrow::Cow, sync::Arc};
 
 use crate::{
     agent::ability_description::{
         behold_description, card_type, choose_description, color_word, continuous_description,
         copy_exceptions_text, cost_description, counter_description, effects_description,
         keywords_description, mana_description, object_selector_description, paid_object_name,
-        play_keyword_words, play_terms_description, predicate_description, toward_words,
-        triggered_ability_description, value_choice_description, zone_word,
+        paid_object_verb, play_keyword_words, play_terms_description, predicate_description,
+        toward_words, triggered_ability_description, value_choice_description, zone_word,
     },
     flow::{
         game::{CastAlternative, CastChoices, HarmonizeTap},
@@ -27,7 +27,7 @@ use crate::{
         effect::{CopyException, EffectDuration, Modification},
         game_object::{BattlefieldFacts, PermanentLki, PlayerId},
         mana::{Color, Mana, ManaCost, ManaSpending},
-        payment::{How, Toward},
+        payment::Toward,
         permanent::{CounterKind, Counters, Parity, ValueChoice},
         permission::{LeaveStack, PlayDuration, PlayKeyword},
         predicate::CardPredicate,
@@ -127,7 +127,7 @@ impl ExecutionNote for CardDefId {
     fn note(&self) -> String {
         default_content_pack()
             .definition(*self)
-            .map_or_else(|| "an unrevealed card".into(), |card| card.name.clone())
+            .map_or_else(|| "an unrevealed card".into(), |card| card.name.to_string())
     }
 }
 
@@ -145,17 +145,6 @@ impl ExecutionNote for [Effect] {
 impl ExecutionNote for Vec<Effect> {
     fn note(&self) -> String {
         self.as_slice().note()
-    }
-}
-
-impl ExecutionNote for VecDeque<Effect> {
-    fn note(&self) -> String {
-        let (first, second) = self.as_slices();
-        match (first.is_empty(), second.is_empty()) {
-            (_, true) => first.note(),
-            (true, false) => second.note(),
-            (false, false) => format!("{} {}", first.note(), second.note()),
-        }
     }
 }
 
@@ -463,6 +452,9 @@ impl ExecutionNote for CastChoices {
                 "for {} counters equal to its mana value",
                 counter_description(*kind)
             )),
+            Some(CastAlternative::Discard) => {
+                facts.push("by discarding a card instead of paying its mana cost".into())
+            }
             Some(CastAlternative::Free) => facts.push("without paying its mana cost".into()),
             Some(CastAlternative::Permission) => facts.push("for the permission's cost".into()),
             Some(CastAlternative::Warp) => facts.push("for its warp cost".into()),
@@ -527,6 +519,12 @@ impl ExecutionNote for CastChoices {
             LeaveStack::ExileInsteadOfGraveyard => {
                 facts.push("exiled instead of going to a graveyard".into());
             }
+            LeaveStack::BottomOfLibraryInsteadOfGraveyard => {
+                facts.push(
+                    "put on the bottom of its owner's library instead of going to a graveyard"
+                        .into(),
+                );
+            }
         }
         if facts.is_empty() {
             "normal".into()
@@ -542,23 +540,6 @@ fn pip_words(pip: CostPip) -> String {
         CostPip::Hybrid { hybrid: [a, b] } => format!("{{{}/{}}}", a.symbol(), b.symbol()),
         CostPip::Phyrexian { phyrexian } => format!("{{{}/P}}", phyrexian.symbol()),
         CostPip::PhyrexianAny {} => "{P}".into(),
-    }
-}
-
-fn how_words(how: How) -> &'static str {
-    match how {
-        How::Tapped => "tap",
-        How::Sacrificed => "sacrifice",
-        How::Exiled => "exile",
-        How::Discarded => "discard",
-        How::Returned => "return to hand",
-        How::Beheld => "behold",
-        How::Chosen => "choose",
-        How::Blighted => "blight",
-        How::Exerted => "exert",
-        How::Unattached => "unattach",
-        How::LibraryBottom => "put on the bottom of your library",
-        How::CounterRemoved(_) => "remove a counter from",
     }
 }
 
@@ -610,7 +591,7 @@ impl ExecutionNote for CostComponent {
                 let branches: Vec<_> = branches.iter().map(|parts| parts.note()).collect();
                 format!("one of {}", branches.join(" or "))
             }
-            Self::Exile { what } => format!("exile {}", object_selector_description(what)),
+            Self::Exile { what, .. } => format!("exile {}", object_selector_description(what)),
             Self::Behold {
                 predicate,
                 remaining,
@@ -692,7 +673,9 @@ impl ExecutionNote for CostComponent {
                 color.note(),
                 predicate.note()
             ),
-            Self::CollectEvidence { min_value, value } => {
+            Self::CollectEvidence {
+                min_value, value, ..
+            } => {
                 format!("collect evidence {min_value} ({value} mana value so far)")
             }
             Self::ExileFromGraveyardCardTypes {
@@ -768,7 +751,7 @@ impl ExecutionNote for CostComponent {
                 format!("put {} on this", counted_counters(*kind, i64::from(*count)))
             }
             Self::Loyalty(amount) => format!("loyalty {amount:+}"),
-            Self::Source(how) => format!("{} this", how_words(*how)),
+            Self::Source(how) => format!("{} this", paid_object_verb(*how)).to_ascii_lowercase(),
             Self::ExileGrantor(_) => {
                 format!("exile {}", paid_object_name(&ObjectSelector::Grantor))
             }
@@ -970,11 +953,11 @@ pub(super) fn lki_characteristics_description(lki: &PermanentLki) -> String {
     let mut facts = vec![if name.is_empty() {
         "nameless".to_owned()
     } else {
-        name.clone()
+        name.to_string()
     }];
     let type_words: Vec<_> = supertypes
         .iter()
-        .map(String::as_str)
+        .map(|kind| kind.as_str())
         .chain(types.types.iter().map(|card| card_type(*card)))
         .collect();
     let mut type_line = type_words.join(" ");

@@ -107,6 +107,7 @@ def test_reformat_reorder_and_deletions_select_nothing(repo: Path) -> None:
 
 def test_non_play_inputs_are_ignored(repo: Path) -> None:
     for name in (
+        "dungeons.json",
         "tokens.json",
         "emblems.json",
         "meld_results.json",

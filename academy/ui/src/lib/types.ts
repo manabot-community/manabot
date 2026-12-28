@@ -285,6 +285,8 @@ export interface PermanentState {
   activation_resolutions?: [number, number][];
   /** It was dealt damage this turn. */
   dealt_damage_this_turn?: boolean;
+  /** Total damage dealt to it this turn, when a card reads it. */
+  damage_received_this_turn?: number;
   entered_this_turn?: boolean;
   /** Continuous effects on it, in timestamp order. */
   effects?: ContinuousEffect[];
@@ -309,6 +311,7 @@ export interface SideboardCard {
 export interface PlayerTurnHistory {
   attacked?: boolean;
   permanents_sacrificed?: number;
+  artifacts_sacrificed?: number;
   land_entered?: boolean;
   cards_drawn?: number;
   /** Bending kinds done this turn: bits water 1, earth 2, fire 4, air 8. */
@@ -318,6 +321,11 @@ export interface PlayerTurnHistory {
   life_gains?: number;
   life_gained?: number;
   creatures_died?: number;
+  /** Face-down permanents that entered this turn (CR 708.2). */
+  face_down_permanents_entered?: number;
+  /** Permanents turned face up this turn (CR 701.40). */
+  permanents_turned_face_up?: number;
+  creatures_exiled?: number;
   nontoken_creatures_died?: number;
   permanents_left?: number;
   nonland_permanents_left?: number;
@@ -347,6 +355,7 @@ export interface PlayerTurnHistory {
   max_attack_batch_power?: number;
   combat_phases?: number;
   end_steps?: number;
+  postcombat_mains?: number;
 }
 
 export type ManaExpiry = 'step' | 'end_of_combat' | 'end_of_turn';

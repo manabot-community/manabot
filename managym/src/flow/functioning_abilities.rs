@@ -154,6 +154,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Miracle(_)
         | StaticAbility::Plot(_)
         | StaticAbility::Morph(_)
+        | StaticAbility::Disguise(_)
         | StaticAbility::Suspend { .. } => FunctionZones::InZone(ZoneType::Hand),
         StaticAbility::CostModification(modifier)
             if matches!(
@@ -188,6 +189,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Reconfigure
         | StaticAbility::RevealLibraryTop
         | StaticAbility::LookAtLibraryTop
+        | StaticAbility::LookAtOpponentFaceDownCreatures
         | StaticAbility::AttachedHas(_)
         | StaticAbility::AttachedSetsCharacteristics(_)
         | StaticAbility::KeywordGrant(_)
@@ -204,6 +206,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::TriggeredGrant(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
+        | StaticAbility::UntapsPermanentsDuringOtherUntapSteps(_)
         | StaticAbility::MayNotUntap
         | StaticAbility::UntapLimit { .. }
         | StaticAbility::MayExertAsAttacks { .. }
@@ -525,7 +528,7 @@ impl Game {
         self.try_for_each_functioning_static_on_board(&self.layer_board(), controller, visit)
     }
 
-    fn try_for_each_functioning_static_on_board(
+    pub(super) fn try_for_each_functioning_static_on_board(
         &self,
         board: &LayerBoard,
         controller: Option<PlayerId>,
@@ -662,14 +665,14 @@ mod tests {
     use crate::state::ability::DamageKind;
     use crate::{
         flow::{
-            decision::EffectFrame,
+            decision::Frame,
             game::CastChoices,
             proposed_event::{ProposedDamageTarget, ProposedEvent},
         },
         state::{
             ability::{
-                Ability, AbilitySet, Actor, CastFrom, CastWindow, Effect, EffectValue, GrantKey,
-                LinkedExile, ObjectSelector, TriggerSubject,
+                AbilitySet, Actor, CastFrom, CastWindow, Effect, EffectValue, GrantKey,
+                LinkedExile, ObjectSelector, TriggerSubject, TriggeredAbility,
             },
             card::{
                 ActivatedAbilityDefinition, DamageRecipient, DamageSource, DamageTransform,
@@ -721,10 +724,11 @@ mod tests {
                 who: Actor::AnyPlayer,
                 modification: Box::new(Modification::CantGainLife),
                 condition: None,
+                enchanted: false,
             });
         }
         game.state[object].statics = statics;
-        game.state[object].abilities = vec![Ability::Triggered {
+        game.state[object].abilities = vec![TriggeredAbility {
             condition: TriggerCondition::Draws {
                 except_first_in_draw_step: false,
                 who: Actor::You,
@@ -851,7 +855,7 @@ mod tests {
             matches!(a, StaticAbility::PlayerHas { modification, .. }
                 if **modification == Modification::CantGainLife)
         }));
-        assert!(!game.change_life(PlayerId(0), 2));
+        assert!(!game.change_life(PlayerId(0), 2).unwrap());
         assert_eq!(game.state.players[0].life, 20);
         game.draw_cards(PlayerId(0), 1);
         game.collect_waiting_triggers();
@@ -865,7 +869,8 @@ mod tests {
             amount: 2,
             combat: false,
             cant_be_prevented: false,
-        });
+        })
+        .unwrap();
         assert_eq!(game.state.players[1].life, 16);
 
         // CR 702.26b: once phased out, statics, triggers, and replacements all stop.
@@ -876,7 +881,7 @@ mod tests {
             matches!(a, StaticAbility::PlayerHas { modification, .. }
                 if **modification == Modification::CantGainLife)
         }));
-        assert!(game.change_life(PlayerId(0), 2));
+        assert!(game.change_life(PlayerId(0), 2).unwrap());
         assert_eq!(game.state.players[0].life, 22);
 
         game.draw_cards(PlayerId(0), 1);
@@ -892,7 +897,8 @@ mod tests {
             amount: 2,
             combat: false,
             cant_be_prevented: false,
-        });
+        })
+        .unwrap();
         assert_eq!(
             game.state.players[1].life, 14,
             "phased-out permanent's damage replacement must not double damage"
@@ -934,7 +940,8 @@ mod tests {
             amount: 2,
             combat: false,
             cant_be_prevented: false,
-        });
+        })
+        .unwrap();
         assert_eq!(game.state.players[1].life, 18);
 
         // Now create a real emblem in the command zone and give it the same abilities.
@@ -959,7 +966,8 @@ mod tests {
             amount: 2,
             combat: false,
             cant_be_prevented: false,
-        });
+        })
+        .unwrap();
         assert_eq!(
             game.state.players[1].life, 14,
             "emblem damage replacement must apply from the command zone"
@@ -975,7 +983,7 @@ mod tests {
             .unwrap();
         let source = game.permanent_object(ogre).unwrap();
         let card = game.state.zones.top(ZoneType::Library, owner).unwrap();
-        game.state[card].abilities = vec![Ability::Triggered {
+        game.state[card].abilities = vec![TriggeredAbility {
             condition: TriggerCondition::InGraveyard {
                 condition: Box::new(TriggerCondition::ActivatesAbility {
                     who: Actor::You,
@@ -1004,7 +1012,7 @@ mod tests {
         let mut game = test_game();
         let controller = PlayerId(1);
         let emblem = game.create_emblem("emblem.chandra_torch_of_defiance", controller);
-        game.state[emblem].abilities = vec![Ability::Triggered {
+        game.state[emblem].abilities = vec![TriggeredAbility {
             condition: TriggerCondition::State(Condition::compare(
                 ObjectSelector::This.property(
                     ObjectProperty::Counters(crate::state::permanent::CounterKind::Ice),
@@ -1070,7 +1078,7 @@ mod tests {
             .unwrap();
         let ogre_object = game.permanent_object(ogre).unwrap();
         let state_trigger = |life| {
-            Modification::GrantTriggered(Box::new(Ability::Triggered {
+            Modification::GrantTriggered(Box::new(TriggeredAbility {
                 condition: TriggerCondition::State(Condition::compare(
                     ObjectSelector::This.property(
                         ObjectProperty::Counters(crate::state::permanent::CounterKind::Ice),
@@ -1194,7 +1202,7 @@ mod tests {
         let mut batch = game.counter_spells([spell_on_stack], None, |_| {
             crate::flow::resolution::CounterFate::Graveyard
         });
-        let _ = game.advance_event_batch(&mut batch, None);
+        let _ = game.advance_event_batch(&mut batch, None).unwrap();
         assert_eq!(
             game.state.zones.zone_of(spell_on_stack),
             Some(ZoneType::Stack),
@@ -1214,7 +1222,7 @@ mod tests {
             .scenario_force_battlefield(PlayerId(0), "Gray Ogre", false)
             .unwrap();
         let gy_bf_obj = game.permanent_object(gy_bf).unwrap();
-        game.state[gy_bf_obj].abilities = vec![Ability::Triggered {
+        game.state[gy_bf_obj].abilities = vec![TriggeredAbility {
             condition: gy_trigger.clone(),
             intervening_if: None,
             program: vec![Effect::gain_life(1)].into(),
@@ -1228,7 +1236,7 @@ mod tests {
         );
 
         let gy_obj = game.move_object(gy_bf_obj, ZoneType::Graveyard);
-        game.state[gy_obj].abilities = vec![Ability::Triggered {
+        game.state[gy_obj].abilities = vec![TriggeredAbility {
             condition: gy_trigger.clone(),
             intervening_if: None,
             program: vec![Effect::gain_life(1)].into(),
@@ -1260,7 +1268,7 @@ mod tests {
 
         let exile_with_grant =
             |game: &mut Game, target: PermanentId, acquired: Option<GrantKey>| {
-                let mut frame = EffectFrame::new(
+                let mut frame = Frame::new(
                     PlayerId(0),
                     vec![Effect::exile_linked(
                         ObjectSelector::target(crate::state::ability::TargetSpec::creature()),
@@ -1268,19 +1276,19 @@ mod tests {
                     )],
                 );
                 frame.bind_source(Some(koh_obj), Some(koh_obj));
-                frame.acquired = acquired;
-                frame.targets = vec![crate::flow::decision::ResolutionTarget {
+                frame.env_mut().acquired = acquired;
+                frame.targets.slots = vec![crate::flow::decision::ResolutionTarget {
                     target: crate::state::game_object::Target::Permanent(target),
-                    requirement: 0,
+                    clause: managym_state::bound_program::ClauseId::new(0, 0),
                     legal: true,
                     division: 0,
                 }];
-                game.run_frame(frame);
+                game.run_execution(frame).unwrap();
             };
         let linked_exiles = |game: &Game, acquired: Option<GrantKey>| -> Vec<ObjectId> {
-            let mut frame = EffectFrame::new(PlayerId(0), vec![]);
+            let mut frame = Frame::new(PlayerId(0), vec![]);
             frame.bind_source(Some(koh_obj), Some(koh_obj));
-            frame.acquired = acquired;
+            frame.env_mut().acquired = acquired;
             let source = game
                 .linked_ability_source(&frame)
                 .expect("ability carries linked source");
@@ -1312,7 +1320,7 @@ mod tests {
             None,
             PlayerId(0),
             [affected_koh],
-            Modification::GrantTriggered(Box::new(Ability::Triggered {
+            Modification::GrantTriggered(Box::new(TriggeredAbility {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                     per: managym_state::ability::Per::Object,
@@ -1470,8 +1478,8 @@ mod tests {
         assert_eq!(attachment.grantor, aura_obj);
         assert_eq!(attachment.index, 0);
 
-        // Printed EffectFrame omits `acquired` from canonical state serialization.
-        let printed_frame = EffectFrame::new(PlayerId(0), Vec::new());
+        // Printed Frame omits `acquired` from canonical state serialization.
+        let printed_frame = Frame::new(PlayerId(0), Vec::new());
         let printed_json = serde_json::to_value(&printed_frame).unwrap();
         assert!(printed_json.get("acquired").is_none());
         assert!(printed_json.get("ability_set").is_none());

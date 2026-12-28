@@ -483,3 +483,20 @@ mod vendilion_clique {
         assert_ne!(zone_of(&s, ogre), Some(ZoneType::Hand));
     }
 }
+
+#[test]
+fn mind_spring_draws_x_cards() {
+    use crate::support::{
+        game::{clear_hand, five_color_setup},
+        inspect::hand,
+        play::{cast, choose_mode, settle},
+    };
+    for x in [0, 3] {
+        let mut s = five_color_setup(&["Mind Spring"]);
+        clear_hand(&mut s, 0);
+        cast(&mut s, "Mind Spring");
+        choose_mode(&mut s, x);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), x);
+    }
+}

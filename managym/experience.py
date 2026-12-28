@@ -318,6 +318,12 @@ class PlayerTurnHistoryView(ProtocolModel):
         default=0, exclude_if=lambda value: not value
     )
     creatures_left: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    creatures_exiled: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    foods_sacrificed: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    artifacts_sacrificed: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    descended: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    face_down_permanents_entered: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    permanents_turned_face_up: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     proliferated: bool = Field(default=False, exclude_if=lambda value: not value)
     counters_put_on_creatures: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
@@ -338,6 +344,7 @@ class PlayerTurnHistoryView(ProtocolModel):
     )
     combat_phases: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     end_steps: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    postcombat_mains: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     life_lost: UInt32 = Field(default=0, exclude_if=lambda value: not value)
 
 
@@ -649,6 +656,9 @@ class LegacyPermanentView(ProtocolModel):
     entered_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
     dealt_damage_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
+    )
+    damage_received_this_turn: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
     )
     has_dealt_damage: bool = Field(default=False, exclude_if=lambda value: not value)
     has_dealt_damage_this_turn: bool = Field(

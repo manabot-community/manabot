@@ -107,7 +107,7 @@ fn cr_701_24g_gravebane_zombie_stays_above_the_shuffled_colossus() {
             .map(|&object| s.game().state.card_of(object).unwrap())
             .collect();
         assert_eq!(
-            s.game().state.players[owner.0].known_library.public.get(&0),
+            s.game().state.fixture_library(owner.0).public.get(&0),
             Some(&s.game().state[revealed].definition_id)
         );
         s.set_player_mana_pool(0, "BB11");
@@ -141,7 +141,7 @@ fn cr_701_24g_gravebane_zombie_stays_above_the_shuffled_colossus() {
             .collect();
         assert_ne!(shuffled, library_before);
         assert_eq!(
-            s.game().state.players[1].known_library.public.get(&0),
+            s.game().state.fixture_library(1).public.get(&0),
             Some(&s.game().state[top].definition_id)
         );
     }

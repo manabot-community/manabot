@@ -288,7 +288,7 @@ fn cr_602_observation_exposes_stack_object_metadata_for_ability() {
         .as_ref()
         .expect("shivan should exist")
         .object;
-    let shivan_registry_key = s.game().state[shivan_card].registry_key.0 as i32;
+    let shivan_registry_key = s.game().state[shivan_card].registry_key().0 as i32;
     let controller_id = s.game().state.players[0].id.0 as i32;
 
     assert!(s.take_action_by_type(ActionType::PriorityActivateAbility));
@@ -451,10 +451,7 @@ fn hand_activation_can_discard_its_source_to_pay_a_matching_cost() {
     s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
         zone: ActivationZone::Hand,
         costs: vec![managym::state::ability::PaymentCost::DiscardMatching(
-            Box::new(CardPredicate {
-                supertype: Some("legendary".into()),
-                ..Default::default()
-            }),
+            Box::new(CardPredicate::supertype("legendary")),
         )],
         effects: vec![Effect::draw_cards(1.into())].into(),
         ..Default::default()
@@ -524,7 +521,9 @@ fn cr_115_1a_a_cycling_trigger_targets_independently_of_its_sorcery() {
     use managym::{
         agent::action::ActionSpaceKind,
         state::{
-            ability::{Ability, Effect, ObjectSelector, PaymentCost, TargetSpec, TriggerCondition},
+            ability::{
+                Effect, ObjectSelector, PaymentCost, TargetSpec, TriggerCondition, TriggeredAbility,
+            },
             card::{ActivatedAbilityDefinition, ActivationZone},
             effect::Modification,
             game_object::Target,
@@ -546,7 +545,7 @@ fn cr_115_1a_a_cycling_trigger_targets_independently_of_its_sorcery() {
             effects: vec![Effect::draw_cards(1.into())].into(),
             ..Default::default()
         });
-    definition.abilities.push(Ability::Triggered {
+    definition.abilities.push(TriggeredAbility {
         condition: TriggerCondition::YouCycleThis,
         intervening_if: None,
         program: vec![Effect::until_end_of_turn(
@@ -701,7 +700,7 @@ fn modal_activated_hand_ability_prices_the_selected_bullet_before_discard() {
         [Action::ChooseMode { mode: 1, .. }]
     ));
     choose_mode(&mut s, 1);
-    assert_eq!(top_activation(&s).chosen_modes, [1]);
+    assert_eq!(top_activation(&s).bound.chosen_modes().as_slice(), [1]);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
     settle(&mut s);
     assert_eq!(s.life(0), life + 3);

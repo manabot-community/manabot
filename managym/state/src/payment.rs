@@ -72,6 +72,9 @@ pub enum How {
     CounterRemoved(crate::permanent::CounterKind),
     /// An Equipment unattached from the source to pay a cost (CR 701.3d).
     Unattached,
+    /// A card shown from hand to pay a cost (CR 701.20a), distinct from
+    /// beholding (CR 701.4a).
+    Revealed,
 }
 
 impl How {
@@ -140,6 +143,9 @@ pub enum Toward {
     Emerge,
     /// Printed hand exile awaiting the announced cost batch (CR 601.2h).
     HandExile,
+    /// An evidence card reserved in the graveyard that links to the activating
+    /// source when exiled (CR 701.59a, 607.2a).
+    LinkedGraveyardExile,
 }
 
 impl Toward {
@@ -309,7 +315,11 @@ impl PaymentReceipt {
         for paid in self.contributions().iter().filter(|paid| {
             !matches!(
                 paid.toward,
-                Toward::Alternative | Toward::BeamMeUp | Toward::LinkedExile | Toward::Delve
+                Toward::Alternative
+                    | Toward::BeamMeUp
+                    | Toward::LinkedExile
+                    | Toward::LinkedGraveyardExile
+                    | Toward::Delve
             )
         }) {
             receipt.contribute(paid.object, paid.how, paid.toward);

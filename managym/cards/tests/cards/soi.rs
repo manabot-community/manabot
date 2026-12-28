@@ -789,7 +789,7 @@ fn traverse_the_ulvenwald_upgrades_its_search_with_delirium() {
     let names = |s: &crate::support::game::Scenario| -> Vec<String> {
         offered_cards(s)
             .iter()
-            .map(|id| s.game().state[*id].name.clone())
+            .map(|id| s.game().state[*id].name.to_string())
             .collect()
     };
     let deck = [
@@ -868,4 +868,82 @@ fn traverse_the_ulvenwald_counts_card_types_not_cards() {
         "Lightning Bolt",
         "Plains"
     ]));
+}
+
+#[test]
+fn rabid_bite_is_one_way_damage_equal_to_power() {
+    use crate::support::{inspect::permanent, play::cast};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Rabid Bite", "Gray Ogre", "Serra Angel"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Serra Angel");
+    cast(&mut s, "Rabid Bite");
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, theirs).damage, 2);
+    assert_eq!(permanent(&s, mine).damage, 0);
+}
+
+/// Ruling 16c6d734aadc: an illegal target on either side stops the damage.
+#[test]
+fn rabid_bite_with_an_illegal_target_deals_no_damage() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, permanent},
+        play::{cast, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    for victim_gone in [true, false] {
+        let mut s = five_color_setup(&["Rabid Bite", "Gray Ogre", "Serra Angel"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Serra Angel");
+        cast(&mut s, "Rabid Bite");
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        spend_colorless(&mut s);
+        let gone = if victim_gone { theirs } else { mine };
+        let object = card_of(&s, gone);
+        move_card(&mut s, object, ZoneType::Exile);
+        settle(&mut s);
+        if !victim_gone {
+            assert_eq!(permanent(&s, theirs).damage, 0);
+        }
+    }
+}
+
+#[test]
+fn magnifying_glass_adds_colorless_and_investigates() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent_named,
+        play::{activate, settle},
+    };
+    let mut s = five_color_setup(&["Magnifying Glass"]);
+    let glass = s.force_permanent_on_battlefield(0, "Magnifying Glass");
+    activate(&mut s, glass, 1);
+    settle(&mut s);
+    let _ = permanent_named(&s, "Clue Token");
+}
+
+#[test]
+fn magnifying_glass_taps_for_one_colorless_mana() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{permanent_named, tapped},
+        play::{cast_card, settle},
+    };
+    // No lands: the Glass is the only source of the {1} Thinking Cap costs.
+    let mut s = five_color_unfunded_setup(&["Magnifying Glass", "Thinking Cap"]);
+    let glass = s.force_permanent_on_battlefield(0, "Magnifying Glass");
+    s.game_mut().state.permanents[glass]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    let cap = force_new_card_in_hand(&mut s, 0, "Thinking Cap");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, cap);
+    settle(&mut s);
+    let _ = permanent_named(&s, "Thinking Cap");
+    assert!(tapped(&s, glass));
 }

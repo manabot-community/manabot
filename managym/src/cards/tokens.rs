@@ -1158,10 +1158,10 @@ mod tests {
         values.copy_overrides_faces = true;
         omitted(&values);
         values.copy_overrides_faces = false;
-        values.faces.as_mut().unwrap().back_up = true;
+        values.faces.as_mut().unwrap().orientation = crate::state::game_object::Orientation::Back;
         omitted(&values);
         let faces = values.faces.as_mut().unwrap();
-        faces.back_up = false;
+        faces.orientation = crate::state::game_object::Orientation::Front;
         faces.back.0 = CardDefId(u32::MAX - 1);
         assert!(pack.catalog_copiable_row(&values).is_none());
         assert!(encode(&values).is_err());

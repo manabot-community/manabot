@@ -176,6 +176,10 @@ pub struct PermanentData {
     /// It was dealt damage this turn, whether or not that damage is still
     /// marked.
     pub dealt_damage_this_turn: bool,
+    /// Total damage dealt to it this turn (CR 120.3), marked or not, read by
+    /// "damage dealt to it this turn" values; zero when no card in the match
+    /// reads it.
+    pub damage_received_this_turn: u32,
     /// It has dealt damage since entering, when tracked by the match.
     pub has_dealt_damage: bool,
     /// It dealt damage as a source this turn.

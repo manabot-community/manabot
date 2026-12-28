@@ -2174,8 +2174,9 @@ fn void_temporal_intervention_reveals_hand_and_discards_only_nonlands() {
     settle(&mut s);
     assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
     assert_eq!(
-        s.game().state.players[1]
-            .known_hand
+        s.game()
+            .state
+            .fixture_hand(1)
             .get(&s.game().state[land].definition_id),
         Some(&1),
     );
@@ -2863,7 +2864,7 @@ fn composition_beyond_the_quiet_exiles_the_union_simultaneously() {
         inspect::zone_of,
         play::{cast, pay_rest},
     };
-    use managym::state::ability::{Ability, Effect, TriggerCondition, TriggerSubject};
+    use managym::state::ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility};
     use managym::state::predicate::CardPredicate;
 
     let mut s = five_color_unfunded_setup(&[
@@ -2889,7 +2890,7 @@ fn composition_beyond_the_quiet_exiles_the_union_simultaneously() {
         inject_ability(
             &mut s,
             object,
-            Ability::Triggered {
+            TriggeredAbility {
                 condition: TriggerCondition::LeavesTheBattlefield {
                     subject: TriggerSubject::matching(
                         managym::state::ability::Actor::AnyPlayer,
@@ -3056,7 +3057,7 @@ fn station_payment_preserves_a_pilots_granted_trigger_for_another_creature() {
     use managym::{
         agent::action::ActionSpaceKind,
         state::{
-            ability::{Ability, Actor, Effect, Per, TriggerCondition, TriggerSubject},
+            ability::{Actor, Effect, Per, TriggerCondition, TriggerSubject, TriggeredAbility},
             predicate::CardPredicate,
         },
     };
@@ -3068,7 +3069,7 @@ fn station_payment_preserves_a_pilots_granted_trigger_for_another_creature() {
     until_end_of_turn(
         &mut s,
         watcher,
-        Modification::GrantTriggered(Box::new(Ability::Triggered {
+        Modification::GrantTriggered(Box::new(TriggeredAbility {
             condition: TriggerCondition::BecomesTapped {
                 subject: TriggerSubject::matching(Actor::You, CardPredicate::creature(), true),
                 toward: None,
@@ -4065,11 +4066,7 @@ fn warp_starfield_shepherd_finds_a_plains_or_a_one_drop() {
     enter_until_decision(&mut s, "Starfield Shepherd");
     let mut names: Vec<_> = offered_cards(&s)
         .into_iter()
-        .map(|card| {
-            crate::support::inspect::current_object(&s, card)
-                .name
-                .clone()
-        })
+        .map(|card| crate::support::inspect::current_object(&s, card).name)
         .collect();
     names.sort();
     names.dedup();
@@ -7665,14 +7662,14 @@ fn result_kav_landseeker_keeps_its_lander_when_that_end_step_is_skipped() {
     // Stand-in for Time Stop: an entering creature that ends the turn.
     use crate::support::game::inject_ability;
     use managym::state::{
-        ability::{Ability, Effect, TriggerSubject},
+        ability::{Effect, TriggerSubject, TriggeredAbility},
         predicate::CardPredicate,
     };
     let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     inject_ability(
         &mut s,
         ogre,
-        Ability::when_enters(
+        TriggeredAbility::when_enters(
             TriggerSubject::any(CardPredicate::creature()),
             vec![Effect::EndTheTurn],
         ),
@@ -10475,7 +10472,7 @@ fn consult_the_star_charts_takes_one_or_two_kicked() {
         let taken = if kicked { 2 } else { 1 };
         assert_eq!(hand(&s, 0).len(), before + taken);
         assert_eq!(s.zone_size(0, ZoneType::Library), size - taken);
-        let knowledge = &s.game().state.players[0].known_library;
+        let knowledge = s.game().state.fixture_library(0);
         assert!(
             knowledge.own.keys().all(|position| *position < size - 3),
             "the random bottom order is unknown: {knowledge:?}"
