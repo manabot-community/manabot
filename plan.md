@@ -357,3 +357,28 @@ Scope engine-measure to two operations. Follow-up large.rows at 4/8/16/32/64 wit
 
 - Eliminate resolution 34/38/55/97/208 µs with 3 board builds throughout. Separate --allocations bytes 58482/93470/166486/319534/648078. In flow/resolution.rs Unsuspect calls zones.rs unsuspect once per permanent. Each end_effects in flow/effects.rs retains and remaps the shrinking list in state/src/effect.rs. Starting with 3N records, the N passes process 2N²+N record slots (528 at 16, 8256 at 64). Batch selected objects and remove their matching records in one pass. Keep the designation and CR 611.2b duration distinct. No compact encoding trade required.
 - Expose final pick 43/64/126/295/822 µs and 8/16/32/64/128 board builds. This single step includes the shuffled cloaked move, independent of the unavoidable growing total of sequential pick offers. Isolate repeated layer work on the cloaked move against ordinary bulk entry before attributing shared costs. Keep any confirmed pre-existing global layer issue under engine-performance. Preserve shuffle, hidden identities and simultaneous entry.
+
+## Engine measure at 3dadb4f1d
+
+Reused the synced card-perf pair above. The only change since the candidate build is examples/bench_states/mkm.rs. Checked the raw base and head files against fresh uninstrumented release runs under macOS sample (1 ms interval). All non-timing JSON fields matched exactly, including all four digests above. Use the unsampled instruction counts for comparison. Both locks in the order above, one Cargo job on mini-heart (16 GiB, 245 GiB disk available).
+
+| Profile in scratch | Main thread samples | Frequent leaves |
+|---|---:|---|
+| steps.sample, 3 s | 2203 | permanent_data 171, memmove 117, priority_actions 47 |
+| search.sample, 15 s | 11229 | priority_actions 392, memmove 314, evaluate_board 303, advance_event_batch 241 |
+
+No broad slice. The diff adds a duration display case and a disguise predicate on demand. It does not add a per-permanent scan to ordinary projection or priority. Existing engine-performance investigations acb5d1 (permanent projection) and da4582 (rollout layer rebuilds) cover shared costs. Keep full offers, observation, skip_trivial and debug assertions throughout.
+
+### Focused attribution
+
+Diagnostic only, in a temporary copy of bench_states with --features benchmark. Remove both seat 1 additions from authority-entry to isolate Rise of the Dark Realms returning N ordinary Gray Ogres. At 4/8/16/32/64, step:resolve took 24/26/35/51/81 µs with one board each. In the same run Expose last step:choice took 42/65/128/302/853 µs with 2N boards. This control does not include battlefield departure. See control.rows. For CPU attribution repeat just the N=64 checkpoint on fresh forks and sample at 1 ms. These samples include harness work and are separate from release throughput.
+
+- Slice 1 complete 592b4facb. One retention pass for lost suspicion. Four MKM and five effect_records_tests passed. At 4/8/16/32/64 resolve 31/36/52/82/144 µs, bytes 58606/93266/163218/304818/585882 (+124 at 4, −9.6% at 64). batch.large and batch.alloc match all work and digests. batch.steps/search 26,294,443,269 and 286,758,262,589 retired instructions, all non-timing fields match base and head. Repeat after Slice 2.
+
+### Slice 2 — Capture evidence once for simultaneous cloak returns
+
+- expose.sample, 5,000 forked final picks, 4 s sample. One commit_zone_move → forget_zone_departure → remember_decklist stack accounts for 2262/2928 inclusive samples. Of those, 1249 reach evaluate_board through read_opponent_hand and static_player_rules. The shuffle is outside this stack. The new batch of cloaked exile returns repeatedly reconstructs evidence as the board grows.
+- In flow/proposed_event.rs use the existing MoveContext::decklist_recorded path to eliminate repeated known_decklist.rs reads for a homogeneous simultaneous batch of plain public exile → cloaked battlefield moves. Capture pre-commit evidence once per affected owner after replacements settle. Keep hand/library return logic separate. Preserve the current path for singletons, mixed or transformed proposals, suppressed moves, hidden exile, extra effects and any case where visibility could increase. In particular a static that grants hand or library visibility at a creature-count threshold can invalidate simple reuse. Establish eligibility once per batch, never assume every face-down arrival leaves other visibility unchanged. Keep history recording, shuffled order, RNG consumption, LKI and individual move events intact.
+- Check Expose with distinct printings, duplicates, stolen cards, both seats' known counts, hidden identities, recent events and seeded fork/replay. Exercise a visibility-changing static and a replaced arrival against the unfused behavior. Run the directed Expose and known_decklist tests. Repeat mkm-expose step:choice at the same sizes and compare last separately from first and after. Expect bounded deck evidence reads per owner on plain boards, fewer than 2N layer builds with the repeated slope gone, and unchanged digests. Drop the optimization if safe eligibility costs as much as the reads.
+
+After both slices repeat the exact five-state and large.rows commands above and compare digests. Rerun uninstrumented bench_steps and bench_search under /usr/bin/time -l against the saved base, comparing every non-timing field. Keep only verified improvements. No runtime changes in this measurement pass.
