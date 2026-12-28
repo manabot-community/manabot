@@ -8464,6 +8464,34 @@ mod murders_part_two {
         assert!(castable_with_pool(&mut s, "1B", spell));
     }
 
+    /// A creature token dying and an opponent's creature card reaching their
+    /// own graveyard are not "a creature card put into your graveyard".
+    #[test]
+    fn macabre_reconstruction_ignores_tokens_and_opponents_creature_cards() {
+        use crate::support::{
+            game::move_card,
+            play::{castable, castable_with_pool},
+        };
+        let mut s = five_color_setup(&["Macabre Reconstruction", "Gray Ogre"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Macabre Reconstruction");
+        let token = s
+            .game_mut()
+            .create_token("token.ally", managym::state::game_object::PlayerId(0))
+            .unwrap();
+        let token_obj = s.game().permanent_object(token).unwrap();
+        move_card(&mut s, token_obj, ZoneType::Graveyard);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = s.game().permanent_object(ogre).unwrap();
+        move_card(&mut s, ogre_card, ZoneType::Graveyard);
+        assert_eq!(
+            s.game().state.turn.history[0].creature_cards_put_into_graveyard,
+            0
+        );
+        s.set_player_mana_pool(0, "1B");
+        assert!(!castable(&mut s, spell));
+        assert!(!castable_with_pool(&mut s, "1B", spell));
+    }
+
     /// No Witnesses: a tie for the most creatures investigates for both, a
     /// strict leader alone investigates, and every creature is destroyed.
     #[test]
@@ -8636,6 +8664,11 @@ mod murders_part_two {
             .filter(|p| p.face_down)
             .count();
         assert_eq!(hidden, 2);
+        for p in opponent.opponent_permanents.iter().filter(|p| p.face_down) {
+            assert_eq!(p.registry_key, -1);
+            assert!(p.characteristics.name.is_empty());
+            assert_eq!(p.characteristics.mana_cost.mana_value, 0);
+        }
 
         for remaining in [1usize, 0] {
             let mut s = five_color_setup(&["Hide in Plain Sight", "Gray Ogre"]);
