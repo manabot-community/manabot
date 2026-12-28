@@ -1468,24 +1468,25 @@ def eval_jobs(state: ExperimentState | None = None) -> list[EvalJob]:
 def report() -> Report:
     return Report(
         title=(
-            "Zero-shot cross-set card representations for deck belief: "
-            "purely-learned 5! WUBRG InfoNCE bottleneck vs. hybrid 21D + low-rank RL Scene"
+            "Zero-shot card representations for deck belief: learned InfoNCE "
+            "bottlenecks vs. 21D stats plus low-rank RL Scene"
         ),
         summary=(
-            "hybrid-21d-rl-pca12 sets a new 4-fold E0 zero-shot record across 4,171 held-out pools "
-            "(69.2% vs 64.2% pool-weighted gap closed, -0.0397 [-0.0414, -0.0380] nats/draw, 8/8 "
-            "fold x seed wins, zero basic-land degradation), ties stats-21d on strictly unseen DFT "
-            "(3.8712 vs 3.8705), and lifts unseen role Macro-F1 +19.1 pp (78.0% vs 58.9%). Purely "
-            "learned rl-init-wubrg-infonce-d32 beats stats-21d on E0 nonbasics (-0.0111) but loses "
-            "on basics (+0.1138); standalone rl-scene-pca16 cures FRA (-0.3035) and keeps 87.4% role "
-            "Macro-F1 (96.1% kNN-1) at eff_rank 14.4. Total Colab spend: ~$2.78 of $8.00 cap."
+            "21D deck stats plus a frozen source-fit PCA-12 slice of the RL Scene encoder "
+            "(hybrid-21d-rl-pca12) closes 69.2% of the E0 gap vs 64.2% for 21D alone "
+            "(-0.040 [-0.041, -0.038] nats/draw, 8/8 fold x seed wins, no basic-land loss) and "
+            "ties on DFT, a set the RL encoder never played (+0.001 [-0.010, +0.012]): the gain "
+            "comes from familiar cards, not transfer. Purely learned CatalogTokens encoders with "
+            "5! WUBRG InfoNCE did not match 21D; from scratch they learn no card roles (49-55% "
+            "Macro-F1). Best guess: adopt the hybrid after a live hypothesizer check. ~$2.78 on Colab."
         ),
         tier="experiment",
         verdict="deferred",
         tags=("belief", "e0", "dft", "infonce", "wubrg", "card-repr", "scene"),
         revisit=(
-            "Pretraining scales beyond 5 Limited sets (e.g. 15+ sets) to test whether purely-learned InfoNCE widens its zero-shot margin",
-            "Winner is wired into live OpponentDeckHypothesizer and tested inside closed-decklist search",
+            "hybrid-21d-rl-pca12 is wired into the live OpponentDeckHypothesizer and measured in closed-decklist search",
+            "The RL BoardEncoder trains on 15+ sets; retest the hybrid on unseen DFT/EOE/TDM/ECL",
+            "Learned InfoNCE pretraining reaches 15+ disjoint sets with a separate basic-land/pip channel",
         ),
         body=markdown_file("reports/zero_shot_card_repr.md"),
         clock="fit_steps",
