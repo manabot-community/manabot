@@ -2,3 +2,4 @@
 - Compress 61108ec15 retained existing catalog and Python handoff evidence for unchanged inputs. Used native tests for the private Rust flow changes.
 - card-perf uses the supported Scene/Orb + delve and attacking token controls for the two unimplemented cards. Use the base commit archive for isolated binaries. On the 16 GiB mini the guide recommends one build job, the specific benchmark request sets two.
 Base benchmark archive moved to /var/folders/9y/l3mpfvy16wg4yfxlrv7l72000000gp/T/mkm-base.7LYTzjHoBn/archive after cleanup command rejection.
+- CI repair: updated the six-line protocol schema entry directly from the Rust field and the existing optional u32 schema convention after the native exporter remained queued behind shared builds. Verify cross-language shape locally and exact Rust generation in CI.
