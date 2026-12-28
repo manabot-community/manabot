@@ -1,11 +1,17 @@
 use super::{
-    actions, advance_to, before_resolution, combat, follow, settle, until, Action, ActionSpaceKind,
-    CounterKind, Env, PlayerId, Recipe, Seat, State, ZoneType,
+    actions, advance_to, before_resolution, combat, follow, hob, reach, settle, until, Action,
+    ActionSpaceKind, AttachmentTarget, CounterKind, Env, PlayerId, Recipe, Seat, State, ZoneType,
 };
 use managym::{
     flow::trigger::{ExileLink, ExileReturn},
     state::{ability::AbilitySet, card::SpellProfile, mana::Mana, player::ManaPayment},
 };
+
+const BRANCH: &str = "Branch of Vitu-Ghazi";
+const GARDEN: &str = "Buried in the Garden";
+const KAYA: &str = "Kaya, Spirits' Justice";
+const PROOF: &str = "Case of the Pilfered Proof";
+const HOTHOUSE: &str = "Case of the Locked Hothouse";
 
 pub(super) const STATES: &[State] = &[
     State::new(
@@ -38,6 +44,11 @@ pub(super) const STATES: &[State] = &[
         "mkm-disguise",
         "N Concealed Weapons cast face down under four Assemble the Players",
     ),
+    State::new("mkm-garden", "N Gardens stacked four per Hallowed Fountain to pay for Niv-Mizzet Reborn"),
+    State::new("mkm-branch", "N disguised Branches, N cloaked Ogres and N Branches in hand with step and turn mana"),
+    State::new("mkm-cases", "Lingering Souls under N solved Pilfered Proofs and N solved Locked Hothouses with lands on top"),
+    State::new("mkm-justice", "Kaya watches Lantern of the Lost exile N creatures beside N tokens"),
+    State::new("mkm-masks", "Guttersnipe pings then attacks alongside N other creatures before Burning Masks checks sources"),
 ];
 
 pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
@@ -45,6 +56,34 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
     b.add("Mountain", 1);
     b.hand.push("Lightning Bolt".into());
     match name {
+        "mkm-garden" => {
+            a.add("Hallowed Fountain", n.div_ceil(4));
+            a.add(GARDEN, n);
+            a.hand.push("Niv-Mizzet Reborn".into());
+        }
+        "mkm-branch" => {
+            a.hand = vec![BRANCH.into(); 2 * n];
+            a.library_top = vec!["Gray Ogre".into(); n];
+        }
+        "mkm-cases" => {
+            a.add(PROOF, n);
+            a.add(HOTHOUSE, n);
+            a.hand.push("Lingering Souls".into());
+            a.library_top = vec!["Forest".into(); n + 1];
+        }
+        "mkm-justice" => {
+            a.add(KAYA, 1);
+            a.add("Lantern of the Lost", 1);
+            a.graveyard = hob::vanilla_creatures(n);
+            a.cycle(&["token.soldier", "token.goblin_1_1_r"], n);
+        }
+        "mkm-masks" => {
+            a.add("Case of the Burning Masks", 1);
+            a.add("Guttersnipe", 1);
+            a.add("Gray Ogre", n);
+            a.add("Mountain", 2);
+            a.hand = vec!["Crash Through".into(), "Lightning Bolt".into()];
+        }
         "mkm-delve" => {
             a.add("Scene of the Crime", 1);
             a.add("Polygraph Orb", 1);
@@ -102,6 +141,63 @@ pub(super) fn prepare(r: &Recipe, env: &mut Env) {
     let g = env.fixture_game_mut();
     g.mana_payment[0] = ManaPayment::Auto;
     let pool = match r.state.as_str() {
+        "mkm-garden" => {
+            let state = &mut *g.state;
+            let lands: Vec<_> = state
+                .zones
+                .battlefield_objects(PlayerId(0))
+                .iter()
+                .copied()
+                .filter(|&id| state[id].name == "Hallowed Fountain")
+                .collect();
+            for (i, p) in state
+                .permanents
+                .iter_mut()
+                .flatten()
+                .filter(|p| state.objects[p.object.slot()].name == GARDEN)
+                .enumerate()
+            {
+                p.attached_to = Some(AttachmentTarget::Permanent(lands[i / 4]));
+            }
+            return;
+        }
+        "mkm-branch" => {
+            for _ in 0..r.size {
+                let top = *g
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Library, PlayerId(0))
+                    .last()
+                    .unwrap();
+                g.cloak(top, PlayerId(0));
+            }
+            "60"
+        }
+        "mkm-cases" => {
+            let state = &mut *g.state;
+            for p in state.permanents.iter_mut().flatten() {
+                if matches!(
+                    state.objects[p.object.slot()].name.as_str(),
+                    PROOF | HOTHOUSE
+                ) {
+                    p.set_designation(managym::state::permanent::Designation::Solved, true);
+                }
+            }
+            "2W"
+        }
+        "mkm-justice" => {
+            let state = &mut *g.state;
+            for p in state.permanents.iter_mut().flatten() {
+                if state.objects[p.object.slot()].name == KAYA {
+                    p.change_counters(CounterKind::Loyalty, 3);
+                }
+            }
+            "1"
+        }
+        "mkm-masks" => {
+            g.state.players[1].life = 200;
+            return;
+        }
         "mkm-inheritance" => "1RRR",
         "mkm-maze" => {
             // Distinct targets keep each pick visible under trivial skipping.
@@ -155,7 +251,82 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
     let mut rows = Vec::new();
     let n = r.size;
     match r.state.as_str() {
-        "mkm-disguise" | "mkm-dress-down" => {
+        "mkm-garden" => {
+            let mut e = root.fork().unwrap();
+            assert!(super::first_action(&mut e, "cast").is_some());
+            rows.push(("priority".into(), e));
+        }
+        "mkm-cases" => {
+            rows.push(("priority".into(), root.fork().unwrap()));
+            rows.push(("extra-land".into(), follow(root, &[("land", 0)])));
+            let pass = before_resolution(follow(root, &[("cast", 0)]), false);
+            let mut tokens = settle(pass.fork().unwrap());
+            assert_eq!(
+                tokens
+                    .fixture_game_mut()
+                    .state
+                    .zones
+                    .battlefield_objects(PlayerId(0))
+                    .len(),
+                3 * n + 2
+            );
+            rows.push(("resolve-batch".into(), pass));
+            rows.push(("tokens".into(), tokens));
+        }
+        "mkm-justice" => {
+            let mut e = root.fork().unwrap();
+            hob::choose_named(&mut e, "Lantern of the Lost");
+            let pass = before_resolution(e, false);
+            let targets = advance_to(
+                follow(&pass, &[("resolve", 0)]),
+                ActionSpaceKind::ChooseTarget,
+            );
+            let mut cards = until(targets.fork().unwrap(), "Kaya copy selection", |e| {
+                actions(e)
+                    .iter()
+                    .any(|a| matches!(a, Action::SelectCard { .. }))
+            });
+            assert_eq!(
+                actions(&mut cards)
+                    .iter()
+                    .filter(|a| matches!(a, Action::SelectCard { .. }))
+                    .count(),
+                n
+            );
+            let mut copied = cards.fork().unwrap();
+            super::msh::choose(&mut copied, |a| matches!(a, Action::SelectCard { .. }));
+            rows.push(("copied".into(), settle(copied)));
+            rows.push(("resolution".into(), pass));
+            rows.push(("targets".into(), targets));
+            rows.push(("copy".into(), cards));
+        }
+        "mkm-masks" => {
+            let mut e = root.fork().unwrap();
+            super::msh_connive::cast(&mut e, "Crash Through");
+            let mut attack = combat(&settle(e), false).unwrap();
+            for _ in 0..=n {
+                attack = follow(&attack, &[("attack", 0)]);
+            }
+            let damage = until(attack, "combat damage", |e| {
+                let state = &e.fixture_game_mut().state;
+                state.turn.current_step_kind() == managym::flow::turn::StepKind::DeclareBlockers
+                    && state.priority.consecutive_passes == 1
+            });
+            let mut end = reach(&damage, "end-step-trigger");
+            assert_eq!(
+                end.fixture_game_mut()
+                    .state
+                    .turn
+                    .damage_dealt_this_turn
+                    .as_ref()
+                    .unwrap()
+                    .len(),
+                n + 2
+            );
+            rows.push(("damage".into(), damage));
+            rows.push(("resolution".into(), before_resolution(end, false)));
+        }
+        "mkm-branch" | "mkm-disguise" | "mkm-dress-down" => {
             let mut e = root.fork().unwrap();
             for _ in 0..n {
                 let i = actions(&mut e)
@@ -173,12 +344,20 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
                 e.step(i as i64).unwrap();
                 e = settle(e);
             }
+            if r.state == "mkm-branch" {
+                // Keep both expiry classes available after the generic disguise payments.
+                e.fixture_game_mut().state.players[0].mana_pool.add(
+                    &Mana::parse("RR").with_expiry(managym::state::mana::ManaExpiry::EndOfTurn),
+                    None,
+                );
+                e.scenario_refresh().unwrap();
+            }
             assert_eq!(
                 actions(&mut e)
                     .iter()
                     .filter(|a| matches!(a, Action::TurnFaceUp { .. }))
                     .count(),
-                n
+                if r.state == "mkm-branch" { 2 * n } else { n }
             );
             rows.push(("priority".into(), e));
         }
