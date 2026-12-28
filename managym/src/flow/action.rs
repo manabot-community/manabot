@@ -2183,6 +2183,28 @@ impl Game {
         if !may_lose {
             return false;
         }
+        // With no attachments, an attached-only static has no recipient.
+        // Check the actual face that will appear, including its own statics.
+        if self.layer_board().only_creature_ability_loss
+            && self.state[object].masked_copy().is_none()
+            && self.state[object].face_under_mask().is_some_and(|face| {
+                !face.types.is_creature()
+                    && face.statics.iter().all(|ability| match ability {
+                        StaticAbility::Morph(_) | StaticAbility::Disguise(_) => true,
+                        StaticAbility::Continuous(effect) => {
+                            matches!(effect.scope, crate::state::card::StaticScope::Attached)
+                        }
+                        _ => false,
+                    })
+            })
+        {
+            debug_assert!(!self.face_up_loses_abilities(id, object));
+            return false;
+        }
+        self.face_up_loses_abilities(id, object)
+    }
+
+    fn face_up_loses_abilities(&self, id: PermanentId, object: ObjectId) -> bool {
         let mut face_up = self.fork_observed();
         face_up.state[object].turn_face_up();
         face_up.characteristics(id).abilities_lost

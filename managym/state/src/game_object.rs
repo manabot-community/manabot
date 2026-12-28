@@ -1208,7 +1208,12 @@ impl Object {
 
     /// Face down (CR 708.2).
     pub fn is_face_down(&self) -> bool {
-        self.form.as_deref().is_some_and(|form| form.mask.is_some())
+        self.face_under_mask().is_some()
+    }
+
+    /// The definition turn_face_up restores, which can differ from the backing card.
+    pub fn face_under_mask(&self) -> Option<&PrintedCharacteristics> {
+        Some(&self.form.as_deref()?.mask.as_ref()?.shown.1)
     }
 
     /// Whether two objects are identical in everything except their unique `id`

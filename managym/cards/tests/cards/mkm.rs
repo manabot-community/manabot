@@ -4253,33 +4253,53 @@ fn dress_down_stops_face_down_creatures_but_not_a_face_down_noncreature_turning_
         inspect::now,
         play::{cast, cast_profile, resolve_top, spend_colorless},
     };
-    use managym::state::card::SpellProfile;
+    use managym::state::{card::SpellProfile, game_object::Target};
 
-    let turn_up_offered = |s: &mut _| {
-        let s: &mut crate::support::game::Scenario = s;
-        s.set_player_mana_pool(0, "RRR");
+    let mut s = five_color_setup(&[
+        "Concealed Weapon",
+        "Grim Haruspex",
+        "Dress Down",
+        "Witness Protection",
+    ]);
+    let [first, creature, last] =
+        ["Concealed Weapon", "Grim Haruspex", "Concealed Weapon"].map(|name| {
+            let card = move_to_hand(&mut s, name);
+            s.set_player_mana_pool(0, "3");
+            cast_profile(&mut s, card, SpellProfile::FaceDown);
+            spend_colorless(&mut s);
+            settle(&mut s);
+            now(&s, card)
+        });
+    let offers = |s: &mut crate::support::game::Scenario| {
+        // Pay for either disguise or morph so loss of the ability decides legality.
+        s.set_player_mana_pool(0, "RRRB");
         s.game_mut().scenario_refresh_priority().unwrap();
         s.game_mut()
             .action_space()
             .unwrap()
             .actions
             .iter()
-            .any(|a| matches!(a, Action::TurnFaceUp { .. }))
+            .filter_map(|a| match a {
+                Action::TurnFaceUp { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
     };
-    for (name, expected) in [("Concealed Weapon", true), ("Grim Haruspex", false)] {
-        let mut s = five_color_setup(&[name, "Dress Down"]);
-        let card = move_to_hand(&mut s, name);
-        s.set_player_mana_pool(0, "3");
-        cast_profile(&mut s, card, SpellProfile::FaceDown);
-        spend_colorless(&mut s);
-        settle(&mut s);
-        assert!(s.game().state[now(&s, card)].is_face_down());
-        s.set_player_mana_pool(0, "1U");
-        cast(&mut s, "Dress Down");
-        resolve_top(&mut s);
-        settle(&mut s);
-        assert_eq!(turn_up_offered(&mut s), expected, "{name}");
-    }
+    assert_eq!(offers(&mut s), [first, creature, last]);
+    s.set_player_mana_pool(0, "1U");
+    cast(&mut s, "Dress Down");
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(offers(&mut s), [first, last]);
+
+    // The Aura still strips the first Equipment when previewed face up.
+    let id = s.game().state.permanent_of(first).unwrap();
+    s.set_player_mana_pool(0, "2WU");
+    cast(&mut s, "Witness Protection");
+    assert!(s.choose_target(Target::Permanent(id)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(offers(&mut s), [last]);
 }
 
 /// A manifested Concealed Weapon is a plain 2/2 (CR 701.40a); only a card cast
