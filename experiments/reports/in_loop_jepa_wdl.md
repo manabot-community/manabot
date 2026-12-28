@@ -1,8 +1,50 @@
-# In-Loop Action-Effect Play-Dynamics JEPA and 3-Bin WDL (`actor_critic`) on the 9-Set Champion
+# In-Loop Action-Effect JEPA and 3-Bin WDL (`actor_critic`) on the 9-Set Champion
 
-Does adding an **in-loop neural Action-Effect Play-Dynamics JEPA** auxiliary head (without VICReg) or switching the critic to **gradient-matched 3-bin WDL cross-entropy** on standing `filter_scope="actor_critic"` recover the 9-set champion's 91-position TLA tactical deficit (`38.5%` vs single-set `56.0%`), improve seen/unseen Limited playing strength, or improve Real-Game Value Lens calibration at matched Colab compute (`<= $15.00`)?
+**Not run. Colab had no capacity, so no training happened and nothing was spent (`$0.00`).** The only data so far is the `0h` parent baselines below. Both bets are still open.
 
-## Pre-Launch Design Record
+## The question
+
+The 9-set champion (`geo-fast u2500-ema`) plays broader Limited than the single-set TLA policy, but it lost tactical sharpness. It solves `35/91` (38.5%) of the TLA tactics suite against `51/91` (56.0%) for `tla-u1500-ema`, and it is worst at holding up mana and at threat assessment. We designed one matched-compute warm continuation with three arms to test two cheap fixes:
+
+1. **`control`:** keep training on the 8 non-`MSH` Limited sets with the standing scalar critic.
+2. **`action-effect-jepa`:** the same run plus an auxiliary head that predicts the next board's latent from the current board and the chosen action. This is the in-loop version of the Card-JEPA idea that failed offline in `MTG-792`.
+3. **`wdl-3bin-ac`:** the same run with a 3-bin win/draw/loss critic under the standing `filter_scope="actor_critic"`. `a7d6d1` had only tested it under `actor` filtering, where it gave the best calibration.
+
+The design called for 2 seeds × 3 arms × 4 active hours under a `$15` cap. Evaluation would cover TLA tactics, seen and strictly unseen sets vs `native-v4`, direct head-to-head, and Value Lens calibration.
+
+## What happened
+
+From 07:55 to 16:00 UTC on 2026-12-28, Colab returned `HTTP 503` on every assignment attempt. That covered the preferred `colab-g4-s8` for about 4.7 hours and then the `colab-l4-4x-s2` fallback for 3.2 hours, even with `1,106 CU` of balance and no active runtimes. We cancelled the six queued runs with no rentals and nothing spent. RunPod was out of scope for this Task.
+
+## What we do have: the `0h` parent anchor
+
+All three local `$0` MLX evaluation pipelines ran end to end on the parent checkpoint. These numbers are the anchor any future endpoint is paired against:
+
+| Probe | Parent (`geo-fast u2500-ema`) | Reference |
+|---|---|---|
+| TLA tactics, solved / 91 | `35` (38.5%) | heuristic `47` (51.6%), `tla-u1500-ema` `51` (56.0%) |
+| Weakest buckets | `holding_up 0/3`, `alpha_strike 2/10`, `threat_assessment 1/6`, `combat_tricks 2/8`, `lethal 7/14` | |
+| Value Lens, 128 `TLA+FDN` roots | `ECE 6.91 pp`, `gap_mse 0.0328 ± 0.0049`, `Brier 0.1301`, `corr 0.889`, 0 failed rollouts | `a7d6d1` 3-bin WDL (`actor`): `ECE 4.0 pp` |
+| Unseen card-role probe, 854 cards | Macro-F1 `0.769` (`trick 0.444`) | |
+
+The parent also loses to the heuristic on tactics. That gap is more of the motivation than the single-set comparison is: the deficit is absolute, not only relative to a narrower specialist.
+
+## Best guess and next step
+
+Without training data there is no recommendation on either lever. Our prior is unchanged. WDL-on-`actor_critic` is the cheaper and more likely win (calibration from `6.9 pp` toward `~4 pp`, with no inference cost). In-loop JEPA is the longer shot, given that the offline version failed and the in-loop version adds a target-encoder pass to every update.
+
+Relaunch the committed experiment as-is once Colab G4 or L4 capacity returns, or pack all six runs onto one shared `rp-pro6000-s8` host for 4 hours (well inside the `$15` cap) if RunPod is allowed. The run IDs, design and cached baselines all carry over. Keep `MSH` out until `4aa838` lands.
+
+## Revisit when
+
+- Colab capacity returns, or RunPod is authorized for this experiment.
+- `4aa838` (`MSH`) lands, which allows a 9-set rerun.
+- A newer multi-set champion replaces `geo-fast u2500-ema`. If so, re-measure the parent tactics gap first.
+
+<details>
+<summary>Appendix: design record and operational log</summary>
+
+### Pre-launch design record
 
 - **Control:** Warm continuation from `big_scene_9set_jace_r2/jace-geometric-fast@40902` (`out/policies/00002500-ema.safetensors`, `W384L12_P6`, 41.4M params, `sha256=d108602d...`) using standing scalar MSE critic and `filter_scope="actor_critic"`, trained on the 8 non-`MSH` Limited sets (`FDN, VOW, FRA, TLA, FIN, TMT, HOB, SPM`; equal `1/8` same-set matchup weights, closed decklists), `batch_closure="exact-quota"` (`streams=256`, `transitions=64`), flat `3.0e-5` WSD learning rate after a 5-update (`81,920`-transition) Adam warmup, and pinned mature `tau = 0.0066826`.
 - **Challenger 1 (`action-effect-jepa`):** Identical RL continuation plus an internal residual predictor `(z_t, a_t) -> stop_grad(EMA_BoardEncoder(board_{t+1}))` over live same-viewer self-play transitions (`z_t = [pooled_board_nodes, viewer, turn]` in `3*W`, `a_t = [src, dst, bnd, src*bnd]` in `4*W`), trained with per-slot LayerNorm Smooth-L1 loss (`beta=1.0`, `loss_weight=0.25`, NO VICReg) and an independently clipped predictor optimizer (`lr = 10x policy_lr`, `max_grad_norm = 1.0`). Predictor lives outside `Policy.state_dict` so published checkpoints keep standard scalar schema and zero inference cost.
@@ -18,7 +60,7 @@ Does adding an **in-loop neural Action-Effect Play-Dynamics JEPA** auxiliary hea
   3. **Loss-scale sensitivity:** Fixed `jepa_loss_weight=0.25` and `wdl_value_loss_weight=1.5` are single-point choices; pre-clip gradient norms (`numerical/gradient_norm_before`, `numerical/gradient_norm_critic_readout`, `jepa/predictor_grad_norm`) are logged every update to detect any actor starvation immediately.
 - **Cost cap:** `$15.00` (`150 CU`) hard ceiling (`6 × $2.40 = $14.40` declared job caps on Colab; `$0.00` local M4 Max MLX evaluations). No pre-set verdict bar — final recommendation will weigh full evidence across tactics, seen/unseen H2H, Value Lens calibration, throughput, and complexity.
 
-## Operational Log
+### Operational log
 
 - **2026-12-26 (pre-launch G4 packing fix):** `colab-g4-s8` exposes `80 GiB` usable VRAM (`up to 2` hosts), so `16 GiB` reservations quoted an asymmetric `5+1` split across 2 G4s (giving `wdl-3bin-ac@94002` a solo GPU while risking CUDA OOM on the 5-run host, since full-pool `W384L12_P6` peaks at `17–24 GiB` reserved VRAM in `big_scene_9set_geometric_expansion`). Updated `TRAIN_RESOURCES` to `Resources(vram_gb=25, ram_gb=20, vcpus=5)` before launching any runs so all 6 runs pack symmetrically `3+3` across 2 `colab-g4-s8` hosts (`75 GiB <= 80 GiB` VRAM, `15 <= 16` vCPUs per host) at the same `~$1.00/hr/G4` cost (`~$9–10` expected total).
 - **2026-12-26 20:21 UTC (launch):** Set `$15.00` experiment cap and launched all 6 runs on `colab-g4-s8` from committed revision `97eb0ee2617bf07b2ef87193142d9083e2713d2f`:
@@ -32,4 +74,4 @@ Does adding an **in-loop neural Action-Effect Play-Dynamics JEPA** auxiliary hea
 - **2026-12-28 12:40 UTC (`colab-l4-4x-s2` fallback after G4 HTTP 503):** After ~4.7 hours and 365+ consecutive `Colab has no G4 capacity right now (HTTP 503)` refusals at `$0.00` spent, switched all 6 runs cleanly to the pre-approved `colab-l4-4x-s2` fallback (1 dedicated L4 per run, `Resources(vram_gb=20, ram_gb=20, vcpus=5)`, up to 4 concurrent L4s, matching `flat-9set` `W384L12_P6` L4 peak `18.32 GiB` VRAM / `5.44 GiB` RAM, `~$5–6` expected total <= `$15.00` cap; same 3 arms, 2 seeds, 4.0 active hours, 8 non-`MSH` sets). Also fixed two local-eval CLI bugs (`CheckpointRef.policy.{job,seed}` and `managym.card_definitions_json()`) before any evals ran (commit `6be1ffc0a75e`).
 - **2026-12-28 16:00 UTC (paused — Colab HTTP 503 across G4 and L4):** Google Colab also returned `HTTP 503` on every `colab-l4-4x-s2` assignment attempt for 3.2 additional hours (`12:45–16:00 UTC`; >8 hours total across both G4 and L4 despite `1,106.56 CU` balance and `0` active runtimes). Cancelled all 6 queued runs at `$0.00` spent and `0` active rentals to stop the `POST /tun/m/assign` retry storm pending Colab capacity recovery or RunPod authorization. Verified all three `$0` local M4 Max MLX evaluation pipelines end-to-end on the `0h` parent (`geo-fast-u2500`): 91-position TLA tactics `35/91` (`38.5%`, `holding_up 0/3`, `alpha_strike 2/10`, `threat_assessment 1/6`, `combat_tricks 2/8`, `lethal 7/14`; `heuristic 47/91 = 51.6%`), cached `128`-root `TLA+FDN` Value Lens `overall` (`gap_mse 0.0328 ± 0.0049`, `ECE 6.91 pp`, `Brier 0.1301`, `corr 0.8893`, `0` failed rollouts), and 5-fold unseen card-role probe (`0.769` Macro-F1 across `854` unseen cards; `trick 0.444`).
 
-*Training blocked on Colab HTTP 503 (`$0.00` spent); `0h` parent local baselines verified and cached.*
+</details>

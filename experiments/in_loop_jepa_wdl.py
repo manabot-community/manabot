@@ -855,13 +855,19 @@ def report() -> Report:
             "on the 9-Set Scene Champion"
         ),
         summary=(
-            "Matched-compute 3-arm warm continuation from geo-fast u2500-ema across "
-            "8 non-MSH Limited sets (Colab G4, 4.0h active, 2 seeds): testing whether "
-            "in-loop Action-Effect JEPA or gradient-matched 3-bin WDL on actor_critic "
-            "recovers the 91-position TLA tactics gap, improves seen/unseen Limited "
-            "strength, or improves V(s) calibration and card representations."
+            "Not run: Colab returned HTTP 503 on every G4 and L4 assignment, so no "
+            "training happened ($0 spent). The 0h geo-fast u2500-ema parent anchor is "
+            "measured (TLA tactics 35/91, Value Lens ECE 6.91 pp, unseen card-role "
+            "Macro-F1 0.769); in-loop Action-Effect JEPA and 3-bin WDL on "
+            "actor_critic remain untested."
         ),
         tier="experiment",
+        verdict="inconclusive",
+        revisit=(
+            "Colab G4/L4 capacity returns or RunPod is authorized for this experiment",
+            "4aa838 (MSH) lands",
+            "a newer multi-set champion replaces geo-fast u2500-ema",
+        ),
         tags=(
             "jepa",
             "wdl",
