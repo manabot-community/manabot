@@ -28,6 +28,54 @@ pub(super) struct CostModifierSource {
     pub modifier: Arc<CostModification>,
 }
 
+/// All doors a player can unlock share that player’s modifiers.
+/// Combine unfloored, fixed generic reductions (CR 118.7b, 601.2f).
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum UnlockCosts {
+    GenericReduction(u8),
+    Modifiers(Vec<CostModifierSource>),
+}
+
+impl Default for UnlockCosts {
+    fn default() -> Self {
+        Self::GenericReduction(0)
+    }
+}
+
+impl UnlockCosts {
+    pub(super) fn from_sources(sources: Vec<CostModifierSource>) -> Self {
+        let total = sources
+            .iter()
+            .try_fold(0u8, |sum, source| match source.modifier.as_ref() {
+                CostModification {
+                    change:
+                        CostChange::Reduce {
+                            amount: ManaAmount::Generic(EffectValue::Fixed(value)),
+                            minimum_mana: 0,
+                        },
+                    condition: None,
+                    target: None,
+                    ..
+                } => Some(sum.saturating_add(generic_amount(*value))),
+                _ => None,
+            });
+        match total {
+            Some(amount) => Self::GenericReduction(amount),
+            None => Self::Modifiers(sources),
+        }
+    }
+
+    pub(super) fn price(&self, game: &Game, cost: ManaCost) -> ManaCost {
+        match self {
+            Self::GenericReduction(0) => cost,
+            Self::GenericReduction(amount) => {
+                cost.reduced_by(&ManaCost::default().with_generic(*amount))
+            }
+            Self::Modifiers(sources) => game.price_special_action(cost, sources),
+        }
+    }
+}
+
 fn price_requirements<'a>(
     face: &'a PrintedCharacteristics,
     cast: &CastChoices,
@@ -836,11 +884,7 @@ impl Game {
 
     /// Plotting and unlocking apply increases before generic reductions
     /// (CR 601.2f, 118.7b, 702.170a, 709.5e).
-    pub(super) fn price_special_action(
-        &self,
-        cost: ManaCost,
-        modifiers: &[CostModifierSource],
-    ) -> ManaCost {
+    fn price_special_action(&self, cost: ManaCost, modifiers: &[CostModifierSource]) -> ManaCost {
         let prices = modifiers
             .iter()
             .filter(|source| {
@@ -1230,6 +1274,54 @@ fn activation_increases_precede_even_earlier_reductions_with_floors() {
 #[cfg(test)]
 mod activation_price_tests {
     use super::*;
+
+    #[test]
+    fn unlock_costs_match_ordered_pricing() {
+        use crate::state::{ability::Condition, mana::SpendingContext, player::PlayerConfig};
+        let players =
+            ["a", "b"].map(|name| PlayerConfig::new(name, [("Island".into(), 40)].into()));
+        let mut game = Game::new(Vec::from(players), 244, true);
+        game.keep_opening_hands();
+        let controller = game.active_player();
+        let id = game
+            .scenario_force_battlefield(controller, "Island", true)
+            .unwrap();
+        let object = game.permanent_object(id).unwrap();
+        let check = |modifiers: Vec<CostModification>| {
+            let sources: Vec<_> = modifiers
+                .into_iter()
+                .map(|modifier| CostModifierSource {
+                    object,
+                    controller,
+                    modifier: Arc::new(modifier),
+                })
+                .collect();
+            let unlock = UnlockCosts::from_sources(sources.clone());
+            for printed in ["0", "2", "U", "3UB"] {
+                let cost = ManaCost {
+                    purpose: SpendingContext::UnlockDoor,
+                    ..ManaCost::parse(printed)
+                };
+                assert_eq!(
+                    unlock.price(&game, cost.clone()),
+                    game.price_special_action(cost, &sources)
+                );
+            }
+        };
+        let reduce = |n: i32| CostModification::reduce(CostSubject::Unlock, n);
+        check(vec![]);
+        check(vec![reduce(1), reduce(1)]);
+        check(vec![reduce(-1), reduce(300), reduce(1)]);
+        for other in [
+            CostModification::increase(CostSubject::Unlock, 2),
+            CostModification::reduce_with_floor(CostSubject::Unlock, 3, 2),
+            CostModification::reduce(CostSubject::Unlock, ManaCost::parse("U")),
+            reduce(2).when(Condition::DuringCombat),
+        ] {
+            check(vec![other.clone(), reduce(1)]);
+            check(vec![reduce(1), other]);
+        }
+    }
 
     /// CR 601.2f: Agatha's floored reduction and Blossoming Tortoise's
     /// unfloored one give {0} from {2} in either entry order.

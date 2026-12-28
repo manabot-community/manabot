@@ -499,17 +499,25 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
             points.push(("manual".into(), pick));
         }
         "glimmer-unlocks" | "glimmer-control" => {
-            assert_eq!(
-                actions(&mut e)
-                    .iter()
-                    .filter(|a| matches!(a, Action::UnlockDoor { .. }))
-                    .count(),
-                2 * r.size
-            );
+            let doors = |env: &mut Env| {
+                actions(env)
+                    .into_iter()
+                    .filter_map(|a| match a {
+                        Action::UnlockDoor { object, door, .. } => Some((object, door)),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let mut funded = doors(&mut e);
+            assert_eq!(funded.len(), 2 * r.size);
             if r.state == "glimmer-unlocks" {
                 let mut peepers = root.fork().unwrap();
                 peepers.fixture_game_mut().state.players[0].mana_pool = Default::default();
                 peepers.scenario_refresh().unwrap();
+                // Peeper mana can pay for Steaming Sauna, but never the red pip.
+                funded.retain(|(_, door)| *door == RoomDoor::Right);
+                assert_eq!(funded.len(), r.size);
+                assert_eq!(doors(&mut peepers), funded);
                 let mut pay = peepers.fork().unwrap();
                 choose(&mut pay, |a| {
                     matches!(
