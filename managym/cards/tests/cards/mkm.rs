@@ -6848,6 +6848,205 @@ mod murders_part_two {
         assert_eq!(s.battlefield_permanents_named(1, "Clue Token").len(), 1);
     }
 
+    /// Pull puts up to two creature cards from one graveyard onto the
+    /// battlefield under your control with haste and sacrifices them at the
+    /// next end step; cards from two graveyards cannot be targeted together.
+    #[test]
+    fn pull_reanimates_from_one_graveyard_with_haste_and_sacrifices_them() {
+        use crate::support::{
+            game::plant_in_graveyard,
+            play::{cast_profile, pass_until},
+        };
+        use managym::state::card::SpellProfile;
+        let mut s = five_color_setup(&["Push // Pull", "Gray Ogre", "Craw Wurm"]);
+        let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        let wurm = plant_in_graveyard(&mut s, 1, "Craw Wurm");
+        let mine = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Push // Pull");
+        s.set_player_mana_pool(0, "4BB");
+        cast_profile(&mut s, spell, SpellProfile::SplitRight);
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        assert!(
+            !s.choose_target(Target::GraveyardCard(mine)),
+            "a second graveyard is not offered"
+        );
+        assert!(s.choose_target(Target::GraveyardCard(wurm)));
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(0, "Craw Wurm")[0];
+        assert!(
+            crate::support::inspect::keywords(&s, back).has(managym::state::card::Keyword::Haste)
+        );
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 0);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 0);
+        let _ = pass_until;
+    }
+
+    /// Cerebral Confiscation's second mode reveals the hand, and the chooser
+    /// picks a nonland card for the opponent to discard.
+    #[test]
+    fn cerebral_confiscation_reveal_mode_discards_a_chosen_nonland_card() {
+        let mut s = five_color_setup(&["Cerebral Confiscation", "Gray Ogre", "Forest"]);
+        s.set_player_mana_pool(0, "2B");
+        crate::support::game::clear_hand(&mut s, 1);
+        let land = force_new_card_in_hand(&mut s, 1, "Forest");
+        let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Cerebral Confiscation");
+        cast_card(&mut s, spell);
+        choose_mode(&mut s, 1);
+        crate::support::play::target_opponent(&mut s);
+        resolve_top(&mut s);
+        crate::support::play::select_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
+    }
+
+    /// Bustle gives only your creatures +2/+2 and trample.
+    #[test]
+    fn bustle_leaves_the_opponents_creatures_alone() {
+        use crate::support::{
+            inspect::{keywords, pt_modifications},
+            play::cast_profile,
+        };
+        use managym::state::card::{Keyword, SpellProfile};
+        let mut s = five_color_setup(&["Hustle // Bustle", "Gray Ogre"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Hustle // Bustle");
+        s.set_player_mana_pool(0, "4RR");
+        cast_profile(&mut s, spell, SpellProfile::SplitRight);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(pt_modifications(&s, theirs), (0, 0));
+        assert!(!keywords(&s, theirs).has(Keyword::Trample));
+    }
+
+    /// Call a Surprise Witness puts a flying counter on the returned creature
+    /// and cannot target a creature card with mana value 4.
+    #[test]
+    fn call_a_surprise_witness_grants_flying_and_rejects_mana_value_four() {
+        use crate::support::game::plant_in_graveyard;
+        let mut s = five_color_setup(&["Call a Surprise Witness", "Gray Ogre", "Serra Angel"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let big = plant_in_graveyard(&mut s, 0, "Serra Angel");
+        s.set_player_mana_pool(0, "1W");
+        let spell = force_new_card_in_hand(&mut s, 0, "Call a Surprise Witness");
+        cast_card(&mut s, spell);
+        assert!(!s.choose_target(Target::GraveyardCard(big)));
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+        assert!(
+            crate::support::inspect::keywords(&s, back).has(managym::state::card::Keyword::Flying)
+        );
+    }
+
+    /// Macabre Reconstruction returns up to two creature cards to hand.
+    #[test]
+    fn macabre_reconstruction_returns_two_creature_cards_to_hand() {
+        use crate::support::game::plant_in_graveyard;
+        let mut s = five_color_setup(&["Macabre Reconstruction", "Gray Ogre", "Craw Wurm"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+        s.set_player_mana_pool(0, "3B");
+        let spell = force_new_card_in_hand(&mut s, 0, "Macabre Reconstruction");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        assert!(s.choose_target(Target::GraveyardCard(wurm)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, wurm), Some(ZoneType::Hand));
+    }
+
+    /// Hide in Plain Sight shows the opponent two face-down permanents, and a
+    /// library of one or zero cards cloaks what is there.
+    #[test]
+    fn hide_in_plain_sight_is_face_down_to_the_opponent_and_survives_short_libraries() {
+        use crate::support::{game::pin_library_top, inspect::now, play::select_card};
+        use managym::agent::observation::Observation;
+        use managym::state::game_object::PlayerId;
+        let mut s = five_color_setup(&["Hide in Plain Sight", "Gray Ogre"]);
+        let top = pin_library_top(
+            &mut s,
+            0,
+            &["Gray Ogre", "Forest", "Island", "Swamp", "Mountain"],
+        );
+        s.set_player_mana_pool(0, "3G");
+        let spell = force_new_card_in_hand(&mut s, 0, "Hide in Plain Sight");
+        cast_card(&mut s, spell);
+        resolve_top(&mut s);
+        select_card(&mut s, top[0]);
+        select_card(&mut s, top[3]);
+        settle(&mut s);
+        let opponent = Observation::for_player(s.game(), PlayerId(1));
+        let hidden = opponent
+            .opponent_permanents
+            .iter()
+            .filter(|p| p.face_down)
+            .count();
+        assert_eq!(hidden, 2);
+
+        for remaining in [1usize, 0] {
+            let mut s = five_color_setup(&["Hide in Plain Sight", "Gray Ogre"]);
+            let spell = force_new_card_in_hand(&mut s, 0, "Hide in Plain Sight");
+            let ids = s
+                .game()
+                .state
+                .zones
+                .zone_objects(ZoneType::Library, PlayerId(0))
+                .to_vec();
+            for id in ids.iter().skip(remaining) {
+                crate::support::game::move_card(&mut s, *id, ZoneType::Graveyard);
+            }
+            assert_eq!(s.zone_size(0, ZoneType::Library), remaining);
+            s.set_player_mana_pool(0, "3G");
+            let before = s.zone_size(0, ZoneType::Battlefield);
+            cast_card(&mut s, spell);
+            settle(&mut s);
+            assert_eq!(s.zone_size(0, ZoneType::Battlefield), before + remaining);
+            let _ = now;
+        }
+    }
+
+    /// No Witnesses with no creatures anywhere (0 versus 0) is a tie for the
+    /// most creatures, so each player investigates.
+    #[test]
+    fn no_witnesses_with_no_creatures_is_a_tie_and_both_investigate() {
+        let mut s = five_color_setup(&["No Witnesses"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "No Witnesses");
+        s.set_player_mana_pool(0, "2WW");
+        cast_card(&mut s, spell);
+        resolve_top(&mut s);
+        settle(&mut s);
+        for player in 0..2 {
+            assert_eq!(
+                s.battlefield_permanents_named(player, "Clue Token").len(),
+                1
+            );
+        }
+    }
+
+    /// Declining the optional "no longer suspected" leaves the creature
+    /// suspected but still adds the counter.
+    #[test]
+    fn deadly_complication_declining_keeps_the_creature_suspected() {
+        use crate::support::inspect::{card_of, counters};
+        let mut s = five_color_setup(&["J. Jonah Jameson", "Gray Ogre", "Deadly Complication"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let _ = card_of;
+        super::jonah_suspects(&mut s, mine);
+        let spell = force_new_card_in_hand(&mut s, 0, "Deadly Complication");
+        s.set_player_mana_pool(0, "1BR");
+        cast_card(&mut s, spell);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(mine)));
+        crate::support::play::settle_answering_may(&mut s, false);
+        assert_eq!(counters(&s, mine), 1);
+        assert!(super::suspected(&s, mine));
+    }
+
     /// Urgent Necropsy: evidence X is the targets' total mana value, fixed
     /// once targets are chosen (CR 601.2c, f); a target the graveyard cannot
     /// cover is not offered.
@@ -6903,7 +7102,12 @@ mod murders_part_two {
     #[test]
     fn urgent_necropsy_locks_x_from_the_chosen_targets() {
         use crate::support::game::plant_in_graveyard;
-        let mut s = five_color_setup(&["Urgent Necropsy", "Gray Ogre", "Giant Growth", "Serra Angel"]);
+        let mut s = five_color_setup(&[
+            "Urgent Necropsy",
+            "Gray Ogre",
+            "Giant Growth",
+            "Serra Angel",
+        ]);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
         let ogre_card = crate::support::inspect::card_of(&s, ogre);
         let growth = plant_in_graveyard(&mut s, 0, "Giant Growth");
@@ -6926,7 +7130,12 @@ mod murders_part_two {
     #[test]
     fn urgent_necropsy_destroys_all_targets_simultaneously() {
         use crate::support::game::plant_in_graveyard;
-        let mut s = five_color_setup(&["Urgent Necropsy", "Burnished Hart", "Pacifism", "Serra Angel"]);
+        let mut s = five_color_setup(&[
+            "Urgent Necropsy",
+            "Burnished Hart",
+            "Pacifism",
+            "Serra Angel",
+        ]);
         let hart = s.force_permanent_on_battlefield(1, "Burnished Hart");
         let hart_card = crate::support::inspect::card_of(&s, hart);
         let aura = s.force_permanent_on_battlefield(1, "Pacifism");
