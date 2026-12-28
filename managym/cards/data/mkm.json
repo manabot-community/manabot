@@ -798,7 +798,7 @@
         ]
       }
     ],
-    "text_box": "You may play an additional land on each of your turns.\nTo solve — You control seven or more lands. (If unsolved, solve at the beginning of your end step.)\nSolved — You may look at the top card of your library any time. You may play lands and cast creature and enchantment spells from the top of your library."
+    "text_box": "You may play an additional land on each of your turns.\nTo solve — You control seven or more lands. (If unsolved, solve at the beginning of your end step.)\nSolved — You may look at the top card of your library any time, and you may play lands and cast creature and enchantment spells from the top of your library."
   },
   {
     "key": "mkm.case_of_the_pilfered_proof",
@@ -877,7 +877,7 @@
         }
       }
     ],
-    "text_box": "Whenever a Detective you control enters and whenever you turn a Detective you control face up, put a +1/+1 counter on it.\nTo solve — You control three or more Detectives. (If unsolved, solve at the beginning of your end step.)\nSolved — If one or more tokens would be created under your control, those tokens plus a Clue token are created instead."
+    "text_box": "Whenever a Detective you control enters or is turned face up, put a +1/+1 counter on it.\nTo solve — You control three or more Detectives. (If unsolved, solve at the beginning of your end step.)\nSolved — If one or more tokens would be created under your control, those tokens plus a Clue token are created instead."
   },
   {
     "key": "mkm.case_of_the_ransacked_lab",
@@ -1017,7 +1017,7 @@
         }
       }
     ],
-    "text_box": "When this Case enters, search your library for a basic land card, reveal it, put it into your hand, then shuffle.\nTo solve — Five colors among permanents you control. (If unsolved, solve at the beginning of your end step.)\nSolved — At the beginning of combat on your turn, target creature you control gains flying, double strike, and vigilance until end of turn."
+    "text_box": "When this Case enters, search your library for a basic land card, reveal it, put it into your hand, then shuffle.\nTo solve — There are five colors among permanents you control. (If unsolved, solve at the beginning of your end step.)\nSolved — At the beginning of combat on your turn, target creature you control gains flying, double strike, and vigilance until end of turn."
   },
   {
     "key": "mkm.case_of_the_stashed_skeleton",

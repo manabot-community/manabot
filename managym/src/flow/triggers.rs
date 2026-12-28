@@ -2629,11 +2629,7 @@ impl Game {
                     .filter(|moved| {
                         predicate.is_default()
                             || self.recorded_object_matches_predicate(
-                                if moved.from == ZoneType::Battlefield {
-                                    moved.departed
-                                } else {
-                                    moved.arrived
-                                },
+                                moved.departed,
                                 predicate,
                                 Asker::Source(source_object),
                             )

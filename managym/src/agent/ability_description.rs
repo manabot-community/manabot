@@ -1069,6 +1069,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 Actor::AnyPlayer => "",
                 Actor::You if *controlled_on_battlefield => " you control or own",
                 Actor::You => " you own",
+                Actor::Opponent if *controlled_on_battlefield => " an opponent controls or owns",
                 Actor::Opponent => " an opponent owns",
             };
             let noun = match (*include_tokens, predicate.is_default()) {
