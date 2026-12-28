@@ -104,4 +104,5 @@ cohorts! {
     blb_creatures_4 => "blb_creatures_4.rs",
     blb_sorceries => "blb_sorceries.rs",
     blb_permanents => "blb_permanents.rs",
+    dsk_rooms => "dsk_rooms.rs",
 }
