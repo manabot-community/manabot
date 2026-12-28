@@ -2536,32 +2536,20 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
         let Some(me) = self.affected.and_then(|object| self.permanent_of(object)) else {
             return 0;
         };
-        let name = eval.view(me).name;
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        for &donor in eval.live.iter() {
-            if donor == me
-                || !eval.input.phased_in(donor)
-                || !who.includes(eval.controller(me), eval.controller(donor))
-                || !eval.matches(donor, predicate, self.source)
-            {
-                continue;
-            }
-            let view = eval.view(donor);
-            if different_name && !view.name.is_empty() && view.name == name {
-                continue;
-            }
-            donor.0.hash(&mut hasher);
-            let base = view.activated_abilities.len();
-            for ability in view
-                .activated_abilities
-                .iter()
-                .cloned()
-                .chain(fixed_activation(&view.mana_abilities, base))
-                .filter(|ability| ability.zone == ActivationZone::Battlefield)
-            {
-                format!("{ability:?}").hash(&mut hasher);
-            }
-        }
+        eval.for_each_battlefield_donor(
+            me,
+            self.source,
+            who,
+            different_name,
+            predicate,
+            |donor, abilities| {
+                donor.0.hash(&mut hasher);
+                for ability in abilities {
+                    format!("{ability:?}").hash(&mut hasher);
+                }
+            },
+        );
         hasher.finish()
     }
 
@@ -4122,6 +4110,44 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         }
     }
 
+    // Dependency probes and application must see the same layer-6 abilities (CR 613.8a).
+    fn for_each_battlefield_donor(
+        &self,
+        recipient: PermanentId,
+        source: Option<NodeSource>,
+        who: Actor,
+        different_name: bool,
+        predicate: &CardPredicate,
+        mut visit: impl FnMut(PermanentId, &mut dyn Iterator<Item = &EffectiveActivation>),
+    ) {
+        let controller = self.controller(recipient);
+        let name = self.view(recipient).name;
+        let query = self.layer_predicate(predicate, source);
+        for &donor in self.live.iter() {
+            if donor == recipient
+                || !self.input.phased_in(donor)
+                || !who.includes(controller, self.controller(donor))
+                || !self.matches_in_layer(donor, &query)
+            {
+                continue;
+            }
+            let view = self.view(donor);
+            // A nameless object shares no name (CR 201.2a).
+            if different_name && !view.name.is_empty() && view.name == name {
+                continue;
+            }
+            let abilities = &view.activated_abilities;
+            let mana = fixed_activation(&view.mana_abilities, abilities.len());
+            visit(
+                donor,
+                &mut abilities
+                    .iter()
+                    .chain(&mana)
+                    .filter(|ability| ability.zone == ActivationZone::Battlefield),
+            );
+        }
+    }
+
     fn for_each_ability_donor(
         &self,
         from: InheritedAbilitySource,
@@ -4304,48 +4330,28 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     },
                 predicate,
             } => {
-                // CR 613.1f: donors' abilities as the layers have left them, so
-                // an earlier loss or grant is inherited (CR 613.8 orders by reads).
-                let you = self.controller(id);
-                let name = self.view(id).name;
                 let mut activated = Vec::new();
-                for &donor in self.live.iter() {
-                    if donor == id
-                        || !self.input.phased_in(donor)
-                        || !who.includes(you, self.controller(donor))
-                        || !self.matches(donor, predicate, Some(ctx.source))
-                    {
-                        continue;
-                    }
-                    let view = self.view(donor);
-                    // CR 201.2a: an object without a name shares none.
-                    if *different_name && !view.name.is_empty() && view.name == name {
-                        continue;
-                    }
-                    let donated = key.donated_by(self.input.permanent(donor).object);
-                    let base = view.activated_abilities.len();
-                    activated.extend(
-                        view.activated_abilities
-                            .iter()
-                            .cloned()
-                            .chain(fixed_activation(&view.mana_abilities, base))
-                            .filter(|ability| ability.zone == ActivationZone::Battlefield)
-                            .enumerate()
-                            .map(|(slot, mut ability)| {
-                                // Printed and granted donor abilities can share
-                                // a slot; the copy's identity is its position
-                                // among the donor's, which the donor key
-                                // keeps stable when another donor leaves.
-                                ability.slot = slot;
-                                // A donor's Grantor stays the donor's grantor.
-                                ability.acquired = Some(AbilityGrant {
+                self.for_each_battlefield_donor(
+                    id,
+                    Some(ctx.source),
+                    *who,
+                    *different_name,
+                    predicate,
+                    |donor, abilities| {
+                        let donated = key.donated_by(self.input.permanent(donor).object);
+                        // Slots are local to each donor so another donor leaving cannot renumber them.
+                        for (slot, ability) in abilities.enumerate() {
+                            activated.push(EffectiveActivation {
+                                slot,
+                                acquired: Some(AbilityGrant {
                                     key: donated,
                                     attachment: ability.acquired.and_then(|grant| grant.attachment),
-                                });
-                                ability
-                            }),
-                    );
-                }
+                                }),
+                                ..ability.clone()
+                            });
+                        }
+                    },
+                );
                 if !activated.is_empty() {
                     let details = self.view_mut(id).details_mut();
                     details.activated_abilities.extend(activated);

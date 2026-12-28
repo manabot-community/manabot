@@ -3123,29 +3123,18 @@ impl Game {
             }
             ReturnAction::Event(mut event) => {
                 if let GameEvent::ManifestedDread {
-                    player,
-                    graveyard_cards,
+                    graveyard_cards, ..
                 } = &mut event
                 {
-                    // Only cards that actually reached the graveyard count; a
-                    // replacement that exiled the card leaves nothing to take.
-                    let reads = reads_moved(&frame);
-                    let child_results = child.results;
-                    *graveyard_cards = child_results
-                        .as_ref()
-                        .map(|r| r.this_way.clone())
-                        .unwrap_or_default()
-                        .into_iter()
-                        .filter(|&object| {
-                            self.state.zones.zone_of(object) == Some(ZoneType::Graveyard)
-                        })
-                        .collect();
-                    let _ = player;
-                    if reads {
-                        let results = frame.results_mut();
-                        (results.moved, results.moved_from) = child_results
-                            .map(|r| (r.moved, r.moved_from))
-                            .unwrap_or_default();
+                    let mut results = child.results.map(|r| *r).unwrap_or_default();
+                    // A replacement can send the unmanifested card elsewhere.
+                    results.this_way.retain(|&object| {
+                        self.state.zones.zone_of(object) == Some(ZoneType::Graveyard)
+                    });
+                    *graveyard_cards = results.this_way;
+                    if reads_moved(&frame) {
+                        let parent = frame.results_mut();
+                        (parent.moved, parent.moved_from) = (results.moved, results.moved_from);
                     }
                 } else if matches!(event, GameEvent::Surveilled { .. }) {
                     frame.results_mut().this_way =
