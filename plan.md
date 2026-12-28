@@ -2,7 +2,9 @@
 
 ## Review targets
 
-**Pass 3 done (commit: HEAD):** targets 1 (gates: mkm.json format, public_api record, batch.tsv blocked_on) and 2 (face-up ability-loss check + Dress Down witness) met. Remaining: targets 3 (3 false ruling witnesses), 4 (missing scenarios), 5 (rebuild .so since action.rs changed; rerun gates).
+**Pass 4 done (commit bf8c5a776):** target 3 met (3 false witnesses replaced; jsonl updated; oracle_rulings ledger test passes; mkm 152 pass). Voltstrider+Rest in Peace ordering case dropped (see questions.md). Remaining: target 4 (missing scenarios, Concealed Weapon Observation privacy 7db57e19b0a1 first), target 5 (rebuild .so, census/judge_qa/python/clippy/fmt gates).
+
+**Pass 3 done:** targets 1 (gates: mkm.json format, public_api record, batch.tsv blocked_on) and 2 (face-up ability-loss check + Dress Down witness) met. Remaining: targets 3 (3 false ruling witnesses), 4 (missing scenarios), 5 (rebuild .so since action.rs changed; rerun gates).
 
 Updated from `card-review` pass 2 (`concept-review.page.html`). Pass 1 targets 1 (Disguise vs. Manifest/Morph separation) and 5-code (alloc-free sacrifice facts, Voltstrider `#215`, `PaymentReceipt::without_mana`, `__init__.pyi`/`types.ts`/`test_text_observation.py`, debug `eprintln!` cleanup) are **met**. All remaining items below must pass before returning `advance`:
 

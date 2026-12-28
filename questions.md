@@ -1,0 +1,1 @@
+- Voltstrider + Rest in Peace (CR 616.1): engine moved the spell to library bottom with no owner choice prompt; not asserted as a witness (unclear if RiP applied via force_permanent). Left for review.
