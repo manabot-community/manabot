@@ -104,7 +104,7 @@ impl Game {
         if let Some(suspended) = &self.state.suspended_decision {
             for part in suspended.continuation() {
                 match part {
-                    ResolutionRef::Frame(frame) => fixed.extend(&frame.selected),
+                    ResolutionRef::Frame(frame) => fixed.extend(&frame.scope().selected),
                     ResolutionRef::Decision(decision) => {
                         fixed.extend(decision.revealed_objects());
                         if let Some((_, inspected)) = decision.library_inspection() {
@@ -591,7 +591,7 @@ impl View<'_> {
                         completion = next;
                     }
                     let retains_payment = match completion {
-                        FrameCompletion::CostStep { .. } => frame.controller == opponent,
+                        FrameCompletion::CostStep { .. } => frame.actor == opponent,
                         FrameCompletion::Paid { player, .. } => *player == opponent,
                         FrameCompletion::Activated { ability, .. } => {
                             ability.controller == opponent

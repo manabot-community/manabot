@@ -224,12 +224,15 @@ impl<'a> View<'a> {
         effect: &crate::flow::decision::EffectFrame,
         parent: Option<&[VisibleReference]>,
     ) -> Vec<VisibleReference> {
-        let mut remembered = Vec::with_capacity(effect.remembered.len());
+        let mut remembered = Vec::with_capacity(effect.scope().remembered.len());
         let suffix = effect.new_captures();
-        if suffix.len() < effect.remembered.len() {
+        if suffix.len() < effect.scope().remembered.len() {
             remembered.extend_from_slice(parent.unwrap_or_default());
         }
-        debug_assert_eq!(remembered.len() + suffix.len(), effect.remembered.len());
+        debug_assert_eq!(
+            remembered.len() + suffix.len(),
+            effect.scope().remembered.len()
+        );
         remembered.extend(suffix.iter().map(|b| self.reference(b.object)));
         remembered
     }
@@ -716,7 +719,7 @@ impl<'a> View<'a> {
             let Some(batch) = frame.batch.as_ref() else {
                 continue;
             };
-            if !self.shares(frame.controller) {
+            if !self.shares(frame.actor) {
                 continue;
             }
             for (object, from, _, entry) in batch.pending_movers() {

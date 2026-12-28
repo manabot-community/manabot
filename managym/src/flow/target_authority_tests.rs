@@ -2479,7 +2479,7 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
             program: vec![Effect::gain_life(EffectValue::Fixed(1))].into(),
         }],
     );
-    frame.source_identity = Some(source);
+    frame.env_mut().source_identity = Some(source);
     game.run_frame(frame);
     assert_eq!(
         game.state.pending_triggers.last().unwrap().source_identity,
@@ -2545,8 +2545,8 @@ fn retained_departure_recorded_card_and_spell_predicates_ignore_later_copy() {
     game.state[later].become_copy_of(&template, &[]);
     let predicate = CardPredicate::card_type(CardType::Instant);
     let mut frame = EffectFrame::new(PlayerId(1), vec![]);
-    frame.this_way = vec![bolt];
-    frame.context = Some(Target::StackSpell(bolt));
+    frame.results_mut().this_way = vec![bolt];
+    frame.env_mut().context = Some(Target::StackSpell(bolt));
     assert!(game.check_condition(
         &Condition::CardsThisWayMatch(predicate.clone()),
         PlayerId(1),

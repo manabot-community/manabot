@@ -734,9 +734,9 @@ impl Game {
                 context.x,
                 context.follows_departure,
             );
-            frame.triggering_amount = context.triggering_amount;
-            frame.spent = context.spent.clone();
-            frame.announced_costs = context.announced_costs.clone();
+            frame.env_mut().triggering_amount = context.triggering_amount;
+            frame.env_mut().spent = context.spent.clone();
+            frame.env_mut().announced_costs = context.announced_costs.clone();
             frame
         };
         if let Some(value) = clause.max_value() {

@@ -4563,10 +4563,8 @@ impl Game {
                 otherwise,
             } if crate::state::card::is_mana_output(effect) => {
                 let holds = match frame.source_ref() {
-                    Some(source) => {
-                        self.check_source_condition(condition, frame.controller, source)
-                    }
-                    None => self.check_static_condition(condition, frame.controller),
+                    Some(source) => self.check_source_condition(condition, frame.actor, source),
+                    None => self.check_static_condition(condition, frame.actor),
                 };
                 let branch = if holds { then } else { otherwise };
                 Some(
@@ -4621,7 +4619,7 @@ impl Game {
             )),
             Effect::AddManaPerColor { predicate } => {
                 let colors =
-                    self.colors_among_permanents(frame.controller, predicate, Asker::Frame(frame));
+                    self.colors_among_permanents(frame.actor, predicate, Asker::Frame(frame));
                 let mut output = Mana::default();
                 for color in Color::COLORS {
                     output.mana[color as usize] = u8::from(colors & color.bit() != 0);
@@ -4654,7 +4652,7 @@ impl Game {
         match of {
             ManaTypeSource::ColorsAmong(predicate) => {
                 let colors =
-                    self.colors_among_permanents(frame.controller, predicate, Asker::Frame(frame));
+                    self.colors_among_permanents(frame.actor, predicate, Asker::Frame(frame));
                 for color in Color::COLORS {
                     if colors & color.bit() != 0 {
                         types.insert(ManaTypeSet::of(color));
@@ -4687,7 +4685,7 @@ impl Game {
             ManaTypeSource::CouldProduce(predicate) => {
                 let sources: Vec<_> = self.with_layer_board(|board| {
                     board
-                        .matching_permanents(self, frame.controller, predicate, Asker::Frame(frame))
+                        .matching_permanents(self, frame.actor, predicate, Asker::Frame(frame))
                         .map(|(id, _)| (id, board.view_arc(id)))
                         .collect()
                 });
@@ -4705,7 +4703,7 @@ impl Game {
                         if ability.zone != ActivationZone::Battlefield {
                             continue;
                         }
-                        source.x = i32::from(ability.mana_cost.x > 0);
+                        source.env_mut().x = i32::from(ability.mana_cost.x > 0);
                         for effect in ability.effects.all_effects() {
                             self.add_producible_types(
                                 effect,
@@ -4759,7 +4757,7 @@ impl Game {
     ) -> Vec<Mana> {
         let mut frame = EffectFrame::new(player, Vec::new());
         frame.bind_source(source, source);
-        frame.spent = spent;
+        frame.env_mut().spent = spent;
         self.concrete_mana_outputs(effect, &frame, chosen)
     }
 
@@ -5626,7 +5624,7 @@ impl Game {
                         reads = None;
                         let mut frame = EffectFrame::new(player, Vec::new());
                         frame.bind_source(Some(source.object), Some(source.object));
-                        frame.x = 1;
+                        frame.env_mut().x = 1;
                         Some(self.concrete_mana_outputs(output, &frame, source.chosen.as_deref()))
                     } else {
                         mana_output_choices(output)
@@ -9501,7 +9499,7 @@ impl Game {
         let mut costs = EffectFrame::new(player, Vec::new());
         costs.bind_source(output.source, output.source);
         if activation.exile.is_some() {
-            costs.spent = output.spent.clone();
+            costs.env_mut().spent = output.spent.clone();
             costs
                 .queue
                 .push_back(Effect::exile(ObjectSelector::Paid(How::Exiled)));
@@ -9567,8 +9565,8 @@ impl Game {
             suffix.into_iter().partition(Effect::reads_produced_color);
         let mut frame = EffectFrame::new(player, Vec::new());
         frame.bind_source(source, source);
-        frame.spent = spent;
-        frame.x = announced_x.map_or(0, i32::from);
+        frame.env_mut().spent = spent;
+        frame.env_mut().x = announced_x.map_or(0, i32::from);
         let concrete = |mut choices: Vec<Mana>, tapped: Option<TappedForMana>, then| {
             if let Some(tapped) = &tapped {
                 scale_mana_choices(&mut choices, tapped.multiplier);

@@ -381,7 +381,7 @@ impl Game {
                 .map(|card| card.definition)
         });
         if let Some(stats) = &mut self.statistics {
-            stats.resolution(frame.controller.0, definition);
+            stats.resolution(frame.actor.0, definition);
         }
         if let Some(exposure) = self
             .card_capture
@@ -390,7 +390,7 @@ impl Game {
         {
             exposure.resolutions.push(ExposureResolution {
                 revision: self.decision_epoch,
-                controller: frame.controller.0,
+                controller: frame.actor.0,
                 source: frame.source_ref(),
                 definition,
             });

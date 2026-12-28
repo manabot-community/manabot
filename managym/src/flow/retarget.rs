@@ -454,7 +454,7 @@ impl Game {
     }
 
     pub(crate) fn frame_departed(&self, frame: &EffectFrame) -> Option<&Arc<Departed>> {
-        let context = frame.context?;
+        let context = frame.env.context?;
         let id = frame.completion.resolving_ability()?;
         let index = self.stack_index_of(Target::StackAbility(id))?;
         let StackObject::TriggeredAbility(trigger) = &self.state.stack_objects[index] else {

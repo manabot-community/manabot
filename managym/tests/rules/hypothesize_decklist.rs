@@ -414,8 +414,8 @@ fn hypothesize_decklist_distinguishes_an_unlucky_seed_from_an_impossible_deal() 
             options: vec![vec![], vec![Effect::gain_life(2)]],
         }],
     );
-    frame.selected = giants;
-    frame.selected_from = Some(
+    frame.scope_mut().selected = giants;
+    frame.scope_mut().selected_from = Some(
         ZoneSelection {
             owner,
             zone: ZoneType::Hand,

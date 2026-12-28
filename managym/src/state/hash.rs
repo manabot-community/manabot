@@ -37,6 +37,7 @@ use crate::{
 };
 
 mod card_keys;
+mod frame;
 pub(crate) use card_keys::CardKeys;
 
 /// Canonical encoding and identity contract used by [`GameState::deterministic_hash`].

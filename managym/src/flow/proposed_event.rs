@@ -12,7 +12,7 @@ use crate::state::ability::{InlineTrigger, TriggerCarrier};
 use std::{cell::LazyCell, collections::VecDeque, sync::Arc};
 
 use super::{
-    decision::{Decision, EffectFrame},
+    decision::{Decision, EffectFrame, FrameEnv},
     identity::{DepartedObject, LatestAppearance, Transition},
     knowledge::Audience,
     layers::{EnteringPermanent, EntryMoment},
@@ -72,7 +72,7 @@ impl DiscardCause {
 
     pub(crate) fn effect(frame: &super::decision::EffectFrame) -> Self {
         Self::Effect {
-            controller: frame.effect_controller(),
+            controller: frame.env.resolving_controller,
             source: frame.source_ref(),
         }
     }
@@ -353,21 +353,24 @@ fn entry_x<S: serde::Serializer>(
 
 impl ZoneEntry {
     fn replacement_frame(&self, controller: PlayerId, source: ObjectId) -> EffectFrame {
-        EffectFrame {
-            source_identity: Some(AbilitySource::exact(source)),
-            announced_costs: self
-                .spell
-                .as_ref()
-                .map(|spell| spell.announced_costs.clone())
-                .unwrap_or_default(),
-            x: self.spell.as_ref().map_or(0, |spell| i32::from(spell.x)),
-            spent: self
-                .spell
-                .as_ref()
-                .and_then(|spell| spell.payment.clone())
-                .unwrap_or_default(),
-            ..EffectFrame::new(controller, Vec::new())
-        }
+        EffectFrame::from_env(
+            FrameEnv {
+                source_identity: Some(AbilitySource::exact(source)),
+                announced_costs: self
+                    .spell
+                    .as_ref()
+                    .map(|spell| spell.announced_costs.clone())
+                    .unwrap_or_default(),
+                x: self.spell.as_ref().map_or(0, |spell| i32::from(spell.x)),
+                spent: self
+                    .spell
+                    .as_ref()
+                    .and_then(|spell| spell.payment.clone())
+                    .unwrap_or_default(),
+                ..FrameEnv::new(controller)
+            },
+            Vec::new(),
+        )
     }
 
     pub(super) fn manifested(controller: PlayerId) -> Self {
@@ -2468,7 +2471,7 @@ impl Game {
     ) -> Option<ProposedEvent> {
         if self.opponent_effect_prohibits(
             permanent.controller,
-            frame.effect_controller(),
+            frame.env.resolving_controller,
             &Modification::OpponentEffectsCantCauseSacrifice,
         ) {
             return None;
@@ -2540,7 +2543,7 @@ impl Game {
     ) -> EventBatch {
         let mut batch = self.event_batch(binding, event);
         if let (Some(applied), Some(event)) =
-            (&frame.applied_replacements, batch.events.first_mut())
+            (&frame.env.applied_replacements, batch.events.first_mut())
         {
             event.applied.clone_from(applied);
         }
@@ -6603,7 +6606,7 @@ impl Game {
                     ],
                 );
                 frame.bind_source(Some(source), Some(source));
-                frame.applied_replacements = Some(Box::new(pending.applied.clone()));
+                frame.env_mut().applied_replacements = Some(pending.applied.clone());
                 pending.suppressed = true;
                 pending.instead = Some(Box::new(frame));
                 return;
@@ -7245,7 +7248,7 @@ impl Game {
                 if let ProposedEvent::Connive { conniver, .. } = pending.event {
                     frame.remember_exact(conniver);
                 }
-                frame.applied_replacements = Some(Box::new(pending.applied.clone()));
+                frame.env_mut().applied_replacements = Some(pending.applied.clone());
                 pending.suppressed = true;
                 pending.instead = Some(Box::new(frame));
             }

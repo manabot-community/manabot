@@ -426,7 +426,7 @@ impl Game {
         effects: Vec<Effect>,
     ) {
         let mut frame = EffectFrame::new(player, effects);
-        frame.source_identity = source;
+        frame.env_mut().source_identity = source;
         frame.completion = FrameCompletion::Continue;
         self.run_frame(frame);
     }

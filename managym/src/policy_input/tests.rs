@@ -114,7 +114,7 @@ fn gain_control_until_end_of_turn(game: &mut Game, controller: PlayerId, object:
             duration: EffectDuration::EndOfTurn,
         }],
     );
-    frame.selected.push(object);
+    frame.scope_mut().selected.push(object);
     game.run_frame(frame);
 }
 
@@ -345,12 +345,16 @@ fn cast_from_objects_projects_each_live_zone() {
         );
         let departed = game.move_object(growth, ZoneType::Exile);
         game.move_object(departed, ZoneType::Hand);
-        frame.selected.push(departed);
+        frame.scope_mut().selected.push(departed);
         if exile {
-            frame.selected.push(game.move_object(ogre, ZoneType::Exile));
+            frame
+                .scope_mut()
+                .selected
+                .push(game.move_object(ogre, ZoneType::Exile));
         }
         if graveyard {
             frame
+                .scope_mut()
                 .selected
                 .push(game.move_object(bolt, ZoneType::Graveyard));
         }
@@ -2506,7 +2510,10 @@ fn input_projects_a_double_faced_permanent_under_a_temporary_token_copy() {
         }],
     );
     frame.bind_source(Some(object), Some(object));
-    frame.selected.push(game.permanent_object(zombie).unwrap());
+    frame
+        .scope_mut()
+        .selected
+        .push(game.permanent_object(zombie).unwrap());
     game.run_frame(frame);
     game.refresh_priority_actions(owner);
 
@@ -2810,7 +2817,7 @@ fn input_effective_facts_follow_layers_and_copy_exceptions() {
         }],
     );
     frame.bind_source(Some(ogre_ref), Some(ogre_ref));
-    frame.selected.push(knight_ref);
+    frame.scope_mut().selected.push(knight_ref);
     game.run_frame(frame);
     game.apply_continuous(
         None,
@@ -3540,7 +3547,10 @@ fn connive_zero_skips_even_leaders_replacement() {
                 count: count.into(),
             }],
         );
-        frame.selected.push(game.permanent_object(leader).unwrap());
+        frame
+            .scope_mut()
+            .selected
+            .push(game.permanent_object(leader).unwrap());
         game.run_frame(frame);
         assert!(game.state.suspended_decision.is_none());
         assert_eq!(game.state.events.len(), cursor);
@@ -3572,7 +3582,10 @@ fn connive_cannot_count_a_hidden_nonland_discard() {
                 count: count.into(),
             }],
         );
-        frame.selected.push(game.permanent_object(ogre).unwrap());
+        frame
+            .scope_mut()
+            .selected
+            .push(game.permanent_object(ogre).unwrap());
         game.run_frame(frame);
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         step_offer(
@@ -5620,7 +5633,10 @@ fn input_prices_taxed_free_cast_during_resolution() {
             Effect::gain_life(1),
         ],
     );
-    frame.selected.push(game.move_object(opt, ZoneType::Exile));
+    frame
+        .scope_mut()
+        .selected
+        .push(game.move_object(opt, ZoneType::Exile));
     let life = game.state.players[0].life;
     game.run_frame(frame);
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
@@ -12613,6 +12629,7 @@ fn march_free_cast_at_zero_can_exile_to_pay_thalias_tax() {
         ))],
     );
     frame
+        .scope_mut()
         .selected
         .push(game.move_object(march, ZoneType::Exile));
     game.run_frame(frame);

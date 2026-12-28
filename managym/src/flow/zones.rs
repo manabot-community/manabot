@@ -618,7 +618,7 @@ impl Game {
             return None;
         }
         let mut frame = EffectFrame::new(player, reveals);
-        frame.source_identity = Some(AbilitySource::exact(card));
+        frame.env_mut().source_identity = Some(AbilitySource::exact(card));
         Some(frame)
     }
 
@@ -666,7 +666,11 @@ impl Game {
         instruction: impl IntoIterator<Item = (PlayerId, usize)>,
         draw_step: bool,
     ) -> EventBatch {
-        let already = frame.applied_replacements.as_deref().map_or(&[][..], |a| a);
+        let already = frame
+            .env
+            .applied_replacements
+            .as_deref()
+            .unwrap_or_default();
         let (owed, applied) = self.instructed_draws(instruction, already);
         let start = self.cards_drawn_by_seat();
         self.draw_batch(frame, owed, start, applied, draw_step)

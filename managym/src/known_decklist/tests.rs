@@ -695,7 +695,7 @@ fn known_decklist_keeps_a_printing_after_its_capture_expires() {
         }],
     );
     frame.bind_source(Some(source), Some(source));
-    frame.moved.push(manifest);
+    frame.results_mut().moved.push(manifest);
     game.run_frame(frame);
     game.state.turn.player_controls.clear();
     assert!(!game.view_for_seat(VIEWER).sees_printing(manifest));
@@ -838,26 +838,27 @@ fn large_exile_capture_preserves_order_and_separates_memory_from_look_permission
     for _ in 0..20 {
         let top = game.library_from_top(OWNER).next().unwrap();
         let object = exile_card(&mut game, top, true);
-        frame.moved.push(object);
+        frame.results_mut().moved.push(object);
     }
-    frame.remembered = game.capture_bindings(&ObjectSelector::Moved, &frame).into();
+    frame.scope_mut().remembered = game.capture_bindings(&ObjectSelector::Moved, &frame).into();
     assert!(frame
+        .scope()
         .remembered
         .iter()
         .all(|binding| binding.known_to == [false; 2]));
-    frame.remembered.edit()[0].known_to[OWNER.0] = true;
-    let remembered = frame.moved[0];
-    let exposed = frame.moved[17];
+    frame.scope_mut().remembered.edit()[0].known_to[OWNER.0] = true;
+    let remembered = frame.results().moved[0];
+    let exposed = frame.results().moved[17];
     game.let_look_at_face_down(
         exposed,
         FaceDownViewer::Player(VIEWER),
         None,
         Default::default(),
     );
-    frame.moved.reverse();
+    frame.results_mut().moved.reverse();
     let bindings = game.capture_bindings(&ObjectSelector::Moved, &frame);
-    assert_eq!(bindings.len(), frame.moved.len());
-    for (binding, &object) in bindings.iter().zip(&frame.moved) {
+    assert_eq!(bindings.len(), frame.results().moved.len());
+    for (binding, &object) in bindings.iter().zip(&frame.results().moved) {
         assert_eq!(binding.object, object);
         assert_eq!(binding.known_to, [object == exposed, object == remembered]);
     }
@@ -879,7 +880,7 @@ fn large_exile_capture_preserves_order_and_separates_memory_from_look_permission
         );
         let references = visible.remembered_references(&bindings);
         assert_eq!(references.len(), bindings.len());
-        for (reference, &object) in references.iter().zip(&frame.moved) {
+        for (reference, &object) in references.iter().zip(&frame.results().moved) {
             assert_eq!(*reference, visible.reference(object));
             assert_eq!(reference.definition.is_some(), board.contains(&object));
         }
@@ -994,7 +995,7 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
             }],
         );
         frame.bind_source(Some(source), Some(source));
-        frame.moved.push(manifest);
+        frame.results_mut().moved.push(manifest);
         game.run_frame(frame);
     };
     capture(&mut game);

@@ -470,18 +470,19 @@ impl Game {
             objects.extend(self.select_one_or_lki(what, frame));
         }
         let viewers = [PlayerId(0), PlayerId(1)].map(|viewer| self.view_for_seat(viewer));
-        let remembered = (objects.len() > 1 && frame.remembered.len() > 16).then(|| {
+        let remembered = (objects.len() > 1 && frame.scope().remembered.len() > 16).then(|| {
             let mut index = BTreeMap::new();
-            for binding in frame.remembered.iter() {
+            for binding in frame.scope().remembered.iter() {
                 index.entry(binding.object).or_insert(binding);
             }
             index
         });
         let selected = (objects.len() > 1
-            && frame.selected_from.is_some()
-            && frame.selected.len() > 16)
+            && frame.scope().selected_from.is_some()
+            && frame.scope().selected.len() > 16)
             .then(|| {
                 frame
+                    .scope()
                     .selected
                     .iter()
                     .copied()
@@ -496,6 +497,7 @@ impl Game {
                 let existing = match &remembered {
                     Some(index) => index.get(&object).copied(),
                     None => frame
+                        .scope()
                         .remembered
                         .iter()
                         .find(|binding| binding.object == object),
@@ -507,10 +509,14 @@ impl Game {
                     }
                     return binding;
                 }
-                let source = frame.selected_from.as_ref().filter(|_| match &selected {
-                    Some(index) => index.contains(&object),
-                    None => frame.selected.contains(&object),
-                });
+                let source = frame
+                    .scope()
+                    .selected_from
+                    .as_ref()
+                    .filter(|_| match &selected {
+                        Some(index) => index.contains(&object),
+                        None => frame.scope().selected.contains(&object),
+                    });
                 let zone = self.state.zones.zone_of(object);
                 let selection = zone
                     .filter(|zone| matches!(zone, ZoneType::Hand | ZoneType::Library))
@@ -1224,35 +1230,39 @@ impl Game {
                 }
             }
         }
-        rebind(frame.selected.iter_mut(), objects);
-        rebind(frame.unselected.iter_mut(), objects);
-        rebind(
-            frame
-                .remembered
-                .edit()
-                .iter_mut()
-                .map(|binding| &mut binding.object),
-            objects,
-        );
-        rebind(frame.moved.iter_mut(), objects);
-        if frame
-            .moved_from
-            .iter()
-            .any(|d| objects.get(&d.object).is_some_and(|&id| id != d.object))
-        {
-            frame.moved_from = frame
+        if let Some(scope) = &mut frame.scope {
+            rebind(scope.selected.iter_mut(), objects);
+            rebind(scope.unselected.iter_mut(), objects);
+            rebind(scope.created.iter_mut(), objects);
+            rebind(
+                scope
+                    .remembered
+                    .edit()
+                    .iter_mut()
+                    .map(|binding| &mut binding.object),
+                objects,
+            );
+        }
+        if let Some(results) = &mut frame.results {
+            rebind(results.moved.iter_mut(), objects);
+            rebind(results.this_way.iter_mut(), objects);
+            rebind(results.damaged.iter_mut(), objects);
+            if results
                 .moved_from
                 .iter()
-                .map(|departure| {
-                    super::decision::RetainedDeparture::new(
-                        *objects.get(&departure.object).unwrap_or(&departure.object),
-                    )
-                })
-                .collect();
+                .any(|d| objects.get(&d.object).is_some_and(|&id| id != d.object))
+            {
+                results.moved_from = results
+                    .moved_from
+                    .iter()
+                    .map(|departure| {
+                        super::decision::RetainedDeparture::new(
+                            *objects.get(&departure.object).unwrap_or(&departure.object),
+                        )
+                    })
+                    .collect();
+            }
         }
-        rebind(frame.this_way.iter_mut(), objects);
-        rebind(frame.damaged.iter_mut(), objects);
-        rebind(frame.created.iter_mut(), objects);
         self.rebind_completion_selection(&mut frame.completion, rebinding);
     }
 
@@ -1850,9 +1860,10 @@ impl<'a> View<'a> {
         if let Some(suspended) = &self.game.state.suspended_decision {
             for part in suspended.continuation() {
                 match part {
-                    ResolutionRef::Frame(frame) => {
-                        retain(frame.selected_from.as_deref(), &frame.selected)
-                    }
+                    ResolutionRef::Frame(frame) => retain(
+                        frame.scope().selected_from.as_deref(),
+                        &frame.scope().selected,
+                    ),
                     ResolutionRef::Decision(Decision::SelectObjects {
                         from,
                         candidates,

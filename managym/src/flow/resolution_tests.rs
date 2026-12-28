@@ -1710,6 +1710,86 @@ fn spell_and_ability_target_offers_share_newest_first_order() {
 }
 
 #[test]
+fn for_player_choice_keeps_empty_locals_unallocated() {
+    let controller = PlayerId(0);
+    let (mut game, _, _) = fixture(controller);
+    game.run_frame(super::EffectFrame::new(
+        controller,
+        vec![Effect::ForPlayer {
+            player: crate::state::ability::PlayerSelector::EachOpponent,
+            effects: vec![pause()],
+        }],
+    ));
+
+    let suspended = game.state.suspended_decision.as_ref().unwrap();
+    assert_eq!(suspended.decision.player(), PlayerId(1));
+    assert_eq!(suspended.frame.actor, PlayerId(1));
+    assert_eq!(suspended.frame.env.resolving_controller, controller);
+    assert!(suspended.frame.scope.is_none());
+    assert!(suspended.frame.results.is_none());
+}
+
+#[test]
+fn child_scope_isolates_payments_bindings_and_results() {
+    use crate::state::payment::Toward;
+    let player = PlayerId(0);
+    let (game, first, second) = fixture(player);
+    let first = game.permanent_object(first).unwrap();
+    let second = game.permanent_object(second).unwrap();
+    let mut parent = super::EffectFrame::new(player, vec![]);
+    parent.scope_mut().selected.push(first);
+    parent.results_mut().moved.push(first);
+
+    let mut child = parent.child_scope(vec![]);
+    assert!(std::sync::Arc::ptr_eq(&parent.env, &child.env));
+    assert_eq!(child.scope().selected, [first]);
+    assert!(child.results().moved.is_empty());
+    assert!(child.results.is_none());
+    child.scope_mut().selected.push(second);
+    child.results_mut().moved.push(second);
+    child
+        .env_mut()
+        .spent
+        .contribute(second, How::Tapped, Toward::Printed);
+    assert_eq!(parent.scope().selected, [first]);
+    assert_eq!(parent.results().moved, [first]);
+    assert!(parent.env.spent.is_empty());
+    assert_eq!(
+        child
+            .env
+            .spent
+            .contributed(How::Tapped, Toward::Printed)
+            .next(),
+        Some(second)
+    );
+}
+
+#[test]
+fn nested_selection_keeps_v61_frame_encoding() {
+    let player = PlayerId(0);
+    let (mut game, first, second) = fixture(player);
+    let object = game.permanent_object(first).unwrap();
+    let other = game.permanent_object(second).unwrap();
+    let mut frame = super::EffectFrame::new(player, vec![]);
+    frame.bind_source(Some(object), Some(object));
+    frame.actor = PlayerId(1);
+    frame.env_mut().x = 3;
+    frame.remember_exact(other);
+    frame.repeat_pass(vec![]);
+    frame.results_mut().moved = vec![other];
+    frame.results_mut().cards_drawn = 2;
+    frame.select_scope(vec![object], vec![other], None, vec![pause()]);
+    game.run_frame(frame);
+
+    let suspended = game.state.suspended_decision.as_ref().unwrap();
+    let bytes = serde_json::to_vec(suspended).unwrap();
+    assert_eq!(
+        blake3::hash(&bytes).to_string(),
+        "8c924669350d6761b2dde9ae8a4cf0e1f1f21457edafdc3ed54f657136702be9"
+    );
+}
+
+#[test]
 fn repeat_pass_captures_project_each_scope_only_to_the_chooser() {
     let player = PlayerId(0);
     let (mut game, first, second) = fixture(player);
@@ -1718,15 +1798,15 @@ fn repeat_pass_captures_project_each_scope_only_to_the_chooser() {
     let first_only = game
         .view(player)
         .unwrap()
-        .remembered_references(&frame.remembered);
+        .remembered_references(&frame.scope().remembered);
     frame.repeat_pass(vec![]);
-    let mut next = frame.remembered[0].clone();
+    let mut next = frame.scope().remembered[0].clone();
     next.object = game.permanent_object(second).unwrap();
-    frame.remembered.push(next);
+    frame.scope_mut().remembered.push(next);
     let both = game
         .view(player)
         .unwrap()
-        .remembered_references(&frame.remembered);
+        .remembered_references(&frame.scope().remembered);
     frame.repeat_pass(vec![pause()]);
     game.run_frame(frame);
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
@@ -1755,13 +1835,13 @@ fn repeat_pass_captures_keep_changes_to_viewer_knowledge() {
     let mut frame = super::EffectFrame::new(player, vec![]);
     frame.remember_exact(game.permanent_object(first).unwrap());
     frame.repeat_pass(vec![]);
-    let mut next = frame.remembered[0].clone();
+    let mut next = frame.scope().remembered[0].clone();
     next.object = game.permanent_object(second).unwrap();
-    frame.remembered.push(next);
-    let mut expected = frame.remembered.to_vec();
+    frame.scope_mut().remembered.push(next);
+    let mut expected = frame.scope().remembered.to_vec();
     frame.repeat_pass(vec![pause()]);
-    frame.remembered.edit()[0].known_to[0] = true;
-    expected.extend_from_slice(&frame.remembered);
+    frame.scope_mut().remembered.edit()[0].known_to[0] = true;
+    expected.extend_from_slice(&frame.scope().remembered);
     game.run_frame(frame);
     assert_eq!(
         game.captured_bindings().cloned().collect::<Vec<_>>(),
@@ -1846,6 +1926,7 @@ fn delayed_capture_survives_placement_and_choice_forks_without_following_reentry
                     .as_ref()
                     .unwrap()
                     .frame
+                    .scope()
                     .remembered[0]
                     .object,
                 captured
@@ -1949,8 +2030,8 @@ fn delayed_capture_keeps_event_context_and_original_controller_after_source_chan
         assert!(game.flush_triggers().is_none());
         game.resolve_top_of_stack();
         let suspended = game.state.suspended_decision.as_ref().unwrap();
-        assert_eq!(suspended.frame.remembered[0].object, remembered);
-        assert_eq!(suspended.frame.context, Some(Target::StackSpell(cast)));
+        assert_eq!(suspended.frame.scope().remembered[0].object, remembered);
+        assert_eq!(suspended.frame.env.context, Some(Target::StackSpell(cast)));
         let space = game.suspended_decision_action_space().unwrap();
         assert_eq!(
             space.player,
@@ -2284,7 +2365,7 @@ fn hidden_selection_known_capture_pins_the_exact_copy_after_control_expires() {
     });
     let original = root.state.delayed_triggers[0].remembered[0].object;
     let mut frame = super::EffectFrame::new(player, Vec::new());
-    frame.remembered = root.state.delayed_triggers[0].remembered.clone().into();
+    frame.scope_mut().remembered = root.state.delayed_triggers[0].remembered.clone().into();
     let known = root.capture_bindings(&ObjectSelector::Remembered, &frame);
     for trigger in &mut root.state.delayed_triggers {
         trigger.remembered = known.clone();
@@ -2363,6 +2444,7 @@ fn hidden_selection_from_remembered_keeps_decision_and_child_aliases() {
         .as_ref()
         .unwrap()
         .frame
+        .scope()
         .remembered[0]
         .object;
     checked_command(
@@ -2392,9 +2474,9 @@ fn hidden_selection_from_remembered_keeps_decision_and_child_aliases() {
                 .unwrap(),
         ] {
             let frame = &branch.state.suspended_decision.as_ref().unwrap().frame;
-            let captured = frame.remembered[0].object;
+            let captured = frame.scope().remembered[0].object;
             if selected {
-                assert_eq!(frame.selected, vec![captured]);
+                assert_eq!(frame.scope().selected, vec![captured]);
             } else {
                 let super::Decision::SelectObjects { candidates, .. } =
                     &branch.state.suspended_decision.as_ref().unwrap().decision
@@ -2888,7 +2970,7 @@ fn connive_count_survives_order_choice_and_each_completion() {
             count: ObjectSelector::Selected.count(),
         }],
     );
-    frame.selected = [first, second]
+    frame.scope_mut().selected = [first, second]
         .map(|id| game.permanent_object(id).unwrap())
         .to_vec();
     let cursor = game.state.events.len();
@@ -4722,7 +4804,7 @@ fn optional_effect_stage_follows_live_take_or_decline_choices() {
         let graveyard = game.move_object(other, ZoneType::Graveyard);
         game.change_counters(first, CounterKind::PlusOnePlusOne, 1);
         let mut frame = EffectFrame::new(you, vec![effect]);
-        frame.context = Some(Target::GraveyardCard(graveyard));
+        frame.env_mut().context = Some(Target::GraveyardCard(graveyard));
         frame.remember_exact(object);
 
         game.run_frame(frame);
@@ -6406,13 +6488,13 @@ fn hidden_selection_child_and_saved_caller_share_one_sampled_binding() {
     checked_command(&mut root, first_select);
     // Retain the choice-bearing child beneath another scope and saved decision.
     let mut caller = root.state.suspended_decision_mut().take().unwrap();
-    caller.frame.remembered = root
+    caller.frame.scope_mut().remembered = root
         .capture_bindings(&ObjectSelector::Selected, &caller.frame)
         .into();
     let mut child = EffectFrame::new(viewer, vec![]);
-    child.remembered = caller.frame.remembered.clone();
-    child.selected = caller.frame.selected.clone();
-    child.selected_from = caller.frame.selected_from.clone();
+    child.scope_mut().remembered = caller.frame.scope().remembered.clone();
+    child.scope_mut().selected = caller.frame.scope().selected.clone();
+    child.scope_mut().selected_from = caller.frame.scope().selected_from.clone();
     child.completion = FrameCompletion::Decision(Box::new(caller));
     *root.state.suspended_decision_mut() = Some(SuspendedResolution {
         frame: child,
@@ -6436,15 +6518,19 @@ fn hidden_selection_child_and_saved_caller_share_one_sampled_binding() {
             panic!("caller retained");
         };
         assert_eq!(
-            suspended.frame.selected, caller.frame.selected,
+            suspended.frame.scope().selected,
+            caller.frame.scope().selected,
             "inherited bindings remap together"
         );
         assert_eq!(
-            suspended.frame.remembered[0].object,
-            caller.frame.selected[0]
+            suspended.frame.scope().remembered[0].object,
+            caller.frame.scope().selected[0]
         );
-        assert_eq!(caller.frame.remembered[0].object, caller.frame.selected[0]);
-        let selected = caller.frame.selected[0];
+        assert_eq!(
+            caller.frame.scope().remembered[0].object,
+            caller.frame.scope().selected[0]
+        );
+        let selected = caller.frame.scope().selected[0];
         assert!(branch
             .state
             .zones
@@ -6895,12 +6981,14 @@ fn hidden_selection_public_entry_is_pinned_through_both_samplers() {
                     .as_ref()
                     .unwrap()
                     .frame
+                    .scope()
                     .selected,
                 root.state
                     .suspended_decision
                     .as_ref()
                     .unwrap()
                     .frame
+                    .scope()
                     .selected
             );
             checked_command(&mut branch, Action::ChooseMode { player, mode: 0 });
@@ -7518,7 +7606,10 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
             let mut frame = EffectFrame::new(player, vec![Effect::gain_life(1)]);
             match case {
                 "selected" => {
-                    frame.selected.push(game.permanent_object(subject).unwrap());
+                    frame
+                        .scope_mut()
+                        .selected
+                        .push(game.permanent_object(subject).unwrap());
                     frame.queue = vec![Effect::Tap {
                         what: ObjectSelector::Selected,
                     }]
@@ -9855,7 +9946,7 @@ fn effect_value_keeps_target_lki_and_filters_aggregates_by_source_name() {
     let source = game.permanent_object(first).unwrap();
     let target = game.permanent_object(other).unwrap();
     let mut frame = EffectFrame::new(player, vec![]);
-    frame.source_identity = Some(AbilitySource::new(source, Some(source)));
+    frame.env_mut().source_identity = Some(AbilitySource::new(source, Some(source)));
     frame.targets.slots = vec![ResolutionTarget {
         target: Target::Permanent(other),
         clause: managym_state::bound_program::ClauseId::new(0, 0),
@@ -10448,8 +10539,8 @@ fn paid_exile_uses_exiled_card_or_battlefield_lki_for_all_reads() {
         assert!(game.pay_cost_object(player, &mut cost, &mut spent, paid));
         assert_eq!(spent.paid_as(How::Exiled).next(), Some(paid));
         let exiled = game.state.zones.successor(paid).unwrap();
-        frame.spent = spent;
-        frame.selected = vec![copy];
+        frame.env_mut().spent = spent;
+        frame.scope_mut().selected = vec![copy];
         let selector = ObjectSelector::Paid(How::Exiled);
         let (expected, power) = if from == ZoneType::Battlefield {
             (paid, 4)
@@ -10494,7 +10585,7 @@ fn simultaneous_departure_keeps_copiable_values_before_source_leaves() {
         }],
     );
     frame.bind_source(Some(source), Some(source));
-    frame.selected = vec![ally];
+    frame.scope_mut().selected = vec![ally];
     frame.completion = FrameCompletion::Continue;
     game.run_frame(frame);
     assert_eq!(game.copiable_printed(ally).subtypes, ["Ogre", "Wizard"]);
@@ -10565,7 +10656,7 @@ fn becoming_a_copy_resets_spent_printed_abilities() {
         }],
     );
     frame.bind_source(Some(source), Some(source));
-    frame.selected = vec![ally_object];
+    frame.scope_mut().selected = vec![ally_object];
     frame.completion = crate::flow::decision::FrameCompletion::Continue;
     game.run_frame(frame);
     assert_eq!(game.copiable_printed(ally_object).name, "Gray Ogre");
@@ -11225,7 +11316,7 @@ fn distinct_exiled_types_follow_the_resolution_source() {
         )],
     );
     exile.bind_source(Some(source), Some(source));
-    exile.context = Some(Target::Permanent(target));
+    exile.env_mut().context = Some(Target::Permanent(target));
     game.run_frame(exile);
 
     let count =
@@ -11254,7 +11345,7 @@ fn effect_value_respects_resolution_and_static_bindings() {
     assert_read_availability(&cost, ValueNeeds::SOURCE);
     let pricing = GameValueEnv {
         cast_spell: Some(&game.state[source]),
-        announced_costs: Some(&frame.announced_costs),
+        announced_costs: Some(&frame.env.announced_costs),
         ..cost
     };
     assert_read_availability(&pricing, ValueNeeds::SPELL_PRICING);
@@ -11630,7 +11721,7 @@ fn namesake_predicate_uses_source_across_zones_and_in_effect_values() {
     ));
 
     let mut frame = EffectFrame::new(PlayerId(1), vec![]);
-    frame.source_identity = Some(AbilitySource::exact(source));
+    frame.env_mut().source_identity = Some(AbilitySource::exact(source));
     let amount = ObjectSelector::each_you_control(predicate).count();
     assert_eq!(game.effect_value(&amount, &frame), 1);
 }
@@ -11883,7 +11974,7 @@ fn mixed_library_placement_orders_the_surviving_cards_together() {
             player,
             vec![Effect::put_in_library(ObjectSelector::Selected, end)],
         );
-        frame.selected = vec![grave, buried];
+        frame.scope_mut().selected = vec![grave, buried];
         game.run_frame(frame);
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         let arrival = game.state.now(grave);
@@ -11965,7 +12056,7 @@ fn shuffle_and_place_selected(game: &mut Game, owner: PlayerId, selected: Object
     });
     let place = Effect::shuffle_and_place(ObjectSelector::Selected, LibraryEnd::Top);
     let mut frame = EffectFrame::new(owner, reveal.into_iter().chain([place]).collect());
-    frame.selected = vec![selected];
+    frame.scope_mut().selected = vec![selected];
     game.run_frame(frame);
 }
 
@@ -13253,7 +13344,7 @@ fn monarch_exile_waits_for_a_new_opponent_designation_even_after_source_departur
             )],
         );
         frame.bind_source(Some(source), Some(source));
-        frame.context = Some(Target::Permanent(target));
+        frame.env_mut().context = Some(Target::Permanent(target));
         if leave_first {
             game.move_object(source, ZoneType::Graveyard);
         }
@@ -13707,13 +13798,15 @@ fn unpaid_only_if_paid_clause_skips_its_effects_but_keeps_numbering() {
     };
     let queue = |costs: &AnnouncedCosts| {
         crate::flow::decision::EffectFrame::for_stack(
-            PlayerId(0),
+            crate::flow::decision::FrameEnv {
+                announced_costs: costs.clone(),
+                ..crate::flow::decision::FrameEnv::new(PlayerId(0))
+            },
             managym_state::bound_program::BoundProgram::captured(program().into(), &[])
                 .unwrap()
                 .segments(),
             0,
             Vec::new(),
-            costs,
         )
         .queue
         .iter()
@@ -13755,7 +13848,7 @@ fn bullet_start_clause_moves_the_cursor_even_when_empty() {
         clause(vec![]),
     ];
     let frame = crate::flow::decision::EffectFrame::for_stack(
-        PlayerId(0),
+        crate::flow::decision::FrameEnv::new(PlayerId(0)),
         managym_state::bound_program::BoundProgram::captured(
             crate::state::ability::Modes {
                 modes: vec![program[..1].to_vec(), program[1..].to_vec()],
@@ -13768,7 +13861,6 @@ fn bullet_start_clause_moves_the_cursor_even_when_empty() {
         .segments(),
         0,
         Vec::new(),
-        &crate::state::stack_object::AnnouncedCosts::NONE,
     );
     let selects: Vec<_> = frame
         .queue
@@ -13787,7 +13879,6 @@ fn repeated_bullet_resolves_each_inferred_target_in_its_own_segment() {
     use crate::state::{
         ability::Modes,
         bound_program::{BoundProgram, ClauseId},
-        stack_object::AnnouncedCosts,
     };
     let player = PlayerId(0);
     let (mut game, first, second) = fixture(player);
@@ -13807,11 +13898,10 @@ fn repeated_bullet_resolves_each_inferred_target_in_its_own_segment() {
         division: 0,
     };
     game.run_frame(EffectFrame::for_stack(
-        player,
+        crate::flow::decision::FrameEnv::new(player),
         bound.segments(),
         0,
         vec![slot(0, first), slot(1, second)],
-        &AnnouncedCosts::NONE,
     ));
     assert!(game.state.permanents[first].is_none());
     assert!(game.state.permanents[second].is_none());
@@ -13823,7 +13913,6 @@ fn suspended_modal_frame_preserves_cursor_and_wire_slots_across_empty_bullets() 
     use crate::state::{
         ability::Modes,
         bound_program::{BoundProgram, ClauseId},
-        stack_object::AnnouncedCosts,
     };
     let target = clause(TargetSpec::player(), Vec::new());
     let bound = BoundProgram::captured(
@@ -13842,11 +13931,10 @@ fn suspended_modal_frame_preserves_cursor_and_wire_slots_across_empty_bullets() 
         division: 2,
     };
     let mut frame = EffectFrame::for_stack(
-        PlayerId(0),
+        crate::flow::decision::FrameEnv::new(PlayerId(0)),
         bound.segments(),
         0,
         vec![slot],
-        &AnnouncedCosts::NONE,
     );
     assert_eq!(frame.targets.active, ClauseId::new(1, 0));
     assert!(frame

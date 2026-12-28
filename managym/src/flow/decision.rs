@@ -470,7 +470,7 @@ impl std::ops::Deref for FrameCaptures {
 }
 
 impl FrameCaptures {
-    fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.bindings.is_empty()
     }
     pub(crate) fn push(&mut self, binding: ObjectBinding) {
@@ -482,251 +482,205 @@ impl FrameCaptures {
     }
 }
 
-/// Everything a resolving spell/ability needs while its effects execute,
-/// including what's left to do if it suspends for a decision.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct EffectFrame {
+/// Invocation metadata shared by scopes of one spell or ability.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrameEnv {
     /// Original dynamically granted program, retained across branch selection.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub program: Vec<Effect>,
-    #[serde(rename = "copy_ability", skip_serializing_if = "Option::is_none")]
     pub copiable_ability: Option<Arc<CopyException>>,
-    /// The current instruction owns this batch through replacement and child choices.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) batch: Option<EventBatch>,
-    /// An iteration owns its remaining subjects while one child scope runs.
-    /// Boxed to stay within `TrackedState`'s inline footprint ceiling.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub iteration: Option<Box<TargetIteration>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) mana_split: Option<Box<super::resolution::ManaSplit>>,
-    /// Exact subjects captured at delayed-trigger creation, independent of event context.
-    #[serde(skip_serializing_if = "FrameCaptures::is_empty")]
-    pub remembered: FrameCaptures,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub inherited_from: Option<crate::state::card::CardDefId>,
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub source_transforms: u32,
     /// The single exact source, inherited unchanged by child scopes.
-    #[serde(
-        flatten,
-        serialize_with = "crate::state::game_object::serialize_frame_source"
-    )]
     pub source_identity: Option<crate::state::game_object::AbilitySource>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub follows_departure: bool,
-    /// The player the effects resolve for ("you").
-    pub controller: PlayerId,
     /// The spell or ability's controller when an instruction acts for a different player.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub resolving_controller: Option<PlayerId>,
+    pub resolving_controller: PlayerId,
     /// For triggered abilities: how many times this ability has resolved
     /// this turn, counting this resolution. Zero for spells and activated
     /// abilities.
     pub resolutions_this_turn: u32,
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub triggering_amount: i32,
     /// Modes chosen for the spell that fired this cast trigger (CR 700.2d).
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub triggering_modes: u8,
-    #[serde(
-        flatten,
-        serialize_with = "crate::state::stack_object::AnnouncedCosts::serialize_choices"
-    )]
     pub announced_costs: crate::state::stack_object::AnnouncedCosts,
     /// CR 601.2i: the spell's "as you cast" condition held as it was cast.
-    #[serde(
-        rename = "cast_condition_met",
-        skip_serializing_if = "crate::state::is_zero"
-    )]
     pub cast_conditions: crate::state::bound_program::CastConditions,
     /// The resolving spell's or ability's announced X; 0 without one.
     pub x: i32,
-    /// Payments made by the resolving repeatable `OptionalPayment` (CR 118.12).
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub times_paid: i32,
     /// What was paid to cast the resolving spell, to cast the permanent whose
     /// entering triggered the resolving ability, or to activate the
     /// resolving ability; empty otherwise.
-    #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub spent: PaymentReceipt,
-    /// Excess damage (CR 120.4a) the latest damage instruction dealt to its
-    /// creature, read by a later "the excess damage dealt this way".
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub excess_damage: i32,
-    /// Committed loss across all players in the scope's latest LoseLife.
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub life_lost: i32,
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub cards_drawn: i32,
-    /// Counters actually removed by this scope's `RemoveCounters`
-    /// instructions; a child scope starts its own count.
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub counters_removed: i32,
-    /// Counters the scope's latest `MoveCounters` actually moved (CR 122.5).
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub counters_moved: i32,
-    /// Spells and abilities the scope's latest `Counter` actually countered.
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub countered: i32,
-    /// Controllers of the abilities the scope's `Counter` removed from the
-    /// stack, so "its controller" still finds them (CR 608.2h).
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub countered_abilities: Vec<(PublicId, PlayerId)>,
-    /// Exact permanent sources of abilities countered by the latest instruction (CR 113.7a).
-    #[serde(
-        skip_serializing_if = "Vec::is_empty",
-        serialize_with = "crate::state::game_object::exact"
-    )]
-    pub countered_ability_sources: Vec<ObjectId>,
     /// Inside a draw or connive replacement's instructions: the replacements
     /// already applied to the event they replace, which never apply to the
     /// events those instructions make (CR 614.5).
-    #[serde(rename = "draw_applied", skip_serializing_if = "Option::is_none")]
-    pub(crate) applied_replacements: Option<Box<Vec<crate::flow::proposed_event::ReplacementId>>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) chosen_value: Option<Box<ValueChoice>>,
-    #[serde(skip_serializing_if = "is_no_player")]
-    pub(crate) accepting: [bool; 2],
-    /// The objects discarded, milled or revealed by the latest such instruction.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub this_way: Vec<ObjectId>,
-    /// Cards discarded this way into a library unrevealed. They count, but
-    /// have no characteristics for an effect to match (CR 701.9c).
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub hidden_this_way: Vec<ObjectId>,
-    /// The permanents the latest damage instruction dealt damage to.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub damaged: Vec<ObjectId>,
-    /// The players the latest damage instruction dealt damage to.
-    #[serde(skip_serializing_if = "is_no_player")]
-    pub(crate) damaged_players: [bool; 2],
-    /// Exact objects selected by the enclosing selection operation.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub selected: Vec<ObjectId>,
-    /// Exact objects from the enclosing selection's `from` domain that were
-    /// not chosen (`ObjectSelector::Unselected`).
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub unselected: Vec<ObjectId>,
-    /// Private membership from which the selected exact objects were chosen.
-    /// The decision and its child scopes share the immutable source predicate.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub selected_from: Option<Arc<ZoneSelection>>,
-    /// The objects the resolution's latest `Move` or `Sacrifice` moved, as
-    /// they now exist ("it", "if you do").
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub moved: Vec<ObjectId>,
-    /// One pre-move battlefield appearance per committed departure, including melds.
-    #[serde(skip_serializing_if = "<[_]>::is_empty")]
-    pub(crate) moved_from: Arc<[RetainedDeparture]>,
-    /// Characteristic-defined power and toughness of graveyard cards this
-    /// resolution moved, as they last existed there (CR 608.2h, 604.3).
-    #[serde(skip_serializing_if = "<[_]>::is_empty")]
-    pub(crate) departed_pt: Arc<[DepartedPt]>,
-    /// Whether `Effect::Reveal` revealed the `selected` objects; a later
-    /// placement of one on top of its library keeps it public ("reveal it,
-    /// then shuffle and put that card on top"). Inline as a flag: the frame
-    /// is part of `GameState`'s size budget.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub selected_revealed: bool,
-    /// The enclosing selection looked at exactly the top card of a library
-    /// (`LibraryTop` of one), so revealing what it selected discloses that
-    /// card's position. A nested selection names its own pool, never this.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub selected_library_top: bool,
-    /// CR 101.4: each player chose among the objects they control, so the
-    /// object's controller (not the resolving player) performed what is done to
-    /// it, e.g. tapping it (CR 701.26a).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub selected_by_each: bool,
-    /// Coins that came up heads in the scope's latest flip (CR 705.1).
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub heads: i32,
-    /// The scope's latest die roll result (CR 706.2).
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub die_result: i32,
-    /// Whether the scope's latest `PutCounters` placed a counter on any
-    /// permanent or player (`Condition::CountersPut`).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub counters_put: bool,
-    /// The permanents among those recipients (CR 122.6). Both accumulate
-    /// across the instructions of a running `ForEachColor`.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub counters_put_on: Vec<ObjectId>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub iterating_colors: bool,
-    /// The permanent the resolving player chose for the instruction now
-    /// running over a `Chosen` selector; cleared once it has run.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub chosen: Option<ObjectId>,
-    /// All exact objects from the latest creation, including replacement
-    /// multiplicity. A following "that token" refers to the whole result.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub created: Vec<ObjectId>,
-    /// The Army the scope's latest amass chose (CR 701.47c).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub amassed: Option<ObjectId>,
-    /// Chosen slots, with eligibility retained across instructions and choices.
-    #[serde(flatten)]
-    pub targets: FrameTargets,
+    pub(crate) applied_replacements: Option<Vec<crate::flow::proposed_event::ReplacementId>>,
     /// Trigger-context object: the triggering event's object, never a chosen
     /// target or the source's attachment.
-    #[serde(rename = "context_target")]
     pub context: Option<Target>,
     /// The exact object an activated Aura or Equipment ability's source was
     /// attached to as it was activated (CR 602.2, last known information once
     /// the source has left). Triggered abilities leave it empty and read the
     /// source's attachment at resolution.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
     pub attached: Option<ObjectId>,
     /// The host an Aura entered attached to, for its own enters trigger.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
     pub entered_attached_to: Option<ObjectId>,
     /// The trigger's player ("they": the caster of the triggering spell).
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub triggering_player: Option<PlayerId>,
     /// What the triggering attacker was attacking (CR 508.1, 608.2c).
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub attacked: Option<crate::state::game_object::AttackTarget>,
     /// The exact object that granted the resolving ability (CR 400.7: once
     /// it leaves the battlefield, references to it find nothing).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
     pub grantor: Option<ObjectId>,
     /// The resolving triggered ability's per-turn identity. The canonical frame
     /// writes its slot here; the source, printed face and grant are adjacent.
-    #[serde(
-        rename = "ability",
-        skip_serializing_if = "Option::is_none",
-        serialize_with = "serialize_ability_index"
-    )]
     pub ability_key: Option<crate::state::ability::AbilityKey>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub ability_face: Option<crate::state::card::CardDefId>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited the
     /// resolving ability, or `None` for printed / Layer-1 copied abilities.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub acquired: Option<crate::state::ability::GrantKey>,
+}
+
+impl FrameEnv {
+    pub(crate) fn new(resolving_controller: PlayerId) -> Self {
+        Self {
+            program: Vec::new(),
+            copiable_ability: None,
+            inherited_from: None,
+            source_transforms: 0,
+            source_identity: None,
+            follows_departure: false,
+            resolving_controller,
+            resolutions_this_turn: 0,
+            triggering_amount: 0,
+            triggering_modes: 0,
+            announced_costs: Default::default(),
+            cast_conditions: Default::default(),
+            x: 0,
+            spent: Default::default(),
+            applied_replacements: None,
+            context: None,
+            attached: None,
+            entered_attached_to: None,
+            triggering_player: None,
+            attacked: None,
+            grantor: None,
+            ability_key: None,
+            ability_face: None,
+            acquired: None,
+        }
+    }
+}
+
+/// Bindings inherited by child scopes.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FrameScope {
+    /// Exact subjects captured at delayed-trigger creation, independent of event context.
+    pub remembered: FrameCaptures,
+    pub chosen_value: Option<Box<ValueChoice>>,
+    pub accepting: [bool; 2],
+    /// Exact objects selected by the enclosing selection operation.
+    pub selected: Vec<ObjectId>,
+    /// Exact objects from the enclosing selection's `from` domain that were
+    /// not chosen (`ObjectSelector::Unselected`).
+    pub unselected: Vec<ObjectId>,
+    /// Private membership from which the selected exact objects were chosen.
+    /// The decision and its child scopes share the immutable source predicate.
+    pub selected_from: Option<Arc<ZoneSelection>>,
+    /// Whether `Effect::Reveal` revealed the `selected` objects; a later
+    /// placement of one on top of its library keeps it public ("reveal it,
+    /// then shuffle and put that card on top").
+    pub selected_revealed: bool,
+    /// The enclosing selection looked at exactly the top card of a library
+    /// (`LibraryTop` of one), so revealing what it selected discloses that
+    /// card's position. A nested selection names its own pool, never this.
+    pub selected_library_top: bool,
+    /// CR 101.4: each player chose among the objects they control, so the
+    /// object's controller (not the resolving player) performed what is done to
+    /// it, e.g. tapping it (CR 701.26a).
+    pub selected_by_each: bool,
+    /// All exact objects from the latest creation, including replacement
+    /// multiplicity. A following "that token" refers to the whole result.
+    pub created: Vec<ObjectId>,
+}
+
+/// Instruction results local to one scope.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FrameResults {
+    /// Payments made by the resolving repeatable `OptionalPayment` (CR 118.12).
+    pub times_paid: i32,
+    /// Excess damage (CR 120.4a) the latest damage instruction dealt to its
+    /// creature, read by a later "the excess damage dealt this way".
+    pub excess_damage: i32,
+    /// Committed loss across all players in the scope's latest LoseLife.
+    pub life_lost: i32,
+    pub cards_drawn: i32,
+    /// Counters actually removed by this scope's `RemoveCounters`
+    /// instructions; a child scope starts its own count.
+    pub counters_removed: i32,
+    /// Counters the scope's latest `MoveCounters` actually moved (CR 122.5).
+    pub counters_moved: i32,
+    /// Spells and abilities the scope's latest `Counter` actually countered.
+    pub countered: i32,
+    /// Controllers of the abilities the scope's `Counter` removed from the
+    /// stack, so "its controller" still finds them (CR 608.2h).
+    pub countered_abilities: Vec<(PublicId, PlayerId)>,
+    /// Exact permanent sources of abilities countered by the latest instruction (CR 113.7a).
+    pub countered_ability_sources: Vec<ObjectId>,
+    /// The objects discarded, milled or revealed by the latest such instruction.
+    pub this_way: Vec<ObjectId>,
+    /// Cards discarded this way into a library unrevealed. They count, but
+    /// have no characteristics for an effect to match (CR 701.9c).
+    pub hidden_this_way: Vec<ObjectId>,
+    /// The permanents the latest damage instruction dealt damage to.
+    pub damaged: Vec<ObjectId>,
+    /// The players the latest damage instruction dealt damage to.
+    pub damaged_players: [bool; 2],
+    /// The objects the resolution's latest `Move` or `Sacrifice` moved, as
+    /// they now exist ("it", "if you do").
+    pub moved: Vec<ObjectId>,
+    /// One pre-move battlefield appearance per committed departure, including melds.
+    pub(crate) moved_from: Arc<[RetainedDeparture]>,
+    /// Characteristic-defined power and toughness of graveyard cards this
+    /// resolution moved, as they last existed there (CR 608.2h, 604.3).
+    pub(crate) departed_pt: Arc<[DepartedPt]>,
+    /// Coins that came up heads in the scope's latest flip (CR 705.1).
+    pub heads: i32,
+    /// The scope's latest die roll result (CR 706.2).
+    pub die_result: i32,
+    /// Whether the scope's latest `PutCounters` placed a counter on any
+    /// permanent or player (`Condition::CountersPut`).
+    pub counters_put: bool,
+    /// The permanents among those recipients (CR 122.6). Both accumulate
+    /// across the instructions of a running `ForEachColor`.
+    pub counters_put_on: Vec<ObjectId>,
+    /// The permanent the resolving player chose for the instruction now
+    /// running over a `Chosen` selector; cleared once it has run.
+    pub chosen: Option<ObjectId>,
+    /// The Army the scope's latest amass chose (CR 701.47c).
+    pub amassed: Option<ObjectId>,
+}
+
+/// Retained progress of a resolving spell or ability.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EffectFrame {
+    pub env: Arc<FrameEnv>,
+    pub(crate) scope: Option<Box<FrameScope>>,
+    pub(crate) results: Option<Box<FrameResults>>,
+    /// The current instruction owns this batch through replacement and child choices.
+    pub(crate) batch: Option<EventBatch>,
+    /// An iteration owns its remaining subjects while one child scope runs.
+    /// Boxed to stay within `TrackedState`'s inline footprint ceiling.
+    pub iteration: Option<Box<TargetIteration>>,
+    pub(crate) mana_split: Option<Box<super::resolution::ManaSplit>>,
+    /// The player the effects resolve for ("you").
+    pub actor: PlayerId,
+    pub iterating_colors: bool,
+    /// Chosen slots, with eligibility retained across instructions and choices.
+    pub targets: FrameTargets,
     /// Effects still to execute.
     pub queue: VecDeque<Effect>,
     pub completion: FrameCompletion,
-}
-
-fn serialize_ability_index<S: serde::Serializer>(
-    key: &Option<crate::state::ability::AbilityKey>,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    serde::Serialize::serialize(&key.map(|key| key.slot.index()), serializer)
 }
 
 /// Runtime progress through one authored `ForEachTarget`, not another program.
@@ -752,30 +706,17 @@ impl serde::Serialize for TargetIteration {
     }
 }
 
-fn is_no_player(seats: &[bool; 2]) -> bool {
-    !seats.iter().any(|&seat| seat)
-}
-
 impl EffectFrame {
     pub fn source(&self) -> Option<ObjectId> {
-        self.source_identity.map(|source| source.object())
+        self.env.source_identity.map(|source| source.object())
     }
     pub fn source_ref(&self) -> Option<ObjectId> {
-        self.source_identity.and_then(|source| source.reference())
+        self.env
+            .source_identity
+            .and_then(|source| source.reference())
     }
-    /// The spell or ability retains its controller inside ForPlayer.
-    pub(crate) fn effect_controller(&self) -> PlayerId {
-        self.resolving_controller.unwrap_or(self.controller)
-    }
-
-    pub(crate) fn resolve_for(&mut self, player: PlayerId) {
-        let controller = self.effect_controller();
-        self.controller = player;
-        self.resolving_controller = (player != controller).then_some(controller);
-    }
-
     pub(crate) fn bind_source(&mut self, source: Option<ObjectId>, reference: Option<ObjectId>) {
-        self.source_identity = AbilitySource::optional(source, reference);
+        self.env_mut().source_identity = AbilitySource::optional(source, reference);
     }
 
     pub(super) fn at_announcement(
@@ -784,17 +725,20 @@ impl EffectFrame {
         x: i32,
         follows_departure: bool,
     ) -> Self {
-        Self {
-            source_identity,
-            follows_departure,
-            x,
-            ..Self::new(controller, Vec::new())
-        }
+        Self::from_env(
+            FrameEnv {
+                source_identity,
+                follows_departure,
+                x,
+                ..FrameEnv::new(controller)
+            },
+            Vec::new(),
+        )
     }
 
     /// Make `object` the one thing `ObjectSelector::Remembered` names.
     pub(super) fn remember_exact(&mut self, object: ObjectId) {
-        self.remembered = vec![ObjectBinding {
+        self.scope_mut().remembered = vec![ObjectBinding {
             object,
             selection: None,
             known_to: [false; 2],
@@ -808,8 +752,10 @@ impl EffectFrame {
         let mut child = self.child_scope(Vec::new());
         // The search the event announces is part of this scope's instruction,
         // so what the resolution last moved stays readable inside it.
-        child.moved = self.moved.clone();
-        child.moved_from = self.moved_from.clone();
+        if let Some(results) = &self.results {
+            child.results_mut().moved = results.moved.clone();
+            child.results_mut().moved_from = results.moved_from.clone();
+        }
         let parent = std::mem::replace(self, child);
         self.completion = FrameCompletion::Event {
             event,
@@ -820,116 +766,61 @@ impl EffectFrame {
     /// A fresh scope with no source, results or stack cleanup. Callers bind
     /// their source and targets; only a root spell supplies finalization.
     pub(crate) fn new(controller: PlayerId, effects: Vec<Effect>) -> Self {
+        Self::from_env(FrameEnv::new(controller), effects)
+    }
+
+    pub(crate) fn from_env(env: impl Into<Arc<FrameEnv>>, effects: Vec<Effect>) -> Self {
+        let env = env.into();
         Self {
-            program: Vec::new(),
-            copiable_ability: None,
+            actor: env.resolving_controller,
+            env,
+            scope: None,
+            results: None,
             batch: None,
             iteration: None,
             mana_split: None,
-            remembered: FrameCaptures::default(),
-            inherited_from: None,
-            source_transforms: 0,
-            source_identity: None,
-            follows_departure: false,
-            controller,
-            resolving_controller: None,
-            resolutions_this_turn: 0,
-            triggering_amount: 0,
-            triggering_modes: 0,
-            announced_costs: Default::default(),
-            cast_conditions: Default::default(),
-            x: 0,
-            times_paid: 0,
-            spent: Default::default(),
-            excess_damage: 0,
-            life_lost: 0,
-            cards_drawn: 0,
-            counters_removed: 0,
-            counters_moved: 0,
-            countered: 0,
-            countered_abilities: Vec::new(),
-            countered_ability_sources: Vec::new(),
-            applied_replacements: None,
-            chosen_value: None,
-            accepting: [false; 2],
-            this_way: Vec::new(),
-            hidden_this_way: Vec::new(),
-            damaged: Vec::new(),
-            damaged_players: [false; 2],
-            selected: Vec::new(),
-            unselected: Vec::new(),
-            selected_revealed: false,
-            selected_library_top: false,
-            selected_by_each: false,
-            heads: 0,
-            die_result: 0,
-            counters_put: false,
-            counters_put_on: Vec::new(),
             iterating_colors: false,
-            selected_from: None,
-            moved: Vec::new(),
-            moved_from: Arc::default(),
-            departed_pt: Arc::default(),
-            chosen: None,
-            created: Vec::new(),
-            amassed: None,
             targets: FrameTargets::default(),
-            context: None,
-            attached: None,
-            entered_attached_to: None,
-            triggering_player: None,
-            attacked: None,
-            grantor: None,
-            ability_key: None,
-            ability_face: None,
-            acquired: None,
             queue: effects.into(),
             completion: FrameCompletion::Priority,
         }
     }
 
-    pub(super) fn child_scope(&self, effects: Vec<Effect>) -> Self {
-        self.child_scope_with_targets(effects, self.targets.clone())
+    /// A new source, announced X or payment receipt belongs only to this invocation.
+    pub(crate) fn env_mut(&mut self) -> &mut FrameEnv {
+        Arc::make_mut(&mut self.env)
     }
 
-    fn child_scope_with_targets(&self, effects: Vec<Effect>, targets: FrameTargets) -> Self {
+    pub(crate) fn scope(&self) -> &FrameScope {
+        static EMPTY: std::sync::LazyLock<FrameScope> =
+            std::sync::LazyLock::new(FrameScope::default);
+        self.scope.as_deref().unwrap_or_else(|| &EMPTY)
+    }
+
+    pub(crate) fn scope_mut(&mut self) -> &mut FrameScope {
+        self.scope.get_or_insert_default()
+    }
+
+    pub(crate) fn results(&self) -> &FrameResults {
+        static EMPTY: std::sync::LazyLock<FrameResults> =
+            std::sync::LazyLock::new(FrameResults::default);
+        self.results.as_deref().unwrap_or_else(|| &EMPTY)
+    }
+
+    pub(crate) fn results_mut(&mut self) -> &mut FrameResults {
+        self.results.get_or_insert_default()
+    }
+
+    pub(super) fn child_scope(&self, effects: Vec<Effect>) -> Self {
+        self.child(effects, self.targets.clone())
+    }
+
+    fn child(&self, effects: Vec<Effect>, targets: FrameTargets) -> Self {
         Self {
-            resolving_controller: self.resolving_controller,
-            program: self.program.clone(),
-            copiable_ability: self.copiable_ability.clone(),
-            selected: self.selected.clone(),
-            unselected: self.unselected.clone(),
-            selected_revealed: self.selected_revealed,
-            selected_library_top: self.selected_library_top,
-            selected_by_each: self.selected_by_each,
-            selected_from: self.selected_from.clone(),
-            chosen_value: self.chosen_value.clone(),
-            accepting: self.accepting,
-            remembered: self.remembered.clone(),
-            inherited_from: self.inherited_from,
-            source_transforms: self.source_transforms,
-            source_identity: self.source_identity,
-            follows_departure: self.follows_departure,
-            resolutions_this_turn: self.resolutions_this_turn,
-            triggering_amount: self.triggering_amount,
-            triggering_modes: self.triggering_modes,
-            announced_costs: self.announced_costs.clone(),
-            cast_conditions: self.cast_conditions,
-            x: self.x,
-            spent: self.spent.clone(),
+            actor: self.actor,
+            scope: self.scope.clone(),
             targets,
-            context: self.context,
-            attached: self.attached,
-            entered_attached_to: self.entered_attached_to,
-            triggering_player: self.triggering_player,
-            attacked: self.attacked,
-            grantor: self.grantor,
-            ability_key: self.ability_key,
-            ability_face: self.ability_face,
-            acquired: self.acquired,
-            applied_replacements: self.applied_replacements.clone(),
-            created: self.created.clone(),
-            ..Self::new(self.controller, effects)
+            ..Self::from_env(Arc::clone(&self.env), effects)
         }
     }
 
@@ -944,7 +835,7 @@ impl EffectFrame {
             game.coverage_entry_value(&batch.events[batch.cursor].event);
             batch.cursor_entry_mut().chosen = Some(Arc::new(value));
         } else {
-            self.chosen_value = Some(Box::new(value));
+            self.scope_mut().chosen_value = Some(Box::new(value));
         }
     }
 
@@ -957,22 +848,22 @@ impl EffectFrame {
     /// A repeat pass inherits its parent's captures. Compare entire bindings
     /// so a replacement witness or changed knowledge is still visited.
     pub(crate) fn new_captures(&self) -> &[ObjectBinding] {
-        if let FrameCompletion::Pass(parent) = &self.completion {
-            let inherited = self.remembered.inherited;
-            if inherited != 0 {
-                debug_assert_eq!(
-                    self.remembered.strip_prefix(&parent.remembered[..]),
-                    Some(&self.remembered[inherited..])
-                );
-                return &self.remembered[inherited..];
-            }
-            // Rebinding may have changed both frames identically.
-            return self
-                .remembered
-                .strip_prefix(&parent.remembered[..])
-                .unwrap_or(&self.remembered);
+        let remembered = &self.scope().remembered;
+        let FrameCompletion::Pass(parent) = &self.completion else {
+            return remembered;
+        };
+        let inherited = remembered.inherited;
+        if inherited != 0 {
+            debug_assert_eq!(
+                remembered.strip_prefix(&parent.scope().remembered[..]),
+                Some(&remembered[inherited..])
+            );
+            return &remembered[inherited..];
         }
-        &self.remembered
+        // Rebinding may have changed both frames identically.
+        remembered
+            .strip_prefix(&parent.scope().remembered[..])
+            .unwrap_or(remembered)
     }
 
     /// Run one pass of a repeated process in its own scope, so the pass's
@@ -980,7 +871,9 @@ impl EffectFrame {
     pub(crate) fn repeat_pass(&mut self, effects: Vec<Effect>) {
         let child = self.child_scope(effects);
         let parent = std::mem::replace(self, child);
-        self.remembered.inherited = parent.remembered.len();
+        if let Some(scope) = &mut self.scope {
+            scope.remembered.inherited = scope.remembered.len();
+        }
         self.completion = FrameCompletion::Pass(Arc::new(parent));
     }
 
@@ -996,21 +889,72 @@ impl EffectFrame {
         effects: Vec<Effect>,
     ) {
         let mut child = self.child_scope(effects);
-        child.selected = selected;
-        child.unselected = unselected;
-        child.selected_revealed = false;
-        child.selected_library_top = false;
-        child.selected_by_each = false;
-        child.selected_from = from;
+        let scope = child.scope_mut();
+        scope.selected = selected;
+        scope.unselected = unselected;
+        scope.selected_revealed = false;
+        scope.selected_library_top = false;
+        scope.selected_by_each = false;
+        scope.selected_from = from;
         child.iterating_colors = self.iterating_colors;
-        child.counters_put = self.counters_put;
-        child.counters_put_on = self.counters_put_on.clone();
         // A selection moves nothing itself, so what the resolution last moved
         // stays readable inside it (CR 608.2h).
-        child.moved = self.moved.clone();
-        child.moved_from = self.moved_from.clone();
+        if let Some(results) = &self.results {
+            let inherited = child.results_mut();
+            inherited.counters_put = results.counters_put;
+            inherited.counters_put_on = results.counters_put_on.clone();
+            inherited.moved = results.moved.clone();
+            inherited.moved_from = results.moved_from.clone();
+        }
         let parent = std::mem::replace(self, child);
         self.completion = FrameCompletion::Selection(Box::new(parent));
+    }
+
+    fn finish_selection(
+        &mut self,
+        scope: Option<Box<FrameScope>>,
+        results: Option<Box<FrameResults>>,
+    ) {
+        if let Some(scope) = scope {
+            for binding in scope.remembered.bindings {
+                if !self
+                    .scope()
+                    .remembered
+                    .iter()
+                    .any(|b| b.object == binding.object)
+                {
+                    self.scope_mut().remembered.push(binding);
+                }
+            }
+        }
+        let Some(child) = results else { return };
+        // A pass can hold several selections (each player's choice). The
+        // loop condition reads the union of every move and departure.
+        if matches!(self.completion, FrameCompletion::Pass(_)) && !child.moved.is_empty() {
+            let parent = self.results_mut();
+            if parent.moved.is_empty() {
+                parent.moved = child.moved;
+                parent.moved_from = child.moved_from;
+            } else {
+                let mut departed = Vec::new();
+                for d in parent.moved_from.iter().chain(child.moved_from.iter()) {
+                    if !departed.contains(&d.object) {
+                        departed.push(d.object);
+                    }
+                }
+                parent.moved_from = departed.into_iter().map(RetainedDeparture::new).collect();
+                for id in child.moved {
+                    if !parent.moved.contains(&id) {
+                        parent.moved.push(id);
+                    }
+                }
+            }
+        }
+        if self.iterating_colors {
+            let parent = self.results_mut();
+            parent.counters_put = child.counters_put;
+            parent.counters_put_on = child.counters_put_on;
+        }
     }
 
     /// Start the next child with an isolated result scope. The interrupted
@@ -1022,7 +966,7 @@ impl EffectFrame {
             return self;
         };
         let effects = iteration.effects.clone();
-        let mut child = self.child_scope_with_targets(
+        let mut child = self.child(
             effects,
             FrameTargets {
                 slots: vec![ResolutionTarget {
@@ -1087,7 +1031,11 @@ impl EffectFrame {
         let Target::GraveyardCard(object) = target else {
             return None;
         };
-        let departed = self.departed_pt.iter().find(|row| row.object == object)?;
+        let departed = self
+            .results()
+            .departed_pt
+            .iter()
+            .find(|row| row.object == object)?;
         match property {
             ObjectProperty::Power => Some(PropertyValue::Number(departed.power)),
             ObjectProperty::Toughness => Some(PropertyValue::Number(departed.toughness)),
@@ -2707,11 +2655,7 @@ impl Game {
                     } else {
                         SelectionOrigin::Other
                     },
-                    player: if walk.by_you {
-                        frame.controller
-                    } else {
-                        player
-                    },
+                    player: if walk.by_you { frame.actor } else { player },
                     from: from_hand.then(|| {
                         SelectionDomain::Zone(Arc::new(ZoneSelection {
                             owner: player,
@@ -2764,7 +2708,7 @@ impl Game {
         unchosen.retain(|object| !chosen.contains(object));
         unchosen.retain(|object| seen.insert(*object));
         frame.select_scope(chosen, unchosen, None, effects);
-        frame.selected_by_each = by_each;
+        frame.scope_mut().selected_by_each = by_each;
         None
     }
 
@@ -2850,7 +2794,7 @@ impl Game {
 
     pub(super) fn controls_army(&self, frame: &EffectFrame) -> bool {
         let army = CardPredicate::army_creature();
-        self.iter_battlefield_permanents(frame.controller)
+        self.iter_battlefield_permanents(frame.actor)
             .any(|id| self.permanent_matches_predicate(id, &army, Asker::Frame(frame)))
     }
 
@@ -2935,7 +2879,7 @@ impl Game {
                 if let Some(batch) = frame.batch.take() {
                     let child = EffectFrame {
                         batch: Some(batch),
-                        ..EffectFrame::new(frame.controller, Vec::new())
+                        ..EffectFrame::new(frame.actor, Vec::new())
                     };
                     self.run_before_decision(child, SuspendedResolution { frame, decision });
                 } else {
@@ -3112,7 +3056,7 @@ impl Game {
             self.refresh_control();
             self.refresh_visible_cards();
             if let Some(mut batch) = frame.batch.take() {
-                let actor = batch.binding.actor().unwrap_or(frame.controller);
+                let actor = batch.binding.actor().unwrap_or(frame.actor);
                 match self.advance_event_batch(&mut batch, Some(actor)) {
                     BatchProgress::Decision(decision) => {
                         frame.batch = Some(batch);
@@ -3190,9 +3134,11 @@ impl Game {
                         frame: mut parent,
                     } => {
                         if matches!(event, GameEvent::Surveilled { .. }) {
-                            parent.this_way = frame.this_way;
+                            parent.results_mut().this_way =
+                                frame.results.map(|r| r.this_way).unwrap_or_default();
                         } else if matches!(event, GameEvent::Investigated { .. }) {
-                            parent.created = frame.created;
+                            parent.scope_mut().created =
+                                frame.scope.map(|s| s.created).unwrap_or_default();
                         }
                         self.emit(event);
                         // Capture eligible sources at completion, before a
@@ -3203,8 +3149,11 @@ impl Game {
                         continue;
                     }
                     FrameCompletion::Manifested(mut parent) => {
-                        parent.moved = frame.moved;
-                        parent.moved_from = frame.moved_from;
+                        let results = parent.results_mut();
+                        (results.moved, results.moved_from) = frame
+                            .results
+                            .map(|r| (r.moved, r.moved_from))
+                            .unwrap_or_default();
                         frame = *parent;
                         continue;
                     }
@@ -3217,7 +3166,9 @@ impl Game {
                             && parent.iteration.is_none()
                             && matches!(parent.completion, FrameCompletion::Pass(_))
                         {
-                            frame.remembered.inherited = 0;
+                            if let Some(scope) = &mut frame.scope {
+                                scope.remembered.inherited = 0;
+                            }
                             frame.completion = parent.completion.clone();
                         } else {
                             frame = Arc::unwrap_or_clone(parent);
@@ -3242,39 +3193,7 @@ impl Game {
                         continue;
                     }
                     FrameCompletion::Selection(mut parent) => {
-                        if matches!(parent.completion, FrameCompletion::Pass(_))
-                            && !frame.moved.is_empty()
-                        {
-                            // A pass can hold several selections (each player's
-                            // choice); the loop condition reads all of them.
-                            if parent.moved.is_empty() {
-                                parent.moved = frame.moved;
-                                parent.moved_from = frame.moved_from;
-                            } else {
-                                let mut departed: Vec<ObjectId> = Vec::new();
-                                for d in parent.moved_from.iter().chain(frame.moved_from.iter()) {
-                                    if !departed.contains(&d.object) {
-                                        departed.push(d.object);
-                                    }
-                                }
-                                parent.moved_from =
-                                    departed.into_iter().map(RetainedDeparture::new).collect();
-                                for id in frame.moved {
-                                    if !parent.moved.contains(&id) {
-                                        parent.moved.push(id);
-                                    }
-                                }
-                            }
-                        }
-                        for binding in frame.remembered.bindings {
-                            if !parent.remembered.iter().any(|b| b.object == binding.object) {
-                                parent.remembered.push(binding);
-                            }
-                        }
-                        if parent.iterating_colors {
-                            parent.counters_put = frame.counters_put;
-                            parent.counters_put_on = frame.counters_put_on;
-                        }
+                        parent.finish_selection(frame.scope, frame.results);
                         frame = *parent;
                         continue;
                     }
@@ -3283,7 +3202,7 @@ impl Game {
                             parent.completion,
                             FrameCompletion::TurnFaceUp(_) | FrameCompletion::UnlockDoor { .. }
                         ) {
-                            self.record_public_resolution_payment(frame.controller, &frame.spent);
+                            self.record_public_resolution_payment(frame.actor, &frame.env.spent);
                         }
                         frame = *parent;
                         continue;
@@ -3309,13 +3228,13 @@ impl Game {
                         return Ok(());
                     }
                     FrameCompletion::CostStep { payment, delve } => {
-                        return self.resume_cost_step(frame.controller, *payment, delve);
+                        return self.resume_cost_step(frame.actor, *payment, delve);
                     }
                     FrameCompletion::DiscardDuringResolution(caller) => {
                         let Decision::Payment(mut payment) = caller.decision else {
                             unreachable!("discard payment")
                         };
-                        for &discarded in &frame.this_way {
+                        for discarded in frame.results.into_iter().flat_map(|r| r.this_way) {
                             payment
                                 .receipt
                                 .contribute(discarded, How::Discarded, Toward::Printed);
@@ -3411,7 +3330,7 @@ impl Game {
                         return Ok(());
                     }
                     FrameCompletion::TakeCompanion(card) => {
-                        self.complete_companion(frame.controller, card);
+                        self.complete_companion(frame.actor, card);
                         return Ok(());
                     }
                     FrameCompletion::TurnFaceUp(object) => {
@@ -3439,7 +3358,7 @@ impl Game {
                         if self.state.zones.zone_of(land) == Some(ZoneType::Battlefield) {
                             self.emit_trigger_event(GameEvent::LandPlayed {
                                 nth_this_turn: self.state.turn.lands_played,
-                                player: frame.controller,
+                                player: frame.actor,
                                 land,
                                 from,
                             });
@@ -3473,13 +3392,13 @@ impl Game {
                                     .spent
                                     .was_cast_with(crate::state::permission::PlayKeyword::Sneak);
                                 let spell = SpellEntry {
-                                    announced_costs: frame.announced_costs.clone(),
-                                    x: frame.x.try_into().expect("spell X fits in cast units"),
+                                    announced_costs: frame.env.announced_costs.clone(),
+                                    x: frame.env.x.try_into().expect("spell X fits in cast units"),
                                     payment: self
                                         .spell_was_cast(stack_spell)
-                                        .then(|| frame.spent.clone()),
+                                        .then(|| frame.env.spent.clone()),
                                     cast_from,
-                                    cast_keyword: frame.spent.cast_keyword(),
+                                    cast_keyword: frame.env.spent.cast_keyword(),
                                     gift_recipient: stack_spell.gift_recipient,
                                     cast_spell: self.spell_was_cast(stack_spell).then_some(object),
                                 };
@@ -3495,15 +3414,15 @@ impl Game {
                                         attack_target: stack_spell.sneak_defender.filter(
                                             |&defender| {
                                                 self.state.combat.is_some()
-                                                    && self.is_active_player(frame.controller)
+                                                    && self.is_active_player(frame.actor)
                                                     && self
-                                                        .attack_targets(frame.controller)
+                                                        .attack_targets(frame.actor)
                                                         .any(|target| target == defender)
                                             },
                                         ),
                                         face: EntryFace::played_as(profile, &self.state[object]),
                                         ..ZoneEntry::from_spell(
-                                            frame.controller,
+                                            frame.actor,
                                             spell,
                                             stack_spell.extra_entry_counters.as_deref(),
                                         )
@@ -3519,14 +3438,14 @@ impl Game {
                                     crate::flow::proposed_event::ZoneEntry {
                                         resolved_spell: true,
                                         resolving_adventure: (profile == SpellProfile::Adventure)
-                                            .then_some(frame.controller),
+                                            .then_some(frame.actor),
                                         // CR 702.88a: a card (not a copy) cast from its
                                         // owner's hand.
                                         rebound: (self.state[object].is_card()
                                             && cast_from == Some(ZoneType::Hand)
-                                            && self.state[object].owner == frame.controller
+                                            && self.state[object].owner == frame.actor
                                             && self
-                                                .spell_keywords(object, frame.controller)
+                                                .spell_keywords(object, frame.actor)
                                                 .has(crate::state::card::Keyword::Rebound))
                                         .then_some(crate::flow::proposed_event::Rebound::Resolving),
                                         ..Default::default()
@@ -3556,25 +3475,27 @@ impl Game {
                             .filter(|&entered| self.state.permanent_of(entered).is_some())
                         {
                             if frame
+                                .env
                                 .spent
                                 .was_cast_with(crate::state::permission::PlayKeyword::Warp)
                             {
-                                self.schedule_warp_exile(entered, frame.controller);
+                                self.schedule_warp_exile(entered, frame.actor);
                             }
                             if frame
+                                .env
                                 .spent
                                 .was_cast_with(crate::state::permission::PlayKeyword::Dash)
                             {
-                                self.schedule_dash_return(entered, frame.controller);
+                                self.schedule_dash_return(entered, frame.actor);
                             }
                             // A keyword the spell gained from mana spent
                             // on it lasts the turn on the permanent.
-                            let gained = frame.spent.keywords_gained();
+                            let gained = frame.env.spent.keywords_gained();
                             if gained != crate::state::card::Keywords::default() {
                                 self.record_continuous(
                                     Some(entered),
                                     None,
-                                    frame.controller,
+                                    frame.actor,
                                     [crate::state::effect::Affected::Object(entered)],
                                     crate::state::effect::Modification::AddKeywords(gained),
                                     crate::state::effect::EffectDuration::EndOfTurn,
@@ -3601,7 +3522,9 @@ impl Game {
                 return Ok(());
             }
             // A chosen permanent belongs to the one instruction that ran.
-            frame.chosen = None;
+            if let Some(results) = &mut frame.results {
+                results.chosen = None;
+            }
         }
         self.presentation_resolution_finished();
         // An instruction ended the game (Felidar Sovereign's win): the spell
@@ -3629,18 +3552,18 @@ impl Game {
                 | EventBinding::Destroyed
                 | EventBinding::Shuffle { .. }
         ) {
-            frame.moved.clear();
+            frame.results_mut().moved.clear();
             let mut departures = Vec::new();
             for (pending, result) in batch.events.iter().zip(results) {
                 if !result.committed
                     || (batch.binding == EventBinding::OwnSacrifices
                         && !pending
                             .sacrifice
-                            .is_some_and(|(_, player)| player == frame.controller))
+                            .is_some_and(|(_, player)| player == frame.actor))
                 {
                     continue;
                 }
-                frame.moved.extend(result.arrivals());
+                frame.results_mut().moved.extend(result.arrivals());
                 if let (
                     ProposedEvent::ZoneMove {
                         from: Some(ZoneType::Battlefield),
@@ -3652,22 +3575,23 @@ impl Game {
                     departures.push(RetainedDeparture::new(departed.id()));
                 }
             }
-            frame.moved_from = departures.into();
+            frame.results_mut().moved_from = departures.into();
         }
         match batch.binding {
             EventBinding::CountersPut => {
-                frame.counters_put = (frame.iterating_colors && frame.counters_put)
+                frame.results_mut().counters_put = (frame.iterating_colors
+                    && frame.results().counters_put)
                     || results.iter().any(|result| result.committed);
                 for (event, result) in batch.events.iter().zip(results) {
                     if let ProposedEvent::CounterChange { target, .. } = event.event {
-                        if result.committed && !frame.counters_put_on.contains(&target) {
-                            frame.counters_put_on.push(target);
+                        if result.committed && !frame.results().counters_put_on.contains(&target) {
+                            frame.results_mut().counters_put_on.push(target);
                         }
                     }
                 }
             }
             EventBinding::CountersMoved => {
-                frame.counters_moved = batch
+                frame.results_mut().counters_moved = batch
                     .events
                     .iter()
                     .zip(results)
@@ -3687,28 +3611,28 @@ impl Game {
             | EventBinding::OwnSacrifices
             | EventBinding::Exploit { .. } => {}
             EventBinding::Countered { by, ref exiled } => {
-                frame.moved.clear();
+                frame.results_mut().moved.clear();
                 for (event, result) in batch.events.iter().zip(results) {
                     if let (ProposedEvent::ZoneMove { to, .. }, Some(departed)) =
                         (&event.event, result.departed())
                     {
                         let object_id = departed.id();
                         self.emit(GameEvent::SpellCountered { object_id, by });
-                        frame.countered += 1;
+                        frame.results_mut().countered += 1;
                         if *to == ZoneType::Exile && exiled.contains(&object_id) {
-                            frame.moved.extend(result.arrivals());
+                            frame.results_mut().moved.extend(result.arrivals());
                         }
                     }
                 }
             }
-            EventBinding::Destroyed => frame.moved = moved.collect(),
+            EventBinding::Destroyed => frame.results_mut().moved = moved.collect(),
             EventBinding::LifeLost => {
-                frame.life_lost = results.iter().fold(0_i32, |lost, result| {
+                frame.results_mut().life_lost = results.iter().fold(0_i32, |lost, result| {
                     lost.saturating_sub(result.life_delta.min(0))
                 });
             }
             EventBinding::LifeExchange { player } => {
-                frame.life_lost = batch
+                frame.results_mut().life_lost = batch
                     .events
                     .iter()
                     .zip(results.iter())
@@ -3739,7 +3663,7 @@ impl Game {
                     self.shuffle_library(player);
                 }
             }
-            EventBinding::Created { .. } => frame.created = moved.collect(),
+            EventBinding::Created { .. } => frame.scope_mut().created = moved.collect(),
             // The Army creation may have been replaced by something else
             // (CR 701.47a): without an Army there is nothing to choose.
             EventBinding::Amass => {
@@ -3751,7 +3675,7 @@ impl Game {
             EventBinding::Damage { result: measured } => {
                 // Each damage instruction measures its own excess: prevented
                 // or redirected damage leaves none, never an earlier one's.
-                frame.excess_damage = batch
+                frame.results_mut().excess_damage = batch
                     .events
                     .iter()
                     .zip(results)
@@ -3759,7 +3683,7 @@ impl Game {
                     .filter_map(|(_, result)| result.excess_damage)
                     .next_back()
                     .unwrap_or(0);
-                frame.damaged = batch
+                frame.results_mut().damaged = batch
                     .events
                     .iter()
                     .zip(results)
@@ -3772,27 +3696,29 @@ impl Game {
                         _ => None,
                     })
                     .collect();
-                frame.damaged_players = [false; 2];
+                frame.results_mut().damaged_players = [false; 2];
                 for (pending, result) in batch.events.iter().zip(results) {
                     if let super::proposed_event::ProposedEvent::Damage {
                         target: super::proposed_event::ProposedDamageTarget::Player(player),
                         ..
                     } = pending.event
                     {
-                        frame.damaged_players[player.0] |= result.committed;
+                        frame.results_mut().damaged_players[player.0] |= result.committed;
                     }
                 }
                 // Kept only for an instruction that asks, so other games'
                 // frames are unchanged.
-                if frame.damaged_players != [false; 2] && !reads_damaged_players(&frame.queue) {
-                    frame.damaged_players = [false; 2];
+                if frame.results().damaged_players != [false; 2]
+                    && !reads_damaged_players(&frame.queue)
+                {
+                    frame.results_mut().damaged_players = [false; 2];
                 }
             }
             EventBinding::Moved { .. } => {
                 let is_discard = |event: &super::proposed_event::PendingEvent| matches!(&event.event, super::proposed_event::ProposedEvent::ZoneMove { entry, .. } if entry.discard.is_some());
                 if batch.events.iter().any(is_discard) {
-                    frame.hidden_this_way = batch.discards_into_library(results);
-                    frame.this_way = results
+                    frame.results_mut().hidden_this_way = batch.discards_into_library(results);
+                    frame.results_mut().this_way = results
                         .iter()
                         .zip(&batch.events)
                         .filter(|(_, event)| is_discard(event))
@@ -3801,20 +3727,22 @@ impl Game {
                 }
             }
             EventBinding::ThisWay => {
-                frame.hidden_this_way = batch.discards_into_library(results);
-                frame.this_way = moved.collect();
+                frame.results_mut().hidden_this_way = batch.discards_into_library(results);
+                frame.results_mut().this_way = moved.collect();
             }
             EventBinding::Surveil => {
-                frame.this_way = moved
+                let surveilled = moved
                     .filter(|&object| self.state.zones.zone_of(object) == Some(ZoneType::Graveyard))
                     .collect();
                 // A pending order choice resumes with the same surveilled cards.
                 if let FrameCompletion::Decision(caller) = &mut frame.completion {
-                    caller.frame.this_way = std::mem::take(&mut frame.this_way);
+                    caller.frame.results_mut().this_way = surveilled;
+                } else {
+                    frame.results_mut().this_way = surveilled;
                 }
             }
             EventBinding::Milled => {
-                frame.this_way = moved
+                frame.results_mut().this_way = moved
                     .filter(|object| {
                         self.state
                             .zones
@@ -3831,10 +3759,10 @@ impl Game {
                 if reads_moved(&frame.queue)
                     || matches!(frame.completion, FrameCompletion::Selection(_))
                 {
-                    frame.moved.extend(moved);
+                    frame.results_mut().moved.extend(moved);
                 }
                 let drawn = self.cards_drawn_by_seat();
-                frame.cards_drawn = (0..2)
+                frame.results_mut().cards_drawn = (0..2)
                     .map(|seat| drawn[seat].saturating_sub(start[seat]))
                     .sum::<u32>() as i32;
                 let miracle =
@@ -3851,26 +3779,26 @@ impl Game {
                             }
                             _ => None,
                         });
-                let instead = batch.events.into_iter().next().and_then(|draw| {
-                    if let (None, ProposedEvent::Draw { player, .. }, Some(&(next, _))) =
-                        (&draw.instead, draw.event, owed.front())
-                    {
-                        if next == player
-                            && self.state.players[player.0].drew_when_empty
-                            && self.state.zones.size(ZoneType::Library, player) == 0
-                            && !self.draw_replacements(player).any(|candidate| {
-                                !frame
-                                    .applied_replacements
-                                    .as_ref()
-                                    .is_some_and(|applied| applied.contains(&candidate.identity))
-                            })
+                let instead =
+                    batch.events.into_iter().next().and_then(|draw| {
+                        if let (None, ProposedEvent::Draw { player, .. }, Some(&(next, _))) =
+                            (&draw.instead, draw.event, owed.front())
                         {
-                            // Further failed draws of this run cannot change state (CR 121.4).
-                            owed.pop_front();
+                            if next == player
+                                && self.state.players[player.0].drew_when_empty
+                                && self.state.zones.size(ZoneType::Library, player) == 0
+                                && !self.draw_replacements(player).any(|candidate| {
+                                    !frame.env.applied_replacements.as_ref().is_some_and(
+                                        |applied| applied.contains(&candidate.identity),
+                                    )
+                                })
+                            {
+                                // Further failed draws of this run cannot change state (CR 121.4).
+                                owed.pop_front();
+                            }
                         }
-                    }
-                    draw.instead
-                });
+                        draw.instead
+                    });
                 // A replaced draw runs its replacement's instructions first
                 // (CR 614.6), then the draws still owed; the batch after them
                 // recounts the cards drawn this way, those instructions' included.
@@ -3899,7 +3827,7 @@ impl Game {
                     // Connive still completes when nothing was drawn or
                     // discarded (CR 701.50f).
                     frame.complete_with_event(GameEvent::Connived { player: controller });
-                    frame.resolve_for(controller);
+                    frame.actor = controller;
                     frame.remember_exact(conniver);
                     // Keep the plain connive continuation stable in replays and policy input.
                     let put_counters = |amount: crate::state::ability::EffectValue| {
@@ -4731,7 +4659,7 @@ impl Game {
         if let (Some(color), false) = (color, then.is_empty()) {
             let mut child = EffectFrame::new(player, then);
             child.bind_source(source, source);
-            child.chosen_value = Some(Box::new(ValueChoice::Color(color)));
+            child.scope_mut().chosen_value = Some(Box::new(ValueChoice::Color(color)));
             child.completion = FrameCompletion::Continue;
             self.run_frame(child);
         }
@@ -5301,7 +5229,7 @@ impl Game {
                 if unit.is_some() {
                     payment.times_paid = x;
                 } else {
-                    suspended.frame.x = i32::from(x);
+                    suspended.frame.env_mut().x = i32::from(x);
                 }
                 self.continue_resolution(suspended.frame, Some(Decision::Payment(payment)));
                 Ok(())
@@ -5757,7 +5685,7 @@ impl Game {
                     unreachable!()
                 };
                 // The instruction runs next, over the chosen permanent.
-                suspended.frame.chosen = Some(selected);
+                suspended.frame.results_mut().chosen = Some(selected);
                 suspended.frame.queue.push_front(*effect);
                 self.run_frame(suspended.frame);
                 Ok(())
@@ -5947,7 +5875,7 @@ impl Game {
                 } else {
                     let mut child = suspended.frame.child_scope(std::mem::take(effects));
                     for seat in std::mem::take(accepting) {
-                        child.accepting[seat.0] = true;
+                        child.scope_mut().accepting[seat.0] = true;
                     }
                     let mut frame = suspended.frame;
                     frame.enter_child(child);
@@ -6573,7 +6501,9 @@ impl Game {
                 if effects.is_empty() {
                     // Stopping an "up to" counter choice completes its
                     // instruction; the next verb must choose independently.
-                    suspended.frame.chosen = None;
+                    if let Some(results) = &mut suspended.frame.results {
+                        results.chosen = None;
+                    }
                 }
                 suspended.frame.prepend_effects(effects.into_iter());
                 self.run_frame(suspended.frame);
@@ -7123,7 +7053,7 @@ impl Game {
                 }
                 // A lone card placed on the bottom keeps a known position.
                 (LibraryEnd::BottomRandom, _) | (LibraryEnd::Bottom, 1) => {
-                    self.place_library_order_for(owner, frame.controller, &mut objects, end);
+                    self.place_library_order_for(owner, frame.actor, &mut objects, end);
                 }
                 _ => {
                     for object in objects {
@@ -7287,7 +7217,7 @@ impl Game {
         };
         let from = from.as_ref().and_then(SelectionDomain::retained_zone);
         frame.select_scope(selected, unselected, from, effects);
-        frame.selected_library_top = library_top;
+        frame.scope_mut().selected_library_top = library_top;
         self.run_frame(frame);
     }
 
@@ -9203,7 +9133,7 @@ mod iteration_tests {
     #[test]
     fn iteration_rebinds_each_slot_and_preserves_parent_results() {
         let mut frame = iteration(2);
-        frame.cards_drawn = 3;
+        frame.results_mut().cards_drawn = 3;
         let targets = frame.targets.clone();
         for &slot in &targets.slots {
             let mut child = frame.next_iteration();
@@ -9215,15 +9145,15 @@ mod iteration_tests {
                     ..slot
                 }]
             );
-            assert_eq!(child.cards_drawn, 0);
-            child.cards_drawn = 1;
+            assert_eq!(child.results().cards_drawn, 0);
+            child.results_mut().cards_drawn = 1;
             let FrameCompletion::Frame(parent) = child.completion else {
                 panic!("missing iteration parent");
             };
             frame = *parent;
             assert_eq!(frame.targets, targets);
             assert_eq!(frame.targets.active, super::ClauseId::new(0, 2));
-            assert_eq!(frame.cards_drawn, 3);
+            assert_eq!(frame.results().cards_drawn, 3);
         }
         assert!(frame.next_iteration().iteration.is_none());
     }
@@ -9278,11 +9208,11 @@ mod source_scope_tests {
         let object = game.state.latest_objects().next().unwrap().0;
         let mut parent = EffectFrame::new(PlayerId(0), vec![]);
         parent.bind_source(Some(object), Some(object));
-        parent.follows_departure = true;
+        parent.env_mut().follows_departure = true;
         let child = parent.child_scope(vec![]);
-        assert!(child.follows_departure);
+        assert!(child.env.follows_departure);
         assert_eq!(
-            child.source_identity,
+            child.env.source_identity,
             Some(AbilitySource::new(object, Some(object)))
         );
         let bytes = serde_json::to_string(&child).unwrap();
@@ -9360,8 +9290,8 @@ mod event_result_tests {
                 attacking: None,
             };
             game.bind_event_results(&mut frame, batch, &results);
-            assert_eq!(frame.this_way, [discarded]);
-            assert_eq!(frame.moved, [pair[0], pair[1], discarded]);
+            assert_eq!(frame.results().this_way, [discarded]);
+            assert_eq!(frame.results().moved, [pair[0], pair[1], discarded]);
             let mut second_from_top = game.clone();
             second_from_top.place_library_arrivals(&results[0], LibraryEnd::FromTop(2));
             assert_eq!(

@@ -2230,7 +2230,7 @@ impl Game {
                 ResolutionRef::Frame(effect) => {
                     triggered(
                         visible.effect_source_reference(effect).definition,
-                        effect.triggering_amount,
+                        effect.env.triggering_amount,
                     );
                     project_frame(&mut out, effect, &parts[index + 1..])?;
                 }
@@ -2470,21 +2470,24 @@ fn project_frame(
     following: &[ResolutionRef<'_>],
 ) -> Result<(), AgentError> {
     let game = out.visible.game;
-    if let Some(controller) = effect.resolving_controller {
-        out.field(field::RESOLVING_CONTROLLER, &controller);
+    if effect.actor != effect.env.resolving_controller {
+        out.field(
+            field::RESOLVING_CONTROLLER,
+            &effect.env.resolving_controller,
+        );
     }
     // Source/trigger quantities can read departed characteristics after another
     // instruction has suspended. Their definition join alone cannot carry LKI.
     if let Some(source) = effect.source_ref() {
         out.retained_object(source);
     }
-    if let Some(target) = effect.context {
+    if let Some(target) = effect.env.context {
         out.retained_target(
             target,
             game.frame_departed(effect).map(std::sync::Arc::as_ref),
         );
     }
-    if let Some(attached) = effect.attached {
+    if let Some(attached) = effect.env.attached {
         out.retained_object(attached);
     }
     for target in &effect.targets.slots {
@@ -2494,51 +2497,53 @@ fn project_frame(
         out.field(field::REMAINING_INSTRUCTIONS, &effect.queue);
         out.summary(|| format!("After this choice: {}", effect.queue.note()));
     }
-    if effect.selected_revealed
-        || effect
+    let scope = effect.scope();
+    let results = effect.results();
+    if scope.selected_revealed
+        || scope
             .selected_from
             .as_ref()
             .is_none_or(|source| source.zone != crate::state::zone::ZoneType::Library)
-        || out.visible.shares(effect.controller)
+        || out.visible.shares(effect.actor)
     {
-        out.objects(field::SELECTED, &effect.selected);
+        out.objects(field::SELECTED, &scope.selected);
     }
-    out.objects(field::MOVED, &effect.moved);
-    for departure in effect.moved_from.iter() {
+    out.objects(field::MOVED, &results.moved);
+    for departure in results.moved_from.iter() {
         if let Some(lki) = out.visible.game.object_lki(departure.object) {
             out.lki(lki, Some(departure));
         }
     }
-    for departed in effect.departed_pt.iter() {
+    for departed in results.departed_pt.iter() {
         out.field(field::POWER_AS_IT_LEFT_THE_GRAVEYARD, &departed.power);
         out.field(
             field::TOUGHNESS_AS_IT_LEFT_THE_GRAVEYARD,
             &departed.toughness,
         );
     }
-    out.objects(field::THIS_WAY, &effect.this_way);
-    out.objects(field::DAMAGED, &effect.damaged);
-    out.objects(field::CREATED, &effect.created);
-    if let Some(army) = effect.amassed {
+    out.objects(field::THIS_WAY, &results.this_way);
+    out.objects(field::DAMAGED, &results.damaged);
+    out.objects(field::CREATED, &scope.created);
+    if let Some(army) = results.amassed {
         out.objects(field::AMASSED, &[army]);
     }
-    if let Some(source) = &effect.selected_from {
+    if let Some(source) = &scope.selected_from {
         out.field(field::SELECTION_DOMAIN, source);
     }
-    if effect.triggering_amount != 0 {
-        out.field(field::DAMAGEEVENT_AMOUNT, &effect.triggering_amount);
+    if effect.env.triggering_amount != 0 {
+        out.field(field::DAMAGEEVENT_AMOUNT, &effect.env.triggering_amount);
     }
-    if effect.excess_damage != 0 {
-        out.field(field::EXCESS_DAMAGE, &effect.excess_damage);
+    if results.excess_damage != 0 {
+        out.field(field::EXCESS_DAMAGE, &results.excess_damage);
     }
-    if let Some(choice) = &effect.chosen_value {
+    if let Some(choice) = &scope.chosen_value {
         out.field(field::CHOSEN_RESOLUTION_VALUE, choice.as_ref());
     }
-    if effect.accepting.iter().any(|&accepted| accepted) {
-        out.field(field::PLAYERS_ACCEPTING, &effect.accepting);
+    if scope.accepting.iter().any(|&accepted| accepted) {
+        out.field(field::PLAYERS_ACCEPTING, &scope.accepting);
     }
-    if effect.damaged_players.iter().any(|&damaged| damaged) {
-        out.field(field::DAMAGED_PLAYER, &effect.damaged_players);
+    if results.damaged_players.iter().any(|&damaged| damaged) {
+        out.field(field::DAMAGED_PLAYER, &results.damaged_players);
     }
     if let Some(split) = &effect.mana_split {
         out.field_with_note(
@@ -2547,49 +2552,49 @@ fn project_frame(
             || split.progress(),
         );
     }
-    if effect.times_paid != 0 {
-        out.field(field::PAYMENTS_MADE_THIS_WAY, &effect.times_paid);
+    if results.times_paid != 0 {
+        out.field(field::PAYMENTS_MADE_THIS_WAY, &results.times_paid);
     }
-    if effect.cards_drawn != 0 {
-        out.field(field::CARDS_DRAWN_THIS_WAY, &effect.cards_drawn);
+    if results.cards_drawn != 0 {
+        out.field(field::CARDS_DRAWN_THIS_WAY, &results.cards_drawn);
     }
-    if effect.life_lost != 0 {
-        out.field(field::LIFE_LOST_THIS_WAY, &effect.life_lost);
+    if results.life_lost != 0 {
+        out.field(field::LIFE_LOST_THIS_WAY, &results.life_lost);
     }
-    if effect.counters_removed != 0 {
-        out.field(field::COUNTERS_REMOVED_THIS_WAY, &effect.counters_removed);
+    if results.counters_removed != 0 {
+        out.field(field::COUNTERS_REMOVED_THIS_WAY, &results.counters_removed);
     }
-    if effect.counters_moved != 0 {
-        out.field(field::COUNTERS_MOVED_THIS_WAY, &effect.counters_moved);
+    if results.counters_moved != 0 {
+        out.field(field::COUNTERS_MOVED_THIS_WAY, &results.counters_moved);
     }
-    if effect.countered != 0 {
-        out.field(field::COUNTERED_THIS_WAY, &effect.countered);
+    if results.countered != 0 {
+        out.field(field::COUNTERED_THIS_WAY, &results.countered);
     }
     let source = effect.source();
     let mana_read = source
-        .filter(|_| !effect.spent.is_empty())
+        .filter(|_| !effect.env.spent.is_empty())
         .and_then(|object| game.observed_source_definition(object))
         .and_then(|id| game.spent_mana_read(id, source));
-    if receipt_matters(&effect.spent, source, || mana_read.is_some()) {
+    if receipt_matters(&effect.env.spent, source, || mana_read.is_some()) {
         if mana_read.is_some_and(|read| read.sources) {
-            for origin in effect.spent.mana_sources() {
+            for origin in effect.env.spent.mana_sources() {
                 out.object(field::PAID_SOURCE, origin.object);
             }
         }
-        out.receipt(&effect.spent, source, false, || {
+        out.receipt(&effect.env.spent, source, false, || {
             frame_reads_paid_cost(effect, following)
         });
     }
-    if let Some(player) = effect.triggering_player {
+    if let Some(player) = effect.env.triggering_player {
         out.field(field::TRIGGERING_PLAYER, &player);
     }
-    if let Some(key) = effect.ability_key {
+    if let Some(key) = effect.env.ability_key {
         out.field(field::ABILITY, &key.slot.index());
     }
-    if let Some(object) = effect.chosen {
+    if let Some(object) = results.chosen {
         out.object(field::CHOSEN_OBJECT, object);
     }
-    if let Some(object) = effect.grantor {
+    if let Some(object) = effect.env.grantor {
         out.object(field::GRANTOR, object);
     }
     if let Some(iteration) = &effect.iteration {
@@ -3771,7 +3776,7 @@ mod tests {
             }],
         );
         frame.bind_source(Some(source), Some(source));
-        frame.selected.push(target);
+        frame.scope_mut().selected.push(target);
         game.run_frame(frame);
     }
 
@@ -4275,7 +4280,10 @@ mod tests {
         game.scenario_refresh_priority().unwrap();
         *game.state.cast_caller_mut() = Some(Box::new(SuspendedResolution {
             frame: EffectFrame {
-                moved_from: departed.into_iter().map(RetainedDeparture::new).collect(),
+                results: Some(Box::new(crate::flow::decision::FrameResults {
+                    moved_from: departed.into_iter().map(RetainedDeparture::new).collect(),
+                    ..Default::default()
+                })),
                 ..EffectFrame::new(viewer, Vec::new())
             },
             decision: Decision::Surveil {
@@ -4456,6 +4464,7 @@ mod tests {
             }],
         );
         effect
+            .env_mut()
             .spent
             .contribute(payer, How::Sacrificed, Toward::Printed);
         game.run_frame(effect);
@@ -4525,6 +4534,7 @@ mod tests {
             .contribute(resolving, How::Tapped, Toward::Waterbend);
         let mut frame = EffectFrame::new(viewer, Vec::new());
         frame
+            .env_mut()
             .spent
             .contribute(original, How::Tapped, Toward::Printed);
         game.state.players[viewer.0].mana_pool = Mana::parse("WR").into();
@@ -4584,10 +4594,9 @@ mod tests {
                     count: Some(1),
                 },
             ];
-            game.run_frame(EffectFrame {
-                program: effects.clone(),
-                ..EffectFrame::new(viewer, effects)
-            });
+            let mut frame = EffectFrame::new(viewer, effects.clone());
+            frame.env_mut().program = effects;
+            game.run_frame(frame);
             game.publish_action_space(game.suspended_decision_action_space().unwrap());
             let mut frames = game.continuation_frames(viewer);
             game.project_effect_execution(&game.view(viewer).unwrap(), &mut frames, true)

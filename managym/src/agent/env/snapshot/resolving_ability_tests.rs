@@ -298,7 +298,7 @@ fn cr_608_nested_cast_targets_the_resolving_trigger_before_its_final_step() {
         .cast_caller
         .as_ref()
         .expect("the cast saves its caller");
-    assert_eq!(trigger.remembered, caller.frame.remembered[..]);
+    assert_eq!(trigger.remembered, caller.frame.scope().remembered[..]);
     assert_eq!(trigger.remembered[0].object, remembered);
     assert_resolving_ability_projection(&env, id, 1);
 
@@ -316,7 +316,15 @@ fn cr_608_nested_cast_targets_the_resolving_trigger_before_its_final_step() {
         })
         .expect("one sampled world assigns a different hidden witness");
     assert_eq!(
-        sampled.state.cast_caller.as_ref().unwrap().frame.remembered[0].object,
+        sampled
+            .state
+            .cast_caller
+            .as_ref()
+            .unwrap()
+            .frame
+            .scope()
+            .remembered[0]
+            .object,
         subject
     );
     assert!(sampled

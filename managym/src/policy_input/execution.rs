@@ -92,7 +92,7 @@ impl Projection<'_> {
         let definition = source.and_then(|id| self.view.reference(id).definition);
         let node = self.node(
             NodeData::Effect(EffectNode {
-                viewer_controls: (frame.controller == self.view.viewer).into(),
+                viewer_controls: (frame.actor == self.view.viewer).into(),
                 ..EffectNode::default()
             }),
             definition.map(crate::state::card::CardDefId),
@@ -124,7 +124,7 @@ impl Projection<'_> {
         // The rules lower clauses and player scopes into switches in the
         // queue. Use those switches to bind each instruction to its subjects.
         let mut requirement = frame.targets.active;
-        let mut actor = frame.controller;
+        let mut actor = frame.actor;
         for effect in &frame.queue {
             context = context | effect.context_reads();
             match effect {
@@ -148,7 +148,7 @@ impl Projection<'_> {
                             self.resolution_target(node, span, AnswerLabel::Target, *slot, 0);
                         }
                     }
-                    if actor != frame.controller {
+                    if actor != frame.actor {
                         let player = self.target(Target::Player(actor));
                         self.instruction_edge(
                             node,
@@ -173,15 +173,15 @@ impl Projection<'_> {
         if let Some(object) = source {
             self.object_edge(node, object, (EdgeKind::Source, None));
         }
-        if !frame.selected.is_empty()
+        if !frame.scope().selected.is_empty()
             && context.reads(ContextMask::SELECTED)
-            && (frame.selected_revealed
-                || frame.selected_from.as_ref().is_none_or(|from| {
+            && (frame.scope().selected_revealed
+                || frame.scope().selected_from.as_ref().is_none_or(|from| {
                     !matches!(from.zone, ZoneType::Library | ZoneType::Hand)
                         || self.view.shares(from.owner)
                 }))
         {
-            for &object in &frame.selected {
+            for &object in &frame.scope().selected {
                 self.object_edge(node, object, answer(AnswerLabel::Selected));
             }
         }

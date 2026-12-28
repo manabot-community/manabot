@@ -59,8 +59,8 @@ impl Game {
                 None => (1, 1),
                 Some(limit) => {
                     let mut frame = EffectFrame::at_announcement(player, None, x, false);
-                    frame.triggering_amount = triggering_amount;
-                    frame.triggering_modes = triggering_modes;
+                    frame.env_mut().triggering_amount = triggering_amount;
+                    frame.env_mut().triggering_modes = triggering_modes;
                     (rule.min, self.effect_value(limit, &frame).max(0) as usize)
                 }
             };

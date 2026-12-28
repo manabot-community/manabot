@@ -24,7 +24,7 @@ use crate::{
     flow::{
         combat::{AttackTarget, CombatState, DeclarationKind},
         decision::{
-            Decision, EffectFrame, FrameCompletion, ResolutionTarget, SelectionOrigin,
+            Decision, EffectFrame, FrameCompletion, FrameEnv, ResolutionTarget, SelectionOrigin,
             SuspendedResolution,
         },
         game::{Game, GameProcedure},
@@ -896,14 +896,17 @@ impl Game {
         };
         let identity = AbilitySource::exact(source);
         let x = i32::from(item.announced.x.unwrap_or_default());
-        let mut frame = EffectFrame {
-            source_identity: Some(identity),
-            ability_face: Some(definition_id),
-            announced_costs: item.announced.costs(face),
-            x,
-            completion: FrameCompletion::Continue,
-            ..EffectFrame::new(viewer, Vec::new())
-        };
+        let mut frame = EffectFrame::from_env(
+            FrameEnv {
+                source_identity: Some(identity),
+                ability_face: Some(definition_id),
+                announced_costs: item.announced.costs(face),
+                x,
+                ..FrameEnv::new(viewer)
+            },
+            Vec::new(),
+        );
+        frame.completion = FrameCompletion::Continue;
         let requirements = bound.requirements();
         match (
             requirements.as_ref(),
@@ -925,7 +928,7 @@ impl Game {
                     Some(identity),
                     None,
                     x,
-                    &frame.spent,
+                    &frame.env.spent,
                     false,
                     None,
                     None,

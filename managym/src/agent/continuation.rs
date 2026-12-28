@@ -922,7 +922,7 @@ impl Game {
                         .frame_references(effect, parent.map(|i| frames[i].remembered.as_slice()));
                     let mut frame = self.program_frame(visible.effect_program(effect, remembered));
                     frame.kind = kind::RESOLUTION;
-                    programs.write(&effect.program, frames, &mut frame);
+                    programs.write(&effect.env.program, frames, &mut frame);
                     frame
                 }
                 ResolutionRef::Decision(decision) => {
@@ -1103,11 +1103,11 @@ mod tests {
         let gain = vec![Effect::gain_life(1)];
         let programs = [gain.clone(), gain, vec![Effect::gain_life(2)], vec![]];
         let mut frame = EffectFrame::new(actor, vec![]);
-        frame.program = programs[0].clone();
+        frame.env_mut().program = programs[0].clone();
         for (index, program) in programs.iter().enumerate().skip(1) {
             frame.choose_value_scope(vec![]);
-            frame.program = program.clone();
-            frame.x = index as i32;
+            frame.env_mut().program = program.clone();
+            frame.env_mut().x = index as i32;
         }
         game.continue_resolution(
             frame,

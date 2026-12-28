@@ -1270,7 +1270,7 @@ mod tests {
                     )],
                 );
                 frame.bind_source(Some(koh_obj), Some(koh_obj));
-                frame.acquired = acquired;
+                frame.env_mut().acquired = acquired;
                 frame.targets.slots = vec![crate::flow::decision::ResolutionTarget {
                     target: crate::state::game_object::Target::Permanent(target),
                     clause: managym_state::bound_program::ClauseId::new(0, 0),
@@ -1282,7 +1282,7 @@ mod tests {
         let linked_exiles = |game: &Game, acquired: Option<GrantKey>| -> Vec<ObjectId> {
             let mut frame = EffectFrame::new(PlayerId(0), vec![]);
             frame.bind_source(Some(koh_obj), Some(koh_obj));
-            frame.acquired = acquired;
+            frame.env_mut().acquired = acquired;
             let source = game
                 .linked_ability_source(&frame)
                 .expect("ability carries linked source");

@@ -1628,7 +1628,7 @@ impl Game {
                     amount: EffectValue::Fixed(amount),
                 }] => {
                     let frame = &self.state.suspended_decision.as_ref()?.frame;
-                    let object = frame.remembered.first()?.object;
+                    let object = frame.scope().remembered.first()?.object;
                     Some(format!(
                         "Put {amount} {} counter{} on {}",
                         counter_description(*kind),

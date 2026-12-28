@@ -18,7 +18,7 @@ use crate::{
     cards::names::{NameOption, NameScope},
     flow::{
         decision::{
-            Decision, EffectFrame, FrameCompletion, ResolutionRef, SpendCompletion,
+            Decision, EffectFrame, FrameCompletion, FrameEnv, ResolutionRef, SpendCompletion,
             SuspendedResolution,
         },
         event::GameEvent,
@@ -2534,7 +2534,7 @@ impl Game {
         if payment.entry.is_some() {
             return false;
         }
-        let cause = resolving.effect_controller();
+        let cause = resolving.env.resolving_controller;
         use crate::state::effect::Modification;
         components.iter().any(|component| {
             let rule = match component {
@@ -2808,10 +2808,15 @@ impl Game {
             // cost names.
             let named = payment.receipt.contributions().iter();
             for paid in named.filter(|paid| paid.toward == Toward::Printed) {
-                frame.spent.contribute(paid.object, paid.how, paid.toward);
+                frame
+                    .env_mut()
+                    .spent
+                    .contribute(paid.object, paid.how, paid.toward);
             }
         }
-        frame.times_paid += i32::from(payment.times_paid);
+        if payment.times_paid != 0 {
+            frame.results_mut().times_paid += i32::from(payment.times_paid);
+        }
         frame.prepend_effects(payment.if_paid.into_iter());
         if cost_events.is_empty() {
             if !matches!(
@@ -2824,9 +2829,14 @@ impl Game {
         } else {
             self.run_frame(EffectFrame {
                 batch: Some(self.event_batch(EventBinding::None, cost_events)),
-                spent: payment.receipt,
                 completion: FrameCompletion::ResolutionPayment(Box::new(frame)),
-                ..EffectFrame::new(payment.player, Vec::new())
+                ..EffectFrame::from_env(
+                    FrameEnv {
+                        spent: payment.receipt,
+                        ..FrameEnv::new(payment.player)
+                    },
+                    Vec::new(),
+                )
             });
         }
     }
