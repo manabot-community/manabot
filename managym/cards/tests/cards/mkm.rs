@@ -3194,7 +3194,8 @@ mod cases_part_2 {
             force_lands, force_new_card_in_hand, move_card, pin_library_top, Scenario,
         },
         inspect::{
-            can_cast, can_play_land, card_of, counters, hand, keywords, permanent_named, tapped,
+            can_cast, can_play_land, card_of, counters, hand, keywords, permanent_named,
+            stack_text, tapped,
         },
         play::{activate, attack_with_group, cast, play_land, resolve_top, select_card, settle},
     };
@@ -3266,6 +3267,23 @@ mod cases_part_2 {
             end_step(&mut s);
             assert_eq!(solved(&s, case), solves, "{cards} cards in hand");
         }
+    }
+
+    /// The to-solve condition is checked again on resolution: a card that
+    /// reaches the hand while the trigger waits keeps the Case unsolved.
+    #[test]
+    fn crimson_pulse_rechecks_its_condition_on_resolution() {
+        let mut s = board(&[PULSE, "Gray Ogre"]);
+        let case = s.force_permanent_on_battlefield(0, PULSE);
+        clear_hand(&mut s, 0);
+        s.advance_to_active_step(0, StepKind::End);
+        assert!(
+            !stack_text(&s).is_empty(),
+            "the to-solve trigger is waiting"
+        );
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        settle(&mut s);
+        assert!(!solved(&s, case));
     }
 
     #[test]
