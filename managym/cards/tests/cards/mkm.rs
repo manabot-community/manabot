@@ -3627,3 +3627,73 @@ fn concealed_weapon_disguise_casts_as_nameless_ward_two_creature() {
     assert_eq!(giant_view.power, 6, "equipped creature gets +3/+0");
     assert_eq!(s.game().characteristics(weapon).name, "Concealed Weapon");
 }
+
+/// Collect evidence 6 links every card it exiles to this Vehicle (CR 701.59a,
+/// 607.2a); attacking offers only the instant or sorcery among them, and the
+/// spell cast that way goes to the bottom of its owner's library instead of
+/// the graveyard (CR 614.1a), including when it is countered.
+#[test]
+fn kylox_s_voltstrider_casts_exiled_spell_during_trigger_and_bottoms_it() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::{library, offered_cards},
+        play::attack_with,
+    };
+    let mut s = five_color_setup(&[
+        "Kylox's Voltstrider",
+        "Lightning Bolt",
+        "Hill Giant",
+        "Bear Cub",
+        "Mountain",
+    ]);
+    let voltstrider = s.force_permanent_on_battlefield(0, "Kylox's Voltstrider");
+    clear_summoning_sickness(&mut s, voltstrider);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let cub = plant_in_graveyard(&mut s, 0, "Bear Cub");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    // Ability 0 is collect evidence; below 6 total mana value it can't finish.
+    activate(&mut s, voltstrider, 0);
+    for card in [giant, cub, bolt] {
+        select_card(&mut s, card);
+    }
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    for card in [bolt, giant, cub] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    assert_eq!(s.game().state.exile_links.len(), 3);
+    assert!(s
+        .game()
+        .state
+        .exile_links
+        .iter()
+        .all(|link| link.source == s.game().state.permanents[voltstrider].as_ref().unwrap().object));
+
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, voltstrider);
+    s.set_player_mana_pool(0, "R");
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+        "the Voltstrider's cast offer".into(),
+    );
+    assert_eq!(
+        offered_cards(&s).len(),
+        1,
+        "only the instant is offered, not the creatures"
+    );
+    let offered = offered_cards(&s)[0];
+    select_card(&mut s, offered);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.players[1].life, 17);
+    let bottom = library(&s, 0)[0];
+    assert_eq!(s.game().state[bottom].name, "Lightning Bolt");
+    assert!(s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PlayerId(0))
+        .iter()
+        .all(|&o| s.game().state[o].name != "Lightning Bolt"));
+}

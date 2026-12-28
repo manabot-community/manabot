@@ -1191,6 +1191,58 @@
     "text_box": "Equipped creature gets +2/+0.\n{2}, {T}, Sacrifice this Equipment: You gain 3 life.\nWhen this Equipment is put into a graveyard from the battlefield, you may pay {1}{W}. If you do, create two 1/1 white Dog creature tokens.\nEquip {2}"
   },
   {
+    "key": "mkm.kylox_s_voltstrider",
+    "scryfall_id": "7b524c71-c2ac-4a08-8ab7-27b1c232a359",
+    "name": "Kylox's Voltstrider",
+    "mana_cost": "{1}{U}{R}",
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "MayCast",
+              "from": {"ExiledWithSource": {}},
+              "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+              "leave_stack": "BottomOfLibraryInsteadOfGraveyard"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"CollectEvidenceLinked": 6}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "TapPower", "power": 2, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Collect evidence 6: This Vehicle becomes an artifact creature until end of turn.\nWhenever this Vehicle attacks, you may cast an instant or sorcery spell from among cards exiled with it. If that spell would be put into a graveyard, put it on the bottom of its owner's library instead.\nCrew 2"
+  },
+  {
     "key": "mkm.lazav_wearer_of_faces",
     "scryfall_id": "32a701da-47d6-4c85-a428-adeb4a20678d",
     "name": "Lazav, Wearer of Faces",
